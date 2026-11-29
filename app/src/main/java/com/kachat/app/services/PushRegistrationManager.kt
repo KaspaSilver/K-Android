@@ -153,6 +153,9 @@ class PushRegistrationManager @Inject constructor(
         /** What the Received KAS addresses are made of: the Address Activity and spending
          *  switches, and [AddressActivityNotifier.watchOnlyChanges] (spending and Cold Storage). */
         val watchOnlyInputs: Triple<Boolean, Boolean, Long> = Triple(false, false, 0L),
+        /** Posts switched on (Settings > Customization > Kaspa Hub, iOS 09c9e601): off, the
+         *  registration carries no KaPost key and every KaPost kind off. */
+        val kaPostsOn: Boolean = true,
     )
 
     /** The switches the push service filters on, in the request's order: KaPost's likes,
@@ -197,6 +200,8 @@ class PushRegistrationManager @Inject constructor(
         // KaPost Block and Mute, and the Received KAS addresses, re-register too (iOS 428a797b).
         .combine(kaPostsHiddenFlow) { inputs, hidden -> inputs.copy(kaPostsHidden = hidden) }
         .combine(watchOnlyInputsFlow) { inputs, watchOnly -> inputs.copy(watchOnlyInputs = watchOnly) }
+        // Posts switched on or off re-registers at once (iOS 09c9e601 `KaPostsFeature.didChange`).
+        .combine(com.kachat.app.ui.KaPostsFeature.enabled) { inputs, on -> inputs.copy(kaPostsOn = on) }
 
     init {
         // The background gate's "could anything be shown?" half (audit 2026-11-25 N7): signed in
@@ -816,11 +821,14 @@ class PushRegistrationManager @Inject constructor(
             val combined = com.kachat.app.repository.BroadcastRepository.hiddenAddressesIn(room, hiddenRows).toSortedSet()
             if (combined.isEmpty()) null else room to combined.toList()
         }.toMap()
-        val pubkey = runCatching {
+        // Posts switched off: no KaPost key, so the service sends no KaPost pushes, and every
+        // KaPost kind false too, not only the key left out (iOS 09c9e601, audit 2026-11-28 M3).
+        val postsOn = com.kachat.app.ui.KaPostsFeature.isEnabled
+        val pubkey = if (!postsOn) null else runCatching {
             com.kachat.app.util.Secp256k1.G.multiply(java.math.BigInteger(1, privateKey)).normalize()
                 .getEncoded(true).joinToString("") { "%02x".format(it) }
         }.getOrNull()
-        val kinds = kaPostsKindsFlow.first()
+        val kinds = kaPostsKindsGated(kaPostsKindsFlow.first(), postsOn)
         val watchAuthors = if (pubkey == null) emptyList() else kaPostsWatchStore.get().watchedPubkeys()
         val hiddenAddresses = runCatching {
             settings.kapostsMuted(walletAddress).first() + settings.kapostsBlocked(walletAddress).first()
@@ -972,6 +980,11 @@ class PushRegistrationManager @Inject constructor(
         /** The registration's `app` field: K takes every kind of push (iOS 428a797b
          *  `PushNotificationManager.appMarker`, kachat-indexer docs/K_ALL_IN_ONE_PUSH.md). */
         internal const val APP_MARKER = "k"
+
+        /** KaPost's six kinds turned off while Posts is off; Play sound (the seventh) is every
+         *  push's and stays (iOS 09c9e601 `postsOn && kinds.kaPostsNotify*`). Pure. */
+        internal fun kaPostsKindsGated(kinds: List<Boolean>, postsOn: Boolean): List<Boolean> =
+            if (postsOn) kinds else kinds.mapIndexed { index, on -> if (index < 6) false else on }
 
         /**
          * KaPost addresses as the push service's pubkeys (iOS 428a797b `collectKaPostsHiddenPubkeys`):

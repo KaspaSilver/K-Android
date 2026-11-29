@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">Hủy</string>
     <string name="kp_check_address_history_before_trying_again">Hãy kiểm tra lịch sử của địa chỉ trước khi thử lại.</string>
     <string name="kp_trade_may_have_gone_through">Giao dịch có thể đã được thực hiện.</string>
-    <string name="kp_checking_address_lld_5b84c">Đang kiểm tra địa chỉ #%1$s</string>
     <string name="kp_close_bbfa7">Đóng</string>
     <string name="kp_coin_just_spent">Vừa được chi bởi một lần gửi</string>
     <string name="kp_coin_locked_by_covenant">Bị khóa bởi covenant</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">Địa chỉ trò chuyện và các địa chỉ thường của bạn có thể giữ kUSDT; địa chỉ kháng lượng tử thì không. Nhận sẽ cho bạn một địa chỉ thường mới để khoản thanh toán không gắn với tên .kachat của bạn.</string>
     <string name="kp_kusdt_not_audited">Chưa được kiểm toán độc lập. Chỉ giữ số tiền bạn chấp nhận mất.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT là USDT từ Ethereum và BNB Chain, được giữ 1:1 trong kho của Trestly và phát hành dưới dạng token trên Kaspa. kUSDT không do Tether phát hành, và chỉ Trestly mới có thể đổi lại thành USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">Đã tìm thấy %1$s cho đến nay</string>
     <string name="kp_market_cap_d5533">Vốn hóa thị trường</string>
     <string name="kp_minimum_the_site_set">Mức tối thiểu của trang</string>
     <string name="kp_mining_estimate_basis">Với hashrate mạng %1$s và phần thưởng khối %2$s. Chưa tính phí pool, điện và may mắn, và cả hai con số đều thay đổi.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">Được ghi cùng với hàng, để giao dịch này được nhận ra nếu bạn thêm lại.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">Ghi lại là giao dịch mua hoặc bán trong danh mục đầu tư bạn chọn.</string>
     <string name="kp_remove_from_the_pool">Rút khỏi pool</string>
-    <string name="kp_rename_account_90ddc">Đổi tên tài khoản</string>
     <string name="kp_rename_d3f4c">Đổi tên</string>
     <string name="kp_reorder_33d99">Sắp xếp lại</string>
     <string name="kp_reorder_portfolios_246bf">Sắp xếp lại danh mục đầu tư</string>

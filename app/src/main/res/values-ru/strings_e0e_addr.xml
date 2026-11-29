@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">Этот адрес не принадлежит этому аккаунту, поэтому K не будет покупать на него. Выберите другой адрес.</string>
+    <string name="e0e_some_addresses_stay_shown">Некоторые адреса остаются видимыми</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K не смог проверить ваши балансы kUSDT, поэтому адреса, на которых может быть kUSDT, остаются в списке. Попробуйте «Скрыть все» снова, когда будет связь.</string>
+    <string name="e0e_swap_payout_not_set_up">K не смог подготовить адрес, на который придут ваши Kaspa. Ничего не отправлено. Попробуйте снова.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">Покупка %1$s KAS — выберите портфель, в который её добавить. Стоимость подставится сама.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">Продажа %1$s KAS — выберите портфель, в который её добавить. Стоимость подставится сама.</string>
+</resources>

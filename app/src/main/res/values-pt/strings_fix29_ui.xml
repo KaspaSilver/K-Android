@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Audit 2026-11-29 U3: TalkBack's reorder actions on Settings > Customization > Kaspa Hub. -->
+<resources>
+    <string name="fix29_hub_move_up">Mover para cima</string>
+    <string name="fix29_hub_move_down">Mover para baixo</string>
+</resources>

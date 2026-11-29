@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">%1$s の受取アドレス</string>
     <string name="swap_destination_tag_optional">宛先タグ（任意）</string>
     <string name="swap_destination_tag_hint">受取アドレスが必要とする場合のみ（ほとんどの取引所が必要とします）。ないと取引所はコインを入金できません。</string>
-    <string name="swap_from_kusdt_lands">スワップ元（kUSDT はここに届きます）</string>
     <string name="swap_change">変更</string>
     <string name="swap_powered_by_trestly">Trestly 提供</string>
     <string name="swap_powered_by_changenow">ChangeNOW 提供</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">Trestly のサービス利用規約を読む</string>
     <string name="swap_trestly_checkbox">Trestly は K ではなく第三者であることを理解し、Trestly のサービス利用規約に同意します。</string>
     <string name="swap_before_you_swap">スワップの前に</string>
-    <string name="swap_from_picker_note">スワップの KAS と kUSDT はどちらもこのアドレスに残ります。</string>
-    <string name="swap_from">スワップ元</string>
     <string name="swap_pool_gives_nothing">この金額ではプールから何も受け取れません。</string>
     <string name="swap_pool_paused">Trestly のプールは現在一時停止中のため、スワップはしばらく停止しています。</string>
     <string name="swap_pool_breaker">プールのサーキットブレーカーにより、現在売却が制限されています。少ない金額で試すか、後でもう一度お試しください。</string>

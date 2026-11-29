@@ -29,9 +29,14 @@ class BoundedLruMapTest {
     }
 
     @Test
-    fun `the KaPost caches keep 500 posts`() {
+    fun `the KaPost caches keep 1000 posts and 500 failures, as iPhone`() {
         val map = BoundedLruMap<Int, Int>(BoundedLruMap.KAPOST_CACHE_ENTRIES)
-        repeat(2_000) { map[it] = it }
-        assertEquals(500, map.size)
+        repeat(3_000) { map[it] = it }
+        assertEquals(1_000, map.size)
+        val failures = BoundedLruMap<Int, Long>(BoundedLruMap.KAPOST_FAILURE_ENTRIES)
+        repeat(3_000) { failures[it] = it.toLong() }
+        assertEquals(500, failures.size)
+        // the newest stay
+        assertTrue(2_999 in failures && 2_500 in failures && 2_499 !in failures)
     }
 }

@@ -44,8 +44,18 @@ data class PortfolioTransactionEntity(
      *  picks between two copies (NEXTCLOUD_SYNC.md section 5, Portfolios). Stamped on save by
      *  [com.kachat.app.services.PortfolioLedgerStore]; null for rows saved before sync existed
      *  (v41->v42 migration). iOS `PortfolioTransaction.updatedAt`. */
-    val updatedAtMillis: Long? = null
-)
+    val updatedAtMillis: Long? = null,
+    /** The currency [fiatValue] is in (the app currency's lowercase code, "usd"). Null only on
+     *  rows saved before it existed (v46->v47 migration), which
+     *  [com.kachat.app.services.PortfolioLedgerStore.stampLegacyCurrencies] stamps once with the
+     *  app's currency at that moment. Without it a switch from USD to EUR added dollars bought to
+     *  euros held and called the sum EUR (iOS e0ecf6ec `fiatCurrency`, audit 2026-11-29). */
+    val fiatCurrency: String? = null,
+) {
+    /** True when [fiatValue] can be added to figures in [currencyCode]: same currency, or not yet
+     *  known (legacy rows are stamped on load, so that's only ever a moment). iOS `fiatIsIn`. */
+    fun fiatIsIn(currencyCode: String): Boolean = fiatCurrency == null || fiatCurrency == currencyCode
+}
 
 /**
  * One of up to 5 named, independent buy/sell ledgers a wallet can have — e.g. "Investing",
@@ -81,6 +91,9 @@ data class PortfolioFeeRecord(
     val amountSompi: Long,
     val timestampMillis: Long,
     val fiatValue: Double? = null,
+    /** The currency [fiatValue] is in (lowercase code); null on records saved before it existed,
+     *  stamped on load like a row's (iOS e0ecf6ec, audit 2026-11-29). */
+    val fiatCurrency: String? = null,
 ) {
     val amountKas: Double get() = amountSompi / 100_000_000.0
 }
@@ -92,6 +105,9 @@ data class PortfolioFeeSummary(
     val totalFiat: Double = 0.0,
     val count: Int = 0,
     val unpricedCount: Int = 0,
+    /** Some priced fee is in another currency than the app's, so [totalFiat] isn't one figure and
+     *  the card shows a dash instead (iOS e0ecf6ec, audit 2026-11-29). */
+    val fiatCurrencyMismatch: Boolean = false,
 )
 
 /**
@@ -109,6 +125,9 @@ data class RealizedPL(
     val uncoveredKas: Double = 0.0,
     /** Rows in the calculation whose price is still loading (they count as 0 until it lands). */
     val pendingPriceCount: Int = 0,
+    /** A buy or sell is recorded in another currency than the app's: the sums would mix the two,
+     *  so the card shows a dash instead (iOS e0ecf6ec, audit 2026-11-29). */
+    val fiatCurrencyMismatch: Boolean = false,
 ) {
     val amount: Double get() = proceeds - costBasis
 }

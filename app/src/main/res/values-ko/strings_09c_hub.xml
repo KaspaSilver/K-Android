@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Settings > Customization > Kaspa Hub and Show Profile Badge. -->
+<resources>
+    <string name="hub09c_show_profile_badge">프로필 배지 표시</string>
+    <string name="hub09c_choose_footer">Kaspa Hub에 표시할 항목을 고르세요.</string>
+    <string name="hub09c_sections_footer">섹션이 하나만 켜져 있으면 Kaspa Hub가 바로 엽니다. 하나도 없으면 Kaspa Hub가 독에서 사라집니다. 게시물을 끄면 기능 전체가 꺼져 프로필에서 사라지고 알림도 멈춥니다.</string>
+    <string name="hub09c_reorder_header">길게 눌러 끌면 순서를 바꿀 수 있습니다.</string>
+</resources>

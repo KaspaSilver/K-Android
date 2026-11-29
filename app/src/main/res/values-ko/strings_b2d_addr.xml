@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-address Received notifications (iOS b2d6775c, owner 2026-11-28) -->
+<resources>
+    <string name="b2d_addr_notifies">알림</string>
+    <string name="b2d_addr_silent">무음</string>
+    <string name="b2d_addr_receive_notify_on">받기 알림 켜짐</string>
+    <string name="b2d_addr_receive_notify_off">받기 알림 꺼짐</string>
+    <string name="b2d_addr_stops_chatting">채팅 밖에서 이 주소로 Kaspa가 보내져도 더 이상 알리지 않습니다. 알림 목록에는 계속 표시됩니다.</string>
+    <string name="b2d_addr_stops_spending">이 주소로 Kaspa가 들어와도 더 이상 알리지 않습니다. 알림 목록에는 계속 표시됩니다.</string>
+    <string name="b2d_addr_notifies_you">이 주소로 Kaspa가 들어오면 알려 줍니다.</string>
+    <string name="b2d_addr_app_wide_off">설정 &gt; 알림 &gt; 지갑에서 받기 알림이 꺼져 있어 지금은 이 주소가 알리지 않습니다.</string>
+</resources>

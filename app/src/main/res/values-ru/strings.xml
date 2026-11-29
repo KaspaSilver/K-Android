@@ -855,7 +855,6 @@
     <string name="send_to">Отправить в</string>
     <string name="couldnt_send_saved_as_draft">Не удалось отправить. Сохранено как черновик в этом чате.</string>
     <string name="wallet_title">Кошелёк</string>
-    <string name="wallet_total_balance">Общий баланс</string>
     <string name="wallet_chatting">Чат</string>
     <string name="wallet_spending">Траты</string>
     <string name="wallet_send">Отправить</string>
@@ -1507,7 +1506,6 @@
     <string name="kusdt_send_changed">Эта отправка изменилась, пока экран был открыт. Ничего не отправлено: проверьте её ещё раз и проведите.</string>
     <string name="kusdt_not_confirmed">Не подтверждено: сеть не ответила. Транзакция ещё может пройти. «Повторить» отправит ту же транзакцию, поэтому оплаты дважды не будет.</string>
     <string name="kusdt_build_failed">Не удалось создать транзакцию. Ничего не отправлено.</string>
-    <string name="token_held_on_addresses">Адресов: %1$d</string>
     <string name="token_received_title">Получено: %1$s</string>
     <string name="connection_not_set">Не задано</string>
     <string name="connection_trestly">Trestly</string>
@@ -1534,7 +1532,6 @@
     <string name="composer_send_dollars_subtitle">Отправьте доллары (kUSDT) этому контакту.</string>
     <string name="generate_new_address">Создать новый адрес</string>
     <string name="send_dollars">Отправить доллары</string>
-    <string name="tap_to_manage">Нажмите, чтобы управлять</string>
     <string name="token_about_kusdt">kUSDT — это USDT из Ethereum и BNB Chain, хранящиеся 1:1 в хранилище Trestly и выпущенные как токен в Kaspa. Их выпускает не Tether, и только Trestly может обменять их обратно на USDT.</string>
     <string name="token_about_title">О %1$s</string>
     <string name="token_activity_bridged_in">Получено через мост</string>
@@ -1547,7 +1544,6 @@
     <string name="token_amount_accessibility">Сумма (%1$s)</string>
     <string name="token_available">Доступно: %1$s</string>
     <string name="token_back_to_this_address">Вернётся на этот адрес</string>
-    <string name="token_balance_title">Баланс %1$s</string>
     <string name="token_bridged_by">Мост от %1$s</string>
     <string name="token_building_transaction">Создаю транзакцию…</string>
     <string name="token_check_again">Проверить снова</string>
@@ -1568,7 +1564,6 @@
     <string name="token_found_addresses">Найдено адресов с %2$s: %1$d.</string>
     <string name="token_fund_hint">Выберите, с какого вашего адреса взять KAS, смахните вверх — и вы снова здесь.</string>
     <string name="token_goes_with_it">Отправляется вместе</string>
-    <string name="token_held_on">Хранится на</string>
     <string name="token_held_with_it">%1$s хранится вместе</string>
     <string name="token_hidden_count">Скрыто: %1$d. Они всё равно учитываются в сумме.</string>
     <string name="token_hide_address_subtitle">Убирает его из этого списка. Вернуть можно в «Видимости адресов %1$s».</string>

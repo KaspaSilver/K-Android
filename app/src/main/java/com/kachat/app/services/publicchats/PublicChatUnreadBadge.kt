@@ -31,7 +31,8 @@ import javax.inject.Singleton
  *   counts chats and groups only (iOS 961fc05a badge split, owner 2026-11-25:
  *   `AppTabBadge.publicRoomUnreadCount`, `appIconCount`).
  *
- * A room counts messages from other people newer than its read marker, a long voice note once;
+ * A room counts messages from other people newer than its read marker, and those the indexer
+ * served late (iOS e0ecf6ec `lateUnreadByChannel`), a long voice note once;
  * one marked unread by hand counts at least one; the room on screen and a default room switched
  * off count nothing. Service rooms (the chess arena) are never counted. Published only when the
  * number changes, after a short settle, so the dock doesn't redraw for every message.
@@ -62,7 +63,7 @@ class PublicChatUnreadBadge @Inject constructor(
             } else {
                 combine(rooms.map { channel ->
                     val name = channel.channelName
-                    repository.roomSummary(name, me, read.lastReadByChannel[name]).map { summary ->
+                    repository.roomSummary(name, me, read.lastReadByChannel[name], read.lateUnread[name].orEmpty()).map { summary ->
                         // A default room switched off in Public Chats settings is never counted,
                         // nor the room on screen (iOS `unreadCount` while `isViewing`: the dock
                         // stays on screen inside a room); one marked unread by hand shows at

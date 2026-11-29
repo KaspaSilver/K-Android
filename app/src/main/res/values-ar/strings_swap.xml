@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">استلام %1$s على</string>
     <string name="swap_destination_tag_optional">وسم الوجهة (اختياري)</string>
     <string name="swap_destination_tag_hint">فقط إذا كان عنوان الاستلام يحتاج إليه، كما في معظم المنصات. بدونه لا تستطيع المنصة إضافة عملاتك إلى حسابك.</string>
-    <string name="swap_from_kusdt_lands">المبادلة من (تصل kUSDT هنا)</string>
     <string name="swap_change">تغيير</string>
     <string name="swap_powered_by_trestly">بدعم من Trestly</string>
     <string name="swap_powered_by_changenow">بدعم من ChangeNOW</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">اقرأ شروط خدمة Trestly</string>
     <string name="swap_trestly_checkbox">أفهم أن Trestly طرف ثالث وليس K، وأوافق على شروط خدمة Trestly.</string>
     <string name="swap_before_you_swap">قبل المبادلة</string>
-    <string name="swap_from_picker_note">تبقى KAS وkUSDT الخاصة بالمبادلة على هذا العنوان.</string>
-    <string name="swap_from">المبادلة من</string>
     <string name="swap_pool_gives_nothing">لا يعطي المجمّع شيئًا مقابل هذا المبلغ.</string>
     <string name="swap_pool_paused">مجمّع Trestly متوقف مؤقتًا الآن، لذا المبادلات متوقفة حاليًا.</string>
     <string name="swap_pool_breaker">يقيّد قاطع الدائرة في المجمّع البيع الآن. جرّب مبلغًا أصغر، أو أعد المحاولة لاحقًا.</string>

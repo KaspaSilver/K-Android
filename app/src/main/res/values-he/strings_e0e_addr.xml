@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">הכתובת הזו אינה מכתובות החשבון הזה, ולכן K לא יקנה אליה. בחר כתובת אחרת.</string>
+    <string name="e0e_some_addresses_stay_shown">חלק מהכתובות נשארות מוצגות</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K לא הצליח לבדוק את יתרות ה-kUSDT שלך, ולכן כתובות שעשויות להחזיק kUSDT נשארות ברשימה. נסה שוב את \'הסתר הכול\' כשתהיה מחובר.</string>
+    <string name="e0e_swap_payout_not_set_up">K לא הצליח להכין את הכתובת שאליה יגיע ה-Kaspa שלך. שום דבר לא נשלח. נסה שוב.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">קנייה של %1$s KAS – בחר לאיזה תיק להוסיף אותה. הערך שלה יתמלא אוטומטית.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">מכירה של %1$s KAS – בחר לאיזה תיק להוסיף אותה. הערך שלה יתמלא אוטומטית.</string>
+</resources>

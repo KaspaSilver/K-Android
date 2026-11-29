@@ -4651,18 +4651,21 @@ class ChatRepository @Inject constructor(
             nearTimestamp: Long,
             /** Placeholders whose send failed with a definite error ([DefiniteSendFailures]). */
             definitelyFailed: Set<String> = emptySet(),
+            nowMs: Long = System.currentTimeMillis(),
         ): ProvisionalMatch {
             if (candidates.isEmpty()) return ProvisionalMatch.None
             val body = plaintextBody?.trim()
             if (!body.isNullOrEmpty()) {
                 val sameText = candidates.filter { it.plaintextBody?.trim() == body }
                 // A Failed row is taken over only by what can be its own copy (audit C3): never
-                // one that failed for sure, and only a copy sent within minutes of it - not an
-                // own send of the same text from another device hours later.
+                // one that failed for sure, and only a copy sent within 5 minutes of it - not an
+                // own send of the same text from another device hours later. A copy with no time
+                // yet (the mempool) is new: now (iOS e0ecf6ec `sentNear`).
+                val copyMs = if (nearTimestamp > 0L) nearTimestamp else nowMs
                 (sameText.firstOrNull { it.deliveryStatus == "pending" }
                     ?: sameText.firstOrNull {
                         it.deliveryStatus == "failed" && it.id !in definitelyFailed &&
-                            nearTimestamp > 0L && isOwnCopyTime(it.blockTimestamp, nearTimestamp)
+                            isOwnCopyTime(it.blockTimestamp, copyMs)
                     })
                     ?.let { return ProvisionalMatch.Exact(it) }
             }
@@ -5078,8 +5081,9 @@ class ChatRepository @Inject constructor(
          * How far from a placeholder a delivered message with the same text may sit and still be
          * that send's own copy, for the repair sweep and a Failed row (audit 2026-11-27 C3). The
          * real pair is seconds apart; 48 hours let an earlier "ok" delete a later Failed "ok".
+         * 5 minutes, as iOS e0ecf6ec `failedRowTakeoverWindowMs` (audit 2026-11-29 C3; it was 10).
          */
-        internal const val PROVISIONAL_OWN_COPY_WINDOW_MS = PROVISIONAL_CLOCK_SKEW_MS
+        internal const val PROVISIONAL_OWN_COPY_WINDOW_MS = 5L * 60 * 1000
 
         /** Whether a copy at [copyTimestamp] can belong to a send placed at [placeholderTimestamp]. */
         internal fun isOwnCopyTime(placeholderTimestamp: Long, copyTimestamp: Long): Boolean =

@@ -855,7 +855,6 @@
     <string name="send_to">Enviar para</string>
     <string name="couldnt_send_saved_as_draft">Não foi possível enviar. Salvo como rascunho nesta conversa.</string>
     <string name="wallet_title">Carteira</string>
-    <string name="wallet_total_balance">Saldo total</string>
     <string name="wallet_chatting">Chat</string>
     <string name="wallet_spending">Gasto</string>
     <string name="wallet_send">Enviar</string>
@@ -1505,7 +1504,6 @@
     <string name="kusdt_send_changed">Este envio mudou enquanto a tela estava aberta. Nada foi enviado: confira de novo e deslize.</string>
     <string name="kusdt_not_confirmed">Não confirmada: a rede não respondeu. Ela ainda pode passar. Tentar novamente reenvia a mesma transação, então não dá para pagar duas vezes.</string>
     <string name="kusdt_build_failed">Não foi possível criar a transação. Nada foi enviado.</string>
-    <string name="token_held_on_addresses">%1$d endereços</string>
     <string name="token_received_title">Recebido: %1$s</string>
     <string name="connection_not_set">Não definido</string>
     <string name="connection_trestly">Trestly</string>
@@ -1532,7 +1530,6 @@
     <string name="composer_send_dollars_subtitle">Envie dólares (kUSDT) para este contato.</string>
     <string name="generate_new_address">Gerar novo endereco</string>
     <string name="send_dollars">Enviar dólares</string>
-    <string name="tap_to_manage">Toque para gerenciar</string>
     <string name="token_about_kusdt">kUSDT é USDT da Ethereum e da BNB Chain, mantido 1:1 no cofre da Trestly e emitido como token na Kaspa. Não é emitido pela Tether, e só a Trestly pode convertê-lo de volta em USDT.</string>
     <string name="token_about_title">Sobre o %1$s</string>
     <string name="token_activity_bridged_in">Recebido via ponte</string>
@@ -1545,7 +1542,6 @@
     <string name="token_amount_accessibility">Valor (%1$s)</string>
     <string name="token_available">Disponível: %1$s</string>
     <string name="token_back_to_this_address">De volta a este endereço</string>
-    <string name="token_balance_title">Saldo de %1$s</string>
     <string name="token_bridged_by">Ponte da %1$s</string>
     <string name="token_building_transaction">Criando a transação…</string>
     <string name="token_check_again">Verificar novamente</string>
@@ -1566,7 +1562,6 @@
     <string name="token_found_addresses">%1$d endereços com %2$s encontrados.</string>
     <string name="token_fund_hint">Escolha de qual dos seus endereços vem o KAS, deslize para cima e você volta aqui.</string>
     <string name="token_goes_with_it">Vai junto</string>
-    <string name="token_held_on">Mantido em</string>
     <string name="token_held_with_it">%1$s guardados junto</string>
     <string name="token_hidden_count">%1$d ocultos: ainda contam no total.</string>
     <string name="token_hide_address_subtitle">Tira-o desta lista. Reative-o em Visibilidade de endereços %1$s.</string>

@@ -3,6 +3,9 @@ package com.kachat.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -98,6 +101,9 @@ fun KaspaAddressBalanceCard(
     modifier: Modifier = Modifier,
     /** The full address under the name (iOS 824a30bb), on the address's own page. */
     address: String? = null,
+    /** What makes the total up, under a divider (iOS 09c9e601: Manage Addresses' Total Balance,
+     *  Chatting and Spending). A null amount isn't known yet: a dash. */
+    parts: List<Pair<String, Long?>> = emptyList(),
     priceViewModel: KasPriceViewModel = hiltViewModel(),
 ) {
     AddressBalanceCard(
@@ -106,7 +112,30 @@ fun KaspaAddressBalanceCard(
         detail = kaspaFiatText(sompi, priceViewModel),
         modifier = modifier,
         address = address,
-    )
+    ) {
+        if (parts.isNotEmpty()) {
+            val colors = LocalAppColors.current
+            HorizontalDivider(color = colors.divider, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                parts.forEach { (partLabel, partSompi) ->
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(partLabel, color = colors.textSecondary, fontSize = 12.sp, maxLines = 1)
+                        KachatFitText(
+                            partSompi?.let { KaspaUnit.groupedAmount(it) } ?: "--",
+                            color = colors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            minScale = 0.7f,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

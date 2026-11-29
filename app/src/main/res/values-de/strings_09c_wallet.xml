@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Wallet Receive sheet, Tap To Fund Your Chatting Address -->
+<resources>
+    <string name="fund09c_tap_to_fund">Tippe, um deine Chat-Adresse aufzuladen</string>
+    <string name="fund09c_receive_kaspa_sub">Zeige den QR-Code deiner Chat-Adresse, um bezahlt zu werden, oder kopiere die Adresse.</string>
+    <string name="wallet09c_receive_chatting_sub">Die Adresse, an die man dir schreibt und zahlt.</string>
+    <string name="wallet09c_receive_fresh_sub">Eine neue, nie benutzte Adresse, damit diese Zahlung von deinem Benutzernamen und deinen Chats getrennt bleibt.</string>
+</resources>

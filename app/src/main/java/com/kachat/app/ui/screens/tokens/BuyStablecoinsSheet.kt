@@ -232,7 +232,17 @@ private fun TrestlyConnectPage(
     }
     var fresh by remember { mutableStateOf<Pair<Int, String>?>(null) }
     LaunchedEffect(Unit) {
-        if (fresh == null) fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { tokenWallet.freshReceiveAddress() }
+        if (fresh == null) fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            tokenWallet.freshReceiveAddress(com.kachat.app.services.WalletManager.FreshSlotPurpose.TRESTLY_OPEN)
+        }
+    }
+    /** The fresh address was the one opened: its hold stays (iOS e0ecf6ec). */
+    var openedFresh by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            // the fresh address wasn't the one opened: other screens may give it out
+            if (!openedFresh) tokenWallet.releaseFreshReceiveAddress(com.kachat.app.services.WalletManager.FreshSlotPurpose.TRESTLY_OPEN)
+        }
     }
     /** Each spending address's KAS (Manage Addresses' list), shown under its kUSDT; null until read. */
     var entries by remember { mutableStateOf<List<WalletService.SpendingAddressEntry>?>(null) }
@@ -312,6 +322,7 @@ private fun TrestlyConnectPage(
                 val freshPick = fresh
                 if (freshPick != null && target.address == freshPick.second) {
                     // handed out now: it goes on Manage Addresses' list and is watched
+                    openedFresh = true
                     scope.launch { tokenWallet.revealFreshReceiveAddress(freshPick.first) }
                 }
                 onOpen(target)

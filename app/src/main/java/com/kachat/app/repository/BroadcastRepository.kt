@@ -165,6 +165,8 @@ class BroadcastRepository @Inject constructor(
     private val readState: com.kachat.app.services.BroadcastReadStateStore,
     // A new message that @'s you: a row in Profile's bell (iOS d089011f `insertRoomMessages`).
     private val roomMentionBell: dagger.Lazy<com.kachat.app.services.RoomMentionBell>,
+    // Which room is open: a late row there isn't unread (iOS e0ecf6ec `noteLateUnread`).
+    private val broadcastNotifier: dagger.Lazy<com.kachat.app.services.publicchats.BroadcastNotifier>,
 ) {
     /**
      * Where a room's sends run - messages, edits, reactions, retries and voice notes - so they
@@ -209,7 +211,12 @@ class BroadcastRepository @Inject constructor(
         // yet" until it is opened or the next sweep reaches it (release audit 2026-11-27 E3): its
         // newest page, fetched as the room row's sweep fetches it. Quiet - nothing is bannered.
         if (shouldFetchNewestOnJoin(name, alreadyJoined, notify)) {
-            pushFetchScope.launch { runCatching { fetchNewestFromIndexer(name) } }
+            // For the account that joined it, and only while it's still joined (iOS e0ecf6ec).
+            pushFetchScope.launch {
+                if (myAddress() != address) return@launch
+                if (database.broadcastDao().getJoinedChannels(address).first().none { it.channelName == name }) return@launch
+                runCatching { fetchNewestFromIndexer(name) }
+            }
         }
     }
 
@@ -319,7 +326,13 @@ class BroadcastRepository @Inject constructor(
      * room and never counting reactions - they are not messages anyone reads. [lastReadMs] null
      * means the room has no marker yet, so nothing in it counts as unread.
      */
-    fun roomSummary(channelName: String, myAddress: String?, lastReadMs: Long?): Flow<RoomSummary> {
+    fun roomSummary(
+        channelName: String,
+        myAddress: String?,
+        lastReadMs: Long?,
+        /** Rows served late (older than the marker, arrived after it): counted too (iOS e0ecf6ec). */
+        lateIds: Set<String> = emptySet(),
+    ): Flow<RoomSummary> {
         // Every write to the room table re-runs each joined room's summary, so it is read in SQL
         // (audit H4): the newest plain row and the plain unread count there, and only the rows
         // that may be reactions, edits or voice-note parts come back to be parsed.
@@ -343,10 +356,13 @@ class BroadcastRepository @Inject constructor(
                 ) { plainCount, marked ->
                     // A long voice note's parts count once (iOS 1b15521 `unreadCount`).
                     val seenNotes = HashSet<String>()
-                    plainCount + marked.count {
+                    val newer = plainCount + marked.count {
                         isReadableContent(it.content) &&
                             (com.kachat.app.util.BroadcastVoiceParts.noteKey(it)?.let { note -> seenNotes.add(note) } ?: true)
                     }
+                    // Rows the indexer served late, read again with every write to the table.
+                    if (lateIds.isEmpty()) newer
+                    else newer + lateUnreadCount(channelName, lateIds, lastReadMs, me, hidden.toSet(), seenNotes)
                 }
                 // Its newest edit, read with it, so a room never opened still previews the edit.
                 val lastWithEdit = lastMessage.distinctUntilChanged().flatMapLatest { last ->
@@ -357,6 +373,28 @@ class BroadcastRepository @Inject constructor(
             }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
+    }
+
+    /** How many of [lateIds] still count: stored in [channelName], not newer than the marker
+     *  (those are counted already), from someone else, on the running network, not hidden, and
+     *  readable, a long voice note once. */
+    private suspend fun lateUnreadCount(
+        channelName: String,
+        lateIds: Set<String>,
+        lastReadMs: Long,
+        me: String,
+        hidden: Set<String>,
+        seenNotes: HashSet<String>,
+    ): Int {
+        val dao = database.broadcastDao()
+        val prefix = networkSenderPattern().removeSuffix("%")
+        return lateIds.count { id ->
+            val row = dao.getMessage(id) ?: return@count false
+            row.channelName == channelName && row.blockTimestamp <= lastReadMs && row.deliveryStatus == "sent" &&
+                row.senderAddress != me && row.senderAddress.startsWith(prefix) && row.senderAddress !in hidden &&
+                isReadableContent(row.content) &&
+                (com.kachat.app.util.BroadcastVoiceParts.noteKey(row)?.let { note -> seenNotes.add(note) } ?: true)
+        }
     }
 
     /** The text of the newest edit among [rows] (newest first) that names [targetTxId]. */
@@ -1397,6 +1435,24 @@ class BroadcastRepository @Inject constructor(
     suspend fun fetchNewestFromIndexer(channelName: String, limit: Int = 40): List<BroadcastMessageEntity> =
         fetchNewestAndMerge(channelName, limit).orEmpty()
 
+    /** [fetchNewestFromIndexer], null when there was no answer (no indexer for the room, it is
+     *  marked down, the request failed, or the account changed): the sweep's turn counts only
+     *  once every room it covers answered (iOS e0ecf6ec `fetchNewestAndMerge`'s Bool). */
+    suspend fun fetchNewestFromIndexerOrNull(channelName: String, limit: Int = 40): List<BroadcastMessageEntity>? =
+        fetchNewestAndMerge(channelName, limit)
+
+    /** Rooms a push came for while the app was open, read on every sweep beat until the pushed
+     *  message is in (iOS e0ecf6ec `pushedRoomWindows`). */
+    val pushedRoomWindows = com.kachat.app.services.publicchats.PushedRoomWindows()
+
+    /** Ends [channel]'s pushed window once every message it waits for is in the store. */
+    suspend fun settlePushedRoomWindow(channel: String) {
+        val waiting = pushedRoomWindows.waitingFor(channel) ?: return
+        val dao = database.broadcastDao()
+        val held = waiting.filterTo(HashSet()) { dao.getMessage(it) != null || dao.getMessage(it.uppercase()) != null }
+        pushedRoomWindows.settle(channel, held)
+    }
+
     /**
      * Asks the indexer for a room's newest rows right now and merges them: what the chess arena
      * does just before a player picks a room. False when there is no indexer for the room or the
@@ -1422,12 +1478,22 @@ class BroadcastRepository @Inject constructor(
      */
     suspend fun fetchBeforePushBanner(rawChannel: String, txId: String?, timeoutMs: Long = PUSH_BANNER_FETCH_TIMEOUT_MS) {
         val channel = MessageProtocol.normalizeChannelName(rawChannel)
+        // A room push reached the phone: rooms' push works (iOS e0ecf6ec `willPresent`,
+        // `PushKindReliability.rooms`).
+        com.kachat.app.services.PushKindReliability.rooms.notePush(txId)
         if (joinedChannelsNow().none { it.channelName == channel }) return
         val base = indexerBaseUrl(channel)
         if (base.isEmpty() || base in _unreachableIndexers.value) return
         if (channel == ARENA && arenaIndexerDown.value) return
         val deadline = System.currentTimeMillis() + timeoutMs
         val wanted = txId?.trim()?.lowercase()?.takeIf { PushBannerFetch.isTxIdShaped(it) }
+        // Until its message is in, the room is read on every sweep beat for a while (iOS e0ecf6ec,
+        // audit 2026-11-29): giving up here after a few seconds left it to the 5-minute push
+        // pacing. Opened now, ended as soon as the message is found.
+        pushedRoomWindows.open(
+            channel, wanted, System.currentTimeMillis(),
+            com.kachat.app.services.publicchats.PushedRoomWindows.windowLengthMs(com.kachat.app.services.ForegroundBeat.intervalMs),
+        )
         while (true) {
             val left = deadline - System.currentTimeMillis()
             if (left <= 0) return
@@ -1435,7 +1501,10 @@ class BroadcastRepository @Inject constructor(
             val ok = kotlinx.coroutines.withTimeoutOrNull(left) { job.await() } ?: false
             if (!ok || wanted == null) return
             val dao = database.broadcastDao()
-            if (dao.getMessage(wanted) != null || dao.getMessage(wanted.uppercase()) != null) return
+            if (dao.getMessage(wanted) != null || dao.getMessage(wanted.uppercase()) != null) {
+                settlePushedRoomWindow(channel)
+                return
+            }
             if (System.currentTimeMillis() + PushBannerFetch.RETRY_GAP_MS >= deadline) return
             kotlinx.coroutines.delay(PushBannerFetch.RETRY_GAP_MS)
         }
@@ -1604,7 +1673,40 @@ class BroadcastRepository @Inject constructor(
         if (deletes.isNotEmpty() && stillWanted()) applyIncomingDeletes(deletes, channelName)
         // each new message that @'s you: a row in Profile's bell (iOS d089011f)
         if (inserted.isNotEmpty() && stillWanted()) roomMentionBell.get().recordMentions(inserted)
+        // rows served late count as unread (iOS e0ecf6ec `noteLateUnread`)
+        if (inserted.isNotEmpty() && stillWanted()) noteLateUnread(inserted)
         return Admitted(inserted, unknown, recentUnknown)
+    }
+
+    /**
+     * Notes the rows just stored that are late ([com.kachat.app.services.publicchats.RoomLateUnread]):
+     * not ours, from after joining, at most 10 minutes older than the room's read marker, while
+     * the room isn't open. They count as unread until the room is read (iOS e0ecf6ec).
+     */
+    suspend fun noteLateUnread(inserted: List<BroadcastMessageEntity>) {
+        if (inserted.isEmpty()) return
+        val owner = myAddress() ?: return
+        if (readState.currentWallet != owner.lowercase()) return
+        val markers = readState.state.value.lastReadByChannel
+        if (inserted.none { it.channelName in markers }) return
+        val joinedAt = database.broadcastDao().getJoinedChannels(owner).first().associate { it.channelName to it.joinedAt }
+        val notifier = broadcastNotifier.get()
+        val late = inserted.filter { row ->
+            val channel = row.channelName
+            com.kachat.app.services.publicchats.RoomLateUnread.isLate(
+                blockTimeMs = row.blockTimestamp,
+                markerMs = markers[channel],
+                joinedAtMs = joinedAt[channel] ?: 0L,
+                isOwn = com.kachat.app.util.KaspaNetwork.isSameAccount(row.senderAddress, owner),
+                isViewing = notifier.isViewingChannel(channel),
+                isControlEnvelope = com.kachat.app.util.isRoomControlEnvelope(row.content),
+                isServiceOrHiddenRoom = channel in FeaturedBroadcastChannels.SERVICE_CHANNELS ||
+                    channel in FeaturedBroadcastChannels.HIDDEN_INDEXER_ROOMS,
+            )
+        }
+        for ((channel, rows) in late.groupBy { it.channelName }) {
+            readState.noteLateUnread(owner, channel, rows.map { it.id })
+        }
     }
 
     // MARK: - Deleted for everyone, and removed from the indexer (iOS 2026-11-25)
@@ -2852,4 +2954,5 @@ class BroadcastRepository @Inject constructor(
  *  room the person added ([notify]: a silent join is the app's own machinery, which has its own
  *  fetches) that wasn't joined before, and not a service room, which never shows a row. */
 internal fun shouldFetchNewestOnJoin(name: String, alreadyJoined: Boolean, notify: Boolean): Boolean =
-    notify && !alreadyJoined && name !in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS
+    notify && !alreadyJoined && name !in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS &&
+        name !in com.kachat.app.models.FeaturedBroadcastChannels.HIDDEN_INDEXER_ROOMS

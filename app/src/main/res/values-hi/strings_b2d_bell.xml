@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Profile's bell: Clear All (iOS a0271930), from the iPhone's Localizable.strings. -->
+<resources>
+    <string name="b2d_bell_clear_all_title">सभी सूचनाएँ साफ़ करें?</string>
+    <string name="b2d_bell_clear_all_message">ये इस फ़ोन पर इस सूची से हटा दी जाएँगी। नई सूचनाएँ आती रहेंगी।</string>
+</resources>

@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">Recibir %1$s en</string>
     <string name="swap_destination_tag_optional">Etiqueta de destino (opcional)</string>
     <string name="swap_destination_tag_hint">Solo si la dirección de destino la necesita, como en la mayoría de los exchanges. Sin ella, el exchange no puede acreditar tus monedas.</string>
-    <string name="swap_from_kusdt_lands">Intercambiar desde (aquí llegan los kUSDT)</string>
     <string name="swap_change">Cambiar</string>
     <string name="swap_powered_by_trestly">Con tecnología de Trestly</string>
     <string name="swap_powered_by_changenow">Con tecnología de ChangeNOW</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">Leer los Términos de servicio de Trestly</string>
     <string name="swap_trestly_checkbox">Entiendo que Trestly es un tercero, no K, y acepto los Términos de servicio de Trestly.</string>
     <string name="swap_before_you_swap">Antes de intercambiar</string>
-    <string name="swap_from_picker_note">Los KAS y kUSDT del intercambio se quedan en esta dirección.</string>
-    <string name="swap_from">Intercambiar desde</string>
     <string name="swap_pool_gives_nothing">El pool no da nada por este importe.</string>
     <string name="swap_pool_paused">El pool de Trestly está en pausa ahora mismo, así que los intercambios están detenidos por el momento.</string>
     <string name="swap_pool_breaker">El cortacircuitos del pool limita las ventas ahora mismo. Prueba con un importe menor o más tarde.</string>

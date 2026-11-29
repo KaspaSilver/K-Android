@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Wallet Receive sheet, Tap To Fund Your Chatting Address -->
+<resources>
+    <string name="fund09c_tap_to_fund">Нажмите, чтобы пополнить адрес для чатов</string>
+    <string name="fund09c_receive_kaspa_sub">Покажите QR-код адреса для чатов, чтобы вам заплатили, или скопируйте адрес.</string>
+    <string name="wallet09c_receive_chatting_sub">Адрес, на который вам пишут и платят.</string>
+    <string name="wallet09c_receive_fresh_sub">Новый, ни разу не использованный адрес: этот платёж не связан с вашим именем пользователя и чатами.</string>
+</resources>

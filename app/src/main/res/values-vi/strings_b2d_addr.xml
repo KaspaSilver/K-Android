@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-address Received notifications (iOS b2d6775c, owner 2026-11-28) -->
+<resources>
+    <string name="b2d_addr_notifies">Có thông báo</string>
+    <string name="b2d_addr_silent">Im lặng</string>
+    <string name="b2d_addr_receive_notify_on">Bật thông báo nhận tiền</string>
+    <string name="b2d_addr_receive_notify_off">Tắt thông báo nhận tiền</string>
+    <string name="b2d_addr_stops_chatting">Không còn thông báo khi có Kaspa gửi đến địa chỉ này bên ngoài cuộc trò chuyện. Vẫn được liệt kê trong Thông báo.</string>
+    <string name="b2d_addr_stops_spending">Không còn thông báo khi có Kaspa đến địa chỉ này. Vẫn được liệt kê trong Thông báo.</string>
+    <string name="b2d_addr_notifies_you">Thông báo cho bạn khi có Kaspa đến địa chỉ này.</string>
+    <string name="b2d_addr_app_wide_off">Thông báo nhận tiền đang tắt trong Cài đặt &gt; Thông báo &gt; Ví, nên địa chỉ này hiện không thông báo.</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">Bu adres bu hesaba ait değil, bu yüzden K bu adrese alım yapmaz. Başka bir adres seçin.</string>
+    <string name="e0e_some_addresses_stay_shown">Bazı Adresler Görünür Kalıyor</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K kUSDT bakiyelerinizi kontrol edemedi, bu yüzden kUSDT tutuyor olabilecek adresler listede kalıyor. Bağlandığınızda Tümünü Gizle\'yi tekrar deneyin.</string>
+    <string name="e0e_swap_payout_not_set_up">K, Kaspa\'nızın geleceği adresi hazırlayamadı. Hiçbir şey gönderilmedi. Tekrar deneyin.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">%1$s KAS alımı – hangi portföye ekleneceğini seçin. Değeri otomatik olarak doldurulur.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">%1$s KAS satışı – hangi portföye ekleneceğini seçin. Değeri otomatik olarak doldurulur.</string>
+</resources>

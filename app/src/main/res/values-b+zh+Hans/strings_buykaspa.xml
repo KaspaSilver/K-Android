@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">跨链桥</string>
     <string name="buykaspa_eth_note">K 的以太坊地址由这个账户的助记词生成,和任何以太坊钱包生成的一样。</string>
     <string name="buykaspa_fresh_note">一个从未使用过的新地址,让这笔购买与你的用户名和聊天分开。</string>
-    <string name="buykaspa_chatting_note">别人给你发消息和付款的地址。</string>
     <string name="buykaspa_fresh_address">新地址</string>
     <string name="buykaspa_reload">重新加载</string>
 </resources>

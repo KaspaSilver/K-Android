@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
@@ -30,9 +31,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -85,8 +88,11 @@ class AllNotificationsBadge @Inject constructor(
 
     val count: StateFlow<Int> = combine(
         kaPostsUnseen.unseenCount, walletCenter.entries, walletCenter.lastSeenAt,
-    ) { kaPosts, entries, seenAt ->
-        kaPosts + entries.count { it.timestampMs > seenAt }
+        // Posts switched off (Settings > Customization > Kaspa Hub): its activity doesn't count,
+        // on the dock or on the bell (iOS 09c9e601, audit 2026-11-28 L13)
+        com.kachat.app.ui.KaPostsFeature.enabled,
+    ) { kaPosts, entries, seenAt, postsOn ->
+        (if (postsOn) kaPosts else 0) + entries.count { it.timestampMs > seenAt }
     }.stateIn(scope, SharingStarted.Eagerly, 0)
 
     init {
@@ -201,6 +207,37 @@ fun AllNotificationsSheet(
         }
         Column(Modifier.fillMaxSize().background(colors.background).navigationBarsPadding()) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                // Clear All, top left (iOS a0271930, owner 2026-11-28); rows also swipe left to delete.
+                val kaPostItems by viewModel.notifications.collectAsState()
+                val mutedSet by viewModel.muted.collectAsState()
+                val blockedSet by viewModel.blocked.collectAsState()
+                // Posts switched off: its rows aren't listed (iOS 09c9e601)
+                val bellPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+                val hasRows = walletEntries.isNotEmpty() ||
+                    (bellPostsOn && kaPostItems.any { !viewModel.isHidden(it.actorAddress, mutedSet, blockedSet) })
+                val haptic = com.kachat.app.util.rememberHaptics()
+                BellClearAllButton(
+                    enabled = hasRows,
+                    onConfirm = {
+                        // the wallet's rows go with their ids, KaPost's up to the newest one loaded;
+                        // with Posts off none of its rows is shown, so none is cleared (audit N3)
+                        // Only the wallet rows on screen: the list holds back ones older than the
+                        // oldest loaded post while more pages are to come, and those weren't seen
+                        // (iOS audit 2026-11-29). Read before the KaPost rows are cleared.
+                        val shownPosts = if (bellPostsOn) {
+                            kaPostItems.filterNot { viewModel.isHidden(it.actorAddress, mutedSet, blockedSet) }
+                        } else emptyList()
+                        val postPaging = viewModel.pagingState(KaPostsViewModel.PAGE_NOTIFICATIONS)
+                        val shownWallet = GlobalNotificationCenterStore.shownInBell(
+                            walletEntries, shownPosts.minOfOrNull { it.timestampMs },
+                            postPaging.hasMore && postPaging.error == null,
+                        )
+                        viewModel.clearAllNotifications(postsOn = bellPostsOn)
+                        allViewModel.walletCenter.remove(shownWallet.map { it.id })
+                        haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                    },
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
                 SheetBarButton(stringResource(R.string.done), onClick = close, modifier = Modifier.align(Alignment.CenterEnd))
             }
             Text(
@@ -237,6 +274,7 @@ fun AllNotificationsSheet(
                     onOpenWalletEntry = { entry ->
                         openGlobalNotificationEntry(entry, walletViewModel, navController) { then -> closeThen(then) }
                     },
+                    onDeleteWalletEntry = { entry -> allViewModel.walletCenter.remove(entry.id) },
                 )
             }
         }
@@ -296,4 +334,95 @@ internal fun KaPostsWalletNotificationRow(entry: GlobalNotificationCenterStore.E
             modifier = Modifier.size(18.dp),
         )
     }
+}
+
+/**
+ * The bell's Clear All (iOS a0271930): it asks first, in a confirmation that points at the button
+ * (iOS `.confirmationDialog` on the button, shown as its popover): the title, what it does, and a
+ * red Clear All. A tap outside it, or Back, leaves everything as it is.
+ */
+@Composable
+internal fun BellClearAllButton(enabled: Boolean, onConfirm: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalAppColors.current
+    var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val clearAll = stringResource(R.string.notification_center_clear_all)
+    Box(modifier) {
+        SheetBarButton(clearAll, onClick = { asking = true }, enabled = enabled)
+        if (asking) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.ui.window.Popup(
+                alignment = Alignment.TopStart,
+                offset = with(density) { androidx.compose.ui.unit.IntOffset(0, 52.dp.roundToPx()) },
+                onDismissRequest = { asking = false },
+                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(270.dp)
+                        .shadow(12.dp, RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (colors.isDark) Color(0xFF2C2C2E) else Color(0xFFF9F9F9)),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.b2d_bell_clear_all_title),
+                            color = colors.textSecondary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        Text(
+                            stringResource(R.string.b2d_bell_clear_all_message),
+                            color = colors.textSecondary,
+                            fontSize = 13.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                    androidx.compose.material3.HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                asking = false
+                                onConfirm()
+                            }
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(clearAll, color = colors.danger, fontSize = 17.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A bell row with a red Delete on a left swipe (iOS a0271930 `.swipeActions(edge: .trailing,
+ * allowsFullSwipe: true)`), drawn as the Chats rows' ([SwipeActionsRow]): a long swipe deletes.
+ */
+@Composable
+internal fun BellSwipeToDelete(
+    key: Any,
+    openKey: Any?,
+    onOpenKeyChange: (Any?) -> Unit,
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    SwipeActionsRow(
+        key = key,
+        openKey = openKey,
+        onOpenKeyChange = onOpenKeyChange,
+        enabled = true,
+        leadingActions = emptyList(),
+        trailingActions = listOf(
+            SwipeAction(Icons.Outlined.Delete, stringResource(R.string.delete), LocalAppColors.current.danger, onDelete),
+        ),
+        trailingFullSwipe = true,
+        content = content,
+    )
 }

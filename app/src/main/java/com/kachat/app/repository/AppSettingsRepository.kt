@@ -928,6 +928,9 @@ class AppSettingsRepository @Inject constructor(
     /** Whether a KaPost activity of this kind notifies (iOS `AppSettings.shouldNotifyKaPostsAction`):
      *  vote + downvote = dislike, vote = like, reply = comment, quote = repost. Unknown kinds do. */
     suspend fun shouldNotifyKaPostsAction(contentType: String?, voteType: String?): Boolean {
+        // Posts switched off (Settings > Customization > Kaspa Hub): every kind off, pushes
+        // included (iOS 09c9e601, audit 2026-11-28 M3: the App Group's kinds set is empty).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) return false
         val prefs = dataStore.data.first()
         return when (contentType) {
             "vote" -> if (voteType == "downvote") prefs[KaPostKeys.NOTIFY_DISLIKES] ?: true
@@ -943,6 +946,8 @@ class AppSettingsRepository @Inject constructor(
     /** The push twin of [shouldNotifyKaPostsAction]: the push's `kaposts_kind`, or failing that its
      *  server-written (never localized) wording. */
     suspend fun shouldNotifyKaPostsPush(kind: String?, body: String): Boolean {
+        // Posts switched off: no KaPost push shows, an unknown kind included (iOS 09c9e601 M3)
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) return false
         val (contentType, voteType) = when (kind) {
             "vote_up" -> "vote" to "upvote"
             "vote_down" -> "vote" to "downvote"

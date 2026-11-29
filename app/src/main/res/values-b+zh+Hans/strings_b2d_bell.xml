@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Profile's bell: Clear All (iOS a0271930), from the iPhone's Localizable.strings. -->
+<resources>
+    <string name="b2d_bell_clear_all_title">清除所有通知？</string>
+    <string name="b2d_bell_clear_all_message">它们会从这台手机的此列表中移除。新通知仍会照常收到。</string>
+</resources>

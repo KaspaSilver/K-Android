@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">이 주소는 이 계정의 주소가 아니라서 K가 이 주소로 구매하지 않습니다. 다른 주소를 고르세요.</string>
+    <string name="e0e_some_addresses_stay_shown">일부 주소는 계속 표시됩니다</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K가 kUSDT 잔액을 확인하지 못해 kUSDT가 있을 수 있는 주소는 목록에 남습니다. 연결되면 모두 숨기기를 다시 시도하세요.</string>
+    <string name="e0e_swap_payout_not_set_up">K가 Kaspa를 받을 주소를 준비하지 못했습니다. 아무것도 보내지 않았습니다. 다시 시도하세요.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">%1$s KAS 구매 – 추가할 포트폴리오를 고르세요. 금액은 자동으로 채워집니다.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">%1$s KAS 판매 – 추가할 포트폴리오를 고르세요. 금액은 자동으로 채워집니다.</string>
+</resources>

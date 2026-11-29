@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Sell picks the address first, Buy kUSDT, funded quantum addresses in choosers, audit 2026-11-28 L5 / L7 -->
+<resources>
+    <string name="swap09c_where_selling_from">어디에서 판매하시나요?</string>
+    <string name="swap09c_which_pays_kusdt">어느 주소로 kUSDT 값을 낼까요?</string>
+    <string name="swap09c_kaspa_sent_from">Kaspa는 이 주소에서 보내집니다.</string>
+    <string name="swap09c_kusdt_lands_same">Kaspa는 이 주소에서 보내지고, kUSDT는 같은 주소로 들어옵니다.</string>
+    <string name="swap09c_buy_kusdt_sub">내 주소 중 하나의 Kaspa로 결제합니다. kUSDT는 그 주소로 들어옵니다.</string>
+    <string name="swap09c_quantum_cant_use">양자 보호 주소는 여기에서 사용할 수 없습니다.</string>
+    <string name="swap09c_quantum_cant_sell">양자 보호 주소에는 kUSDT를 둘 수 없어 이 주소로는 kUSDT를 살 수 없습니다.</string>
+    <string name="swap09c_buy_needs_more">%1$s에는 %2$s이 있습니다. kUSDT를 사려면 이 주소에 %3$s보다 많이 필요하므로 이 구매는 할 수 없습니다.</string>
+    <string name="swap09c_row_needs_more">kUSDT를 사려면 %1$s보다 많이 필요합니다.</string>
+    <string name="swap09c_sell_kusdt_pick_regular">kUSDT로 팔려면 일반 주소를 고르세요. 양자 보호 주소에는 kUSDT를 둘 수 없습니다.</string>
+    <string name="swap09c_less_than_sale">%1$s에는 %2$s가 있어 이 판매액보다 적습니다.</string>
+    <string name="swap09c_not_this_account">이 주소는 로그인한 계정의 주소가 아닙니다.</string>
+</resources>

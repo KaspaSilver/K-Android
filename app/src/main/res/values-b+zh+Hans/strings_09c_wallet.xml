@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Wallet Receive sheet, Tap To Fund Your Chatting Address -->
+<resources>
+    <string name="fund09c_tap_to_fund">点按为聊天地址充值</string>
+    <string name="fund09c_receive_kaspa_sub">显示聊天地址的二维码以便收款，或复制地址。</string>
+    <string name="wallet09c_receive_chatting_sub">别人给你发消息和付款的地址。</string>
+    <string name="wallet09c_receive_fresh_sub">一个从未用过的新地址，让这笔付款与您的用户名和聊天分开。</string>
+</resources>

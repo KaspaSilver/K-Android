@@ -24,17 +24,22 @@ import java.io.IOException
 
 internal enum class IndexerOutcome { ANSWERED, DOWN }
 
-internal enum class IndexerFailureKind { IGNORED, SLOW_LINK, FAILURE }
+internal enum class IndexerFailureKind { IGNORED, FAILURE }
 
-/** How a request that never got an answer counts (audit 2026-11-27 R8): a timeout or dropped
- *  connection just after a network change not at all, one on a metered path as a slow link. */
+/** A timeout or dropped connection this soon after a network change is the handoff, not the
+ *  indexer (iOS e0ecf6ec `KasiaAPIClient.networkChangeGrace`, audit 2026-11-29 R8). */
+internal const val INDEXER_NETWORK_CHANGE_GRACE_MS = 30_000L
+/** On a metered path (iOS: an expensive one, cellular) a slow link times out for longer, so the
+ *  grace is longer (iOS `cellularChangeGrace`). */
+internal const val INDEXER_CELLULAR_CHANGE_GRACE_MS = 120_000L
+
+/** How a request that never got an answer counts (iOS e0ecf6ec `isHandoffTimeout`): a timeout or
+ *  dropped connection within 30 s of a network change (2 minutes on a metered path) not at all;
+ *  anything else (a refused connection, DNS, a timeout outside the grace) as a failure. */
 internal fun indexerFailureKind(error: IOException, metered: Boolean, nowMs: Long, lastNetworkChangeMs: Long): IndexerFailureKind {
-    val handoff = KaPostsIndexerHealth.isHandoffError(error)
-    return when {
-        handoff && KaPostsIndexerHealth.inNetworkChangeGrace(nowMs, lastNetworkChangeMs) -> IndexerFailureKind.IGNORED
-        handoff && metered -> IndexerFailureKind.SLOW_LINK
-        else -> IndexerFailureKind.FAILURE
-    }
+    val grace = if (metered) INDEXER_CELLULAR_CHANGE_GRACE_MS else INDEXER_NETWORK_CHANGE_GRACE_MS
+    val inGrace = lastNetworkChangeMs > 0L && nowMs - lastNetworkChangeMs < grace
+    return if (inGrace && KaPostsIndexerHealth.isHandoffError(error)) IndexerFailureKind.IGNORED else IndexerFailureKind.FAILURE
 }
 
 /** One HTTP answer from the indexer. A body it couldn't decode is still the indexer answering: one
@@ -50,10 +55,9 @@ internal fun classifyIndexerAnswer(code: Int, contentType: String?): IndexerOutc
 /**
  * Every indexer request reports here (iOS `noteIndexerResult`). A cancelled call says nothing, and
  * a weak signal looks like a dead server, so only an online phone's failures count. A timeout or
- * dropped connection within [KaPostsIndexerHealth.NETWORK_CHANGE_GRACE_MS]
- * of a network change is the handoff's and says nothing either, and on a metered path one counts
- * only toward a run that has lasted (audit 2026-11-27 R8, as KaPost's indexer health already does
- * for the handoff).
+ * dropped connection within [INDEXER_NETWORK_CHANGE_GRACE_MS] of a network change, or
+ * [INDEXER_CELLULAR_CHANGE_GRACE_MS] on a metered path, is the handoff's and says nothing either
+ * (iOS e0ecf6ec, audit 2026-11-29 R8).
  */
 class IndexerHealthInterceptor(
     private val isOnline: () -> Boolean,
@@ -67,7 +71,6 @@ class IndexerHealthInterceptor(
             if (!chain.call().isCanceled() && isOnline()) {
                 when (indexerFailureKind(e, isMetered(), System.currentTimeMillis(), lastNetworkChangeAtMs())) {
                     IndexerFailureKind.IGNORED -> Unit
-                    IndexerFailureKind.SLOW_LINK -> IndexerHealth.reportFailure(slowLink = true)
                     IndexerFailureKind.FAILURE -> IndexerHealth.reportFailure()
                 }
             }

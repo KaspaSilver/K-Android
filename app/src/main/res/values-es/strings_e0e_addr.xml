@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">Esta dirección no es de esta cuenta, así que K no comprará a ella. Elige otra dirección.</string>
+    <string name="e0e_some_addresses_stay_shown">Algunas direcciones siguen visibles</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K no pudo comprobar tus saldos de kUSDT, así que las direcciones que podrían tener kUSDT siguen en la lista. Vuelve a probar Ocultar todo cuando tengas conexión.</string>
+    <string name="e0e_swap_payout_not_set_up">K no pudo preparar la dirección donde llega tu Kaspa. No se envió nada. Inténtalo de nuevo.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">Compra de %1$s KAS: elige a qué portafolio añadirla. Su valor se completa solo.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">Venta de %1$s KAS: elige a qué portafolio añadirla. Su valor se completa solo.</string>
+</resources>

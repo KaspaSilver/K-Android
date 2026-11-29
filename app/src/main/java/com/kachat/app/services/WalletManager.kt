@@ -29,6 +29,18 @@ class WalletManager @Inject constructor(
 ) {
 
     companion object {
+        /**
+         * Bumped whenever the spending-address list changes here: hidden or shown, renamed, or a
+         * new address handed out (iOS `RecentSpendingList.value = nil`, audit 2026-11-28 L12).
+         * The 20 s list reuse ([com.kachat.app.ui.screens.RecentAddressListLoad]) is only fresh
+         * while this is unchanged.
+         */
+        @Volatile
+        var spendingListChanges: Long = 0L
+            private set
+
+        internal fun noteSpendingListChanged() { spendingListChanges++ }
+
         // Gson type tokens, resolved once. `object : TypeToken<...>() {}` allocates a fresh
         // anonymous class instance and walks reflection every time it is evaluated, and these sat
         // inside functions called on nearly every screen.
@@ -102,6 +114,8 @@ class WalletManager @Inject constructor(
         private const val PREF_SPENDING_UTXO_LABELS = "spending_utxo_labels"
         private const val PREF_SPENDING_ADDRESS_CACHE = "spending_address_cache"
         private const val PREF_USED_SPENDING_ADDRESSES = "used_spending_addresses"
+        /** iOS 09c9e601: the used-address list's writes coalesced over 1 s. */
+        internal const val USED_WRITE_DELAY_MS = 1_000L
         private const val PREF_MANAGE_ADDRESSES_SNAPSHOT = "manage_addresses_snapshot"
         private const val PREF_QUANTUM_SPENT_ADDRESSES = "quantum_spent_addresses"
 
@@ -149,6 +163,21 @@ class WalletManager @Inject constructor(
             if (isQuantumIndex(account.maxSpendingAddressIndex)) 0 else account.maxSpendingAddressIndex,
             if (isQuantumIndex(account.spendingAddressIndex)) 0 else account.spendingAddressIndex,
         )
+
+        /** [isFreshRegularIndexTaken]'s rule, pure for tests (iOS e0ecf6ec). */
+        internal fun freshIndexTaken(index: Int, waiting: Set<Int>, handedOut: Set<Int>, receivePointer: Int?, holds: Collection<Int>): Boolean =
+            !isQuantumIndex(index) && (index in waiting || index in handedOut || receivePointer == index || index in holds)
+
+        /** One past [legacyMax], past every slot [taken] says is handed out; bounded, so a
+         *  corrupt pointer or hold can never spin here (iOS `nextFreshRegularIndex`'s 1000). */
+        internal fun nextFreshIndex(legacyMax: Int, taken: (Int) -> Boolean): Int {
+            var index = legacyMax + 1
+            repeat(1000) {
+                if (!taken(index)) return index
+                index += 1
+            }
+            return index
+        }
 
         /** The highest quantum chain index [account] has revealed; -1 before the first one. */
         fun maxQuantumIndex(account: Account): Int = account.maxQuantumAddressIndex ?: -1
@@ -263,6 +292,30 @@ class WalletManager @Inject constructor(
             }
             return record to (hidden + newlyCovered - index)
         }
+
+        /** Whether [index] is a slot [account]'s chain hasn't revealed yet, so a reveal of it hands
+         *  it out now (iOS 09c9e601 `revealSpendingAddress` `newlyRevealed`). */
+        internal fun isNewlyRevealed(account: Account, index: Int): Boolean =
+            if (isQuantumIndex(index)) index - QUANTUM_INDEX_BASE > maxQuantumIndex(account)
+            else index > legacyMaxSpendingIndex(account)
+
+        /**
+         * The hidden set a reveal leaves (iOS 09c9e601 `revealSpendingAddress(at:owner:shown:)`):
+         * [revealed] is [spendingReveal]'s, with [index] listed. [shown] false (a receive address
+         * handed out, waiting for its first payment) keeps [index] hidden only when this call
+         * newly revealed it or it was already hidden: never an address you can see (audit
+         * 2026-11-28 L1, M4). Second: whether [index] now waits for its first payment.
+         */
+        internal fun revealHidden(revealed: Set<Int>, index: Int, shown: Boolean, newlyRevealed: Boolean, wasHidden: Boolean): Pair<Set<Int>, Boolean> {
+            if (shown) return revealed to false
+            val waits = newlyRevealed || wasHidden
+            return (if (waits) revealed + index else revealed) to waits
+        }
+
+        /** The receive addresses waiting for a payment that now hold Kaspa: back on Manage
+         *  Addresses by themselves (iOS 09c9e601 `getSpendingAddressList`). */
+        internal fun fundedWaitingIndices(waiting: Set<Int>, addressByIndex: Map<Int, String>, balances: Map<String, Long>): Set<Int> =
+            waiting.filter { index -> (addressByIndex[index]?.let { balances[it] } ?: 0L) > 0L }.toSet()
 
         /** The signature-script size a send from [spendingIndex] prices per input: a quantum
          *  source pushes its redeem script after the signature (iOS `kip22SignatureScriptSize`),
@@ -614,6 +667,8 @@ class WalletManager @Inject constructor(
         val json = gson.toJson(accounts)
         accountsCache = accounts
         sharedPrefs.edit().putString(PREF_ACCOUNTS, json).commit()
+        // a new address handed out, or the highest index moved: the reused list is stale
+        noteSpendingListChanged()
         // saveAccounts is the single choke point every spendingAddressIndex write goes through
         // (send rotation via setSpendingAddressIndex, manual
         // activation, import), so refreshing here keeps primarySpendingIndexFlow current no
@@ -693,6 +748,152 @@ class WalletManager @Inject constructor(
 
     private fun saveHiddenSpendingAddresses(hidden: List<HiddenSpendingAddress>) {
         sharedPrefs.edit().putString(PREF_HIDDEN_SPENDING_ADDRESSES, gson.toJson(hidden)).apply()
+        noteSpendingListChanged()
+    }
+
+    // Receive addresses hidden only while they wait for their first payment (iOS 09c9e601,
+    // owner 2026-11-28: an empty receive address doesn't sit on Manage Addresses). Each comes back
+    // by itself once it holds Kaspa (WalletService.getSpendingAddressList); hiding or showing one
+    // by hand forgets it here.
+    fun waitingReceiveIndices(walletAddress: String): Set<Int> =
+        sharedPrefs.getStringSet("receive_waiting_$walletAddress", null)?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
+
+    fun setWaitingReceiveIndices(walletAddress: String, indices: Set<Int>) {
+        val key = "receive_waiting_$walletAddress"
+        if (indices.isEmpty()) sharedPrefs.edit().remove(key).apply()
+        else sharedPrefs.edit().putStringSet(key, indices.map { it.toString() }.toSet()).apply()
+    }
+
+    /** No longer one K hid while it waited for a payment: hidden or shown by hand (iOS 09c9e601
+     *  `setSpendingAddressHidden`). */
+    fun forgetWaitingReceive(walletAddress: String, index: Int) {
+        val waiting = waitingReceiveIndices(walletAddress)
+        if (index in waiting) setWaitingReceiveIndices(walletAddress, waiting - index)
+    }
+
+    /** A fresh receive address handed out (Kaspa or kUSDT Receive, a card buy): revealed, so it's
+     *  watched for payments, but hidden until something lands on it (iOS 09c9e601
+     *  `hideWaitingReceiveAddress`). */
+    fun hideWaitingReceiveAddress(walletAddress: String, index: Int) {
+        setSpendingAddressHidden(walletAddress, index, hidden = true)
+        noteWaitingReceive(walletAddress, index)
+    }
+
+    /** [index] waits for its first payment, and is handed out for good (iOS e0ecf6ec). */
+    private fun noteWaitingReceive(walletAddress: String, index: Int) {
+        setWaitingReceiveIndices(walletAddress, waitingReceiveIndices(walletAddress) + index)
+        val handedOut = handedOutReceiveIndices(walletAddress)
+        if (index !in handedOut) {
+            sharedPrefs.edit().putStringSet("receive_handed_out_$walletAddress", (handedOut + index).map { it.toString() }.toSet()).apply()
+        }
+    }
+
+    // Every receive address ever handed out this way, kept after it stops waiting (Hide All, a
+    // hide or show by hand): unpaid, it still reads unused on chain, and recycling it would give
+    // the same address to a second payer (iOS e0ecf6ec, audit 2026-11-29). Removed with the account.
+    fun handedOutReceiveIndices(walletAddress: String): Set<Int> =
+        sharedPrefs.getStringSet("receive_handed_out_$walletAddress", null)?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
+
+    // --- Fresh regular slots handed out (iOS e0ecf6ec, audit 2026-11-29) -----------------------
+    //
+    // A "fresh" regular address could be handed out twice: Receive's QR, a card buy's or kUSDT
+    // Receive's fresh address, a swap's payout and Manage Addresses' Generate each took the lowest
+    // hidden unused slot or one past the chain's end on their own, so two of them could give out
+    // the same address before either was paid. Every hand-out now skips the slots the others hold:
+    // receive addresses waiting for their first payment (and every one ever handed out), the
+    // Receive QR's pointer, and the slots held below (shown on a screen, not yet revealed). Holds
+    // are in memory, one per purpose and account: reopening the same screen gets the same address
+    // while it is still past the chain's end.
+
+    /** Who holds a fresh slot: one at a time per purpose (iOS `FreshSlotPurpose`). */
+    enum class FreshSlotPurpose { CARD_BUY, KUSDT_RECEIVE, TRESTLY_OPEN, SWAP_PAYOUT }
+
+    private val freshRegularHolds = HashMap<String, Int>()
+
+    private fun freshHoldKey(owner: String, purpose: FreshSlotPurpose) = "$owner|${purpose.name}"
+
+    /** Whether regular slot [index] is already handed out: waiting for its first payment (or ever
+     *  handed out as a receive address), the Receive QR's pointer, or held for a purpose (other
+     *  than [except]). Never a quantum slot. */
+    fun isFreshRegularIndexTaken(index: Int, owner: String? = null, except: FreshSlotPurpose? = null): Boolean {
+        if (isQuantumIndex(index)) return false
+        val account = owner ?: getActiveAccount()?.address ?: return false
+        val holds = synchronized(freshRegularHolds) { freshRegularHolds.toMap() }
+        return freshIndexTaken(
+            index,
+            waiting = waitingReceiveIndices(account),
+            handedOut = handedOutReceiveIndices(account),
+            receivePointer = getReceiveAddressIndex(account),
+            holds = holds.filterKeys { it.startsWith("$account|") && (except == null || it != freshHoldKey(account, except)) }.values,
+        )
+    }
+
+    /** One past the regular chain's end, past every slot already handed out (and [excluding]). */
+    fun nextFreshRegularIndex(excluding: Set<Int> = emptySet(), except: FreshSlotPurpose? = null): Int {
+        val account = getActiveAccount() ?: return 0
+        return nextFreshIndex(legacyMaxSpendingIndex(account)) { it in excluding || isFreshRegularIndexTaken(it, account.address, except) }
+    }
+
+    /** A fresh regular slot held for [purpose]: the one it already holds while that is still past
+     *  the chain's end and not in [excluding], else a new one past everything handed out. Null
+     *  when no account is signed in. */
+    fun holdFreshRegularIndex(purpose: FreshSlotPurpose, excluding: Set<Int> = emptySet()): Int? {
+        if (isLoggedOut) return null
+        val account = getActiveAccount() ?: return null
+        val key = freshHoldKey(account.address, purpose)
+        val held = synchronized(freshRegularHolds) { freshRegularHolds[key] }
+        if (held != null && held > legacyMaxSpendingIndex(account) && held !in excluding &&
+            !isFreshRegularIndexTaken(held, account.address, except = purpose)
+        ) return held
+        val index = nextFreshRegularIndex(excluding, except = purpose)
+        synchronized(freshRegularHolds) { freshRegularHolds[key] = index }
+        return index
+    }
+
+    /** [purpose] no longer shows its fresh slot (its screen closed unused). */
+    fun releaseFreshRegularIndex(purpose: FreshSlotPurpose) {
+        val account = getActiveAccount()?.address ?: return
+        synchronized(freshRegularHolds) { freshRegularHolds.remove(freshHoldKey(account, purpose)) }
+    }
+
+    /**
+     * Raises the regular chain's end to [index] (no-op when it's already covered), for [owner]
+     * (the active account when null). Slots it passes over that are handed out elsewhere (the
+     * Receive QR's pointer, a held slot) are revealed hidden, as receive addresses waiting for
+     * their first payment: watched, not listed empty, and never handed out again (iOS e0ecf6ec
+     * `extendRegularChain(to:)`).
+     */
+    fun extendRegularChain(index: Int, owner: String? = null) {
+        val account = (if (owner != null) getAccounts().find { it.address == owner } else getActiveAccount()) ?: return
+        if (isQuantumIndex(index)) return
+        val max = legacyMaxSpendingIndex(account)
+        if (index <= max) return
+        val passed = ((max + 1) until index).filter { isFreshRegularIndexTaken(it, account.address) }
+        ensureMaxSpendingAddressIndexAtLeast(account.address, index)
+        for (skipped in passed) hideWaitingReceiveAddress(account.address, skipped)
+    }
+
+    /** Manage Addresses' Generate (regular, iOS `generateFreshRegularAddress`): a new slot past the
+     *  chain's end and past every slot handed out elsewhere, revealed. Returns its index. */
+    fun generateFreshRegularAddress(): Int? {
+        val account = getActiveAccount() ?: return null
+        val index = nextFreshRegularIndex()
+        extendRegularChain(index, account.address)
+        return index
+    }
+
+    /**
+     * Whether [address] belongs to the signed-in account where a payment target says it does (iOS
+     * `isOwnRegularAddress`): the Chatting Address ([spendingIndex] null) or the regular spending
+     * address derived at [spendingIndex]. Derives, so off the main thread.
+     */
+    fun isOwnRegularAddress(address: String, spendingIndex: Int?): Boolean {
+        if (isLoggedOut) return false
+        val account = getActiveAccount() ?: return false
+        if (spendingIndex == null) return account.address.equals(address, ignoreCase = true)
+        if (isQuantumIndex(spendingIndex)) return false
+        val derived = runCatching { deriveSpendingAddress(spendingIndex) }.getOrNull() ?: return false
+        return derived.equals(address, ignoreCase = true)
     }
 
     /**
@@ -745,6 +946,7 @@ class WalletManager @Inject constructor(
 
     private fun saveSpendingAddressLabels(labels: List<SpendingAddressLabel>) {
         sharedPrefs.edit().putString(PREF_SPENDING_ADDRESS_LABELS, gson.toJson(labels)).apply()
+        noteSpendingListChanged()
     }
 
     /** Labels by index under [walletAddress] — indices with no custom label are simply absent. */
@@ -1056,6 +1258,8 @@ class WalletManager @Inject constructor(
             .putString(PREF_QUANTUM_SPENT_ADDRESSES, gson.toJson(quantumSpent))
         for (variant in owned.flatMap { com.kachat.app.util.KaspaNetwork.accountAddressVariants(it) }) {
             editor.remove("receive_index_$variant")
+            editor.remove("receive_waiting_$variant")
+            editor.remove("receive_handed_out_$variant")
             editor.remove("${PREF_MANAGE_ADDRESSES_SNAPSHOT}_$variant")
             editor.remove(addedAtKey(variant))
             editor.remove(previousChattingKey(variant))
@@ -1827,11 +2031,37 @@ class WalletManager @Inject constructor(
 
     fun markAddressUsed(address: String) {
         if (address.isBlank()) return
-        val current = usedAddresses()
-        if (address in current) return
-        val updated = current + address
-        usedAddressesMemo = updated
-        sharedPrefs.edit().putString(PREF_USED_SPENDING_ADDRESSES, gson.toJson(updated)).apply()
+        synchronized(usedWriteLock) {
+            val current = usedAddresses()
+            if (address in current) return
+            usedAddressesMemo = current + address
+        }
+        scheduleUsedAddressesWrite()
+    }
+
+    private val usedWriteLock = Any()
+    private var usedWriteScheduled = false
+    private val usedWriteExecutor by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "used-addresses-write").apply { isDaemon = true }
+        }
+    }
+
+    /** The used set written once a second at most, however many rows marked themselves used
+     *  (iOS 09c9e601, audit 2026-11-28 M11: each "used" answer rewrote the whole list). "Used"
+     *  is only a cache of what the chain says, so a write lost with the process is re-learned. */
+    private fun scheduleUsedAddressesWrite() {
+        synchronized(usedWriteLock) {
+            if (usedWriteScheduled) return
+            usedWriteScheduled = true
+        }
+        usedWriteExecutor.schedule({
+            val set = synchronized(usedWriteLock) {
+                usedWriteScheduled = false
+                usedAddressesMemo
+            } ?: return@schedule
+            sharedPrefs.edit().putString(PREF_USED_SPENDING_ADDRESSES, gson.toJson(set)).apply()
+        }, USED_WRITE_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     // --- Manage Addresses snapshot: opaque JSON of the last fully-loaded entry list, persisted
@@ -1938,16 +2168,24 @@ class WalletManager @Inject constructor(
      * to [owner]'s record and hidden set whichever account is active, so a send that ends after
      * an account switch lists its change on the account it started on (IOS-109 / AND-056). False,
      * writing nothing, once [owner] has been removed.
+     *
+     * [shown] false (iOS 09c9e601 `shown: false`): revealed, so it's watched, but hidden, for a
+     * receive address waiting for its first payment - only when this call newly revealed it or it
+     * was hidden already, never an address you can see (audit 2026-11-28 L1, M4).
      */
-    fun revealSpendingAddress(owner: String, index: Int): Boolean = synchronized(spendingIndexAllocationLock) {
-        val newHidden = synchronized(accountsWriteLock) {
+    fun revealSpendingAddress(owner: String, index: Int, shown: Boolean = true): Boolean = synchronized(spendingIndexAllocationLock) {
+        val result = synchronized(accountsWriteLock) {
             val accounts = accountsForUpdate() ?: return@synchronized null
             val stored = accounts.find { it.address == owner }
-            val (record, hidden) = spendingReveal(stored, getHiddenSpendingIndices(owner), index) ?: return@synchronized null
+            val before = getHiddenSpendingIndices(owner)
+            val (record, revealed) = spendingReveal(stored, before, index) ?: return@synchronized null
+            val newlyRevealed = stored != null && isNewlyRevealed(stored, index)
             if (record != stored) saveAccounts(accounts.map { if (it.address == owner) record else it })
-            hidden
+            revealHidden(revealed, index, shown, newlyRevealed, wasHidden = index in before)
         } ?: return@synchronized false
-        setSpendingAddressesHidden(owner, newHidden)
+        val (hidden, waits) = result
+        setSpendingAddressesHidden(owner, hidden)
+        if (waits) noteWaitingReceive(owner, index)
         true
     }
 

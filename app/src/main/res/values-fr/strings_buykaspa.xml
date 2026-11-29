@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">Pont</string>
     <string name="buykaspa_eth_note">L\'adresse Ethereum de K vient des mots de ce compte, comme le ferait n\'importe quel portefeuille Ethereum.</string>
     <string name="buykaspa_fresh_note">Une nouvelle adresse jamais utilisée, pour que cet achat reste séparé de votre nom d\'utilisateur et de vos discussions.</string>
-    <string name="buykaspa_chatting_note">L\'adresse où l\'on vous écrit et vous paie.</string>
     <string name="buykaspa_fresh_address">Nouvelle adresse</string>
     <string name="buykaspa_reload">Recharger</string>
 </resources>

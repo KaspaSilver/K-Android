@@ -12,7 +12,7 @@ import javax.inject.Inject
 
 /**
  * The Swap screen's way to the app-wide [SwapService] (iOS `SwapService.shared`) and what its pickers
- * read: the spending addresses (Choose Address, Swap From), the kUSDT holdings and the explorer.
+ * read: a new spending address (Choose Address), the kUSDT holdings and the explorer.
  */
 @HiltViewModel
 class SwapViewModel @Inject constructor(
@@ -22,10 +22,6 @@ class SwapViewModel @Inject constructor(
     settings: AppSettingsRepository,
 ) : ViewModel() {
     val kaspaExplorer: Flow<KaspaExplorer> = settings.kaspaExplorer
-
-    /** Every spending address with its balance and whether it was ever used; empty when the live
-     *  check failed (iOS `getSpendingAddressList`). */
-    suspend fun spendingAddresses(): List<WalletService.SpendingAddressEntry> = walletService.getSpendingAddressList()
 
     /** One more address on the spending chain (Choose Address's Generate New Address). */
     fun generateNextSpendingAddress(): Int = walletService.generateNextSpendingAddress()

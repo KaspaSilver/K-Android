@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,15 +78,10 @@ fun KaspaHubMenu(
     onPick: (AppTab) -> Unit,
 ) {
     BackHandler(enabled = isPresented) { onDismiss() }
-    val dockHub by DockLayout.hub.collectAsState()
-    // The sections in alphabetical order (iOS `alphabeticalTabs`, owner 2026-11-27), by the name
-    // shown in the person's language, so a new section lands where its name says.
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val hub = androidx.compose.runtime.remember(dockHub, context) {
-        val locale = context.resources.configuration.locales[0]
-        val collator = java.text.Collator.getInstance(locale).apply { strength = java.text.Collator.SECONDARY }
-        dockHub.sortedWith { a, b -> collator.compare(context.getString(a.labelRes), context.getString(b.labelRes)) }
-    }
+    // The sections switched on, in the order set in Settings > Customization > Kaspa Hub (iOS
+    // 09c9e601 `visibleHub`, owner 2026-11-28; alphabetical until reordered, `DockLayout.ordered`).
+    val hubHidden by DockLayout.hidden.collectAsState()
+    val hub = rememberOrderedHub().filter { it !in hubHidden }
     val haptic = rememberHaptics()
     var picked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<AppTab?>(null) }
     // A pick fades the menu out quickly and the section opens once it's gone (iOS 01f71184,
@@ -135,12 +130,14 @@ fun KaspaHubMenu(
         ) {
             val shape = RoundedCornerShape(26.dp)
             val colors = LocalAppColors.current
-            // its rows' height (about 48dp each), at most half the screen, scrolling past that
-            val panelHeight = minOf((hub.size * 48 + 16).dp, maxPanelHeight)
+            // its rows' own height, at most half the screen, scrolling past that: wrapping the
+            // rows rather than counting 48 a row, which left out the 2 between rows and cut the
+            // last one from six sections on, and any row a larger text size makes taller (audit
+            // 2026-11-29 U7)
             Column(
                 Modifier
                     .width(panelWidth)
-                    .height(panelHeight)
+                    .heightIn(max = maxPanelHeight)
                     .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
                     .clip(shape)
                     .background(toolbarGlassFill().copy(alpha = 0.94f).compositeOver(colors.background))
@@ -201,5 +198,24 @@ fun KaspaHubMenu(
                 }
             }
         }
+    }
+}
+
+/**
+ * Kaspa Hub's sections in the menu's order (iOS 09c9e601 `DockLayout.ordered`): the order saved in
+ * Settings > Customization > Kaspa Hub, any section not in it after, and alphabetical by the name
+ * shown in the person's language until someone reorders (owner 2026-11-27), so a new section lands
+ * where its name says. Every section, switched off ones too.
+ */
+@Composable
+fun rememberOrderedHub(): List<AppTab> {
+    val dockHub by DockLayout.hub.collectAsState()
+    val savedOrder by DockLayout.order.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val locale = context.resources.configuration.locales[0]
+    return remember(dockHub, savedOrder, context, locale) {
+        val collator = java.text.Collator.getInstance(locale).apply { strength = java.text.Collator.SECONDARY }
+        val alphabetical = dockHub.sortedWith { a, b -> collator.compare(context.getString(a.labelRes), context.getString(b.labelRes)) }
+        DockLayout.ordered(alphabetical, savedOrder)
     }
 }

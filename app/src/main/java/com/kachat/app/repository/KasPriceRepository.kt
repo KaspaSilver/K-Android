@@ -3,7 +3,15 @@ package com.kachat.app.repository
 import android.content.Context
 import com.kachat.app.services.CoinGeckoApi
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import retrofit2.HttpException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,6 +38,30 @@ class KasPriceRepository @Inject constructor(
     var throttledUntilMillis: Long? = null
         private set
 
+    /**
+     * Bumped whenever a fetched price is saved: a price in a currency other than the app's is only
+     * saved, so without this a screen showing it (Settings > Customization > Tipping) never redrew
+     * and a currency tip read "no recent KAS price" until something else changed (iOS audit
+     * 2026-11-29 `otherCurrencyPriceRevision`).
+     */
+    private val _savedRevision = MutableStateFlow(0)
+    val savedRevision: StateFlow<Int> = _savedRevision.asStateFlow()
+
+    private val sharedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sharedFetches = HashMap<String, Deferred<Double?>>()
+
+    /** One [fetch] per currency at a time, joined by every caller while it runs: a fresh price is
+     *  read from composition, which may ask for it many times (iOS `fetchOtherCurrency`). */
+    fun fetchShared(currency: String): Deferred<Double?> = synchronized(sharedFetches) {
+        sharedFetches[currency] ?: sharedScope.async {
+            try {
+                fetch(currency)
+            } finally {
+                synchronized(sharedFetches) { sharedFetches.remove(currency) }
+            }
+        }.also { sharedFetches[currency] = it }
+    }
+
     /** The last price fetched for [currency], or null when there never was one. */
     fun readPersisted(currency: String): Price? {
         val json = prefs.getString(cacheKey(currency), null) ?: return null
@@ -51,6 +83,7 @@ class KasPriceRepository @Inject constructor(
                 val price = kaspa[currency] ?: return null
                 val stored = StoredKasPrice(System.currentTimeMillis(), price, kaspa["${currency}_24h_change"])
                 prefs.edit().putString(cacheKey(currency), stored.toJson()).apply()
+                _savedRevision.value += 1
                 throttledUntilMillis = null
                 return price
             } catch (e: HttpException) {

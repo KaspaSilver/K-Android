@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">%1$s গ্রহণের ঠিকানা</string>
     <string name="swap_destination_tag_optional">ডেস্টিনেশন ট্যাগ (ঐচ্ছিক)</string>
     <string name="swap_destination_tag_hint">শুধু যদি গ্রহণকারী ঠিকানার এটি দরকার হয়, যেমন বেশিরভাগ এক্সচেঞ্জের হয়। এটি ছাড়া এক্সচেঞ্জ আপনার কয়েন জমা করতে পারবে না।</string>
-    <string name="swap_from_kusdt_lands">যেখান থেকে সোয়াপ (kUSDT এখানে আসে)</string>
     <string name="swap_change">বদলান</string>
     <string name="swap_powered_by_trestly">Trestly চালিত</string>
     <string name="swap_powered_by_changenow">ChangeNOW চালিত</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">Trestly-র সেবার শর্তাবলী পড়ুন</string>
     <string name="swap_trestly_checkbox">আমি বুঝি Trestly একটি তৃতীয় পক্ষ, K নয়, এবং আমি Trestly-র সেবার শর্তাবলীতে সম্মত।</string>
     <string name="swap_before_you_swap">সোয়াপের আগে</string>
-    <string name="swap_from_picker_note">সোয়াপের KAS ও kUSDT দুটোই এই ঠিকানায় থাকে।</string>
-    <string name="swap_from">যেখান থেকে সোয়াপ</string>
     <string name="swap_pool_gives_nothing">এই পরিমাণের জন্য পুল কিছুই দেয় না।</string>
     <string name="swap_pool_paused">Trestly-র পুল এখন থামানো আছে, তাই সোয়াপ আপাতত বন্ধ।</string>
     <string name="swap_pool_breaker">পুলের সার্কিট ব্রেকার এখন বিক্রি সীমিত করছে। কম পরিমাণে চেষ্টা করুন, বা পরে আবার।</string>

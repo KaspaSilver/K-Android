@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
@@ -926,6 +928,11 @@ fun SelectablePill(
  * holding Kaspa), as tappable cards with Used / Unused and the balance; the picked one has a check
  * and a teal outline. Used is a balance, else the cached answer, else a history lookup, eight at a
  * time; "Checking" until answered, never a possibly-wrong "Unused".
+ *
+ * Every address with a balance shows from the moment it opens (iOS 09c9e601): the saved list
+ * first, the live one a moment later (reused for 20 s, [RecentAddressListLoad], audit 2026-11-28
+ * L12). Where quantum ones can't be used ([excludeQuantum]), one holding Kaspa still shows, dimmed,
+ * locked and with the reason under it ([BlockedAddressNote]), not pickable.
  */
 @Composable
 fun OwnAddressList(
@@ -940,13 +947,20 @@ fun OwnAddressList(
     val allEntries by walletViewModel.manageAddresses.collectAsState()
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        if (RecentAddressListLoad.isFresh(chattingAddress) && allEntries.isNotEmpty()) {
+            loaded = true
+            return@LaunchedEffect
+        }
         walletViewModel.loadManageAddressesAndAwait()
+        RecentAddressListLoad.loaded(chattingAddress)
         loaded = true
     }
     val entries = remember(allEntries, excludeQuantum) {
-        ownAddressListOrder(allEntries.filter { !it.hidden || it.balanceSompi > 0 }
-            .filter { !excludeQuantum || !it.isQuantum }) { it.isQuantum to it.index }
+        ownAddressListOrder(ownAddressListShown(allEntries, excludeQuantum, { it.hidden }, { it.isQuantum }, { it.balanceSompi })) {
+            it.isQuantum to it.index
+        }
     }
+    val blockedNote = stringResource(R.string.swap09c_quantum_cant_use)
     // Each quantum address's tag, worked out once when the list loads, from this phone's spend
     // marks as Manage Addresses first shows them (iOS 01f71184, release audit: the quantum #0
     // showed beside the regular #0 with nothing to tell them apart).
@@ -1034,14 +1048,17 @@ fun OwnAddressList(
         } else {
             entries.forEach { entry ->
                 val label = spendingAddressDisplayLabel(entry.index, entry.label)
+                // where quantum ones can't be used, one holding Kaspa still shows, just not pickable
+                val blocked = excludeQuantum && entry.isQuantum
                 OwnAddressCard(
                     title = label,
                     address = entry.address,
                     balance = entry.balanceSompi,
                     used = used[entry.address],
                     quantum = quantumTags[entry.address],
-                    isSelected = entry.address == selected,
+                    isSelected = entry.address == selected && !blocked,
                     onClick = { onPick(SendSource.Spending(entry.index, entry.address, label)) },
+                    blockedNote = if (blocked) blockedNote else null,
                 )
             }
         }
@@ -1068,21 +1085,28 @@ private fun OwnAddressCard(
     isSelected: Boolean,
     onClick: () -> Unit,
     quantum: QuantumProtection? = null,
+    /** Why it can't be picked (a funded quantum address where kUSDT goes): dimmed, locked, the
+     *  reason under it at full strength (iOS 09c9e601). */
+    blockedNote: String? = null,
 ) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
     val shape = RoundedCornerShape(16.dp)
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .sendKaspaGlass(16.dp)
             .border(1.5.dp, if (isSelected) KaspaTeal.copy(alpha = 0.9f) else Color.Transparent, shape)
-            .clickable(role = Role.Button) {
+            .clickable(role = Role.Button, enabled = blockedNote == null) {
                 haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                 onClick()
             }
             .semantics { selected = isSelected }
             .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+    Row(
+        Modifier.fillMaxWidth().alpha(if (blockedNote == null) 1f else 0.55f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1118,12 +1142,101 @@ private fun OwnAddressCard(
             )
         }
         Icon(
-            if (isSelected) Icons.Default.CheckCircle else Icons.Outlined.Circle,
+            when {
+                blockedNote != null -> Icons.Default.Lock
+                isSelected -> Icons.Default.CheckCircle
+                else -> Icons.Outlined.Circle
+            },
             contentDescription = null,
             tint = if (isSelected) KaspaTeal else colors.textSecondary,
             modifier = Modifier.size(22.dp),
         )
     }
+    if (blockedNote != null) BlockedAddressNote(blockedNote)
+    }
+}
+
+/** iOS's orange. */
+private val BlockedNoteOrange = Color(0xFFFF9500)
+
+/**
+ * Why an address in a chooser can't be picked (iOS 09c9e601 `BlockedAddressNote`): full strength,
+ * with a warning sign, under the dimmed address (owner, 2026-11-28: the reason has to be easy to
+ * read).
+ */
+@Composable
+fun BlockedAddressNote(text: String, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(BlockedNoteOrange.copy(alpha = 0.14f))
+            .padding(10.dp),
+    ) {
+        Icon(Icons.Default.Warning, contentDescription = null, tint = BlockedNoteOrange, modifier = Modifier.size(16.dp))
+        Text(text, color = BlockedNoteOrange, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+    }
+}
+
+/**
+ * The addresses a chooser lists (iOS 09c9e601 `OwnAddressList.shownEntries`): every address not
+ * hidden, and every hidden one holding Kaspa. Where quantum ones can't be used ([excludeQuantum]),
+ * only those holding Kaspa (shown, not pickable). Pure, for tests.
+ */
+internal fun <T> ownAddressListShown(
+    entries: List<T>,
+    excludeQuantum: Boolean,
+    hidden: (T) -> Boolean,
+    isQuantum: (T) -> Boolean,
+    balance: (T) -> Long,
+): List<T> = entries
+    .filter { !hidden(it) || balance(it) > 0 }
+    .filter { !excludeQuantum || !isQuantum(it) || balance(it) > 0 }
+
+/**
+ * When an address chooser last loaded the live list, per account (iOS 09c9e601
+ * `recentSpendingAddressList`, audit 2026-11-28 L12): choosers (Buy's Choose an Address toggled,
+ * the swap steps) asked the node again on every appear; the list is reused for 20 s. The shared
+ * list itself follows every hide, label and reveal as they happen. Screens that must be current
+ * (Manage Addresses, pull to refresh) load it themselves.
+ */
+internal object RecentAddressListLoad {
+    const val MAX_AGE_MS = 20_000L
+    private data class Load(val owner: String?, val at: Long, val changes: Long)
+    private var last: Load? = null
+
+    /** Fresh for the same account within [MAX_AGE_MS], and only while no address was hidden,
+     *  shown, renamed or handed out since ([changes], iOS clears `RecentSpendingList` then). */
+    fun isFresh(
+        owner: String?,
+        now: Long = System.currentTimeMillis(),
+        changes: Long = com.kachat.app.services.WalletManager.spendingListChanges,
+    ): Boolean {
+        val load = last ?: return false
+        return load.owner != null && load.owner.equals(owner, ignoreCase = true) &&
+            load.changes == changes && now - load.at in 0 until MAX_AGE_MS
+    }
+
+    fun loaded(
+        owner: String?,
+        now: Long = System.currentTimeMillis(),
+        changes: Long = com.kachat.app.services.WalletManager.spendingListChanges,
+    ) {
+        last = Load(owner, now, changes)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    fun clear() { last = null }
+}
+
+/** A send acted on by index (iOS 09c9e601 `WithdrawKaspaView.send`, audit 2026-11-28 L7): refused
+ *  when the index's address isn't the source's (an account switched under a locked source).
+ *  [derived] is the index's address on the account signed in, null when it can't be worked out. */
+internal fun sendSourceMatchesAccount(source: SendSource, derived: String?): Boolean = when (source) {
+    SendSource.Chatting -> true
+    is SendSource.Spending -> derived != null && derived.equals(source.address, ignoreCase = true)
 }
 
 /** Choose an Address's order (iOS 01f71184): the regular addresses by number, then the quantum

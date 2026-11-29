@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">接收 %1$s 的地址</string>
     <string name="swap_destination_tag_optional">目标标签（可选）</string>
     <string name="swap_destination_tag_hint">仅当接收地址需要时填写，大多数交易所都需要。没有它，交易所无法将币记入您的账户。</string>
-    <string name="swap_from_kusdt_lands">兑换来源（kUSDT 到账于此）</string>
     <string name="swap_change">更换</string>
     <string name="swap_powered_by_trestly">由 Trestly 提供支持</string>
     <string name="swap_powered_by_changenow">由 ChangeNOW 提供支持</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">阅读 Trestly 的服务条款</string>
     <string name="swap_trestly_checkbox">我了解 Trestly 是第三方，而不是 K，并同意 Trestly 的服务条款。</string>
     <string name="swap_before_you_swap">兑换之前</string>
-    <string name="swap_from_picker_note">此次兑换的 KAS 和 kUSDT 都留在这个地址上。</string>
-    <string name="swap_from">兑换来源</string>
     <string name="swap_pool_gives_nothing">按这个金额，资金池什么也不给。</string>
     <string name="swap_pool_paused">Trestly 的资金池目前已暂停，兑换暂时停止。</string>
     <string name="swap_pool_breaker">资金池的熔断机制目前限制卖出。请尝试更小的金额，或稍后再试。</string>

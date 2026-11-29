@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Wallet Receive sheet, Tap To Fund Your Chatting Address -->
+<resources>
+    <string name="fund09c_tap_to_fund">চ্যাটিং ঠিকানায় টাকা যোগ করতে ট্যাপ করুন</string>
+    <string name="fund09c_receive_kaspa_sub">পেমেন্ট পেতে আপনার চ্যাটিং ঠিকানার QR কোড দেখান, বা ঠিকানাটি কপি করুন।</string>
+    <string name="wallet09c_receive_chatting_sub">যে ঠিকানায় লোকে আপনাকে মেসেজ ও পেমেন্ট পাঠায়।</string>
+    <string name="wallet09c_receive_fresh_sub">একটি নতুন ঠিকানা যা আগে কখনো ব্যবহার হয়নি, তাই এই পেমেন্ট আপনার ইউজারনেম ও চ্যাট থেকে আলাদা থাকে।</string>
+</resources>

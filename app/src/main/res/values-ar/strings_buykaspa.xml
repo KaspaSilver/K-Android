@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">الجسر</string>
     <string name="buykaspa_eth_note">يأتي عنوان K على Ethereum من كلمات هذا الحساب، كما تنشئه أي محفظة Ethereum.</string>
     <string name="buykaspa_fresh_note">عنوان جديد لم يُستخدم من قبل، ليبقى هذا الشراء منفصلاً عن اسم المستخدم ومحادثاتك.</string>
-    <string name="buykaspa_chatting_note">العنوان الذي يراسلك الناس ويدفعون لك عليه.</string>
     <string name="buykaspa_fresh_address">عنوان جديد</string>
     <string name="buykaspa_reload">إعادة التحميل</string>
 </resources>

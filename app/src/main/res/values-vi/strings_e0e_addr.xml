@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">Địa chỉ này không thuộc tài khoản này nên K sẽ không mua vào đó. Hãy chọn địa chỉ khác.</string>
+    <string name="e0e_some_addresses_stay_shown">Một số địa chỉ vẫn hiển thị</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K không kiểm tra được số dư kUSDT của bạn nên các địa chỉ có thể đang giữ kUSDT vẫn ở trong danh sách. Hãy thử Ẩn tất cả lại khi có kết nối.</string>
+    <string name="e0e_swap_payout_not_set_up">K không chuẩn bị được địa chỉ nhận Kaspa của bạn. Chưa có gì được gửi. Hãy thử lại.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">Mua %1$s KAS – chọn danh mục để thêm vào. Giá trị sẽ tự điền.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">Bán %1$s KAS – chọn danh mục để thêm vào. Giá trị sẽ tự điền.</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Settings > Customization > Kaspa Hub and Show Profile Badge. -->
+<resources>
+    <string name="hub09c_show_profile_badge">প্রোফাইল ব্যাজ দেখান</string>
+    <string name="hub09c_choose_footer">Kaspa Hub-এ কী দেখাবে তা বেছে নিন।</string>
+    <string name="hub09c_sections_footer">একটি বিভাগ চালু থাকলে Kaspa Hub সরাসরি সেটি খোলে। কোনোটি না থাকলে Kaspa Hub ডক থেকে সরে যায়। Posts বন্ধ করলে পুরো ফিচারটি বন্ধ হয়: এটি প্রোফাইল থেকে সরে যায় এবং এর বিজ্ঞপ্তি বন্ধ হয়।</string>
+    <string name="hub09c_reorder_header">ক্রম বদলাতে চেপে ধরে টানুন।</string>
+</resources>

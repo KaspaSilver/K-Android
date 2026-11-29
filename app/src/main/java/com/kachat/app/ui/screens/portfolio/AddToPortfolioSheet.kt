@@ -244,6 +244,8 @@ fun AddToPortfolioSheet(
                                         portfolioId = selectedId,
                                         sourceAddress = address,
                                         sourceTxId = tx.txId,
+                                        // the price was looked up and shown in it (iOS e0ecf6ec)
+                                        currency = currencyCode,
                                     )
                                     onAdded(selectedName)
                                     onDismiss()

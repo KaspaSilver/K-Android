@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">Brücke</string>
     <string name="buykaspa_eth_note">Ks Ethereum-Adresse entsteht aus den Wörtern dieses Kontos, so wie jede Ethereum-Wallet sie bilden würde.</string>
     <string name="buykaspa_fresh_note">Eine neue, nie benutzte Adresse, damit dieser Kauf getrennt von deinem Benutzernamen und deinen Chats bleibt.</string>
-    <string name="buykaspa_chatting_note">Die Adresse, an die man dir schreibt und zahlt.</string>
     <string name="buykaspa_fresh_address">Neue Adresse</string>
     <string name="buykaspa_reload">Neu laden</string>
 </resources>

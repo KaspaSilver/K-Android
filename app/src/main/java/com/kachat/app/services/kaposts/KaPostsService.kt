@@ -1111,9 +1111,17 @@ class KaPostsService @Inject constructor(
 
     /**
      * Builds and signs the transaction for [text] without submitting it - the post goes out at
-     * the chosen time, sent by the indexer or, failing that, by this phone.
+     * the chosen time, sent by the indexer or, failing that, by this phone. [expectedOwner] is
+     * the account the post was scheduled as: checked here, after the caller's mention lookup
+     * waited, and again once the coins were read, so another account never signs it (iOS audit
+     * 2026-11-29).
      */
-    suspend fun buildScheduledPost(text: String, mentionedPubkeys: List<String> = emptyList()): ScheduledTransaction {
+    suspend fun buildScheduledPost(
+        text: String,
+        mentionedPubkeys: List<String> = emptyList(),
+        expectedOwner: String? = null,
+    ): ScheduledTransaction {
+        checkOwner(expectedOwner)
         val b64 = KaPostsProtocol.b64(KaPostsProtocol.KACHAT_MARKER + text)
         val pubkey = requesterPubkey()
         val mentions = mentionsJson(mentionedPubkeys, pubkey)
@@ -1121,6 +1129,8 @@ class KaPostsService @Inject constructor(
         val payload = KaPostsProtocol.postPayload(pubkey, signature, b64, mentions)
         if (!payloadFitsOneTransaction(payload)) throw tooLong()
         val built = scheduledTxBuilder.buildSignedPayloadSelfSend(payload.toByteArray(Charsets.UTF_8)).getOrThrow()
+        // The coin read waited on the network: still the account it was scheduled as.
+        checkOwner(expectedOwner)
         return ScheduledTransaction(
             txId = built.txId,
             transaction = built.transaction,

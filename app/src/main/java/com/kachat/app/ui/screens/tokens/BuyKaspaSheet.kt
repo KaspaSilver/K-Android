@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.runtime.Composable
@@ -18,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -54,26 +57,92 @@ internal fun buyOpening(isTestnet: Boolean): BuyOpening =
 fun BuyKaspaSheet(
     onDismiss: () -> Unit,
     onBuyWithCrypto: () -> Unit,
-    onBuyWithDebitCard: () -> Unit,
+    /** Null where card buying isn't offered (testnet, iOS 09c9e601 `onDebitCard: nil`). */
+    onBuyWithDebitCard: (() -> Unit)?,
     debitCardSubtitle: String?,
+    /** Tap To Fund Your Chatting Address (iOS 09c9e601 `onReceive`): the Chatting Address's QR, to
+     *  be paid by someone or to copy it. Null elsewhere. */
+    onReceive: (() -> Unit)? = null,
+    /** The Wallet tab's Buy kUSDT (iOS 09c9e601 `onKusdt`, the same as Sell then kUSDT); null
+     *  elsewhere (funding a chatting address). */
+    onBuyKusdt: (() -> Unit)? = null,
 ) {
     ActionSheetContainer(
         title = stringResource(R.string.buysell_buy_kaspa),
         subtitle = null,
         onDismiss = onDismiss,
     ) {
+        // the Kaspa logo, not Bitcoin's (iOS 09c9e601): it's Kaspa you're buying
         ActionSheetRow(
-            icon = Icons.Outlined.CurrencyBitcoin,
+            icon = painterResource(R.drawable.ic_kaspa_logo),
             title = stringResource(R.string.buysell_buy_with_crypto),
             subtitle = stringResource(R.string.buysell_buy_with_crypto_sub),
             onClick = onBuyWithCrypto,
         )
-        ActionSheetRow(
-            icon = Icons.Outlined.CreditCard,
-            title = stringResource(R.string.buysell_buy_with_debit_card),
-            subtitle = debitCardSubtitle ?: stringResource(R.string.buysell_debit_card_sub),
-            onClick = onBuyWithDebitCard,
+        if (onBuyWithDebitCard != null) {
+            ActionSheetRow(
+                icon = Icons.Outlined.CreditCard,
+                title = stringResource(R.string.buysell_buy_with_debit_card),
+                subtitle = debitCardSubtitle ?: stringResource(R.string.buysell_debit_card_sub),
+                onClick = onBuyWithDebitCard,
+            )
+        }
+        if (onReceive != null) {
+            ActionSheetRow(
+                icon = Icons.Filled.QrCode,
+                title = stringResource(R.string.receive_kaspa),
+                subtitle = stringResource(R.string.fund09c_receive_kaspa_sub),
+                onClick = onReceive,
+            )
+        }
+        if (onBuyKusdt != null) {
+            ActionSheetRow(
+                icon = rememberKusdtLogoPainter(),
+                title = stringResource(R.string.kp_buy_kusdt),
+                subtitle = stringResource(R.string.swap09c_buy_kusdt_sub),
+                onClick = onBuyKusdt,
+            )
+        }
+    }
+}
+
+/** kUSDT's logo ([TokenIcon]: the USDT mark on USDT green, the small Kaspa logo at its corner) as
+ *  a painter, for an action row's icon (iOS 09c9e601 `BuyKaspaSheet.kusdtLogo`). */
+@Composable
+internal fun rememberKusdtLogoPainter(): androidx.compose.ui.graphics.painter.Painter {
+    val kaspa = painterResource(R.drawable.ic_kaspa_logo)
+    val ring = LocalAppColors.current.background
+    return remember(kaspa, ring) { KusdtLogoPainter(kaspa, ring) }
+}
+
+private class KusdtLogoPainter(
+    private val kaspa: androidx.compose.ui.graphics.painter.Painter,
+    private val ring: androidx.compose.ui.graphics.Color,
+) : androidx.compose.ui.graphics.painter.Painter() {
+    override val intrinsicSize: androidx.compose.ui.geometry.Size get() = androidx.compose.ui.geometry.Size.Unspecified
+
+    override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() {
+        val w = size.width
+        val h = size.height
+        val white = androidx.compose.ui.graphics.Color.White
+        drawCircle(TokenIconGreen, radius = minOf(w, h) / 2f, center = androidx.compose.ui.geometry.Offset(w / 2f, h / 2f))
+        // the bar, the stem through the ring and below it, and the ring (as TokenIcon draws them)
+        drawRect(white, topLeft = androidx.compose.ui.geometry.Offset(w * 0.23f, h * 0.24f), size = androidx.compose.ui.geometry.Size(w * 0.54f, h * 0.13f))
+        drawRect(white, topLeft = androidx.compose.ui.geometry.Offset(w * 0.425f, h * 0.37f), size = androidx.compose.ui.geometry.Size(w * 0.15f, h * 0.42f))
+        drawOval(
+            white,
+            topLeft = androidx.compose.ui.geometry.Offset(w * 0.17f, h * 0.415f),
+            size = androidx.compose.ui.geometry.Size(w * 0.66f, h * 0.17f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.05f),
         )
+        // the small Kaspa logo at the corner, ringed in the background
+        val badge = w * 0.38f
+        val left = w - badge + w * 0.06f
+        val top = h - badge + h * 0.06f
+        drawCircle(ring, radius = badge / 2f + w * 0.04f, center = androidx.compose.ui.geometry.Offset(left + badge / 2f, top + badge / 2f))
+        translate(left, top) {
+            with(kaspa) { draw(androidx.compose.ui.geometry.Size(badge, badge)) }
+        }
     }
 }
 
@@ -109,11 +178,19 @@ class BuyKaspaFlowState {
     internal var debitCardOpen by mutableStateOf(false)
     /** The order the debit card's flow opens on (one still on its way), null for a new one. */
     internal var debitCardResume by mutableStateOf<com.kachat.app.services.tokens.CardBuy?>(null)
+    /** Receive Kaspa's Chatting Address QR (iOS 09c9e601 `showChattingQR`). */
+    internal var chattingQrOpen by mutableStateOf(false)
 
-    val isOpen: Boolean get() = showSheet || swapStart != null || debitCardOpen
+    val isOpen: Boolean get() = showSheet || swapStart != null || debitCardOpen || chattingQrOpen
 
-    /** The chooser on mainnet, straight to Buy Kaspa with Crypto elsewhere (iOS `BuyKaspaFlow`). */
-    fun open(isTestnet: Boolean = KaspaNetwork.isTestnet) {
+    /** The chooser on mainnet, straight to Buy Kaspa with Crypto elsewhere (iOS `BuyKaspaFlow`).
+     *  [offersReceive] (the fund button, iOS 09c9e601): the chooser on every network, as it also
+     *  offers Receive Kaspa. */
+    fun open(isTestnet: Boolean = KaspaNetwork.isTestnet, offersReceive: Boolean = false) {
+        if (offersReceive) {
+            showSheet = true
+            return
+        }
         when (buyOpening(isTestnet)) {
             BuyOpening.CHOOSER -> showSheet = true
             BuyOpening.CRYPTO -> swapStart = SwapStart.BUY
@@ -132,7 +209,12 @@ fun rememberBuyKaspaFlowState(): BuyKaspaFlowState = remember { BuyKaspaFlowStat
  * the Chatting Address. Holds [BuyKaspaFlowPresence] while anything of it shows.
  */
 @Composable
-fun BuyKaspaFlow(state: BuyKaspaFlowState, toChatting: Boolean = false) {
+fun BuyKaspaFlow(
+    state: BuyKaspaFlowState,
+    toChatting: Boolean = false,
+    /** The sheet also offers Receive Kaspa (the fund button, iOS 09c9e601 `offersReceive`). */
+    offersReceive: Boolean = false,
+) {
     BuyKaspaFlowPresence.Hold(state.isOpen)
     val tracker = rememberCardBuyTracker()
     val swapService = androidx.hilt.navigation.compose.hiltViewModel<com.kachat.app.viewmodels.SwapViewModel>().service
@@ -148,15 +230,37 @@ fun BuyKaspaFlow(state: BuyKaspaFlowState, toChatting: Boolean = false) {
                 state.showSheet = false
                 state.swapStart = SwapStart.BUY
             },
-            onBuyWithDebitCard = {
-                state.showSheet = false
-                DebitCardBuy.open(tracker, openSwap = openSwapForm, openPage = { resume ->
-                    state.debitCardResume = resume
-                    state.debitCardOpen = true
-                })
-            },
+            onBuyWithDebitCard = if (DebitCardBuyOffer.isOffered()) {
+                {
+                    state.showSheet = false
+                    DebitCardBuy.open(tracker, openSwap = openSwapForm, openPage = { resume ->
+                        state.debitCardResume = resume
+                        state.debitCardOpen = true
+                    })
+                }
+            } else null,
             debitCardSubtitle = DebitCardBuy.shownOrder(followedBuy)?.let { BuyKaspaStatus.line(it) },
+            onReceive = if (offersReceive) {
+                {
+                    state.showSheet = false
+                    state.chattingQrOpen = true
+                }
+            } else null,
         )
+    }
+    if (state.chattingQrOpen) {
+        // the Chatting Address QR, as Wallet's Receive shows it, with Done (iOS 09c9e601)
+        val walletViewModel = androidx.hilt.navigation.compose.hiltViewModel<com.kachat.app.viewmodels.WalletViewModel>()
+        val chatting by walletViewModel.address.collectAsState()
+        val chattingSompi by walletViewModel.balanceSompi.collectAsState()
+        com.kachat.app.ui.screens.QrPageSheet(onDismiss = { state.chattingQrOpen = false }, white = false) {
+            com.kachat.app.ui.screens.ChattingAddressQrPage(
+                address = chatting ?: "",
+                balanceSompi = chattingSompi,
+                dismiss = com.kachat.app.ui.screens.QrPageDismiss.DONE,
+                onDismiss = { state.chattingQrOpen = false },
+            )
+        }
     }
     state.swapStart?.let { start ->
         FullScreenCoverDialog(onDismiss = { state.swapStart = null }) {

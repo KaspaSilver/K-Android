@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">ブリッジ</string>
     <string name="buykaspa_eth_note">KのEthereumアドレスは、どのEthereumウォレットでも同じように、このアカウントのワードから作られます。</string>
     <string name="buykaspa_fresh_note">一度も使われていない新しいアドレス。この購入をユーザー名やチャットと切り離せます。</string>
-    <string name="buykaspa_chatting_note">みんながあなたにメッセージや支払いを送るアドレスです。</string>
     <string name="buykaspa_fresh_address">新しいアドレス</string>
     <string name="buykaspa_reload">再読み込み</string>
 </resources>

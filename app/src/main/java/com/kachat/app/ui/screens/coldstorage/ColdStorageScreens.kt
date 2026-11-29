@@ -586,7 +586,8 @@ fun ColdStorageDetailScreen(
     // Every address, hidden ones too, as the account's card on the list and Manage Addresses count
     // it: one rule (iOS d88891ea, audit 2026-11-27 L16). A funded address can't be hidden anyway.
     // Summed without overflowing on a server's numbers (L4).
-    val totalBalanceSompi = remember(addresses) { ColdStorageViewModel.totalSompi(addresses) }
+    // nil while any address's balance is unknown: "--", never a partial sum (iOS e0ecf6ec)
+    val totalBalanceSompi = remember(addresses) { ColdStorageViewModel.knownTotalSompi(addresses) }
 
     /** iOS hideAddress (the eye, the ⋮ or a swipe): the same per-account hidden flag Address
      *  Visibility edits. An address holding Kaspa stays, with a toast; the setter re-checks the
@@ -670,10 +671,15 @@ fun ColdStorageDetailScreen(
             item {
                 // Full width, as Manage Addresses shows its total (owner, 2026-11-22), with its
                 // worth in your currency on mainnet.
-                com.kachat.app.ui.screens.KaspaAddressBalanceCard(
-                    label = stringResource(R.string.total_balance),
-                    sompi = totalBalanceSompi,
-                )
+                val total = totalBalanceSompi
+                if (total != null) {
+                    com.kachat.app.ui.screens.KaspaAddressBalanceCard(
+                        label = stringResource(R.string.total_balance),
+                        sompi = total,
+                    )
+                } else {
+                    com.kachat.app.ui.screens.AddressBalanceCard(label = stringResource(R.string.total_balance), amount = "-- ${KaspaUnit.symbol}", detail = null)
+                }
             }
             // While a pull-down scan runs: how far it is, under the Total Balance.
             val progressNow = discoveryProgress
@@ -764,7 +770,7 @@ fun ColdStorageDetailScreen(
                 ColdStorageReceivePage(
                     address = row.address,
                     label = row.displayLabel,
-                    balanceSompi = row.balanceSompi,
+                    balanceSompi = row.balanceSompi.takeUnless { row.balanceUnknown },
                     dismiss = QrPageDismiss.CLOSE,
                     onDismiss = { qrRow = null },
                 )
@@ -844,7 +850,8 @@ fun ColdStorageDetailScreen(
                 tint = Color.Red,
             ) {
                 addressActionsRow = null
-                if (row.balanceSompi > 0) stopWatchingRow = row
+                // an unknown balance may be coins: asked first too (iOS e0ecf6ec)
+                if (row.balanceSompi > 0 || row.balanceUnknown) stopWatchingRow = row
                 else viewModel.stopWatchingQuantumAddress(accountId, row.address)
             }
         }
@@ -896,7 +903,7 @@ fun ColdStorageDetailScreen(
             title = { Text(stringResource(R.string.coldq_stop_watching_title), color = LocalAppColors.current.textPrimary) },
             text = {
                 Text(
-                    KaspaUnit.label(stringResource(R.string.coldq_stop_watching_message, KaspaUnit.plain(row.balanceSompi))),
+                    KaspaUnit.label(stringResource(R.string.coldq_stop_watching_message, if (row.balanceUnknown) "--" else KaspaUnit.plain(row.balanceSompi))),
                     color = LocalAppColors.current.textSecondary
                 )
             },
@@ -1211,9 +1218,11 @@ private fun ColdAddressCard(
     modifier: Modifier = Modifier,
 ) {
     val used = row.hasHistory || row.balanceSompi > 0L || ownsUsername
+    // a balance the read couldn't learn reads "--", never 0 (iOS e0ecf6ec, audit 2026-11-29)
+    val knownBalance = row.balanceSompi.takeUnless { row.balanceUnknown }
     ManagedAddressCard(
         name = row.displayLabel,
-        amount = managedKasAmount(row.balanceSompi),
+        amount = managedKasAmount(knownBalance),
         canSend = row.balanceSompi > 0L,
         used = when {
             used -> ManagedAddressUsed.USED
@@ -1225,7 +1234,9 @@ private fun ColdAddressCard(
         // on chain (orange once it holds Kaspa again); a regular one never is.
         quantum = QuantumProtection.of(row.isQuantum, quantumSpent, row.balanceSompi),
         detail = {
-            kaspaFiatText(row.balanceSompi)?.let { Text(it, color = LocalAppColors.current.textSecondary, fontSize = 15.sp) }
+            knownBalance?.let { sompi ->
+                kaspaFiatText(sompi)?.let { Text(it, color = LocalAppColors.current.textSecondary, fontSize = 15.sp) }
+            }
         },
         onCopy = onCopy,
         onSend = onSend,
@@ -1625,7 +1636,8 @@ private fun ColdSendFlow(
             try {
                 // a compound pays itself: priced at its own script (iOS 5848fb0)
                 val maxSompi = viewModel.estimateMaxAmount(fromAddress, liveFeeRateSompiPerGram, compound.utxos, toAddress = toAddress)
-                fiatAmountState.setMaxKas(maxSompi / 100_000_000.0, fiatPriceInCurrency)
+                // exact to the sompi (iOS e0ecf6ec): a Double lost the last sompi on a large balance
+                fiatAmountState.setMaxSompi(maxSompi, fiatPriceInCurrency)
             } catch (e: Exception) {
                 // Leave the amount untouched on failure — same as the Max button itself.
             } finally {
@@ -1867,7 +1879,9 @@ private fun ColdSendFlow(
                         fromAddress, feeRateOverrideSompi, manualUtxos, feeTier.multiplier, customExtraFeeSompi,
                         toAddress = effectiveAddress.trim()
                     )
-                    fiatAmountState.setMaxKas(maxSompi / 100_000_000.0, fiatPriceInCurrency)
+                    // exact to the sompi (iOS e0ecf6ec, audit 2026-11-29): a Double lost the last
+                    // sompi on a large balance and could ask for more than Max
+                    fiatAmountState.setMaxSompi(maxSompi, fiatPriceInCurrency)
                 } catch (e: Exception) {
                     // Leave the amount untouched on failure — same as iOS.
                 } finally {
@@ -2563,6 +2577,8 @@ fun ColdStorageTxHistoryScreen(
         if (utxos.isNotEmpty()) utxos.sumOf { it.amountSompi }
         else addressRow?.balanceSompi ?: 0L
     }
+    // not read yet (iOS e0ecf6ec): "--", never 0 - only when nothing here says otherwise
+    val addressBalanceUnknown = utxos.isEmpty() && addressRow?.balanceUnknown == true
 
     var selectedTab by remember { mutableStateOf(0) }
     var showCompoundFlow by remember { mutableStateOf(false) }
@@ -2661,7 +2677,11 @@ fun ColdStorageTxHistoryScreen(
             // holding real coins whenever the account's list wasn't loaded in this ViewModel.
             // The full address on the card (iOS b49a021d, owner 2026-11-27, as Manage Addresses'
             // pages): the account's cards no longer show it.
-            com.kachat.app.ui.screens.KaspaAddressBalanceCard(label = displayName, sompi = addressBalanceSompi, address = address)
+            if (addressBalanceUnknown) {
+                com.kachat.app.ui.screens.AddressBalanceCard(label = displayName, amount = "-- ${KaspaUnit.symbol}", detail = null, address = address)
+            } else {
+                com.kachat.app.ui.screens.KaspaAddressBalanceCard(label = displayName, sompi = addressBalanceSompi, address = address)
+            }
             // The app's page switch (`PageCycleBar`, iOS 518fdc8c), not a segmented control;
             // plain names - History, UTXOs, Domains. Each tap fades to the next page.
             com.kachat.app.ui.components.PageCycleBar(
@@ -3140,7 +3160,8 @@ private fun ColdUtxoListEmptyRow(loadError: String?, retry: () -> Unit) {
 private fun ColdStorageReceivePage(
     address: String,
     label: String,
-    balanceSompi: Long,
+    /** Null while unknown: "--" (iOS e0ecf6ec). */
+    balanceSompi: Long?,
     dismiss: QrPageDismiss,
     onDismiss: () -> Unit,
 ) {
@@ -3149,7 +3170,7 @@ private fun ColdStorageReceivePage(
             title = stringResource(R.string.receive_kaspa),
             address = address,
             addressLabel = label,
-            balanceLine = KaspaUnit.groupedAmount(balanceSompi),
+            balanceLine = balanceSompi?.let { KaspaUnit.groupedAmount(it) } ?: "-- ${KaspaUnit.symbol}",
             privacyNote = ReceiveNote(ReceiveNote.Kind.INFO, tr(R.string.kp_receive_note_cold_storage)),
             notes = listOf(
                 ReceiveNotes.kaspaOnly(),

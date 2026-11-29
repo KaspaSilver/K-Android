@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">لغو</string>
     <string name="kp_check_address_history_before_trying_again">پیش از تلاش دوباره، تاریخچهٔ نشانی را بررسی کنید.</string>
     <string name="kp_trade_may_have_gone_through">ممکن است معامله انجام شده باشد.</string>
-    <string name="kp_checking_address_lld_5b84c">در حال بررسی آدرس شماره %1$s</string>
     <string name="kp_close_bbfa7">بستن</string>
     <string name="kp_coin_just_spent">همین حالا در یک ارسال خرج شد</string>
     <string name="kp_coin_locked_by_covenant">قفل‌شده با یک کاوننت</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">آدرس گفتگو و آدرس‌های معمولی شما می‌توانند kUSDT نگه دارند؛ آدرس‌های مقاوم در برابر کوانتوم نه. «دریافت» یک آدرس معمولی تازه می‌دهد تا پرداخت به نام .kachat شما گره نخورد.</string>
     <string name="kp_kusdt_not_audited">هنوز به‌طور مستقل حسابرسی نشده است. فقط مقداری نگه دارید که توان از دست دادنش را دارید.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT همان USDT از Ethereum و BNB Chain است که 1:1 در خزانه Trestly نگهداری و به‌صورت توکن روی Kaspa صادر می‌شود. Tether آن را صادر نمی‌کند و فقط Trestly می‌تواند آن را دوباره به USDT تبدیل کند.</string>
-    <string name="kp_lld_found_so_far_c6c1d">تا اینجا %1$s مورد پیدا شد</string>
     <string name="kp_market_cap_d5533">ارزش بازار</string>
     <string name="kp_minimum_the_site_set">حداقل تعیین‌شدهٔ سایت</string>
     <string name="kp_mining_estimate_basis">با نرخ هش شبکه %1$s و پاداش بلاک %2$s. پیش از کارمزد استخر، برق و شانس، و هر دو رقم تغییر می‌کنند.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">همراه ردیف ثبت می‌شود تا اگر دوباره این تراکنش را اضافه کردید شناخته شود.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">آن را به‌عنوان خرید یا فروش در سبد دارایی دلخواه شما ثبت می‌کند.</string>
     <string name="kp_remove_from_the_pool">برداشت از استخر</string>
-    <string name="kp_rename_account_90ddc">تغییر نام حساب</string>
     <string name="kp_rename_d3f4c">تغییر نام</string>
     <string name="kp_reorder_33d99">مرتب‌سازی</string>
     <string name="kp_reorder_portfolios_246bf">مرتب‌سازی سبدهای دارایی</string>

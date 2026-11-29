@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">Jembatan</string>
     <string name="buykaspa_eth_note">Alamat Ethereum K berasal dari kata-kata akun ini, sama seperti yang akan dibuat dompet Ethereum mana pun.</string>
     <string name="buykaspa_fresh_note">Alamat baru yang belum pernah dipakai, agar pembelian ini terpisah dari nama pengguna dan obrolan Anda.</string>
-    <string name="buykaspa_chatting_note">Alamat tempat orang mengirimi Anda pesan dan pembayaran.</string>
     <string name="buykaspa_fresh_address">Alamat Baru</string>
     <string name="buykaspa_reload">Muat ulang</string>
 </resources>

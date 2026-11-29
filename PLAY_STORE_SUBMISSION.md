@@ -110,9 +110,13 @@ These are the ones that block a release if they are missing or wrong.
 **App access** — no login is required to use the app; a wallet is created on device. No reviewer
 credentials needed.
 
-**No foreground services, exact alarms or `USE_FULL_SCREEN_INTENT`** (5.4). Calls left the app,
-and with them `CallForegroundService` and its `FOREGROUND_SERVICE_*` permissions; there is no
-foreground-service declaration to make. Do not re-add any of them without a policy review.
+**No foreground services of K's own, exact alarms or `USE_FULL_SCREEN_INTENT`** (5.4). Calls left
+the app, and with them `CallForegroundService` and its `FOREGROUND_SERVICE_*` type permissions.
+WorkManager still merges plain `FOREGROUND_SERVICE` and its `SystemForegroundService` (no
+`foregroundServiceType`) into the manifest Play reads (§5), but nothing in K calls
+`setForeground`, so no foreground-service type is declared and there is no foreground-service
+declaration to make. If the Console asks, answer that the permission comes from WorkManager and
+is unused. Do not add a `FOREGROUND_SERVICE_*` type or a foreground service without a policy review.
 
 **Financial features.** Declare **crypto exchanges and digital wallets** — the app holds Kaspa
 keys on device, includes a ChangeNOW swap, the Trestly token trading pages (kUSDT, pool deposits and
@@ -132,14 +136,14 @@ Account deletion does not apply (there is no account), but the Console still wan
 
 ## 4. Data Safety
 
-Checked against 5.4 (release audit 2026-11-27 L5). No analytics or crash-reporting SDK is linked.
+Checked against 5.4 (release audit 2026-11-27 L5; refund address and permissions re-checked 2026-11-29 R6-L2). No analytics or crash-reporting SDK is linked.
 Crash records are written and read locally (`CrashRecorder`); nothing is uploaded. K does not read
 or write system contacts (that permission is gone). Language identification for Posts runs on
 device (ML Kit language-id, bundled).
 
 | Data type | Collected | Shared | Purpose / endpoint |
 | --- | --- | --- | --- |
-| Financial info — other (Kaspa address) | Yes | Yes | Push routing (KaChat indexer), K name lookups, explorer and price pages, the swap destination sent to ChangeNOW, and the address a site sees when the user connects K to it (Kasshi, Trestly). App functionality; required. |
+| Financial info — other (Kaspa address) | Yes | Yes | Push routing (KaChat indexer), K name lookups, explorer and price pages, the swap destination and, on a Kaspa sale, the refund address (the address sold from, else the Chatting Address) sent to ChangeNOW, and the address a site sees when the user connects K to it (Kasshi, Trestly). App functionality; required. |
 | Financial info — purchase history | Yes (ephemeral) | Yes | Buy with card: the amount and destination address go to the card provider's page, which handles payment itself. K never sees card details. |
 | Messages — other in-app messages | Yes (ephemeral) | No | Public post text goes to KaChat's translation service **only** when the reader taps Translate. The request carries no identifier. |
 | App activity — other | Yes (ephemeral) | No | Which addresses/rooms/groups to watch, sent to the indexer for push. Addresses are hashed in the auth preimage. |
@@ -154,20 +158,22 @@ Third-party hosts contacted and what each sees:
 - the Kaspa REST and explorer APIs: `api.kaspa.org`, `api.kaspa.stream` (and their testnet hosts),
   `explorer.kaspa.org`, `www.kaspalytics.com` (the address or transaction looked up);
 - the KaChat and Kasia indexers (addresses, push token);
-- `api.changenow.io` (swap amount and destination address);
+- `api.changenow.io` (swap amount, destination address and, on a Kaspa sale, the refund address:
+  the user's own address sold from, else the Chatting Address);
 - Trestly, `api.trestly.io` / `testnet.trestly.io` (the connected address and the trades the
   user approves), and `kasshi.io` (the connected address after "Sign In to Kasshi");
 - the card-buy provider's page (amount, destination address, whatever the user types there);
 - the chess and arcade servers (game moves and the player's address);
 - profile pictures from linked social accounts: `api.fxtwitter.com`, `unavatar.io`,
-  `pbs.twimg.com`, `cdn.discordapp.com` (the handle being looked up);
+  `pbs.twimg.com`, `discord.com`, `cdn.discordapp.com`, `api.github.com` and the avatar host its
+  answer names (the handle being looked up);
 - the user's own Nextcloud server (backups, Automatic Sync);
 - on link previews, whatever host a received link points at, which is how that host learns the
   reader's IP. Inherent to link previews, and matches iOS.
 
 ## 5. Permissions
 
-As in the 5.4 manifest:
+As in the 5.4 manifest (`app/src/main/AndroidManifest.xml`, build 8 and later):
 
 | Permission | Why |
 | --- | --- |
@@ -179,10 +185,22 @@ As in the 5.4 manifest:
 | `NFC` | Reading a Kaspa card (Cold Storage) |
 | `WRITE_EXTERNAL_STORAGE` (maxSdk 28) | Saving a received photo on API ≤28 only |
 | `VIBRATE`, `USE_BIOMETRIC` | Notification feedback; the seed-phrase / account-unlock prompt |
+| `HIDE_OVERLAY_WINDOWS` | Android 12+: hides other apps' overlay windows while a send review, a site's Connect, Sign or Send sheet, or a seed or private-key reveal is on screen (`OverlayTouchGuard`, 5.4 build 8), against tap-jacking. A normal permission: no prompt. |
 
-Gone since 5.1, so don't declare them: `READ_CONTACTS`, `WRITE_CONTACTS`,
-`RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` and its `_MICROPHONE` / `_CAMERA` types,
-`MODIFY_AUDIO_SETTINGS`.
+Merged in from libraries (in the merged manifest Play reads, not in `app/src/main/AndroidManifest.xml`):
+
+| Permission | From | Why |
+| --- | --- | --- |
+| `WAKE_LOCK` | Firebase Messaging, WorkManager | Push delivery on older Play services; background work |
+| `com.google.android.c2dm.permission.RECEIVE` | Firebase Messaging | Receiving FCM push |
+| `RECEIVE_BOOT_COMPLETED` | WorkManager | Rescheduling K's background work after a reboot; keep it |
+| `FOREGROUND_SERVICE` | WorkManager (`SystemForegroundService`, no type) | Only for `setForeground`, which K never calls (§3) |
+| `USE_FINGERPRINT` | androidx.biometric | The same unlock prompt on API ≤27 |
+| `com.kachat.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | androidx.core | K's own signature permission for unexported runtime receivers |
+
+Gone from K's own manifest since 5.1, so don't add them back: `READ_CONTACTS`, `WRITE_CONTACTS`,
+the `FOREGROUND_SERVICE_MICROPHONE` / `_CAMERA` types, `MODIFY_AUDIO_SETTINGS`. (Plain
+`FOREGROUND_SERVICE` and `RECEIVE_BOOT_COMPLETED` still appear, from WorkManager, as above.)
 
 The manifest also declares `android.hardware.camera`, `camera.any`, `camera.autofocus`,
 `android.hardware.microphone`, `android.hardware.nfc` and `screen.portrait` as `required="false"`.

@@ -113,6 +113,8 @@ class AccountFeatureCleanup @Inject constructor(
                 // Public Chats' one-time clear of the rooms K had added (iOS 824a30bb)
                 .remove("rooms_opt_in_v1_$lowered")
                 .remove("featured_notify_default_$lowered")
+                // rows served late, counted unread (iOS e0ecf6ec `kachat_broadcast_late_unread_<wallet>`)
+                .remove(BroadcastReadStateStore.lateUnreadKey(lowered))
                 .apply()
             // the listed rooms of each custom indexer too (`rooms_indexer_listed_v1_<wallet>@host`)
             context.getSharedPreferences(ROOM_READ_STATE_PREFS, Context.MODE_PRIVATE).let { prefs ->

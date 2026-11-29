@@ -174,12 +174,22 @@ class GroupScanningService @Inject constructor(
             val beat = livePollBeat(now, ForegroundBeat.intervalMs)
             val full = isFullPassDue(beat, lastFullBeat, pushCoversGroupTraffic(), now - lastFullPassAt)
             if (full) {
-                lastFullPassAt = now
+                // The beat is spent either way (a failing pass mustn't run again every 5 s with a
+                // group open), but the 5-minute safety-net turn only once the pass completed (iOS
+                // e0ecf6ec): a failed read, a skipped indexer or no keys yet tries again on the
+                // next beat, not 5 minutes later.
                 lastFullBeat = beat
-                if (!applyLivePoll(onlyGroupId = null, includeControl = true, openGroup = false)) return
+                // Messages this pass finds itself are checked against the push ledger when push
+                // should have announced them (iOS `PushKindReliability.groups`).
+                val judgePushes = pushState.isActive && runCatching { groupRepository.pushWatchesEveryGroup() }.getOrDefault(false)
+                when (applyLivePoll(onlyGroupId = null, includeControl = true, openGroup = false, judgePushes = judgePushes)) {
+                    LivePass.STOP -> return
+                    LivePass.COMPLETED -> lastFullPassAt = now
+                    LivePass.INCOMPLETE -> Unit
+                }
             } else {
                 val open = notificationHelper.viewingGroupId
-                if (open != null && !applyLivePoll(onlyGroupId = open, includeControl = false, openGroup = true)) return
+                if (open != null && applyLivePoll(onlyGroupId = open, includeControl = false, openGroup = true) == LivePass.STOP) return
             }
             val toBeat = ForegroundBeat.delayToNextBeat(ForegroundBeat.intervalMs, FULL_PASS_BEAT_OFFSET_MS, System.currentTimeMillis())
             if (notificationHelper.viewingGroupId == null) {
@@ -198,37 +208,49 @@ class GroupScanningService @Inject constructor(
     }
 
     /** Push is registered and watches every group (a silenced group or a quiet member gets no
-     *  push, [GroupRepository.pushWatchesEveryGroup]): the full pass can wait for the safety net. */
+     *  push, [GroupRepository.pushWatchesEveryGroup]), and group pushes have proven themselves
+     *  (iOS e0ecf6ec `PushKindReliability.groups`: being registered alone slowed groups whose
+     *  pushes never came): the full pass can wait for the safety net. */
     private suspend fun pushCoversGroupTraffic(): Boolean {
-        if (!pushState.isActive) return false
+        if (!pushState.isActive || !PushKindReliability.groups.isReliable) return false
         return runCatching { groupRepository.pushWatchesEveryGroup() }.getOrDefault(false)
     }
 
-    /** One pass on the right cursor. False once the indexer turns out not to serve the reads. */
-    private suspend fun applyLivePoll(onlyGroupId: String?, includeControl: Boolean, openGroup: Boolean): Boolean {
+    /** How one live pass ended. */
+    private enum class LivePass {
+        /** The indexer doesn't serve the reads: live polling stops. */
+        STOP,
+        /** Everything it asked for was read. */
+        COMPLETED,
+        /** Not all of it (a failed read, the indexer down, no keys yet): the next beat tries again. */
+        INCOMPLETE,
+    }
+
+    /** One pass on the right cursor. */
+    private suspend fun applyLivePoll(onlyGroupId: String?, includeControl: Boolean, openGroup: Boolean, judgePushes: Boolean = false): LivePass {
         // Not while the indexer is down: the next tick tries again (iOS 4f8e14bb).
-        if (IndexerHealth.isDown.value) return true
+        if (IndexerHealth.isDown.value) return LivePass.INCOMPLETE
         val nowMs = System.currentTimeMillis()
         val cursor = (if (openGroup) openGroupCursor else allGroupsCursor)
             .takeIf { it > 0 } ?: (nowMs - LIVE_POLL_START_LOOKBACK_MS)
-        when (val result = groupRepository.pollLiveGroupTraffic(onlyGroupId, includeControl, cursor)) {
+        when (val result = groupRepository.pollLiveGroupTraffic(onlyGroupId, includeControl, cursor, judgePushes = judgePushes)) {
             is GroupRepository.LiveGroupPoll.Answered -> {
                 if (openGroup) openGroupCursor = result.newest else allGroupsCursor = result.newest
                 if (!indexerLiveDelivery.value) {
                     Log.i("GroupScanningService", "Indexer serves group 'since' reads; live delivery moves off the block stream")
                     indexerLiveDelivery.value = true
                 }
+                return if (result.complete) LivePass.COMPLETED else LivePass.INCOMPLETE
             }
             GroupRepository.LiveGroupPoll.Unsupported -> {
                 Log.i("GroupScanningService", "Indexer has no group 'since' reads; groups stay on the block stream")
                 sinceUnsupported = true
                 indexerLiveDelivery.value = false
-                return false
+                return LivePass.STOP
             }
             // The next tick tries again; the cursor stays where it was.
-            GroupRepository.LiveGroupPoll.Failed -> Unit
+            GroupRepository.LiveGroupPoll.Failed -> return LivePass.INCOMPLETE
         }
-        return true
     }
 
     val isRunning: Boolean get() = scanJob?.isActive == true

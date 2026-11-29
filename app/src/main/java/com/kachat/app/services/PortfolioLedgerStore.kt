@@ -146,6 +146,19 @@ class PortfolioLedgerStore @Inject constructor(
     }
 
     /**
+     * Rows and fees of [walletAddress] saved before they carried their currency get one, once:
+     * [currencyCode], the app's currency now - the best guess there is for what they were entered
+     * in (every amount was always taken in the app currency). From then on a currency switch
+     * can't quietly add one currency to another (iOS e0ecf6ec `stampLegacyCurrencies`, audit
+     * 2026-11-29). A no-op once everything is stamped.
+     */
+    suspend fun stampLegacyCurrencies(walletAddress: String, currencyCode: String) {
+        if (walletAddress.isEmpty() || currencyCode.isEmpty()) return
+        writeMutex.withLock { database.portfolioDao().stampLegacyCurrency(walletAddress, currencyCode) }
+        updateFees(walletAddress) { PortfolioCurrencies.stampLegacyFees(it, currencyCode) }
+    }
+
+    /**
      * Delete Account: [walletAddress]'s portfolios, rows and fees, from this device
      * (iOS `clearAllLocalData`).
      */

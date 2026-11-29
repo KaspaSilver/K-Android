@@ -855,7 +855,6 @@
     <string name="send_to">发送到</string>
     <string name="couldnt_send_saved_as_draft">无法发送。已在此聊天中保存为草稿。</string>
     <string name="wallet_title">钱包</string>
-    <string name="wallet_total_balance">总余额</string>
     <string name="wallet_chatting">聊天</string>
     <string name="wallet_spending">支出</string>
     <string name="wallet_send">发送</string>
@@ -1501,7 +1500,6 @@
     <string name="kusdt_send_changed">此次发送在页面打开期间发生了变化。未发送任何内容：请重新检查后再滑动。</string>
     <string name="kusdt_not_confirmed">未确认：网络没有响应。它仍可能完成。“重试”会发送同一笔交易，因此不会重复付款。</string>
     <string name="kusdt_build_failed">无法创建交易。没有发送任何内容。</string>
-    <string name="token_held_on_addresses">%1$d 个地址</string>
     <string name="token_received_title">已收到 %1$s</string>
     <string name="connection_not_set">未设置</string>
     <string name="connection_trestly">Trestly</string>
@@ -1528,7 +1526,6 @@
     <string name="composer_send_dollars_subtitle">向此联系人发送美元（kUSDT）。</string>
     <string name="generate_new_address">生成新地址</string>
     <string name="send_dollars">发送美元</string>
-    <string name="tap_to_manage">轻点以管理</string>
     <string name="token_about_kusdt">kUSDT 是来自 Ethereum 和 BNB Chain 的 USDT，以 1:1 存放在 Trestly 的金库中，并作为代币在 Kaspa 上发行。它不是由 Tether 发行的，只有 Trestly 能把它换回 USDT。</string>
     <string name="token_about_title">关于 %1$s</string>
     <string name="token_activity_bridged_in">跨链转入</string>
@@ -1541,7 +1538,6 @@
     <string name="token_amount_accessibility">金额（%1$s）</string>
     <string name="token_available">可用：%1$s</string>
     <string name="token_back_to_this_address">退回此地址</string>
-    <string name="token_balance_title">%1$s 余额</string>
     <string name="token_bridged_by">由 %1$s 跨链</string>
     <string name="token_building_transaction">正在创建交易…</string>
     <string name="token_check_again">重新检查</string>
@@ -1562,7 +1558,6 @@
     <string name="token_found_addresses">找到 %1$d 个持有 %2$s 的地址。</string>
     <string name="token_fund_hint">选择从哪个地址转出 KAS，上滑发送，然后回到这里。</string>
     <string name="token_goes_with_it">随附</string>
-    <string name="token_held_on">存放于</string>
     <string name="token_held_with_it">随附 %1$s</string>
     <string name="token_hidden_count">已隐藏 %1$d 个：仍计入总额。</string>
     <string name="token_hide_address_subtitle">从此列表中移除。可在“%1$s 地址显示”中重新启用。</string>

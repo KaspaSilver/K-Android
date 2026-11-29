@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Wallet Receive sheet, Tap To Fund Your Chatting Address -->
+<resources>
+    <string name="fund09c_tap_to_fund">اضغط لتمويل عنوان الدردشة</string>
+    <string name="fund09c_receive_kaspa_sub">اعرض رمز QR لعنوان الدردشة لتستلم دفعة، أو انسخ العنوان.</string>
+    <string name="wallet09c_receive_chatting_sub">العنوان الذي يراسلك الناس ويدفعون لك عليه.</string>
+    <string name="wallet09c_receive_fresh_sub">عنوان جديد لم يُستخدم من قبل، فتبقى هذه الدفعة منفصلة عن اسم المستخدم والدردشات.</string>
+</resources>

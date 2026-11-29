@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-address Received notifications (iOS b2d6775c, owner 2026-11-28) -->
+<resources>
+    <string name="b2d_addr_notifies">اطلاع می‌دهد</string>
+    <string name="b2d_addr_silent">بی‌صدا</string>
+    <string name="b2d_addr_receive_notify_on">اعلان دریافت روشن</string>
+    <string name="b2d_addr_receive_notify_off">اعلان دریافت خاموش</string>
+    <string name="b2d_addr_stops_chatting">دیگر وقتی Kaspa خارج از گفتگو به این نشانی فرستاده می‌شود اطلاع نمی‌دهد. همچنان در اعلان‌ها فهرست می‌شود.</string>
+    <string name="b2d_addr_stops_spending">دیگر وقتی Kaspa به این نشانی می‌رسد اطلاع نمی‌دهد. همچنان در اعلان‌ها فهرست می‌شود.</string>
+    <string name="b2d_addr_notifies_you">وقتی Kaspa به این نشانی برسد به شما اطلاع می‌دهد.</string>
+    <string name="b2d_addr_app_wide_off">اعلان‌های دریافت در تنظیمات &gt; اعلان‌ها &gt; کیف پول خاموش است، پس این نشانی اکنون اطلاع نمی‌دهد.</string>
+</resources>

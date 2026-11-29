@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Wallet Receive sheet, Tap To Fund Your Chatting Address -->
+<resources>
+    <string name="fund09c_tap_to_fund">눌러서 채팅 주소 충전하기</string>
+    <string name="fund09c_receive_kaspa_sub">채팅 주소의 QR 코드를 보여 결제를 받거나 주소를 복사하세요.</string>
+    <string name="wallet09c_receive_chatting_sub">사람들이 메시지를 보내고 결제하는 주소입니다.</string>
+    <string name="wallet09c_receive_fresh_sub">한 번도 사용하지 않은 새 주소라, 이 결제가 사용자 이름이나 채팅과 분리됩니다.</string>
+</resources>

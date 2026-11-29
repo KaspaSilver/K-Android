@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">Terima %1$s di</string>
     <string name="swap_destination_tag_optional">Tag tujuan (opsional)</string>
     <string name="swap_destination_tag_hint">Hanya jika alamat penerima memerlukannya, seperti kebanyakan bursa. Tanpanya, bursa tidak dapat mengkreditkan koin Anda.</string>
-    <string name="swap_from_kusdt_lands">Tukar Dari (kUSDT Masuk ke Sini)</string>
     <string name="swap_change">Ganti</string>
     <string name="swap_powered_by_trestly">Didukung oleh Trestly</string>
     <string name="swap_powered_by_changenow">Didukung oleh ChangeNOW</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">Baca Ketentuan Layanan Trestly</string>
     <string name="swap_trestly_checkbox">Saya mengerti Trestly adalah pihak ketiga, bukan K, dan saya menyetujui Ketentuan Layanan Trestly.</string>
     <string name="swap_before_you_swap">Sebelum Menukar</string>
-    <string name="swap_from_picker_note">KAS dan kUSDT dari penukaran ini tetap di alamat ini.</string>
-    <string name="swap_from">Tukar Dari</string>
     <string name="swap_pool_gives_nothing">Pool tidak memberi apa pun untuk jumlah ini.</string>
     <string name="swap_pool_paused">Pool Trestly sedang dijeda, jadi penukaran dihentikan untuk sementara.</string>
     <string name="swap_pool_breaker">Pemutus arus pool sedang membatasi penjualan. Coba jumlah yang lebih kecil, atau nanti lagi.</string>

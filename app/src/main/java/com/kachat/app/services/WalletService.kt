@@ -325,7 +325,11 @@ class WalletService @Inject constructor(
         // from a genuinely fresh address, which is how Generate kept re-offering the same low
         // index. Old persisted snapshots lack this field (Gson defaults it to false), which is
         // safe: only Generate consults it, and Generate only ever reads the live list.
-        val liveChecked: Boolean = true
+        val liveChecked: Boolean = true,
+        /** The balance read couldn't learn this address's balance and no saved figure existed
+         *  (iOS e0ecf6ec `unknownSpendingBalances`, audit 2026-11-29): its 0 isn't a balance, so
+         *  it shows "--" and no total counts it. False in snapshots from before (Gson's default). */
+        val balanceUnknown: Boolean = false,
     ) {
         /** A quantum-safe (KIP-22) slot: public index [WalletManager.QUANTUM_INDEX_BASE] + n.
          *  Computed, so snapshots from before the upgrade decode unchanged. */
@@ -384,7 +388,7 @@ class WalletService @Inject constructor(
         val account = walletManager.getActiveAccount() ?: return emptyList()
         val maxIndex = WalletManager.legacyMaxSpendingIndex(account)
         val api = readyApi() ?: return emptyList()
-        val hiddenIndices = walletManager.getHiddenSpendingIndices(account.address)
+        var hiddenIndices = walletManager.getHiddenSpendingIndices(account.address)
         val labels = walletManager.getSpendingAddressLabels(account.address)
         // One seed read for every miss, cache first (iOS 5b7c772c `cachedOrDerivedChainAddresses`).
         val addressByIndex = walletManager.deriveSpendingAddresses(0..maxIndex).toMutableMap()
@@ -405,12 +409,29 @@ class WalletService @Inject constructor(
         // nothing: bail out as a failed load rather than fabricate an all-zero list.
         val balances = fetchBalancesBatched(addressByIndex.values.toList())
         if (balances.isEmpty()) return emptyList()
+        // A receive address K hid while it waited (iOS 09c9e601): back on the list once it holds
+        // Kaspa - for the account the list is for, never one switched to meanwhile.
+        if (walletManager.getActiveAccount()?.address == account.address) {
+            val waiting = walletManager.waitingReceiveIndices(account.address)
+            val funded = WalletManager.fundedWaitingIndices(waiting, addressByIndex, balances)
+            if (funded.isNotEmpty()) {
+                walletManager.setWaitingReceiveIndices(account.address, waiting - funded)
+                val stored = walletManager.getHiddenSpendingIndices(account.address)
+                walletManager.setSpendingAddressesHidden(account.address, stored - funded)
+                hiddenIndices = hiddenIndices - funded
+            }
+        }
         // Re-read the primary index AFTER the slow balance round trip — a send can rotate it
         // mid-load, and stamping rows with the index captured before the fetch is how a stale
         // isCurrent used to land in the committed list and the persisted snapshot. Display
         // derives isCurrent live anyway (WalletViewModel.manageAddresses); this keeps the
         // built rows and the self-heal below as fresh as possible too.
         val primaryNow = walletManager.getActiveAccount()?.spendingAddressIndex ?: account.spendingAddressIndex
+        // An address the read left out (the per-address fallback lost it): what was last saved
+        // stands, and with no saved figure its balance is unknown, never 0 (iOS e0ecf6ec, audit
+        // 2026-11-29). Only figures that were known when saved.
+        val savedBalances: Map<String, Long> = if (addressByIndex.values.all { it in balances }) emptyMap()
+            else cachedSpendingAddressList().filterNot { it.balanceUnknown }.associate { it.address to it.balanceSompi }
         // "Used" is monotonic — a persisted positive answer skips the history probe forever;
         // only never-used addresses re-probe (they can become used anytime). Probes run in small
         // chunks, not one big burst, for the same rate-limit reason as above.
@@ -419,8 +440,10 @@ class WalletService @Inject constructor(
                 chunk.map { index ->
                     async {
                         val address = addressByIndex.getValue(index)
-                        val balance = balances[address]
-                        var confirmed = balance != null
+                        val liveBalance = balances[address]
+                        var confirmed = liveBalance != null
+                        val balance = liveBalance ?: savedBalances[address]
+                        val unknownBalance = balance == null
                         val everUsed = when {
                             walletManager.isAddressKnownUsed(address) -> true
                             (balance ?: 0L) > 0L -> { walletManager.markAddressUsed(address); true }
@@ -440,7 +463,8 @@ class WalletService @Inject constructor(
                             isCurrent = index == primaryNow,
                             hidden = index in hiddenIndices,
                             label = labels[index],
-                            liveChecked = confirmed
+                            liveChecked = confirmed,
+                            balanceUnknown = unknownBalance,
                         )
                     }
                 }.awaitAll()
@@ -448,6 +472,10 @@ class WalletService @Inject constructor(
         }
         // Any address may be hidden - funded ones and the current one too (iOS 245a5d2: Address
         // Visibility > Hide All starts the list over), so nothing here forces a row visible.
+        // The account switched while this loaded (release audit 2026-11-29 S1): the rows may mix
+        // the two accounts' addresses, so they are neither saved under this account nor handed
+        // back as its list - a failed load, as callers read an empty answer.
+        if (walletManager.getActiveAccount()?.address != account.address) return emptyList()
         // Persist the snapshot so the next open paints instantly (see cachedSpendingAddressList).
         try { walletManager.setManageAddressesSnapshot(account.address, gson.toJson(entries)) } catch (e: Exception) { /* best-effort */ }
         return entries
@@ -649,6 +677,8 @@ class WalletService @Inject constructor(
      */
     suspend fun setSpendingAddressHidden(index: Int, hidden: Boolean): Boolean {
         val account = walletManager.getActiveAccount() ?: return false
+        // by hand either way: no longer one K hid while it waited for a payment (iOS 09c9e601)
+        walletManager.forgetWaitingReceive(account.address, index)
         walletManager.setSpendingAddressHidden(account.address, index, hidden)
         return true
     }
@@ -663,6 +693,8 @@ class WalletService @Inject constructor(
         val quantumMax = WalletManager.maxQuantumIndex(account)
         val base = WalletManager.QUANTUM_INDEX_BASE
         walletManager.setSpendingAddressesHidden(account.address, (0..maxIndex).toSet() + (base until base + quantumMax + 1))
+        // hidden by hand now: none comes back by itself when funded (iOS 09c9e601, audit L14)
+        walletManager.setWaitingReceiveIndices(account.address, emptySet())
     }
 
     /** Sets or clears (blank/null) a user nickname for one spending-chain address — see [WalletManager.setSpendingAddressLabel]. */

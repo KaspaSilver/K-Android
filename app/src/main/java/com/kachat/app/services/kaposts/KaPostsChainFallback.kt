@@ -18,7 +18,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,6 +47,9 @@ import javax.inject.Singleton
 // ([KaPostsPageCache]), a person's posts come from Kaspa REST ([KaPostsChainPosts]), new posts come
 // off the node's block stream ([KaPostsLiveChainFeed]), and it all goes back to the indexer by
 // itself when it answers again ([KaPostsIndexerHealth]). Writes never needed it.
+
+/** [KaPostsIndexerHealth.probeGate]'s answer. */
+enum class ProbeGate { RUN, WAIT_FOREGROUND, WAIT_POSTS_ON }
 
 /**
  * Whether the KaPost indexer is answering. Every read and write reports here. One failed request
@@ -148,7 +150,8 @@ class KaPostsIndexerHealth @Inject constructor(
     }
 
     private fun markDown() {
-        if (_isDown.value) return
+        // Posts switched off: nothing to fall back for, and no probe (iOS audit 2026-11-29)
+        if (_isDown.value || !com.kachat.app.ui.KaPostsFeature.isEnabled) return
         _isDown.value = true
         probePassesInARow = 0
         Log.i(TAG, "The indexer isn't answering: saved pages and the chain from here")
@@ -156,11 +159,21 @@ class KaPostsIndexerHealth @Inject constructor(
         _availabilityChanged.tryEmit(Unit)
         probeJob = scope.launch {
             while (isActive) {
-                delay(PROBE_INTERVAL_MS)
-                if (!notificationHelper.isAppInForeground) {
-                    // Asleep until the app is back, not waking every minute (audit 2026-11-25 B10).
-                    notificationHelper.appForegroundFlow.first { it }
-                    continue
+                // On the shared beat, at least a minute apart (audit 2026-11-29 B2).
+                ForegroundBeat.sleepUntilBeatAtLeast(PROBE_INTERVAL_MS, PROBE_BEAT_OFFSET_MS)
+                when (probeGate(notificationHelper.isAppInForeground, com.kachat.app.ui.KaPostsFeature.isEnabled)) {
+                    ProbeGate.WAIT_FOREGROUND -> {
+                        // Asleep until the app is back, not waking every minute (audit 2026-11-25 B10).
+                        notificationHelper.appForegroundFlow.first { it }
+                        continue
+                    }
+                    ProbeGate.WAIT_POSTS_ON -> {
+                        // Posts switched off: nothing reads the answer, so no probe until it's
+                        // back on (audit 2026-11-29 B2).
+                        com.kachat.app.ui.KaPostsFeature.enabled.first { it }
+                        continue
+                    }
+                    ProbeGate.RUN -> Unit
                 }
                 val passed = service.get().probeIndexer()
                 if (!isActive || !_isDown.value) return@launch
@@ -197,6 +210,16 @@ class KaPostsIndexerHealth @Inject constructor(
     companion object {
         private const val TAG = "KaPostsIndexerHealth"
         private const val PROBE_INTERVAL_MS = 60_000L
+        /** Inside the beat, after the KaPost poller (800 ms) and before TokenWallet (1.5 s). */
+        private const val PROBE_BEAT_OFFSET_MS = 1_200L
+
+        /** What the outage probe does on its beat: probe only with K in front and Posts on
+         *  (audit 2026-11-29 B2). Pure, for tests. */
+        fun probeGate(foreground: Boolean, postsOn: Boolean): ProbeGate = when {
+            !foreground -> ProbeGate.WAIT_FOREGROUND
+            !postsOn -> ProbeGate.WAIT_POSTS_ON
+            else -> ProbeGate.RUN
+        }
         private const val FAILURES_TO_GO_DOWN = 3
         private const val PROBE_PASSES_TO_RECOVER = 2
         /** Failures further apart than this aren't a run. */

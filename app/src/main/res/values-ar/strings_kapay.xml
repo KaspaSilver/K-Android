@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">إلغاء</string>
     <string name="kp_check_address_history_before_trying_again">راجع سجل العنوان قبل المحاولة مرة أخرى.</string>
     <string name="kp_trade_may_have_gone_through">ربما تمت عملية التداول.</string>
-    <string name="kp_checking_address_lld_5b84c">جارٍ فحص العنوان رقم %1$s</string>
     <string name="kp_close_bbfa7">إغلاق</string>
     <string name="kp_coin_just_spent">أُنفق للتو في عملية إرسال</string>
     <string name="kp_coin_locked_by_covenant">مقفلة بعهد</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">يمكن لعنوان الدردشة وعناوينك العادية حفظ kUSDT، أما العناوين المقاومة للحوسبة الكمية فلا. يمنحك الاستلام عنوانًا عاديًا جديدًا حتى لا يرتبط الدفع باسمك .kachat.</string>
     <string name="kp_kusdt_not_audited">لم يخضع لتدقيق مستقل بعد. لا تحتفظ إلا بما يمكنك تحمّل خسارته.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT هي USDT من Ethereum وBNB Chain، محفوظة بنسبة 1:1 في خزنة Trestly ومُصدرة كرمز على Kaspa. لا تُصدرها Tether، ولا يمكن إلا لـ Trestly تحويلها مرة أخرى إلى USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">تم العثور على %1$s حتى الآن</string>
     <string name="kp_market_cap_d5533">القيمة السوقية</string>
     <string name="kp_minimum_the_site_set">الحد الأدنى الذي حدده الموقع</string>
     <string name="kp_mining_estimate_basis">بمعدل تجزئة للشبكة يبلغ %1$s ومكافأة كتلة قدرها %2$s. قبل رسوم المجمّع والكهرباء والحظ، وكلا الرقمين يتغيران.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">يُسجَّل مع الصف، ليتم التعرف على هذه المعاملة إذا أضفتها مرة أخرى.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">يسجلها كعملية شراء أو بيع في محفظة استثمارية تختارها.</string>
     <string name="kp_remove_from_the_pool">السحب من المجمع</string>
-    <string name="kp_rename_account_90ddc">إعادة تسمية الحساب</string>
     <string name="kp_rename_d3f4c">إعادة تسمية</string>
     <string name="kp_reorder_33d99">إعادة ترتيب</string>
     <string name="kp_reorder_portfolios_246bf">إعادة ترتيب المحافظ</string>

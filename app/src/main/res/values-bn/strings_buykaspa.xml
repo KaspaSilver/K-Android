@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">ব্রিজ</string>
     <string name="buykaspa_eth_note">K-এর Ethereum ঠিকানা এই অ্যাকাউন্টের শব্দ থেকে তৈরি, যেমন যেকোনো Ethereum ওয়ালেট তৈরি করত।</string>
     <string name="buykaspa_fresh_note">একটি নতুন ঠিকানা যা কখনো ব্যবহার হয়নি, যাতে এই কেনাকাটা আপনার ইউজারনেম ও চ্যাট থেকে আলাদা থাকে।</string>
-    <string name="buykaspa_chatting_note">যে ঠিকানায় লোকে আপনাকে মেসেজ ও পেমেন্ট পাঠায়।</string>
     <string name="buykaspa_fresh_address">নতুন ঠিকানা</string>
     <string name="buykaspa_reload">আবার লোড করুন</string>
 </resources>

@@ -184,6 +184,11 @@ class BroadcastScanningService @Inject constructor(
         scope.launch {
             broadcastRepository.activeAddressFlow.drop(1).collect { address ->
                 stopForegroundSweep()
+                // Push misses and pushed-room windows were the other account's registration's
+                // (iOS e0ecf6ec `setCurrentWallet`).
+                PushKindReliability.rooms.reset()
+                PushKindReliability.groups.reset()
+                broadcastRepository.pushedRoomWindows.clear()
                 // Recorded first (idempotent), so the sweep starts again as the new account.
                 broadcastRepository.onActiveWalletChanged(address)
                 if (notificationHelper.isAppInForeground) startForegroundSweep()
@@ -392,14 +397,24 @@ class BroadcastScanningService @Inject constructor(
     private suspend fun sweepClosedRooms(background: Boolean = false) {
         // Signed out: no rooms to sweep (iOS b78fdb0 `startForegroundSweep`).
         if (!broadcastRepository.isSignedIn()) return
-        // In front with push working: the rooms it covers every 5 minutes only (iOS B4).
+        // In front with push working: the rooms it covers every 5 minutes only (iOS B4), while
+        // room pushes have proven themselves (iOS e0ecf6ec `PushKindReliability.rooms`: being
+        // registered alone slowed rooms whose pushes never came).
         val now = System.currentTimeMillis()
-        val coveredDue = background || isPushCoveredSweepDue(pushState.isActive, lastPushCoveredSweepAt, now)
-        if (!background && coveredDue) lastPushCoveredSweepAt = now
-        val targets = synchronized(this) { notifyEnabledChannelNames.toList() }
+        val pushReliable = pushState.isActive && PushKindReliability.rooms.isReliable
+        val coveredDue = background || isPushCoveredSweepDue(pushReliable, lastPushCoveredSweepAt, now)
+        // A room pushed while K was open is read every beat until its message is in, even with
+        // its bell off (a mention's push) (iOS e0ecf6ec `pushedRoomWindows`).
+        val pushed = if (background) emptySet() else broadcastRepository.pushedRoomWindows.live(now)
+        val bellOn = synchronized(this) { notifyEnabledChannelNames.toSet() }
+        val targets = (bellOn + pushed).toList()
             .filter { it !in FeaturedBroadcastChannels.SERVICE_CHANNELS }
             .filter { if (background) indexerServesRoom(it) else !broadcastNotifier.isViewingChannel(it) }
-            .filter { coveredDue || !pushCoversRoom(it) || it !in sweptChannels }
+            .filter { coveredDue || !pushCoversRoom(it) || it !in sweptChannels || it in pushed }
+        // The safety-net turn counts as used only once every room it covers was read (iOS
+        // e0ecf6ec): a failed read, a skipped indexer or K going to the background mid-sweep used
+        // to wait 5 more minutes. Now the next beat tries again.
+        var completed = true
         for (channel in targets) {
             val stillWanted = if (background) {
                 !notificationHelper.isAppInForeground && !pushState.isActive
@@ -407,14 +422,28 @@ class BroadcastScanningService @Inject constructor(
                 notificationHelper.isAppInForeground
             }
             if (!stillWanted || !broadcastRepository.isSignedIn()) return
-            val fresh = runCatching { broadcastRepository.fetchNewestFromIndexer(channel) }.getOrDefault(emptyList())
+            val answered = runCatching { broadcastRepository.fetchNewestFromIndexerOrNull(channel) }.getOrNull()
+            if (answered == null && pushCoversRoom(channel)) completed = false
+            val fresh = answered.orEmpty()
+            if (!background) runCatching { broadcastRepository.settlePushedRoomWindow(channel) }
             val firstPass = sweptChannels.add(channel)
+            // A message this read found itself in a room the push covers: did its push come?
+            // (iOS e0ecf6ec `PushKindReliability`). Not our own, not a machinery room, only with
+            // push registered and this room's bell on.
+            val judgesPush = !background && !firstPass && pushState.isActive && channel in bellOn && pushCoversRoom(channel)
+            if (judgesPush) {
+                for (row in fresh) {
+                    if (broadcastRepository.isLocalAccountAddress(row.senderAddress)) continue
+                    PushKindReliability.rooms.noteFound(row.id, row.blockTimestamp) { notificationHelper.pushArrived(it) }
+                }
+            }
             // Rows older than a few minutes are backlog, not a message that just arrived - and
             // the first pass for a room is history catching up, so it stays quiet.
             val cutoff = System.currentTimeMillis() - SWEEP_BANNER_WINDOW_MS
             // While the app is open it banners new room messages itself, push or not (iOS
             // 428a797b `InAppBanner`): one per message, never a reaction or an edit.
-            if (!firstPass) {
+            // A room read only for its pushed window (bell off) banners nothing: its push did.
+            if (!firstPass && channel in bellOn) {
                 for (row in fresh) {
                     if (row.blockTimestamp <= cutoff) continue
                     if (!notificationHelper.mayBannerLocally(pushState.isActive, row.blockTimestamp)) continue
@@ -431,6 +460,9 @@ class BroadcastScanningService @Inject constructor(
                 }
             }
             kotlinx.coroutines.delay(SWEEP_SPACING_MS)
+        }
+        if (!background && coveredDue && completed && kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive != false) {
+            lastPushCoveredSweepAt = now
         }
     }
 
@@ -701,10 +733,11 @@ class BroadcastScanningService @Inject constructor(
         // A new message that @'s you, hidden senders aside: a row in Profile's bell, whatever the
         // room's bell (iOS d089011f).
         if (stored != -1L && !hiddenHere) {
-            roomMentionBell.get().recordMentions(listOf(
-                BroadcastMessageEntity(id = txId, channelName = parsed.channel, senderAddress = senderAddress,
-                    content = parsed.content, blockTimestamp = blockTimestampMillis)
-            ))
+            val row = BroadcastMessageEntity(id = txId, channelName = parsed.channel, senderAddress = senderAddress,
+                content = parsed.content, blockTimestamp = blockTimestampMillis)
+            roomMentionBell.get().recordMentions(listOf(row))
+            // older than the room's read marker: unread all the same (iOS e0ecf6ec `noteLateUnread`)
+            runCatching { broadcastRepository.noteLateUnread(listOf(row)) }
         }
         if (parsed.channel in FeaturedBroadcastChannels.SERVICE_CHANNELS) {
             val onOwnClock = broadcastRepository.isLocallyStamped(txId)

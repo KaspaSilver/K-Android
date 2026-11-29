@@ -45,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -979,8 +982,17 @@ fun <T> KachatNameGrid(items: List<T>, tile: @Composable (T) -> Unit) {
     }
 }
 
-/** One line that shrinks to fit rather than being cut, down to [minScale] of its size (iOS
- *  `.lineLimit(1).minimumScaleFactor`). */
+/**
+ * One line that shrinks to fit rather than being cut, down to [minScale] of its size (iOS
+ * `.lineLimit(1).minimumScaleFactor`). Past that it is cut by [overflow]: [TextOverflow.Clip] by
+ * default, [TextOverflow.Ellipsis] to end with "…" the way iOS does.
+ *
+ * The size is worked out in the layout pass itself (audit 2026-11-29 U1/U2), not by stepping the
+ * font down a little per frame: it measures once at [fontSize] and, only when that overflows,
+ * goes straight to the width that fits (see [FitTextScale]). It grows back when given more room,
+ * and its intrinsic widths are steady - the max is the full-size width, the min the width at
+ * [minScale] - so a parent that reads them (the card name row's quantum tag) doesn't ratchet.
+ */
 @Composable
 internal fun KachatFitText(
     text: String,
@@ -991,24 +1003,132 @@ internal fun KachatFitText(
     minScale: Float = 0.7f,
     textAlign: TextAlign? = null,
     modifier: Modifier = Modifier,
+    overflow: TextOverflow = TextOverflow.Clip,
 ) {
-    var size by remember(text) { mutableStateOf(fontSize) }
-    Text(
-        text,
-        color = color,
-        fontSize = size,
-        fontWeight = fontWeight,
-        fontFamily = fontFamily,
-        maxLines = 1,
-        softWrap = false,
-        textAlign = textAlign,
-        modifier = modifier,
-        onTextLayout = { result ->
-            if (result.hasVisualOverflow && size.value > fontSize.value * minScale) {
-                size = (size.value * 0.94f).coerceAtLeast(fontSize.value * minScale).sp
-            }
-        },
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    // The same style a Material Text with these arguments would draw with.
+    val local = LocalTextStyle.current
+    val resolvedColor = if (color != Color.Unspecified) color
+        else if (local.color != Color.Unspecified) local.color else LocalContentColor.current
+    var style = local.merge(
+        androidx.compose.ui.text.TextStyle(color = resolvedColor, fontSize = fontSize, fontWeight = fontWeight, fontFamily = fontFamily),
     )
+    if (textAlign != null) style = style.copy(textAlign = textAlign)
+    val holder = remember { FitTextHolder() }
+    val policy = remember(text, style, minScale, overflow, measurer) {
+        FitTextMeasurePolicy(androidx.compose.ui.text.AnnotatedString(text), style, minScale, overflow, measurer, holder)
+    }
+    androidx.compose.ui.layout.Layout(
+        modifier = modifier
+            .semantics { this.text = androidx.compose.ui.text.AnnotatedString(text) }
+            .drawBehind { holder.result?.let { drawText(it) } },
+        measurePolicy = policy,
+    )
+}
+
+/** The text [KachatFitText] laid out last, drawn by its draw pass (a state, so a new layout redraws). */
+private class FitTextHolder {
+    var result by mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
+}
+
+private class FitTextMeasurePolicy(
+    private val text: androidx.compose.ui.text.AnnotatedString,
+    private val style: androidx.compose.ui.text.TextStyle,
+    private val minScale: Float,
+    private val overflow: TextOverflow,
+    private val measurer: androidx.compose.ui.text.TextMeasurer,
+    private val holder: FitTextHolder,
+) : androidx.compose.ui.layout.MeasurePolicy {
+
+    private fun at(
+        scale: Float,
+        cut: TextOverflow,
+        constraints: androidx.compose.ui.unit.Constraints,
+        density: androidx.compose.ui.unit.Density,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    ): androidx.compose.ui.text.TextLayoutResult = measurer.measure(
+        text = text,
+        style = if (scale >= 1f) style else style.copy(fontSize = style.fontSize * scale),
+        overflow = cut,
+        softWrap = false,
+        maxLines = 1,
+        constraints = constraints,
+        layoutDirection = layoutDirection,
+        density = density,
+    )
+
+    /** The text at the largest scale (down to [minScale]) that fits [constraints], cut by [overflow] past that. */
+    private fun fit(
+        constraints: androidx.compose.ui.unit.Constraints,
+        density: androidx.compose.ui.unit.Density,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    ): androidx.compose.ui.text.TextLayoutResult {
+        val full = at(1f, TextOverflow.Clip, constraints, density, layoutDirection)
+        if (!full.hasVisualOverflow) return full
+        var scale = 1f
+        var result = full
+        if (minScale < 1f && style.fontSize.isSp) {
+            val natural = full.multiParagraph.intrinsics.maxIntrinsicWidth
+            val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+            scale = FitTextScale.first(natural, maxWidth, minScale)
+            result = at(scale, TextOverflow.Clip, constraints, density, layoutDirection)
+            var tries = 0
+            while (result.hasVisualOverflow && scale > minScale && tries++ < FitTextScale.MAX_TRIES) {
+                scale = FitTextScale.next(scale, minScale)
+                result = at(scale, TextOverflow.Clip, constraints, density, layoutDirection)
+            }
+            if (result.hasVisualOverflow && scale > minScale) {
+                scale = minScale
+                result = at(scale, TextOverflow.Clip, constraints, density, layoutDirection)
+            }
+        }
+        return if (!result.hasVisualOverflow || overflow == TextOverflow.Clip) result
+            else at(scale, overflow, constraints, density, layoutDirection)
+    }
+
+    override fun androidx.compose.ui.layout.MeasureScope.measure(
+        measurables: List<androidx.compose.ui.layout.Measurable>,
+        constraints: androidx.compose.ui.unit.Constraints,
+    ): androidx.compose.ui.layout.MeasureResult {
+        val result = fit(constraints, this, layoutDirection)
+        holder.result = result
+        return layout(
+            result.size.width,
+            result.size.height,
+            mapOf(
+                androidx.compose.ui.layout.FirstBaseline to kotlin.math.round(result.firstBaseline).toInt(),
+                androidx.compose.ui.layout.LastBaseline to kotlin.math.round(result.lastBaseline).toInt(),
+            ),
+        ) {}
+    }
+
+    private fun widthAt(scale: Float, scope: androidx.compose.ui.layout.IntrinsicMeasureScope): Int =
+        kotlin.math.ceil(
+            at(scale, TextOverflow.Clip, androidx.compose.ui.unit.Constraints(), scope, scope.layoutDirection)
+                .multiParagraph.intrinsics.maxIntrinsicWidth,
+        ).toInt()
+
+    /** Its full-size width, steady whatever size it's drawn at. */
+    override fun androidx.compose.ui.layout.IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>,
+        height: Int,
+    ): Int = widthAt(1f, this)
+
+    /** The narrowest it goes before it's cut: its width at [minScale]. */
+    override fun androidx.compose.ui.layout.IntrinsicMeasureScope.minIntrinsicWidth(
+        measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>,
+        height: Int,
+    ): Int = if (minScale < 1f && style.fontSize.isSp) widthAt(minScale, this) else widthAt(1f, this)
+
+    override fun androidx.compose.ui.layout.IntrinsicMeasureScope.minIntrinsicHeight(
+        measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>,
+        width: Int,
+    ): Int = fit(androidx.compose.ui.unit.Constraints(maxWidth = width), this, layoutDirection).size.height
+
+    override fun androidx.compose.ui.layout.IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>,
+        width: Int,
+    ): Int = fit(androidx.compose.ui.unit.Constraints(maxWidth = width), this, layoutDirection).size.height
 }
 
 // MARK: - Hub: search result

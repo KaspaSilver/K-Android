@@ -105,9 +105,29 @@ class KaPostsNotificationPoller @Inject constructor(
             }
     }
 
+    /**
+     * Posts switched off or on (Settings > Customization > Kaspa Hub, iOS 09c9e601
+     * `KaPostsFeature.didChange`): off, the poll stops and KaPost's banners come down; on, it
+     * starts again while the app is open.
+     */
+    private val featureObserver = scope.launch {
+        com.kachat.app.ui.KaPostsFeature.enabled
+            .drop(1)
+            .collect { on ->
+                if (on) {
+                    if (appNotifications.isAppInForeground) start()
+                } else {
+                    stop()
+                    runCatching { notificationHelper.cancelKaPostsNotifications() }
+                }
+            }
+    }
+
     @Synchronized
     fun start() {
         if (pollJob?.isActive == true) return
+        // Posts switched off: none of its notifications (iOS 09c9e601)
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) return
         // signed out (the sign-in screen): nothing to poll for (iOS 961fc05a, B19)
         if (walletManager.isLoggedOut) return
         pollJob = scope.launch {
@@ -176,6 +196,8 @@ class KaPostsNotificationPoller @Inject constructor(
     private suspend fun pollOnce() {
         // Signed out: no banners for the account behind the sign-in screen (iOS).
         if (walletManager.isLoggedOut) return
+        // Posts switched off meanwhile: nothing of it (iOS 09c9e601)
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) return
         val address = try { walletManager.getAddress() } catch (_: Exception) { return }
         // No KaPost indexer on this network (testnet) - none of the feed work runs (iOS 0bda85e).
         if (settingsRepository.kapostIndexerUrl.first().isBlank()) return

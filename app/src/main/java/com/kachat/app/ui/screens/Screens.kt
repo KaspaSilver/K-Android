@@ -106,6 +106,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -476,11 +477,16 @@ fun ChatThreadScreen(
                 com.kachat.app.repository.KaPostsTipAsset.KASPA -> Unit
             }
             val fiat = tipSettings.kaPostsDefaultTipFiat.value
+            // No recent price in the tip's currency: one fetch is waited for before saying so
+            // (iOS audit 2026-11-29); it only puts the tip card in the composer, nothing is sent.
+            val tipAccount = tipSettings.activeAccountAddress()
+            val fiatPrice = fiat?.let { tipSettings.loadFreshPriceIn(it.second) }
+            if (tipSettings.activeAccountAddress() != tipAccount) return@launch
             val decision = ChatTip.decide(
                 defaultSompi = tipSettings.kaPostsDefaultTipSompi.value,
                 fiatAmount = fiat?.first,
                 fiatText = fiat?.let { com.kachat.app.util.formatFiatAmount(it.first, it.second) },
-                fiatPrice = fiat?.let { tipSettings.freshPriceIn(it.second) },
+                fiatPrice = fiatPrice,
                 minimumSompi = KAPOST_INSTANT_TIP_MINIMUM_SOMPI,
                 limitSompi = KAPOST_INSTANT_TIP_LIMIT_SOMPI,
                 convert = ::kaPostTipSompi,
@@ -700,6 +706,18 @@ fun ChatThreadScreen(
     // This thread's back stack entry: covered by a screen on top of it (User Info, a chess game)
     // it stays on the stack and keeps what's staged in its composer; popped, it doesn't.
     val threadEntry = androidx.compose.ui.platform.LocalLifecycleOwner.current as? androidx.navigation.NavBackStackEntry
+    // One back while typing leaves the chat, as iOS's one-tap Back and its edge swipe while typing
+    // (audit 2026-11-27 T3, iOS b2d6775c): the keyboard would otherwise take the first back only
+    // to hide itself (TypingBack.kt). Anything open over the chat still closes first.
+    // The focus and keyboard reads sit in ChatTypingBack, so typing recomposes only that, not
+    // this whole screen (audit 2026-11-29 U6).
+    val composerHasFocus = remember(contactId) { mutableStateOf(false) }
+    val chatBackDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val chatFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    ChatTypingBack(composerHasFocus) {
+        chatFocusManager.clearFocus(force = true)
+        if (threadEntry == null || navController.currentBackStackEntry?.id == threadEntry.id) navController.popBackStack()
+    }
     DisposableEffect(contactId) {
         chatViewModel.enterContact(contactId)
         onDispose {
@@ -1233,6 +1251,8 @@ fun ChatThreadScreen(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .onFocusChanged { composerHasFocus.value = it.isFocused }
+                                    .backKeyPassesKeyboard(chatBackDispatcher)
                                     .chatComposerFieldModifier(),
                                 textStyle = chatComposerTextStyle(),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
@@ -4397,8 +4417,28 @@ fun ManageAddressesScreen(
     val discoveryProgress by viewModel.spendingDiscoveryProgress.collectAsState()
     /** A card's Send: Send Kaspa from that address (iOS 824a30bb `sendTarget`). */
     var sendTarget by remember { mutableStateOf<com.kachat.app.services.WalletService.SpendingAddressEntry?>(null) }
-    /** The half sheet behind a card's ⋮: Send to Chatting Address and Hide. */
+    /** The half sheet behind a card's ⋮: Send to Chatting Address, its Received switch and Hide. */
     var addressActionsTarget by remember { mutableStateOf<com.kachat.app.services.WalletService.SpendingAddressEntry?>(null) }
+    /** The Chatting Address's ⋮: its Received switch (iOS b2d6775c `showChattingActions`). */
+    var showChattingActions by remember { mutableStateOf(false) }
+    // Each address's Received switch and the cards' Notifies / Silent tags (iOS b2d6775c, owner
+    // 2026-11-28): notifications and Address Activity on, the spending switch for a spending
+    // address, and the address's own switch.
+    val receiveMuted by viewModel.receiveMutedAddresses.collectAsState()
+    val notificationsOn by settingsViewModel.notificationsEnabled.collectAsState()
+    val addressActivityOn by settingsViewModel.addressActivityNotificationsEnabled.collectAsState()
+    val spendingNotifyOn by settingsViewModel.spendingReceiveNotifications.collectAsState()
+    val receiveSwitchOn: (String) -> Boolean = { address -> address.lowercase() !in receiveMuted }
+    val ringsOnReceive: (String, Boolean) -> Boolean = { address, isChatting ->
+        com.kachat.app.services.AddressActivityNotifier.ringsOnReceive(
+            featureOn = notificationsOn && addressActivityOn,
+            addressSwitchOn = receiveSwitchOn(address),
+            isChatting = isChatting,
+            spendingOn = spendingNotifyOn,
+        )
+    }
+    // the signed-in wallet's switches (another account's after a switch)
+    LaunchedEffect(chattingAddress) { viewModel.reloadReceiveSwitches() }
     /** The Chatting Address card's Send and Receive. */
     var showChattingSend by remember { mutableStateOf(false) }
     var showChattingReceive by remember { mutableStateOf(false) }
@@ -4561,7 +4601,23 @@ fun ManageAddressesScreen(
                 item {
                     val known = knownChattingSompi
                     if (known != null) {
-                        KaspaAddressBalanceCard(label = stringResource(R.string.total_balance), sompi = known + addresses.sumOf { it.balanceSompi })
+                        // what makes it up, under it (iOS 09c9e601, owner 2026-11-28): the
+                        // Chatting Address, then the rest
+                        // nil while any spending address's balance is unknown: the Total and
+                        // Spending read "--", never a partial sum (iOS e0ecf6ec, audit 2026-11-29)
+                        val spendingSum = com.kachat.app.viewmodels.knownSpendingSompi(addresses)
+                        if (spendingSum != null) {
+                            KaspaAddressBalanceCard(
+                                label = stringResource(R.string.total_balance),
+                                sompi = com.kachat.app.services.explorer.ExplorerMath.add(known, spendingSum),
+                                parts = listOf(
+                                    stringResource(R.string.wallet_chatting) to known,
+                                    stringResource(R.string.wallet_spending) to spendingSum,
+                                ),
+                            )
+                        } else {
+                            AddressBalanceCard(label = stringResource(R.string.total_balance), amount = "-- ${KaspaUnit.symbol}", detail = null)
+                        }
                     } else {
                         AddressBalanceCard(label = stringResource(R.string.total_balance), amount = "-- ${KaspaUnit.symbol}", detail = null)
                     }
@@ -4601,7 +4657,9 @@ fun ManageAddressesScreen(
                         onSend = { showChattingSend = true },
                         onReceive = { showChattingReceive = true },
                         rename = null,
-                        onMore = null,
+                        // its Received switch (iOS b2d6775c, owner 2026-11-28)
+                        onMore = { showChattingActions = true },
+                        notifies = ringsOnReceive(chatting, true),
                         onOpen = onOpenChattingAddress,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     )
@@ -4698,15 +4756,19 @@ fun ManageAddressesScreen(
                             // to be unused: "Checking", never a guess (claiming "Unused" could
                             // invite address reuse). Pull to refresh re-checks.
                             val usedNow = entry.everUsed || entry.balanceSompi > 0
+                            // a balance the read couldn't learn reads "--", never 0 (iOS e0ecf6ec)
+                            val knownBalance = entry.balanceSompi.takeUnless { entry.balanceUnknown }
                             ManagedAddressCard(
                                 name = entry.displayLabel,
-                                amount = managedKasAmount(entry.balanceSompi),
+                                amount = managedKasAmount(knownBalance),
                                 canSend = entry.balanceSompi > 0L,
                                 used = if (usedNow) ManagedAddressUsed.USED else if (entry.liveChecked) ManagedAddressUsed.UNUSED else ManagedAddressUsed.CHECKING,
                                 ownsUsername = entry.address in domainOwningAddresses,
                                 quantum = QuantumProtection.of(entry.isQuantum, entry.address.lowercase() in quantumSpentAddresses, entry.balanceSompi),
                                 detail = {
-                                    kaspaFiatText(entry.balanceSompi)?.let { Text(it, color = LocalAppColors.current.textSecondary, fontSize = 15.sp) }
+                                    knownBalance?.let { sompi ->
+                                        kaspaFiatText(sompi)?.let { Text(it, color = LocalAppColors.current.textSecondary, fontSize = 15.sp) }
+                                    }
                                 },
                                 onCopy = {
                                     clipboardManager.setText(AnnotatedString(entry.address))
@@ -4724,8 +4786,10 @@ fun ManageAddressesScreen(
                                 rename = InlineRename(current = entry.label ?: "", placeholder = entry.displayTitle) { text ->
                                     viewModel.setManageAddressLabel(entry.index, text)
                                 },
-                                // The rest (Send to Chatting Address, Hide) in a half sheet.
+                                // The rest (Send to Chatting Address, its Received switch, Hide) in
+                                // a half sheet.
                                 onMore = { addressActionsTarget = entry },
+                                notifies = ringsOnReceive(entry.address, false),
                                 onOpen = { onNavigateToTxHistory(entry.index) },
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             )
@@ -4823,6 +4887,14 @@ fun ManageAddressesScreen(
                 subtitle = stringResource(R.string.moves_kaspa_to_your_chatting_address),
                 enabled = entry.balanceSompi > 0L,
             ) { addressActionsTarget = null; sendToChattingTarget = entry }
+            // Its Received notification off or on (iOS b2d6775c)
+            ReceiveSwitchActionRow(
+                on = receiveSwitchOn(entry.address),
+                ringsNow = ringsOnReceive(entry.address, false),
+                isChatting = false,
+                onToggle = { on -> viewModel.setAddressReceiveNotify(entry.address, on) },
+                close = { addressActionsTarget = null },
+            )
             // Same effect as unchecking it in Address Visibility. Any address, funded too: it
             // comes back from there (iOS 245a5d2).
             ActionSheetRow(
@@ -4831,6 +4903,25 @@ fun ManageAddressesScreen(
                 subtitle = stringResource(R.string.removes_it_from_this_list_re_enable),
                 tint = LocalAppColors.current.warning,
             ) { addressActionsTarget = null; hideAddress(entry) }
+        }
+    }
+
+    // The Chatting Address's ⋮ (iOS b2d6775c `chattingActionsSheet`): only its Received switch (it
+    // can't be hidden or sent to itself).
+    val chattingForActions = chattingAddress
+    if (showChattingActions && chattingForActions != null) {
+        ActionSheetContainer(
+            title = stringResource(R.string.chatting_address),
+            subtitle = null,
+            onDismiss = { showChattingActions = false },
+        ) {
+            ReceiveSwitchActionRow(
+                on = receiveSwitchOn(chattingForActions),
+                ringsNow = ringsOnReceive(chattingForActions, true),
+                isChatting = true,
+                onToggle = { on -> viewModel.setAddressReceiveNotify(chattingForActions, on) },
+                close = { showChattingActions = false },
+            )
         }
     }
 
@@ -5173,9 +5264,14 @@ fun AddressVisibilityScreen(
     onBack: () -> Unit
 ) {
     val addresses by viewModel.manageAddresses.collectAsState()
-    val chattingBalanceSompi by viewModel.balanceSompi.collectAsState()
+    val knownChattingSompi by viewModel.knownChattingSompi.collectAsState()
     val loading by viewModel.manageAddressesLoading.collectAsState()
     var showHideAllConfirm by remember { mutableStateOf(false) }
+    /** Hide All is checking kUSDT balances first (iOS e0ecf6ec, audit 2026-11-29). */
+    var isHidingAll by remember { mutableStateOf(false) }
+    /** kUSDT balances couldn't be read, so addresses that may hold some stayed shown. */
+    var showHideAllKusdtNote by remember { mutableStateOf(false) }
+    val hideAllHaptic = com.kachat.app.util.rememberHaptics()
     val scope = rememberCoroutineScope()
     // The chain whose card was tapped (true = quantum), null on the cards themselves.
     var openedChain by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -5199,7 +5295,11 @@ fun AddressVisibilityScreen(
                 title = { Text(stringResource(R.string.address_visibility), color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     // Hide All leads the bar, Done trails it (iOS 245a5d2).
-                    SheetBarButton(stringResource(R.string.hide_all), onClick = { showHideAllConfirm = true }, modifier = Modifier.padding(start = 12.dp))
+                    if (isHidingAll) {
+                        com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.padding(start = 20.dp).size(18.dp))
+                    } else {
+                        SheetBarButton(stringResource(R.string.hide_all), onClick = { showHideAllConfirm = true }, modifier = Modifier.padding(start = 12.dp))
+                    }
                 },
                 actions = {
                     SheetBarButton(stringResource(R.string.done), onClick = onBack, modifier = Modifier.padding(end = 12.dp))
@@ -5223,8 +5323,11 @@ fun AddressVisibilityScreen(
                     quantum = quantum,
                     shown = chain.count { !it.hidden } + chattingRows,
                     total = chain.size + chattingRows,
-                    // Hidden addresses count too: their Kaspa is still in the account's total.
-                    balanceSompi = chain.sumOf { it.balanceSompi } + if (quantum) 0L else chattingBalanceSompi,
+                    // Hidden addresses count too: their Kaspa is still in the account's total. Any
+                    // part unknown: "--", never a partial sum (iOS e0ecf6ec, audit 2026-11-29).
+                    balanceSompi = com.kachat.app.viewmodels.knownSpendingSompi(chain)?.let { spending ->
+                        if (quantum) spending else knownChattingSompi?.let { com.kachat.app.services.explorer.ExplorerMath.add(spending, it) }
+                    },
                     loading = loading,
                     onClick = { openedChain = quantum }
                 )
@@ -5241,9 +5344,23 @@ fun AddressVisibilityScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showHideAllConfirm = false
-                    // Every revealed address hidden, both chains - what Manage kUSDT lists stays
-                    // shown (iOS 5b7c772c).
-                    scope.launch { viewModel.hideAllSpendingAddressesKeeping(viewModel.kusdtListedSpendingIndices()) }
+                    // Every revealed address hidden, both chains - only what Manage kUSDT lists
+                    // holding kUSDT stays shown: its empty ones come off it too (iOS 09c9e601).
+                    // kUSDT balances are read first; when they can't be, every address that may
+                    // hold kUSDT stays shown, and it says so (iOS e0ecf6ec, audit 2026-11-29).
+                    if (!isHidingAll) {
+                        isHidingAll = true
+                        scope.launch {
+                            try {
+                                if (viewModel.hideAllSpendingAddressesKeepingKusdt() == false) {
+                                    hideAllHaptic(com.kachat.app.util.IosHaptic.ERROR)
+                                    showHideAllKusdtNote = true
+                                }
+                            } finally {
+                                isHidingAll = false
+                            }
+                        }
+                    }
                 }) {
                     Text(stringResource(R.string.hide_all), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
                 }
@@ -5253,6 +5370,19 @@ fun AddressVisibilityScreen(
                     Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
                 }
             }
+        )
+    }
+    if (showHideAllKusdtNote) {
+        com.kachat.app.ui.theme.IosAlertDialog(
+            onDismissRequest = { showHideAllKusdtNote = false },
+            containerColor = LocalAppColors.current.surface,
+            title = { Text(stringResource(R.string.e0e_some_addresses_stay_shown), color = LocalAppColors.current.textPrimary) },
+            text = { Text(stringResource(R.string.e0e_hide_all_kusdt_unchecked), color = LocalAppColors.current.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = { showHideAllKusdtNote = false }) {
+                    Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
+                }
+            },
         )
     }
 }
@@ -5267,7 +5397,8 @@ private fun AddressVisibilityChainCard(
     quantum: Boolean,
     shown: Int,
     total: Int,
-    balanceSompi: Long,
+    /** Null while any part is unknown: "--". */
+    balanceSompi: Long?,
     loading: Boolean,
     onClick: () -> Unit,
 ) {
@@ -5290,8 +5421,8 @@ private fun AddressVisibilityChainCard(
                         maxLines = 1,
                     )
                     KachatFitText(
-                        "${KaspaUnit.plain(balanceSompi)} ${KaspaUnit.symbol}",
-                        color = if (balanceSompi > 0) KaspaTeal else LocalAppColors.current.textSecondary,
+                        "${balanceSompi?.let { KaspaUnit.plain(it) } ?: "--"} ${KaspaUnit.symbol}",
+                        color = if ((balanceSompi ?: 0L) > 0) KaspaTeal else LocalAppColors.current.textSecondary,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         minScale = 0.8f,
@@ -6058,7 +6189,13 @@ fun SpendingAddressSendFlow(
     // `canSend`). The send passes the extra derived from that fee.
     val canSend = !isSending && hasValidRecipient && (amountSompi ?: 0) > 0 &&
         !isEstimatingMax && !isEstimatingFee && feeError == null && totalFeeSompi != null
-    val send: () -> Unit = {
+    val send: () -> Unit = send@{
+        // the source is acted on by index: refuse if that index isn't the address shown (an
+        // account switched under a locked source; iOS 09c9e601, audit 2026-11-28 L7)
+        if (!isCompoundMode && canSend && !sendSourceMatchesAccount(source, source.spendingIndex?.let { viewModel.spendingAddressAt(it) })) {
+            sendError = context.getString(R.string.swap09c_not_this_account)
+            return@send
+        }
         amountSompi?.takeIf { canSend }?.let {
             sendError = null
             if (SendFailureSimulation.isEnabled) {
@@ -8049,7 +8186,9 @@ private fun ManageAddressRow(
                 maxLines = 1
             )
             Text(
-                text = "%.8f ${KaspaUnit.symbol}".format(java.util.Locale.US, entry.balanceSompi / 100_000_000.0),
+                // a balance the read couldn't learn reads "--", never 0 (iOS e0ecf6ec)
+                text = if (entry.balanceUnknown) "-- ${KaspaUnit.symbol}"
+                    else "%.8f ${KaspaUnit.symbol}".format(java.util.Locale.US, entry.balanceSompi / 100_000_000.0),
                 color = LocalAppColors.current.textPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
@@ -8904,8 +9043,12 @@ fun SettingsScreen(
                     // KaPost's own settings (tips, cool down), here since iOS 148a5331 rather than in
                     // the feed's menu. Under its name, Posts, in the alphabetical list (iOS 01f71184,
                     // release audit).
-                    SettingsNavigationItem(stringResource(R.string.tab_posts), com.kachat.app.ui.AppTab.KAPOSTS.hubIcon, onClick = { showKaPostSettings = true })
-                    SettingsDivider(inset = IosRowTextInset)
+                    // gone with Posts switched off (Customization > Kaspa Hub, iOS 09c9e601)
+                    val settingsPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+                    if (settingsPostsOn) {
+                        SettingsNavigationItem(stringResource(R.string.tab_posts), com.kachat.app.ui.AppTab.KAPOSTS.hubIcon, onClick = { showKaPostSettings = true })
+                        SettingsDivider(inset = IosRowTextInset)
+                    }
                     SettingsNavigationItem(stringResource(R.string.security), com.kachat.app.ui.theme.IosSymbols.LockShield, onClick = { navController.navigate("settings_section/security") })
                     SettingsDivider(inset = IosRowTextInset)
                     SettingsNavigationItem(stringResource(R.string.storage), Icons.Outlined.Storage, onClick = { navController.navigate("settings_section/storage") })
@@ -9046,6 +9189,18 @@ fun SettingsScreen(
                     SettingsSwitchItem(stringResource(R.string.show_fee_estimate), showFeeEstimate) { enabled ->
                         settingsViewModel.setShowFeeEstimate(enabled)
                     }
+                    // The number on Profile's dock icon (iOS 09c9e601, owner 2026-11-28): off for
+                    // those who'd rather not see it. The bell on Profile still counts.
+                    SettingsDivider()
+                    val showProfileBadge by com.kachat.app.ui.DockLayout.profileBadgeShown.collectAsState()
+                    SettingsSwitchItem(stringResource(R.string.hub09c_show_profile_badge), showProfileBadge) { shown ->
+                        com.kachat.app.ui.DockLayout.setProfileBadgeShown(shown)
+                    }
+                }
+                // Which sections Kaspa Hub's menu lists, and their order (iOS 09c9e601, owner
+                // 2026-11-28).
+                SettingsFormSection(title = null, footer = stringResource(R.string.hub09c_choose_footer)) {
+                    KaspaHubSettingsRow(onClick = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KASPA_HUB) })
                 }
                 // What Tip sends, the same in KaPost and in a 1:1 chat's + (owner's call, iOS
                 // 518fdc8c: moved here from Settings > KaPost). No Customize Dock: the dock is
@@ -9143,11 +9298,15 @@ fun SettingsScreen(
                     SettingsNavigationItem(stringResource(R.string.notifications_wallet), Icons.Outlined.Payments, onClick = {
                         navController.navigate("wallet_notification_settings")
                     })
-                    // KaPost's kinds (iOS 148a5331); Public Chats rooms keep their own bells.
-                    SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.tab_posts), com.kachat.app.ui.AppTab.KAPOSTS.hubIcon, onClick = {
-                        navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KAPOSTS_NOTIFICATIONS)
-                    })
+                    // KaPost's kinds (iOS 148a5331); Public Chats rooms keep their own bells. Gone
+                    // with Posts switched off (iOS 09c9e601).
+                    val notificationsPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+                    if (notificationsPostsOn) {
+                        SettingsDivider(inset = IosRowTextInset)
+                        SettingsNavigationItem(stringResource(R.string.tab_posts), com.kachat.app.ui.AppTab.KAPOSTS.hubIcon, onClick = {
+                            navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KAPOSTS_NOTIFICATIONS)
+                        })
+                    }
                 }
             }
 
@@ -10262,6 +10421,13 @@ fun BalanceLabelRow(
      *  "Balance copied to clipboard."). */
     copyOnTap: Boolean = false,
 ) {
+    // At exactly 0 KAS, Tap To Fund Your Chatting Address in its place (iOS 09c9e601
+    // `FundOrBalance`, kept while its Buy flow is open: audit 2026-11-28 H1).
+    FundOrBalance { BalanceLabelRowContent(balance, modifier, copyOnTap) }
+}
+
+@Composable
+private fun BalanceLabelRowContent(balance: String, modifier: Modifier, copyOnTap: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val balanceClipboard = LocalClipboardManager.current
     val balanceHaptic = com.kachat.app.util.rememberHaptics()
@@ -10405,8 +10571,9 @@ fun ConnectionStatusScreen(
         allNodes.sortedByDescending { listOf("Quarantined", "Suspect", "Candidate", "Active").indexOf(it.status) }
     }
     val status by viewModel.status.collectAsState()
-    val dotColorHex by viewModel.dotColorHex.collectAsState()
-    val lastSyncAt by viewModel.lastSyncAt.collectAsState()
+    // The 1 s "ago" clock and the 2 s indexer read stop with K out of front (audit 2026-11-29 B5)
+    val dotColorHex by viewModel.dotColorHex.collectAsStateWhileStarted()
+    val lastSyncAt by viewModel.lastSyncAt.collectAsStateWhileStarted()
     val nodeConnectionsBlocked by viewModel.nodeConnectionsBlocked.collectAsState()
     val scrollState = rememberScrollState()
     val isRefreshingPool by viewModel.isRefreshingPool.collectAsState()
@@ -10502,7 +10669,7 @@ fun ConnectionStatusScreen(
                 // The message indexer below it (iOS 8cb4c88e, owner 2026-11-24): Connected,
                 // Degraded or Disconnected, "Checking…" until the first read.
                 SettingsDivider()
-                val indexerState by viewModel.indexerState.collectAsState()
+                val indexerState by viewModel.indexerState.collectAsStateWhileStarted()
                 ConnectionStatusRow(
                     stringResource(R.string.indexer_status),
                     when (indexerState) {
@@ -12753,8 +12920,10 @@ fun ChatInfoScreen(
     var followListKind by remember(contactId) { mutableStateOf<Boolean?>(null) }
     val myKaPostsFollowing by kaPostsViewModel.following.collectAsState()
     val kaPostsContext = LocalContext.current
-    LaunchedEffect(contactId, isSelf) {
-        if (isBot) return@LaunchedEffect
+    // Posts switched off: the header doesn't draw the counts, so none is fetched (audit 2026-11-29 B4)
+    val chatInfoPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+    LaunchedEffect(contactId, isSelf, chatInfoPostsOn) {
+        if (isBot || !chatInfoPostsOn) return@LaunchedEffect
         val counts = UserInfoKaPosts.load(kaPostsContext, contactId, isSelf)
         kaPostsPubkey = counts.pubkey
         kaPostsFollowers = counts.followers

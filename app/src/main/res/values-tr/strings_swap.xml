@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">%1$s alınacak adres</string>
     <string name="swap_destination_tag_optional">Hedef etiketi (isteğe bağlı)</string>
     <string name="swap_destination_tag_hint">Yalnızca alıcı adres gerektiriyorsa; çoğu borsa gerektirir. Bu olmadan borsa coinlerinizi hesabınıza geçiremez.</string>
-    <string name="swap_from_kusdt_lands">Takas Edilecek Adres (kUSDT Buraya Gelir)</string>
     <string name="swap_change">Değiştir</string>
     <string name="swap_powered_by_trestly">Trestly altyapısıyla</string>
     <string name="swap_powered_by_changenow">ChangeNOW altyapısıyla</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">Trestly Hizmet Şartları\'nı Oku</string>
     <string name="swap_trestly_checkbox">Trestly\'nin K değil, üçüncü bir taraf olduğunu anlıyorum ve Trestly Hizmet Şartları\'nı kabul ediyorum.</string>
     <string name="swap_before_you_swap">Takastan Önce</string>
-    <string name="swap_from_picker_note">Takasın KAS\'ı ve kUSDT\'si bu adreste kalır.</string>
-    <string name="swap_from">Takas Edilecek Adres</string>
     <string name="swap_pool_gives_nothing">Havuz bu tutar için hiçbir şey vermiyor.</string>
     <string name="swap_pool_paused">Trestly\'nin havuzu şu an durduruldu, bu yüzden takaslar şimdilik durdu.</string>
     <string name="swap_pool_breaker">Havuzun devre kesicisi şu an satışları sınırlıyor. Daha küçük bir tutar dene ya da daha sonra tekrar dene.</string>

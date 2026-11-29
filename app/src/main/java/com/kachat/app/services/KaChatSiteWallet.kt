@@ -700,8 +700,11 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
         }
 
         /** The K profile ("broadcast") signing string, `<b64 nickname>:<b64 image or empty>:<b64
-         *  bio>`: exactly three fields, each empty or strict base64 (indexer `k_protocol.rs`
-         *  `save_k_broadcast_to_database`; security audit 2026-11-27 S2). */
+         *  bio>`: exactly three fields, each empty or strict base64. That is all the indexer
+         *  accepts (`k_protocol.rs` `validate_k_profile` decodes each field with base64
+         *  `general_purpose::STANDARD`, which requires padding), and it is iPhone's rule
+         *  (`looksLikeKaPostAction`, checked with the iPhone session 2026-11-29). A wider rule
+         *  refused ordinary texts such as "10:30:00" for no gain (audit 2026-11-29 S2). */
         fun looksLikeProfileBroadcast(text: String): Boolean {
             val fields = text.split(':')
             return fields.size == 3 && fields.all(::isStrictBase64OrEmpty)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Profile's bell: Clear All (iOS a0271930), from the iPhone's Localizable.strings. -->
+<resources>
+    <string name="b2d_bell_clear_all_title">모든 알림을 지울까요?</string>
+    <string name="b2d_bell_clear_all_message">이 휴대폰의 목록에서 삭제됩니다. 새 알림은 계속 받습니다.</string>
+</resources>

@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">دریافت %1$s در</string>
     <string name="swap_destination_tag_optional">تگ مقصد (اختیاری)</string>
     <string name="swap_destination_tag_hint">فقط اگر آدرس دریافت به آن نیاز دارد، مثل بیشتر صرافی‌ها. بدون آن، صرافی نمی‌تواند کوین‌های شما را واریز کند.</string>
-    <string name="swap_from_kusdt_lands">سوآپ از (kUSDT اینجا می‌رسد)</string>
     <string name="swap_change">تغییر</string>
     <string name="swap_powered_by_trestly">با قدرت Trestly</string>
     <string name="swap_powered_by_changenow">با قدرت ChangeNOW</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">خواندن شرایط خدمات Trestly</string>
     <string name="swap_trestly_checkbox">می‌دانم که Trestly شخص ثالث است، نه K، و شرایط خدمات Trestly را می‌پذیرم.</string>
     <string name="swap_before_you_swap">پیش از سوآپ</string>
-    <string name="swap_from_picker_note">KAS و kUSDT این سوآپ هر دو روی همین آدرس می‌مانند.</string>
-    <string name="swap_from">سوآپ از</string>
     <string name="swap_pool_gives_nothing">استخر برای این مقدار چیزی نمی‌دهد.</string>
     <string name="swap_pool_paused">استخر Trestly اکنون متوقف است، پس سوآپ‌ها فعلاً متوقف شده‌اند.</string>
     <string name="swap_pool_breaker">قطع‌کنندهٔ مدار استخر اکنون فروش را محدود می‌کند. مقدار کمتری را امتحان کنید، یا بعداً دوباره.</string>

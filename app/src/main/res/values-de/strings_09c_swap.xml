@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Sell picks the address first, Buy kUSDT, funded quantum addresses in choosers, audit 2026-11-28 L5 / L7 -->
+<resources>
+    <string name="swap09c_where_selling_from">Von wo verkaufst du?</string>
+    <string name="swap09c_which_pays_kusdt">Welche Adresse bezahlt die kUSDT?</string>
+    <string name="swap09c_kaspa_sent_from">Dein Kaspa wird von dieser Adresse gesendet.</string>
+    <string name="swap09c_kusdt_lands_same">Dein Kaspa wird von dieser Adresse gesendet, und dein kUSDT landet auf derselben Adresse.</string>
+    <string name="swap09c_buy_kusdt_sub">Bezahle mit Kaspa von einer deiner Adressen. Das kUSDT landet auf dieser Adresse.</string>
+    <string name="swap09c_quantum_cant_use">Eine quantengeschützte Adresse kann hier nicht verwendet werden.</string>
+    <string name="swap09c_quantum_cant_sell">kUSDT kann nicht auf einer quantengeschützten Adresse liegen, daher kann sie keine kUSDT bezahlen.</string>
+    <string name="swap09c_buy_needs_more">%1$s hat %2$s. Für den Kauf von kUSDT braucht diese Adresse mehr als %3$s, daher ist dieser Kauf nicht möglich.</string>
+    <string name="swap09c_row_needs_more">Braucht mehr als %1$s, um kUSDT zu kaufen.</string>
+    <string name="swap09c_sell_kusdt_pick_regular">Um gegen kUSDT zu verkaufen, wähle eine normale Adresse: kUSDT kann nicht auf einer quantengeschützten liegen.</string>
+    <string name="swap09c_less_than_sale">%1$s hat %2$s, weniger als dieser Verkauf.</string>
+    <string name="swap09c_not_this_account">Diese Adresse gehört nicht zu dem Konto, mit dem du angemeldet bist.</string>
+</resources>

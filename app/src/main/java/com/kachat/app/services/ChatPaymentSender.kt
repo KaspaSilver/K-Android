@@ -20,6 +20,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -47,6 +48,8 @@ class ChatPaymentSender @Inject constructor(
     private val paymentNoticeOutbox: PaymentNoticeOutbox,
     /** The REST API that says whether an owed notice's payment has landed (audit A1). */
     private val networkService: NetworkService,
+    /** An owed notice's payment is looked up only with K in front (audit 2026-11-29 B3). */
+    private val notificationHelper: NotificationHelper,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + StartupSafety.logOnlyHandler("ChatPaymentSender"))
 
@@ -113,12 +116,18 @@ class ChatPaymentSender @Inject constructor(
     }
 
     /**
-     * Looks up an owed notice's payment until the network has it accepted (audit A1): every
-     * [OWED_CHECK_INTERVAL_MS] for [OWED_CHECK_WINDOW_MS] after the payment, and once more on
-     * each start or sign-in after that. Nothing else settles it on Android: its inputs are on
-     * the spending address, its change on a fresh slot and it carries no payload, so the chatting
-     * address's history and the indexer never see it (iOS settles it from UTXO events). Landed,
-     * its bubble turns Sent under its own account and its notice goes.
+     * Looks up an owed notice's payment until the network has it accepted (audit A1): on each
+     * beat for [OWED_CHECK_WINDOW_MS] after the payment, and once more on a start or sign-in
+     * after that, no sooner than [OWED_RECHECK_SPACING_MS] after its last look. Nothing else
+     * settles it on Android: its inputs are on the spending address, its change on a fresh slot
+     * and it carries no payload, so the chatting address's history and the indexer never see it
+     * (iOS settles it from UTXO events). Landed, its bubble turns Sent under its own account and
+     * its notice goes.
+     *
+     * Only with K in front, on the shared beat (audit 2026-11-29 B3): in the background it waits
+     * for the front with no request, then looks once more however long it waited, so a payment
+     * that landed meanwhile still settles and its notice still goes. Every owed notice's look
+     * falls on the same beat, so a start with several makes one radio wake, not one each.
      */
     private fun watchOwedPayment(txId: String) {
         val key = txId.trim().lowercase()
@@ -126,13 +135,23 @@ class ChatPaymentSender @Inject constructor(
         scope.launch {
             try {
                 var first = true
+                // back from the background: one look however long it waited
+                var catchUp = false
                 while (true) {
                     val owed = owedSpendingNotices.get(key) ?: return@launch
                     if (owed.landed) return@launch
                     val now = System.currentTimeMillis()
-                    if (!OwedSpendingNotices.keepsChecking(owed.atMs, now, first)) return@launch
-                    if (!first || now - owed.atMs < OWED_CHECK_INTERVAL_MS) delay(OWED_CHECK_INTERVAL_MS)
+                    val lastChecked = if (catchUp) null else owed.checkedAtMs.takeIf { it > 0L }
+                    if (!OwedSpendingNotices.keepsChecking(owed.atMs, now, first || catchUp, lastChecked)) return@launch
+                    ForegroundBeat.sleepUntilNextBeat(OWED_CHECK_BEAT_OFFSET_MS)
                     first = false
+                    catchUp = false
+                    if (!notificationHelper.isAppInForeground) {
+                        notificationHelper.appForegroundFlow.first { it }
+                        catchUp = true
+                        continue
+                    }
+                    owedSpendingNotices.markChecked(key, System.currentTimeMillis())
                     if (!isAccepted(key)) continue
                     Log.i(TAG, "Not confirmed payment ${key.take(12)} is accepted: settling it")
                     val settled = chatRepository.settleUnconfirmedSend(key, owed.owner)
@@ -590,6 +609,9 @@ class ChatPaymentSender @Inject constructor(
         val owner: String,
         val atMs: Long,
         val landed: Boolean = false,
+        /** When its payment was last looked up, 0 = never (audit 2026-11-29 B3): a start
+         *  soon after an earlier look doesn't look again. */
+        val checkedAtMs: Long = 0L,
     )
 
     /** The owed notices by txid, a week at most (iOS `owedSpendingNotices`), kept in [storage]
@@ -674,6 +696,16 @@ class ChatPaymentSender @Inject constructor(
             if (map.remove(txId.trim().lowercase()) != null) save(map)
         }
 
+        /** Its payment was looked up at [nowMs] (audit 2026-11-29 B3). */
+        @Synchronized
+        fun markChecked(txId: String, nowMs: Long) {
+            val map = load()
+            val key = txId.trim().lowercase()
+            val owed = map[key] ?: return
+            map[key] = owed.copy(checkedAtMs = nowMs)
+            save(map)
+        }
+
         /** Everything [owner] owes: the account is going off this device. */
         @Synchronized
         fun removeOwner(owner: String) {
@@ -702,9 +734,16 @@ class ChatPaymentSender @Inject constructor(
 
             /** Whether the payment of a notice owed since [atMs] is looked up again at [nowMs]:
              *  within [OWED_CHECK_WINDOW_MS] of the payment, or once ([firstCheck]) on a start or
-             *  sign-in after that, while the notice is still kept. */
-            fun keepsChecking(atMs: Long, nowMs: Long, firstCheck: Boolean): Boolean =
-                nowMs - atMs < OWED_NOTICE_LIFETIME_MS && (firstCheck || nowMs - atMs < OWED_CHECK_WINDOW_MS)
+             *  sign-in after that, while the notice is still kept. That one look is spread across
+             *  starts (audit 2026-11-29 B3): none within [OWED_RECHECK_SPACING_MS] of the last
+             *  look ([lastCheckedMs], null = never or a catch-up after the background). */
+            fun keepsChecking(atMs: Long, nowMs: Long, firstCheck: Boolean, lastCheckedMs: Long? = null): Boolean {
+                val age = nowMs - atMs
+                if (age >= OWED_NOTICE_LIFETIME_MS) return false
+                if (age < OWED_CHECK_WINDOW_MS) return true
+                if (!firstCheck) return false
+                return lastCheckedMs == null || nowMs - lastCheckedMs >= OWED_RECHECK_SPACING_MS
+            }
         }
     }
 
@@ -714,11 +753,16 @@ class ChatPaymentSender @Inject constructor(
         /** How long an owed notice waits for its payment to show up (iOS: a week). */
         internal const val OWED_NOTICE_LIFETIME_MS = 7 * 24 * 3600 * 1000L
 
-        /** An owed notice's payment is looked up this often... */
-        internal const val OWED_CHECK_INTERVAL_MS = 30_000L
-
-        /** ...for this long after the payment (audit A1). */
+        /** An owed notice's payment is looked up on each beat ([ForegroundBeat], audit
+         *  2026-11-29 B3) for this long after the payment (audit A1). */
         internal const val OWED_CHECK_WINDOW_MS = 15 * 60_000L
+
+        /** After that, a start or sign-in looks again only this long after the last look (audit
+         *  2026-11-29 B3): many starts in a day make a few requests, not one each. */
+        internal const val OWED_RECHECK_SPACING_MS = 6 * 3600 * 1000L
+
+        /** Inside the beat, with the other one-shot checks. */
+        private const val OWED_CHECK_BEAT_OFFSET_MS = 1_800L
         private const val JITTER_MIN = 0.10
         private const val JITTER_MAX = 0.35
         private const val MAX_BASE_DELAY_SECONDS = 60.0

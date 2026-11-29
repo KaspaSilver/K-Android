@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Profile's bell: Clear All (iOS a0271930), from the iPhone's Localizable.strings. -->
+<resources>
+    <string name="b2d_bell_clear_all_title">Очистить все уведомления?</string>
+    <string name="b2d_bell_clear_all_message">Они будут удалены из этого списка на этом телефоне. Новые уведомления продолжат приходить.</string>
+</resources>

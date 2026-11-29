@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">إلغاء</string>
     <string name="kp_check_address_history_before_trying_again">راجع سجل العنوان قبل المحاولة مرة أخرى.</string>
     <string name="kp_trade_may_have_gone_through">ممكن تكون عملية التداول اتمت.</string>
-    <string name="kp_checking_address_lld_5b84c">بنفحص العنوان رقم %1$s</string>
     <string name="kp_close_bbfa7">إغلاق</string>
     <string name="kp_coin_just_spent">اتصرف حالاً في عملية إرسال</string>
     <string name="kp_coin_locked_by_covenant">مقفولة بعهد</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">عنوان الدردشة وعناوينك العادية يقدروا يشيلوا kUSDT، لكن العناوين المقاومة للكمّ لأ. الاستلام بيديك عنوان عادي جديد علشان الدفع مايترتبطش باسمك .kachat.</string>
     <string name="kp_kusdt_not_audited">لسه متراجعش بشكل مستقل. خلّي معاك بس اللي تقدر تستحمل تخسره.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT هو USDT من Ethereum وBNB Chain، متخزن 1:1 في خزنة Trestly ومتصدر كتوكن على Kaspa. مش Tether اللي بتصدره، وTrestly بس هي اللي تقدر ترجعه USDT تاني.</string>
-    <string name="kp_lld_found_so_far_c6c1d">لقينا %1$s لحد دلوقتي</string>
     <string name="kp_market_cap_d5533">القيمة السوقية</string>
     <string name="kp_minimum_the_site_set">الحد الأدنى الذي حدده الموقع</string>
     <string name="kp_mining_estimate_basis">بمعدل تجزئة للشبكة يبلغ %1$s ومكافأة كتلة قدرها %2$s. قبل رسوم المجمّع والكهرباء والحظ، وكلا الرقمين يتغيران.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">بيتسجل مع الصف، عشان المعاملة دي تتعرف لو ضفتها تاني.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">يسجلها كعملية شراء أو بيع في محفظة استثمارية تختارها.</string>
     <string name="kp_remove_from_the_pool">السحب من المجمع</string>
-    <string name="kp_rename_account_90ddc">إعادة تسمية الحساب</string>
     <string name="kp_rename_d3f4c">إعادة تسمية</string>
     <string name="kp_reorder_33d99">إعادة ترتيب</string>
     <string name="kp_reorder_portfolios_246bf">إعادة ترتيب المحافظ</string>

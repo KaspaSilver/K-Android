@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">This address isn\'t one of this account\'s addresses, so K won\'t buy to it. Pick another address.</string>
+    <string name="e0e_some_addresses_stay_shown">Some Addresses Stay Shown</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K couldn\'t check your kUSDT balances, so addresses that may hold kUSDT stay on the list. Try Hide All again once you\'re connected.</string>
+    <string name="e0e_swap_payout_not_set_up">K couldn\'t set up the address your Kaspa lands on. Nothing was sent. Try again.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">Buy %1$s KAS - choose which portfolio to add it to. Its value fills in automatically.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">Sell %1$s KAS - choose which portfolio to add it to. Its value fills in automatically.</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Settings > Customization > Kaspa Hub and Show Profile Badge. -->
+<resources>
+    <string name="hub09c_show_profile_badge">Hiện huy hiệu Hồ sơ</string>
+    <string name="hub09c_choose_footer">Chọn những gì Kaspa Hub hiển thị.</string>
+    <string name="hub09c_sections_footer">Khi chỉ bật một mục, Kaspa Hub mở thẳng mục đó. Khi không bật mục nào, Kaspa Hub rời khỏi thanh dock. Tắt Bài đăng là tắt toàn bộ tính năng: nó rời khỏi Hồ sơ và thông báo của nó dừng lại.</string>
+    <string name="hub09c_reorder_header">Nhấn giữ và kéo để sắp xếp lại.</string>
+</resources>

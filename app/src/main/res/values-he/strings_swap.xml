@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">קבלת %1$s בכתובת</string>
     <string name="swap_destination_tag_optional">תג יעד (אופציונלי)</string>
     <string name="swap_destination_tag_hint">רק אם כתובת הקבלה דורשת תג, כמו ברוב הבורסות. בלעדיו הבורסה לא תוכל לזכות את המטבעות שלכם.</string>
-    <string name="swap_from_kusdt_lands">החלפה מכתובת (ה-kUSDT יגיעו לכאן)</string>
     <string name="swap_change">שינוי</string>
     <string name="swap_powered_by_trestly">מופעל על ידי Trestly</string>
     <string name="swap_powered_by_changenow">מופעל על ידי ChangeNOW</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">קראו את תנאי השירות של Trestly</string>
     <string name="swap_trestly_checkbox">אני מבין ש-Trestly היא צד שלישי, לא K, ואני מסכים לתנאי השירות של Trestly.</string>
     <string name="swap_before_you_swap">לפני ההחלפה</string>
-    <string name="swap_from_picker_note">ה-KAS וה-kUSDT של ההחלפה נשארים שניהם בכתובת הזו.</string>
-    <string name="swap_from">החלפה מכתובת</string>
     <string name="swap_pool_gives_nothing">המאגר לא נותן כלום עבור הסכום הזה.</string>
     <string name="swap_pool_paused">המאגר של Trestly מושהה כרגע, ולכן ההחלפות עצורות בינתיים.</string>
     <string name="swap_pool_breaker">מפסק הזרם של המאגר מגביל מכירות כרגע. נסו סכום קטן יותר, או שוב מאוחר יותר.</string>

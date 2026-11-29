@@ -112,6 +112,8 @@ private val settingsPushedRoutes = setOf(
     "help",
     SettingsShellRoutes.TOKEN_GUIDE,
     SettingsShellRoutes.KAPOSTS_NOTIFICATIONS,
+    // Settings > Customization > Kaspa Hub (iOS 09c9e601)
+    SettingsShellRoutes.KASPA_HUB,
 )
 
 /** Routes the shell adds for Settings' new rows (iOS 148a5331 SettingsView). */
@@ -124,6 +126,9 @@ object SettingsShellRoutes {
     const val TERMS_OF_USE = "terms_of_use"
     /** Settings > Notifications > KaPost ([KaPostsNotificationSettingsScreen]). */
     const val KAPOSTS_NOTIFICATIONS = "kaposts_notification_settings"
+    /** Settings > Customization > Kaspa Hub ([com.kachat.app.ui.screens.KaspaHubSettingsScreen],
+     *  iOS 09c9e601): which sections the menu lists, and their order. */
+    const val KASPA_HUB = "kaspa_hub_settings"
 }
 
 /** Wallet's pushed pages (Manage Addresses and its address pages, Your Domains). */
@@ -298,6 +303,10 @@ fun MainShell(
     val dockTabs by DockLayout.dock.collectAsState()
     val hubTabs by DockLayout.hub.collectAsState()
     val hubOpenSection by HubRouter.openSection.collectAsState()
+    // Settings > Customization > Kaspa Hub's switches (iOS 09c9e601): the menu, the Hub's badge
+    // and a Kaspa Hub tap read the sections switched on; Posts off is the feature off.
+    val hubHidden by DockLayout.hidden.collectAsState()
+    val kaPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
     // The app opens on Chats (iOS `selectedTab = 1`): its dock slot, or open in Kaspa Hub.
     val startRoute = remember {
         if (AppTab.CHATS in DockLayout.dock.value) {
@@ -370,6 +379,12 @@ fun MainShell(
      */
     fun show(tab: AppTab) {
         showHubMenu = false
+        // Posts switched off: nothing opens it, a cold-start push or a link included, and a target
+        // left waiting for it is dropped (iOS 09c9e601, audit 2026-11-28 M2)
+        if (tab == AppTab.KAPOSTS && !com.kachat.app.ui.KaPostsFeature.isEnabled) {
+            com.kachat.app.ui.KaPostsFeature.clearPending()
+            return
+        }
         val target = if (tab in DockLayout.dock.value) {
             tab
         } else {
@@ -459,9 +474,15 @@ fun MainShell(
     val pendingKaPostProfile by com.kachat.app.ui.screens.KaPostsDeepLink.pendingProfileAddress.collectAsState()
     val pendingKaPostCompose by com.kachat.app.ui.screens.KaPostsDeepLink.pendingComposeText.collectAsState()
     val pendingKaPostScheduled by com.kachat.app.ui.screens.KaPostsDeepLink.pendingOpenScheduled.collectAsState()
-    LaunchedEffect(pendingKaPostTxId, pendingKaPostProfile, pendingKaPostCompose, pendingKaPostScheduled) {
+    LaunchedEffect(pendingKaPostTxId, pendingKaPostProfile, pendingKaPostCompose, pendingKaPostScheduled, kaPostsOn) {
         // "" is the tab-only sentinel (a notification with no post): Profile's bell takes those.
         if (pendingKaPostTxId == "") com.kachat.app.ui.screens.KaPostsDeepLink.pendingPostTxId.value = null
+        // Posts switched off: its links, pushes and @mentions don't open, and nothing waits to
+        // open when it's turned back on (iOS 09c9e601, audit 2026-11-28 M2)
+        if (!kaPostsOn) {
+            com.kachat.app.ui.KaPostsFeature.clearPending()
+            return@LaunchedEffect
+        }
         val wantsKaPost = !pendingKaPostTxId.isNullOrEmpty() || pendingKaPostProfile != null ||
             pendingKaPostCompose != null || pendingKaPostScheduled
         if (wantsKaPost) {
@@ -810,17 +831,22 @@ fun MainShell(
         expiredNamesLifecycle.lifecycle.addObserver(observer)
         onDispose { expiredNamesLifecycle.lifecycle.removeObserver(observer) }
     }
+    // Settings > Customization > Show Profile Badge (iOS 09c9e601, owner 2026-11-28): off,
+    // Profile's dock icon shows no number; the bell inside Profile and the app icon still count.
+    val profileBadgeShown by DockLayout.profileBadgeShown.collectAsState()
     fun badgeCount(tab: AppTab): Int = when (tab) {
-        AppTab.PROFILE -> profileBadge
+        AppTab.PROFILE -> if (profileBadgeShown) profileBadge else 0
         AppTab.CHATS -> dockChatsUnread + dockGroupsUnread
         // a name of yours expired and is in grace: a red dot until it's renewed or lapses
         AppTab.WALLET -> expiredNames.size
-        AppTab.HUB -> hubTabs.sumOf { if (it == AppTab.HUB) 0 else badgeCount(it) }
+        // the sections switched on only (iOS 09c9e601 `visibleHub`)
+        AppTab.HUB -> hubTabs.sumOf { if (it == AppTab.HUB || it in hubHidden) 0 else badgeCount(it) }
         else -> 0
     }
     val chatsBadgeTotal = dockChatsUnread + dockGroupsUnread
-    LaunchedEffect(chatsBadgeTotal, roomsBadge, kaPostsUnseen) {
-        AppIconBadge.update(chatsBadgeTotal + roomsBadge + kaPostsUnseen)
+    LaunchedEffect(chatsBadgeTotal, roomsBadge, kaPostsUnseen, kaPostsOn) {
+        // Posts switched off: its activity doesn't count (iOS 09c9e601 `appIconCount`)
+        AppIconBadge.update(chatsBadgeTotal + roomsBadge + if (kaPostsOn) kaPostsUnseen else 0)
     }
 
     // Which tab the glass pill sits under. The tab you are IN, the way iOS's tab bar keeps the tab
@@ -849,6 +875,11 @@ fun MainShell(
      */
     fun openHubSection(tab: AppTab) {
         showHubMenu = false
+        // Posts switched off: not opened from anywhere (audit 2026-11-28 M2)
+        if (tab == AppTab.KAPOSTS && !com.kachat.app.ui.KaPostsFeature.isEnabled) {
+            com.kachat.app.ui.KaPostsFeature.clearPending()
+            return
+        }
         com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
         val leaving = !onHubRoute()
         sectionBeforeKasshi = if (tab == AppTab.KASSHI && !leaving) {
@@ -869,6 +900,20 @@ fun MainShell(
      */
     fun hubTapped() {
         shellHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+        val visibleHub = DockLayout.visibleHub()
+        // no section on: there's no Kaspa Hub to open (iOS 09c9e601, audit 2026-11-28 L4)
+        if (visibleHub.isEmpty()) {
+            showHubMenu = false
+            return
+        }
+        // One section left on (Settings > Customization > Kaspa Hub, owner 2026-11-28): Kaspa Hub
+        // opens it, never the menu (audit L3).
+        if (visibleHub.size == 1) {
+            showHubMenu = false
+            val only = visibleHub.first()
+            if (!onHubRoute() || HubRouter.openSection.value != only) openHubSection(only)
+            return
+        }
         if (showHubMenu) {
             showHubMenu = false
             return
@@ -921,7 +966,11 @@ fun MainShell(
     // draws a blurred copy of whatever sits behind it (RenderEffect on Android 12+, a
     // translucent scrim below that) - the way iOS's bar is a material rather than a colour.
     val dockHaze = remember { HazeState() }
-    val dockShown = onTabRoute && !hideBottomBar && !com.kachat.app.ui.screens.DockCover.active
+    // A section opened (a link, Wallet's Your Usernames) while Kaspa Hub is off the dock (every
+    // section switched off): it shows full screen, closed with its X (iOS 09c9e601
+    // `sectionWithoutHub`), with no dock under it.
+    val sectionWithoutHub = onHubNow && AppTab.HUB !in dockTabs
+    val dockShown = onTabRoute && !hideBottomBar && !com.kachat.app.ui.screens.DockCover.active && !sectionWithoutHub
 
     /** The dock itself: the floating glass bar with its tabs and badges. */
     val dockBar: @Composable () -> Unit = {
@@ -1309,7 +1358,17 @@ fun MainShell(
                     // Runs on under the dock, as iOS's content runs on under its tab bar.
                     CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                         if (tab == AppTab.HUB) {
-                            KaspaHubScreen(content = { section -> tabContent(section) })
+                            Box(Modifier.fillMaxSize()) {
+                                KaspaHubScreen(content = { section -> tabContent(section) })
+                                // Kaspa Hub off the dock: the section full screen with an X (iOS
+                                // 09c9e601 `sectionWithoutHub`); Kasshi has its own.
+                                if (AppTab.HUB !in dockTabs && hubOpenSection != null && hubOpenSection != AppTab.KASSHI) {
+                                    com.kachat.app.ui.screens.SectionWithoutHubClose(
+                                        modifier = Modifier.align(Alignment.TopEnd),
+                                        onClose = { HubRouter.close() },
+                                    )
+                                }
+                            }
                         } else {
                             tabContent(tab)
                         }
@@ -1399,6 +1458,11 @@ fun MainShell(
             }
             composable(SettingsShellRoutes.TERMS_OF_USE) {
                 TermsOfUseScreen(onBack = { navController.popBackStack() })
+            }
+            composable(SettingsShellRoutes.KASPA_HUB) {
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.KaspaHubSettingsScreen(onBack = { navController.popBackStack() })
+                }
             }
             composable(SettingsShellRoutes.KAPOSTS_NOTIFICATIONS) {
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {

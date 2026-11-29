@@ -77,7 +77,7 @@ class BatteryReleaseAuditFixTest {
         }
     }
 
-    // R8: a weak cellular signal isn't an outage
+    // R8: a network handoff isn't an outage (iOS e0ecf6ec, audit 2026-11-29 R8)
 
     @Before
     fun reset() = IndexerHealth.resetForTest()
@@ -85,43 +85,35 @@ class BatteryReleaseAuditFixTest {
     private val start = 1_000_000L
 
     @Test
-    fun `slow-link failures on a metered path need two minutes to take the indexer down`() {
-        assertFalse(IndexerHealth.recordFailure(start, slowLink = true))
-        assertFalse(IndexerHealth.recordFailure(start + 5_000, slowLink = true))
-        assertFalse(IndexerHealth.recordFailure(start + 10_000, slowLink = true))
-        assertFalse(IndexerHealth.recordFailure(start + 60_000, slowLink = true))
-        assertFalse(IndexerHealth.isDown.value)
-        assertTrue(IndexerHealth.recordFailure(start + IndexerHealth.SLOW_LINK_RUN_MS, slowLink = true))
+    fun `three failures at least five seconds apart take the indexer down`() {
+        assertFalse(IndexerHealth.recordFailure(start))
+        assertFalse(IndexerHealth.recordFailure(start + 5_000))
+        assertTrue(IndexerHealth.recordFailure(start + 10_000))
         assertTrue(IndexerHealth.isDown.value)
     }
 
     @Test
-    fun `an answer on a flaky link starts the run over`() {
-        IndexerHealth.recordFailure(start, slowLink = true)
-        IndexerHealth.recordFailure(start + 60_000, slowLink = true)
+    fun `an answer starts the run over`() {
+        IndexerHealth.recordFailure(start)
+        IndexerHealth.recordFailure(start + 5_000)
         IndexerHealth.recordAnswer()
-        IndexerHealth.recordFailure(start + 90_000, slowLink = true)
-        IndexerHealth.recordFailure(start + 120_000, slowLink = true)
-        assertFalse(IndexerHealth.recordFailure(start + 150_000, slowLink = true))
+        assertFalse(IndexerHealth.recordFailure(start + 10_000))
         assertFalse(IndexerHealth.isDown.value)
     }
 
     @Test
-    fun `a real failure in the run takes it down at three as before`() {
-        IndexerHealth.recordFailure(start, slowLink = true)
-        IndexerHealth.recordFailure(start + 5_000, slowLink = false)
-        assertTrue(IndexerHealth.recordFailure(start + 10_000, slowLink = true))
-    }
-
-    @Test
-    fun `timeouts right after a network change don't count, and on cellular are a slow link`() {
+    fun `timeouts within 30 s of a network change don't count, 2 minutes on a metered path`() {
         val now = 10_000_000L
-        val changedJustNow = now - 5_000L
-        assertEquals(IndexerFailureKind.IGNORED, indexerFailureKind(SocketTimeoutException(), metered = false, nowMs = now, lastNetworkChangeMs = changedJustNow))
-        assertEquals(IndexerFailureKind.SLOW_LINK, indexerFailureKind(SocketTimeoutException(), metered = true, nowMs = now, lastNetworkChangeMs = 0L))
-        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(SocketTimeoutException(), metered = false, nowMs = now, lastNetworkChangeMs = 0L))
+        val timeout = SocketTimeoutException()
+        assertEquals(IndexerFailureKind.IGNORED, indexerFailureKind(timeout, metered = false, nowMs = now, lastNetworkChangeMs = now - 29_000L))
+        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(timeout, metered = false, nowMs = now, lastNetworkChangeMs = now - 30_000L))
+        assertEquals(IndexerFailureKind.IGNORED, indexerFailureKind(timeout, metered = true, nowMs = now, lastNetworkChangeMs = now - 119_000L))
+        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(timeout, metered = true, nowMs = now, lastNetworkChangeMs = now - 120_000L))
+        // no network change seen: a timeout counts, on any network (no slow-link rule, as iOS)
+        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(timeout, metered = true, nowMs = now, lastNetworkChangeMs = 0L))
+        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(timeout, metered = false, nowMs = now, lastNetworkChangeMs = 0L))
         // A refused connection is the server, on any network.
-        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(ConnectException(), metered = true, nowMs = now, lastNetworkChangeMs = changedJustNow))
-        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(IOException("boom"), metered = true, nowMs = now, lastNetworkChangeMs = 0L))
+        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(ConnectException(), metered = true, nowMs = now, lastNetworkChangeMs = now - 5_000L))
+        assertEquals(IndexerFailureKind.FAILURE, indexerFailureKind(IOException("boom"), metered = true, nowMs = now, lastNetworkChangeMs = now - 5_000L))
     }
 }

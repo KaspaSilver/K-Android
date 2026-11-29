@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">این آدرس جزو آدرس‌های این حساب نیست، پس K به آن خرید نمی‌کند. آدرس دیگری انتخاب کنید.</string>
+    <string name="e0e_some_addresses_stay_shown">برخی آدرس‌ها نمایش داده می‌مانند</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K نتوانست موجودی kUSDT شما را بررسی کند، پس آدرس‌هایی که ممکن است kUSDT داشته باشند در فهرست می‌مانند. پس از اتصال دوباره «پنهان کردن همه» را امتحان کنید.</string>
+    <string name="e0e_swap_payout_not_set_up">K نتوانست آدرسی را که کاسپای شما به آن می‌رسد آماده کند. چیزی ارسال نشد. دوباره تلاش کنید.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">خرید %1$s KAS – انتخاب کنید به کدام سبد اضافه شود. ارزش آن خودکار پر می‌شود.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">فروش %1$s KAS – انتخاب کنید به کدام سبد اضافه شود. ارزش آن خودکار پر می‌شود.</string>
+</resources>

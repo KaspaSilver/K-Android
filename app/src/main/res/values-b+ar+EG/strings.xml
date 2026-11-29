@@ -855,7 +855,6 @@
     <string name="send_to">ابعت لـ</string>
     <string name="couldnt_send_saved_as_draft">مقدرناش نبعت. اتحفظت كمسودة في الشات ده.</string>
     <string name="wallet_title">المحفظة</string>
-    <string name="wallet_total_balance">الرصيد الإجمالي</string>
     <string name="wallet_chatting">الشات</string>
     <string name="wallet_spending">الصرف</string>
     <string name="wallet_send">إرسال</string>
@@ -1511,7 +1510,6 @@
     <string name="kusdt_send_changed">الإرسال ده اتغيّر وانت فاتح الشاشة. ماتبعتش حاجة: راجعه تاني واسحب.</string>
     <string name="kusdt_not_confirmed">مش متأكدة: الشبكة مردّتش. ممكن تعدّي برضه. حاول تاني بتبعت نفس المعاملة، فمينفعش تتدفع مرتين.</string>
     <string name="kusdt_build_failed">مقدرناش نعمل المعاملة. متبعتش حاجة.</string>
-    <string name="token_held_on_addresses">%1$d عناوين</string>
     <string name="token_received_title">وصلك %1$s</string>
     <string name="connection_not_set">مش متحدد</string>
     <string name="connection_trestly">Trestly</string>
@@ -1538,7 +1536,6 @@
     <string name="composer_send_dollars_subtitle">ابعت دولارات (kUSDT) لجهة الاتصال دي.</string>
     <string name="generate_new_address">إنشاء عنوان جديد</string>
     <string name="send_dollars">ابعت دولارات</string>
-    <string name="tap_to_manage">دوس علشان تدير</string>
     <string name="token_about_kusdt">kUSDT هو USDT من Ethereum وBNB Chain، متخزن 1:1 في خزنة Trestly ومتصدر كتوكن على Kaspa. مش Tether اللي بتصدره، وTrestly بس هي اللي تقدر ترجعه USDT تاني.</string>
     <string name="token_about_title">عن %1$s</string>
     <string name="token_activity_bridged_in">جه عن طريق الجسر</string>
@@ -1551,7 +1548,6 @@
     <string name="token_amount_accessibility">المبلغ (%1$s)</string>
     <string name="token_available">المتاح: %1$s</string>
     <string name="token_back_to_this_address">راجع للعنوان ده</string>
-    <string name="token_balance_title">رصيد %1$s</string>
     <string name="token_bridged_by">عن طريق جسر %1$s</string>
     <string name="token_building_transaction">بنعمل المعاملة…</string>
     <string name="token_check_again">التحقق مرة أخرى</string>
@@ -1572,7 +1568,6 @@
     <string name="token_found_addresses">لقينا %1$d عناوين فيها %2$s.</string>
     <string name="token_fund_hint">اختار الـ KAS هيجي من أنهي عنوان، اسحب لفوق، وهترجع هنا.</string>
     <string name="token_goes_with_it">بيروح معاها</string>
-    <string name="token_held_on">متخزنة على</string>
     <string name="token_held_with_it">%1$s متشالة معاه</string>
     <string name="token_hidden_count">%1$d متخبية: لسه بتتحسب في الإجمالي.</string>
     <string name="token_hide_address_subtitle">بيشيله من القايمة دي. رجّعه من ظهور عناوين %1$s.</string>

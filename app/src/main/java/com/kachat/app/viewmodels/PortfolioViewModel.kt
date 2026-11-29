@@ -58,7 +58,11 @@ data class PortfolioSummary(
     val totalPLPercent: Double,
     /** Lifetime cost basis per KAS across every buy (totalInvested / total KAS ever bought); null
      *  with no buys yet. Matches iOS/desktop's `averageBuyPriceUsd`. */
-    val averageBuyPriceUsd: Double? = null
+    val averageBuyPriceUsd: Double? = null,
+    /** A buy or sell is recorded in another currency than the app's, so Invested, P&L, its
+     *  percent and Avg. Buy Price would add two currencies together: shown as a dash instead.
+     *  Holdings and Current Value don't depend on it (iOS e0ecf6ec, audit 2026-11-29). */
+    val fiatCurrencyMismatch: Boolean = false,
 )
 
 @HiltViewModel
@@ -261,31 +265,25 @@ class PortfolioViewModel @Inject constructor(
     private val _priceRangeDays = MutableStateFlow(1)
     val priceRangeDays: StateFlow<Int> = _priceRangeDays.asStateFlow()
 
-    val summary: StateFlow<PortfolioSummary> = combine(transactions, currentPriceUsd) { txs, price ->
-        computeSummary(txs, price ?: 0.0)
+    // settings.currency, not [currency]: that one is declared further down, and a property
+    // initializer here can't read it yet.
+    val summary: StateFlow<PortfolioSummary> = combine(transactions, currentPriceUsd, settings.currency) { txs, price, code ->
+        computeSummary(txs, price ?: 0.0, code)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), computeSummary(emptyList(), 0.0))
 
     /** The active portfolio's network fees, for the Fees Spent card (iOS 61eff0f). */
     val feeSummary: StateFlow<PortfolioFeeSummary> =
-        combine(repository.getFeesForActiveWallet(), activePortfolioId) { fees, activeId ->
-            var summary = PortfolioFeeSummary()
-            if (activeId != null) {
-                for (fee in fees) {
-                    if (fee.portfolioId != activeId) continue
-                    summary = summary.copy(
-                        totalKas = summary.totalKas + fee.amountKas,
-                        count = summary.count + 1,
-                        totalFiat = summary.totalFiat + (fee.fiatValue ?: 0.0),
-                        unpricedCount = summary.unpricedCount + if (fee.fiatValue == null) 1 else 0,
-                    )
-                }
-            }
-            summary
+        combine(repository.getFeesForActiveWallet(), activePortfolioId, settings.currency) { fees, activeId, code ->
+            // Fees priced in another currency don't add to this one (iOS e0ecf6ec).
+            com.kachat.app.services.PortfolioCurrencies.feeSummary(fees, activeId, code)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PortfolioFeeSummary())
 
     /** The active portfolio's realized profit and loss for the current calendar year. */
-    val realizedPLThisYear: StateFlow<RealizedPL> = transactions.map { txs ->
-        computeRealizedPL(txs, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))
+    val realizedPLThisYear: StateFlow<RealizedPL> = combine(transactions, settings.currency) { txs, code ->
+        computeRealizedPL(txs, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)).copy(
+            // Buys or sells in another currency can't be netted against this one (iOS e0ecf6ec).
+            fiatCurrencyMismatch = com.kachat.app.services.PortfolioCurrencies.hasFiatCurrencyMismatch(txs, code)
+        )
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000),
         RealizedPL(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))
@@ -693,12 +691,16 @@ class PortfolioViewModel @Inject constructor(
         portfolioId: String? = null,
         sourceAddress: String? = null,
         sourceTxId: String? = null,
+        /** What [fiatValue] was typed or priced in (lowercase code); callers that don't say mean
+         *  the app's (iOS e0ecf6ec). */
+        currency: String? = null,
     ) {
         val amountSompi = kasToSompiOrNull(amountKas) ?: return
         viewModelScope.launch {
             repository.addTransaction(
                 type, amountSompi, fiatValue, timestampMillis, notes,
                 portfolioId = portfolioId, sourceAddress = sourceAddress, sourceTxId = sourceTxId,
+                currency = currency,
             )
         }
     }
@@ -722,10 +724,14 @@ class PortfolioViewModel @Inject constructor(
     suspend fun historicalPrice(timestampMillis: Long): Double? =
         repository.getHistoricalPrice(timestampMillis, currency.value)
 
-    fun updateTransaction(id: String, type: String, amountKas: Double, fiatValue: Double, timestampMillis: Long, notes: String? = null) {
+    fun updateTransaction(
+        id: String, type: String, amountKas: Double, fiatValue: Double, timestampMillis: Long, notes: String? = null,
+        /** The currency the editor showed the row in (its own); null keeps the row's. */
+        currency: String? = null,
+    ) {
         val amountSompi = kasToSompiOrNull(amountKas) ?: return
         viewModelScope.launch {
-            repository.updateTransaction(id, type, amountSompi, fiatValue, timestampMillis, notes)
+            repository.updateTransaction(id, type, amountSompi, fiatValue, timestampMillis, notes, currency = currency)
         }
     }
 
@@ -758,7 +764,10 @@ class PortfolioViewModel @Inject constructor(
             // the file is written off the main thread; the callbacks run back on it
             val uri = try {
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    repository.exportCsv(rows, PortfolioRepository.exportBaseName(name), portfolioName = name.orEmpty())
+                    repository.exportCsv(
+                        rows, PortfolioRepository.exportBaseName(name), portfolioName = name.orEmpty(),
+                        appCurrencyCode = currency.value,
+                    )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -905,7 +914,14 @@ class PortfolioViewModel @Inject constructor(
             )
         }
 
-        internal fun computeSummary(transactions: List<PortfolioTransactionEntity>, currentPriceUsd: Double): PortfolioSummary {
+        /** [currencyCode] is what [currentPriceUsd] is in; given, the summary says when a buy or
+         *  sell is recorded in another ([PortfolioSummary.fiatCurrencyMismatch]), whose sums then
+         *  mean nothing (iOS e0ecf6ec). */
+        internal fun computeSummary(
+            transactions: List<PortfolioTransactionEntity>,
+            currentPriceUsd: Double,
+            currencyCode: String? = null,
+        ): PortfolioSummary {
             var holdingsSompi = 0L
             var totalInvested = 0.0
             var totalProceeds = 0.0
@@ -937,7 +953,10 @@ class PortfolioViewModel @Inject constructor(
                 currentValue = currentValue,
                 totalPL = totalPL,
                 totalPLPercent = totalPLPercent,
-                averageBuyPriceUsd = averageBuyPriceUsd
+                averageBuyPriceUsd = averageBuyPriceUsd,
+                fiatCurrencyMismatch = currencyCode?.let {
+                    com.kachat.app.services.PortfolioCurrencies.hasFiatCurrencyMismatch(transactions, it)
+                } ?: false,
             )
         }
 

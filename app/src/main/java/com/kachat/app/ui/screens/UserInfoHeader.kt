@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,6 +103,9 @@ internal fun UserInfoProfileHeader(
     val colors = LocalAppColors.current
     val uriHandler = LocalUriHandler.current
     val haptic = com.kachat.app.util.rememberHaptics()
+    // Posts switched off (Settings > Customization > Kaspa Hub): no way into it from here, so no
+    // See All Posts and no follow counts (iOS 09c9e601, audit 2026-11-28 M2)
+    val postsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
     Column(Modifier.fillMaxWidth()) {
         val shape = RoundedCornerShape(14.dp)
         if (bannerUrl != null) {
@@ -144,7 +148,7 @@ internal fun UserInfoProfileHeader(
                 }
             }
             Spacer(Modifier.weight(1f).width(12.dp))
-            if (!isBot) {
+            if (!isBot && postsOn) {
                 UserInfoHeaderButton(
                     title = stringResource(R.string.kaposts_see_all_posts),
                     icon = Icons.Outlined.Newspaper,
@@ -162,7 +166,7 @@ internal fun UserInfoProfileHeader(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             UserInfoNameRow(isSelf, displayName, contactName, onContactNameChange)
-            if (!isBot) {
+            if (!isBot && postsOn) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     UserInfoFollowCount(followingCount, stringResource(R.string.l53_feed_tab_following), followListsEnabled) { onOpenFollowList(false) }
                     UserInfoFollowCount(followersCount, stringResource(R.string.kpui_followers), followListsEnabled) { onOpenFollowList(true) }

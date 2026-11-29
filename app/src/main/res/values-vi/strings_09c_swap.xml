@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Sell picks the address first, Buy kUSDT, funded quantum addresses in choosers, audit 2026-11-28 L5 / L7 -->
+<resources>
+    <string name="swap09c_where_selling_from">Bạn bán từ đâu?</string>
+    <string name="swap09c_which_pays_kusdt">Địa chỉ nào trả tiền kUSDT?</string>
+    <string name="swap09c_kaspa_sent_from">Kaspa của bạn được gửi từ địa chỉ này.</string>
+    <string name="swap09c_kusdt_lands_same">Kaspa của bạn được gửi từ địa chỉ này và kUSDT về chính địa chỉ đó.</string>
+    <string name="swap09c_buy_kusdt_sub">Thanh toán bằng Kaspa từ một địa chỉ của bạn. kUSDT về địa chỉ đó.</string>
+    <string name="swap09c_quantum_cant_use">Không thể dùng địa chỉ chống lượng tử ở đây.</string>
+    <string name="swap09c_quantum_cant_sell">kUSDT không thể nằm trên địa chỉ được bảo vệ lượng tử, nên địa chỉ này không thể trả tiền mua kUSDT.</string>
+    <string name="swap09c_buy_needs_more">%1$s có %2$s. Mua kUSDT cần hơn %3$s trên địa chỉ này, nên không thể thực hiện giao dịch mua này.</string>
+    <string name="swap09c_row_needs_more">Cần hơn %1$s để mua kUSDT.</string>
+    <string name="swap09c_sell_kusdt_pick_regular">Để bán lấy kUSDT, hãy chọn một địa chỉ thường: kUSDT không thể nằm trên địa chỉ được bảo vệ lượng tử.</string>
+    <string name="swap09c_less_than_sale">%1$s có %2$s, ít hơn số bán này.</string>
+    <string name="swap09c_not_this_account">Địa chỉ này không thuộc tài khoản bạn đang đăng nhập.</string>
+</resources>

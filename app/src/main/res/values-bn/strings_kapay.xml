@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">বাতিল করুন</string>
     <string name="kp_check_address_history_before_trying_again">আবার চেষ্টা করার আগে ঠিকানার ইতিহাস দেখুন।</string>
     <string name="kp_trade_may_have_gone_through">ট্রেডটি হয়তো সম্পন্ন হয়েছে।</string>
-    <string name="kp_checking_address_lld_5b84c">ঠিকানা #%1$s যাচাই করা হচ্ছে</string>
     <string name="kp_close_bbfa7">বন্ধ করুন</string>
     <string name="kp_coin_just_spent">এইমাত্র একটি পাঠানোয় খরচ হয়েছে</string>
     <string name="kp_coin_locked_by_covenant">একটি কভেন্যান্ট দ্বারা লক করা</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">আপনার চ্যাট ঠিকানা ও সাধারণ ঠিকানাগুলো kUSDT রাখতে পারে; কোয়ান্টাম-প্রতিরোধী ঠিকানা পারে না। গ্রহণ আপনাকে নতুন সাধারণ ঠিকানা দেয়, যাতে পেমেন্ট আপনার .kachat নামের সঙ্গে না জোড়ে।</string>
     <string name="kp_kusdt_not_audited">এখনো স্বাধীনভাবে অডিট করা হয়নি। শুধু ততটুকুই রাখুন যতটুকু হারালেও আপনার চলবে।</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT হলো Ethereum ও BNB Chain-এর USDT, যা Trestly-র ভল্টে 1:1 রাখা এবং Kaspa-তে টোকেন হিসেবে ইস্যু করা। এটি Tether ইস্যু করে না, আর শুধু Trestly-ই এটিকে আবার USDT-তে ফেরাতে পারে।</string>
-    <string name="kp_lld_found_so_far_c6c1d">এখন পর্যন্ত %1$sটি পাওয়া গেছে</string>
     <string name="kp_market_cap_d5533">মার্কেট ক্যাপ</string>
     <string name="kp_minimum_the_site_set">সাইটের ন্যূনতম</string>
     <string name="kp_mining_estimate_basis">%1$s নেটওয়ার্ক হ্যাশরেট এবং %2$s ব্লক পুরস্কারে। পুল ফি, বিদ্যুৎ ও ভাগ্যের আগে, এবং দুটি সংখ্যাই বদলায়।</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">সারির সাথে রেকর্ড করা হয়, যাতে আবার যোগ করলে এই লেনদেনটি চেনা যায়।</string>
     <string name="kp_records_buy_or_sell_in_portfolio">আপনার পছন্দের পোর্টফোলিওতে এটিকে ক্রয় বা বিক্রয় হিসেবে রেকর্ড করে।</string>
     <string name="kp_remove_from_the_pool">পুল থেকে তুলুন</string>
-    <string name="kp_rename_account_90ddc">অ্যাকাউন্টের নাম পরিবর্তন করুন</string>
     <string name="kp_rename_d3f4c">নাম পরিবর্তন করুন</string>
     <string name="kp_reorder_33d99">ক্রম বদলান</string>
     <string name="kp_reorder_portfolios_246bf">পোর্টফোলিওর ক্রম বদলান</string>

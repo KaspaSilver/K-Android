@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">Cancel</string>
     <string name="kp_check_address_history_before_trying_again">Check the address\'s history before trying again.</string>
     <string name="kp_trade_may_have_gone_through">The trade may have gone through.</string>
-    <string name="kp_checking_address_lld_5b84c">Checking address #%1$s</string>
     <string name="kp_close_bbfa7">Close</string>
     <string name="kp_coin_just_spent">Just spent by a send</string>
     <string name="kp_coin_locked_by_covenant">Locked by a covenant</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">Your Chatting Address and your regular addresses can hold kUSDT. Quantum-resistant addresses can\'t. Receive gives you a fresh regular address, so a payment isn\'t tied to your .kachat name.</string>
     <string name="kp_kusdt_not_audited">Not independently audited yet. Hold only what you can afford to lose.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT is USDT from Ethereum and BNB Chain, held 1:1 in Trestly\'s vault and issued as a token on Kaspa. It isn\'t issued by Tether, and only Trestly can turn it back into USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">%1$s found so far</string>
     <string name="kp_market_cap_d5533">Market Cap</string>
     <string name="kp_minimum_the_site_set">Minimum the Site Set</string>
     <string name="kp_mining_estimate_basis">At %1$s network hashrate and a %2$s block reward. Before pool fees, power and luck, and both figures move.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">Recorded with the row, so this transaction is recognised if you add it again.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">Records it as a buy or a sell in a portfolio of your choosing.</string>
     <string name="kp_remove_from_the_pool">Remove from the Pool</string>
-    <string name="kp_rename_account_90ddc">Rename Account</string>
     <string name="kp_rename_d3f4c">Rename</string>
     <string name="kp_reorder_33d99">Reorder</string>
     <string name="kp_reorder_portfolios_246bf">Reorder Portfolios</string>

@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">브리지</string>
     <string name="buykaspa_eth_note">K의 이더리움 주소는 어느 이더리움 지갑이든 그렇듯 이 계정의 단어로 만들어집니다.</string>
     <string name="buykaspa_fresh_note">한 번도 쓰지 않은 새 주소라서 이 구매가 사용자 이름과 채팅과 분리됩니다.</string>
-    <string name="buykaspa_chatting_note">사람들이 메시지를 보내고 결제하는 주소입니다.</string>
     <string name="buykaspa_fresh_address">새 주소</string>
     <string name="buykaspa_reload">새로고침</string>
 </resources>

@@ -855,7 +855,6 @@
     <string name="send_to">Şuraya Gönder</string>
     <string name="couldnt_send_saved_as_draft">Gönderilemedi. Bu sohbette taslak olarak kaydedildi.</string>
     <string name="wallet_title">Cüzdan</string>
-    <string name="wallet_total_balance">Toplam Bakiye</string>
     <string name="wallet_chatting">Sohbet</string>
     <string name="wallet_spending">Harcama</string>
     <string name="wallet_send">Gonder</string>
@@ -1503,7 +1502,6 @@
     <string name="kusdt_send_changed">Ekran açıkken bu gönderim değişti. Hiçbir şey gönderilmedi: tekrar kontrol edip kaydırın.</string>
     <string name="kusdt_not_confirmed">Onaylanmadı: ağ yanıt vermedi. Yine de gerçekleşebilir. Tekrar Dene aynı işlemi gönderir, bu yüzden iki kez ödenemez.</string>
     <string name="kusdt_build_failed">İşlem oluşturulamadı. Hiçbir şey gönderilmedi.</string>
-    <string name="token_held_on_addresses">%1$d Adres</string>
     <string name="token_received_title">%1$s alındı</string>
     <string name="connection_not_set">Ayarlanmadı</string>
     <string name="connection_trestly">Trestly</string>
@@ -1530,7 +1528,6 @@
     <string name="composer_send_dollars_subtitle">Bu kişiye dolar (kUSDT) gönderin.</string>
     <string name="generate_new_address">Yeni Adres Olustur</string>
     <string name="send_dollars">Dolar Gönder</string>
-    <string name="tap_to_manage">Yönetmek için dokun</string>
     <string name="token_about_kusdt">kUSDT, Ethereum ve BNB Chain’den gelen, Trestly’nin kasasında 1:1 tutulan ve Kaspa üzerinde token olarak çıkarılan USDT’dir. Tether tarafından çıkarılmaz ve onu yeniden USDT’ye yalnızca Trestly çevirebilir.</string>
     <string name="token_about_title">%1$s Hakkında</string>
     <string name="token_activity_bridged_in">Köprüyle Geldi</string>
@@ -1543,7 +1540,6 @@
     <string name="token_amount_accessibility">Tutar (%1$s)</string>
     <string name="token_available">Kullanılabilir: %1$s</string>
     <string name="token_back_to_this_address">Bu Adrese Dönen</string>
-    <string name="token_balance_title">%1$s Bakiyesi</string>
     <string name="token_bridged_by">Köprü: %1$s</string>
     <string name="token_building_transaction">İşlem oluşturuluyor…</string>
     <string name="token_check_again">Tekrar Kontrol Et</string>
@@ -1564,7 +1560,6 @@
     <string name="token_found_addresses">%2$s olan %1$d adres bulundu.</string>
     <string name="token_fund_hint">KAS’ın hangi adresinden geleceğini seç, yukarı kaydır, sonra buraya dönersin.</string>
     <string name="token_goes_with_it">Birlikte Gider</string>
-    <string name="token_held_on">Tutulduğu Yer</string>
     <string name="token_held_with_it">Yanında %1$s var</string>
     <string name="token_hidden_count">%1$d gizli: yine de toplama dahil.</string>
     <string name="token_hide_address_subtitle">Bu listeden kaldırır. %1$s Adres Görünürlüğü’nden yeniden aç.</string>

@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">ब्रिज</string>
     <string name="buykaspa_eth_note">K का Ethereum एड्रेस इस अकाउंट के शब्दों से बनता है, जैसे कोई भी Ethereum वॉलेट बनाता।</string>
     <string name="buykaspa_fresh_note">एक नया एड्रेस जो कभी इस्तेमाल नहीं हुआ, ताकि यह खरीद आपके यूज़रनेम और चैट से अलग रहे।</string>
-    <string name="buykaspa_chatting_note">वह एड्रेस जिस पर लोग आपको मैसेज और भुगतान भेजते हैं।</string>
     <string name="buykaspa_fresh_address">नया पता</string>
     <string name="buykaspa_reload">फिर से लोड करें</string>
 </resources>

@@ -161,18 +161,13 @@ object ChangeNowApiClient {
     suspend fun createTransaction(
         fromCurrency: String, fromNetwork: String, toCurrency: String, toNetwork: String,
         fromAmount: String, address: String, extraId: String? = null,
+        /** Where ChangeNOW refunds a failed exchange: on a Kaspa sale, a regular address of the
+         *  account (iOS 09c9e601, audit 2026-11-28 L6), never a quantum one whose key the deposit
+         *  revealed. Left out of the body when null. */
+        refundAddress: String? = null,
     ): ChangeNowTransaction {
         if (!hasKey) throw ChangeNowError.NoKey()
-        val body = JsonObject().apply {
-            addProperty("fromCurrency", fromCurrency)
-            addProperty("fromNetwork", fromNetwork)
-            addProperty("toCurrency", toCurrency)
-            addProperty("toNetwork", toNetwork)
-            addProperty("fromAmount", fromAmount)
-            addProperty("address", address)
-            extraId?.let { addProperty("extraId", it) }
-            addProperty("flow", "standard")
-        }
+        val body = createTransactionBody(fromCurrency, fromNetwork, toCurrency, toNetwork, fromAmount, address, extraId, refundAddress)
         val request = Request.Builder()
             .url(url("/v2/exchange", emptyList()))
             .header("x-changenow-api-key", apiKey)
@@ -180,6 +175,23 @@ object ChangeNowApiClient {
             .build()
         val o = send(request)
         return ChangeNowTransaction.from(o) ?: throw ChangeNowError.Http(200, o.toString().take(300))
+    }
+
+    /** The body of [createTransaction] (iOS `ChangeNowCreateTransactionRequest`): `extraId` and
+     *  `refundAddress` only when given. */
+    internal fun createTransactionBody(
+        fromCurrency: String, fromNetwork: String, toCurrency: String, toNetwork: String,
+        fromAmount: String, address: String, extraId: String?, refundAddress: String?,
+    ): JsonObject = JsonObject().apply {
+        addProperty("fromCurrency", fromCurrency)
+        addProperty("fromNetwork", fromNetwork)
+        addProperty("toCurrency", toCurrency)
+        addProperty("toNetwork", toNetwork)
+        addProperty("fromAmount", fromAmount)
+        addProperty("address", address)
+        extraId?.let { addProperty("extraId", it) }
+        refundAddress?.let { addProperty("refundAddress", it) }
+        addProperty("flow", "standard")
     }
 
     /** The current status of an exchange made earlier, by its id. */

@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">Annuler</string>
     <string name="kp_check_address_history_before_trying_again">Vérifiez l\'historique de l\'adresse avant de réessayer.</string>
     <string name="kp_trade_may_have_gone_through">L\'échange a peut-être abouti.</string>
-    <string name="kp_checking_address_lld_5b84c">Vérification de l\'adresse n° %1$s</string>
     <string name="kp_close_bbfa7">Fermer</string>
     <string name="kp_coin_just_spent">Vient d\'être dépensé par un envoi</string>
     <string name="kp_coin_locked_by_covenant">Verrouillée par un covenant</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">Votre adresse de discussion et vos adresses normales peuvent détenir des kUSDT ; les adresses résistantes au quantique, non. Recevoir vous donne une nouvelle adresse normale, pour qu’un paiement ne soit pas lié à votre nom .kachat.</string>
     <string name="kp_kusdt_not_audited">Pas encore audité de manière indépendante. Ne détenez que ce que vous pouvez vous permettre de perdre.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT, ce sont des USDT d’Ethereum et de BNB Chain, détenus 1:1 dans le coffre de Trestly et émis comme jeton sur Kaspa. Ils ne sont pas émis par Tether, et seul Trestly peut les reconvertir en USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">%1$s trouvé(s) jusqu\'ici</string>
     <string name="kp_market_cap_d5533">Capitalisation boursière</string>
     <string name="kp_minimum_the_site_set">Minimum fixé par le site</string>
     <string name="kp_mining_estimate_basis">Avec un hashrate réseau de %1$s et une récompense de bloc de %2$s. Hors frais de pool, électricité et chance, et ces deux valeurs évoluent.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">Enregistré avec la ligne, afin de reconnaître cette transaction si vous l\'ajoutez à nouveau.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">L\'enregistre comme achat ou vente dans le portefeuille de votre choix.</string>
     <string name="kp_remove_from_the_pool">Retirer du pool</string>
-    <string name="kp_rename_account_90ddc">Renommer le compte</string>
     <string name="kp_rename_d3f4c">Renommer</string>
     <string name="kp_reorder_33d99">Réorganiser</string>
     <string name="kp_reorder_portfolios_246bf">Réorganiser les portefeuilles</string>

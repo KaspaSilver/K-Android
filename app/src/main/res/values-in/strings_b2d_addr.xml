@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-address Received notifications (iOS b2d6775c, owner 2026-11-28) -->
+<resources>
+    <string name="b2d_addr_notifies">Memberi tahu</string>
+    <string name="b2d_addr_silent">Senyap</string>
+    <string name="b2d_addr_receive_notify_on">Notifikasi penerimaan aktif</string>
+    <string name="b2d_addr_receive_notify_off">Notifikasi penerimaan nonaktif</string>
+    <string name="b2d_addr_stops_chatting">Berhenti memberi tahu saat Kaspa dikirim ke alamat ini di luar obrolan. Tetap tercantum di Notifikasi.</string>
+    <string name="b2d_addr_stops_spending">Berhenti memberi tahu saat Kaspa masuk ke alamat ini. Tetap tercantum di Notifikasi.</string>
+    <string name="b2d_addr_notifies_you">Memberi tahu Anda saat Kaspa masuk ke alamat ini.</string>
+    <string name="b2d_addr_app_wide_off">Notifikasi penerimaan nonaktif di Pengaturan &gt; Pemberitahuan &gt; Dompet, jadi alamat ini tidak memberi tahu sekarang.</string>
+</resources>

@@ -44,7 +44,7 @@ import com.kachat.app.models.ReactionEntity
         PortfolioTransactionEntity::class,
         PortfolioEntity::class,
     ],
-    version = 46,
+    version = 47,
     exportSchema = true
 )
 abstract class KaChatDatabase : RoomDatabase() {
@@ -648,6 +648,17 @@ abstract class KaChatDatabase : RoomDatabase() {
             }
         }
 
+        /** v46 -> v47: `portfolio_transactions.fiatCurrency` (nullable): the currency a row's
+         *  fiatValue is in (iOS e0ecf6ec, audit 2026-11-29). Existing rows keep every value and
+         *  get null, which the ledger stamps once with the app currency on load. */
+        val MIGRATION_46_47 = object : Migration(46, 47) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (!columnExists(db, "portfolio_transactions", "fiatCurrency")) {
+                    db.execSQL("ALTER TABLE `portfolio_transactions` ADD COLUMN `fiatCurrency` TEXT")
+                }
+            }
+        }
+
         /** v38 -> v39: `contacts.callsEnabled` (nullable, null = calls OFF). Calls became opt-in
          *  per contact; the old callsDisabled column is left in place and ignored. */
         val MIGRATION_38_39 = object : Migration(38, 39) {
@@ -686,7 +697,7 @@ abstract class KaChatDatabase : RoomDatabase() {
                 MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
                 MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40,
                 MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45,
-                MIGRATION_45_46,
+                MIGRATION_45_46, MIGRATION_46_47,
                 // Direct jumps that keep Portfolio and Public Chats for phones that skipped 5.3.
                 MIGRATION_42_45, MIGRATION_43_45,
             )

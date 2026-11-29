@@ -232,6 +232,9 @@ class KaPostsScheduledStore @Inject constructor(
             // a switch during the call, the post was dropped from the other account's list and
             // stayed scheduled in its own, where this phone then sent it (audit 2026-11-27 D4).
             val wallet = loadedWallet
+            // The indexer's cancel is signed by the account signed in, so it must still be the
+            // one these entries were loaded for (iOS audit 2026-11-29 `stillLoaded`).
+            if (!stillLoaded(wallet)) return com.kachat.app.R.string.kp5_account_changed_not_sent
             val current = _entries.value.firstOrNull { it.txId == entry.txId } ?: entry
             if (current.status == KaPostScheduledEntry.STATUS_SCHEDULED) {
                 try {
@@ -295,6 +298,9 @@ class KaPostsScheduledStore @Inject constructor(
         val ids = prefs.getStringSet(key, null)?.toMutableSet() ?: mutableSetOf()
         if (ids.add(txId)) prefs.edit().putStringSet(key, ids).apply()
     }
+
+    private fun isPendingCancel(txId: String, wallet: String): Boolean =
+        prefs.getStringSet(pendingCancelsKeyFor(wallet), null)?.contains(txId) == true
 
     /** Tells the indexer about cancels it missed. An id leaves the list once the indexer has
      *  cancelled it or said it doesn't hold it; any other answer keeps it for next time (iOS
@@ -367,6 +373,9 @@ class KaPostsScheduledStore @Inject constructor(
             val entry = (if (wallet == loadedWallet) _entries.value else read(wallet))
                 .firstOrNull { it.txId == snapshot.txId } ?: continue
             if (entry.status != KaPostScheduledEntry.STATUS_SCHEDULED) continue
+            // Cancelled by the person, with the indexer not told yet: never sent from here (iOS
+            // audit 2026-11-29). Read each turn, since a cancel can land during a wait.
+            if (isPendingCancel(entry.txId, wallet)) continue
             // The indexer's to send until it has had its tick. After that an indexer that's
             // down would strand the post, so the phone sends the same signed transaction.
             if (entry.onServer && entry.notBeforeMs + INDEXER_GRACE_MS > now) continue

@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">Batal</string>
     <string name="kp_check_address_history_before_trying_again">Periksa riwayat alamat sebelum mencoba lagi.</string>
     <string name="kp_trade_may_have_gone_through">Perdagangan mungkin sudah berhasil.</string>
-    <string name="kp_checking_address_lld_5b84c">Memeriksa alamat #%1$s</string>
     <string name="kp_close_bbfa7">Tutup</string>
     <string name="kp_coin_just_spent">Baru saja dibelanjakan oleh pengiriman</string>
     <string name="kp_coin_locked_by_covenant">Dikunci oleh covenant</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">Alamat Obrolan dan alamat biasamu bisa menyimpan kUSDT; alamat tahan kuantum tidak. Terima memberimu alamat biasa baru, jadi pembayaran tidak terkait dengan nama .kachat-mu.</string>
     <string name="kp_kusdt_not_audited">Belum diaudit secara independen. Simpan hanya jumlah yang sanggup kamu relakan hilang.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT adalah USDT dari Ethereum dan BNB Chain, disimpan 1:1 di brankas Trestly dan diterbitkan sebagai token di Kaspa. kUSDT tidak diterbitkan oleh Tether, dan hanya Trestly yang bisa mengubahnya kembali menjadi USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">%1$s ditemukan sejauh ini</string>
     <string name="kp_market_cap_d5533">Kapitalisasi Pasar</string>
     <string name="kp_minimum_the_site_set">Minimum dari Situs</string>
     <string name="kp_mining_estimate_basis">Dengan hashrate jaringan %1$s dan imbalan blok %2$s. Belum termasuk biaya pool, listrik, dan keberuntungan, dan kedua angka berubah.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">Dicatat bersama barisnya, sehingga transaksi ini dikenali jika Anda menambahkannya lagi.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">Mencatatnya sebagai pembelian atau penjualan di portofolio pilihan Anda.</string>
     <string name="kp_remove_from_the_pool">Tarik dari Pool</string>
-    <string name="kp_rename_account_90ddc">Ubah Nama Akun</string>
     <string name="kp_rename_d3f4c">Ubah Nama</string>
     <string name="kp_reorder_33d99">Urutkan Ulang</string>
     <string name="kp_reorder_portfolios_246bf">Urutkan Ulang Portofolio</string>

@@ -418,23 +418,12 @@ class TokenWallet @Inject constructor(
         return synchronized(lock) { coins[holding.id].orEmpty() }
     }
 
-    /** KAS held with the token's coins (1.5 KAS each for kUSDT), returned to you as they're
-     *  merged or sent. */
-    fun kasHeld(token: WalletToken = WalletToken.KUSDT): Long = holdings(token).sumOf { it.coins.toLong() } * token.kasPerCoinSompi
-
     /** "Chatting Address", or the address's name as Manage Addresses shows it: the one you gave it,
      *  else "Address #3". Derives. */
     fun label(holding: TokenHolding): String {
         val index = holding.spendingIndex ?: return context.getString(R.string.chatting_address)
         return runCatching { walletManager.ownAddressLabel(holding.address) }.getOrNull()
             ?: WalletManager.spendingAddressTitle(index)
-    }
-
-    /** "Chatting Address", "Address #3", or "2 Addresses". Derives. */
-    fun heldOnText(token: WalletToken = WalletToken.KUSDT): String {
-        val list = holdings(token)
-        if (list.size == 1) return label(list[0])
-        return context.getString(R.string.token_held_on_addresses, list.size)
     }
 
     /**
@@ -467,6 +456,34 @@ class TokenWallet @Inject constructor(
      *  from the Kaspa one. One way only, never a two-way sync. Derives. */
     fun listedSpendingIndices(token: WalletToken = WalletToken.KUSDT): Set<Int> =
         listedHoldings(token).mapNotNull { it.spendingIndex }.toSet()
+
+    /** Hide All's look (iOS e0ecf6ec `freshHoldingIndices`, audit 2026-11-29): the regular slots
+     *  holding [token], from a lookup of every revealed address made now for the signed-in
+     *  account. Null when that lookup didn't answer (failed, cut short, or the account changed):
+     *  then nothing about the balances is known. */
+    suspend fun freshHoldingIndices(token: WalletToken = WalletToken.KUSDT): Set<Int>? {
+        val account = currentAccount() ?: return null
+        val asked = System.currentTimeMillis()
+        refresh(everyAddress = true)
+        val last = lastRefreshed
+        if (currentAccount() != account || loadedAccount != account || last == null || last < asked || _lastError.value != null) return null
+        val held = allHoldings(token) ?: return null
+        return held.filter { it.units > 0 }.mapNotNull { it.spendingIndex }.toSet()
+    }
+
+    /** The regular slots that may hold [token], for when balances can't be read (iOS e0ecf6ec
+     *  `possibleHoldingIndices`): on Manage kUSDT's list now, holding it at the last lookup, or
+     *  with token history on this phone. Derives. */
+    fun possibleHoldingIndices(token: WalletToken = WalletToken.KUSDT): Set<Int> {
+        val account = currentAccount() ?: return emptySet()
+        val out = listedSpendingIndices(token).toMutableSet()
+        holdings(token).mapNotNullTo(out) { it.spendingIndex }
+        loadActivityIfNeeded(account)
+        _activity.value[token.id].orEmpty().forEach { row ->
+            if (row.holdingId.startsWith("s")) row.holdingId.drop(1).toIntOrNull()?.let { out += it }
+        }
+        return out
+    }
 
     /** Whether Address Visibility has this address on Manage kUSDT's list. */
     fun isListed(holding: TokenHolding, token: WalletToken = WalletToken.KUSDT): Boolean {
@@ -966,35 +983,64 @@ class TokenWallet @Inject constructor(
 
     /** A brand-new regular address to receive on: the next legacy slot, never revealed, funded or
      *  handed out. Derived only; [revealFreshReceiveAddress] puts it on the list once it's copied
-     *  or shared. Derives. */
-    fun freshReceiveAddress(): Pair<Int, String>? {
+     *  or shared. Derives.
+     *
+     *  Held for [purpose] (iOS e0ecf6ec, audit 2026-11-29): the Receive QR, a swap's payout,
+     *  Generate and the other screens showing a fresh address skip it, so two of them never give
+     *  out the same address. The same screen opened again gets the same one while it's still
+     *  unrevealed. [releaseFreshReceiveAddress] lets it go when the screen closes without handing
+     *  it out. */
+    fun freshReceiveAddress(purpose: WalletManager.FreshSlotPurpose): Pair<Int, String>? {
         // past every revealed slot, and never one already holding a token (it isn't fresh)
         val taken = tokens.flatMap { holdings(it) }.mapNotNull { it.spendingIndex }.toSet()
-        var index = maxSpendingIndex() + 1
-        while (index in taken) index += 1
+        val index = walletManager.holdFreshRegularIndex(purpose, excluding = taken) ?: return null
         val address = walletManager.deriveSpendingAddresses(listOf(index))[index] ?: return null
         return index to address
     }
+
+    /** The screen showing [purpose]'s fresh address closed without handing it out. */
+    fun releaseFreshReceiveAddress(purpose: WalletManager.FreshSlotPurpose) = walletManager.releaseFreshRegularIndex(purpose)
 
     /** Generate New Address (kUSDT Actions): the next unused regular address, revealed (so it's on
      *  Manage Addresses' list and watched) and checked on in Manage kUSDT's list, though it holds
      *  nothing yet. Answers its number ("#5"), or null if no address could be derived. */
     suspend fun generateFreshAddress(token: WalletToken = WalletToken.KUSDT): Int? {
-        val fresh = kotlinx.coroutines.withContext(Dispatchers.Default) { freshReceiveAddress() } ?: return null
-        revealFreshReceiveAddress(fresh.first)
-        setShownEmptyIndices(shownEmptyIndices(token) + fresh.first, token)
-        return WalletManager.addressNumber(fresh.first)
+        // past every slot handed out elsewhere (a Receive QR, a card buy shown), never revealed
+        // (iOS e0ecf6ec)
+        val index = kotlinx.coroutines.withContext(Dispatchers.Default) {
+            if (currentAccount() == null) return@withContext null
+            val taken = tokens.flatMap { holdings(it) }.mapNotNull { it.spendingIndex }.toSet()
+            val next = walletManager.nextFreshRegularIndex(excluding = taken)
+            next.takeIf { walletManager.deriveSpendingAddresses(listOf(it))[it] != null }
+        } ?: return null
+        // made on purpose: on both lists at once, empty as it is (iOS 09c9e601)
+        revealFreshReceiveAddress(index, shown = true)
+        setShownEmptyIndices(shownEmptyIndices(token) + index, token)
+        return WalletManager.addressNumber(index)
     }
 
-    /** The fresh receive address goes on Manage Addresses' list (and is watched) once it's handed
-     *  out: up to that slot (a fresh address can skip one already holding a token). */
-    suspend fun revealFreshReceiveAddress(index: Int) {
+    /**
+     * The fresh receive address is revealed (so it's watched) once it's handed out: up to that slot
+     * (a fresh address can skip one already holding a token, or one handed out elsewhere, which
+     * stays hidden as a waiting receive address; iOS e0ecf6ec `extendRegularChain`). While it waits
+     * for its first payment it stays off Manage Addresses (iOS 09c9e601, owner 2026-11-28): it
+     * shows there once it holds Kaspa, or kUSDT (then it's on Manage kUSDT's list, which Manage
+     * Addresses always shows). [shown]: made on purpose (Generate New Address), listed at once.
+     * Only a slot handed out now is hidden: one picked from the list (a card buy's Choose an
+     * Address) stays as it was (audit 2026-11-28 M4).
+     */
+    suspend fun revealFreshReceiveAddress(index: Int, shown: Boolean = false) {
         val account = currentAccount() ?: return
-        while (index > maxSpendingIndex()) {
-            val before = maxSpendingIndex()
-            walletManager.generateNextSpendingAddress(account)
-            if (maxSpendingIndex() <= before) break
-        }
+        val newlyRevealed = index > maxSpendingIndex()
+        walletManager.extendRegularChain(index, owner = account)
+        val hide = hidesFreshReceiveAddress(
+            shown = shown,
+            newlyRevealed = newlyRevealed,
+            revealed = index <= maxSpendingIndex(),
+            holdsKusdt = holdings(WalletToken.KUSDT).any { it.spendingIndex == index },
+            sameAccount = currentAccount() == account,
+        )
+        if (hide) walletManager.hideWaitingReceiveAddress(account, index)
     }
 
 
@@ -1026,6 +1072,18 @@ class TokenWallet @Inject constructor(
         /** How long a new coin on the Chatting Address waits for its chat notice before the
          *  wallet announces it itself (iOS `TokenWallet.noticeWait`, 120 s). */
         internal const val NOTICE_WAIT_MS = 120_000L
+
+        /** Whether [revealFreshReceiveAddress] hides the address it handed out while it waits for
+         *  its first payment (iOS 09c9e601, audit 2026-11-28 M4; release audit 2026-11-29 R6-L5):
+         *  not made on purpose ([shown]), revealed just now ([newlyRevealed]) and actually reached
+         *  ([revealed]), no kUSDT on it, and still the account it was revealed on. */
+        internal fun hidesFreshReceiveAddress(
+            shown: Boolean,
+            newlyRevealed: Boolean,
+            revealed: Boolean,
+            holdsKusdt: Boolean,
+            sameAccount: Boolean,
+        ): Boolean = !shown && newlyRevealed && revealed && !holdsKusdt && sameAccount
 
         /** Whether a coin first seen at [firstSeenMs] (null: not one that waits) is still held for
          *  its chat notice at [nowMs]. */

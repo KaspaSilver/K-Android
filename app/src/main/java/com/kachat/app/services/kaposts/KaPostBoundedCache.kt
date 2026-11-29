@@ -14,7 +14,12 @@ internal class BoundedLruMap<K, V>(private val maxEntries: Int) : LinkedHashMap<
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxEntries
 
     companion object {
-        /** Per cache: far more posts than one session shows on screen. */
-        const val KAPOST_CACHE_ENTRIES = 500
+        /** Per cache of found posts (KaPost link previews, repost origins): far more posts than
+         *  one session shows on screen (iOS audit 2026-11-29: 1,000). */
+        const val KAPOST_CACHE_ENTRIES = 1_000
+
+        /** Per cache of failed lookups (previews' misses, repost origins' failures): one only
+         *  counts for its few minutes (iOS audit 2026-11-29: 500). */
+        const val KAPOST_FAILURE_ENTRIES = 500
     }
 }

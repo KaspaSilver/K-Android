@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-address Received notifications (iOS b2d6775c, owner 2026-11-28) -->
+<resources>
+    <string name="b2d_addr_notifies">Notifica</string>
+    <string name="b2d_addr_silent">Silencioso</string>
+    <string name="b2d_addr_receive_notify_on">Notificações de recebimento ativadas</string>
+    <string name="b2d_addr_receive_notify_off">Notificações de recebimento desativadas</string>
+    <string name="b2d_addr_stops_chatting">Deixa de avisar quando Kaspa é enviado para este endereço fora de uma conversa. Continua listado em Notificações.</string>
+    <string name="b2d_addr_stops_spending">Deixa de avisar quando Kaspa chega a este endereço. Continua listado em Notificações.</string>
+    <string name="b2d_addr_notifies_you">Avisa você quando Kaspa chega a este endereço.</string>
+    <string name="b2d_addr_app_wide_off">As notificações de recebimento estão desativadas em Configurações &gt; Notificações &gt; Carteira, então este endereço não avisa agora.</string>
+</resources>

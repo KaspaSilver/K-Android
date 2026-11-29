@@ -86,223 +86,10 @@ import com.kachat.app.viewmodels.TokenViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-// iOS 5b7c772c `Views/Tokens/TokenViews.swift`: the Wallet tab's kUSDT card and its pager, a
-// history row, and Receive.
+// iOS 5b7c772c `Views/Tokens/TokenViews.swift`: a history row, and Receive.
 
-// MARK: - The Wallet tab's balance card
-
-/**
- * A token's page of the Wallet tab's balance card (swiped to from Total Balance, iOS
- * `TokenBalanceCard`): the same card, in the token's green, with its balance, dollar value, where
- * it's held and the KAS held with it. The caller makes it tappable (it opens the token's screen).
- */
-@Composable
-fun TokenBalanceCard(
-    token: WalletToken,
-    modifier: Modifier = Modifier,
-    tokenViewModel: TokenViewModel = hiltViewModel(),
-) {
-    val colors = LocalAppColors.current
-    val holdingsMap by tokenViewModel.holdingsFlow.collectAsState()
-    val units = remember(holdingsMap, token) { tokenViewModel.balance(token) }
-    val kasHeld = remember(holdingsMap, token) { tokenViewModel.kasHeld(token) }
-    val heldOn by produceState("--", holdingsMap, token) { value = tokenViewModel.heldOnText(token) }
-    LaunchedEffect(Unit) { tokenViewModel.refreshIfStale() }
-    val shape = RoundedCornerShape(22.dp)
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(TokenIconGreen.copy(alpha = 0.32f), TokenIconGreen.copy(alpha = 0.08f))))
-            .border(0.8.dp, TokenIconGreen.copy(alpha = 0.35f), shape)
-            .padding(18.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TokenIcon(token, size = 22.dp)
-                Text(
-                    stringResource(R.string.token_balance_title, token.symbol),
-                    color = colors.textSecondary,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.weight(1f))
-                TapToManageLabel()
-            }
-            KachatFitText(
-                units?.let { TokenAmount.amount(it, token) } ?: "--",
-                color = colors.textPrimary,
-                fontSize = LargeTitleSize,
-                fontWeight = FontWeight.Bold,
-                minScale = 0.6f,
-            )
-            val dollars = units?.let { TokenAmount.dollars(it, token) }
-            if (dollars != null) {
-                Text(dollars, color = colors.textSecondary, fontSize = 15.sp)
-            }
-        }
-        HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            TokenCardPart(stringResource(R.string.token_held_on), heldOn, Modifier.weight(1f))
-            TokenCardPart(stringResource(R.string.token_kas_held_with_it), KaspaUnit.amount(kasHeld), Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun TokenCardPart(title: String, value: String, modifier: Modifier) {
-    val colors = LocalAppColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = modifier) {
-        Text(title, color = colors.textSecondary, fontSize = 12.sp)
-        KachatFitText(value, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, minScale = 0.7f)
-    }
-}
-
-/** "Tap to Manage ›" in a balance card's top corner: the card opens its screen (Manage Addresses,
- *  or the token's). iOS `TapToManageLabel`. */
-@Composable
-fun TapToManageLabel(modifier: Modifier = Modifier) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = modifier,
-    ) {
-        Text(stringResource(R.string.tap_to_manage), color = KaspaTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp).mirrorInRtl())
-    }
-}
-
-/** The spring every change of page slides with (iOS `SlidingCardPager.slide`: response 0.38,
- *  damping 0.86). */
-object SlidingCardPagerDefaults {
-    val slide: AnimationSpec<Float> = spring(dampingRatio = 0.86f, stiffness = 273f)
-}
-
-/**
- * The Wallet tab's balance cards side by side, one showing (iOS `SlidingCardPager`): a swipe drags
- * them with the finger and lets go onto the next or the previous one, and every change of page (a
- * swipe, a flick, a pill) slides with the same spring. Only a sideways drag is taken, so the tab
- * still scrolls up and down from the card.
- */
-@Composable
-fun SlidingCardPager(
-    pages: List<@Composable () -> Unit>,
-    page: Int,
-    onPageChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = rememberHaptics()
-    val scope = rememberCoroutineScope()
-    BoxWithConstraints(modifier.fillMaxWidth().clipToBounds()) {
-        val width = constraints.maxWidth.toFloat()
-        val pageCount = pages.size
-        val base = remember { Animatable(-page * width) }
-        var drag by remember { mutableFloatStateOf(0f) }
-        var settled by remember { mutableStateOf(false) }
-        LaunchedEffect(page, width) {
-            val target = -page * width
-            if (!settled) {
-                base.snapTo(target)
-                settled = true
-            } else {
-                base.animateTo(target, SlidingCardPagerDefaults.slide)
-            }
-        }
-        /** Past the first or the last card it gives, but only a little. */
-        fun effective(dx: Float): Float {
-            val atEdge = (page == 0 && dx > 0) || (page == pageCount - 1 && dx < 0)
-            return if (atEdge) dx / 3 else dx
-        }
-        var rawDrag by remember { mutableFloatStateOf(0f) }
-        val dragState = rememberDraggableState { delta ->
-            rawDrag += delta
-            drag = effective(rawDrag)
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .draggable(
-                    state = dragState,
-                    orientation = Orientation.Horizontal,
-                    onDragStarted = { rawDrag = 0f },
-                    onDragStopped = { velocity ->
-                        val current = drag
-                        // where a flick would carry it
-                        val predicted = current + velocity * 0.25f
-                        var next = page
-                        if (current < -width * 0.25f || predicted < -width * 0.5f) next = minOf(page + 1, pageCount - 1)
-                        if (current > width * 0.25f || predicted > width * 0.5f) next = maxOf(page - 1, 0)
-                        scope.launch {
-                            base.snapTo(base.value + current)
-                            drag = 0f
-                            rawDrag = 0f
-                            if (next != page) {
-                                haptic(IosHaptic.IMPACT_LIGHT)
-                                onPageChange(next)
-                            }
-                            base.animateTo(-next * width, SlidingCardPagerDefaults.slide)
-                        }
-                    },
-                ),
-        ) {
-            val pageWidth = with(androidx.compose.ui.platform.LocalDensity.current) { width.toDp() }
-            pages.forEachIndexed { index, content ->
-                Box(
-                    contentAlignment = Alignment.TopStart,
-                    modifier = Modifier
-                        .width(pageWidth)
-                        .offset { IntOffset((index * width + base.value + drag).roundToInt(), 0) },
-                ) { content() }
-            }
-        }
-    }
-}
-
-/**
- * The pills under the Wallet tab's balance card, one per card ("Kaspa", "kUSDT"): the card showing
- * is filled, and a tap slides to that card (iOS `BalancePagePills`, owner's design 2026-11-19).
- * [titles] are already localized.
- */
-@Composable
-fun BalancePagePills(
-    titles: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalAppColors.current
-    val haptic = rememberHaptics()
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        titles.forEachIndexed { index, title ->
-            val isSelected = index == selected
-            val shape = RoundedCornerShape(50)
-            Text(
-                title,
-                color = if (isSelected) Color.Black else colors.textSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(shape)
-                    .background(if (isSelected) KaspaTeal else colors.surface)
-                    .border(1.dp, KaspaTeal.copy(alpha = if (isSelected) 0f else 0.3f), shape)
-                    .semantics { this.selected = isSelected }
-                    .clickable(role = Role.Tab) {
-                        if (isSelected) return@clickable
-                        haptic(IosHaptic.IMPACT_LIGHT)
-                        onSelect(index)
-                    }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-    }
-}
+// The Wallet tab's balance cards and their pager went with iOS 09c9e601 (a balance list,
+// WalletScreen's WalletBalanceRow, took their place).
 
 // MARK: - Activity
 
@@ -421,6 +208,14 @@ fun TokenReceiveSheet(
     val fresh by produceState<Pair<Int, String>?>(null, fixedHolding) {
         if (fixedHolding == null) value = tokenViewModel.freshReceiveAddress()
     }
+    /** The fresh address was copied or shared: it's being revealed, so its hold isn't let go. */
+    var freshHandedOut by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(fixedHolding) {
+        onDispose {
+            // shown but never handed out: other screens may give it out (iOS e0ecf6ec)
+            if (fixedHolding == null && !freshHandedOut) tokenViewModel.releaseFreshReceiveAddress()
+        }
+    }
     val fixedLabel = fixedHolding?.let { rememberHoldingLabel(it, tokenViewModel) }
     val shownAddress = when {
         fixedHolding != null -> fixedHolding.address
@@ -448,6 +243,7 @@ fun TokenReceiveSheet(
                 onHandedOut = {
                     val picked = fresh
                     if (fixedHolding == null && useFresh && picked != null) {
+                        freshHandedOut = true
                         tokenViewModel.viewModelScope.launch { tokenViewModel.revealFreshReceiveAddress(picked.first) }
                     }
                 },

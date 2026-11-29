@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">%1$s 받을 주소</string>
     <string name="swap_destination_tag_optional">대상 태그 (선택 사항)</string>
     <string name="swap_destination_tag_hint">받는 주소에 필요한 경우에만 입력하세요(대부분의 거래소가 필요로 합니다). 없으면 거래소가 코인을 입금 처리할 수 없습니다.</string>
-    <string name="swap_from_kusdt_lands">스왑할 주소 (kUSDT가 여기로 들어옴)</string>
     <string name="swap_change">변경</string>
     <string name="swap_powered_by_trestly">Trestly 제공</string>
     <string name="swap_powered_by_changenow">ChangeNOW 제공</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">Trestly 서비스 약관 읽기</string>
     <string name="swap_trestly_checkbox">Trestly는 K가 아닌 제3자임을 이해하며, Trestly 서비스 약관에 동의합니다.</string>
     <string name="swap_before_you_swap">스왑하기 전에</string>
-    <string name="swap_from_picker_note">스왑의 KAS와 kUSDT 모두 이 주소에 남습니다.</string>
-    <string name="swap_from">스왑할 주소</string>
     <string name="swap_pool_gives_nothing">이 금액에 대해 풀이 주는 것이 없습니다.</string>
     <string name="swap_pool_paused">Trestly의 풀이 지금 일시 중지되어 스왑이 잠시 멈췄습니다.</string>
     <string name="swap_pool_breaker">풀의 서킷 브레이커가 지금 판매를 제한하고 있습니다. 더 적은 금액으로 시도하거나 나중에 다시 시도하세요.</string>

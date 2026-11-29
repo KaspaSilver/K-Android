@@ -1514,7 +1514,14 @@ class GroupRepository @Inject constructor(
     /** [owner]: the account a catch-up began for. Handled as that account, and refused once
      *  another is signed in, so a row is never filed under the account switched to (audit
      *  2026-11-27 D1). Null: the account signed in now (the live block scan). */
-    suspend fun handleIncomingGroupMessage(parsed: GroupCipher.ParsedGroupMessage, txId: String, blockTimestamp: Long, owner: String? = null) {
+    suspend fun handleIncomingGroupMessage(
+        parsed: GroupCipher.ParsedGroupMessage,
+        txId: String,
+        blockTimestamp: Long,
+        owner: String? = null,
+        /** Checked against the push ledger: the live pass with push watching every group. */
+        judgePush: Boolean = false,
+    ) {
         val walletAddress = owner ?: walletManager.getAddress()
         if (owner != null && !signedInAs(owner)) throw accountChanged()
         if ("$walletAddress|$txId" in completedGroupTxIds) return
@@ -1697,6 +1704,10 @@ class GroupRepository @Inject constructor(
             // already-seen txId (e.g. catch-up re-fetching something the live scan already
             // processed) - only notify for a genuinely new, incoming (not our own) message.
             if (rowId != -1L && !isOutgoing) {
+                // Did its push come? (iOS e0ecf6ec `PushKindReliability.groups`)
+                if (judgePush) {
+                    com.kachat.app.services.PushKindReliability.groups.noteFound(txId, blockTimestamp) { notificationHelper.pushArrived(it) }
+                }
                 // Two floors, because they catch different things. The wallet-level baseline
                 // covers history backfilled right after an account import. The per-group one
                 // covers being invited to a group that already has a life: its earlier messages
@@ -2296,8 +2307,11 @@ class GroupRepository @Inject constructor(
             val selfXOnlyPub = xOnlyPubKeyOrNull(walletAddress) ?: return
             val signingPub = Schnorr.publicKeyXOnly(privateKey)
 
+            // Every answer here is this account's: after a switch mid-run none of the rest goes
+            // (iOS e0ecf6ec `stillOwner`, audit 2026-11-27 D3); they stay owed to it.
             val answers = groupSecretStore.loadInviteAnswers(walletAddress)
             for (key in answers.accepted) {
+                if (!signedInAs(walletAddress)) return
                 if (key in groupSecretStore.loadInviteAnswers(walletAddress).published) continue
                 val parts = key.split(":")
                 if (parts.size != 2) continue
@@ -2314,6 +2328,7 @@ class GroupRepository @Inject constructor(
                 groupSecretStore.updateInviteAnswers(walletAddress) { it.copy(published = it.published + key) }
             }
             for (groupId in groupSecretStore.loadInviteAnswers(walletAddress).statusOutbox) {
+                if (!signedInAs(walletAddress)) return
                 // Reserved BEFORE building/sending, atomically (see sendGroupMessage) - a msg_id
                 // must never be reused even if the send itself later fails.
                 val reserved = groupSecretStore.reserveNextCounter(walletAddress, groupId)
@@ -2338,6 +2353,7 @@ class GroupRepository @Inject constructor(
                 }
             }
             for (invite in groupSecretStore.loadInvites(walletAddress).filter { it.rejected == true }) {
+                if (!signedInAs(walletAddress)) return
                 val root = invite.latest
                 try {
                     sendMemberStatus(
@@ -2661,6 +2677,9 @@ class GroupRepository @Inject constructor(
      * burst runs it once.
      */
     suspend fun catchUpAfterGroupMessagePush(blindedGroupIdHex: String?, read: GroupMessagePush) {
+        // A group push reached the phone: groups' push works (iOS e0ecf6ec
+        // `PushKindReliability.groups.notePush`).
+        com.kachat.app.services.PushKindReliability.groups.notePush()
         val groupId = when (read) {
             is GroupMessagePush.Banner -> read.groupId
             GroupMessagePush.Silent -> blindedGroupIdHex?.let { runCatching { findGroupByBlindedId(it) }.getOrNull()?.groupId }
@@ -2681,8 +2700,9 @@ class GroupRepository @Inject constructor(
     sealed class LiveGroupPoll {
         /** The indexer has no `since` reads (404/405/501): stop asking this session, keep the stream. */
         object Unsupported : LiveGroupPoll()
-        /** Answered; [newest] is where the next pass on this cursor reads from. */
-        data class Answered(val newest: Long) : LiveGroupPoll()
+        /** Answered; [newest] is where the next pass on this cursor reads from. [complete]: there
+         *  was something to read (false with no group keys yet, iOS e0ecf6ec). */
+        data class Answered(val newest: Long, val complete: Boolean = true) : LiveGroupPoll()
         /** Nothing learned (no indexer yet, a network error): the cursor stays where it was. */
         object Failed : LiveGroupPoll()
     }
@@ -2696,7 +2716,14 @@ class GroupRepository @Inject constructor(
      * Each pass starts [LIVE_POLL_REWIND_MS] before its cursor: the indexer's clock and a reorg both
      * move. A full page is followed straight away from its `latestBlockTime`.
      */
-    suspend fun pollLiveGroupTraffic(onlyGroupId: String?, includeControl: Boolean, cursor: Long): LiveGroupPoll {
+    suspend fun pollLiveGroupTraffic(
+        onlyGroupId: String?,
+        includeControl: Boolean,
+        cursor: Long,
+        /** Push watches every group: a message this pass finds itself should have had a push
+         *  (iOS e0ecf6ec `judgingGroupPushes`, [com.kachat.app.services.PushKindReliability]). */
+        judgePushes: Boolean = false,
+    ): LiveGroupPoll {
         if (walletManager.isLoggedOut) return LiveGroupPoll.Failed
         val api = networkService.indexerApi.value ?: return LiveGroupPoll.Failed
         val walletAddress = walletManager.getActiveAccount()?.address ?: return LiveGroupPoll.Failed
@@ -2713,7 +2740,7 @@ class GroupRepository @Inject constructor(
                 }
             }
         }
-        if (blindedIds.isEmpty()) return LiveGroupPoll.Answered(cursor)
+        if (blindedIds.isEmpty()) return LiveGroupPoll.Answered(cursor, complete = false)
         return try {
             // Messages, in chunks of LIVE_IDS_PER_READ member lanes (the indexer's cap per read)
             // and paged within each chunk: a full page means more may be waiting past it. Every
@@ -2732,7 +2759,7 @@ class GroupRepository @Inject constructor(
                     for (msg in rows) {
                         val payloadString = reconstructPayloadString("kchat:1:gcomm:", msg.messagePayload) ?: continue
                         val parsed = GroupCipher.parseGroupMessagePayload(payloadString) ?: continue
-                        ingestRow("gcomm", msg.txId) { handleIncomingGroupMessage(parsed, msg.txId, msg.blockTime, owner = walletAddress) }
+                        ingestRow("gcomm", msg.txId) { handleIncomingGroupMessage(parsed, msg.txId, msg.blockTime, owner = walletAddress, judgePush = judgePushes) }
                         chunkNewest = maxOf(chunkNewest, msg.blockTime)
                     }
                     val latest = response.latestBlockTime ?: rows.maxOfOrNull { it.blockTime } ?: page

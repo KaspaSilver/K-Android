@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">Nhận %1$s tại</string>
     <string name="swap_destination_tag_optional">Thẻ đích (không bắt buộc)</string>
     <string name="swap_destination_tag_hint">Chỉ khi địa chỉ nhận cần, như hầu hết các sàn. Nếu thiếu, sàn không thể ghi có coin cho bạn.</string>
-    <string name="swap_from_kusdt_lands">Hoán đổi từ (kUSDT về đây)</string>
     <string name="swap_change">Đổi</string>
     <string name="swap_powered_by_trestly">Cung cấp bởi Trestly</string>
     <string name="swap_powered_by_changenow">Cung cấp bởi ChangeNOW</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">Đọc Điều khoản dịch vụ của Trestly</string>
     <string name="swap_trestly_checkbox">Tôi hiểu Trestly là bên thứ ba, không phải K, và tôi đồng ý với Điều khoản dịch vụ của Trestly.</string>
     <string name="swap_before_you_swap">Trước khi hoán đổi</string>
-    <string name="swap_from_picker_note">Cả KAS và kUSDT của lần hoán đổi đều ở lại địa chỉ này.</string>
-    <string name="swap_from">Hoán đổi từ</string>
     <string name="swap_pool_gives_nothing">Pool không trả gì cho số tiền này.</string>
     <string name="swap_pool_paused">Pool của Trestly hiện đang tạm dừng, nên việc hoán đổi tạm ngừng lúc này.</string>
     <string name="swap_pool_breaker">Bộ ngắt mạch của pool hiện đang giới hạn lệnh bán. Hãy thử số tiền nhỏ hơn, hoặc thử lại sau.</string>

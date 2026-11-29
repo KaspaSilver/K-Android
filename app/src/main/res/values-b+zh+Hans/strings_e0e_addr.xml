@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">此地址不属于该账户，K 不会购买到此地址。请选择其他地址。</string>
+    <string name="e0e_some_addresses_stay_shown">部分地址仍保持显示</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K 无法检查你的 kUSDT 余额，因此可能持有 kUSDT 的地址会保留在列表中。连接后请再试一次“全部隐藏”。</string>
+    <string name="e0e_swap_payout_not_set_up">K 无法设置 Kaspa 的接收地址。未发送任何内容。请重试。</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">买入 %1$s KAS – 选择要添加到哪个投资组合。其价值会自动填入。</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">卖出 %1$s KAS – 选择要添加到哪个投资组合。其价值会自动填入。</string>
+</resources>

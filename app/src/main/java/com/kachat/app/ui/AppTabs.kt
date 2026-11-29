@@ -120,7 +120,30 @@ object DockLayout {
     /** Kaspa Hub's grid, in order: every other tab. */
     val hub: StateFlow<List<AppTab>> = _hub.asStateFlow()
 
-    /** Reads the saved Hub order once (the shell calls it as it first shows). */
+    /** Sections switched off in Settings > Customization > Kaspa Hub (iOS 09c9e601
+     *  `DockLayout.hidden`, owner 2026-11-28), comma-separated keys: left out of the menu. Posts
+     *  off is the whole feature off ([KaPostsFeature]). */
+    private const val HIDDEN_KEY = "kachat_hub_hidden_sections"
+    /** The menu's order as set in Settings > Customization > Kaspa Hub (iOS `kachat_hub_order_v1`).
+     *  Absent until someone reorders: alphabetical by the name shown, as before. */
+    private const val ORDER_KEY = "kachat_hub_order_v1"
+    /** Settings > Customization > Show Profile Badge (iOS `AppTabBadge.profileBadgeKey`). */
+    private const val PROFILE_BADGE_KEY = "kachat_dock_profile_badge_shown"
+
+    private val _hidden = MutableStateFlow<Set<AppTab>>(emptySet())
+    /** The sections switched off (iOS `DockLayout.hidden`). */
+    val hidden: StateFlow<Set<AppTab>> = _hidden.asStateFlow()
+
+    private val _order = MutableStateFlow<List<AppTab>?>(null)
+    /** The menu's saved order; null until reordered (the menu is alphabetical then). */
+    val order: StateFlow<List<AppTab>?> = _order.asStateFlow()
+
+    private val _profileBadgeShown = MutableStateFlow(true)
+    /** Off: Profile's dock icon shows no number (iOS 09c9e601 `AppTabBadge.profileBadgeShown`,
+     *  owner 2026-11-28). The bell inside Profile and the app icon still count. */
+    val profileBadgeShown: StateFlow<Boolean> = _profileBadgeShown.asStateFlow()
+
+    /** Reads the saved Hub order once (the app and the shell call it as they start). */
     @Synchronized
     fun init(context: Context) {
         if (prefs != null) return
@@ -128,10 +151,71 @@ object DockLayout {
         prefs = p
         val storedHub = p.getString(HUB_KEY, null).orEmpty().split(',').mapNotNull { AppTab.fromKey(it.trim()) }
         val (d, h) = arrangement(storedHub)
-        _dock.value = d
+        val hiddenTabs = hiddenSet(p.getString(HIDDEN_KEY, null).orEmpty())
+        _hidden.value = hiddenTabs
+        _order.value = p.getString(ORDER_KEY, null)?.let { raw -> raw.split(',').mapNotNull { AppTab.fromKey(it.trim()) } }
+        _profileBadgeShown.value = p.getBoolean(PROFILE_BADGE_KEY, true)
         _hub.value = h
+        _dock.value = dockFor(d, h, hiddenTabs)
+        KaPostsFeature.noteHidden(hiddenTabs)
         // The dock Customize Dock saved is gone for good (iOS removes `dockKey` as it loads).
         if (p.contains(DOCK_KEY)) p.edit().remove(DOCK_KEY).apply()
+    }
+
+    /** The sections the menu lists, in the Hub's stored order (iOS `visibleHub`). One: a Kaspa
+     *  Hub tap opens it, no menu. None: no Kaspa Hub on the dock. */
+    fun visibleHub(): List<AppTab> = visible(_hub.value, _hidden.value)
+
+    /** Settings > Customization > Kaspa Hub's Save: the menu's new order (iOS `setHubOrder`). */
+    fun setHubOrder(order: List<AppTab>) {
+        if (order.toSet() != _hub.value.toSet() || order == _order.value) return
+        _order.value = order
+        prefs?.edit()?.putString(ORDER_KEY, order.joinToString(",") { it.key })?.apply()
+    }
+
+    /**
+     * Settings > Customization > Kaspa Hub's Save: every section's switch at once, so the dock
+     * changes only then (iOS 09c9e601 `setHidden`, owner 2026-11-28). A section switched off
+     * while it's open closes (audit 2026-11-28 M1); the Hub drops its kept copy as it next draws.
+     */
+    fun setHidden(updated: Set<AppTab>) {
+        if (updated == _hidden.value) return
+        _hidden.value = updated
+        prefs?.edit()?.putString(HIDDEN_KEY, hiddenRaw(updated))?.apply()
+        val newDock = dockFor(AppTab.DEFAULT_DOCK, _hub.value, updated)
+        if (newDock != _dock.value) _dock.value = newDock
+        HubRouter.openSection.value?.let { if (it in updated) HubRouter.close() }
+        KaPostsFeature.noteHidden(updated)
+    }
+
+    /** Settings > Customization > Show Profile Badge. */
+    fun setProfileBadgeShown(shown: Boolean) {
+        if (shown == _profileBadgeShown.value) return
+        _profileBadgeShown.value = shown
+        prefs?.edit()?.putBoolean(PROFILE_BADGE_KEY, shown)?.apply()
+    }
+
+    /** The hidden sections from their saved form (unknown keys dropped). Pure. */
+    internal fun hiddenSet(raw: String): Set<AppTab> =
+        raw.split(',').mapNotNull { AppTab.fromKey(it.trim()) }.toSet()
+
+    /** The hidden sections' saved form: their keys, sorted, comma-separated (as iOS). Pure. */
+    internal fun hiddenRaw(hidden: Set<AppTab>): String = hidden.map { it.key }.sorted().joinToString(",")
+
+    /** [hub] without the switched-off sections. Pure. */
+    internal fun visible(hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> = hub.filter { it !in hidden }
+
+    /** Every section switched off: Kaspa Hub leaves the dock (Wallet, Chats, Profile, Settings;
+     *  iOS `DockLayout.dock(_:hub:hidden:)`). Pure. */
+    internal fun dockFor(dock: List<AppTab>, hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> =
+        if (hub.any { it !in hidden }) dock else dock.filter { it != AppTab.HUB }
+
+    /** The sections in the saved order (any not in it at the end, in [alphabetical]'s order), or
+     *  [alphabetical] when none is saved (iOS `DockLayout.ordered`). Pure. */
+    internal fun ordered(alphabetical: List<AppTab>, saved: List<AppTab>?): List<AppTab> {
+        if (saved == null) return alphabetical
+        val inOrder = saved.filter { it in alphabetical }.distinct()
+        return inOrder + alphabetical.filter { it !in inOrder }
     }
 
     /** The fixed dock and the Hub in [storedHub]'s order, every other tab after it. */
@@ -242,6 +326,40 @@ object HubRouter {
         leftAt = null
         _forgetCount.value = _forgetCount.value + 1
         return true
+    }
+}
+
+/**
+ * Posts as a feature (iOS 09c9e601 `KaPostsFeature`, owner 2026-11-28): Settings > Customization >
+ * Kaspa Hub turning Posts off turns the feature off. Gone from the Hub and from Profile (its posts,
+ * follows, compose), and none of its notifications: no poll, no push (the registration leaves out
+ * the KaPost key and sends every kind off, audit 2026-11-28 M3), no bell rows or counts, and its
+ * links don't open (M2). Read from the saved switches ([DockLayout.init] runs as the app starts).
+ */
+object KaPostsFeature {
+    private val _enabled = MutableStateFlow(true)
+    /** Follows the switch: the poller, the push registration and the badges watch it. */
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    val isEnabled: Boolean get() = _enabled.value
+
+    internal fun noteHidden(hidden: Set<AppTab>) {
+        val on = AppTab.KAPOSTS !in hidden
+        if (on == _enabled.value) return
+        _enabled.value = on
+        // nothing waits to open when it's turned back on
+        if (!on) clearPending()
+    }
+
+    /** Posts switched off, or a Posts target arriving while it's off: nothing waits to open
+     *  (iOS `KaPostsDeepLink.clearPending`, audit 2026-11-28 M2). */
+    fun clearPending() {
+        val deepLink = com.kachat.app.ui.screens.KaPostsDeepLink
+        deepLink.pendingPostTxId.value = null
+        deepLink.pendingFocusReplyTxId.value = null
+        deepLink.pendingOpenScheduled.value = false
+        deepLink.pendingProfileAddress.value = null
+        deepLink.pendingComposeText.value = null
     }
 }
 

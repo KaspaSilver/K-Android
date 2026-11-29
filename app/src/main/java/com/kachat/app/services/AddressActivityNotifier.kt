@@ -243,7 +243,57 @@ class AddressActivityNotifier @Inject constructor(
         if (settingsRepository.spendingReceiveNotifications.first()) set += spending
         set += coldNotifyAddresses
         set -= walletAddress
-        return set
+        // an address whose own switch is off leaves it too (iOS b2d6775c `withoutMuted`)
+        return withoutMuted(set, mutedForCurrentWallet())
+    }
+
+    // --- Per-address switch -----------------------------------------------------------
+
+    /**
+     * Addresses whose Received notification is off (iOS b2d6775c, owner 2026-11-28: Manage
+     * Addresses' ⋮ turns one address off or on), for the current wallet, lowercased. Like every
+     * switch here, it only stops the ping: the receive still goes in the bell. Kept out of the
+     * push registration too ([pushWatchOnlyAddresses]).
+     */
+    private val _mutedAddresses = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+    val mutedAddresses: kotlinx.coroutines.flow.StateFlow<Set<String>> = _mutedAddresses
+    @Volatile private var mutedLoadedForWallet: String? = null
+
+    /** Guards the per-address switches only. Not the notifier's own monitor: that one is held
+     *  by [refreshColdAddresses] while it derives every Cold Storage address, and Manage
+     *  Addresses calls these on the main thread (audit 2026-11-29 B6). */
+    private val mutedLock = Any()
+
+    /** Loads the switches for the signed-in wallet when it isn't the one loaded (iOS
+     *  `loadMutedIfNeeded`). Call when a screen that shows them appears. */
+    fun reloadMutedForCurrentWallet() {
+        val wallet = walletAddressOrNull() ?: return
+        synchronized(mutedLock) {
+            if (mutedLoadedForWallet == wallet) return
+            mutedLoadedForWallet = wallet
+            val stored = prefs.getStringSet(mutedKey(wallet), null)?.toSet() ?: emptySet()
+            if (stored != _mutedAddresses.value) _mutedAddresses.value = stored
+        }
+    }
+
+    private fun mutedForCurrentWallet(): Set<String> {
+        reloadMutedForCurrentWallet()
+        return _mutedAddresses.value
+    }
+
+    /** Turns one address's Received notification on or off (iOS b2d6775c `setAddressSwitch`); the
+     *  push registration follows ([watchOnlyChanges]). */
+    fun setAddressSwitch(on: Boolean, address: String) {
+        reloadMutedForCurrentWallet()
+        val wallet = walletAddressOrNull() ?: return
+        synchronized(mutedLock) {
+            val current = _mutedAddresses.value
+            val next = toggledMuted(current, address, on)
+            if (next == current) return
+            _mutedAddresses.value = next
+            prefs.edit().putStringSet(mutedKey(wallet), HashSet(next)).apply()
+            watchOnlyChanges.value = watchOnlyChanges.value + 1
+        }
     }
 
     /** What [pushWatchOnlyAddresses] was last made of, so a change re-registers once. */
@@ -305,7 +355,8 @@ class AddressActivityNotifier @Inject constructor(
         // it is still ours - still watched, still counted for the self-send test - just quiet
         // (iOS ba352a2).
         val spendingMuted = if (settingsRepository.spendingReceiveNotifications.first()) emptySet() else spending
-        val notifiable = watched - spendingMuted - coldMutedAddresses
+        // and each address's own switch (iOS b2d6775c): quiet, still in the bell
+        val notifiable = withoutMuted(watched - spendingMuted - coldMutedAddresses, mutedForCurrentWallet())
         // "Ours" for the self-send input test includes the chatting address too.
         val ownAll = watched
 
@@ -569,7 +620,15 @@ class AddressActivityNotifier @Inject constructor(
             .remove(chattingFloorKey(walletAddress))
             .remove(addressFloorsKey(walletAddress))
             .remove(handledKey(walletAddress))
+            .remove(mutedKey(walletAddress))
             .apply()
+        // the per-address switches in memory (iOS b2d6775c)
+        synchronized(mutedLock) {
+            if (mutedLoadedForWallet == walletAddress) {
+                mutedLoadedForWallet = null
+                _mutedAddresses.value = emptySet()
+            }
+        }
         // and the copy in memory (iOS 5b7c772c `removeAllData(forWallet:)`)
         scope.launch {
             runMutex.withLock {
@@ -808,6 +867,26 @@ class AddressActivityNotifier @Inject constructor(
             if (held != null) newest = minOf(newest, held - 1)
             return maxOf(newest, floor)
         }
+
+        /** Where an address's own switches are kept, per wallet (iOS b2d6775c `mutedKey`). */
+        internal fun mutedKey(wallet: String): String = "kachat_receive_notify_muted_${wallet.replace(":", "_")}"
+
+        /** [muted] with [address] switched [on] (left out) or off (added), lowercased. */
+        internal fun toggledMuted(muted: Set<String>, address: String, on: Boolean): Set<String> =
+            if (on) muted - address.lowercase() else muted + address.lowercase()
+
+        /** [set] without the addresses whose own switch is off (iOS b2d6775c `withoutMuted`). */
+        internal fun withoutMuted(set: Set<String>, muted: Set<String>): Set<String> =
+            if (muted.isEmpty()) set else set.filterTo(HashSet()) { it.lowercase() !in muted }
+
+        /**
+         * Whether a receive on an address rings right now (iOS b2d6775c `ringsOnReceive`):
+         * notifications and Address Activity on ([featureOn]), the spending switch for a spending
+         * address, and the address's own switch. Drawn as the Notifies / Silent tag on Manage
+         * Addresses' cards.
+         */
+        fun ringsOnReceive(featureOn: Boolean, addressSwitchOn: Boolean, isChatting: Boolean, spendingOn: Boolean): Boolean =
+            featureOn && addressSwitchOn && (isChatting || spendingOn)
 
         internal fun shortAddress(a: String): String =
             if (a.length <= 20) a else a.take(14) + "..." + a.takeLast(6)

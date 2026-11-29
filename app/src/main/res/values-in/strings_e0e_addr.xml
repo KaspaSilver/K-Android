@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">Alamat ini bukan milik akun ini, jadi K tidak akan membeli ke sana. Pilih alamat lain.</string>
+    <string name="e0e_some_addresses_stay_shown">Beberapa Alamat Tetap Ditampilkan</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K tidak bisa memeriksa saldo kUSDT Anda, jadi alamat yang mungkin menyimpan kUSDT tetap di daftar. Coba Sembunyikan Semua lagi setelah terhubung.</string>
+    <string name="e0e_swap_payout_not_set_up">K tidak bisa menyiapkan alamat tujuan Kaspa Anda. Tidak ada yang dikirim. Coba lagi.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">Beli %1$s KAS – pilih portofolio untuk menambahkannya. Nilainya terisi otomatis.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">Jual %1$s KAS – pilih portofolio untuk menambahkannya. Nilainya terisi otomatis.</string>
+</resources>

@@ -679,6 +679,9 @@ private fun posterDisplayNameState(viewModel: KaPostsViewModel, address: String)
     }
 }
 
+/** Posts whose currency tip is waiting for a KAS price (iOS `tipPriceWaits`). Main thread only. */
+private val kaPostTipPriceWaits = mutableSetOf<String>()
+
 /** The live paging state for one surface, as Compose state - sliced per key, so a page load on
  *  one surface no longer recomposes every other open surface (feed tabs, thread, profile tabs). */
 @Composable
@@ -964,96 +967,126 @@ private fun KaPostsFeedScreen(
         // 4c0d5a8); with no price yet, a toast says why.
         val fiat = defaultTipFiat
         val fiatText = fiat?.let { formatFiatAmount(it.first, it.second) }
-        // Only a recent price: a tip that goes out without asking can't rest on an old one.
-        val fiatPrice = fiat?.let { settingsViewModel.freshPriceIn(it.second) }?.takeIf { it > 0 }
-        // Checked conversion: a huge saved amount at a tiny price is no real amount (iOS audit
-        // 2026-11-21 #10).
-        val converted = if (fiat != null && fiatPrice != null) kaPostTipSompi(fiat.first, fiatPrice) else null
-        val amount = when {
-            fiat != null && fiatPrice != null -> converted
-            fiat != null -> null
-            else -> defaultTipSompi
-        }
-        if (fiat != null && fiatPrice == null) {
-            instantTipFailed(tipFailedContext.getString(R.string.feed54_tip_no_price, fiatText.orEmpty()))
-        } else if (fiat != null && converted == null) {
-            tipTarget = KaPostTipTarget(address, name, target, failure = KAPOST_INSTANT_TIP_LIMIT_NOTICE)
-        } else if (amount == null || amount <= 0) {
-            tipTarget = KaPostTipTarget(address, name, target)
-        } else if (amount < KAPOST_INSTANT_TIP_MINIMUM_SOMPI) {
-            // Under what the network takes, say from an older build that saved any amount
-            // (iOS b78fdb0 `instantTipTooSmall`).
-            instantTipFailed(tipFailedContext.getString(R.string.feed54_tip_too_small, kaPostInstantTipMinimumText()))
-        } else if (amount > KAPOST_INSTANT_TIP_LIMIT_SOMPI) {
-            // Instant tips go on one tap, with no swipe, so they stay small: a bigger one goes
-            // through the swipe (iOS 369794e).
-            tipTarget = KaPostTipTarget(address, name, target, failure = KAPOST_INSTANT_TIP_LIMIT_NOTICE)
-        } else {
-            chatViewModel.addContact(address, null)
-            val kasText = kasAmountText(amount)
-            KaPostsTipHolds.beginSending(post.id)
-            scope.launch {
-                // Tips From (KaPost Settings): another address than the chatting one tips
-                // privately, so the payment names no post and nothing is counted (iOS 071e901).
-                val sourceIndex = try {
-                    val tipFrom = kaPostDefaultTipSource(settingsViewModel.kaPostsTipSourceIndex(), settingsViewModel, walletViewModel)
-                    if (tipFrom == null) {
-                        // One that can't be read must not quietly become a public tip from the
-                        // chatting address: nothing is sent, and a toast says why (iOS b78fdb0).
+        /** The rest of the tip, at [fiatPrice] (a recent price, or null for a tip set in KAS). */
+        fun tipAt(fiatPrice: Double?) {
+            // Checked conversion: a huge saved amount at a tiny price is no real amount (iOS audit
+            // 2026-11-21 #10).
+            val converted = if (fiat != null && fiatPrice != null) kaPostTipSompi(fiat.first, fiatPrice) else null
+            val amount = when {
+                fiat != null && fiatPrice != null -> converted
+                fiat != null -> null
+                else -> defaultTipSompi
+            }
+            if (fiat != null && fiatPrice == null) {
+                instantTipFailed(tipFailedContext.getString(R.string.feed54_tip_no_price, fiatText.orEmpty()))
+            } else if (fiat != null && converted == null) {
+                tipTarget = KaPostTipTarget(address, name, target, failure = KAPOST_INSTANT_TIP_LIMIT_NOTICE)
+            } else if (amount == null || amount <= 0) {
+                tipTarget = KaPostTipTarget(address, name, target)
+            } else if (amount < KAPOST_INSTANT_TIP_MINIMUM_SOMPI) {
+                // Under what the network takes, say from an older build that saved any amount
+                // (iOS b78fdb0 `instantTipTooSmall`).
+                instantTipFailed(tipFailedContext.getString(R.string.feed54_tip_too_small, kaPostInstantTipMinimumText()))
+            } else if (amount > KAPOST_INSTANT_TIP_LIMIT_SOMPI) {
+                // Instant tips go on one tap, with no swipe, so they stay small: a bigger one goes
+                // through the swipe (iOS 369794e).
+                tipTarget = KaPostTipTarget(address, name, target, failure = KAPOST_INSTANT_TIP_LIMIT_NOTICE)
+            } else {
+                chatViewModel.addContact(address, null)
+                val kasText = kasAmountText(amount)
+                KaPostsTipHolds.beginSending(post.id)
+                scope.launch {
+                    // Tips From (KaPost Settings): another address than the chatting one tips
+                    // privately, so the payment names no post and nothing is counted (iOS 071e901).
+                    val sourceIndex = try {
+                        val tipFrom = kaPostDefaultTipSource(settingsViewModel.kaPostsTipSourceIndex(), settingsViewModel, walletViewModel)
+                        if (tipFrom == null) {
+                            // One that can't be read must not quietly become a public tip from the
+                            // chatting address: nothing is sent, and a toast says why (iOS b78fdb0).
+                            KaPostsTipHolds.finish(post.id)
+                            instantTipFailed(tipFailedContext.getString(R.string.feed54_tip_from_unreadable))
+                            return@launch
+                        }
+                        tipFrom.spendingIndex
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        KaPostsTipHolds.finish(post.id)
+                        throw e
+                    } catch (e: Exception) {
+                        // Tips From couldn't be read: nothing is sent, rather than guessing the address.
                         KaPostsTipHolds.finish(post.id)
                         instantTipFailed(tipFailedContext.getString(R.string.feed54_tip_from_unreadable))
                         return@launch
                     }
-                    tipFrom.spendingIndex
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    KaPostsTipHolds.finish(post.id)
-                    throw e
-                } catch (e: Exception) {
-                    // Tips From couldn't be read: nothing is sent, rather than guessing the address.
-                    KaPostsTipHolds.finish(post.id)
-                    instantTipFailed(tipFailedContext.getString(R.string.feed54_tip_from_unreadable))
-                    return@launch
-                }
-                val countsOnPost = sourceIndex == null
-                viewModel.sendTip(
-                    address = address,
-                    amountSompi = amount,
-                    sourceSpendingIndex = sourceIndex,
-                    tip = if (countsOnPost) target else null,
-                ) { outcome ->
-                    val ok = outcome is com.kachat.app.services.KaPostTipSender.Outcome.Sent
-                    val txId = (outcome as? com.kachat.app.services.KaPostTipSender.Outcome.Sent)?.txId
-                    val error = (outcome as? com.kachat.app.services.KaPostTipSender.Outcome.Failed)?.message
-                    if (outcome is com.kachat.app.services.KaPostTipSender.Outcome.Unknown) {
-                        // It may have gone through: no amount screen, which would invite a second
-                        // tip, and the post stays blocked after the send has returned.
-                        val unconfirmed = tipFailedContext.getString(R.string.l53_send_outcome_unknown)
-                        KaPostsTipHolds.hold(post.id, unconfirmed)
-                        viewModel.showTipToast(unconfirmed, "")
-                    } else if (ok) {
-                        KaPostsTipHolds.finish(post.id)
-                        if (countsOnPost) viewModel.countTip(target)
-                        val amountText = fiatText?.let { "$kasText ${KaspaUnit.symbol} ($it)" } ?: "$kasText ${KaspaUnit.symbol}"
-                        viewModel.showTipToast(
-                            tipFailedContext.getString(
-                                if (countsOnPost) R.string.feed54_tipped else R.string.feed54_tipped_privately,
-                                amountText, name,
-                            ),
-                            txId.orEmpty(),
-                        )
-                    } else {
-                        KaPostsTipHolds.finish(post.id)
-                        // "Tip didn't send: " and the reason, as UserFacingError words it, in a
-                        // toast (iOS b78fdb0).
-                        instantTipFailed(
-                            tipFailedContext.getString(
-                                R.string.kaposts_tip_didnt_send,
-                                com.kachat.app.util.UserFacingError.message(error, tipFailedContext.getString(R.string.something_went_wrong)),
-                            ),
-                        )
+                    val countsOnPost = sourceIndex == null
+                    viewModel.sendTip(
+                        address = address,
+                        amountSompi = amount,
+                        sourceSpendingIndex = sourceIndex,
+                        tip = if (countsOnPost) target else null,
+                    ) { outcome ->
+                        val ok = outcome is com.kachat.app.services.KaPostTipSender.Outcome.Sent
+                        val txId = (outcome as? com.kachat.app.services.KaPostTipSender.Outcome.Sent)?.txId
+                        val error = (outcome as? com.kachat.app.services.KaPostTipSender.Outcome.Failed)?.message
+                        if (outcome is com.kachat.app.services.KaPostTipSender.Outcome.Unknown) {
+                            // It may have gone through: no amount screen, which would invite a second
+                            // tip, and the post stays blocked after the send has returned.
+                            val unconfirmed = tipFailedContext.getString(R.string.l53_send_outcome_unknown)
+                            KaPostsTipHolds.hold(post.id, unconfirmed)
+                            viewModel.showTipToast(unconfirmed, "")
+                        } else if (ok) {
+                            KaPostsTipHolds.finish(post.id)
+                            if (countsOnPost) viewModel.countTip(target)
+                            val amountText = fiatText?.let { "$kasText ${KaspaUnit.symbol} ($it)" } ?: "$kasText ${KaspaUnit.symbol}"
+                            viewModel.showTipToast(
+                                tipFailedContext.getString(
+                                    if (countsOnPost) R.string.feed54_tipped else R.string.feed54_tipped_privately,
+                                    amountText, name,
+                                ),
+                                txId.orEmpty(),
+                            )
+                        } else {
+                            KaPostsTipHolds.finish(post.id)
+                            // "Tip didn't send: " and the reason, as UserFacingError words it, in a
+                            // toast (iOS b78fdb0).
+                            instantTipFailed(
+                                tipFailedContext.getString(
+                                    R.string.kaposts_tip_didnt_send,
+                                    com.kachat.app.util.UserFacingError.message(error, tipFailedContext.getString(R.string.something_went_wrong)),
+                                ),
+                            )
+                        }
                     }
                 }
             }
+        }
+        if (fiat == null) {
+            tipAt(null)
+            return@tip
+        }
+        // Only a recent price: a tip that goes out without asking can't rest on an old one.
+        settingsViewModel.freshPriceIn(fiat.second)?.takeIf { it > 0 }?.let {
+            tipAt(it)
+            return@tip
+        }
+        // No recent price (often a tip currency other than the app's, never fetched yet): wait for
+        // one fetch before failing (iOS audit 2026-11-29). One wait per post, so a second tap
+        // meanwhile doesn't send a second tip.
+        if (!kaPostTipPriceWaits.add(post.id)) return@tip
+        val tipOwner = viewModel.myAddress()
+        scope.launch {
+            val price = try {
+                settingsViewModel.loadFreshPriceIn(fiat.second)
+            } finally {
+                kaPostTipPriceWaits.remove(post.id)
+            }
+            if (price == null) {
+                instantTipFailed(tipFailedContext.getString(R.string.feed54_tip_no_price, fiatText.orEmpty()))
+                return@launch
+            }
+            // The account may have changed during the wait: the tip was made as this one.
+            if (viewModel.myAddress() != tipOwner || !com.kachat.app.ui.KaPostsFeature.isEnabled) return@launch
+            if (KaPostsTipHolds.isSending(post.id)) return@launch
+            tipAt(price)
         }
     }
     var moderationKind by remember { mutableStateOf<Boolean?>(null) } // true = blocked
@@ -1203,7 +1236,8 @@ private fun KaPostsFeedScreen(
         viewModel.startFeedWork()
         // The Profile tab loads its own posts; the feed and the scheduled posts are the Feed tab's.
         if (rootMode == KaPostsRootMode.MY_PROFILE) {
-            viewModel.loadMyProfile()
+            // Posts switched off: nothing of it to load (iOS 09c9e601)
+            if (com.kachat.app.ui.KaPostsFeature.isEnabled) viewModel.loadMyProfile()
             viewModel.refreshTranslationLanguages()
             return@LaunchedEffect
         }
@@ -1306,6 +1340,8 @@ private fun KaPostsFeedScreen(
         floatingActionButton = fab@{
             // On your profile too (the dock's Profile tab, owner's call, iOS 148a5331): post from there.
             if (rootMode != KaPostsRootMode.FEED && rootMode != KaPostsRootMode.MY_PROFILE) return@fab
+            // Posts switched off: Profile keeps only who you are, no compose (iOS 09c9e601)
+            if (rootMode == KaPostsRootMode.MY_PROFILE && !com.kachat.app.ui.KaPostsFeature.enabled.collectAsState().value) return@fab
             // iOS createPostButton: a 56pt circle in the material fill with an outlined
             // square.and.pencil in accent (22pt semibold, so drawn a size up from the icon row's),
             // not a filled accent button - the chat list's create-chat button shape.
@@ -6107,6 +6143,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     val profilePubkey = remember(isMine, pubkey, posterProfile?.pubkey) { viewModel.profilePubkey(isMine) }
 
 
+    // Your profile with Posts switched off (Settings > Customization > Kaspa Hub): only who you
+    // are, no See All Posts, follows, Posts / Replies or posts (iOS 09c9e601, owner 2026-11-28)
+    val postsHidden = isMine && !com.kachat.app.ui.KaPostsFeature.enabled.collectAsState().value
     val repliesPage = selectedTab == 1
     val pageItems = if (repliesPage) repliesList else myPostsList
     val pagePaging = pagingStateOf(
@@ -6114,13 +6153,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
         profilePubkey?.let { KaPostsViewModel.pageProfile(it, isMine, repliesPage) } ?: "profile:none",
     )
     EndlessScroll(listState = profileListState, key = selectedTab to profilePubkey) {
-        viewModel.loadMoreProfile(isMine, replies = repliesPage)
+        if (!postsHidden) viewModel.loadMoreProfile(isMine, replies = repliesPage)
     }
     // Pull-to-refresh reloads page one of the tab being looked at (iOS .refreshable).
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
-            viewModel.refreshProfileTab(isMine, replies = repliesPage)
+            if (!postsHidden) viewModel.refreshProfileTab(isMine, replies = repliesPage)
             pullRefreshState.endRefresh()
         }
     }
@@ -6186,7 +6225,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                             )
                         }
                     }
-                    if (isMine && onSeeAllPosts != null) {
+                    if (isMine && onSeeAllPosts != null && !postsHidden) {
                         // Beside the avatar, the way to everyone's posts (owner's call, iOS
                         // 148a5331: Profile is a dock tab, KaPost sits in Kaspa Hub).
                         Spacer(Modifier.weight(1f))
@@ -6207,7 +6246,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (!postsHidden) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         val followingCount = if (isMine) following.size else posterProfile?.followingCount ?: 0
                         val followersCount = if (isMine) (myFollowersCount ?: 0) else posterProfile?.followersCount ?: 0
                         Row(
@@ -6332,7 +6371,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                 // iOS profileFeedTabBar: Posts / Replies on the app's cycle button, fading to the
                 // other page as KaPost's feed button does (owner, iOS 518fdc8c). No sideways swipe.
                 val profileTabTitles = listOf(stringResource(R.string.kpui_posts), stringResource(R.string.kpui_replies))
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                if (!postsHidden) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
                     CycleCapsuleButton(
                         options = listOf(0, 1),
                         selection = selectedTab,
@@ -6344,7 +6383,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
             }
         }
         val items = pageItems
-        if (items.isEmpty()) {
+        if (postsHidden) {
+            // only the header
+        } else if (items.isEmpty()) {
             item(key = "empty") {
                 val loading = if (isMine) isLoadingMyProfile else posterProfile?.isLoading == true
                 Column(
@@ -6661,8 +6702,12 @@ internal fun KaPostsNotificationsList(
     /** Profile's bell (iOS 148a5331 `allInOne`): the wallet's notifications mixed in by time. */
     walletEntries: List<com.kachat.app.services.GlobalNotificationCenterStore.Entry>? = null,
     onOpenWalletEntry: (com.kachat.app.services.GlobalNotificationCenterStore.Entry) -> Unit = {},
+    /** Swipe left to Delete a wallet row (iOS a0271930). */
+    onDeleteWalletEntry: (com.kachat.app.services.GlobalNotificationCenterStore.Entry) -> Unit = {},
 ) {
     val allInOne = walletEntries != null
+    // One row swiped open at a time; scrolling closes it (as the Chats rows).
+    var openSwipeRow by remember { mutableStateOf<Any?>(null) }
     val colors = LocalAppColors.current
     val loadedItems by viewModel.notifications.collectAsState()
     val mutedSet by viewModel.muted.collectAsState()
@@ -6670,8 +6715,11 @@ internal fun KaPostsNotificationsList(
     // Without anyone muted or blocked since they loaded: a load already leaves them out, and
     // this takes their rows away at once rather than at the next reload (iOS b78fdb0
     // `visibleItems`).
-    val items = remember(loadedItems, mutedSet, blockedSet) {
-        loadedItems.filterNot { viewModel.isHidden(it.actorAddress, mutedSet, blockedSet) }
+    // Posts switched off (Settings > Customization > Kaspa Hub): the bell lists the wallet's and
+    // mentions only, and asks the indexer for nothing (iOS 09c9e601 `loadPage`)
+    val postsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+    val items = remember(loadedItems, mutedSet, blockedSet, postsOn) {
+        if (!postsOn) emptyList() else loadedItems.filterNot { viewModel.isHidden(it.actorAddress, mutedSet, blockedSet) }
     }
     val isLoading by viewModel.isLoadingNotifications.collectAsState()
     val haptic = com.kachat.app.util.rememberHaptics()
@@ -6684,9 +6732,9 @@ internal fun KaPostsNotificationsList(
     val rows = remember(items, walletEntries, paging.hasMore, paging.error) {
         val posts = items.map { KaPostsNotificationRow.Post(it) }
         if (walletEntries == null) return@remember posts
-        var wallet = walletEntries.map { KaPostsNotificationRow.Wallet(it) }
-        val oldest = items.minOfOrNull { it.timestampMs }
-        if (paging.hasMore && paging.error == null && oldest != null) wallet = wallet.filter { it.timestampMs >= oldest }
+        val wallet = com.kachat.app.services.GlobalNotificationCenterStore.shownInBell(
+            walletEntries, items.minOfOrNull { it.timestampMs }, paging.hasMore && paging.error == null,
+        ).map { KaPostsNotificationRow.Wallet(it) }
         (posts + wallet).sortedByDescending { it.timestampMs }
     }
     /** A tapped notification goes straight to what it is about: the post (a reply or quote
@@ -6700,13 +6748,14 @@ internal fun KaPostsNotificationsList(
         }
     }
 
-    LaunchedEffect(Unit) { viewModel.loadNotificationsOnAppear() }
-    EndlessScroll(listState = listState) { viewModel.loadMoreNotifications() }
+    LaunchedEffect(postsOn) { if (postsOn) viewModel.loadNotificationsOnAppear() }
+    LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) openSwipeRow = null }
+    EndlessScroll(listState = listState) { if (postsOn) viewModel.loadMoreNotifications() }
     // Pull-to-refresh reloads page one (iOS .refreshable on both the list and the empty state).
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
-            viewModel.loadNotifications()
+            if (postsOn) viewModel.loadNotifications()
             pullRefreshState.endRefresh()
         }
     }
@@ -6717,7 +6766,7 @@ internal fun KaPostsNotificationsList(
                 .clipToBounds()
                 .nestedScroll(pullRefreshState.nestedScrollConnection),
         ) {
-        if (isLoading && rows.isEmpty()) {
+        if (postsOn && isLoading && rows.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 com.kachat.app.ui.theme.IosActivityIndicator(color = KaspaTeal)
             }
@@ -6753,10 +6802,13 @@ internal fun KaPostsNotificationsList(
             ) {
                 items(rows, key = { it.key }) { row ->
                     if (row is KaPostsNotificationRow.Wallet) {
-                        KaPostsWalletNotificationRow(row.entry, onClick = {
-                            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                            onOpenWalletEntry(row.entry)
-                        })
+                        // a red Delete on a left swipe (iOS a0271930)
+                        BellSwipeToDelete(row.key, openSwipeRow, { openSwipeRow = it }, onDelete = { onDeleteWalletEntry(row.entry) }) {
+                            KaPostsWalletNotificationRow(row.entry, onClick = {
+                                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                onOpenWalletEntry(row.entry)
+                            })
+                        }
                         HorizontalDivider(color = colors.surfaceVariant, modifier = Modifier.padding(start = 64.dp))
                         return@items
                     }
@@ -6765,6 +6817,9 @@ internal fun KaPostsNotificationsList(
                     val actorPhoto by viewModel.contactPhotos
                         .collectSelectedAsState(item.actorAddress) { it[item.actorAddress] }
                     val actorName = posterDisplayNameState(viewModel, item.actorAddress)
+                    // a red Delete on a left swipe (iOS a0271930): the indexer serves it again,
+                    // so the store keeps it out
+                    BellSwipeToDelete(row.key, openSwipeRow, { openSwipeRow = it }, onDelete = { viewModel.dismissNotification(item.id) }) {
                     Row(
                         verticalAlignment = Alignment.Top,
                         modifier = Modifier
@@ -6842,6 +6897,7 @@ internal fun KaPostsNotificationsList(
                             tint = colors.textSecondary,
                             modifier = Modifier.size(18.dp),
                         )
+                    }
                     }
                     HorizontalDivider(color = colors.surfaceVariant, modifier = Modifier.padding(start = 64.dp))
                 }
@@ -7865,8 +7921,12 @@ fun KaPostsSettingsOverlay(
 
     /** The KAS price a currency tip is measured at here: the fresh one tips are sent at when
      *  there is one, else the last known (iOS b78fdb0 `tipPrice`). */
-    fun tipPrice(currency: String): Double? =
+    // A price fetched for the tip's currency redraws this screen when it lands (iOS audit
+    // 2026-11-29 `otherCurrencyPriceRevision`): it is only saved, nothing else here changes.
+    val tipPriceRevision by settingsViewModel.priceRevision.collectAsState()
+    fun tipPrice(currency: String): Double? = tipPriceRevision.let {
         settingsViewModel.freshPriceIn(currency) ?: settingsViewModel.priceIn(currency)
+    }
 
     /** The typed tip in sompi: as typed in KAS, or worked out at today's price for a currency
      *  (null without a price). */

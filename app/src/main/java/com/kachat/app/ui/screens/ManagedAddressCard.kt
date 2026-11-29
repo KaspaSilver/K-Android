@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,7 +55,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -114,7 +119,12 @@ fun Modifier.balanceCardBackground(cornerRadius: Dp = 22.dp): Modifier {
  * key has funds on it again, gray otherwise.
  */
 @Composable
-fun QuantumProtectionTag(state: QuantumProtection) {
+fun QuantumProtectionTag(
+    state: QuantumProtection,
+    /** Below 1, the text shrinks to fit the width it's given, down to this (iOS b2d6775c: beside a
+     *  card's name it shrinks rather than cutting the name). */
+    minScale: Float = 1f,
+) {
     val colors = LocalAppColors.current
     val protected = state == QuantumProtection.PROTECTED
     val color = when (state) {
@@ -122,18 +132,119 @@ fun QuantumProtectionTag(state: QuantumProtection) {
         QuantumProtection.REVEALED_WITH_FUNDS -> colors.warning
         QuantumProtection.NOT_PROTECTED -> colors.textSecondary
     }
-    Text(
-        stringResource(if (protected) R.string.addrcard_quantum_protected else R.string.addrcard_not_quantum_protected),
-        color = color,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        softWrap = false,
+    val text = stringResource(if (protected) R.string.addrcard_quantum_protected else R.string.addrcard_not_quantum_protected)
+    val modifier = Modifier
+        .background(color.copy(alpha = 0.15f), RoundedCornerShape(50))
+        .padding(horizontal = 8.dp, vertical = 3.dp)
+    if (minScale < 1f) {
+        KachatFitText(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, minScale = minScale, modifier = modifier)
+    } else {
+        Text(
+            text,
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = modifier,
+        )
+    }
+}
+
+/**
+ * Whether an address's receives ring (iOS b2d6775c `ReceiveNotifyTag`, owner 2026-11-28): a bell and
+ * "Notifies" in the accent when they do, a slashed bell and "Silent" in gray when they don't (its own
+ * switch in the card's ⋮, the spending switch, or notifications off).
+ */
+@Composable
+fun ReceiveNotifyTag(on: Boolean) {
+    val colors = LocalAppColors.current
+    val color = if (on) KaspaTeal else colors.textSecondary
+    val label = stringResource(if (on) R.string.b2d_addr_receive_notify_on else R.string.b2d_addr_receive_notify_off)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .background(color.copy(alpha = 0.15f), RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .clearAndSetSemantics { contentDescription = label },
+    ) {
+        Icon(
+            if (on) Icons.Filled.Notifications else Icons.Filled.NotificationsOff,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(11.dp),
+        )
+        Text(
+            stringResource(if (on) R.string.b2d_addr_notifies else R.string.b2d_addr_silent),
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
 }
+
+/**
+ * A card's name with what sits beside it (its accessory, then the quantum tag), the name first
+ * (iOS b2d6775c `.layoutPriority(1)`): with the ⋮ on the Chatting Address too, the tag shrinks
+ * (down to [TAG_MIN_SCALE]) instead of cutting the name to "Chatting Add…". The name is cut only
+ * when it wouldn't fit beside the tag at its smallest.
+ */
+@Composable
+private fun NameFirstRow(
+    spacing: Dp,
+    name: @Composable () -> Unit,
+    accessory: @Composable () -> Unit,
+    tag: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Box { name() }
+            Box { accessory() }
+            if (tag != null) Box { tag() }
+        },
+    ) { measurables, constraints ->
+        val gap = spacing.roundToPx()
+        val avail = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE / 2
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val accessoryPlaceable = measurables[1].measure(loose.copy(maxWidth = avail))
+        val tagMeasurable = measurables.getOrNull(2)
+        // The tag's full-size width and its width at its floor (text at TAG_MIN_SCALE plus its
+        // unscaled padding), both steady: KachatFitText reports them from the full-size text
+        // whatever size it's drawn at, so shrinking it no longer lowers them frame by frame
+        // until the tag is cut (audit 2026-11-29 U2).
+        val tagIdeal = tagMeasurable?.maxIntrinsicWidth(constraints.maxHeight) ?: 0
+        val tagMin = tagMeasurable?.minIntrinsicWidth(constraints.maxHeight)?.coerceAtMost(tagIdeal) ?: 0
+        val accessoryGap = if (accessoryPlaceable.width > 0) gap else 0
+        val tagGap = if (tagMeasurable != null) gap else 0
+        val nameMax = (avail - accessoryPlaceable.width - accessoryGap - tagMin - tagGap).coerceAtLeast(0)
+        val namePlaceable = measurables[0].measure(loose.copy(maxWidth = nameMax))
+        val tagPlaceable = tagMeasurable?.let {
+            val room = (avail - namePlaceable.width - accessoryPlaceable.width - accessoryGap - tagGap).coerceAtLeast(0)
+            it.measure(loose.copy(maxWidth = minOf(tagIdeal, room)))
+        }
+        val width = namePlaceable.width + accessoryGap + accessoryPlaceable.width +
+            (tagPlaceable?.let { tagGap + it.width } ?: 0)
+        val height = maxOf(namePlaceable.height, accessoryPlaceable.height, tagPlaceable?.height ?: 0)
+        layout(width.coerceAtMost(avail), height) {
+            var x = 0
+            namePlaceable.placeRelative(x, (height - namePlaceable.height) / 2)
+            x += namePlaceable.width + accessoryGap
+            accessoryPlaceable.placeRelative(x, (height - accessoryPlaceable.height) / 2)
+            x += accessoryPlaceable.width
+            tagPlaceable?.let { p ->
+                x += tagGap
+                p.placeRelative(x, (height - p.height) / 2)
+            }
+        }
+    }
+}
+
+/** How small the quantum tag beside a card's name may get (iOS b2d6775c `.minimumScaleFactor(0.6)`). */
+private const val TAG_MIN_SCALE = 0.6f
 
 /**
  * A card's in-place rename (iOS b49a021d `InlineRename`, owner 2026-11-27: no pop-up): the name it
@@ -205,6 +316,9 @@ fun ManagedAddressCard(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     moreIsHide: Boolean = false,
+    /** Whether a receive here rings (iOS b2d6775c, owner 2026-11-28): the Notifies / Silent tag
+     *  beside Used / Unused. Null leaves the tag off. */
+    notifies: Boolean? = null,
     nameAccessory: @Composable RowScope.() -> Unit = {},
     detail: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -248,20 +362,26 @@ fun ManagedAddressCard(
                         onEnd = finishRename,
                         modifier = Modifier.weight(1f),
                     )
+                    nameAccessory()
                 } else {
-                    Text(
-                        name,
-                        color = colors.textPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                    // The name first, the quantum tag beside it (owner, 2026-11-26) shrinking
+                    // rather than cutting it (iOS b2d6775c); out of the way while it's typed.
+                    NameFirstRow(
+                        spacing = 6.dp,
+                        name = {
+                            Text(
+                                name,
+                                color = colors.textPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        accessory = { Row(verticalAlignment = Alignment.CenterVertically) { nameAccessory() } },
+                        tag = quantum?.let { q -> { QuantumProtectionTag(q, minScale = TAG_MIN_SCALE) } },
                     )
                 }
-                nameAccessory()
-                // Beside the name (owner, 2026-11-26); out of the way while it's typed
-                if (quantum != null && !renamingNow) QuantumProtectionTag(quantum)
             }
             Spacer(Modifier.width(4.dp))
             if (onMore != null) {
@@ -299,7 +419,15 @@ fun ManagedAddressCard(
             ManagedAddressUsed.UNUSED -> stringResource(R.string.pr_unused) to colors.success
             ManagedAddressUsed.CHECKING -> stringResource(R.string.pr_checking) to colors.textSecondary
         }
-        Text(usedText, color = usedColor, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+        // With whether its receives ring beside it (iOS b2d6775c, owner 2026-11-28).
+        Row(
+            modifier = Modifier.padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(usedText, color = usedColor, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            if (notifies != null) ReceiveNotifyTag(notifies)
+        }
         if (ownsUsername) {
             Box(Modifier.padding(top = 2.dp)) { ContainsDomainTag() }
         }
@@ -441,3 +569,48 @@ fun RowScope.AddressCardActionButton(title: String, icon: ImageVector, enabled: 
  *  `ManagedAddressCardAmount.kas`, release audit). */
 fun managedKasAmount(sompi: Long?): String =
     "${sompi?.let { if (it == 0L) "0" else com.kachat.app.util.KaspaUnit.groupedExact(it) } ?: "--"} ${com.kachat.app.util.KaspaUnit.symbol}"
+
+/** What the Received switch row in a card's ⋮ says (iOS b2d6775c `receiveSwitchRow`), kept pure
+ *  for tests. */
+object ReceiveSwitchRules {
+    /** The row's title: Turn Off while the address's own switch is on, else Turn On. */
+    fun title(on: Boolean): Int = if (on) R.string.kpui_turn_off_notifications else R.string.kpui_turn_on_notifications
+
+    /**
+     * The row's explanation. Only the ping: the receive still goes in Profile's bell. When the
+     * address's own switch is on but it doesn't ring ([ringsNow] false: notifications, Address
+     * Activity or the spending switch off), it says the app-wide switch is why.
+     */
+    fun subtitle(on: Boolean, ringsNow: Boolean, isChatting: Boolean): Int = when {
+        on && !ringsNow -> R.string.b2d_addr_app_wide_off
+        on && isChatting -> R.string.b2d_addr_stops_chatting
+        on -> R.string.b2d_addr_stops_spending
+        else -> R.string.b2d_addr_notifies_you
+    }
+}
+
+/**
+ * Turns one address's Received notification off or on (iOS b2d6775c `receiveSwitchRow`, owner
+ * 2026-11-28), in a Manage Addresses card's ⋮ sheet. [on] is the address's own switch, [ringsNow]
+ * whether a receive there rings now ([com.kachat.app.services.AddressActivityNotifier.ringsOnReceive]).
+ * [onToggle] gets the new value; the sheet closes after it.
+ */
+@Composable
+fun ReceiveSwitchActionRow(
+    on: Boolean,
+    ringsNow: Boolean,
+    isChatting: Boolean,
+    onToggle: (Boolean) -> Unit,
+    close: () -> Unit,
+) {
+    val haptic = rememberHaptics()
+    ActionSheetRow(
+        icon = if (on) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+        title = stringResource(ReceiveSwitchRules.title(on)),
+        subtitle = stringResource(ReceiveSwitchRules.subtitle(on, ringsNow, isChatting)),
+    ) {
+        onToggle(!on)
+        haptic(IosHaptic.SUCCESS)
+        close()
+    }
+}

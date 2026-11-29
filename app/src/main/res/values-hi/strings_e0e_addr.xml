@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">यह पता इस खाते का नहीं है, इसलिए K इस पर नहीं खरीदेगा। कोई दूसरा पता चुनें।</string>
+    <string name="e0e_some_addresses_stay_shown">कुछ पते दिखते रहेंगे</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K आपके kUSDT बैलेंस जाँच नहीं सका, इसलिए जिन पतों पर kUSDT हो सकता है वे सूची में रहेंगे। कनेक्ट होने पर फिर से सब छिपाएँ आज़माएँ।</string>
+    <string name="e0e_swap_payout_not_set_up">K उस पते को तैयार नहीं कर सका जिस पर आपका Kaspa आएगा। कुछ भी नहीं भेजा गया। फिर से कोशिश करें।</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">%1$s KAS की खरीद – चुनें कि इसे किस पोर्टफ़ोलियो में जोड़ना है। इसका मूल्य अपने आप भर जाएगा।</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">%1$s KAS की बिक्री – चुनें कि इसे किस पोर्टफ़ोलियो में जोड़ना है। इसका मूल्य अपने आप भर जाएगा।</string>
+</resources>

@@ -205,9 +205,17 @@ class KaPostsViewModel @Inject constructor(
     ) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        // The account it's scheduled as: the mention lookup waits on the network, and an account
+        // switched meanwhile must not sign it (iOS audit 2026-11-29).
+        val owner = myAddress()
         viewModelScope.launch {
             try {
-                val built = kaPostsService.buildScheduledPost(clean, mentionedPubkeys(clean))
+                if (owner == null) throw IllegalStateException("No wallet")
+                val mentions = mentionedPubkeys(clean)
+                val built = kaPostsService.buildScheduledPost(clean, mentions, expectedOwner = owner)
+                // Filed under the account that signed it ([KaPostsScheduledStore.add] files under
+                // the one loaded).
+                kaPostsService.checkOwner(owner)
                 val entry = scheduledStore.add(built, clean, notBeforeMs)
                 showActionToast(if (entry.onServer) scheduled else scheduledOnPhone, txId = "")
             } catch (e: Exception) {
@@ -284,9 +292,31 @@ class KaPostsViewModel @Inject constructor(
         private const val TAG = "KaPostsViewModel"
         const val UNDO_DELAY_MS = 5_000L
 
+        /** Clear All's Posts cut-off: the newest loaded row's time, or null (no cut-off set)
+         *  when no Posts rows were loaded or Posts is switched off (audit 2026-11-29 N3). Pure. */
+        internal fun clearAllCutOff(loadedTimestampsMs: List<Long>, postsOn: Boolean): Long? =
+            if (!postsOn) null else loadedTimestampsMs.maxOrNull()
+
         /** Mentioned people's real keys, by x-only key, for this run: a key never changes parity
-         *  (iOS 369794e `mentionKeyCache`). */
+         *  (iOS 369794e `mentionKeyCache`). Capped (iOS audit 2026-11-29): past the cap it starts
+         *  over; a dropped key is looked up again. */
         private val mentionKeyCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+        internal const val MENTION_KEY_CACHE_LIMIT = 1_000
+
+        /** [cache] with [key] -> [value] added, emptied first once it holds [limit] (iOS
+         *  `mentionKeyCache`'s cap). */
+        internal fun <V> putCappedStartingOver(cache: MutableMap<String, V>, key: String, value: V, limit: Int) {
+            if (!cache.containsKey(key) && cache.size >= limit) cache.clear()
+            cache[key] = value
+        }
+
+        /** A feed surface whose page one never came in (a refresh that failed, or one still
+         *  going): its posts and their time are an earlier load's, so coming back reloads it
+         *  rather than counting it fresh, and Load More never fetches page one again onto the
+         *  bottom (iOS audit 2026-11-29 `pageOneDelivered`). One still loading delivers page one
+         *  itself, so it isn't started over. */
+        internal fun pageOneMissing(state: PagingState): Boolean =
+            !state.isLoadingMore && state.cursor == null && state.hasMore
 
         /** [actionError] for a reply to a post not on chain yet; the alert shows it translated
          *  (`R.string.kaposts_reply_not_on_network`, iOS 33095ac). */
@@ -1108,8 +1138,42 @@ class KaPostsViewModel @Inject constructor(
             _undoDeadlines.value = _undoDeadlines.value - key
             undoJobs.remove(key)
             if (walletManager.activeAddressFlow.value != armedFor) return@launch
+            // Posts switched off during the countdown: nothing of it goes on chain (iOS audit
+            // 2026-11-29). The feature collector in init drops it too; this covers a race with it.
+            if (!com.kachat.app.ui.KaPostsFeature.isEnabled) {
+                heldPosts.abandon(key.substringAfter(':'))
+                return@launch
+            }
             action()
         }
+    }
+
+    /**
+     * Posts switched off (Settings > Customization > Kaspa Hub): every like, repost, post or edit
+     * still in its 5 s countdown is dropped unsent, as Undo would drop it (iOS audit 2026-11-29
+     * `KaPostsActionScheduler.cancelAll` on `KaPostsFeature.didChange`). A post or reply keeps
+     * its words as a draft rather than in a composer nobody is looking at.
+     */
+    private fun dropCountdownsForPostsOff() {
+        val toasts = _undoToasts.value
+        for (toast in toasts) {
+            undoJobs.remove(toast.key)?.cancel()
+            when {
+                toast.key.startsWith("post:") -> _localPosts.value = _localPosts.value.filterNot { it.id == toast.postId }
+                toast.key.startsWith("comment:") -> removeReplyEverywhere(toast.postId)
+                toast.key.startsWith("delete:") -> mutateEverywhere(toast.postId) { it.copy(pendingDeletion = false) }
+                toast.key.startsWith("edit:") -> pendingEditOriginals.remove(toast.postId)?.let { (text, editedAt) ->
+                    mutateEverywhere(toast.postId) { it.copy(text = text, editedAt = editedAt, deliveryStatus = KaPostDraft.Delivery.SENT) }
+                }
+            }
+            if (toast.key.startsWith("post:") || toast.key.startsWith("comment:")) heldPosts.saveAsDraft(toast.postId)
+        }
+        // Held actions with no toast of their own (a like, a repost) simply never happen.
+        abandonCountdowns()
+        undoJobs.values.forEach { it.cancel() }
+        undoJobs.clear()
+        _undoDeadlines.value = emptyMap()
+        _undoToasts.value = emptyList()
     }
 
     /** Tapping the in-icon countdown (or Undo on the toast) cancels before submit. */
@@ -1155,7 +1219,9 @@ class KaPostsViewModel @Inject constructor(
     fun loadFeedIfNeeded() {
         val tab = _selectedFeed.value
         val key = feedKey(tab)
-        if (!surfaceLoaded(key) || feedFlow(tab).value.isEmpty() || !isLoadFresh(pageOneLoadedAt[key] ?: 0L)) {
+        if (!surfaceLoaded(key) || feedFlow(tab).value.isEmpty() || !isLoadFresh(pageOneLoadedAt[key] ?: 0L) ||
+            pageOneMissing(pagingState(key))
+        ) {
             // A load from page one starts Popular's sweep itself once it is in.
             viewModelScope.launch { loadFeed(tab) }
         } else {
@@ -1528,7 +1594,10 @@ class KaPostsViewModel @Inject constructor(
             }
             // Back to a source left a moment ago: only the newer posts are looked for, as coming
             // back to the tab does. Gone stale (or empty): page one (iOS `FeedLoadGates.isFresh`).
-            sourceChanged && (feedFlow(tab).value.isEmpty() || !isLoadFresh(pageOneLoadedAt[key] ?: 0L)) ->
+            // A source whose page one never came in (a failed refresh) isn't fresh either: its
+            // posts are an earlier load's (iOS audit 2026-11-29).
+            sourceChanged && (feedFlow(tab).value.isEmpty() || !isLoadFresh(pageOneLoadedAt[key] ?: 0L) ||
+                pageOneMissing(pagingState(key))) ->
                 viewModelScope.launch {
                     loadFeed(tab)
                     deepenPopularRanking()
@@ -1681,6 +1750,10 @@ class KaPostsViewModel @Inject constructor(
                     )
                 }
             }
+        }
+        viewModelScope.launch {
+            // Posts switched off: nothing held in its countdown goes out (iOS audit 2026-11-29).
+            com.kachat.app.ui.KaPostsFeature.enabled.collect { on -> if (!on) dropCountdownsForPostsOff() }
         }
         viewModelScope.launch {
             // Strictly per-account follow state, part 2: on an account switch, re-arm the
@@ -2542,7 +2615,7 @@ class KaPostsViewModel @Inject constructor(
         mentionKeyCache[xOnly]?.let { return it }
         val address = KaPostsService.kaspaAddressFromPubkey(guessed) ?: return guessed
         val real = resolveKaPostsPubkey(address) ?: return guessed
-        mentionKeyCache[xOnly] = real
+        putCappedStartingOver(mentionKeyCache, xOnly, real, MENTION_KEY_CACHE_LIMIT)
         return real
     }
 
@@ -3955,6 +4028,8 @@ class KaPostsViewModel @Inject constructor(
      * enough rows survive it.
      */
     private fun mapNotification(n: com.kachat.app.services.KNotification): NotificationItem? {
+        // deleted or cleared from the bell (iOS a0271930, owner 2026-11-28)
+        if (unseenStore.isRemoved(n.id, n.timestamp)) return null
         val my = myAddress()
         val address = KaPostsService.kaspaAddressFromPubkey(n.userPublicKey) ?: return null
         if (address == my || isHidden(address) || address in notificationsHidden) return null
@@ -4020,6 +4095,7 @@ class KaPostsViewModel @Inject constructor(
         _isLoadingNotifications.value = true
         try {
             var newestSeen = 0L
+            val stop = ClearedPagingStop(unseenStore)
             val result = accumulate(
                 startCursor = null,
                 target = TARGET_NEW_ROWS,
@@ -4030,7 +4106,7 @@ class KaPostsViewModel @Inject constructor(
                     mapNotification(n)
                 },
                 isVisible = { true },
-                fetch = { before -> kaPostsService.fetchNotificationsPage(PAGE_LIMIT, before) },
+                fetch = { before -> stop.fetch { kaPostsService.fetchNotificationsPage(PAGE_LIMIT, before) } },
             )
             if (generations[key] != generation) return false
             if (result.error == null || result.items.isNotEmpty()) {
@@ -4038,8 +4114,8 @@ class KaPostsViewModel @Inject constructor(
             }
             updatePaging(key) {
                 it.copy(
-                    cursor = result.cursor, hasMore = result.hasMore, isLoadingMore = false,
-                    error = result.error, stalled = result.stalled,
+                    cursor = result.cursor, hasMore = result.hasMore && !stop.reached, isLoadingMore = false,
+                    error = result.error, stalled = result.stalled && !stop.reached,
                 )
             }
             // What was just displayed should not ping later: advance the poller's watermark
@@ -4060,6 +4136,7 @@ class KaPostsViewModel @Inject constructor(
         val generation = generations[key] ?: 0
         updatePaging(key) { it.copy(isLoadingMore = true, error = null, stalled = false) }
         loadMoreJobs[key] = viewModelScope.launch {
+            val stop = ClearedPagingStop(unseenStore)
             val result = accumulate(
                 startCursor = state.cursor,
                 target = TARGET_NEW_ROWS,
@@ -4067,7 +4144,7 @@ class KaPostsViewModel @Inject constructor(
                 idOf = com.kachat.app.services.KNotification::id,
                 map = { mapNotification(it) },
                 isVisible = { true },
-                fetch = { before -> kaPostsService.fetchNotificationsPage(PAGE_LIMIT, before) },
+                fetch = { before -> stop.fetch { kaPostsService.fetchNotificationsPage(PAGE_LIMIT, before) } },
             )
             if (generations[key] != generation) return@launch
             // Same duplicate-drop as appendUnique: notification ids key their LazyColumn rows.
@@ -4078,15 +4155,42 @@ class KaPostsViewModel @Inject constructor(
             updatePaging(key) {
                 it.copy(
                     cursor = result.cursor,
-                    hasMore = if (result.error != null) it.hasMore else result.hasMore,
+                    hasMore = if (stop.reached) false else if (result.error != null) it.hasMore else result.hasMore,
                     isLoadingMore = false,
                     error = result.error,
-                    stalled = result.stalled,
+                    stalled = result.stalled && !stop.reached,
                 )
             }
             loadMoreJobs.remove(key)
         }
     }
+
+    /** Swipe to delete a KaPost row in the bell (iOS a0271930): gone for good on this phone. */
+    fun dismissNotification(id: String) {
+        unseenStore.dismiss(id)
+        _notifications.value = _notifications.value.filterNot { it.id == id }
+    }
+
+    /**
+     * The bell's Clear All, KaPost's half (iOS a0271930 `clearAll`): everything up to the newest
+     * row loaded stays out, since the indexer serves it again, and paging stops.
+     *
+     * Only rows actually loaded set the cut-off (audit 2026-11-28 M9): with none yet (still
+     * loading, the indexer down) nothing unseen is hidden for good. The page starts over, so a
+     * load still in flight can't put cleared rows back.
+     *
+     * Posts switched off (audit 2026-11-29 N3): its rows aren't listed, so none of them is
+     * cleared, and Posts' cut-off stays where it was (iOS `loadPage` keeps `items = []` while
+     * Posts is off, so `newestLoaded` is nil).
+     */
+    fun clearAllNotifications(postsOn: Boolean = com.kachat.app.ui.KaPostsFeature.isEnabled) {
+        clearAllCutOff(_notifications.value.map { it.timestampMs }, postsOn)?.let { unseenStore.clearAll(it) }
+        resetSurface(PAGE_NOTIFICATIONS)
+        _notifications.value = emptyList()
+        updatePaging(PAGE_NOTIFICATIONS) { it.copy(hasMore = false, isLoadingMore = false, error = null, stalled = false) }
+    }
+
+    // One notifications load's stop at Clear All's cut-off: [ClearedPagingStop] (its own file).
 
     // MARK: - Engagement (who liked/disliked/reposted/quoted a post)
 

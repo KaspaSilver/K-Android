@@ -15,6 +15,7 @@ import com.kachat.app.services.tokens.TrestlyProvider
 import com.kachat.app.services.tokens.TrestlyTarget
 import com.kachat.app.services.tokens.TrestlyTrade
 import com.kachat.app.services.tokens.WalletToken
+import com.kachat.app.services.tokens.trestlyTargetIsThisAccount
 import com.kachat.app.util.KaspaUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -120,6 +121,17 @@ class SwapService @Inject constructor(
         private set
     var toAddress by mutableStateOf("")
         private set
+    /** The fresh slot [toAddress] previews, held ([WalletManager.holdFreshRegularIndex]) so no
+     *  other screen gives it out, and exactly the one the payout uses (iOS e0ecf6ec, audit
+     *  2026-11-29: the payout was worked out again at send time, so it could differ from what was
+     *  shown). */
+    private var freshPayoutIndex: Int? = null
+
+    /** A sale's address, picked on Sell's first step, by ChangeNOW exchange id: "Send KAS from K"
+     *  on its deposit screen sends from it (iOS 09c9e601 `sellSourceBySwapId`). In memory: a sale
+     *  reopened from the history after K restarts asks for the address again. Cleared on an account
+     *  switch (audit 2026-11-28 L7). */
+    val sellSourceBySwapId: MutableMap<String, TrestlyTarget> = HashMap()
 
     var estimateState by mutableStateOf(EstimateUiState())
         private set
@@ -133,6 +145,12 @@ class SwapService @Inject constructor(
     /** The address a kUSDT swap trades from: KAS leaves it and kUSDT lands on it (or the other way
      *  round). Null is the Chatting Address. Only plain (Schnorr) addresses. */
     var kusdtFrom by mutableStateOf<TrestlyTarget?>(null)
+        private set
+    /** [kusdtFrom] was tapped by the person (iOS efebfbf2 + 09c9e601 `pickedByPerson`), not set
+     *  by an address step's default pick: only a tap keeps Buy kUSDT's pick when a funded address
+     *  comes in with the live list (release audit 2026-11-29 N1). Kept here, not in the step, so
+     *  it lasts through the step going and coming back, as iOS's NavigationStack keeps it. */
+    var kusdtFromPickedByPerson by mutableStateOf(false)
         private set
     /** The pool's quote for what was typed, in the received side's base units. */
     var kusdtQuote by mutableStateOf<Long?>(null)
@@ -186,9 +204,11 @@ class SwapService @Inject constructor(
         val now = currentAccount()
         if (now == account) return
         account = now
+        sellSourceBySwapId.clear()
         history = loadHistory(now)
         estimateJob?.cancel()
         kusdtFrom = null
+        kusdtFromPickedByPerson = false
         kusdtQuote = null
         toAddressOverrideIndex = null
         toChatting = false
@@ -233,14 +253,34 @@ class SwapService @Inject constructor(
             return kusdtFromUnits
         }
 
+    /** The address [kusdtFromKasSompi] was read for. */
+    private var kusdtFromKasAddress: String? = null
+
+    /** A new swap screen (iOS 09c9e601 `resetPickedAddress`, audit 2026-11-28 M5): no address
+     *  picked for an earlier swap carries in. */
+    fun resetPickedAddress() {
+        kusdtFrom = null
+        kusdtFromPickedByPerson = false
+        refreshKusdtBalances()
+        rescheduleEstimate()
+    }
+
     /** Reads the Swap From address's KAS (its plain coins; kUSDT coins live at the token's own
-     *  script address, so they aren't counted). */
+     *  script address, so they aren't counted). A Kaspa sale too (iOS 09c9e601, audit 2026-11-28
+     *  L5): what the picked address holds is checked on the form. */
     fun refreshKusdtBalances() {
         balanceJob?.cancel()
         val address = kusdtTarget?.address
-        if (!isKusdt || address == null) {
+        if (!(isKusdt || kasIsSendSide) || address == null) {
             kusdtFromKasSompi = null
+            kusdtFromKasAddress = null
             return
+        }
+        // another address: the last one's balance never stands in for it (audit 2026-11-28 L2)
+        if (kusdtFromKasAddress != address) kusdtFromKasSompi = null
+        kusdtFromKasAddress = address
+        if (address.equals(walletManager.activeAddressFlow.value, ignoreCase = true)) {
+            if (walletService.balanceKnown.value) kusdtFromKasSompi = walletService.balance.value
         }
         balanceJob = scope.launch {
             val utxos = withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddress(address) } ?: return@launch
@@ -286,9 +326,11 @@ class SwapService @Inject constructor(
     }
 
     /** Swap from another address (kUSDT): the quote is that address's to make again (iOS
-     *  `setKusdtFrom`). */
-    fun chooseKusdtFrom(target: TrestlyTarget?) {
+     *  `setKusdtFrom`). [byPerson]: a tap on a row; false for an address step's default pick
+     *  ([kusdtFromPickedByPerson]). */
+    fun chooseKusdtFrom(target: TrestlyTarget?, byPerson: Boolean = true) {
         kusdtFrom = target
+        kusdtFromPickedByPerson = byPerson
         rescheduleEstimate()
     }
 
@@ -302,6 +344,7 @@ class SwapService @Inject constructor(
         kasIsSendSide = false
         chooseOtherCoin(SwapCoin.KUSDT)
         kusdtFrom = from
+        kusdtFromPickedByPerson = true
         typeAmount(TokenAmount.typed(units, WalletToken.KUSDT))
         refreshKusdtBalances()
     }
@@ -353,23 +396,29 @@ class SwapService @Inject constructor(
         refreshToAddress()
     }
 
-    /** The legacy slot the payout will take: one past the legacy chain. */
-    private fun nextFreshSpendingIndex(): Int? =
-        walletManager.getActiveAccount()?.let { WalletManager.legacyMaxSpendingIndex(it) + 1 }
+    /** The legacy slot the payout will take: past the legacy chain and past every slot handed
+     *  out elsewhere (the Receive QR's, a card buy's, waiting receive addresses), held for the
+     *  swap so none of them gives it out meanwhile (iOS e0ecf6ec `heldFreshPayoutIndex`). The same
+     *  slot while it's still unrevealed. A quantum primary's index never enters legacy arithmetic. */
+    private fun heldFreshPayoutIndex(): Int? =
+        walletManager.holdFreshRegularIndex(WalletManager.FreshSlotPurpose.SWAP_PAYOUT)
 
     fun refreshToAddress() {
         if (toChatting) {
+            freshPayoutIndex = null
             toAddress = walletManager.activeAddressFlow.value ?: ""
             return
         }
         val override = toAddressOverrideIndex
+        val fresh = if (override == null) heldFreshPayoutIndex() else null
+        freshPayoutIndex = fresh
         scope.launch {
             val address = withContext(Dispatchers.Default) {
-                val index = override ?: nextFreshSpendingIndex() ?: return@withContext ""
+                val index = override ?: fresh ?: return@withContext ""
                 try { walletManager.deriveSpendingAddress(index) } catch (e: Exception) { "" }
             }
             // still the choice it was worked out for (not the Chatting Address meanwhile)
-            if (!toChatting && override == toAddressOverrideIndex) toAddress = address
+            if (!toChatting && override == toAddressOverrideIndex && fresh == freshPayoutIndex) toAddress = address
         }
     }
 
@@ -532,8 +581,24 @@ class SwapService @Inject constructor(
         createSwapState = CreateSwapUiState(CreateSwapStatus.CREATING)
         val overrideIndex = toAddressOverrideIndex
         val landOnChatting = toChatting
+        // exactly the address previewed (iOS e0ecf6ec): its held slot, never one worked out again
+        val previewedIndex = freshPayoutIndex
+        val previewedAddress = toAddress
         val chattingAddress = walletManager.activeAddressFlow.value
         val typedPayout = payoutAddressText.trim()
+        // a Kaspa sale is sent from, and refunded to, the picked address: only one of this
+        // account's (an account switched under a listed pick, release audit 2026-11-29 S1), as
+        // Send's sendSourceMatchesAccount
+        if (from == SwapCoin.KAS) {
+            val soldFrom = kusdtTarget
+            if (soldFrom == null || !trestlyTargetIsThisAccount(walletManager, soldFrom)) {
+                createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.swap09c_not_this_account))
+                return
+            }
+        }
+        // only an address of the signed-in account is a refund address (iOS e0ecf6ec)
+        val soldFromIsOwn = kusdtTarget?.let { t -> t.spendingIndex?.let { walletManager.isOwnRegularAddress(t.address, it) } } ?: false
+        val refund = saleRefundAddress(from, kusdtTarget, chattingAddress, soldFromIsOwn)
 
         scope.launch {
             // Into KAS: a fresh, never-used spending address by default (so exchange-received coins
@@ -542,15 +607,26 @@ class SwapService @Inject constructor(
             val payoutAddress = if (to.ticker == "kas" && landOnChatting) {
                 // picked on Buy's "where" step (iOS 824a30bb)
                 chattingAddress ?: ""
-            } else if (to.ticker == "kas") {
+            } else if (to.ticker == "kas" && overrideIndex != null) {
                 withContext(Dispatchers.Default) {
-                    try {
-                        val index = overrideIndex ?: walletService.generateNextSpendingAddress()
-                        walletManager.deriveSpendingAddress(index)
-                    } catch (e: Exception) {
-                        ""
-                    }
+                    try { walletManager.deriveSpendingAddress(overrideIndex) } catch (e: Exception) { "" }
                 }
+            } else if (to.ticker == "kas") {
+                // exactly the address previewed (iOS e0ecf6ec, audit 2026-11-29): its held slot,
+                // revealed now so it's watched; refused when they differ
+                val derived = withContext(Dispatchers.Default) {
+                    val index = previewedIndex ?: return@withContext null
+                    val address = runCatching { walletManager.deriveSpendingAddress(index) }.getOrNull() ?: return@withContext null
+                    address.takeIf { payoutMatchesPreview(it, previewedAddress) && walletManager.isOwnRegularAddress(it, index) }
+                }
+                if (derived == null || previewedIndex == null || startedOn != account) {
+                    createSwapState = if (startedOn != account) CreateSwapUiState()
+                    else CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.e0e_swap_payout_not_set_up))
+                    refreshToAddress()
+                    return@launch
+                }
+                withContext(Dispatchers.Default) { walletManager.extendRegularChain(previewedIndex) }
+                derived
             } else {
                 typedPayout
             }
@@ -568,6 +644,7 @@ class SwapService @Inject constructor(
             try {
                 val response = ChangeNowApiClient.createTransaction(
                     from.ticker, from.network, to.ticker, to.network, amountStr, payoutAddress, extraId,
+                    refundAddress = refund,
                 )
                 val payinAddress = response.payinAddress?.trim().orEmpty()
                 if (payinAddress.isEmpty()) {
@@ -580,13 +657,17 @@ class SwapService @Inject constructor(
                     return@launch
                 }
                 val payinExtraId = response.payinExtraId?.trim()?.takeIf { it.isNotEmpty() }
+                // What ChangeNOW expects as the deposit (iOS e0ecf6ec, audit 2026-11-29): its own
+                // `fromAmount`, which [answerMatches] allows within 1% of the one typed. The card,
+                // Copy Amount and Send KAS from K all use this, never the typed figure.
+                val depositAmount = depositAmountText(response.fromAmount, amountStr, amount, from)
                 val transaction = SwapTransaction(
                     id = response.id,
                     fromTicker = from.ticker,
                     fromNetwork = from.network,
                     toTicker = to.ticker,
                     toNetwork = to.network,
-                    fromAmount = amountStr,
+                    fromAmount = depositAmount,
                     toAmount = response.toAmount?.let { formatQuotedAmount(it) } ?: "",
                     payinAddress = payinAddress,
                     payoutAddress = payoutAddress,
@@ -785,6 +866,10 @@ class SwapService @Inject constructor(
         val type: String,
         val amountKas: Double,
         val fiatValue: Double,
+        /** The currency [fiatValue] is in (lowercase ISO code): "usd" for a dollar stablecoin,
+         *  null when the other coin isn't money (BTC, ETH...): the entry is then added unpriced and
+         *  priced by date (iOS e0ecf6ec, audit 2026-11-29). */
+        val currency: String?,
         val timestampMillis: Long,
         val notes: String,
     )
@@ -802,6 +887,49 @@ class SwapService @Inject constructor(
 
         /** Bump when the agreements' text changes: everyone is asked again. */
         const val AGREEMENTS_VERSION = 1
+
+        /** Where ChangeNOW refunds a Kaspa sale (iOS 09c9e601 `saleRefundAddress`, audit
+         *  2026-11-28 L6): the address sold from when it's a regular one, else the Chatting
+         *  Address. None for other coins (paid from elsewhere). Only an address of the signed-in
+         *  account ([soldFromIsOwn], iOS e0ecf6ec): a pick carried over from another account is
+         *  never a refund address; the Chatting Address stands in for it. */
+        fun saleRefundAddress(from: SwapCoin, soldFrom: TrestlyTarget?, chattingAddress: String?, soldFromIsOwn: Boolean = true): String? {
+            if (from != SwapCoin.KAS) return null
+            val index = soldFrom?.spendingIndex
+            if (soldFrom != null && index != null && !WalletManager.isQuantumIndex(index) && soldFromIsOwn) return soldFrom.address
+            return chattingAddress
+        }
+
+        /** Whether the payout address worked out at send time is the one previewed (letter case
+         *  aside; iOS e0ecf6ec). An empty preview is never a match. */
+        fun payoutMatchesPreview(derived: String, previewed: String): Boolean =
+            previewed.isNotEmpty() && derived.equals(previewed, ignoreCase = true)
+
+        /** The deposit amount to store and show (iOS e0ecf6ec `depositAmountText`): ChangeNOW's
+         *  answer when it gave one that differs from what was typed (at KAS's 8 places, more for
+         *  other coins), else the typed text as typed. KAS is rounded UP to the sompi, so a deposit
+         *  is never a sompi short of what ChangeNOW expects. */
+        fun depositAmountText(answered: Double?, typed: String, typedValue: Double, coin: SwapCoin): String {
+            if (answered == null || !answered.isFinite() || answered <= 0) return typed
+            if (answered == typedValue) return typed
+            if (coin.ticker == "kas") {
+                val sompi = ceil(answered * 100_000_000)
+                if (!sompi.isFinite() || sompi <= 0 || sompi >= 1e18) return typed
+                var text = String.format(Locale.US, "%.8f", sompi / 100_000_000)
+                text = text.trimEnd('0').trimEnd('.')
+                return text
+            }
+            var text = String.format(Locale.US, "%.12f", answered)
+            text = text.trimEnd('0').trimEnd('.')
+            return text
+        }
+
+        /** Tickers whose amount is a US dollar figure (iOS e0ecf6ec `isDollarTicker`): kUSDT and
+         *  ChangeNOW's USDT / USDC on any network, and DAI. */
+        fun isDollarTicker(ticker: String): Boolean {
+            val t = ticker.lowercase()
+            return t == "kusdt" || t == "dai" || t.startsWith("usdt") || t.startsWith("usdc")
+        }
 
         fun historyKey(account: String): String = "kachat_swap_history_$account"
         fun agreementsStorageKey(version: Int, account: String): String = "kachat_swap_agreements_v${version}_$account"
@@ -855,11 +983,15 @@ class SwapService @Inject constructor(
         fun portfolioPrefill(swap: SwapTransaction): PortfolioPrefill? {
             val isKasReceived = swap.toTicker == "kas"
             val amountKas = (if (isKasReceived) swap.toAmount else swap.fromAmount).toDoubleOrNull() ?: return null
-            val fiatValue = (if (isKasReceived) swap.fromAmount else swap.toAmount).toDoubleOrNull() ?: return null
+            val otherAmount = (if (isKasReceived) swap.fromAmount else swap.toAmount).toDoubleOrNull() ?: return null
+            // a dollar stablecoin's amount is US dollars; any other coin's is no price at all: the
+            // entry is added unpriced and Portfolio's backfill prices it by date (iOS e0ecf6ec)
+            val isDollar = isDollarTicker(if (isKasReceived) swap.fromTicker else swap.toTicker)
             return PortfolioPrefill(
                 type = if (isKasReceived) "buy" else "sell",
                 amountKas = amountKas,
-                fiatValue = fiatValue,
+                fiatValue = if (isDollar) otherAmount else 0.0,
+                currency = if (isDollar) "usd" else null,
                 timestampMillis = swap.createdAtMillis,
                 notes = if (swap.isTrestly) "kUSDT swap (Trestly) ${swap.id}" else "ChangeNOW swap ${swap.id}",
             )

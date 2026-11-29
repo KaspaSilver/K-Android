@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">取消</string>
     <string name="kp_check_address_history_before_trying_again">请先查看该地址的记录再重试。</string>
     <string name="kp_trade_may_have_gone_through">交易可能已经完成。</string>
-    <string name="kp_checking_address_lld_5b84c">正在检查地址 #%1$s</string>
     <string name="kp_close_bbfa7">关闭</string>
     <string name="kp_coin_just_spent">刚被一笔发送花掉</string>
     <string name="kp_coin_locked_by_covenant">已被契约锁定</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">你的聊天地址和普通地址可以持有 kUSDT，抗量子地址不行。“接收”会给你一个新的普通地址，这样付款不会与你的 .kachat 名称关联。</string>
     <string name="kp_kusdt_not_audited">尚未经过独立审计。只持有你能承受损失的金额。</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT 是来自 Ethereum 和 BNB Chain 的 USDT，以 1:1 存放在 Trestly 的金库中，并作为代币在 Kaspa 上发行。它不是由 Tether 发行的，只有 Trestly 能把它换回 USDT。</string>
-    <string name="kp_lld_found_so_far_c6c1d">目前已找到 %1$s 个</string>
     <string name="kp_market_cap_d5533">市值</string>
     <string name="kp_minimum_the_site_set">网站设定的最低值</string>
     <string name="kp_mining_estimate_basis">按网络算力 %1$s、区块奖励 %2$s 计算。未扣除矿池费用、电费和运气因素，且两个数值都会变化。</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">与此行一起记录，以便再次添加时能识别此交易。</string>
     <string name="kp_records_buy_or_sell_in_portfolio">将其记录为你所选投资组合中的买入或卖出。</string>
     <string name="kp_remove_from_the_pool">从资金池取出</string>
-    <string name="kp_rename_account_90ddc">重命名账户</string>
     <string name="kp_rename_d3f4c">重命名</string>
     <string name="kp_reorder_33d99">调整顺序</string>
     <string name="kp_reorder_portfolios_246bf">调整投资组合顺序</string>

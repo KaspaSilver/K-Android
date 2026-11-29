@@ -70,14 +70,12 @@ class TokenViewModel @Inject constructor(
 
     fun holdings(token: WalletToken = WalletToken.KUSDT): List<TokenHolding> = wallet.holdings(token)
     fun balance(token: WalletToken = WalletToken.KUSDT): Long? = wallet.balance(token)
-    fun kasHeld(token: WalletToken = WalletToken.KUSDT): Long = wallet.kasHeld(token)
     fun coins(holding: TokenHolding): List<KusdtBalances.Coin> = wallet.coins(holding)
     fun activity(token: WalletToken = WalletToken.KUSDT): List<TokenActivity> = wallet.activity(token)
     fun activity(token: WalletToken, holding: TokenHolding): List<TokenActivity> = wallet.activity(token, holding)
     suspend fun listedHoldings(token: WalletToken = WalletToken.KUSDT): List<TokenHolding> =
         withContext(Dispatchers.Default) { wallet.listedHoldings(token) }
     suspend fun label(holding: TokenHolding): String = withContext(Dispatchers.Default) { wallet.label(holding) }
-    suspend fun heldOnText(token: WalletToken = WalletToken.KUSDT): String = withContext(Dispatchers.Default) { wallet.heldOnText(token) }
 
     // MARK: Lookups (fire and forget; watch [isRefreshing] / [isDiscovering] / [lastError])
 
@@ -116,7 +114,10 @@ class TokenViewModel @Inject constructor(
 
     /** Receive's fresh regular address (derived only); [revealFreshReceiveAddress] once it's
      *  copied or shared. */
-    suspend fun freshReceiveAddress(): Pair<Int, String>? = withContext(Dispatchers.Default) { wallet.freshReceiveAddress() }
+    suspend fun freshReceiveAddress(): Pair<Int, String>? =
+        withContext(Dispatchers.Default) { wallet.freshReceiveAddress(com.kachat.app.services.WalletManager.FreshSlotPurpose.KUSDT_RECEIVE) }
+    /** Shown but never handed out: other screens may give it out (iOS e0ecf6ec). */
+    fun releaseFreshReceiveAddress() = wallet.releaseFreshReceiveAddress(com.kachat.app.services.WalletManager.FreshSlotPurpose.KUSDT_RECEIVE)
     suspend fun revealFreshReceiveAddress(index: Int) = wallet.revealFreshReceiveAddress(index)
 
     // MARK: Build and send

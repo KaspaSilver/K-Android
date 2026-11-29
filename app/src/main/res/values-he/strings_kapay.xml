@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">ביטול</string>
     <string name="kp_check_address_history_before_trying_again">בדקו את היסטוריית הכתובת לפני שתנסו שוב.</string>
     <string name="kp_trade_may_have_gone_through">ייתכן שהעסקה בוצעה.</string>
-    <string name="kp_checking_address_lld_5b84c">בודק כתובת #%1$s</string>
     <string name="kp_close_bbfa7">סגור</string>
     <string name="kp_coin_just_spent">הוצא זה עתה בשליחה</string>
     <string name="kp_coin_locked_by_covenant">נעולה על ידי קובננט</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">כתובת הצ\'אט והכתובות הרגילות שלכם יכולות להחזיק kUSDT; כתובות עמידות לקוונטים לא. קבלה נותנת כתובת רגילה חדשה, כדי שתשלום לא יקושר לשם ה-.kachat שלכם.</string>
     <string name="kp_kusdt_not_audited">עדיין לא עבר ביקורת עצמאית. החזיקו רק סכום שאתם יכולים להרשות לעצמכם להפסיד.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT הוא USDT מ-Ethereum ומ-BNB Chain, שמוחזק 1:1 בכספת של Trestly ומונפק כטוקן ב-Kaspa. הוא לא מונפק על ידי Tether, ורק Trestly יכולה להמיר אותו בחזרה ל-USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">%1$s נמצאו עד כה</string>
     <string name="kp_market_cap_d5533">שווי שוק</string>
     <string name="kp_minimum_the_site_set">המינימום שהאתר קבע</string>
     <string name="kp_mining_estimate_basis">לפי קצב גיבוב רשת של %1$s ותגמול בלוק של %2$s. לפני עמלות בריכה, חשמל ומזל, ושני הנתונים משתנים.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">נרשם עם השורה, כדי שהעסקה הזו תזוהה אם תוסיפו אותה שוב.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">רושם אותה כקנייה או כמכירה בתיק השקעות לבחירתך.</string>
     <string name="kp_remove_from_the_pool">משיכה מהמאגר</string>
-    <string name="kp_rename_account_90ddc">שנה שם חשבון</string>
     <string name="kp_rename_d3f4c">שנה שם</string>
     <string name="kp_reorder_33d99">סידור מחדש</string>
     <string name="kp_reorder_portfolios_246bf">סידור מחדש של תיקי ההשקעות</string>

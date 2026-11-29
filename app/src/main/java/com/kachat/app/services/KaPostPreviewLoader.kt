@@ -41,7 +41,7 @@ class KaPostPreviewLoader @Inject constructor(
     private val lock = Mutex()
     // Bounded: one entry per linked post ever shown, until the process died (audit 2026-11-27 R9).
     private val cache = BoundedLruMap<String, KaPostPreview>(BoundedLruMap.KAPOST_CACHE_ENTRIES)
-    private val misses = BoundedLruMap<String, Long>(BoundedLruMap.KAPOST_CACHE_ENTRIES)
+    private val misses = BoundedLruMap<String, Long>(BoundedLruMap.KAPOST_FAILURE_ENTRIES)
     private val inFlight = HashMap<String, CompletableDeferred<KaPostPreview?>>()
 
     fun cached(txId: String): KaPostPreview? = synchronized(cache) { cache[txId] }

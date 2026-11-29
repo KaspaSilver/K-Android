@@ -863,7 +863,6 @@
     <string name="send_to">ارسال به</string>
     <string name="couldnt_send_saved_as_draft">ارسال نشد. به‌صورت پیش‌نویس در این گفتگو ذخیره شد.</string>
     <string name="wallet_title">کیف پول</string>
-    <string name="wallet_total_balance">موجودی کل</string>
     <string name="wallet_chatting">گفتگو</string>
     <string name="wallet_spending">خرج کردن</string>
     <string name="wallet_send">ارسال</string>
@@ -1508,7 +1507,6 @@
     <string name="kusdt_send_changed">این ارسال هنگام باز بودن صفحه تغییر کرد. چیزی ارسال نشد: دوباره بررسی کنید و بکشید.</string>
     <string name="kusdt_not_confirmed">تأیید نشد: شبکه پاسخ نداد. ممکن است هنوز انجام شود. «دوباره» همان تراکنش را می‌فرستد، پس دوبار پرداخت نمی‌شود.</string>
     <string name="kusdt_build_failed">تراکنش ساخته نشد. چیزی فرستاده نشد.</string>
-    <string name="token_held_on_addresses">%1$d آدرس</string>
     <string name="token_received_title">%1$s دریافت شد</string>
     <string name="connection_not_set">تنظیم نشده</string>
     <string name="connection_trestly">Trestly</string>
@@ -1535,7 +1533,6 @@
     <string name="composer_send_dollars_subtitle">به این مخاطب دلار (kUSDT) بفرستید.</string>
     <string name="generate_new_address">ایجاد آدرس جدید</string>
     <string name="send_dollars">ارسال دلار</string>
-    <string name="tap_to_manage">برای مدیریت ضربه بزنید</string>
     <string name="token_about_kusdt">kUSDT همان USDT از Ethereum و BNB Chain است که 1:1 در خزانه Trestly نگهداری و به‌صورت توکن روی Kaspa صادر می‌شود. Tether آن را صادر نمی‌کند و فقط Trestly می‌تواند آن را دوباره به USDT تبدیل کند.</string>
     <string name="token_about_title">دربارهٔ %1$s</string>
     <string name="token_activity_bridged_in">واریز از پل</string>
@@ -1548,7 +1545,6 @@
     <string name="token_amount_accessibility">مبلغ (%1$s)</string>
     <string name="token_available">در دسترس: %1$s</string>
     <string name="token_back_to_this_address">برگشت به این آدرس</string>
-    <string name="token_balance_title">موجودی %1$s</string>
     <string name="token_bridged_by">پل %1$s</string>
     <string name="token_building_transaction">در حال ساخت تراکنش…</string>
     <string name="token_check_again">بررسی مجدد</string>
@@ -1569,7 +1565,6 @@
     <string name="token_found_addresses">%1$d آدرس با %2$s پیدا شد.</string>
     <string name="token_fund_hint">انتخاب کنید KAS از کدام آدرستان بیاید، به بالا بکشید و به اینجا برمی‌گردید.</string>
     <string name="token_goes_with_it">همراهش می‌رود</string>
-    <string name="token_held_on">نگهداری روی</string>
     <string name="token_held_with_it">%1$s همراهش نگه داشته شده</string>
     <string name="token_hidden_count">%1$d پنهان: همچنان در جمع حساب می‌شوند.</string>
     <string name="token_hide_address_subtitle">آن را از این فهرست برمی‌دارد. در نمایش آدرس‌های %1$s دوباره فعالش کنید.</string>

@@ -82,6 +82,19 @@ class GlobalNotificationCenterStore @Inject constructor(
 
     private fun entriesKey(wallet: String) = "entries_$wallet"
     private fun seenKey(wallet: String) = "seen_$wallet"
+    private fun removedKey(wallet: String) = "removed_$wallet"
+    private fun mentionsClearedKey(wallet: String) = "mentionsCleared_$wallet"
+
+    /** The newest mention Clear All took away (ms; iOS `mentionsClearedThrough`, audit 2026-11-28
+     *  L8): a room's backfill of older mentions doesn't refill a cleared bell. Mentions only: a
+     *  receive found late by the catch-up is still news. */
+    private var mentionsClearedThrough: Long = 0L
+
+    /** Rows the person deleted or cleared (iOS a0271930, owner 2026-11-28), oldest first, newest
+     *  1,000 kept: [record] refuses them, so a room's mention backfill or a reminder can't bring
+     *  one back. */
+    private var removedIdList: List<String> = emptyList()
+    private var removedIds: Set<String> = emptySet()
 
     /** Loads the signed-in wallet's feed (account switches reload by themselves, see init). */
     @Synchronized
@@ -99,8 +112,14 @@ class GlobalNotificationCenterStore @Inject constructor(
             // signed out: the bell is empty, never the last account's
             _entries.value = emptyList()
             _lastSeenAt.value = 0L
+            removedIdList = emptyList()
+            removedIds = emptySet()
+            mentionsClearedThrough = 0L
             return
         }
+        mentionsClearedThrough = prefs.getLong(mentionsClearedKey(wallet), 0L)
+        removedIdList = KaPostsUnseenStore.decodeIds(prefs.getString(removedKey(wallet), null))
+        removedIds = removedIdList.toSet()
         val loaded = try {
             gson.fromJson(prefs.getString(entriesKey(wallet), null) ?: "[]", listType) ?: emptyList()
         } catch (_: Exception) { emptyList<Entry>() }
@@ -128,7 +147,8 @@ class GlobalNotificationCenterStore @Inject constructor(
         if (source !in IN_BELL) return
         reloadIfNeeded()
         if (loadedWallet == null) return
-        if (id.isEmpty() || _entries.value.any { it.id == id }) return
+        if (id.isEmpty() || isRefused(id, removedIds) || _entries.value.any { it.id == id }) return
+        if (isClearedMention(source, timestampMs, mentionsClearedThrough)) return
         val current = _entries.value
         val updated = withEntry(current, Entry(id, source, title, body, timestampMs, targetId), maxEntries)
         // older than everything in a full list: the trim would drop it at once
@@ -176,17 +196,57 @@ class GlobalNotificationCenterStore @Inject constructor(
         prefs.edit().putLong(seenKey(wallet), _lastSeenAt.value).apply()
     }
 
+    /** Swipe to delete in the bell (iOS a0271930 `remove(id:)`): gone for good on this phone. */
+    @Synchronized
+    fun remove(id: String) {
+        if (loadedWallet == null || _entries.value.none { it.id == id }) return
+        rememberRemoved(listOf(id))
+        _entries.value = _entries.value.filterNot { it.id == id }
+        persist()
+    }
+
+    /** Every row (iOS a0271930): the rows' ids are remembered, so none comes back. */
     @Synchronized
     fun clearAll() {
-        if (loadedWallet == null) return
-        _entries.value = emptyList()
+        remove(_entries.value.map { it.id })
+    }
+
+    /**
+     * The bell's Clear All of the rows it showed: rows held back while older Posts pages were
+     * still to come weren't seen, so they stay (iOS audit 2026-11-29 `remove(ids:)`). The mention
+     * cut-off is set from the removed rows only, and their ids are remembered.
+     */
+    @Synchronized
+    fun remove(ids: Collection<String>) {
+        val wallet = loadedWallet ?: return
+        if (ids.isEmpty()) return
+        val idSet = ids.toSet()
+        val removed = _entries.value.filter { it.id in idSet }
+        if (removed.isEmpty()) return
+        val through = mentionsClearedThroughAfterClear(removed, mentionsClearedThrough)
+        if (through != mentionsClearedThrough) {
+            mentionsClearedThrough = through
+            prefs.edit().putLong(mentionsClearedKey(wallet), through).apply()
+        }
+        rememberRemoved(removed.map { it.id })
+        _entries.value = _entries.value.filterNot { it.id in idSet }
         persist()
+    }
+
+    private fun rememberRemoved(ids: List<String>) {
+        val wallet = loadedWallet ?: return
+        val updated = KaPostsUnseenStore.rememberCapped(removedIdList, ids, KaPostsUnseenStore.MAX_REMEMBERED)
+        if (updated === removedIdList) return
+        removedIdList = updated
+        removedIds = updated.toSet()
+        prefs.edit().putString(removedKey(wallet), KaPostsUnseenStore.encodeIds(updated)).apply()
     }
 
     /** Delete Account: one wallet's feed, from this device (iOS d063b897). */
     @Synchronized
     fun removeAllData(walletAddress: String) {
-        prefs.edit().remove(entriesKey(walletAddress)).remove(seenKey(walletAddress)).apply()
+        prefs.edit().remove(entriesKey(walletAddress)).remove(seenKey(walletAddress)).remove(removedKey(walletAddress))
+            .remove(mentionsClearedKey(walletAddress)).apply()
         if (loadedWallet == walletAddress) {
             // a save still waiting would write the feed back
             pendingSave?.cancel()
@@ -194,6 +254,9 @@ class GlobalNotificationCenterStore @Inject constructor(
             loadedWallet = null
             _entries.value = emptyList()
             _lastSeenAt.value = 0L
+            removedIdList = emptyList()
+            removedIds = emptySet()
+            mentionsClearedThrough = 0L
         }
     }
 
@@ -214,6 +277,30 @@ class GlobalNotificationCenterStore @Inject constructor(
 
     companion object {
         private const val TAG = "GlobalNotifCenter"
+
+        /** [record] refuses a row the person deleted or cleared (iOS a0271930). Pure, for tests. */
+        fun isRefused(id: String, removedIds: Set<String>): Boolean = id in removedIds
+
+        /** A mention at or before the newest one Clear All took away stays out (iOS audit
+         *  2026-11-28 L8); other rows aren't held to it. Pure, for tests. */
+        fun isClearedMention(source: String, timestampMs: Long, mentionsClearedThrough: Long): Boolean =
+            source == SOURCE_MENTION && timestampMs <= mentionsClearedThrough
+
+        /** The mention cut-off after Clear All of [entries]: their newest mention, when newer than
+         *  [current], else [current]. Pure, for tests. */
+        /**
+         * The wallet rows Profile's bell lists beside the Posts rows (iOS 148a5331 `rows`): while
+         * older Posts pages are still to come, a row older than the oldest loaded post waits for
+         * them, so the order stays right as the list grows. [oldestPostMs] is null with no Posts
+         * rows shown (Posts off, or none loaded): then every row shows.
+         */
+        fun shownInBell(entries: List<Entry>, oldestPostMs: Long?, morePostPagesToCome: Boolean): List<Entry> =
+            if (morePostPagesToCome && oldestPostMs != null) entries.filter { it.timestampMs >= oldestPostMs } else entries
+
+        fun mentionsClearedThroughAfterClear(entries: List<Entry>, current: Long): Long {
+            val newest = entries.filter { it.source == SOURCE_MENTION }.maxOfOrNull { it.timestampMs } ?: return current
+            return maxOf(newest, current)
+        }
 
         /** How long a recorded row waits for others before the feed is saved (iOS P9: 1 s). */
         private const val SAVE_DELAY_MS = 1_000L

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Wallet Receive sheet, Tap To Fund Your Chatting Address -->
+<resources>
+    <string name="fund09c_tap_to_fund">برای شارژ آدرس گفتگو ضربه بزنید</string>
+    <string name="fund09c_receive_kaspa_sub">کد QR آدرس گفتگو را برای دریافت پرداخت نشان دهید، یا آدرس را کپی کنید.</string>
+    <string name="wallet09c_receive_chatting_sub">نشانی‌ای که دیگران به آن پیام می‌دهند و پرداخت می‌کنند.</string>
+    <string name="wallet09c_receive_fresh_sub">آدرسی تازه که هرگز استفاده نشده، تا این پرداخت از نام کاربری و گفتگوهای شما جدا بماند.</string>
+</resources>

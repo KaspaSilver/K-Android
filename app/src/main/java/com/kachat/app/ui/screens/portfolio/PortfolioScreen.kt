@@ -147,6 +147,8 @@ import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.ui.theme.iosGlass
 import com.kachat.app.util.currencySymbolFor
 import com.kachat.app.util.formatFiatAmount
+import com.kachat.app.util.currencyMinorUnits
+import com.kachat.app.util.roundedForDisplay
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import com.kachat.app.util.formatKasAmount
@@ -175,21 +177,62 @@ import androidx.compose.foundation.text.BasicTextField
  * For a single coin's price rather than a fiat total — KAS trades under 1 unit of most tracked
  * currencies, where 2 decimals (CoinGecko rounds 0.0288... to "0.03") loses essentially all the
  * precision that actually distinguishes one day's price from the next. Sub-1 prices get 5
- * decimals instead; anything 1 and up still just gets the usual 2.
+ * decimals instead; anything 1 and up the currency's own decimals - except a zero-decimal
+ * currency (yen, won, rupiah) keeps two under 100, so ¥15.23 isn't ¥15. Bitcoin in full. The
+ * sign is taken after rounding (iOS e0ecf6ec `PortfolioFormat.price`, audit 2026-11-29).
  */
-private fun formatUsdPrice(value: Double, currencyCode: String): String {
-    val sign = if (value < 0) "-" else ""
-    val decimals = if (kotlin.math.abs(value) < 1.0) 5 else 2
-    return "$sign${currencySymbolFor(currencyCode)}${portfolioDecimal(kotlin.math.abs(value), decimals)}"
+internal fun formatUsdPrice(value: Double, currencyCode: String): String {
+    if (currencyCode == "btc") return formatPortfolioBitcoin(value)
+    val minor = currencyMinorUnits(currencyCode)
+    val magnitude = kotlin.math.abs(value)
+    val decimals = if (magnitude < 1.0) 5 else if (minor == 0 && magnitude < 100) 2 else minor
+    val rounded = roundedForDisplay(value, decimals)
+    val sign = if (rounded < 0) "-" else ""
+    return "$sign${currencySymbolFor(currencyCode)}${portfolioDecimal(kotlin.math.abs(rounded), decimals)}"
 }
 
-/** A fiat figure on the Portfolio tab: [formatFiatAmount]'s symbol and two decimals, in the
- *  in-app language's decimal and grouping marks ([portfolioDecimal], iOS 5848fb0
- *  `PortfolioFormat.currency`), so rows, totals and the picker cards read alike. */
+/** A fiat figure on the Portfolio tab: [formatFiatAmount]'s symbol and the currency's own
+ *  decimals ([currencyMinorUnits]: none for yen, won and rupiah; bitcoin in full), in the in-app
+ *  language's decimal and grouping marks ([portfolioDecimal], iOS 5848fb0
+ *  `PortfolioFormat.currency`), so rows, totals and the picker cards read alike. Its sign is
+ *  taken after rounding, so a few hundredths of a cent read "$0.00", not "-$0.00" (iOS e0ecf6ec). */
 internal fun formatPortfolioFiat(value: Double, currencyCode: String): String {
-    val sign = if (value < 0) "-" else ""
-    return "$sign${currencySymbolFor(currencyCode)}${portfolioDecimal(kotlin.math.abs(value), 2)}"
+    if (currencyCode == "btc") return formatPortfolioBitcoin(value)
+    val digits = currencyMinorUnits(currencyCode)
+    val rounded = roundedForDisplay(value, digits)
+    val sign = if (rounded < 0) "-" else ""
+    return "$sign${currencySymbolFor(currencyCode)}${portfolioDecimal(kotlin.math.abs(rounded), digits)}"
 }
+
+/** [formatPortfolioFiat] with a "+" on a gain - only one that is still a gain once rounded, so a
+ *  profit of a tenth of a cent doesn't read "+$0.00" (iOS e0ecf6ec `signedCurrency`). */
+internal fun formatPortfolioSignedFiat(value: Double, currencyCode: String): String =
+    (if (portfolioDisplayed(value, currencyCode) > 0) "+" else "") + formatPortfolioFiat(value, currencyCode)
+
+/** [value] as [formatPortfolioFiat] writes it, for deciding a figure's color the way it reads: an
+ *  amount that rounds to zero is neither green nor red (iOS e0ecf6ec `PortfolioFormat.displayed`). */
+internal fun portfolioDisplayed(value: Double, currencyCode: String): Double =
+    if (currencyCode == "btc") roundedForDisplay(value, portfolioBitcoinDecimals(value))
+    else roundedForDisplay(value, currencyMinorUnits(currencyCode))
+
+/** A bitcoin amount in full: eight decimals at the least (a satoshi is the smallest unit), more
+ *  for a figure as small as one KAS in bitcoin, so at least four digits of it show. Sign after
+ *  rounding: no "-₿0.00000000" (iOS `PortfolioFormat.bitcoin`, e0ecf6ec). */
+internal fun formatPortfolioBitcoin(value: Double): String {
+    val decimals = portfolioBitcoinDecimals(value)
+    val rounded = roundedForDisplay(value, decimals)
+    return (if (rounded < 0) "-" else "") + "₿" + portfolioDecimal(kotlin.math.abs(rounded), decimals)
+}
+
+private fun portfolioBitcoinDecimals(value: Double): Int {
+    val magnitude = kotlin.math.abs(value)
+    if (magnitude <= 0 || magnitude >= 0.0001) return 8
+    return (kotlin.math.ceil(-kotlin.math.log10(magnitude)).toInt() + 3).coerceIn(8, 12)
+}
+
+/** One decimal, and no "-0.0" for a loss that rounds away (iOS e0ecf6ec `percent`). */
+internal fun formatPortfolioPercent(value: Double): String =
+    String.format(Locale.US, "%.1f", roundedForDisplay(value, 1))
 
 /**
  * [value] with exactly [digits] decimals and grouping, in the decimal and grouping marks of the
@@ -850,19 +893,22 @@ private fun PortfolioTransactionsContent(
 
     if (showAddDialog || editingTransaction != null) {
         val existing = editingTransaction
+        // What the amounts here are in: an existing row's own currency (its price is shown and
+        // saved in it), else the app's (iOS e0ecf6ec).
+        val editorCurrency = existing?.fiatCurrency ?: currencyCode
         TransactionDialog(
             existing = existing,
             currentPriceUsd = currentPriceUsd,
-            currencyCode = currencyCode,
+            currencyCode = editorCurrency,
             onDismiss = {
                 showAddDialog = false
                 editingTransaction = null
             },
             onSave = { type, amountKas, fiatValue, timestampMillis, notes ->
                 if (existing != null) {
-                    viewModel.updateTransaction(existing.id, type, amountKas, fiatValue, timestampMillis, notes)
+                    viewModel.updateTransaction(existing.id, type, amountKas, fiatValue, timestampMillis, notes, currency = editorCurrency)
                 } else {
-                    viewModel.addTransaction(type, amountKas, fiatValue, timestampMillis, notes)
+                    viewModel.addTransaction(type, amountKas, fiatValue, timestampMillis, notes, currency = editorCurrency)
                 }
                 showAddDialog = false
                 editingTransaction = null
@@ -1701,7 +1747,7 @@ private fun ChartLoading(height: Dp) {
  * Large money in the form people actually quote it: $2.4B, not $2,412,880,314.00. A market cap
  * written out in full is a wall of digits that has to be counted to be understood.
  */
-private fun formatCompactFiat(value: Double, currencyCode: String): String {
+internal fun formatCompactFiat(value: Double, currencyCode: String): String {
     val magnitude = kotlin.math.abs(value)
     val (scaled, suffix) = when {
         magnitude >= 1_000_000_000_000.0 -> magnitude / 1_000_000_000_000.0 to "T"
@@ -1710,8 +1756,10 @@ private fun formatCompactFiat(value: Double, currencyCode: String): String {
         magnitude >= 1_000.0 -> magnitude / 1_000.0 to "K"
         else -> magnitude to ""
     }
-    val decimals = if (scaled < 10) 2 else if (scaled < 100) 1 else 0
-    val sign = if (value < 0) "-" else ""
+    // A zero-decimal currency's figure under a thousand is whole (iOS e0ecf6ec).
+    val decimals = if (suffix.isEmpty() && currencyMinorUnits(currencyCode) == 0) 0 else if (scaled < 10) 2 else if (scaled < 100) 1 else 0
+    // Sign after rounding, so nothing reads "-$0.00".
+    val sign = if (value < 0 && roundedForDisplay(scaled, decimals) > 0) "-" else ""
     return sign + currencySymbolFor(currencyCode) + String.format(Locale.US, "%.${decimals}f", scaled) + suffix
 }
 
@@ -1812,10 +1860,12 @@ internal fun formatChartAmount(value: Double, unitCode: String, pair: com.kachat
         magnitude >= 1 -> 4
         else -> (kotlin.math.ceil(-kotlin.math.log10(magnitude)).toInt() + 4).coerceIn(8, 12)
     }
-    // The in-app language's marks (iOS 5848fb0), trimmed of trailing zeros as before.
-    val sign = if (value < 0) "-" else ""
+    // The in-app language's marks (iOS 5848fb0), trimmed of trailing zeros as before. Sign after
+    // rounding, so a figure that rounds away isn't "-0" (iOS e0ecf6ec pairAmount).
+    val rounded = roundedForDisplay(value, decimals)
+    val sign = if (rounded < 0) "-" else ""
     val separator = portfolioDecimalSeparator()
-    return sign + portfolioDecimal(magnitude, decimals).trimEnd('0').trimEnd(separator) + suffix
+    return sign + portfolioDecimal(kotlin.math.abs(rounded), decimals).trimEnd('0').trimEnd(separator) + suffix
 }
 
 /**
@@ -2398,8 +2448,16 @@ fun PortfolioValueChartScreen(
 private fun PortfolioValueStatsCard(summary: PortfolioSummary, currencyCode: String) {
     val colors = LocalAppColors.current
     val hidden = LocalPortfolioValuesHidden.current
-    val plColor = if (summary.totalPL >= 0) colors.success else colors.danger
-    val plPercent = "${String.format(Locale.US, "%.1f", summary.totalPLPercent)}%"
+    // Rows in another currency: the figures built from what was paid would add two currencies
+    // together, so they read as a dash with a note (iOS e0ecf6ec, audit 2026-11-29).
+    val mixed = summary.fiatCurrencyMismatch
+    val shownPL = portfolioDisplayed(summary.totalPL, currencyCode)
+    val plColor = when {
+        mixed || shownPL == 0.0 -> colors.textPrimary
+        shownPL > 0 -> colors.success
+        else -> colors.danger
+    }
+    val plPercent = "${formatPortfolioPercent(summary.totalPLPercent)}%"
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2413,16 +2471,29 @@ private fun PortfolioValueStatsCard(summary: PortfolioSummary, currencyCode: Str
         HorizontalDivider(color = colors.divider)
         PortfolioStatRow(stringResource(R.string.current_value), money(summary.currentValue, currencyCode))
         HorizontalDivider(color = colors.divider)
-        PortfolioStatRow(stringResource(R.string.total_invested), money(summary.totalInvested, currencyCode))
+        PortfolioStatRow(stringResource(R.string.total_invested), if (mixed) "—" else money(summary.totalInvested, currencyCode))
         HorizontalDivider(color = colors.divider)
         PortfolioStatRow(
             stringResource(R.string.total_p_l),
-            if (hidden) plPercent else "${formatPortfolioFiat(summary.totalPL, currencyCode)} ($plPercent)",
+            when {
+                mixed -> "—"
+                hidden -> plPercent
+                else -> "${formatPortfolioFiat(summary.totalPL, currencyCode)} ($plPercent)"
+            },
             valueColor = plColor
         )
         summary.averageBuyPriceUsd?.let { avg ->
             HorizontalDivider(color = colors.divider)
-            PortfolioStatRow(tr(R.string.kp_avg_buy_price), formatUsdPrice(avg, currencyCode))
+            PortfolioStatRow(tr(R.string.kp_avg_buy_price), if (mixed) "—" else formatUsdPrice(avg, currencyCode))
+        }
+        if (mixed) {
+            HorizontalDivider(color = colors.divider)
+            Text(
+                stringResource(R.string.portfolio_entries_other_currency),
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+            )
         }
     }
 }
@@ -2565,7 +2636,8 @@ private fun TransactionRow(
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(kas(amountKas, grouped = true), color = colors.textPrimary, fontWeight = FontWeight.Medium, fontSize = 17.sp)
-            Text(money(tx.fiatValue, currencyCode), color = colors.textSecondary, fontSize = 12.sp)
+            // In the currency it was recorded in, not today's app currency (iOS e0ecf6ec).
+            Text(money(tx.fiatValue, tx.fiatCurrency ?: currencyCode), color = colors.textSecondary, fontSize = 12.sp)
         }
         // iOS deletes with a swipe; there is no swipe here, so the bin stays on the row.
         if (!selecting && onDelete != null) {
@@ -3170,11 +3242,19 @@ private fun RealizedPLCard(pl: com.kachat.app.models.RealizedPL, currencyCode: S
             }
         }
         if (pl.pendingPriceCount > 0) add(stringResource(R.string.portfolio_prices_loading))
+        // Buys or sells in another currency can't be netted against this one (iOS e0ecf6ec).
+        if (pl.fiatCurrencyMismatch && pl.sellCount > 0) add(stringResource(R.string.portfolio_entries_other_currency))
     }
-    val valueText = if (hidden) MASKED_AMOUNT else (if (pl.amount > 0) "+" else "") + formatPortfolioFiat(pl.amount, currencyCode)
+    val mixed = pl.fiatCurrencyMismatch && pl.sellCount > 0
+    val valueText = when {
+        hidden -> MASKED_AMOUNT
+        mixed -> "—"
+        else -> formatPortfolioSignedFiat(pl.amount, currencyCode)
+    }
+    val shown = portfolioDisplayed(pl.amount, currencyCode)
     val valueColor = when {
-        hidden || pl.sellCount == 0 -> colors.textPrimary
-        pl.amount >= 0 -> colors.success
+        hidden || mixed || pl.sellCount == 0 || shown == 0.0 -> colors.textPrimary
+        shown > 0 -> colors.success
         else -> colors.danger
     }
     PortfolioInfoCard(icon = Icons.Outlined.Verified) {
@@ -3206,12 +3286,14 @@ private fun FeesSpentCard(fees: com.kachat.app.models.PortfolioFeeSummary, curre
                 color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1
             )
             Text(
-                if (hidden) MASKED_AMOUNT else formatPortfolioFiat(fees.totalFiat, currencyCode),
+                // Fees priced in another currency don't add to this one (iOS e0ecf6ec).
+                if (hidden) MASKED_AMOUNT else if (fees.fiatCurrencyMismatch) "—" else formatPortfolioFiat(fees.totalFiat, currencyCode),
                 color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp
             )
             Text(
-                if (fees.unpricedCount > 0) stringResource(R.string.portfolio_fees_count_loading, fees.count)
-                else stringResource(R.string.portfolio_fees_count_priced, fees.count),
+                (if (fees.unpricedCount > 0) stringResource(R.string.portfolio_fees_count_loading, fees.count)
+                else stringResource(R.string.portfolio_fees_count_priced, fees.count)) +
+                    (if (fees.fiatCurrencyMismatch) " " + stringResource(R.string.portfolio_entries_other_currency) else ""),
                 color = colors.textSecondary, fontSize = 12.sp
             )
         }

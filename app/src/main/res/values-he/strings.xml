@@ -855,7 +855,6 @@
     <string name="send_to">שליחה אל</string>
     <string name="couldnt_send_saved_as_draft">השליחה נכשלה. נשמר כטיוטה בצ\'אט הזה.</string>
     <string name="wallet_title">ארנק</string>
-    <string name="wallet_total_balance">יתרה כוללת</string>
     <string name="wallet_chatting">צ\'אט</string>
     <string name="wallet_spending">הוצאה</string>
     <string name="wallet_send">שלח</string>
@@ -1507,7 +1506,6 @@
     <string name="kusdt_send_changed">השליחה הזו השתנתה בזמן שהמסך היה פתוח. לא נשלח דבר: בדקו שוב והחליקו.</string>
     <string name="kusdt_not_confirmed">לא אושר: הרשת לא ענתה. ייתכן שזה עדיין יעבור. ‏נסו שוב שולח את אותה עסקה, כך שאי אפשר לשלם פעמיים.</string>
     <string name="kusdt_build_failed">לא ניתן היה לבנות את העסקה. לא נשלח דבר.</string>
-    <string name="token_held_on_addresses">%1$d כתובות</string>
     <string name="token_received_title">התקבלו %1$s</string>
     <string name="connection_not_set">לא הוגדר</string>
     <string name="connection_trestly">Trestly</string>
@@ -1534,7 +1532,6 @@
     <string name="composer_send_dollars_subtitle">שלחו דולרים (kUSDT) לאיש הקשר הזה.</string>
     <string name="generate_new_address">צור כתובת חדשה</string>
     <string name="send_dollars">שליחת דולרים</string>
-    <string name="tap_to_manage">הקישו לניהול</string>
     <string name="token_about_kusdt">kUSDT הוא USDT מ-Ethereum ומ-BNB Chain, שמוחזק 1:1 בכספת של Trestly ומונפק כטוקן ב-Kaspa. הוא לא מונפק על ידי Tether, ורק Trestly יכולה להמיר אותו בחזרה ל-USDT.</string>
     <string name="token_about_title">אודות %1$s</string>
     <string name="token_activity_bridged_in">התקבל דרך הגשר</string>
@@ -1547,7 +1544,6 @@
     <string name="token_amount_accessibility">סכום (%1$s)</string>
     <string name="token_available">זמין: %1$s</string>
     <string name="token_back_to_this_address">חוזר לכתובת הזו</string>
-    <string name="token_balance_title">יתרת %1$s</string>
     <string name="token_bridged_by">דרך הגשר של %1$s</string>
     <string name="token_building_transaction">בונים את העסקה…</string>
     <string name="token_check_again">בדוק שוב</string>
@@ -1568,7 +1564,6 @@
     <string name="token_found_addresses">נמצאו %1$d כתובות עם %2$s.</string>
     <string name="token_fund_hint">בחרו מאיזו כתובת שלכם יגיע ה-KAS, החליקו למעלה, ותחזרו לכאן.</string>
     <string name="token_goes_with_it">נשלח יחד איתו</string>
-    <string name="token_held_on">מוחזק ב</string>
     <string name="token_held_with_it">%1$s מוחזקים איתו</string>
     <string name="token_hidden_count">%1$d מוסתרות: הן עדיין נספרות בסך הכול.</string>
     <string name="token_hide_address_subtitle">מסיר אותה מהרשימה הזו. אפשר להחזיר אותה בהצגת כתובות %1$s.</string>

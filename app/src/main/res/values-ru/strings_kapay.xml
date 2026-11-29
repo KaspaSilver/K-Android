@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">Отмена</string>
     <string name="kp_check_address_history_before_trying_again">Проверьте историю адреса, прежде чем пробовать снова.</string>
     <string name="kp_trade_may_have_gone_through">Сделка могла пройти.</string>
-    <string name="kp_checking_address_lld_5b84c">Проверка адреса #%1$s</string>
     <string name="kp_close_bbfa7">Закрыть</string>
     <string name="kp_coin_just_spent">Только что потрачено отправкой</string>
     <string name="kp_coin_locked_by_covenant">Заблокирована ковенантом</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">kUSDT могут хранить ваш адрес для чата и обычные адреса; квантово-устойчивые — нет. «Получить» даёт новый обычный адрес, чтобы платёж не был связан с вашим именем .kachat.</string>
     <string name="kp_kusdt_not_audited">Независимый аудит пока не проводился. Храните только то, что готовы потерять.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT — это USDT из Ethereum и BNB Chain, хранящиеся 1:1 в хранилище Trestly и выпущенные как токен в Kaspa. Их выпускает не Tether, и только Trestly может обменять их обратно на USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">Найдено пока: %1$s</string>
     <string name="kp_market_cap_d5533">Рыночная капитализация</string>
     <string name="kp_minimum_the_site_set">Минимум сайта</string>
     <string name="kp_mining_estimate_basis">При хешрейте сети %1$s и награде за блок %2$s. Без учёта комиссий пула, электроэнергии и удачи, и обе величины меняются.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">Записывается вместе со строкой, чтобы эту транзакцию можно было распознать при повторном добавлении.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">Записывает её как покупку или продажу в выбранный вами портфель.</string>
     <string name="kp_remove_from_the_pool">Вывести из пула</string>
-    <string name="kp_rename_account_90ddc">Переименовать аккаунт</string>
     <string name="kp_rename_d3f4c">Переименовать</string>
     <string name="kp_reorder_33d99">Изменить порядок</string>
     <string name="kp_reorder_portfolios_246bf">Изменить порядок портфелей</string>

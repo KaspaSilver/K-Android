@@ -130,6 +130,9 @@ class PortfolioRepository @Inject constructor(
             } else {
                 database.portfolioDao().claimUnscopedTransactions(address)
                 database.portfolioDao().claimUnscopedPortfolio(address, portfolioId)
+                // Rows and fees from before entries carried their currency get the app's now,
+                // once (iOS e0ecf6ec setCurrentWallet -> stampLegacyCurrencies).
+                ledgerStore.stampLegacyCurrencies(address, settings.currency.first())
                 database.portfolioDao().getTransactions(address, portfolioId)
             }
         }
@@ -160,8 +163,11 @@ class PortfolioRepository @Inject constructor(
         portfolioId: String? = null,
         sourceAddress: String? = null,
         sourceTxId: String? = null,
+        /** What [fiatValue] was typed or priced in; null means the app's (iOS e0ecf6ec). */
+        currency: String? = null,
     ) {
         val targetPortfolioId = portfolioId ?: currentPortfolioId() ?: return
+        val fiatCurrency = currency ?: settings.currency.first()
         ledgerStore.saveTransaction(
             PortfolioTransactionEntity(
                 id = UUID.randomUUID().toString(),
@@ -174,8 +180,12 @@ class PortfolioRepository @Inject constructor(
                 notes = notes,
                 sourceAddress = sourceAddress,
                 sourceTxId = sourceTxId,
+                fiatCurrency = fiatCurrency,
             )
         )
+        // added unpriced (a swap for a coin that isn't money): priced by its date now (iOS
+        // e0ecf6ec `confirmAddToPortfolio` starts the backfill)
+        if (isPricePending(notes)) startPriceBackfillIfNeeded(walletManager.getAddress())
     }
 
     /**
@@ -184,7 +194,12 @@ class PortfolioRepository @Inject constructor(
      * edit never moves a transaction to a different portfolio) rather than re-stamping with
      * whatever's currently active.
      */
-    suspend fun updateTransaction(id: String, type: String, amountSompi: Long, fiatValue: Double, timestampMillis: Long, notes: String? = null) {
+    suspend fun updateTransaction(
+        id: String, type: String, amountSompi: Long, fiatValue: Double, timestampMillis: Long, notes: String? = null,
+        /** The editor shows a row in its own currency, so the amount saved is in it too; null
+         *  keeps the row's (else the app's). iOS e0ecf6ec. */
+        currency: String? = null,
+    ) {
         val existingRow = database.portfolioDao().getAllTransactionsForWallet(walletManager.getAddress()).first()
             .firstOrNull { it.id == id }
         val existingPortfolioId = existingRow?.portfolioId
@@ -203,7 +218,8 @@ class PortfolioRepository @Inject constructor(
                 // row. Dropping them made the next import add the same transaction a second time -
                 // as a sell again, undoing a sell the user had just marked a transfer (iOS 7423330).
                 sourceAddress = existingRow?.sourceAddress,
-                sourceTxId = existingRow?.sourceTxId
+                sourceTxId = existingRow?.sourceTxId,
+                fiatCurrency = currency ?: existingRow?.fiatCurrency ?: settings.currency.first(),
             )
         )
     }
@@ -833,6 +849,8 @@ class PortfolioRepository @Inject constructor(
                 amountSompi = fee,
                 timestampMillis = blockTime,
                 fiatValue = cachedPrice?.let { fee / 100_000_000.0 * it },
+                // The day prices are in it (iOS e0ecf6ec).
+                fiatCurrency = currency,
             )
         }
         if (candidates.isEmpty() && feeCandidates.isEmpty()) {
@@ -865,7 +883,8 @@ class PortfolioRepository @Inject constructor(
                     timestampMillis = candidate.timestampMillis,
                     notes = if (cachedPrice == null) PRICE_UNAVAILABLE_NOTE else null,
                     sourceAddress = trimmed,
-                    sourceTxId = candidate.txId
+                    sourceTxId = candidate.txId,
+                    fiatCurrency = currency,
                 )
             )
             importedCount++
@@ -916,13 +935,14 @@ class PortfolioRepository @Inject constructor(
             database.portfolioDao().getAllTransactionsForWalletOnce(walletAddress).mapNotNull { row ->
                 if (!isPricePending(row.notes)) return@mapNotNull null
                 val price = prices[utcDayStartMillis(row.timestampMillis)] ?: return@mapNotNull null
-                row.copy(fiatValue = row.amountSompi / 100_000_000.0 * price, notes = null)
+                // Priced in today's app currency, whatever the row was stamped with at import.
+                row.copy(fiatValue = row.amountSompi / 100_000_000.0 * price, notes = null, fiatCurrency = currency)
             }
         )
         updateFees(walletAddress) { fees ->
             fees.map { fee ->
                 val price = if (fee.fiatValue == null) prices[utcDayStartMillis(fee.timestampMillis)] else null
-                if (price != null) fee.copy(fiatValue = fee.amountKas * price) else fee
+                if (price != null) fee.copy(fiatValue = fee.amountKas * price, fiatCurrency = currency) else fee
             }
         }
     }
@@ -977,8 +997,7 @@ class PortfolioRepository @Inject constructor(
     // rows back into the portfolio of that name ([importCsv]; iOS wallet 59593af). Mirrors iOS's
     // PortfolioViewModel exactly.
 
-    private val trackedToken = "KAS"
-    private val portfolioColumn = "Portfolio"
+    // trackedToken, portfolioColumn and currencyColumn: in the companion, for [buildCsv].
 
     /**
      * CoinMarketCap formats numeric columns with thousands-separator commas above 999 (e.g.
@@ -1035,22 +1054,16 @@ class PortfolioRepository @Inject constructor(
         transactions: List<PortfolioTransactionEntity>,
         baseName: String = DEFAULT_EXPORT_NAME,
         portfolioName: String = "",
+        /** The app currency: rows not yet stamped are in it, and the header names it when the
+         *  rows don't share one (iOS e0ecf6ec). */
+        appCurrencyCode: String = "usd",
     ): Uri {
         val exportDir = File(context.cacheDir, "portfolio_exports").apply { mkdirs() }
         val csvFile = File(exportDir, "$baseName.csv")
 
         val dateFormat = makeDateFormat(TimeZone.getTimeZone("UTC"))
         val quotedName = portfolioName.replace("\"", "\"\"")
-        val csv = buildString {
-            append("Date (UTC+0:00),Token,Type,Price (USD),Amount,Total value (USD),Fee,Fee Currency,Notes,$portfolioColumn\n")
-            transactions.sortedBy { it.timestampMillis }.forEach { tx ->
-                val kas = tx.amountSompi / 100_000_000.0
-                val price = if (kas != 0.0) tx.fiatValue / kas else 0.0
-                val date = dateFormat.format(Date(tx.timestampMillis))
-                val notes = (tx.notes ?: "").replace("\"", "\"\"")
-                append("\"$date\",\"$trackedToken\",\"${tx.type}\",\"$price\",\"$kas\",\"${tx.fiatValue}\",\"0.00\",\"USD\",\"$notes\",\"$quotedName\"\n")
-            }
-        }
+        val csv = buildCsv(transactions, quotedName, appCurrencyCode, dateFormat)
         csvFile.writeText(csv)
 
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", csvFile)
@@ -1091,6 +1104,13 @@ class PortfolioRepository @Inject constructor(
         val header = headerFields.joinToString(",")
         val dateFormat = makeDateFormat(parseHeaderUtcOffset(header))
         val nameColumn = headerFields.indexOfFirst { it.trim().equals(portfolioColumn, ignoreCase = true) }.takeIf { it >= 0 }
+        // Which currency the money columns are in: a row's Currency column (exports from here),
+        // else what the header names ("Total value (USD)"), else the app's (iOS e0ecf6ec).
+        val currencyColumnIndex = headerFields.indexOfFirst { it.trim().equals(currencyColumn, ignoreCase = true) }.takeIf { it >= 0 }
+        val fileCurrency = com.kachat.app.services.PortfolioCurrencies.csvHeaderCurrency(headerFields) ?: settings.currency.first()
+        fun rowCurrency(fields: List<String>): String =
+            currencyColumnIndex?.let { fields.getOrNull(it) }?.let { com.kachat.app.services.PortfolioCurrencies.knownCode(it) }
+                ?: fileCurrency
 
         val walletAddress = walletManager.getAddress()
 
@@ -1138,9 +1158,11 @@ class PortfolioRepository @Inject constructor(
             val totalValue = parseLenientDouble(fields[5]) ?: continue
 
             var fiatValue = totalValue
+            val currency = rowCurrency(fields)
             if (fields.size > 7) {
                 val feeCurrency = fields[7].trim()
-                if (feeCurrency.equals("USD", ignoreCase = true)) {
+                // A fee in the row's own currency folds in; any other can't be added to it.
+                if (feeCurrency.equals(currency, ignoreCase = true)) {
                     val fee = parseLenientDouble(fields[6])
                     if (fee != null) {
                         fiatValue = when (type) {
@@ -1152,7 +1174,7 @@ class PortfolioRepository @Inject constructor(
                 }
             }
 
-            val notes = if (fields.size > 8 && fields[8].isNotEmpty() && nameColumn != 8) fields[8] else null
+            val notes = if (fields.size > 8 && fields[8].isNotEmpty() && nameColumn != 8 && currencyColumnIndex != 8) fields[8] else null
             // roundToLong throws on NaN, and an amount past Kaspa's supply overflows sompi.
             val amountSompi = com.kachat.app.viewmodels.PortfolioViewModel.kasToSompiOrNull(kas) ?: continue
             val portfolioId = target(fields)
@@ -1161,7 +1183,7 @@ class PortfolioRepository @Inject constructor(
             val match = rowsBySecond[portfolioId]?.get(Math.floorDiv(timestampMillis, 1000L))?.removeFirstOrNull()
             if (match != null) {
                 // the row keeps its own time (and source), to the millisecond
-                updateTransaction(match.first, type, amountSompi, fiatValue, match.second, notes)
+                updateTransaction(match.first, type, amountSompi, fiatValue, match.second, notes, currency = currency)
             } else {
                 val newId = UUID.randomUUID().toString()
                 ledgerStore.saveTransaction(
@@ -1173,7 +1195,8 @@ class PortfolioRepository @Inject constructor(
                         amountSompi = amountSompi,
                         fiatValue = fiatValue,
                         timestampMillis = timestampMillis,
-                        notes = notes
+                        notes = notes,
+                        fiatCurrency = currency,
                     )
                 )
             }
@@ -1236,6 +1259,37 @@ class PortfolioRepository @Inject constructor(
     }
 
     companion object {
+        private const val trackedToken = "KAS"
+        private const val portfolioColumn = "Portfolio"
+        /** The last column of an export from here: each row's currency code ("EUR"). Read by
+         *  name (iOS e0ecf6ec). */
+        private const val currencyColumn = "Currency"
+
+        /**
+         * The export's text. The header names the rows' currency when they share one (it always said
+         * USD, whatever they were in), else the app's; each row's own code is in Fee Currency and in
+         * a last `Currency` column, so rows keep their currency through a re-import even when a
+         * portfolio holds more than one (iOS e0ecf6ec, audit 2026-11-29).
+         */
+        internal fun buildCsv(
+            transactions: List<PortfolioTransactionEntity>,
+            quotedName: String,
+            appCurrencyCode: String,
+            dateFormat: SimpleDateFormat,
+        ): String = buildString {
+            val rows = transactions.sortedBy { it.timestampMillis }
+            val headerCode = com.kachat.app.services.PortfolioCurrencies.csvExportHeaderCode(rows, appCurrencyCode)
+            append("Date (UTC+0:00),Token,Type,Price ($headerCode),Amount,Total value ($headerCode),Fee,Fee Currency,Notes,$portfolioColumn,$currencyColumn\n")
+            rows.forEach { tx ->
+                val kas = tx.amountSompi / 100_000_000.0
+                val price = if (kas != 0.0) tx.fiatValue / kas else 0.0
+                val date = dateFormat.format(Date(tx.timestampMillis))
+                val notes = (tx.notes ?: "").replace("\"", "\"\"")
+                val code = (tx.fiatCurrency ?: appCurrencyCode).uppercase()
+                append("\"$date\",\"$trackedToken\",\"${tx.type}\",\"$price\",\"$kas\",\"${tx.fiatValue}\",\"0.00\",\"$code\",\"$notes\",\"$quotedName\",\"$code\"\n")
+            }
+        }
+
         /** The CSV export's name when the portfolio has none (iOS 953b255). */
         const val DEFAULT_EXPORT_NAME = "Portfolio"
 

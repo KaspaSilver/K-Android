@@ -54,4 +54,9 @@ interface PortfolioDao {
     /** One-time claim of pre-portfolio-scoping rows (portfolioId = "") for this wallet's default portfolio. Run after [claimUnscopedTransactions] so a very old install claims wallet first, then portfolio. */
     @Query("UPDATE portfolio_transactions SET portfolioId = :portfolioId WHERE walletAddress = :walletAddress AND portfolioId = ''")
     suspend fun claimUnscopedPortfolio(walletAddress: String, portfolioId: String)
+
+    /** Rows saved before they carried their currency get the app's, once (iOS e0ecf6ec
+     *  `stampLegacyCurrencies`, audit 2026-11-29). A no-op once every row has one. */
+    @Query("UPDATE portfolio_transactions SET fiatCurrency = :currency WHERE walletAddress = :walletAddress AND fiatCurrency IS NULL")
+    suspend fun stampLegacyCurrency(walletAddress: String, currency: String)
 }

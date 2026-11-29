@@ -175,6 +175,27 @@ class PermitRequest private constructor(
 
 // MARK: - Following the order
 
+/**
+ * Whether [target] is the signed-in account's own address (release audit 2026-11-29 S1), as
+ * Send's `sendSourceMatchesAccount`: the Chatting Address must be [chatting], a spending slot must
+ * derive to its address. [derived] is the target's index's address on the account signed in now,
+ * null when it can't be worked out (or for the Chatting Address). A pick listed from the previous
+ * account's rows is refused rather than buying or refunding to the other account.
+ */
+internal fun trestlyTargetMatchesAccount(target: TrestlyTarget, chatting: String?, derived: String?): Boolean =
+    if (target.spendingIndex == null) {
+        chatting != null && chatting.equals(target.address, ignoreCase = true)
+    } else {
+        derived != null && derived.equals(target.address, ignoreCase = true)
+    }
+
+/** [trestlyTargetMatchesAccount] for the account signed in on [walletManager] now. */
+internal fun trestlyTargetIsThisAccount(walletManager: WalletManager, target: TrestlyTarget): Boolean {
+    if (walletManager.loggedOutFlow.value) return false
+    val derived = target.spendingIndex?.let { index -> runCatching { walletManager.deriveSpendingAddress(index) }.getOrNull() }
+    return trestlyTargetMatchesAccount(target, walletManager.activeAddressFlow.value, derived)
+}
+
 /** One card purchase, from the page's order to the kUSDT on the picked address (iOS `CardBuy`). */
 data class CardBuy(
     val session: String,
@@ -365,6 +386,12 @@ class CardBuyTracker @Inject constructor(
                 return
             }
             FollowAction.START_NEW -> Unit
+        }
+        // never an order on an address of another account (an account switched under a listed
+        // pick, release audit 2026-11-29 S1): it isn't followed, revealed or watched here
+        if (!trestlyTargetIsThisAccount(walletManager, target)) {
+            Log.w(TAG, "an order's address isn't this account's; not followed")
+            return
         }
         val started = CardBuy(
             session = session, address = target.address, label = target.label,

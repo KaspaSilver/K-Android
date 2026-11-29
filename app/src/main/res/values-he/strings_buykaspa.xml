@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">גשר</string>
     <string name="buykaspa_eth_note">כתובת ה-Ethereum של K נוצרת ממילות החשבון הזה, כפי שכל ארנק Ethereum היה יוצר אותה.</string>
     <string name="buykaspa_fresh_note">כתובת חדשה שמעולם לא נעשה בה שימוש, כדי שהרכישה הזו תישאר נפרדת משם המשתמש ומהצ\'אטים שלך.</string>
-    <string name="buykaspa_chatting_note">הכתובת שאליה שולחים לך הודעות ותשלומים.</string>
     <string name="buykaspa_fresh_address">כתובת חדשה</string>
     <string name="buykaspa_reload">טעינה מחדש</string>
 </resources>

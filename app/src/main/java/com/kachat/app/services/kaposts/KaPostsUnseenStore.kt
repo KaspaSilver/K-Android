@@ -50,20 +50,67 @@ class KaPostsUnseenStore @Inject constructor(
         if (address == loadedWallet) return
         loadedWallet = address
         _unseenCount.value = address?.let { prefs.getInt(key(it), 0).coerceAtLeast(0) } ?: 0
+        dismissedIdList = address?.let { decodeIds(prefs.getString(dismissedKey(it), null)) } ?: emptyList()
+        dismissedIds = dismissedIdList.toSet()
+        clearedThrough = address?.let { prefs.getLong(clearedThroughKey(it), 0L) } ?: 0L
     }
 
     private fun walletAddressOrNull(): String? =
         try { walletManager.getAddress() } catch (_: Exception) { null }
 
     private fun key(wallet: String) = "unseen_$wallet"
+    private fun dismissedKey(wallet: String) = "dismissed_$wallet"
+    private fun clearedThroughKey(wallet: String) = "clearedThrough_$wallet"
 
-    /** Delete Account: one wallet's count, from this device (iOS 9e22075). */
+    /** Rows deleted from the bell (iOS a0271930, owner 2026-11-28), oldest first, newest 1,000
+     *  kept. The indexer serves them again on every load, so the list leaves them out here. */
+    private var dismissedIdList: List<String> = emptyList()
+    @Volatile var dismissedIds: Set<String> = emptySet()
+        private set
+    /** Clear All: everything up to this time (ms, the newest row it cleared) stays out. */
+    @Volatile var clearedThrough: Long = 0L
+        private set
+
+    /** Delete Account: one wallet's count and what it removed from the bell, from this device
+     *  (iOS 9e22075, a0271930). */
+    @Synchronized
     fun removeAllData(walletAddress: String) {
-        prefs.edit().remove(key(walletAddress)).apply()
+        prefs.edit()
+            .remove(key(walletAddress))
+            .remove(dismissedKey(walletAddress))
+            .remove(clearedThroughKey(walletAddress))
+            .apply()
         if (loadedWallet == walletAddress) {
             loadedWallet = null
             _unseenCount.value = 0
+            dismissedIdList = emptyList()
+            dismissedIds = emptySet()
+            clearedThrough = 0L
         }
+    }
+
+    /** Whether the person removed this notification from the bell (iOS `isRemoved`). */
+    fun isRemoved(id: String, timestampMs: Long): Boolean = isRemoved(id, timestampMs, dismissedIds, clearedThrough)
+
+    /** Swipe to delete in the bell (iOS `dismiss(id:)`). */
+    @Synchronized
+    fun dismiss(id: String) {
+        reloadIfNeeded()
+        val wallet = loadedWallet ?: return
+        if (id in dismissedIds) return
+        dismissedIdList = rememberCapped(dismissedIdList, listOf(id), MAX_REMEMBERED)
+        dismissedIds = dismissedIdList.toSet()
+        prefs.edit().putString(dismissedKey(wallet), encodeIds(dismissedIdList)).apply()
+    }
+
+    /** Clear All: hides every notification up to [through] (ms; iOS `clearAll(through:)`). */
+    @Synchronized
+    fun clearAll(through: Long) {
+        reloadIfNeeded()
+        val wallet = loadedWallet ?: return
+        if (through <= clearedThrough) return
+        clearedThrough = through
+        prefs.edit().putLong(clearedThroughKey(wallet), through).apply()
     }
 
     /** Loads the active wallet's count; call before reading and on account switches. */
@@ -107,4 +154,37 @@ class KaPostsUnseenStore @Inject constructor(
      * absence and only its rendering is abbreviated.
      */
     fun badgeText(count: Int): String = if (count > 99) "99+" else count.toString()
+
+    companion object {
+        /** How many removed ids are remembered (iOS `maxRemembered`). */
+        const val MAX_REMEMBERED = 1000
+
+        /** iOS `isRemoved`: at or before the Clear All time, or deleted by id. Pure, for tests. */
+        fun isRemoved(id: String, timestampMs: Long, dismissedIds: Set<String>, clearedThrough: Long): Boolean =
+            timestampMs <= clearedThrough || id in dismissedIds
+
+        /** The page reached what Clear All hid: nothing older can show, so paging stops (iOS
+         *  a0271930 `oldestSeenTimestamp <= clearedThrough`). Pure, for tests. */
+        fun reachedCleared(oldestSeenMs: Long, clearedThrough: Long): Boolean = oldestSeenMs <= clearedThrough
+
+        /** [list] (oldest first) with the [ids] it lacks added, then the newest [max] kept (iOS
+         *  `rememberRemoved`). Pure, for tests. */
+        fun rememberCapped(list: List<String>, ids: List<String>, max: Int): List<String> {
+            val have = list.toHashSet()
+            val fresh = ids.filter { have.add(it) }
+            if (fresh.isEmpty()) return list
+            val all = list + fresh
+            return if (all.size > max) all.drop(all.size - max) else all
+        }
+
+        internal fun encodeIds(ids: List<String>): String = org.json.JSONArray(ids).toString()
+
+        internal fun decodeIds(raw: String?): List<String> {
+            if (raw.isNullOrEmpty()) return emptyList()
+            return runCatching {
+                val array = org.json.JSONArray(raw)
+                List(array.length()) { array.getString(it) }
+            }.getOrDefault(emptyList())
+        }
+    }
 }

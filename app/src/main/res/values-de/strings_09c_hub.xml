@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Settings > Customization > Kaspa Hub and Show Profile Badge. -->
+<resources>
+    <string name="hub09c_show_profile_badge">Profil-Kennzeichen anzeigen</string>
+    <string name="hub09c_choose_footer">Wähle, was Kaspa Hub zeigt.</string>
+    <string name="hub09c_sections_footer">Ist nur ein Bereich an, öffnet Kaspa Hub ihn direkt. Ist keiner an, verschwindet Kaspa Hub aus dem Dock. Posts auszuschalten schaltet die ganze Funktion aus: Sie verschwindet aus dem Profil und ihre Mitteilungen hören auf.</string>
+    <string name="hub09c_reorder_header">Halten und ziehen, um die Reihenfolge zu ändern.</string>
+</resources>

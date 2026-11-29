@@ -28,6 +28,11 @@ class BroadcastReadStateStore @Inject constructor(
         /** Default rooms switched off in Public Chats settings: out of the list, never
          *  notifying, never counted. */
         val hiddenCurated: Set<String> = emptySet(),
+        /** Per room, messages that arrived after it was read but carry an older block time than
+         *  its marker (iOS e0ecf6ec `lateUnreadByChannel`, audit 2026-11-29): a row the indexer
+         *  served late was never counted, since unread is "newer than the marker". Cleared by
+         *  reading the room. */
+        val lateUnread: Map<String, Set<String>> = emptyMap(),
     )
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -62,8 +67,22 @@ class BroadcastReadStateStore @Inject constructor(
             current.copy(
                 lastReadByChannel = current.lastReadByChannel + (channel to marker),
                 manuallyUnread = current.manuallyUnread - channel,
+                lateUnread = current.lateUnread - channel,
             )
         )
+    }
+
+    /**
+     * [ids] just arrived in [channel] late (see [State.lateUnread]); at most
+     * [com.kachat.app.services.publicchats.RoomLateUnread.CAP_PER_ROOM] are kept per room. [owner]
+     * is the account they were judged for: nothing is filed once another is loaded.
+     */
+    fun noteLateUnread(owner: String, channel: String, ids: Collection<String>) = synchronized(lock) {
+        if (wallet == null || wallet != owner.lowercase() || ids.isEmpty()) return@synchronized
+        val current = _state.value
+        val held = current.lateUnread[channel].orEmpty()
+        val next = com.kachat.app.services.publicchats.RoomLateUnread.added(held, ids)
+        if (next != held) save(current.copy(lateUnread = current.lateUnread + (channel to next)))
     }
 
     /** Puts a badge back on [channel] so it is come across again. */
@@ -176,7 +195,13 @@ class BroadcastReadStateStore @Inject constructor(
     fun forget(channel: String) = synchronized(lock) {
         if (wallet == null) return@synchronized
         val current = _state.value
-        save(current.copy(lastReadByChannel = current.lastReadByChannel - channel, manuallyUnread = current.manuallyUnread - channel))
+        save(
+            current.copy(
+                lastReadByChannel = current.lastReadByChannel - channel,
+                manuallyUnread = current.manuallyUnread - channel,
+                lateUnread = current.lateUnread - channel,
+            )
+        )
     }
 
     private fun load(key: String): State {
@@ -186,21 +211,41 @@ class BroadcastReadStateStore @Inject constructor(
         }.getOrDefault(emptyMap())
         val unread = prefs.getStringSet("manual_unread_$key", emptySet())?.toSet().orEmpty()
         val hidden = prefs.getStringSet("hidden_curated_$key", emptySet())?.toSet().orEmpty()
-        return State(markers, unread, hidden)
+        val late = runCatching {
+            val json = JSONObject(prefs.getString(lateUnreadKey(key), null) ?: "{}")
+            json.keys().asSequence().associateWith { channel ->
+                val ids = json.getJSONArray(channel)
+                (0 until ids.length()).mapTo(LinkedHashSet()) { ids.getString(it) } as Set<String>
+            }.filterValues { it.isNotEmpty() }
+        }.getOrDefault(emptyMap())
+        return State(markers, unread, hidden, late)
     }
 
     private fun save(state: State) {
         val key = wallet ?: return
         _state.value = state
         val json = JSONObject().apply { state.lastReadByChannel.forEach { (channel, ms) -> put(channel, ms) } }
+        val late = state.lateUnread.filterValues { it.isNotEmpty() }
         prefs.edit()
             .putString("last_read_$key", json.toString())
             .putStringSet("manual_unread_$key", state.manuallyUnread)
             .putStringSet("hidden_curated_$key", state.hiddenCurated)
+            .apply {
+                if (late.isEmpty()) {
+                    remove(lateUnreadKey(key))
+                } else {
+                    val lateJson = JSONObject().apply { late.forEach { (channel, ids) -> put(channel, org.json.JSONArray(ids.toList())) } }
+                    putString(lateUnreadKey(key), lateJson.toString())
+                }
+            }
             .apply()
     }
 
-    private companion object {
-        const val PREFS = "kachat_broadcast_read_state"
+    companion object {
+        private const val PREFS = "kachat_broadcast_read_state"
+
+        /** iOS e0ecf6ec `kachat_broadcast_late_unread_<wallet>`; removed on Delete Account
+         *  ([AccountFeatureCleanup]). [wallet] lowercased. */
+        fun lateUnreadKey(wallet: String): String = "kachat_broadcast_late_unread_$wallet"
     }
 }

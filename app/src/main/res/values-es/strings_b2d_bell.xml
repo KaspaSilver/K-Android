@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Profile's bell: Clear All (iOS a0271930), from the iPhone's Localizable.strings. -->
+<resources>
+    <string name="b2d_bell_clear_all_title">¿Borrar todas las notificaciones?</string>
+    <string name="b2d_bell_clear_all_message">Se quitan de esta lista en este teléfono. Las notificaciones nuevas seguirán llegando.</string>
+</resources>

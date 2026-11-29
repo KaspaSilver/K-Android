@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-address Received notifications (iOS b2d6775c, owner 2026-11-28) -->
+<resources>
+    <string name="b2d_addr_notifies">通知</string>
+    <string name="b2d_addr_silent">静音</string>
+    <string name="b2d_addr_receive_notify_on">收款通知已开启</string>
+    <string name="b2d_addr_receive_notify_off">收款通知已关闭</string>
+    <string name="b2d_addr_stops_chatting">在聊天之外有人向此地址发送 Kaspa 时不再通知。仍会列在通知中。</string>
+    <string name="b2d_addr_stops_spending">此地址收到 Kaspa 时不再通知。仍会列在通知中。</string>
+    <string name="b2d_addr_notifies_you">此地址收到 Kaspa 时通知你。</string>
+    <string name="b2d_addr_app_wide_off">设置 &gt; 通知 &gt; 钱包中的收款通知已关闭，所以此地址现在不会通知。</string>
+</resources>

@@ -855,7 +855,6 @@
     <string name="send_to">보낼 대상</string>
     <string name="couldnt_send_saved_as_draft">보낼 수 없습니다. 이 채팅에 임시 저장했습니다.</string>
     <string name="wallet_title">지갑</string>
-    <string name="wallet_total_balance">총 잔액</string>
     <string name="wallet_chatting">채팅</string>
     <string name="wallet_spending">지출</string>
     <string name="wallet_send">보내기</string>
@@ -1501,7 +1500,6 @@
     <string name="kusdt_send_changed">화면이 열려 있는 동안 이 전송이 바뀌었습니다. 아무것도 보내지 않았습니다. 다시 확인하고 밀어 주세요.</string>
     <string name="kusdt_not_confirmed">확인되지 않음: 네트워크가 응답하지 않았어요. 아직 처리될 수 있어요. 다시 시도는 같은 트랜잭션을 보내므로 두 번 결제되지 않아요.</string>
     <string name="kusdt_build_failed">트랜잭션을 만들 수 없었어요. 아무것도 보내지 않았어요.</string>
-    <string name="token_held_on_addresses">주소 %1$d개</string>
     <string name="token_received_title">%1$s 받음</string>
     <string name="connection_not_set">설정 안 됨</string>
     <string name="connection_trestly">Trestly</string>
@@ -1528,7 +1526,6 @@
     <string name="composer_send_dollars_subtitle">이 연락처에 달러(kUSDT)를 보냅니다.</string>
     <string name="generate_new_address">새 주소 생성</string>
     <string name="send_dollars">달러 보내기</string>
-    <string name="tap_to_manage">탭하여 관리</string>
     <string name="token_about_kusdt">kUSDT는 Ethereum과 BNB Chain의 USDT로, Trestly 금고에 1:1로 보관되며 Kaspa에서 토큰으로 발행됩니다. Tether가 발행한 것이 아니며, USDT로 다시 바꿀 수 있는 것은 Trestly뿐입니다.</string>
     <string name="token_about_title">%1$s 정보</string>
     <string name="token_activity_bridged_in">브리지로 입금</string>
@@ -1541,7 +1538,6 @@
     <string name="token_amount_accessibility">금액(%1$s)</string>
     <string name="token_available">사용 가능: %1$s</string>
     <string name="token_back_to_this_address">이 주소로 돌아오는 금액</string>
-    <string name="token_balance_title">%1$s 잔액</string>
     <string name="token_bridged_by">%1$s 브리지</string>
     <string name="token_building_transaction">트랜잭션 만드는 중…</string>
     <string name="token_check_again">다시 확인</string>
@@ -1562,7 +1558,6 @@
     <string name="token_found_addresses">%2$s 있는 주소 %1$d개를 찾았어요.</string>
     <string name="token_fund_hint">KAS를 보낼 주소를 고르고 위로 밀면 다시 여기로 돌아와요.</string>
     <string name="token_goes_with_it">함께 전송</string>
-    <string name="token_held_on">보관 위치</string>
     <string name="token_held_with_it">함께 보관된 %1$s</string>
     <string name="token_hidden_count">%1$d개 숨김: 합계에는 계속 포함돼요.</string>
     <string name="token_hide_address_subtitle">이 목록에서 빼요. %1$s 주소 표시에서 다시 켤 수 있어요.</string>

@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">Cầu nối</string>
     <string name="buykaspa_eth_note">Địa chỉ Ethereum của K được tạo từ các từ của tài khoản này, giống như bất kỳ ví Ethereum nào cũng sẽ tạo.</string>
     <string name="buykaspa_fresh_note">Một địa chỉ mới chưa từng dùng, để giao dịch mua này tách biệt khỏi tên người dùng và các cuộc trò chuyện của bạn.</string>
-    <string name="buykaspa_chatting_note">Địa chỉ mọi người nhắn tin và thanh toán cho bạn.</string>
     <string name="buykaspa_fresh_address">Địa chỉ mới</string>
     <string name="buykaspa_reload">Tải lại</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.kachat.app.services
 
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatDelegate
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import kotlinx.coroutines.Dispatchers
@@ -111,13 +112,24 @@ class PostTranslationService @Inject constructor(
      * guesswork - emoji-only and "gm" posts fall out here - and a wrong guess is worse than no
      * offer, because it puts a "Translate from Portuguese" link under readable English.
      */
-    suspend fun detectLanguage(text: String): String? {
+    suspend fun detectLanguage(text: String): String? = withContext(Dispatchers.Default) {
+        detectLanguageOffMain(text)
+    }
+
+    // Off the main thread, also for the cheap part (the stripping and the script count): a public
+    // room flung into its history asks this for every row coming into view (iOS b2d6775c).
+    private suspend fun detectLanguageOffMain(text: String): String? {
         val stripped = strippedForDetection(text)
         val letterCount = stripped.count { it.isLetter() }
         // Below this the recognizer is not worth running: emoji-only and "gm" posts fall out.
         // Deliberately NOT the old twelve-letter floor, which rejected "đang rất hóng" (eleven
-        // letters, Vietnamese at 1.00) before the recognizer ever ran (iOS).
-        if (letterCount < MIN_LETTERS_TO_DETECT) return null
+        // letters, Vietnamese at 1.00) before the recognizer ever ran (iOS). Text in another
+        // script needs only 2: "大家好" is three characters and showed no Translate (iOS b2d6775c).
+        val script = dominantScript(stripped)
+        if (letterCount < lettersNeededToDetect(script)) return null
+        // Hangul letters on their own ("ㅋㅋ", "ㅠㅠ") are laughter and crying, not Korean to
+        // translate (iOS audit 2026-11-28 L10)
+        if (isHangulJamoOnly(stripped)) return null
         val hypotheses = try {
             languageIdentifier.identifyPossibleLanguages(stripped).await()
                 .filter { it.languageTag != UNDETERMINED }
@@ -134,15 +146,20 @@ class PostTranslationService @Inject constructor(
         // whatever confidence was attached to it - the best hypothesis that IS written in that
         // script wins instead, with no confidence floor: Cyrillic text is not Swedish, and the
         // script already said so.
-        val script = dominantScript(stripped)
         if (script != null && script != LATIN_SCRIPT) {
             // No confidence floor and no length floor on this branch: the floors exist to stop a
             // coin-flip between two Latin-script languages, and neither is needed to know that
             // Cyrillic text is not Swedish - five letters of kana identify as Japanese at 1.00.
-            if (scriptOf(best.languageTag) != script) {
-                hypotheses.firstOrNull { scriptOf(it.languageTag) == script }?.let { return bareTag(it.languageTag) }
-            }
-            return bareTag(best.languageTag)
+            val pick = if (scriptOf(best.languageTag) != script) {
+                hypotheses.firstOrNull { scriptOf(it.languageTag) == script } ?: best
+            } else best
+            // Two or three letters: only a fairly sure answer (iOS audit 2026-11-28 L10), counting
+            // the language's variants together ("大家好" can split between zh-Hant and zh-Hans).
+            // Longer text keeps no floor.
+            if (letterCount < MIN_LETTERS_TO_DETECT &&
+                !shortNonLatinSureEnough(pick.languageTag, hypotheses.map { it.languageTag to it.confidence })
+            ) return null
+            return bareTag(pick.languageTag)
         }
         // Latin script: the floor scales with length. Short text is where the coin-flips live,
         // so it has to be nearly certain ("bom dia" 0.79 passes, "hola" 0.56 does not); from
@@ -169,56 +186,6 @@ class PostTranslationService @Inject constructor(
     }
 
     /**
-     * The script most of the letters are written in, when one clearly dominates (at least 70%
-     * of the letters), as an ISO 15924 code; null for mixed text or no letters.
-     */
-    private fun dominantScript(text: String): String? {
-        val counts = HashMap<Character.UnicodeScript, Int>()
-        var letters = 0
-        for (cp in text.codePoints().toArray()) {
-            if (!Character.isLetter(cp)) continue
-            val script = try { Character.UnicodeScript.of(cp) } catch (_: Exception) { continue }
-            if (script == Character.UnicodeScript.COMMON || script == Character.UnicodeScript.INHERITED) continue
-            letters++
-            counts[script] = (counts[script] ?: 0) + 1
-        }
-        if (letters == 0) return null
-        val (script, count) = counts.maxByOrNull { it.value } ?: return null
-        if (count < letters * 0.7) return null
-        return scriptCode(script)
-    }
-
-    /** Unicode script enum -> ISO 15924 four-letter code, for the scripts ICU reports. */
-    private fun scriptCode(script: Character.UnicodeScript): String? = when (script) {
-        Character.UnicodeScript.LATIN -> "Latn"
-        Character.UnicodeScript.CYRILLIC -> "Cyrl"
-        Character.UnicodeScript.GREEK -> "Grek"
-        Character.UnicodeScript.ARABIC -> "Arab"
-        Character.UnicodeScript.HEBREW -> "Hebr"
-        Character.UnicodeScript.HAN -> "Hani"
-        Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> "Jpan"
-        Character.UnicodeScript.HANGUL -> "Kore"
-        Character.UnicodeScript.THAI -> "Thai"
-        Character.UnicodeScript.DEVANAGARI -> "Deva"
-        Character.UnicodeScript.BENGALI -> "Beng"
-        Character.UnicodeScript.TAMIL -> "Taml"
-        Character.UnicodeScript.TELUGU -> "Telu"
-        Character.UnicodeScript.GUJARATI -> "Gujr"
-        Character.UnicodeScript.GURMUKHI -> "Guru"
-        Character.UnicodeScript.KANNADA -> "Knda"
-        Character.UnicodeScript.MALAYALAM -> "Mlym"
-        Character.UnicodeScript.SINHALA -> "Sinh"
-        Character.UnicodeScript.MYANMAR -> "Mymr"
-        Character.UnicodeScript.KHMER -> "Khmr"
-        Character.UnicodeScript.LAO -> "Laoo"
-        Character.UnicodeScript.GEORGIAN -> "Geor"
-        Character.UnicodeScript.ARMENIAN -> "Armn"
-        Character.UnicodeScript.ETHIOPIC -> "Ethi"
-        Character.UnicodeScript.TIBETAN -> "Tibt"
-        else -> null
-    }
-
-    /**
      * True when this post is worth offering a Translate link for: identifiable, not already in the
      * reader's language, and a pair the configured service can actually serve.
      *
@@ -232,6 +199,9 @@ class PostTranslationService @Inject constructor(
         val target = targetLanguage() ?: return false
         val source = detectedSource ?: detectLanguage(text) ?: return false
         if (source == target) return false
+        // A few Kanji read as Chinese, but a Japanese reader reads them as they are (iOS audit
+        // 2026-11-28 L10).
+        if (source == "zh" && target == "ja" && isShortHanOnly(text)) return false
         val supported = supportedLanguages() ?: return true
         return source in supported.source && target in supported.target
     }
@@ -327,13 +297,18 @@ class PostTranslationService @Inject constructor(
     }
 
     /**
-     * Re-reads the supported-language list from the configured service. Called when KaPosts
-     * comes on screen (iOS fetches on appear and again when the URL changes): a deployment
-     * that gained a language pair since the last read starts offering it without a restart.
+     * Reads the supported-language list from the configured service. Called when KaPosts
+     * comes on screen. Asked once per launch plus whenever the service URL changes (iOS
+     * `refreshSupportedLanguages`: `if supportedLanguages != nil, supportedLanguagesURL == url
+     * { return }`, audit 2026-11-29 B1): a list already known for this URL is kept, so opening
+     * Profile, the feed or a room again makes no request. A failed or absent answer is asked again.
      */
     suspend fun refreshSupportedLanguages() {
         val base = settings.translationServiceUrl.first().trimEnd('/')
+        if (!needsSupportedFetch(supportedCache, base)) return
         supportedMutex.withLock {
+            // a refresh that waited on the lock may find the list already read
+            if (!needsSupportedFetch(supportedCache, base)) return@withLock
             val fetched = fetchSupportedLanguages(base)
             // Keep a known-good answer when the refresh itself failed: "we do not know" would
             // start offering links a moment ago known to be unservable.
@@ -369,11 +344,66 @@ class PostTranslationService @Inject constructor(
 
     companion object {
         private const val TAG = "KaChatTranslate"
+
+        /** Whether [refreshSupportedLanguages] must ask: no list known yet for [base] (none
+         *  cached, another URL cached, or the last answer was "we do not know"). Pure, for tests
+         *  (audit 2026-11-29 B1). */
+        internal fun <T : Any> needsSupportedFetch(cache: Pair<String, T?>?, base: String): Boolean =
+            cache == null || cache.first != base || cache.second == null
         private const val UNDETERMINED = "und"
         /** Where the long-text confidence floor takes over from the short-text one. */
         private const val MIN_LETTERS = 12
-        /** Below this the recognizer is not worth running at all. */
+        /** Below this the recognizer is not worth running on Latin text: emoji-only and "gm"
+         *  posts fall out here. */
         private const val MIN_LETTERS_TO_DETECT = 4
+        /** The same floor for text in another script, where a character carries far more:
+         *  "大家好" ("hello everyone") is three characters (iOS b2d6775c). */
+        private const val MIN_NON_LATIN_LETTERS_TO_DETECT = 2
+
+        /** Letters a text needs before its language is worked out, by its dominant script
+         *  ([dominantScript]): 2 in a non-Latin script, else 4 (mixed text counts as Latin). */
+        internal fun lettersNeededToDetect(dominantScript: String?): Int =
+            if (dominantScript != null && dominantScript != LATIN_SCRIPT) MIN_NON_LATIN_LETTERS_TO_DETECT
+            else MIN_LETTERS_TO_DETECT
+
+        /** Whether [text] has enough letters for its language to be worked out at all: the rule
+         *  the recognizer applies with [lettersNeededToDetect], whole, for the tests. */
+        @VisibleForTesting
+        internal fun hasEnoughLettersToDetect(text: String): Boolean {
+            val stripped = text.replace(URL_REGEX, " ").replace(MENTION_REGEX, " ")
+            return stripped.count { it.isLetter() } >= lettersNeededToDetect(dominantScript(stripped))
+        }
+
+        /** How sure a two- or three-letter non-Latin text must be (iOS audit 2026-11-28 L10). */
+        private const val SHORT_NON_LATIN_CONFIDENCE = 0.5f
+
+        /** Hangul letters alone, every one a jamo (U+1100-11FF, U+3130-318F): "ㅋㅋ" is laughter,
+         *  "ㅠㅠ" crying, nothing to translate (iOS audit 2026-11-28 L10). Pure, for tests. */
+        internal fun isHangulJamoOnly(text: String): Boolean {
+            val letters = text.codePoints().toArray().filter { Character.isLetter(it) }
+            return letters.isNotEmpty() && letters.all { it in 0x1100..0x11FF || it in 0x3130..0x318F }
+        }
+
+        /** Whether a two- or three-letter non-Latin text's [pick] is sure enough: its language's
+         *  confidences, variants summed ("zh-Hant" + "zh-Hans"), reach 0.5 (iOS audit 2026-11-28
+         *  L10). Pure, for tests. */
+        internal fun shortNonLatinSureEnough(pick: String, hypotheses: List<Pair<String, Float>>): Boolean {
+            val base = pick.substringBefore('-')
+            val total = hypotheses.filter { it.first.substringBefore('-') == base }.sumOf { it.second.toDouble() }
+            return total >= SHORT_NON_LATIN_CONFIDENCE
+        }
+
+        /** Under four letters (URLs and @mentions left out), every one a Han character, no kana
+         *  (iOS `isShortHanOnly`, audit 2026-11-28 L10). Pure, for tests. */
+        internal fun isShortHanOnly(text: String): Boolean {
+            val stripped = text.replace(URL_REGEX, " ").replace(MENTION_REGEX, " ")
+            val letters = stripped.codePoints().toArray().filter { Character.isLetter(it) }
+            if (letters.isEmpty() || letters.size >= MIN_LETTERS_TO_DETECT) return false
+            return letters.all {
+                runCatching { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN }.getOrDefault(false)
+            }
+        }
+
         /** Latin-script floor from [MIN_LETTERS] letters up (iOS 0.55). */
         private const val MIN_CONFIDENCE = 0.55f
         /** Latin-script floor for text shorter than [MIN_LETTERS]: nearly certain, which short
@@ -394,5 +424,55 @@ class PostTranslationService @Inject constructor(
         private val JSON = "application/json; charset=utf-8".toMediaType()
         private val URL_REGEX = Regex("""https?://\S+""")
         private val MENTION_REGEX = Regex("""@[A-Za-z0-9._-]+""")
+
+        /**
+         * The script most of the letters are written in, when one clearly dominates (at least 70%
+         * of the letters), as an ISO 15924 code; null for mixed text or no letters.
+         */
+        internal fun dominantScript(text: String): String? {
+            val counts = HashMap<Character.UnicodeScript, Int>()
+            var letters = 0
+            for (cp in text.codePoints().toArray()) {
+                if (!Character.isLetter(cp)) continue
+                val script = try { Character.UnicodeScript.of(cp) } catch (_: Exception) { continue }
+                if (script == Character.UnicodeScript.COMMON || script == Character.UnicodeScript.INHERITED) continue
+                letters++
+                counts[script] = (counts[script] ?: 0) + 1
+            }
+            if (letters == 0) return null
+            val (script, count) = counts.maxByOrNull { it.value } ?: return null
+            if (count < letters * 0.7) return null
+            return scriptCode(script)
+        }
+
+        /** Unicode script enum -> ISO 15924 four-letter code, for the scripts ICU reports. */
+        private fun scriptCode(script: Character.UnicodeScript): String? = when (script) {
+            Character.UnicodeScript.LATIN -> "Latn"
+            Character.UnicodeScript.CYRILLIC -> "Cyrl"
+            Character.UnicodeScript.GREEK -> "Grek"
+            Character.UnicodeScript.ARABIC -> "Arab"
+            Character.UnicodeScript.HEBREW -> "Hebr"
+            Character.UnicodeScript.HAN -> "Hani"
+            Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> "Jpan"
+            Character.UnicodeScript.HANGUL -> "Kore"
+            Character.UnicodeScript.THAI -> "Thai"
+            Character.UnicodeScript.DEVANAGARI -> "Deva"
+            Character.UnicodeScript.BENGALI -> "Beng"
+            Character.UnicodeScript.TAMIL -> "Taml"
+            Character.UnicodeScript.TELUGU -> "Telu"
+            Character.UnicodeScript.GUJARATI -> "Gujr"
+            Character.UnicodeScript.GURMUKHI -> "Guru"
+            Character.UnicodeScript.KANNADA -> "Knda"
+            Character.UnicodeScript.MALAYALAM -> "Mlym"
+            Character.UnicodeScript.SINHALA -> "Sinh"
+            Character.UnicodeScript.MYANMAR -> "Mymr"
+            Character.UnicodeScript.KHMER -> "Khmr"
+            Character.UnicodeScript.LAO -> "Laoo"
+            Character.UnicodeScript.GEORGIAN -> "Geor"
+            Character.UnicodeScript.ARMENIAN -> "Armn"
+            Character.UnicodeScript.ETHIOPIC -> "Ethi"
+            Character.UnicodeScript.TIBETAN -> "Tibt"
+            else -> null
+        }
     }
 }

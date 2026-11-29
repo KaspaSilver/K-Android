@@ -855,7 +855,6 @@
     <string name="send_to">Gửi đến</string>
     <string name="couldnt_send_saved_as_draft">Không gửi được. Đã lưu thành bản nháp trong cuộc trò chuyện này.</string>
     <string name="wallet_title">Ví</string>
-    <string name="wallet_total_balance">Tổng số dư</string>
     <string name="wallet_chatting">Trò chuyện</string>
     <string name="wallet_spending">Chi tiêu</string>
     <string name="wallet_send">Gửi</string>
@@ -1501,7 +1500,6 @@
     <string name="kusdt_send_changed">Giao dịch gửi này đã thay đổi khi màn hình đang mở. Chưa gửi gì cả: hãy kiểm tra lại và vuốt.</string>
     <string name="kusdt_not_confirmed">Chưa xác nhận: mạng không trả lời. Giao dịch vẫn có thể thành công. Thử lại sẽ gửi đúng giao dịch đó, nên không thể trả hai lần.</string>
     <string name="kusdt_build_failed">Không tạo được giao dịch. Không có gì được gửi.</string>
-    <string name="token_held_on_addresses">%1$d địa chỉ</string>
     <string name="token_received_title">Đã nhận %1$s</string>
     <string name="connection_not_set">Chưa đặt</string>
     <string name="connection_trestly">Trestly</string>
@@ -1528,7 +1526,6 @@
     <string name="composer_send_dollars_subtitle">Gửi đô la (kUSDT) cho liên hệ này.</string>
     <string name="generate_new_address">Tạo địa chỉ mới</string>
     <string name="send_dollars">Gửi đô la</string>
-    <string name="tap_to_manage">Chạm để quản lý</string>
     <string name="token_about_kusdt">kUSDT là USDT từ Ethereum và BNB Chain, được giữ 1:1 trong kho của Trestly và phát hành dưới dạng token trên Kaspa. kUSDT không do Tether phát hành, và chỉ Trestly mới có thể đổi lại thành USDT.</string>
     <string name="token_about_title">Về %1$s</string>
     <string name="token_activity_bridged_in">Nhận qua cầu nối</string>
@@ -1541,7 +1538,6 @@
     <string name="token_amount_accessibility">Số tiền (%1$s)</string>
     <string name="token_available">Khả dụng: %1$s</string>
     <string name="token_back_to_this_address">Trả về địa chỉ này</string>
-    <string name="token_balance_title">Số dư %1$s</string>
     <string name="token_bridged_by">Cầu nối bởi %1$s</string>
     <string name="token_building_transaction">Đang tạo giao dịch…</string>
     <string name="token_check_again">Kiểm tra lại</string>
@@ -1562,7 +1558,6 @@
     <string name="token_found_addresses">Đã tìm thấy %1$d địa chỉ có %2$s.</string>
     <string name="token_fund_hint">Chọn địa chỉ của bạn gửi KAS, vuốt lên, rồi bạn quay lại đây.</string>
     <string name="token_goes_with_it">Đi kèm</string>
-    <string name="token_held_on">Lưu giữ tại</string>
     <string name="token_held_with_it">%1$s giữ kèm</string>
     <string name="token_hidden_count">Đã ẩn %1$d: vẫn được tính vào tổng.</string>
     <string name="token_hide_address_subtitle">Gỡ khỏi danh sách này. Bật lại trong Hiển thị địa chỉ %1$s.</string>

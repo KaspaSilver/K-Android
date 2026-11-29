@@ -80,6 +80,7 @@ import com.kachat.app.services.tokens.CardBuyEthereumProvider
 import com.kachat.app.services.tokens.CardBuyTracker
 import com.kachat.app.services.tokens.EthereumAccount
 import com.kachat.app.services.tokens.PermitRequest
+import com.kachat.app.services.tokens.trestlyTargetIsThisAccount
 import com.kachat.app.services.tokens.TokenAmount
 import com.kachat.app.services.tokens.TokenWallet
 import com.kachat.app.services.tokens.TrestlyProviderFactory
@@ -88,7 +89,9 @@ import com.kachat.app.services.tokens.TrestlyTarget
 import com.kachat.app.services.tokens.WalletToken
 import com.kachat.app.ui.screens.IosFullSheet
 import com.kachat.app.ui.screens.IosToastWhile
+import com.kachat.app.ui.screens.OwnAddressList
 import com.kachat.app.ui.screens.SelectablePill
+import com.kachat.app.ui.screens.SendSource
 import com.kachat.app.ui.screens.SendStepQuestion
 import com.kachat.app.ui.screens.SendStepScreen
 import com.kachat.app.ui.screens.SheetBarIconButton
@@ -192,12 +195,12 @@ private sealed class BuyStep {
 
 /**
  * The flow, full screen from the Buy chooser (iOS bc0e6ba9 / 6d1971c8 / 824a30bb `BuyKaspaView`):
- * the address step ("Where should your kUSDT land?": Fresh Address by default, or the Chatting
- * Address), Trestly's buy page ([CardBuyBrowserScreen]), then Swap: once the kUSDT is in, Swap to
+ * the address step ("Where should your kUSDT land?": Fresh Address by default, or Choose an Address:
+ * any regular address of the account, the Chatting Address too, iOS 09c9e601), Trestly's buy page ([CardBuyBrowserScreen]), then Swap: once the kUSDT is in, Swap to
  * Kaspa clears the order and calls [onSwapToKaspa] with where it landed and how much, for the
  * caller to set up Swap as kUSDT for KAS (`SwapService.prepareKusdtSell`) and show it in place of
  * this screen. [resume] reopens an order still on its way (or refunded) on its page. [preferChatting] (a chat's
- * "Fund your chatting address") picks the Chatting Address to start with.
+ * "Fund your chatting address") opens on Choose an Address with the Chatting Address picked.
  *
  * Draws edge to edge and keeps clear of the system bars itself, so it can sit in a full-screen
  * dialog or a full sheet.
@@ -218,25 +221,46 @@ fun BuyKaspaScreen(
     val tokenWallet = remember { deps.tokenWallet() }
 
     var step by remember { mutableStateOf<BuyStep>(resume?.let { BuyStep.Page(it.target, it.session) } ?: BuyStep.Address) }
-    /** Fresh Address (owner, 2026-11-26: "so kUSDT lands in a fresh address") or the Chatting Address. */
+    /** Fresh Address first (owner, 2026-11-26: "so kUSDT lands in a fresh address"), or Choose an
+     *  Address: any regular address of the account, the Chatting Address too (iOS 09c9e601). */
     var useFresh by remember { mutableStateOf(!preferChatting) }
+    /** The address picked under Choose an Address; a chat's funding card starts on the Chatting
+     *  Address. */
+    var picked by remember {
+        mutableStateOf(
+            if (preferChatting) walletManager.activeAddressFlow.value?.let { TrestlyTarget(tr(R.string.chatting_address), it, null) }
+            else null
+        )
+    }
     /** The next unused regular address ([TokenWallet.freshReceiveAddress]); listed only once paid. */
     var fresh by remember { mutableStateOf<Pair<Int, String>?>(null) }
     /** K's Ethereum address for this account; null when its words aren't on this phone. */
     var ethereumAddress by remember { mutableStateOf<String?>(null) }
     var checkedWords by remember { mutableStateOf(false) }
+    /** The address picked isn't this account's (iOS e0ecf6ec, audit 2026-11-29): said under the
+     *  list, never used. */
+    var targetRefused by remember { mutableStateOf(false) }
+    val refusedHaptic = rememberHaptics()
+    val latestStep by rememberUpdatedState(step)
 
     DisposableEffect(tracker) {
         tracker.screenOpen = true
         tracker.ensurePolling()
-        onDispose { tracker.screenOpen = false }
+        onDispose {
+            tracker.screenOpen = false
+            // Shown but never taken to Trestly's page: other screens may give it out. Once the
+            // page had it, it stays held for this run (an order may still be paid; iOS e0ecf6ec).
+            if (latestStep is BuyStep.Address) tokenWallet.releaseFreshReceiveAddress(WalletManager.FreshSlotPurpose.CARD_BUY)
+        }
     }
     LaunchedEffect(Unit) {
         if (!checkedWords) {
             ethereumAddress = withContext(Dispatchers.Default) { EthereumAccount.address(walletManager) }
             checkedWords = true
         }
-        if (fresh == null) fresh = withContext(Dispatchers.Default) { runCatching { tokenWallet.freshReceiveAddress() }.getOrNull() }
+        if (fresh == null && step is BuyStep.Address) fresh = withContext(Dispatchers.Default) {
+            runCatching { tokenWallet.freshReceiveAddress(WalletManager.FreshSlotPurpose.CARD_BUY) }.getOrNull()
+        }
     }
 
     val swap: (CardBuy) -> Unit = { buy ->
@@ -264,11 +288,24 @@ fun BuyKaspaScreen(
                     walletManager = walletManager,
                     useFresh = useFresh,
                     onUseFresh = { useFresh = it },
+                    picked = picked,
+                    onPick = { picked = it },
                     fresh = fresh,
                     ethereumAddress = ethereumAddress,
                     checkedWords = checkedWords,
+                    targetRefused = targetRefused,
                     onCancel = onClose,
-                    onContinue = { target ->
+                    onContinue = cont@{ target ->
+                        // only this account's own address (an account switched under a listed
+                        // pick, release audit 2026-11-29 S1), as Send's sendSourceMatchesAccount
+                        // only an address of the signed-in account: kUSDT bought by card lands
+                        // where this says (iOS e0ecf6ec: said under the list)
+                        if (!trestlyTargetIsThisAccount(walletManager, target)) {
+                            targetRefused = true
+                            refusedHaptic(IosHaptic.ERROR)
+                            return@cont
+                        }
+                        targetRefused = false
                         // a fresh address isn't put on Manage Addresses' list yet: only once an order
                         // to it is paid ([CardBuyTracker]), so opening Buy Kaspa and leaving doesn't
                         // use up an address
@@ -300,27 +337,30 @@ private fun BuyAddressStep(
     walletManager: WalletManager,
     useFresh: Boolean,
     onUseFresh: (Boolean) -> Unit,
+    picked: TrestlyTarget?,
+    onPick: (TrestlyTarget) -> Unit,
     fresh: Pair<Int, String>?,
     ethereumAddress: String?,
     checkedWords: Boolean,
+    targetRefused: Boolean,
     onCancel: () -> Unit,
     onContinue: (TrestlyTarget) -> Unit,
 ) {
     val colors = LocalAppColors.current
     val chatting by walletManager.activeAddressFlow.collectAsState()
+    val walletViewModel = rememberSwapWalletViewModel()
     BackHandler { onCancel() }
     val freshTitle = fresh?.let { tr(R.string.address_number, WalletManager.addressNumber(it.first)) }
     SendStepScreen(
         title = stringResource(R.string.buykaspa_title),
         onCancel = onCancel,
-        canContinue = ethereumAddress != null && (!useFresh || fresh != null),
+        canContinue = buyAddressCanContinue(ethereumAddress != null, useFresh, fresh != null, picked != null),
         onContinue = cont@{
             val target = if (useFresh) {
-                val picked = fresh ?: return@cont
-                TrestlyTarget(tr(R.string.address_number, WalletManager.addressNumber(picked.first)), picked.second, picked.first)
+                val next = fresh ?: return@cont
+                TrestlyTarget(tr(R.string.address_number, WalletManager.addressNumber(next.first)), next.second, next.first)
             } else {
-                val address = chatting ?: return@cont
-                TrestlyTarget(tr(R.string.chatting_address), address, null)
+                picked ?: return@cont
             }
             onContinue(target)
         },
@@ -335,7 +375,7 @@ private fun BuyAddressStep(
             SendStepQuestion(stringResource(R.string.buykaspa_where_land))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 SelectablePill(stringResource(R.string.buykaspa_fresh_address), selected = useFresh, modifier = Modifier.weight(1f)) { onUseFresh(true) }
-                SelectablePill(stringResource(R.string.chatting_address), selected = !useFresh, modifier = Modifier.weight(1f)) { onUseFresh(false) }
+                SelectablePill(stringResource(R.string.pr_choose_an_address), selected = !useFresh, modifier = Modifier.weight(1f)) { onUseFresh(false) }
             }
             if (useFresh) {
                 BuyAddressCard(
@@ -344,9 +384,22 @@ private fun BuyAddressStep(
                     note = stringResource(R.string.buykaspa_fresh_note),
                 )
             } else {
-                chatting?.let {
-                    BuyAddressCard(stringResource(R.string.chatting_address), it, stringResource(R.string.buykaspa_chatting_note))
-                }
+                // regular addresses only (kUSDT can't be on a quantum one)
+                val chattingLabel = stringResource(R.string.chatting_address)
+                OwnAddressList(
+                    selected = picked?.address,
+                    walletViewModel = walletViewModel,
+                    excludeQuantum = true,
+                    onPick = { source ->
+                        when (source) {
+                            SendSource.Chatting -> chatting?.let { onPick(TrestlyTarget(chattingLabel, it, null)) }
+                            is SendSource.Spending -> onPick(TrestlyTarget(source.label, source.address, source.index))
+                        }
+                    },
+                )
+            }
+            if (targetRefused) {
+                Text(stringResource(R.string.e0e_card_buy_not_this_account), color = colors.danger, fontSize = 13.sp)
             }
             if (checkedWords && ethereumAddress == null) {
                 Text(stringResource(R.string.buykaspa_needs_words), color = Color(0xFFFF9500), fontSize = 13.sp)
@@ -355,6 +408,11 @@ private fun BuyAddressStep(
         }
     }
 }
+
+/** The address step's Continue (iOS 09c9e601 `canContinue`): the account's words, and the fresh
+ *  address worked out or, under Choose an Address, one picked. */
+internal fun buyAddressCanContinue(hasEthereum: Boolean, useFresh: Boolean, hasFresh: Boolean, hasPicked: Boolean): Boolean =
+    hasEthereum && (if (useFresh) hasFresh else hasPicked)
 
 @Composable
 private fun BuyAddressCard(title: String, address: String?, note: String) {

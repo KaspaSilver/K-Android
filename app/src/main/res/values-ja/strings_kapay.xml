@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">キャンセル</string>
     <string name="kp_check_address_history_before_trying_again">もう一度試す前にアドレスの履歴を確認してください。</string>
     <string name="kp_trade_may_have_gone_through">取引はすでに成立している可能性があります。</string>
-    <string name="kp_checking_address_lld_5b84c">アドレス #%1$s を確認中</string>
     <string name="kp_close_bbfa7">閉じる</string>
     <string name="kp_coin_just_spent">送金で使用済み</string>
     <string name="kp_coin_locked_by_covenant">コベナントでロック済み</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">kUSDT はチャットアドレスと通常のアドレスに保管できます。量子耐性アドレスには保管できません。受け取りでは新しい通常のアドレスが出るので、支払いが .kachat 名と結び付きません。</string>
     <string name="kp_kusdt_not_audited">まだ独立した監査を受けていません。失っても構わない額だけを保有してください。</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT は Ethereum と BNB Chain の USDT で、Trestly の保管庫に 1:1 で保管され、Kaspa 上のトークンとして発行されます。Tether が発行するものではなく、USDT に戻せるのは Trestly だけです。</string>
-    <string name="kp_lld_found_so_far_c6c1d">これまでに%1$s件見つかりました</string>
     <string name="kp_market_cap_d5533">時価総額</string>
     <string name="kp_minimum_the_site_set">サイトが設定した最低額</string>
     <string name="kp_mining_estimate_basis">ネットワークのハッシュレート%1$s、ブロック報酬%2$sの場合。プール手数料、電気代、運は含まず、どちらの値も変動します。</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">行と一緒に記録されるため、もう一度追加したときにこのトランザクションを認識できます。</string>
     <string name="kp_records_buy_or_sell_in_portfolio">選んだポートフォリオに購入または売却として記録します。</string>
     <string name="kp_remove_from_the_pool">プールから引き出す</string>
-    <string name="kp_rename_account_90ddc">アカウント名を変更</string>
     <string name="kp_rename_d3f4c">名前を変更</string>
     <string name="kp_reorder_33d99">並べ替え</string>
     <string name="kp_reorder_portfolios_246bf">ポートフォリオを並べ替え</string>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-address Received notifications (iOS b2d6775c, owner 2026-11-28) -->
+<resources>
+    <string name="b2d_addr_notifies">জানায়</string>
+    <string name="b2d_addr_silent">নীরব</string>
+    <string name="b2d_addr_receive_notify_on">গ্রহণের নোটিফিকেশন চালু</string>
+    <string name="b2d_addr_receive_notify_off">গ্রহণের নোটিফিকেশন বন্ধ</string>
+    <string name="b2d_addr_stops_chatting">চ্যাটের বাইরে এই ঠিকানায় Kaspa পাঠানো হলে আর জানাবে না। তবুও নোটিফিকেশনে তালিকাভুক্ত থাকবে।</string>
+    <string name="b2d_addr_stops_spending">এই ঠিকানায় Kaspa এলে আর জানাবে না। তবুও নোটিফিকেশনে তালিকাভুক্ত থাকবে।</string>
+    <string name="b2d_addr_notifies_you">এই ঠিকানায় Kaspa এলে আপনাকে জানায়।</string>
+    <string name="b2d_addr_app_wide_off">সেটিংস &gt; নোটিফিকেশন &gt; ওয়ালেট-এ গ্রহণের নোটিফিকেশন বন্ধ, তাই এই ঠিকানা এখন জানাবে না।</string>
+</resources>

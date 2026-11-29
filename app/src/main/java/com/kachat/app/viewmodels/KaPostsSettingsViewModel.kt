@@ -113,9 +113,30 @@ class KaPostsSettingsViewModel @Inject constructor(
     /** A price fetched in the last [maxAgeMillis] only: what a tip sends without asking can't rest
      *  on a price days old. Otherwise a fetch starts, so a moment later there is one. */
     fun freshPriceIn(currencyCode: String, maxAgeMillis: Long = 10 * 60 * 1000L): Double? {
-        val saved = priceRepository.readPersisted(currencyCode)
-        if (saved != null && System.currentTimeMillis() - saved.fetchedAtMillis <= maxAgeMillis) return saved.price
-        viewModelScope.launch { runCatching { priceRepository.fetch(currencyCode) } }
+        savedFreshPrice(currencyCode, maxAgeMillis)?.let { return it }
+        priceRepository.fetchShared(currencyCode)
         return null
     }
+
+    /** [freshPriceIn], waiting for the fetch it starts when there's no recent price: for a tip
+     *  that sends without asking, so the first one in a new currency doesn't fail (iOS audit
+     *  2026-11-29 `loadFreshPrice(in:)`). */
+    suspend fun loadFreshPriceIn(currencyCode: String, maxAgeMillis: Long = 10 * 60 * 1000L): Double? {
+        savedFreshPrice(currencyCode, maxAgeMillis)?.let { return it }
+        return runCatching { priceRepository.fetchShared(currencyCode).await() }
+            .getOrElse { e -> if (e is kotlinx.coroutines.CancellationException) throw e else null }
+            ?.takeIf { it > 0 }
+    }
+
+    private fun savedFreshPrice(currencyCode: String, maxAgeMillis: Long): Double? {
+        val saved = priceRepository.readPersisted(currencyCode) ?: return null
+        return saved.price.takeIf { System.currentTimeMillis() - saved.fetchedAtMillis <= maxAgeMillis }
+    }
+
+    /** Changes whenever a price lands: a screen reading [freshPriceIn] or [priceIn] collects it
+     *  to redraw then (iOS `otherCurrencyPriceRevision`). */
+    val priceRevision: StateFlow<Int> = priceRepository.savedRevision
+
+    /** The account open now, to tell whether a tip waiting on a price is still that account's. */
+    fun activeAccountAddress(): String? = walletManager.getActiveAccount()?.address
 }

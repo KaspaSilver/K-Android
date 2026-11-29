@@ -502,14 +502,14 @@ fun ActionSheetContainer(
                             fontSize = 17.sp,
                             textAlign = TextAlign.Center,
                         )
+                        // The explanation wraps in full, never "…" (iOS b2d6775c), like the rows'
+                        // titles and lines: this sheet wraps its content, so it grows to fit.
                         if (!subtitle.isNullOrBlank()) {
                             Text(
                                 subtitle,
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (!detail.isNullOrBlank()) {
@@ -636,6 +636,8 @@ private fun ActionSheetRowFrame(
         Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) { icon(22.dp) }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Both wrap in full, never "…" (iOS b2d6775c): the sheet holding the rows wraps its
+            // content (ActionSheetContainer), so it grows to fit instead.
             Text(title, color = tileTitleColor ?: colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text(subtitle, color = colors.textSecondary, fontSize = 12.sp)
         }

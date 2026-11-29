@@ -849,7 +849,6 @@
     <string name="send_to">Kirim ke</string>
     <string name="couldnt_send_saved_as_draft">Tidak dapat mengirim. Disimpan sebagai draf di obrolan ini.</string>
     <string name="wallet_title">Dompet</string>
-    <string name="wallet_total_balance">Total Saldo</string>
     <string name="wallet_chatting">Obrolan</string>
     <string name="wallet_spending">Pengeluaran</string>
     <string name="wallet_send">Kirim</string>
@@ -1500,7 +1499,6 @@
     <string name="kusdt_send_changed">Pengiriman ini berubah saat layar terbuka. Tidak ada yang dikirim: periksa lagi lalu geser.</string>
     <string name="kusdt_not_confirmed">Belum dikonfirmasi: jaringan tidak menjawab. Mungkin masih berhasil. Coba Lagi mengirim transaksi yang sama, jadi tidak bisa terbayar dua kali.</string>
     <string name="kusdt_build_failed">Transaksi tidak bisa dibuat. Tidak ada yang dikirim.</string>
-    <string name="token_held_on_addresses">%1$d Alamat</string>
     <string name="token_received_title">Diterima %1$s</string>
     <string name="connection_not_set">Belum diatur</string>
     <string name="connection_trestly">Trestly</string>
@@ -1527,7 +1525,6 @@
     <string name="composer_send_dollars_subtitle">Kirim dolar (kUSDT) ke kontak ini.</string>
     <string name="generate_new_address">Buat Alamat Baru</string>
     <string name="send_dollars">Kirim Dolar</string>
-    <string name="tap_to_manage">Ketuk untuk mengelola</string>
     <string name="token_about_kusdt">kUSDT adalah USDT dari Ethereum dan BNB Chain, disimpan 1:1 di brankas Trestly dan diterbitkan sebagai token di Kaspa. kUSDT tidak diterbitkan oleh Tether, dan hanya Trestly yang bisa mengubahnya kembali menjadi USDT.</string>
     <string name="token_about_title">Tentang %1$s</string>
     <string name="token_activity_bridged_in">Masuk via Bridge</string>
@@ -1540,7 +1537,6 @@
     <string name="token_amount_accessibility">Jumlah (%1$s)</string>
     <string name="token_available">Tersedia: %1$s</string>
     <string name="token_back_to_this_address">Kembali ke Alamat Ini</string>
-    <string name="token_balance_title">Saldo %1$s</string>
     <string name="token_bridged_by">Di-bridge oleh %1$s</string>
     <string name="token_building_transaction">Membuat transaksi…</string>
     <string name="token_check_again">Periksa Lagi</string>
@@ -1561,7 +1557,6 @@
     <string name="token_found_addresses">Ditemukan %1$d alamat dengan %2$s.</string>
     <string name="token_fund_hint">Pilih dari alamatmu yang mana KAS-nya, geser ke atas, lalu kamu kembali ke sini.</string>
     <string name="token_goes_with_it">Ikut Terkirim</string>
-    <string name="token_held_on">Disimpan di</string>
     <string name="token_held_with_it">%1$s tersimpan bersamanya</string>
     <string name="token_hidden_count">%1$d disembunyikan: tetap dihitung dalam total.</string>
     <string name="token_hide_address_subtitle">Menghapusnya dari daftar ini. Aktifkan lagi di Visibilitas Alamat %1$s.</string>

@@ -1280,7 +1280,7 @@ class BroadcastViewModel @Inject constructor(
                 if (tooShort) return@launch
                 if (parts.isEmpty()) {
                     // iOS's encoder throws for this (WebMOpusEncodingError.noSamples), word for word.
-                    showFailureToast("Failed to send voice message", IllegalStateException("No audio samples to encode."))
+                    showFailureToast("Failed to send voice message", IllegalStateException(appContext.getString(com.kachat.app.R.string.misc09c_no_audio_samples)))
                     return@launch
                 }
                 sendVoiceNote(channelName, parts)

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Sell picks the address first, Buy kUSDT, funded quantum addresses in choosers, audit 2026-11-28 L5 / L7 -->
+<resources>
+    <string name="swap09c_where_selling_from">هتبيع من أنهي عنوان؟</string>
+    <string name="swap09c_which_pays_kusdt">أنهي عنوان هيدفع تمن الـkUSDT؟</string>
+    <string name="swap09c_kaspa_sent_from">الكاسبا بتتبعت من العنوان ده.</string>
+    <string name="swap09c_kusdt_lands_same">الكاسبا بتتبعت من العنوان ده، والـ kUSDT بيوصل على نفس العنوان.</string>
+    <string name="swap09c_buy_kusdt_sub">ادفع بكاسبا من واحد من عناوينك. الـ kUSDT هيوصل على العنوان ده.</string>
+    <string name="swap09c_quantum_cant_use">مينفعش تستخدم عنوان محمي كموميًا هنا.</string>
+    <string name="swap09c_quantum_cant_sell">الـkUSDT مينفعش يتحفظ على عنوان محمي كموميًا، فالعنوان ده مينفعش يدفع تمن kUSDT.</string>
+    <string name="swap09c_buy_needs_more">%1$s عليه %2$s. شراء kUSDT محتاج أكتر من %3$s على العنوان ده، فالشراء ده مينفعش يتم.</string>
+    <string name="swap09c_row_needs_more">محتاج أكتر من %1$s عشان تشتري kUSDT.</string>
+    <string name="swap09c_sell_kusdt_pick_regular">عشان تبيع مقابل kUSDT، اختار عنوان عادي: الـkUSDT مينفعش يتحفظ على عنوان محمي كموميًا.</string>
+    <string name="swap09c_less_than_sale">%1$s فيه %2$s، وده أقل من البيعة دي.</string>
+    <string name="swap09c_not_this_account">العنوان ده مش من الحساب اللي إنت داخل بيه.</string>
+</resources>

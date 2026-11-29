@@ -485,7 +485,6 @@
     <string name="chats_new_group_subtitle">Start a group with the people you choose.</string>
     <!-- The Wallet tab (iOS bfe9f022 WalletView) -->
     <string name="wallet_title">Wallet</string>
-    <string name="wallet_total_balance">Total Balance</string>
     <string name="wallet_chatting">Chatting</string>
     <string name="wallet_spending">Spending</string>
     <string name="wallet_send">Send</string>
@@ -1541,7 +1540,6 @@
     <string name="kusdt_send_changed">This send changed while the screen was open. Nothing was sent: check it again and swipe.</string>
     <string name="kusdt_not_confirmed">Not confirmed: the network didn\'t answer. It may still go through. Try Again resends the same transaction, so it can\'t be paid twice.</string>
     <string name="kusdt_build_failed">The transaction couldn\'t be built. Nothing was sent.</string>
-    <string name="token_held_on_addresses">%1$d Addresses</string>
     <string name="token_received_title">Received %1$s</string>
     <string name="connection_not_set">Not set</string>
     <string name="connection_trestly">Trestly</string>
@@ -1568,7 +1566,6 @@
     <string name="composer_send_dollars_subtitle">Send dollars (kUSDT) to this contact.</string>
     <string name="generate_new_address">Generate New Address</string>
     <string name="send_dollars">Send Dollars</string>
-    <string name="tap_to_manage">Tap to Manage</string>
     <string name="token_about_kusdt">kUSDT is USDT from Ethereum and BNB Chain, held 1:1 in Trestly\'s vault and issued as a token on Kaspa. It isn\'t issued by Tether, and only Trestly can turn it back into USDT.</string>
     <string name="token_about_title">About %1$s</string>
     <string name="token_activity_bridged_in">Bridged In</string>
@@ -1581,7 +1578,6 @@
     <string name="token_amount_accessibility">Amount (%1$s)</string>
     <string name="token_available">Available: %1$s</string>
     <string name="token_back_to_this_address">Back to This Address</string>
-    <string name="token_balance_title">%1$s Balance</string>
     <string name="token_bridged_by">Bridged by %1$s</string>
     <string name="token_building_transaction">Building the transaction…</string>
     <string name="token_check_again">Check Again</string>
@@ -1602,7 +1598,6 @@
     <string name="token_found_addresses">Found %1$d addresses with %2$s.</string>
     <string name="token_fund_hint">Pick which of your addresses the KAS comes from, swipe up, and you\'re back here.</string>
     <string name="token_goes_with_it">Goes With It</string>
-    <string name="token_held_on">Held On</string>
     <string name="token_held_with_it">%1$s held with it</string>
     <string name="token_hidden_count">%1$d hidden: they still count in the total.</string>
     <string name="token_hide_address_subtitle">Removes it from this list. Re-enable it in %1$s Address Visibility.</string>

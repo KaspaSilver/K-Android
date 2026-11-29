@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS e0ecf6ec: addresses, swap, Cold Storage (audit 2026-11-29) -->
+<resources>
+    <string name="e0e_card_buy_not_this_account">العنوان ده مش من عناوين الحساب ده، فـK مش هيشتري عليه. اختار عنوان تاني.</string>
+    <string name="e0e_some_addresses_stay_shown">شوية عناوين هتفضل ظاهرة</string>
+    <string name="e0e_hide_all_kusdt_unchecked">K مقدرش يتأكد من أرصدة kUSDT، فالعناوين اللي ممكن يكون فيها kUSDT هتفضل في القائمة. جرّب إخفاء الكل تاني لما تتصل.</string>
+    <string name="e0e_swap_payout_not_set_up">K مقدرش يجهّز العنوان اللي الكاسبا هتوصل عليه. مفيش حاجة اتبعتت. جرّب تاني.</string>
+    <string name="e0e_swap_portfolio_buy_unpriced">شراء %1$s KAS – اختار المحفظة اللي تضيفه ليها. قيمته هتتملي لوحدها.</string>
+    <string name="e0e_swap_portfolio_sell_unpriced">بيع %1$s KAS – اختار المحفظة اللي تضيفه ليها. قيمته هتتملي لوحدها.</string>
+</resources>

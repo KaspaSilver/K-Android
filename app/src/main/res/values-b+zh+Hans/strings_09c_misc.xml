@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS 09c9e601 (audit 2026-11-28 translations): chats, translation, bell -->
+    <string name="misc09c_no_audio_samples">没有可编码的音频。</string>
+</resources>

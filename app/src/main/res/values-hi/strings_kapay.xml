@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">रद्द करें</string>
     <string name="kp_check_address_history_before_trying_again">फिर से कोशिश करने से पहले पते का इतिहास देखें।</string>
     <string name="kp_trade_may_have_gone_through">हो सकता है कि ट्रेड पूरा हो गया हो।</string>
-    <string name="kp_checking_address_lld_5b84c">पता #%1$s जांचा जा रहा है</string>
     <string name="kp_close_bbfa7">बंद करें</string>
     <string name="kp_coin_just_spent">अभी एक भेजने में खर्च हुआ</string>
     <string name="kp_coin_locked_by_covenant">एक कोवेनेंट से लॉक</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">आपका चैट पता और आपके साधारण पते kUSDT रख सकते हैं; क्वांटम-प्रतिरोधी पते नहीं। प्राप्त करें आपको नया साधारण पता देता है, ताकि भुगतान आपके .kachat नाम से न जुड़े।</string>
     <string name="kp_kusdt_not_audited">अभी तक स्वतंत्र ऑडिट नहीं हुआ है। सिर्फ़ उतना ही रखें जितना खोना आप सह सकें।</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT, Ethereum और BNB Chain का USDT है, जिसे Trestly के वॉल्ट में 1:1 रखा जाता है और Kaspa पर टोकन के रूप में जारी किया जाता है। इसे Tether जारी नहीं करता, और सिर्फ़ Trestly ही इसे वापस USDT में बदल सकता है।</string>
-    <string name="kp_lld_found_so_far_c6c1d">अब तक %1$s मिले</string>
     <string name="kp_market_cap_d5533">मार्केट कैप</string>
     <string name="kp_minimum_the_site_set">साइट का न्यूनतम</string>
     <string name="kp_mining_estimate_basis">%1$s नेटवर्क हैशरेट और %2$s ब्लॉक रिवॉर्ड पर। पूल शुल्क, बिजली और किस्मत से पहले, और दोनों आंकड़े बदलते रहते हैं।</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">पंक्ति के साथ दर्ज होता है, ताकि दोबारा जोड़ने पर यह लेन-देन पहचाना जा सके।</string>
     <string name="kp_records_buy_or_sell_in_portfolio">इसे आपके चुने हुए पोर्टफोलियो में खरीद या बिक्री के रूप में दर्ज करता है।</string>
     <string name="kp_remove_from_the_pool">पूल से निकालें</string>
-    <string name="kp_rename_account_90ddc">खाते का नाम बदलें</string>
     <string name="kp_rename_d3f4c">नाम बदलें</string>
     <string name="kp_reorder_33d99">क्रम बदलें</string>
     <string name="kp_reorder_portfolios_246bf">पोर्टफोलियो का क्रम बदलें</string>

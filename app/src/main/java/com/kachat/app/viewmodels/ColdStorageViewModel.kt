@@ -133,6 +133,10 @@ class ColdStorageViewModel @Inject constructor(
         val unitIndex: Long? = null,
         /** The unit's KCC-3 chain for a quantum address (0 receive, 1 change). */
         val quantumChain: Int = 0,
+        /** The balance read failed and no figure was known for this address: its 0 isn't a
+         *  balance, so it shows "--" and no total counts it (iOS e0ecf6ec `balanceKnown`, audit
+         *  2026-11-29). False in snapshots from before (Gson's default). */
+        val balanceUnknown: Boolean = false,
     ) {
         /** The row's name: its label, else "Quantum Address #n" for a quantum one, else
          *  "Address #n" (iOS `ColdStorageAddressEntry.displayLabel`). */
@@ -152,8 +156,18 @@ class ColdStorageViewModel @Inject constructor(
         fun mergeBalances(rows: List<AddressRow>, balances: Map<String, Long>): List<AddressRow> = rows.map { row ->
             val live = balances[row.address] ?: return@map row
             // an address that held coins before was used (iOS 01f71184)
-            row.copy(balanceSompi = live, hasHistory = row.hasHistory || live > 0L || row.balanceSompi > 0L, liveChecked = true)
+            row.copy(balanceSompi = live, hasHistory = row.hasHistory || live > 0L || row.balanceSompi > 0L, liveChecked = true, balanceUnknown = false)
         }
+
+        /** An account's balance, or null while any address's balance is unknown: "--", never a
+         *  partial sum (iOS e0ecf6ec, audit 2026-11-29). */
+        fun knownTotalSompi(rows: List<AddressRow>): Long? =
+            if (rows.any { it.balanceUnknown }) null else totalSompi(rows)
+
+        /** A row's balance after a read: [live] when the read had it, else the figure known
+         *  before ([prior], when that itself was known); null when neither is (iOS e0ecf6ec). */
+        fun balanceAfterRead(live: Long?, prior: AddressRow?): Long? =
+            live ?: prior?.takeUnless { it.balanceUnknown }?.balanceSompi
 
         /** How soon after a full load an appear reloads balances only (iOS `quickReturn`, 120 s). */
         const val QUICK_RETURN_MS = 120_000L
@@ -210,7 +224,7 @@ class ColdStorageViewModel @Inject constructor(
      *  card to show at once while the live read runs (iOS b49a021d `lastKnownBalance`). Null
      *  before any read. */
     private fun lastKnownBalance(accountId: String): Long? =
-        snapshotRows(accountId)?.let { totalSompi(it) }
+        snapshotRows(accountId)?.let { knownTotalSompi(it) }
 
     /**
      * Every account's balance for its card on the list: the last known at once, then each read
@@ -234,8 +248,10 @@ class ColdStorageViewModel @Inject constructor(
             }
             val quantum = coldStorageManager.currentQuantumAddresses(account.id).map { it.address }
             val balances = runCatching { addressDiscovery.fetchBalances(derived + quantum) }.getOrNull() ?: continue
-            // A per-address fallback may leave some out: only a full answer replaces the figure.
-            if (balances.size < (derived + quantum).toSet().size && account.id in _accountBalances.value) continue
+            // A per-address fallback may leave some out: only a full answer replaces the figure,
+            // and a partial one is never shown as the account's balance (iOS e0ecf6ec: "--",
+            // never a partial sum).
+            if (balances.size < (derived + quantum).toSet().size) continue
             _accountBalances.value = _accountBalances.value +
                 (account.id to balances.values.fold(0L) { sum, v -> com.kachat.app.services.explorer.ExplorerMath.add(sum, maxOf(0L, v)) })
         }
@@ -345,7 +361,10 @@ class ColdStorageViewModel @Inject constructor(
                 }
                 _addresses.value = derived.map { (index, address) ->
                     val liveBalance = balances[address]
-                    val balance = liveBalance ?: known[index]?.balanceSompi ?: 0L
+                    // with no figure read now or known before, the balance is unknown, never 0
+                    // (iOS e0ecf6ec, audit 2026-11-29)
+                    val knownBalance = balanceAfterRead(liveBalance, known[index])
+                    val balance = knownBalance ?: 0L
                     AddressRow(
                         index, address, balance,
                         // Used-ness is monotonic, and a live balance also proves it; the
@@ -353,7 +372,8 @@ class ColdStorageViewModel @Inject constructor(
                         hasHistory = known[index]?.hasHistory == true || balance > 0L,
                         label = labels[index],
                         hidden = index in hiddenIndices,
-                        liveChecked = liveBalance != null
+                        liveChecked = liveBalance != null,
+                        balanceUnknown = knownBalance == null,
                     )
                 }.plus(quantumRows(accountId, quantum, balances, known, labels, hiddenIndices))
                     .sortedByDescending { it.index }
@@ -405,8 +425,8 @@ class ColdStorageViewModel @Inject constructor(
                                 // read: a KNS-matched row whose balance lookup failed carries 0,
                                 // and pass 1's batched figure is the better answer.
                                 val known = beforeMerge[it.index]
-                                val balance = if (it.balanceConfirmed) it.balanceSompi
-                                    else known?.balanceSompi ?: 0L
+                                val knownBalance = balanceAfterRead(it.balanceSompi.takeIf { _ -> it.balanceConfirmed }, known)
+                                val balance = knownBalance ?: 0L
                                 AddressRow(
                                     it.index, it.address, balance,
                                     // A balance IS history - it had to arrive somehow. The scan
@@ -419,7 +439,8 @@ class ColdStorageViewModel @Inject constructor(
                                     labels[it.index], it.index in hiddenIndices,
                                     // Only claim a live check when the balance was really read -
                                     // the hide guard trusts this flag to skip its own re-check.
-                                    liveChecked = it.balanceConfirmed || known?.liveChecked == true
+                                    liveChecked = it.balanceConfirmed || known?.liveChecked == true,
+                                    balanceUnknown = knownBalance == null,
                                 )
                             }
                         ).sortedByDescending { it.index }
@@ -552,7 +573,8 @@ class ColdStorageViewModel @Inject constructor(
         val index = ColdStorageManager.QUANTUM_INDEX_BASE + position
         val prior = known[index]?.takeIf { it.address == entry.address }
         val liveBalance = balances[entry.address]
-        val balance = liveBalance ?: prior?.balanceSompi ?: 0L
+        val knownBalance = balanceAfterRead(liveBalance, prior)
+        val balance = knownBalance ?: 0L
         AddressRow(
             index = index,
             address = entry.address,
@@ -561,6 +583,7 @@ class ColdStorageViewModel @Inject constructor(
             label = labels[index],
             hidden = index in hiddenIndices,
             liveChecked = liveBalance != null,
+            balanceUnknown = knownBalance == null,
             isQuantum = true,
             unitIndex = entry.unitIndex,
             quantumChain = entry.chain,
@@ -723,11 +746,14 @@ class ColdStorageViewModel @Inject constructor(
         } ?: return null
         val (accountId, index, candidate) = match
         val quantumEntry = if (ColdStorageManager.isQuantumIndex(index)) coldStorageManager.quantumAddressRecord(candidate)?.second else null
-        val balance = addressDiscovery.fetchBalances(listOf(candidate))?.get(candidate) ?: 0L
+        val read = addressDiscovery.fetchBalances(listOf(candidate))?.get(candidate)
+        val balance = read ?: 0L
         return AddressRow(
             index = index,
             address = candidate,
             balanceSompi = balance,
+            // not read: "--", never 0 (iOS e0ecf6ec)
+            balanceUnknown = read == null,
             hasHistory = true,
             label = coldStorageManager.getAddressLabels(accountId)[index],
             hidden = index in coldStorageManager.getHiddenIndices(accountId),
@@ -793,7 +819,7 @@ class ColdStorageViewModel @Inject constructor(
             val rootKey = rootKeyFor(accountId) ?: return@launch
             addressDiscovery.checkAddress(rootKey, chain = 0, index = index)?.let { d ->
                 _addresses.value = _addresses.value.map {
-                    if (it.index == index) it.copy(balanceSompi = d.balanceSompi, hasHistory = d.hasHistory, liveChecked = true) else it
+                    if (it.index == index) it.copy(balanceSompi = d.balanceSompi, hasHistory = d.hasHistory, liveChecked = true, balanceUnknown = false) else it
                 }
             }
         }
@@ -844,13 +870,13 @@ class ColdStorageViewModel @Inject constructor(
                 val balance = addressDiscovery.fetchBalances(listOf(address))?.get(address)
                 if (balance == null || balance > 0) {
                     if (balance != null) {
-                        _addresses.value = _addresses.value.map { if (it.index == index) it.copy(balanceSompi = balance, liveChecked = true) else it }
+                        _addresses.value = _addresses.value.map { if (it.index == index) it.copy(balanceSompi = balance, liveChecked = true, balanceUnknown = false) else it }
                     }
                     onResult(false)
                     return@launch
                 }
                 coldStorageManager.setAddressHidden(accountId, index, true)
-                _addresses.value = _addresses.value.map { if (it.index == index) it.copy(hidden = true, liveChecked = true) else it }
+                _addresses.value = _addresses.value.map { if (it.index == index) it.copy(hidden = true, liveChecked = true, balanceUnknown = false) else it }
                 onResult(true)
             }
             return
@@ -869,7 +895,7 @@ class ColdStorageViewModel @Inject constructor(
             if (discovered.balanceSompi > 0) {
                 if (row != null) {
                     _addresses.value = _addresses.value.map {
-                        if (it.index == index) it.copy(balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true) else it
+                        if (it.index == index) it.copy(balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true, balanceUnknown = false) else it
                     }
                 }
                 onResult(false)
@@ -877,7 +903,7 @@ class ColdStorageViewModel @Inject constructor(
             }
             coldStorageManager.setAddressHidden(accountId, index, true)
             _addresses.value = _addresses.value.map {
-                if (it.index == index) it.copy(hidden = true, balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true) else it
+                if (it.index == index) it.copy(hidden = true, balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true, balanceUnknown = false) else it
             }
             onResult(true)
         }
@@ -939,7 +965,7 @@ class ColdStorageViewModel @Inject constructor(
                 if (discovered != null) {
                     _addresses.value = _addresses.value.map {
                         if (it.index == nextIndex) {
-                            it.copy(balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true)
+                            it.copy(balanceSompi = discovered.balanceSompi, hasHistory = discovered.hasHistory, liveChecked = true, balanceUnknown = false)
                         } else it
                     }
                 }

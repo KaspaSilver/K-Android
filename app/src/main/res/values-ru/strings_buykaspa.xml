@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">Мост</string>
     <string name="buykaspa_eth_note">Ethereum-адрес K получается из слов этого аккаунта, так же как его создал бы любой Ethereum-кошелёк.</string>
     <string name="buykaspa_fresh_note">Новый, ещё не использованный адрес, чтобы эта покупка была отделена от вашего имени пользователя и чатов.</string>
-    <string name="buykaspa_chatting_note">Адрес, на который вам пишут и платят.</string>
     <string name="buykaspa_fresh_address">Новый адрес</string>
     <string name="buykaspa_reload">Обновить</string>
 </resources>

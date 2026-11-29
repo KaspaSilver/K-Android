@@ -855,7 +855,6 @@
     <string name="send_to">किसे भेजें</string>
     <string name="couldnt_send_saved_as_draft">भेजा नहीं जा सका। इस चैट में ड्राफ़्ट के रूप में सहेजा गया।</string>
     <string name="wallet_title">वॉलेट</string>
-    <string name="wallet_total_balance">कुल बैलेंस</string>
     <string name="wallet_chatting">चैटिंग</string>
     <string name="wallet_spending">खर्च</string>
     <string name="wallet_send">भेजें</string>
@@ -1503,7 +1502,6 @@
     <string name="kusdt_send_changed">स्क्रीन खुली रहने के दौरान यह भेजना बदल गया। कुछ नहीं भेजा गया: इसे फिर से जाँचें और स्वाइप करें।</string>
     <string name="kusdt_not_confirmed">पुष्टि नहीं हुई: नेटवर्क ने जवाब नहीं दिया। यह अभी भी पूरा हो सकता है। फिर कोशिश करें वही लेन-देन भेजता है, इसलिए दो बार भुगतान नहीं हो सकता।</string>
     <string name="kusdt_build_failed">लेन-देन नहीं बन सका। कुछ नहीं भेजा गया।</string>
-    <string name="token_held_on_addresses">%1$d पते</string>
     <string name="token_received_title">%1$s प्राप्त हुए</string>
     <string name="connection_not_set">सेट नहीं</string>
     <string name="connection_trestly">Trestly</string>
@@ -1530,7 +1528,6 @@
     <string name="composer_send_dollars_subtitle">इस संपर्क को डॉलर (kUSDT) भेजें।</string>
     <string name="generate_new_address">नया पता जनरेट करें</string>
     <string name="send_dollars">डॉलर भेजें</string>
-    <string name="tap_to_manage">प्रबंधित करने के लिए टैप करें</string>
     <string name="token_about_kusdt">kUSDT, Ethereum और BNB Chain का USDT है, जिसे Trestly के वॉल्ट में 1:1 रखा जाता है और Kaspa पर टोकन के रूप में जारी किया जाता है। इसे Tether जारी नहीं करता, और सिर्फ़ Trestly ही इसे वापस USDT में बदल सकता है।</string>
     <string name="token_about_title">%1$s के बारे में</string>
     <string name="token_activity_bridged_in">ब्रिज से आया</string>
@@ -1543,7 +1540,6 @@
     <string name="token_amount_accessibility">राशि (%1$s)</string>
     <string name="token_available">उपलब्ध: %1$s</string>
     <string name="token_back_to_this_address">इस पते पर वापस</string>
-    <string name="token_balance_title">%1$s बैलेंस</string>
     <string name="token_bridged_by">%1$s द्वारा ब्रिज किया गया</string>
     <string name="token_building_transaction">लेन-देन बनाया जा रहा है…</string>
     <string name="token_check_again">फिर से जांचें</string>
@@ -1564,7 +1560,6 @@
     <string name="token_found_addresses">%2$s वाले %1$d पते मिले।</string>
     <string name="token_fund_hint">चुनें कि KAS आपके किस पते से आए, ऊपर स्वाइप करें, और आप यहीं वापस आ जाएँगे।</string>
     <string name="token_goes_with_it">साथ जाता है</string>
-    <string name="token_held_on">कहाँ रखा है</string>
     <string name="token_held_with_it">साथ में %1$s रखा</string>
     <string name="token_hidden_count">%1$d छिपे हैं: फिर भी कुल में गिने जाते हैं।</string>
     <string name="token_hide_address_subtitle">इसे इस सूची से हटाता है। %1$s पतों की दृश्यता में फिर चालू करें।</string>

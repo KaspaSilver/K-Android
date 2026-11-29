@@ -24,7 +24,6 @@
     <string name="buykaspa_bridge">Köprü</string>
     <string name="buykaspa_eth_note">K\'nin Ethereum adresi, herhangi bir Ethereum cüzdanının yapacağı gibi bu hesabın kelimelerinden türetilir.</string>
     <string name="buykaspa_fresh_note">Hiç kullanılmamış yeni bir adres; böylece bu satın alma kullanıcı adınızdan ve sohbetlerinizden ayrı kalır.</string>
-    <string name="buykaspa_chatting_note">İnsanların size mesaj attığı ve ödeme yaptığı adres.</string>
     <string name="buykaspa_fresh_address">Yeni Adres</string>
     <string name="buykaspa_reload">Yenile</string>
 </resources>

@@ -235,6 +235,9 @@ class KaChatApplication : Application(), Configuration.Provider {
         // How did the previous process end? A native crash or an OS kill never reaches the
         // exception handler installed in attachBaseContext; the system's own exit history does.
         startupStep("process exit history") { CrashRecorder.noteProcessExits(this) }
+        // Kaspa Hub's switches, before any push or poll asks whether Posts is on (iOS 09c9e601
+        // `KaPostsFeature`, read from the saved switches).
+        startupStep("Kaspa Hub sections") { com.kachat.app.ui.DockLayout.init(this) }
 
         // The always-on services, built now exactly as field injection used to build them (same
         // order), each on its own so one failing cannot take the others - or the app - down.

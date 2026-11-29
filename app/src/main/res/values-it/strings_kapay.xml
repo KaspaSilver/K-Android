@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">Annulla</string>
     <string name="kp_check_address_history_before_trying_again">Controlla la cronologia dell\'indirizzo prima di riprovare.</string>
     <string name="kp_trade_may_have_gone_through">Lo scambio potrebbe essere andato a buon fine.</string>
-    <string name="kp_checking_address_lld_5b84c">Controllo dell\'indirizzo #%1$s</string>
     <string name="kp_close_bbfa7">Chiudi</string>
     <string name="kp_coin_just_spent">Appena speso da un invio</string>
     <string name="kp_coin_locked_by_covenant">Bloccata da un covenant</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">Il tuo Indirizzo di chat e i tuoi indirizzi normali possono contenere kUSDT; quelli resistenti ai computer quantistici no. Ricevi ti dà un nuovo indirizzo normale, così un pagamento non è legato al tuo nome .kachat.</string>
     <string name="kp_kusdt_not_audited">Non ancora verificato in modo indipendente. Tieni solo ciò che puoi permetterti di perdere.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT è USDT da Ethereum e BNB Chain, custodito 1:1 nella cassaforte di Trestly ed emesso come token su Kaspa. Non è emesso da Tether, e solo Trestly può riconvertirlo in USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">%1$s trovati finora</string>
     <string name="kp_market_cap_d5533">Capitalizzazione di mercato</string>
     <string name="kp_minimum_the_site_set">Minimo fissato dal sito</string>
     <string name="kp_mining_estimate_basis">Con un hashrate di rete di %1$s e una ricompensa per blocco di %2$s. Al lordo di commissioni del pool, elettricità e fortuna, ed entrambi i valori cambiano.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">Registrato con la riga, così questa transazione viene riconosciuta se la aggiungi di nuovo.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">La registra come acquisto o vendita in un portafoglio a tua scelta.</string>
     <string name="kp_remove_from_the_pool">Ritira dal pool</string>
-    <string name="kp_rename_account_90ddc">Rinomina account</string>
     <string name="kp_rename_d3f4c">Rinomina</string>
     <string name="kp_reorder_33d99">Riordina</string>
     <string name="kp_reorder_portfolios_246bf">Riordina portafogli</string>

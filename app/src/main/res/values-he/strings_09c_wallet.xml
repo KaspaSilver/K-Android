@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 09c9e601: Wallet Receive sheet, Tap To Fund Your Chatting Address -->
+<resources>
+    <string name="fund09c_tap_to_fund">הקש כדי לטעון את כתובת הצ\'אט</string>
+    <string name="fund09c_receive_kaspa_sub">הצג את קוד ה-QR של כתובת הצ\'אט כדי לקבל תשלום, או העתק את הכתובת.</string>
+    <string name="wallet09c_receive_chatting_sub">הכתובת שאליה שולחים לך הודעות ותשלומים.</string>
+    <string name="wallet09c_receive_fresh_sub">כתובת חדשה שמעולם לא שימשה, כך שהתשלום הזה נשאר נפרד משם המשתמש והצ\'אטים שלך.</string>
+</resources>

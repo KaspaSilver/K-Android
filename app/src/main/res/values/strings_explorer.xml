@@ -31,8 +31,8 @@
     <string name="ex_kind_coinbases">Mining Rewards</string>
     <string name="ex_kind_others">Transactions</string>
     <string name="ex_kind_payment_about">Kaspa sent from one address to another.</string>
-    <string name="ex_kind_message_about">An end-to-end encrypted KaChat message. Only the two people in the chat can read it.</string>
-    <string name="ex_kind_handshake_about">Opens an encrypted KaChat chat between two addresses.</string>
+    <string name="ex_kind_message_about">An end-to-end encrypted K message. Only the two people in the chat can read it.</string>
+    <string name="ex_kind_handshake_about">Opens an encrypted K chat between two addresses.</string>
     <string name="ex_kind_payment_notice_about">Tells a chat about a payment made from another address.</string>
     <string name="ex_kind_kapost_about">A public post on KaPost, signed by its author.</string>
     <string name="ex_kind_public_chat_about">A message in a public chat room, readable by anyone.</string>

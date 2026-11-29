@@ -661,6 +661,16 @@ fun BroadcastChannelScreen(
             listState.scrollToItem(settleTargetIndex)
         }
     }
+    // A reader's own scroll retires the settle passes at once, not only while the finger is down:
+    // a pass after the drag pulled a reader flicking up in the first second back down (iOS
+    // b2d6775c `OnUserScroll`). Only a drag starts this; the settle's own scrollToItem doesn't.
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is androidx.compose.foundation.interaction.DragInteraction.Start) {
+                bottomSettleActive = false
+            }
+        }
+    }
 
     // Put back on the anchor once the widened window's first answer is in, then cleared whether
     // or not that window added an earlier message: a stale anchor would jump the list on some

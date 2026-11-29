@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">İptal</string>
     <string name="kp_check_address_history_before_trying_again">Tekrar denemeden önce adresin geçmişini kontrol edin.</string>
     <string name="kp_trade_may_have_gone_through">İşlem gerçekleşmiş olabilir.</string>
-    <string name="kp_checking_address_lld_5b84c">Adres #%1$s kontrol ediliyor</string>
     <string name="kp_close_bbfa7">Kapat</string>
     <string name="kp_coin_just_spent">Az önce bir gönderimde harcandı</string>
     <string name="kp_coin_locked_by_covenant">Bir covenant ile kilitli</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">Sohbet Adresin ve normal adreslerin kUSDT tutabilir; kuantuma dayanıklı adresler tutamaz. Al, sana yeni bir normal adres verir; böylece ödeme .kachat adınla ilişkilendirilmez.</string>
     <string name="kp_kusdt_not_audited">Henüz bağımsız olarak denetlenmedi. Yalnızca kaybetmeyi göze alabileceğin kadarını tut.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT, Ethereum ve BNB Chain’den gelen, Trestly’nin kasasında 1:1 tutulan ve Kaspa üzerinde token olarak çıkarılan USDT’dir. Tether tarafından çıkarılmaz ve onu yeniden USDT’ye yalnızca Trestly çevirebilir.</string>
-    <string name="kp_lld_found_so_far_c6c1d">Şimdiye kadar %1$s bulundu</string>
     <string name="kp_market_cap_d5533">Piyasa Değeri</string>
     <string name="kp_minimum_the_site_set">Sitenin Belirlediği Minimum</string>
     <string name="kp_mining_estimate_basis">%1$s ağ hash oranı ve %2$s blok ödülüyle. Havuz ücretleri, elektrik ve şans hariçtir; iki değer de değişir.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">Satırla birlikte kaydedilir, böylece bu işlemi yeniden eklersen tanınır.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">Seçtiğiniz bir portföye alış veya satış olarak kaydeder.</string>
     <string name="kp_remove_from_the_pool">Havuzdan Çıkar</string>
-    <string name="kp_rename_account_90ddc">Hesabi Yeniden Adlandir</string>
     <string name="kp_rename_d3f4c">Yeniden Adlandir</string>
     <string name="kp_reorder_33d99">Yeniden Sırala</string>
     <string name="kp_reorder_portfolios_246bf">Portföyleri Yeniden Sırala</string>

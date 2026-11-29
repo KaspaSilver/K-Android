@@ -7,7 +7,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -76,6 +82,20 @@ fun KaspaHubScreen(
             keptSections = keptSections - gone.toSet()
             gone.forEach { sectionStates.removeState(it.key) }
         }
+    }
+    // A section switched off in Settings > Customization > Kaspa Hub (iOS 09c9e601, audit
+    // 2026-11-28 M1): [DockLayout.setHidden] closed it if open, and its kept copy goes here, with
+    // its saved state, so switching it back on starts it fresh. Applied when this screen next
+    // draws too (Settings is another tab), as the forget below is.
+    val hubHidden by DockLayout.hidden.collectAsState()
+    var hiddenApplied by rememberSaveable { mutableStateOf(DockLayout.hiddenRaw(hubHidden)) }
+    val hiddenNow = DockLayout.hiddenRaw(hubHidden)
+    if (hiddenNow != hiddenApplied) {
+        val newlyHidden = hubHidden - DockLayout.hiddenSet(hiddenApplied)
+        val keep = HubRouter.openSection.value
+        newlyHidden.filter { it != keep }.forEach { sectionStates.removeState(it.key) }
+        keptSections = keptSections.filter { it !in newlyHidden || it == keep }
+        hiddenApplied = hiddenNow
     }
     // Left over a minute: the section was forgotten ([HubRouter.forgetIfStale]), and the kept
     // ones go with it, so nothing comes back as it was left (iOS b49a021d `forgetCount`). The
@@ -280,4 +300,36 @@ fun rememberKaspaDockPainter(): Painter {
 private object KaspaDockIconCache {
     @Volatile
     var bitmap: Bitmap? = null
+}
+
+/**
+ * The X over a Hub section opened while Kaspa Hub is off the dock (iOS 09c9e601
+ * `sectionWithoutHub`: every section switched off in Settings > Customization > Kaspa Hub, and a
+ * link or Wallet's Your Usernames opens one): top right, a 36dp circle in the material fill; it
+ * closes the section, back to the tab you came from. Back does the same.
+ */
+@Composable
+fun SectionWithoutHubClose(modifier: Modifier = Modifier, onClose: () -> Unit) {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val colors = com.kachat.app.ui.theme.LocalAppColors.current
+    Box(
+        modifier
+            .statusBarsPadding()
+            .padding(end = 16.dp, top = 4.dp)
+            .size(36.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(colors.surfaceVariant.copy(alpha = 0.92f))
+            .clickable(onClickLabel = androidx.compose.ui.res.stringResource(R.string.close)) {
+                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                onClose()
+            },
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Icon(
+            androidx.compose.material.icons.Icons.Default.Close,
+            contentDescription = androidx.compose.ui.res.stringResource(R.string.close),
+            tint = colors.textPrimary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }

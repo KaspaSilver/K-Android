@@ -47,7 +47,6 @@
     <string name="kp_cancel_77dfd">Cancelar</string>
     <string name="kp_check_address_history_before_trying_again">Revisa el historial de la dirección antes de volver a intentarlo.</string>
     <string name="kp_trade_may_have_gone_through">Es posible que la operación se haya realizado.</string>
-    <string name="kp_checking_address_lld_5b84c">Revisando la dirección n.º %1$s</string>
     <string name="kp_close_bbfa7">Cerrar</string>
     <string name="kp_coin_just_spent">Gastado hace un momento por un envío</string>
     <string name="kp_coin_locked_by_covenant">Bloqueada por un covenant</string>
@@ -109,7 +108,6 @@
     <string name="kp_kusdt_guide_where_it_lives_detail">Tu dirección de chat y tus direcciones normales pueden tener kUSDT; las direcciones resistentes a la computación cuántica no. Recibir te da una dirección normal nueva, para que un pago no quede ligado a tu nombre .kachat.</string>
     <string name="kp_kusdt_not_audited">Aún no auditado de forma independiente. Guarda solo lo que puedas permitirte perder.</string>
     <string name="kp_kusdt_what_it_is_detail">kUSDT es USDT de Ethereum y BNB Chain, guardado 1:1 en la bóveda de Trestly y emitido como token en Kaspa. No lo emite Tether, y solo Trestly puede volver a convertirlo en USDT.</string>
-    <string name="kp_lld_found_so_far_c6c1d">%1$s encontrados hasta ahora</string>
     <string name="kp_market_cap_d5533">Capitalización de mercado</string>
     <string name="kp_minimum_the_site_set">Mínimo fijado por la web</string>
     <string name="kp_mining_estimate_basis">Con un hashrate de red de %1$s y una recompensa de bloque de %2$s. Sin contar comisiones del pool, electricidad ni suerte, y ambas cifras cambian.</string>
@@ -147,7 +145,6 @@
     <string name="kp_recorded_with_the_row_so_this_5ca27">Se registra con la fila, para reconocer esta transacción si vuelves a agregarla.</string>
     <string name="kp_records_buy_or_sell_in_portfolio">La registra como compra o venta en el portafolio que elijas.</string>
     <string name="kp_remove_from_the_pool">Retirar del pool</string>
-    <string name="kp_rename_account_90ddc">Renombrar cuenta</string>
     <string name="kp_rename_d3f4c">Renombrar</string>
     <string name="kp_reorder_33d99">Reordenar</string>
     <string name="kp_reorder_portfolios_246bf">Reordenar portafolios</string>

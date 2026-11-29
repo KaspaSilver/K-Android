@@ -12,7 +12,6 @@
     <string name="swap_receive_coin_at">Получить %1$s на</string>
     <string name="swap_destination_tag_optional">Тег назначения (необязательно)</string>
     <string name="swap_destination_tag_hint">Только если он нужен адресу получения, как на большинстве бирж. Без него биржа не сможет зачислить ваши монеты.</string>
-    <string name="swap_from_kusdt_lands">Обменять с адреса (сюда придут kUSDT)</string>
     <string name="swap_change">Изменить</string>
     <string name="swap_powered_by_trestly">Работает на Trestly</string>
     <string name="swap_powered_by_changenow">Работает на ChangeNOW</string>
@@ -57,8 +56,6 @@
     <string name="swap_read_trestly_terms">Прочитать Условия обслуживания Trestly</string>
     <string name="swap_trestly_checkbox">Я понимаю, что Trestly — третья сторона, а не K, и принимаю Условия обслуживания Trestly.</string>
     <string name="swap_before_you_swap">Перед обменом</string>
-    <string name="swap_from_picker_note">KAS и kUSDT обмена остаются на этом адресе.</string>
-    <string name="swap_from">Обменять с адреса</string>
     <string name="swap_pool_gives_nothing">Пул ничего не даёт за эту сумму.</string>
     <string name="swap_pool_paused">Пул Trestly сейчас приостановлен, поэтому обмены временно остановлены.</string>
     <string name="swap_pool_breaker">Предохранитель пула сейчас ограничивает продажи. Попробуйте меньшую сумму или позже.</string>
