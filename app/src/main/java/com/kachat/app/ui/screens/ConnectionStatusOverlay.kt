@@ -53,6 +53,7 @@ fun ConnectionStatusOverlayHost(onOpenConnectionSettings: () -> Unit = {}) {
             decorFitsSystemWindows = false,
         ),
     ) {
+        ForceFullScreenDialogWindow()
         ConnectionStatusScreen(
             onBack = { ConnectionStatusOverlayState.close() },
             onOpenConnectionSettings = {

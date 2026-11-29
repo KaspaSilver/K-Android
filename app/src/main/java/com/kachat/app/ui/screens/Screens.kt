@@ -11916,6 +11916,7 @@ fun QrCodeOverlay(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+    ForceFullScreenDialogWindow()
     // Full-screen white, not the app's own themed background — a bright, high-contrast quiet
     // zone around the code is what actually gets a reliable scan on another device's camera,
     // regardless of whether KaChat itself is in light or dark mode.

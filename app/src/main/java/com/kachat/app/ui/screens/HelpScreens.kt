@@ -616,6 +616,7 @@ fun TestnetFaucetClaimButton(
             onDismissRequest = close,
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
+            com.kachat.app.ui.screens.ForceFullScreenDialogWindow()
             InAppBrowserScreen(
                 url = FAUCET_URL,
                 title = "faucet-tn10.kaspanet.io",

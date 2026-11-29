@@ -356,60 +356,6 @@ private val KaPostsOverlayInsets: WindowInsets
     @Composable get() = WindowInsets.safeDrawing
 
 /**
- * Forces a Compose `Dialog`'s window to actually be full-screen. Call it as the first thing inside
- * the dialog's content.
- *
- * `usePlatformDefaultWidth = false` does NOT give the dialog a MATCH_PARENT window: `DialogLayout`
- * measures its content against `Configuration.screenHeightDp` and then calls
- * `window.setLayout(child.measuredWidth, child.measuredHeight)`, so the window is only ever as big
- * as the content it just measured. Under this app's enforced edge-to-edge (targetSdk 36) that
- * lands the window short of the content, and anything at the bottom of the content gets clipped
- * off the screen - which is what was cutting the thread overlay's reply composer in half. Asserting
- * MATCH_PARENT (plus ADJUST_RESIZE so the IME resizes the window, and no decor fitting so the real
- * insets reach the content) keeps these overlays whole.
- *
- * The thread overlay does not use this - it was moved out of a Dialog entirely, which is the
- * sturdier fix. These secondary overlays keep the Dialog because they carry no bottom-pinned
- * composer to lose.
- */
-@Composable
-private fun ForceFullScreenDialogWindow() {
-    val view = LocalView.current
-    // LaunchedEffect, NOT SideEffect: these window attributes only need setting once per
-    // dialog. As a SideEffect this re-ran after EVERY recomposition — in the composer
-    // dialogs that meant a WindowManager relayout + soft-input re-assert per keystroke,
-    // which is real typing lag under an attached IME.
-    LaunchedEffect(Unit) {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
-        window.setLayout(
-            android.view.WindowManager.LayoutParams.MATCH_PARENT,
-            android.view.WindowManager.LayoutParams.MATCH_PARENT,
-        )
-        // Deprecated from API 30, where setDecorFitsSystemWindows(false) below plus the IME inset
-        // supersede it - still the only thing that resizes the window for the keyboard on this
-        // app's minSdk 26..29 range, so both are set.
-        @Suppress("DEPRECATION")
-        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        // A dialog window is still fitted between the status and navigation bars by default
-        // (frame 132..2337 on a 2400 px screen) while its content is laid out for the whole
-        // screen, so everything sat a status bar lower and the dock copy at the bottom went half
-        // off the screen (Settings > KaPost, a poster's profile; 2026-11-25 emulator sweep). The
-        // window covers the bars, as the app's own window does, and the content pads itself
-        // with the real insets ([KaPostsOverlayInsets], the dock's navigationBarsPadding).
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            window.attributes = window.attributes.apply {
-                fitInsetsTypes = 0
-                layoutInDisplayCutoutMode =
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            }
-        } else {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-        }
-    }
-}
-
-/**
  * Feed order, matching iOS's `FeedTab.allCases`: Following | Feed | Popular - the order the feed
  * button beside the title steps through, and the index of each feed's hoisted list state.
  */

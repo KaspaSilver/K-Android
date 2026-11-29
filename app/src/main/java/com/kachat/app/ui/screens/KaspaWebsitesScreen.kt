@@ -128,6 +128,7 @@ fun KaspaWebsitesScreen() {
             onDismissRequest = { openUrl = null },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
+            com.kachat.app.ui.screens.ForceFullScreenDialogWindow()
             InAppBrowserScreen(url = url, title = openTitle, onClose = { openUrl = null })
         }
     }

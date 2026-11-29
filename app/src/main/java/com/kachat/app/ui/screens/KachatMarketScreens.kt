@@ -361,6 +361,7 @@ fun KachatMarketScreen(
             onDismissRequest = { showHowItWorks = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
+            com.kachat.app.ui.screens.ForceFullScreenDialogWindow()
             KachatHelpScreen(isLive = isLive, service = live?.service, onClose = { showHowItWorks = false })
         }
     }

@@ -833,15 +833,9 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
  *  decor fitting so the real insets reach the content (as KaPost's overlays do). */
 @Composable
 private fun ArcadeFullScreenWindow() {
-    val view = LocalView.current
-    LaunchedEffect(Unit) {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
-        window.setLayout(
-            android.view.WindowManager.LayoutParams.MATCH_PARENT,
-            android.view.WindowManager.LayoutParams.MATCH_PARENT,
-        )
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-    }
+    // over the bars and into the camera cutout too: without that, a phone with a cutout put the
+    // game a status bar lower with its bottom off the screen (2026-11-29)
+    com.kachat.app.ui.screens.ForceFullScreenDialogWindow()
 }
 
 /** Game over: the score, where its stamp stands, Share to KaPost once it is on Kaspa, Play Again

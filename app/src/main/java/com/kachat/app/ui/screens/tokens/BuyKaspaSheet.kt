@@ -294,7 +294,9 @@ fun FullScreenCoverDialog(onDismiss: () -> Unit, content: @Composable () -> Unit
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),
     ) {
-        FullScreenDialogWindow()
+        // the window over the whole screen, into the camera cutout too (owner's photo,
+        // 2026-11-29: Cancel / Continue hung off the bottom on a phone with a cutout)
+        com.kachat.app.ui.screens.ForceFullScreenDialogWindow()
         Box(Modifier.fillMaxSize().background(LocalAppColors.current.background)) {
             content()
             IosToastHost()
@@ -302,24 +304,3 @@ fun FullScreenCoverDialog(onDismiss: () -> Unit, content: @Composable () -> Unit
     }
 }
 
-/** The dialog's window covers the whole screen and resizes for the keyboard, its content padding
- *  itself with the real insets (as KaPosts' full-screen dialogs do). */
-@Composable
-private fun FullScreenDialogWindow() {
-    val view = LocalView.current
-    LaunchedEffect(Unit) {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
-        window.setLayout(
-            android.view.WindowManager.LayoutParams.MATCH_PARENT,
-            android.view.WindowManager.LayoutParams.MATCH_PARENT,
-        )
-        @Suppress("DEPRECATION")
-        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            window.attributes = window.attributes.apply { fitInsetsTypes = 0 }
-        } else {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-        }
-    }
-}
