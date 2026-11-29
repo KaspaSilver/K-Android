@@ -95,6 +95,11 @@ class TokenWallet @Inject constructor(
     /** Why the last lookup failed (text to show); null after one that worked. */
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
+    private val _lookupRevision = MutableStateFlow(0)
+    /** Bumped each time a lookup answers, so a screen reading [holdingsKnown] redraws even when the
+     *  balances it got are the ones it had. */
+    val lookupRevision: StateFlow<Int> = _lookupRevision.asStateFlow()
+
     private val _visibilityRevision = MutableStateFlow(0)
     /** Bumped when Address Visibility changes, so the screens that read it redraw. */
     val visibilityRevision: StateFlow<Int> = _visibilityRevision.asStateFlow()
@@ -108,6 +113,10 @@ class TokenWallet @Inject constructor(
     @Volatile private var lastRefreshed: Long? = null
     /** The account the balances belong to: another account's are dropped at once. */
     @Volatile private var loadedAccount: String? = null
+
+    /** Balances have been looked up for the signed-in account (iOS 4ada9c85 `holdingsKnown`): Buy
+     *  Kaspa with kUSDT tells "none" from "not known yet" with it. */
+    val holdingsKnown: Boolean get() = holdingsKnown(lastRefreshed, loadedAccount, currentAccount())
     @Volatile private var lastDiscovered: Long? = null
     /** Addresses the last tolerant lookup couldn't read. */
     @Volatile private var lastLookupFailures = 0
@@ -206,6 +215,7 @@ class TokenWallet @Inject constructor(
             announceNewCoins(previous, account, WalletToken.KUSDT)
             _lastError.value = null
             lastRefreshed = System.currentTimeMillis()
+            _lookupRevision.value += 1
             scheduleFollowUpIfPending()
         } catch (e: CancellationException) {
             throw e
@@ -883,6 +893,7 @@ class TokenWallet @Inject constructor(
             applyResults(results, token, merging = true)
             _lastError.value = null
             lastRefreshed = System.currentTimeMillis()
+            _lookupRevision.value += 1
             lastDiscovered = System.currentTimeMillis()
             return found
         } finally {
@@ -1064,6 +1075,11 @@ class TokenWallet @Inject constructor(
         internal const val POLL_MAX_AGE_MS = 25_000L
         /** With Address Activity off: iOS 01f71184 `refreshIfStale(maxAge: 290)`, about every 5 minutes. */
         internal const val QUIET_POLL_MAX_AGE_MS = 290_000L
+
+        /** [holdingsKnown]: refreshed at least once, and for the account signed in now (iOS
+         *  4ada9c85: `lastRefreshed != nil && loadedAccount == currentWallet?.publicAddress`). */
+        internal fun holdingsKnown(lastRefreshed: Long?, loadedAccount: String?, currentAccount: String?): Boolean =
+            lastRefreshed != null && loadedAccount == currentAccount
 
         /** How stale the balances may be before the poll looks again. */
         internal fun pollMaxAgeMs(notificationsOn: Boolean): Long =

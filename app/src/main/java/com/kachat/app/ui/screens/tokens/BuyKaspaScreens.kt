@@ -165,6 +165,32 @@ object DebitCardBuy {
         openPage(null)
     }
 
+    /**
+     * Buy kUSDT > Pay with Debit Card (iOS 7dcef32f `openKusdtCardBuy`): the card purchase as kUSDT
+     * only. An order still on its way (or refunded) opens on its page; one that's over is cleared
+     * and a new one starts ([openPage] with null). Never on to Swap: Buy kUSDT is only for kUSDT.
+     */
+    fun openKusdtOnly(tracker: CardBuyTracker, openPage: (CardBuy?) -> Unit) {
+        val buy = shownOrder(tracker.currentBuy())
+        when (kusdtOnlyOpening(buy)) {
+            KusdtOnlyOpening.RESUME -> openPage(buy)
+            KusdtOnlyOpening.CLEAR_AND_START -> {
+                tracker.clear()
+                openPage(null)
+            }
+            KusdtOnlyOpening.START -> openPage(null)
+        }
+    }
+
+    /** What [openKusdtOnly] does with the order shown ([shownOrder]). Pure, for tests. */
+    internal enum class KusdtOnlyOpening { RESUME, CLEAR_AND_START, START }
+
+    internal fun kusdtOnlyOpening(shown: CardBuy?): KusdtOnlyOpening = when {
+        shown == null -> KusdtOnlyOpening.START
+        !shown.isFinished || shown.stage == CardBuy.Stage.REFUNDED -> KusdtOnlyOpening.RESUME
+        else -> KusdtOnlyOpening.CLEAR_AND_START
+    }
+
     /** The order to show: only one that was paid (one never paid is dropped once Buy Kaspa closes,
      *  and never shows, even before that check runs). A refused one shows too. */
     fun shownOrder(buy: CardBuy?): CardBuy? =
@@ -173,19 +199,26 @@ object DebitCardBuy {
 
 /** What a purchase's stage reads as, in the Buy chooser and over the page (iOS `BuyKaspaStatus`). */
 object BuyKaspaStatus {
-    fun line(buy: CardBuy): String = when (buy.stage) {
+    /** [kusdtOnly]: bought as kUSDT (Buy kUSDT > Debit Card, iOS 7dcef32f), so arriving is the
+     *  end, no swap. */
+    fun line(buy: CardBuy, kusdtOnly: Boolean = false): String = when (buy.stage) {
         CardBuy.Stage.WAITING_PAYMENT -> tr(R.string.buykaspa_waiting_payment)
         CardBuy.Stage.PAID -> tr(R.string.buykaspa_paid)
         CardBuy.Stage.BRIDGING -> tr(R.string.buykaspa_bridging)
         CardBuy.Stage.ARRIVED -> {
             val amount = buy.mintedUnits?.let { TokenAmount.amount(it, WalletToken.KUSDT) } ?: WalletToken.KUSDT.symbol
-            tr(R.string.buykaspa_arrived, amount)
+            tr(arrivedLine(kusdtOnly), amount)
         }
         CardBuy.Stage.SIGN_AGAIN -> tr(R.string.buykaspa_sign_again)
         CardBuy.Stage.REJECTED -> tr(R.string.buykaspa_rejected)
         CardBuy.Stage.REFUNDED -> tr(R.string.buykaspa_refunded)
         CardBuy.Stage.EXPIRED -> tr(R.string.buykaspa_expired)
     }
+
+    /** The arrived line: "… arrived on your address." when only kUSDT is bought, else "… arrived.
+     *  Swap it for Kaspa." Pure, for tests. */
+    internal fun arrivedLine(kusdtOnly: Boolean): Int =
+        if (kusdtOnly) R.string.buy7dc_arrived_on_address else R.string.buykaspa_arrived
 }
 
 private sealed class BuyStep {
@@ -201,6 +234,8 @@ private sealed class BuyStep {
  * caller to set up Swap as kUSDT for KAS (`SwapService.prepareKusdtSell`) and show it in place of
  * this screen. [resume] reopens an order still on its way (or refunded) on its page. [preferChatting] (a chat's
  * "Fund your chatting address") opens on Choose an Address with the Chatting Address picked.
+ * [kusdtOnly] (Buy kUSDT > Pay with Debit Card, iOS 7dcef32f): only kUSDT is bought, so the flow is
+ * titled Buy kUSDT and ends when it arrives, with Done instead of Swap to Kaspa.
  *
  * Draws edge to edge and keeps clear of the system bars itself, so it can sit in a full-screen
  * dialog or a full sheet.
@@ -211,6 +246,7 @@ fun BuyKaspaScreen(
     onClose: () -> Unit,
     onSwapToKaspa: (target: TrestlyTarget, units: Long) -> Unit,
     preferChatting: Boolean = false,
+    kusdtOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     remember { AppText.init(context) }
@@ -294,6 +330,7 @@ fun BuyKaspaScreen(
                     ethereumAddress = ethereumAddress,
                     checkedWords = checkedWords,
                     targetRefused = targetRefused,
+                    kusdtOnly = kusdtOnly,
                     onCancel = onClose,
                     onContinue = cont@{ target ->
                         // only this account's own address (an account switched under a listed
@@ -321,7 +358,7 @@ fun BuyKaspaScreen(
                             session = shown.session,
                             ethereumAddress = address,
                             onClose = onClose,
-                            onSwap = swap,
+                            onSwap = if (kusdtOnly) null else swap,
                         )
                         checkedWords -> NoWords(onDone = onClose)
                         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IosActivityIndicator() }
@@ -343,6 +380,7 @@ private fun BuyAddressStep(
     ethereumAddress: String?,
     checkedWords: Boolean,
     targetRefused: Boolean,
+    kusdtOnly: Boolean,
     onCancel: () -> Unit,
     onContinue: (TrestlyTarget) -> Unit,
 ) {
@@ -352,7 +390,7 @@ private fun BuyAddressStep(
     BackHandler { onCancel() }
     val freshTitle = fresh?.let { tr(R.string.address_number, WalletManager.addressNumber(it.first)) }
     SendStepScreen(
-        title = stringResource(R.string.buykaspa_title),
+        title = stringResource(if (kusdtOnly) R.string.kp_buy_kusdt else R.string.buykaspa_title),
         onCancel = onCancel,
         canContinue = buyAddressCanContinue(ethereumAddress != null, useFresh, fresh != null, picked != null),
         onContinue = cont@{
@@ -461,7 +499,8 @@ private fun shortAddress(address: String): String = "${address.take(14)}...${add
  * refresh button, which address the kUSDT lands on, the page with K's Kaspa side
  * ([com.kachat.app.services.tokens.TrestlyProvider], for that address) and Ethereum side
  * ([CardBuyEthereumProvider]), and once the order is paid, where it is, with Swap to Kaspa when
- * the kUSDT is in. Android's Back goes back in the page's history, and closes where there is none.
+ * the kUSDT is in (Done when [onSwap] is null: only kUSDT was bought, iOS 7dcef32f). Android's
+ * Back goes back in the page's history, and closes where there is none.
  */
 @Composable
 internal fun CardBuyBrowserScreen(
@@ -469,7 +508,8 @@ internal fun CardBuyBrowserScreen(
     session: String?,
     ethereumAddress: String,
     onClose: () -> Unit,
-    onSwap: (CardBuy) -> Unit,
+    /** Null when only kUSDT is bought: the arrived order ends with Done. */
+    onSwap: ((CardBuy) -> Unit)?,
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
@@ -658,7 +698,12 @@ internal fun CardBuyBrowserScreen(
             // the last order shown stays drawn while the bar slides away
             var shownOrder by remember { mutableStateOf(followed) }
             if (followed != null) shownOrder = followed
-            shownOrder?.let { CardBuyStatusBar(it, onSwap) }
+            shownOrder?.let {
+                CardBuyStatusBar(it, onSwap, onDone = {
+                    tracker.clear()
+                    close()
+                })
+            }
         }
     }
 
@@ -690,7 +735,7 @@ internal fun CardBuyBrowserScreen(
 }
 
 @Composable
-private fun CardBuyStatusBar(buy: CardBuy, onSwap: (CardBuy) -> Unit) {
+private fun CardBuyStatusBar(buy: CardBuy, onSwap: ((CardBuy) -> Unit)?, onDone: () -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     Column(
@@ -707,14 +752,30 @@ private fun CardBuyStatusBar(buy: CardBuy, onSwap: (CardBuy) -> Unit) {
                 IosActivityIndicator(modifier = Modifier.size(16.dp))
             }
             Text(
-                BuyKaspaStatus.line(buy),
+                BuyKaspaStatus.line(buy, kusdtOnly = onSwap == null),
                 color = colors.textPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
         }
-        if (buy.stage == CardBuy.Stage.ARRIVED) {
+        if (buy.stage == CardBuy.Stage.ARRIVED && onSwap == null) {
+            // only kUSDT was bought: Done clears the order and closes (iOS 7dcef32f)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(CircleShape)
+                    .background(KaspaTeal)
+                    .clickable(role = Role.Button) {
+                        haptic(IosHaptic.IMPACT_LIGHT)
+                        onDone()
+                    },
+            ) {
+                Text(stringResource(R.string.done), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+        } else if (buy.stage == CardBuy.Stage.ARRIVED && onSwap != null) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,

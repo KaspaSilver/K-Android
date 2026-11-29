@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 4ada9c85: Buy Kaspa with kUSDT when none is held -->
+<resources>
+    <string name="swap4ad_no_kusdt">Vous n’avez aucun kUSDT. Achetez d’abord des kUSDT, puis utilisez-les pour acheter du Kaspa.</string>
+    <string name="swap4ad_couldnt_check_kusdt">K n’a pas pu vérifier votre solde kUSDT. Réessayez dans un instant, ou achetez d’abord des kUSDT.</string>
+</resources>

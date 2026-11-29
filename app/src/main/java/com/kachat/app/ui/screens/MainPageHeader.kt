@@ -359,6 +359,9 @@ fun SheetNavBar(
     modifier: Modifier = Modifier,
     leading: @Composable RowScope.() -> Unit = {},
     trailing: @Composable RowScope.() -> Unit = {},
+    /** Draws the title in place of the one-line [title], given its centred modifier (Swap's order:
+     *  the coin's whole name on two lines, iOS 4ada9c85). */
+    titleView: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Box(modifier.fillMaxWidth().height(76.dp).padding(horizontal = 16.dp)) {
         Row(
@@ -367,15 +370,20 @@ fun SheetNavBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             content = leading,
         )
-        Text(
-            title,
-            color = LocalAppColors.current.textPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
-        )
+        val titleModifier = Modifier.align(Alignment.Center).padding(horizontal = 96.dp)
+        if (titleView != null) {
+            titleView(titleModifier)
+        } else {
+            Text(
+                title,
+                color = LocalAppColors.current.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = titleModifier,
+            )
+        }
         Row(
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,

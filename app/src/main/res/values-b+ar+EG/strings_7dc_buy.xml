@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7dcef32f: Buy kUSDT with Kaspa or a debit card -->
+<resources>
+    <string name="buy7dc_arrived_on_address">%1$s وصل على عنوانك.</string>
+    <string name="buy7dc_how_pay_kusdt">عايز تدفع تمن الـkUSDT إزاي؟</string>
+    <string name="buy7dc_pay_with_kaspa">ادفع بالكاسبا</string>
+    <string name="buy7dc_pay_with_kaspa_sub">من عنوان من عناوينك. الـkUSDT بيوصل على نفس العنوان.</string>
+    <string name="buy7dc_pay_with_debit_card">ادفع بكارت الخصم</string>
+    <string name="buy7dc_pay_with_debit_card_sub">ادفع بالكارت. الـkUSDT بيوصل على عنوان من عناوينك.</string>
+    <string name="buy7dc_buy_kusdt_sub_card">ادفع بالكاسبا أو بكارت خصم. الـkUSDT بيوصل على عنوان من عناوينك.</string>
+</resources>

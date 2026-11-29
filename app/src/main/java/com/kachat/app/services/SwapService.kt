@@ -234,6 +234,13 @@ class SwapService @Inject constructor(
     /** Every address's kUSDT, for [kusdtFromUnits]; the screen collects it so a change redraws. */
     val tokenHoldings get() = tokenWallet.holdingsFlow
 
+    /** The kUSDT balances are known for the signed-in account ([TokenWallet.holdingsKnown]). */
+    val kusdtHoldingsKnown: Boolean get() = tokenWallet.holdingsKnown
+    /** Bumped as each kUSDT lookup answers; the order collects it so [kusdtHoldingsKnown] redraws. */
+    val kusdtLookupRevision get() = tokenWallet.lookupRevision
+    /** Why the last kUSDT lookup failed; null after one that worked. */
+    val kusdtLastError get() = tokenWallet.lastError
+
     /** The Swap From address's kUSDT, in units. */
     val kusdtFromUnits: Long
         get() {

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7dcef32f: Buy kUSDT with Kaspa or a debit card -->
+<resources>
+    <string name="buy7dc_arrived_on_address">%1$s আপনার ঠিকানায় এসেছে।</string>
+    <string name="buy7dc_how_pay_kusdt">kUSDT-এর দাম কীভাবে দিতে চান?</string>
+    <string name="buy7dc_pay_with_kaspa">Kaspa দিয়ে পেমেন্ট</string>
+    <string name="buy7dc_pay_with_kaspa_sub">আপনার একটি ঠিকানা থেকে। kUSDT সেই একই ঠিকানায় আসে।</string>
+    <string name="buy7dc_pay_with_debit_card">ডেবিট কার্ড দিয়ে পেমেন্ট</string>
+    <string name="buy7dc_pay_with_debit_card_sub">কার্ডে পেমেন্ট করুন। kUSDT আপনার একটি ঠিকানায় আসে।</string>
+    <string name="buy7dc_buy_kusdt_sub_card">Kaspa বা ডেবিট কার্ড দিয়ে পেমেন্ট করুন। kUSDT আপনার একটি ঠিকানায় আসে।</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7dcef32f: Buy kUSDT with Kaspa or a debit card -->
+<resources>
+    <string name="buy7dc_arrived_on_address">%1$s đã đến địa chỉ của bạn.</string>
+    <string name="buy7dc_how_pay_kusdt">Bạn muốn trả tiền kUSDT bằng cách nào?</string>
+    <string name="buy7dc_pay_with_kaspa">Trả bằng Kaspa</string>
+    <string name="buy7dc_pay_with_kaspa_sub">Từ một trong các địa chỉ của bạn. kUSDT về đúng địa chỉ đó.</string>
+    <string name="buy7dc_pay_with_debit_card">Trả bằng thẻ ghi nợ</string>
+    <string name="buy7dc_pay_with_debit_card_sub">Trả bằng thẻ. kUSDT về một trong các địa chỉ của bạn.</string>
+    <string name="buy7dc_buy_kusdt_sub_card">Trả bằng Kaspa hoặc thẻ ghi nợ. kUSDT về một trong các địa chỉ của bạn.</string>
+</resources>

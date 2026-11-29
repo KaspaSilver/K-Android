@@ -99,7 +99,8 @@ fun BuyKaspaSheet(
             ActionSheetRow(
                 icon = rememberKusdtLogoPainter(),
                 title = stringResource(R.string.kp_buy_kusdt),
-                subtitle = stringResource(R.string.swap09c_buy_kusdt_sub),
+                // with the card offered, Buy kUSDT asks Kaspa or a debit card first (iOS 7dcef32f)
+                subtitle = stringResource(if (DebitCardBuy.isOffered) R.string.buy7dc_buy_kusdt_sub_card else R.string.swap09c_buy_kusdt_sub),
                 onClick = onBuyKusdt,
             )
         }
