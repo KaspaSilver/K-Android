@@ -104,8 +104,8 @@ android {
         // permanent and per app, and unlike iOS it does NOT reset when versionName changes
         // (4.1's builds ran 35..47). A device will not treat a rebuild as an update unless it
         // moves, so it goes up with every handed-out build too, alongside the build number.
-        val kachatBuildNumber = 13
-        versionCode = 155
+        val kachatBuildNumber = 14
+        versionCode = 156
         versionName = "5.4"
         buildConfigField("int", "KACHAT_BUILD_NUMBER", kachatBuildNumber.toString())
         buildConfigField("String", "CHANGENOW_API_KEY", "\"${changeNowApiKey.replace("\\", "").replace("\"", "")}\"")
@@ -252,6 +252,20 @@ android {
 androidComponents {
     onVariants(selector().withFlavor("distribution" to "play").withBuildType("release")) { variant ->
         android.signingConfigs.findByName("upload")?.let { variant.signingConfig.setConfig(it) }
+    }
+}
+
+// A release (the Play bundle and the GitHub APK) is never built without a ChangeNOW key: without
+// one every ChangeNOW coin in Swap says "ChangeNOW swaps aren't available in this build". Checked
+// before anything compiles, so a missing key stops the build at once rather than after ten
+// minutes. Debug builds and unit tests may go without one.
+tasks.matching { it.name == "prePlayReleaseBuild" || it.name == "preGithubReleaseBuild" }.configureEach {
+    // a plain local: the configuration cache can't reach the script's own properties from doFirst
+    val playHasChangeNowKey = changeNowApiKey.isNotEmpty()
+    doFirst {
+        if (!playHasChangeNowKey) {
+            throw GradleException("ChangeNOW: no API key. Add changenow.api.key=<your key> to local.properties (gitignored) or set CHANGENOW_API_KEY, then build the release again.")
+        }
     }
 }
 
