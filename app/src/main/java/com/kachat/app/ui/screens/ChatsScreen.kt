@@ -2095,6 +2095,10 @@ fun ContactAvatar(
     }
 }
 
+/** True inside Posts: every author's avatar there is looked up as it scrolls into view and kept in
+ *  the profile cache, not only your contacts' and opened profiles'. */
+val LocalAvatarLooksUpAnyone = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
  * [address]'s `.kachat` avatar - its profile's avatar link (the registry's cached identity) as the
  * platform shows it (the social image cache, looked up when missing or stale). Re-renders when
@@ -2104,13 +2108,14 @@ fun ContactAvatar(
 @Composable
 fun kachatAvatarUrl(address: String): String? {
     val resolver = com.kachat.app.services.kachatnames.KachatSocialImageResolver.instance ?: return null
-    // Only your own, your contacts' and chats', and opened profiles are looked up (iOS audit
-    // 2026-11-21 #17): anyone else keeps the initials, and no platform is contacted.
-    if (!resolver.mayLookUp(address)) return null
+    // Your own, your contacts' and chats', opened profiles (iOS audit 2026-11-21 #17) and, in
+    // Posts, every author on screen are looked up. Anyone else shows what this device already has
+    // cached (an author seen in Posts, a profile opened before a restart) and asks no platform.
+    val mayLookUp = LocalAvatarLooksUpAnyone.current || resolver.mayLookUp(address)
     // Both reads are per key (audit H6): this avatar redraws when ITS identity or link answer
     // lands, not on every answer for anyone on screen.
     val link = com.kachat.app.services.kachatnames.KachatNamesRegistry.cachedIdentityOf(address)?.profile?.avatar
-    LaunchedEffect(link) { resolver.refreshIfStale(link) }
+    if (mayLookUp) LaunchedEffect(link) { resolver.refreshIfStale(link) }
     return resolver.observedProfile(link)?.avatar
 }
 

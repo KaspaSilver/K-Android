@@ -677,14 +677,19 @@ fun KaPostsScreen(
     when {
         kapostIndexerUrl == null -> Box(Modifier.fillMaxSize().background(LocalAppColors.current.background))
         kapostIndexerUrl.isNullOrBlank() -> KaPostsUnavailable()
-        else -> KaPostsFeedScreen(
-            navController = navController,
-            walletViewModel = walletViewModel,
-            // The feed, scheduled posts and the links are the KaPost tab's.
-            handlesDeepLinks = handlesDeepLinks && rootMode == KaPostsRootMode.FEED,
-            rootMode = rootMode,
-            onSeeAllPosts = onSeeAllPosts,
-        )
+        // Every author's avatar in Posts is looked up as it scrolls into view, then cached.
+        else -> androidx.compose.runtime.CompositionLocalProvider(
+            com.kachat.app.ui.screens.LocalAvatarLooksUpAnyone provides true
+        ) {
+            KaPostsFeedScreen(
+                navController = navController,
+                walletViewModel = walletViewModel,
+                // The feed, scheduled posts and the links are the KaPost tab's.
+                handlesDeepLinks = handlesDeepLinks && rootMode == KaPostsRootMode.FEED,
+                rootMode = rootMode,
+                onSeeAllPosts = onSeeAllPosts,
+            )
+        }
     }
 }
 
@@ -7213,6 +7218,23 @@ fun KaPostsFollowListOverlay(
     viewModel: KaPostsViewModel,
     onClose: () -> Unit,
     targetPubkey: String? = null,
+) {
+    // Every avatar on a follow list is looked up and cached, as in the feed, wherever the list
+    // opens from (User Info too; iOS `KaPostsFollowListView` sets `avatarLooksUpAnyone`).
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.kachat.app.ui.screens.LocalAvatarLooksUpAnyone provides true
+    ) {
+        KaPostsFollowListContent(followers, viewModel, onClose, targetPubkey)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KaPostsFollowListContent(
+    followers: Boolean,
+    viewModel: KaPostsViewModel,
+    onClose: () -> Unit,
+    targetPubkey: String?,
 ) {
     val colors = LocalAppColors.current
     val following by viewModel.following.collectAsState()
