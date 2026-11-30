@@ -293,8 +293,18 @@ fun KachatMarketScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 32.dp)
                         )
+                    } else if (KachatLive.isEnabled && live != null && live.ready != false) {
+                        // Live here and still checking (a cold start on a slow connection): a
+                        // spinner, not "Coming soon" - names are live on this network.
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = KaspaTeal,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
                     } else {
-                        ComingSoonPill()
+                        // Only where names haven't launched; a failed setup on a live network
+                        // says why, and retries on its own.
+                        if (!KachatLive.isEnabled || live == null) ComingSoonPill()
                         // Testnet, but the manifest did not verify: the mockup, and why.
                         val setupError = live?.setupError
                         if (live != null && live.ready == false && setupError != null) {

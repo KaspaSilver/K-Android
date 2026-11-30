@@ -238,6 +238,8 @@ class KaChatApplication : Application(), Configuration.Provider {
         // Kaspa Hub's switches, before any push or poll asks whether Posts is on (iOS 09c9e601
         // `KaPostsFeature`, read from the saved switches).
         startupStep("Kaspa Hub sections") { com.kachat.app.ui.DockLayout.init(this) }
+        // Before any service fails its first request: what failed offline retries once it's back.
+        startupStep("connection return") { com.kachat.app.services.NetworkReturn.init(this) }
 
         // The always-on services, built now exactly as field injection used to build them (same
         // order), each on its own so one failing cannot take the others - or the app - down.

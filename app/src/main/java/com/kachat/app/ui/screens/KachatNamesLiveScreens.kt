@@ -506,7 +506,40 @@ class KachatLiveViewModel @Inject constructor(
             viewModelScope.launch {
                 registry.revision.drop(1).collect { if (isLive) reload() }
             }
+            // The connection is back: a screen that couldn't set up or load tries again at once,
+            // instead of saying so until it's reopened or the app restarts.
+            viewModelScope.launch {
+                var seen = com.kachat.app.services.NetworkReturn.returns.value
+                com.kachat.app.services.NetworkReturn.returns.collect { n ->
+                    if (n == seen) return@collect
+                    seen = n
+                    if (ready == false || loadError != null) retryFailedLoad()
+                }
+            }
         }
+    }
+
+    /** Failed setups or loads in a row: the next automatic try waits longer ([scheduleRetry]). */
+    private var failedLoads = 0
+    private var retryJob: kotlinx.coroutines.Job? = null
+
+    /** A failed setup or load is tried again on its own while the screen is open: 15 s after
+     *  the first failure, doubling up to five minutes. */
+    private fun scheduleRetry() {
+        if (retryJob?.isActive == true) return
+        failedLoads++
+        val wait = (15_000L shl (failedLoads - 1).coerceIn(0, 5)).coerceAtMost(300_000L)
+        retryJob = viewModelScope.launch {
+            delay(wait)
+            retryJob = null
+            if (ready == false || loadError != null) retryFailedLoad()
+        }
+    }
+
+    private suspend fun retryFailedLoad() {
+        retryJob?.cancel()
+        retryJob = null
+        if (ready == true) reload() else start()
     }
 
     /** A key of this wallet: the chatting address or any revealed spending address (iOS d1026de
@@ -541,6 +574,8 @@ class KachatLiveViewModel @Inject constructor(
             ready = false
             upgrading = KachatNamesService.isRegistryUpgrading(e)
             setupError = e
+            // a registry being upgraded stays so until an app update; anything else is retried
+            if (!upgrading) scheduleRetry()
             return
         }
         actions.resume()
@@ -601,10 +636,12 @@ class KachatLiveViewModel @Inject constructor(
             }
             activity = registry.activity()
             loadError = null
+            failedLoads = 0
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             loadError = e
+            scheduleRetry()
         }
         loaded = true
     }

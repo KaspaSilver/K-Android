@@ -188,6 +188,13 @@ class KachatNamesRegistry @Inject constructor(
     private val identityMisses = ConcurrentHashMap<String, Long>()
     /** Set when the indexer said it doesn't serve profiles (503) - see [profileOnlyIdentity]. */
     @Volatile private var profilesUnavailableUntil: Long = 0L
+    /** Addresses whose last lookup failed outright (offline, a timeout - not "no profile"), with
+     *  how many times in a row. A miss used to wait for its avatar to be drawn again, so a list
+     *  that loaded offline kept its initials until it was reopened or the app restarted; these
+     *  are asked again on their own ([scheduleIdentityRetry]) and as soon as the connection is
+     *  back ([NetworkReturn]). */
+    private val identityFailed = ConcurrentHashMap<String, Int>()
+    @Volatile private var identityRetryJob: kotlinx.coroutines.Job? = null
     private val identityLock = Any()
     private val prepareMutex = Mutex()
     /** Serializes walker state changes (walk, offer tracking) - iOS's @MainActor. */
@@ -232,6 +239,18 @@ class KachatNamesRegistry @Inject constructor(
                 identities = stored.mapValues { it.value.first } + identities
             }
             com.kachat.app.services.KnownKachatNames.write(context, knownIdentityNames(com.kachat.app.services.KnownKachatNames.LIMIT))
+        }
+        // The connection is back: what failed without it is asked again now, and an indexer
+        // dropped for the chain while offline is checked again on the next prepare.
+        scope.launch {
+            var seen = com.kachat.app.services.NetworkReturn.returns.value
+            com.kachat.app.services.NetworkReturn.returns.collect { n ->
+                if (n == seen) return@collect
+                seen = n
+                indexerRetryNotBefore = null
+                identityRetryJob?.cancel()
+                retryFailedIdentities()
+            }
         }
     }
 
@@ -287,6 +306,7 @@ class KachatNamesRegistry @Inject constructor(
         synchronized(identityLock) { identities = emptyMap() }
         identityAsked.clear()
         identityMisses.clear()
+        identityFailed.clear()
         profilesUnavailableUntil = 0L
         _lastError.value = null
         _refreshedAt.value = null
@@ -1433,6 +1453,8 @@ class KachatNamesRegistry @Inject constructor(
         if (keys.isEmpty()) return
         val found = HashMap<String, Identity>()
         val answered = HashSet<String>()
+        // asked one by one and the request itself failed (not "no profile")
+        val errored = ConcurrentHashMap.newKeySet<String>()
         try {
             val batch = identitiesBatch(keys)
             if (batch != null) {
@@ -1450,6 +1472,7 @@ class KachatNamesRegistry @Inject constructor(
                                 } catch (_: Exception) {
                                     // the registry or profiles are not there (being upgraded,
                                     // offline, a 503): asked again in a minute
+                                    errored.add(key)
                                     null
                                 }
                             }
@@ -1464,9 +1487,16 @@ class KachatNamesRegistry @Inject constructor(
         } finally {
             val stored = HashMap<String, Identity>()
             val now = System.currentTimeMillis()
+            var anyFailed = false
             for (key in keys) {
                 identityLookups.remove(key)
                 val identity = found[key]
+                if (key !in answered || key in errored) {
+                    identityFailed[key] = (identityFailed[key] ?: 0) + 1
+                    anyFailed = true
+                } else {
+                    identityFailed.remove(key)
+                }
                 if (key !in answered || identity == null) {
                     // failed, or not in the batch's answer: asked again in a minute
                     identityMisses[key] = now
@@ -1476,6 +1506,49 @@ class KachatNamesRegistry @Inject constructor(
                 stored[key] = identity
             }
             storeFetchedIdentities(stored)
+            if (anyFailed) scheduleIdentityRetry()
+        }
+    }
+
+    /** Asks the failed addresses again after a pause: 30 s, doubling with each failure in a row
+     *  up to ten minutes. One pending retry at a time. */
+    private fun scheduleIdentityRetry() {
+        if (identityRetryJob?.isActive == true) return
+        val failures = identityFailed.values.minOrNull() ?: return
+        identityRetryJob = scope.launch {
+            delay(identityRetryDelayMs(failures))
+            retryFailedIdentities()
+        }
+    }
+
+    /** Queues every address whose lookup failed, as [cachedIdentity] would - without waiting
+     *  for its avatar or name to be drawn again. */
+    private fun retryFailedIdentities() {
+        val keys = identityFailed.keys.toList()
+        if (keys.isEmpty()) return
+        val rev = _revision.value
+        val now = System.currentTimeMillis()
+        var queued = false
+        synchronized(identityBatchLock) {
+            for (key in keys) {
+                if (!identityLookups.add(key)) continue
+                identityMisses.remove(key)
+                identityAsked[key] = rev to now
+                identityBatchQueue.add(key)
+                queued = true
+            }
+        }
+        if (!queued) return
+        Log.i(TAG, "asking ${keys.size} identities again after a failed lookup")
+        val schedule = synchronized(identityBatchLock) {
+            if (identityBatchScheduled) false else {
+                identityBatchScheduled = true
+                true
+            }
+        }
+        if (schedule) scope.launch {
+            delay(IDENTITY_BATCH_DELAY_MS)
+            flushIdentityBatch()
         }
     }
 
@@ -1555,6 +1628,7 @@ class KachatNamesRegistry @Inject constructor(
         identityStoredAt.clear()
         identityAsked.clear()
         identityMisses.clear()
+        identityFailed.clear()
         identityLookups.clear()
         KachatProfileCache.remove(context, IDENTITIES_FILE)
         bump()
@@ -1722,6 +1796,11 @@ class KachatNamesRegistry @Inject constructor(
         private const val IDENTITIES_KEEP = 1000
         /** How long [cachedIdentity] waits to gather others into one batch (iOS `identityBatchDelay`). */
         private const val IDENTITY_BATCH_DELAY_MS = 250L
+
+        /** The wait before failed identities are asked again: 30 s after the first failure,
+         *  doubling with each one in a row, at most ten minutes. */
+        internal fun identityRetryDelayMs(failuresInARow: Int): Long =
+            (30_000L shl (failuresInARow - 1).coerceIn(0, 5)).coerceAtMost(600_000L)
         /** The largest answer from the names indexer that is read at all: a page of 200 events or
          *  listings, or 200 identities, is far below it (iOS audit 2026-11-21 #19 `maxResponseBytes`). */
         private const val NAMES_INDEXER_MAX_RESPONSE_BYTES = 4_000_000L
@@ -2063,6 +2142,54 @@ class KachatSocialImageResolver @Inject constructor(
     /** When a link's platform last couldn't be reached (unix ms): not asked again for ten
      *  minutes, so an unreachable platform isn't hit again on every redraw (iOS `unreachableAt`). */
     private val unreachableAt = ConcurrentHashMap<String, Long>()
+    /** The links that couldn't be reached, with how many times in a row. An avatar asks for its
+     *  link once, when it's drawn, so one that failed (the app opened offline or on a slow
+     *  connection) kept its initials until the screen was reopened; these are looked up again on
+     *  their own ([scheduleUnreachableRetry]) and as soon as the connection is back. */
+    private val unreachableSources = ConcurrentHashMap<String, SocialSource>()
+    private val unreachableCount = ConcurrentHashMap<String, Int>()
+    @Volatile private var unreachableRetryJob: kotlinx.coroutines.Job? = null
+
+    init {
+        scope.launch {
+            var seen = com.kachat.app.services.NetworkReturn.returns.value
+            com.kachat.app.services.NetworkReturn.returns.collect { n ->
+                if (n == seen) return@collect
+                seen = n
+                unreachableRetryJob?.cancel()
+                lookUpUnreachableAgain()
+            }
+        }
+    }
+
+    /** Looks the unreachable links up again after a pause: a minute after the first failure,
+     *  doubling with each one in a row up to ten minutes. One pending retry at a time. */
+    private fun scheduleUnreachableRetry() {
+        if (unreachableRetryJob?.isActive == true) return
+        val failures = unreachableCount.values.minOrNull() ?: return
+        unreachableRetryJob = scope.launch {
+            delay(unreachableRetryDelayMs(failures))
+            lookUpUnreachableAgain()
+        }
+    }
+
+    private fun lookUpUnreachableAgain() {
+        val due = unreachableSources.toMap()
+        if (due.isNotEmpty()) Log.i(TAG, "looking ${due.size} unreachable profile links up again")
+        for ((key, source) in due) {
+            unreachableAt.remove(key)
+            val running = synchronized(lock) { inFlight.containsKey(key) }
+            if (!running && requested.add(key)) {
+                scope.launch {
+                    try {
+                        resolve(source, maxAgeMs = FRESH_FOR_MS)
+                    } finally {
+                        requested.remove(key)
+                    }
+                }
+            }
+        }
+    }
     /** The coalesced write of the cache: one disk write for a burst of answers. */
     private var persistJob: kotlinx.coroutines.Job? = null
     private var persistScheduled = false
@@ -2120,9 +2247,14 @@ class KachatSocialImageResolver @Inject constructor(
                     "in ${"%.1f".format(java.util.Locale.US, (System.currentTimeMillis() - started) / 1000.0)}s")
                 if (answered == null) {
                     unreachableAt[key] = System.currentTimeMillis()
+                    unreachableSources[key] = source
+                    unreachableCount[key] = (unreachableCount[key] ?: 0) + 1
+                    scheduleUnreachableRetry()
                     return@async Lookup.Unreachable(_entries.value[key]?.profile) // keep the last answer
                 }
                 unreachableAt.remove(key)
+                unreachableSources.remove(key)
+                unreachableCount.remove(key)
                 // The platform answered - with something, or with nothing (taken down, account gone).
                 // The same answer as before only stamps it: publishing would redraw every avatar
                 // on screen for nothing (iOS 05c9615).
@@ -2188,6 +2320,9 @@ class KachatSocialImageResolver @Inject constructor(
             requested.clear()
             openedAddresses = emptySet()
             unreachableAt.clear()
+            unreachableSources.clear()
+            unreachableCount.clear()
+            unreachableRetryJob?.cancel()
             recheckedAt.clear()
             _entries.value = emptyMap()
             KachatProfileCache.remove(context, CACHE_FILE)
@@ -2385,6 +2520,11 @@ class KachatSocialImageResolver @Inject constructor(
         private const val FRESH_FOR_MS = 5L * 24 * 3600 * 1000
         /** An unreachable platform is asked again after ten minutes (iOS `unreachableRetry`). */
         private const val UNREACHABLE_RETRY_MS = 600_000L
+
+        /** The wait before unreachable links are looked up again: a minute after the first
+         *  failure, doubling with each one in a row, at most [UNREACHABLE_RETRY_MS]. */
+        internal fun unreachableRetryDelayMs(failuresInARow: Int): Long =
+            (60_000L shl (failuresInARow - 1).coerceIn(0, 4)).coerceAtMost(UNREACHABLE_RETRY_MS)
         private const val MAX_ENTRIES = 500
         private const val MAX_BODY_BYTES = 3_000_000L
         /** Hard limit for one lookup, every step included: a preview never spins longer than
