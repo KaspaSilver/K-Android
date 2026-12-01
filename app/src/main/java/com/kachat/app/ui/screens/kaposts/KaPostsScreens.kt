@@ -4101,7 +4101,12 @@ fun KaPostComposerDialog(
     var attachedChallenge by remember { mutableStateOf(initialChallenge?.first) }
     // TextFieldValue rather than String: the caret offset is what [KeepCaretVisible] below needs
     // to scroll the editor to, and the String overload never exposes it.
-    var text by remember { mutableStateOf(TextFieldValue(initialChallenge?.second ?: initialText)) }
+    // The caret at the end of a seeded post (an edit, a draft), not before its first letter, so
+    // typing carries on from where it stops (iOS 9e6d97bf).
+    var text by remember {
+        val seeded = initialChallenge?.second ?: initialText
+        mutableStateOf(TextFieldValue(seeded, TextRange(seeded.length)))
+    }
     // A challenge link pasted into the text becomes the post's card too, a moment after typing
     // stops (one challenge a post: the feed draws only the first).
     LaunchedEffect(text.text) {
@@ -4163,11 +4168,12 @@ fun KaPostComposerDialog(
 
     // The editor is what this screen is for: it takes focus as it appears (iOS isFocused = true).
     LaunchedEffect(Unit) { runCatching { editorFocus.requestFocus() } }
-    // The @token being typed at the END of the text ("" right after "@"), or null.
+    // The @token at the caret ("" right after "@"), or null: anywhere in the post, since editing
+    // puts the caret inside text that's already there (iOS 9e6d97bf).
     // Only with mentions on: off, there are no suggestions to look anything up for (audit M15).
-    val mentionQuery = remember(text.text) {
+    val mentionQuery = remember(text.text, text.selection) {
         if (!com.kachat.app.util.MentionsFeature.ENABLED) return@remember null
-        com.kachat.app.util.KaPostsMentionToken.query(text.text)
+        com.kachat.app.util.KaPostsMentionToken.query(text.text, text.selection.start, text.selection.end)
     }
     // Anyone with a .kachat name: debounce-resolve the typed query live (iOS 518fdc8c).
     var resolvedAnyDomain by remember { mutableStateOf<String?>(null) }
@@ -4365,10 +4371,11 @@ fun KaPostComposerDialog(
                 KaPostMentionSuggestionList(
                     suggestions = mentionSuggestions,
                     onPick = { domain ->
-                        val replaced = text.text.replace(MENTION_REPLACE_REGEX, "@$domain ")
-                        // Caret to the end of the inserted mention, otherwise it would
-                        // snap back to offset 0 and the editor would scroll to the top.
-                        text = TextFieldValue(replaced, TextRange(replaced.length))
+                        // Completes the @token at the caret; the caret goes just after the name,
+                        // otherwise it would snap back to offset 0 and the editor would scroll to
+                        // the top.
+                        com.kachat.app.util.KaPostsMentionToken.complete(domain, text.text, text.selection.start, text.selection.end)
+                            ?.let { (replaced, caret) -> text = TextFieldValue(replaced, TextRange(caret)) }
                     },
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -5675,9 +5682,9 @@ private fun ThreadReplyComposer(
             // contacts' .kachat names, plus a live resolve of the typed query. Shown above the
             // input so the keyboard can never hide it.
             // only with mentions on (audit M15), as in the post composer
-            val replyMentionQuery = remember(replyText) {
+            val replyMentionQuery = remember(replyText, text.selection) {
                 if (!com.kachat.app.util.MentionsFeature.ENABLED) return@remember null
-                com.kachat.app.util.KaPostsMentionToken.query(replyText)
+                com.kachat.app.util.KaPostsMentionToken.query(replyText, text.selection.start, text.selection.end)
             }
             var replyResolvedAnyDomain by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(replyMentionQuery) {
@@ -5699,10 +5706,10 @@ private fun ThreadReplyComposer(
                 KaPostMentionSuggestionList(
                     suggestions = replyMentionSuggestions,
                     onPick = { domain ->
-                        // The completion lands at the caret: the token being completed is the
-                        // one at the end of the text, so the caret goes to the end with it.
-                        val completed = replyText.replace(MENTION_REPLACE_REGEX, "@$domain ")
-                        onTextChange(TextFieldValue(completed, TextRange(completed.length)))
+                        // The token at the caret is completed and the caret goes just after it
+                        // (iOS 9e6d97bf)
+                        com.kachat.app.util.KaPostsMentionToken.complete(domain, replyText, text.selection.start, text.selection.end)
+                            ?.let { (completed, caret) -> onTextChange(TextFieldValue(completed, TextRange(caret))) }
                     },
                 )
             }
@@ -6923,9 +6930,6 @@ private fun notificationKindTint(kind: KaPostsViewModel.NotificationItem.Kind, s
     KaPostsViewModel.NotificationItem.Kind.OTHER -> secondary
     else -> KaspaTeal
 }
-
-/** @mention machinery, hoisted: these were compiled per keystroke inside remember blocks. */
-private val MENTION_REPLACE_REGEX = Regex("@[a-z0-9-]*$", RegexOption.IGNORE_CASE)
 
 /** Annotation tag carried by @mention ranges - ClickableText resolves it to a profile. */
 const val MENTION_ANNOTATION_TAG = "mention"

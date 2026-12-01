@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Swap: a kUSDT trade on its way (iOS 9e6d97bf) -->
+    <string name="swap_sending_title">送信中…</string>
+    <string name="swap_sending_note">Trestlyのプールが取引を受け付けています。Kを開いたままにしてください。数秒かかります。</string>
+</resources>

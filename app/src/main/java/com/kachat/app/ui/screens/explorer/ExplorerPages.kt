@@ -32,6 +32,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
@@ -592,6 +596,89 @@ private fun ExplorerBlockView(viewModel: ExplorerViewModel, block: ExplorerBlock
 
 // MARK: Address
 
+/** Whether an address shows its public key (iOS ad71d70b `ExplorerKeyExposureTag`). */
+internal enum class KeyExposure { CHECKING, REGULAR, HIDDEN, EXPOSED_BY_SPEND, UNKNOWN }
+
+/** How many more pages of history the key-exposure check reads before it gives up (iOS `maxPages`). */
+private const val KEY_EXPOSURE_MAX_PAGES = 25
+
+/**
+ * Whether an address shows its public key or is quantum resistant (iOS ad71d70b, owner
+ * 2026-11-30): a small tag under the address on its Explorer page, no explanation.
+ * - a regular (P2PK) address IS its public key: Public Key Exposed from the start;
+ * - a script-hash (P2SH, e.g. K's KIP-22 quantum addresses) hides its script and key behind a hash
+ *   until it SENDS something out: an input spending from it puts them on chain for good.
+ *   Receiving, however often, reveals nothing.
+ * The P2SH answer walks the history for a spend (a few pages at most, then "Couldn't Check" rather
+ * than a guess).
+ */
+@Composable
+private fun ExplorerKeyExposureTag(viewModel: ExplorerViewModel, address: String, loaded: List<ExplorerTransaction>, nextPageBefore: Long?) {
+    val colors = LocalAppColors.current
+    var exposure by remember(address) { mutableStateOf(KeyExposure.CHECKING) }
+    LaunchedEffect(address) { exposure = checkKeyExposure(viewModel, address, loaded, nextPageBefore) }
+    val (title, icon, color) = when (exposure) {
+        KeyExposure.CHECKING -> Triple(stringResource(R.string.ex_checking_exposure), Icons.Filled.Shield, colors.textSecondary)
+        KeyExposure.REGULAR -> Triple(stringResource(R.string.ex_public_key_exposed), Icons.Filled.LockOpen, colors.danger)
+        KeyExposure.EXPOSED_BY_SPEND -> Triple(stringResource(R.string.ex_public_key_exposed), Icons.Filled.LockOpen, colors.warning)
+        KeyExposure.HIDDEN -> Triple(stringResource(R.string.ex_quantum_resistant), Icons.Filled.VerifiedUser, colors.success)
+        KeyExposure.UNKNOWN -> Triple(stringResource(R.string.ex_couldnt_check), Icons.AutoMirrored.Filled.HelpOutline, colors.textSecondary)
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.15f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(13.dp))
+        Text(title, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private suspend fun checkKeyExposure(viewModel: ExplorerViewModel, address: String, loaded: List<ExplorerTransaction>, next: Long?): KeyExposure {
+    val script = runCatching { com.kachat.app.util.KaspaAddress.getScriptPublicKey(address) }.getOrNull()?.lowercase()
+        ?: return KeyExposure.UNKNOWN
+    return keyExposureFor(script, address, loaded, next) { before -> viewModel.api.addressPage(address, before) }
+}
+
+/**
+ * The check behind the Explorer's key-exposure tag (iOS ad71d70b `check`): [script] is the
+ * address's script public key, [page] reads the history page before a cursor (throws when it
+ * can't). Any spend counts, accepted or not: a transaction in a block shows its scripts either way.
+ */
+internal suspend fun keyExposureFor(
+    script: String,
+    address: String,
+    loaded: List<ExplorerTransaction>,
+    next: Long?,
+    page: suspend (Long) -> Pair<List<ExplorerTransaction>, Long?>,
+): KeyExposure {
+    // a script hash: OP_BLAKE2B <32 bytes> OP_EQUAL; anything else names its key
+    val isScriptHash = script.length == 70 && script.startsWith("aa20") && script.endsWith("87")
+    if (!isScriptHash) return KeyExposure.REGULAR
+    val lowered = address.lowercase()
+    fun spends(txs: List<ExplorerTransaction>) = txs.any { tx -> tx.inputs.any { it.address.lowercase() == lowered } }
+    if (spends(loaded)) return KeyExposure.EXPOSED_BY_SPEND
+    var cursor = next
+    var pages = 0
+    while (cursor != null) {
+        if (pages >= KEY_EXPOSURE_MAX_PAGES) return KeyExposure.UNKNOWN
+        val (txs, following) = try {
+            page(cursor)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return KeyExposure.UNKNOWN
+        }
+        if (spends(txs)) return KeyExposure.EXPOSED_BY_SPEND
+        cursor = following
+        pages += 1
+    }
+    return KeyExposure.HIDDEN
+}
+
 private enum class AddressPage { HISTORY, ASSETS }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -666,6 +753,7 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
+            ExplorerKeyExposureTag(viewModel, info.address, info.transactions, info.nextPageBefore)
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ExplorerActionChip(stringResource(R.string.copy), Icons.Filled.ContentCopy) {
                     clipboard.setText(AnnotatedString(info.address))

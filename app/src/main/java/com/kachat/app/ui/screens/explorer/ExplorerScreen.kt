@@ -260,7 +260,11 @@ fun ExplorerScreen(viewModel: ExplorerViewModel = hiltViewModel()) {
                     states.SaveableStateProvider("home") { ExplorerHome(viewModel, running, open) }
                 } else {
                     states.SaveableStateProvider("$depth|$routeText") {
-                        ExplorerPage(viewModel, route, cacheKey = "${depth - 1}|$routeText", onBack = pop, open = open)
+                        // its route as its identity: a link that swaps the page on top for another
+                        // address must not keep the old page's loaded data (iOS ad71d70b)
+                        androidx.compose.runtime.key(routeText) {
+                            ExplorerPage(viewModel, route, cacheKey = "${depth - 1}|$routeText", onBack = pop, open = open)
+                        }
                     }
                 }
             }

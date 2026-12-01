@@ -42,6 +42,9 @@ class AddressHistoryService @Inject constructor(
     data class HistoryResult(
         val transactions: List<AddressTransaction>,
         val complete: Boolean,
+        /** How many rows the page held before block rewards and odd rows were dropped: whether a
+         *  short first page was the whole history (iOS 9e6d97bf `first.transactions.count`). */
+        val fetchedCount: Int = transactions.size,
     )
 
     data class AddressUtxo(
@@ -68,17 +71,22 @@ class AddressHistoryService @Inject constructor(
         var transactions: List<TransactionResponse>? = null
         for ((attempt, delay) in historyRetryDelaysMs.withIndex()) {
             if (delay > 0) kotlinx.coroutines.delay(delay)
+            // The first try on the shared connection, 10 s idle; a retry on a connection of its
+            // own, 20 s: a quietly dead pooled one held every try (iOS 9e6d97bf).
+            val page = networkService.historyPageApi(attempt) ?: NetworkService.HistoryPageApi(api, null)
             try {
-                transactions = api.getTransactions(address, limit = limit)
+                transactions = page.api.getTransactions(address, limit = limit)
                 break
             } catch (e: Exception) {
                 Log.w(TAG, "History attempt ${attempt + 1} failed for ${address.redactedForLog()}", e)
+            } finally {
+                page.close()
             }
         }
         val fetched = transactions
             ?: return HistoryResult(emptyList(), complete = false)
         // block rewards the chain never accepted paid nothing: not history
-        return HistoryResult(mapHistory(address, fetched.filter { it.belongsInHistory }), complete = true)
+        return HistoryResult(mapHistory(address, fetched.filter { it.belongsInHistory }), complete = true, fetchedCount = fetched.size)
     }
 
     private fun mapHistory(address: String, transactions: List<TransactionResponse>): List<AddressTransaction> {

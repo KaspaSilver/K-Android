@@ -687,6 +687,14 @@ class ColdStorageSendEngine @Inject constructor(
             }
             // Spent: a send built before the index catches up must not pick these again (AND-015).
             recordSpent(unsignedTx)
+            // A quantum address that sent out has its key on chain now: Not Quantum Protected at
+            // once, not only when the REST history catches up (iOS ad71d70b). Only a send reveals
+            // it; receiving never does.
+            if (unsignedTx.isQuantumSource) {
+                unsignedTx.inputUtxos.map { it.address.lowercase() }.toSet().forEach {
+                    walletManagerLazy.get().markQuantumAddressSpent(it)
+                }
+            }
             Result.success(txId)
         } catch (e: Exception) {
             Log.e("ColdStorageSendEngine", "Failed to broadcast signed transaction", e)

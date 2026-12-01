@@ -104,9 +104,9 @@ android {
         // permanent and per app, and unlike iOS it does NOT reset when versionName changes
         // (4.1's builds ran 35..47). A device will not treat a rebuild as an update unless it
         // moves, so it goes up with every handed-out build too, alongside the build number.
-        val kachatBuildNumber = 14
-        versionCode = 156
-        versionName = "5.4"
+        val kachatBuildNumber = 1
+        versionCode = 157
+        versionName = "5.5"
         buildConfigField("int", "KACHAT_BUILD_NUMBER", kachatBuildNumber.toString())
         buildConfigField("String", "CHANGENOW_API_KEY", "\"${changeNowApiKey.replace("\\", "").replace("\"", "")}\"")
         // KACHAT_IS_RELEASE is set per flavour below rather than once here, because on Android the

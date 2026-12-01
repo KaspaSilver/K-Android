@@ -8,7 +8,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kachat.app.models.WalletSourceFamily
 import com.kachat.app.repository.AppSettingsRepository
+import com.kachat.app.services.AddressHistoryLoad
+import com.kachat.app.services.AddressHistoryMemory
 import com.kachat.app.services.AddressHistoryService
+import com.kachat.app.services.pays
 import com.kachat.app.services.wireName
 import com.kachat.app.services.KaspaWalletEngine
 import com.kachat.app.services.SpendingAddressDiscovery
@@ -903,6 +906,9 @@ class WalletViewModel @Inject constructor(
                 sends.finish(sendId, Result.failure(IllegalStateException(appContext.getString(com.kachat.app.R.string.quantum_next_address_failed))))
                 return@launch
             }
+            // A send with no change (Max) leaves the fresh slot unrevealed and the primary where
+            // it is: no empty quantum address appears (iOS 9e6d97bf). Set once the transaction is built.
+            var noChangeOnFresh = false
             val result = try {
                 walletEngine.sendKaspa(
                     toAddress = toAddress,
@@ -914,11 +920,12 @@ class WalletViewModel @Inject constructor(
                     manualUtxos = manualUtxos,
                     extraFeeSompi = extraFeeSompi,
                     senderRedeemScript = redeemScript,
-                    expectedFeeSompi = expectedFeeSompi
+                    expectedFeeSompi = expectedFeeSompi,
+                    onBuilt = { tx -> noChangeOnFresh = fresh != null && !tx.pays(fresh.address) },
                 )
             } catch (e: Throwable) {
                 // outcome unknown: revealing a slot is always safe, handing it out again is not
-                fresh?.let { walletManager.finishQuantumChangePick(it, reveal = true) }
+                fresh?.let { walletManager.finishQuantumChangePick(it, reveal = !noChangeOnFresh) }
                 if (e is kotlinx.coroutines.CancellationException) {
                     // Cancelled mid-submit: it may have gone, as an unknown outcome - the source's
                     // key may be on chain, and the send reads Not confirmed, not failed (audit
@@ -944,8 +951,8 @@ class WalletViewModel @Inject constructor(
                 walletManager.markQuantumAddressSpent(fromAddress, owner = owner)
             }
             if (fresh != null) {
-                walletManager.finishQuantumChangePick(fresh, reveal = mayHaveGone)
-                if (result.isSuccess && index == activeIndex) {
+                walletManager.finishQuantumChangePick(fresh, reveal = mayHaveGone && !noChangeOnFresh)
+                if (result.isSuccess && index == activeIndex && !noChangeOnFresh) {
                     // The primary follows its change onto the fresh address. Manage Addresses
                     // reloads below and moves its star. Spent from some other address: its change
                     // is listed and the primary stays (iOS 4f8e14bb).
@@ -1184,12 +1191,59 @@ class WalletViewModel @Inject constructor(
     /** Transaction history for a single spending address - see `SpendingAddressTxHistoryScreen`.
      *  Uses [AddressHistoryService]'s address-string-keyed REST fetch. */
     fun loadSpendingAddressTxHistory(address: String) {
+        spendingAddressTxHistoryOf = address
         viewModelScope.launch {
             _loadingSpendingAddressTxHistory.value = true
             val result = addressHistoryService.getTransactionHistoryResult(address, limit = AddressHistoryService.HISTORY_PAGE_SIZE)
             _spendingAddressTxHistory.value = result.transactions
             _spendingAddressTxHistoryFailed.value = !result.complete
             _loadingSpendingAddressTxHistory.value = false
+        }
+    }
+
+    /** The address [spendingAddressTxHistory] holds the list of. */
+    private var spendingAddressTxHistoryOf: String? = null
+
+    /**
+     * A spending address's history page (iOS 9e6d97bf `SpendingAddressTransactionHistoryView
+     * .loadTransactions`): it opens on the last list read for the address while K runs
+     * ([AddressHistoryMemory]); with nothing to show, the newest 25 first, then up to 200. A read
+     * that failed with nothing keeps what's shown, and only a complete read is remembered.
+     */
+    fun loadSpendingAddressHistoryPage(address: String) {
+        val account = walletManager.activeAddressFlow.value
+        if (spendingAddressTxHistoryOf != address) {
+            // another address's list (or none): this one's last list read, drawn at once
+            spendingAddressTxHistoryOf = address
+            _spendingAddressTxHistory.value = AddressHistoryMemory.spending(address, account) ?: emptyList()
+            _spendingAddressTxHistoryFailed.value = false
+        }
+        viewModelScope.launch {
+            _loadingSpendingAddressTxHistory.value = true
+            try {
+                if (AddressHistoryLoad.readsFirstPage(_spendingAddressTxHistory.value.size)) {
+                    val first = addressHistoryService.getTransactionHistoryResult(address, limit = AddressHistoryLoad.FIRST_PAGE)
+                    if (spendingAddressTxHistoryOf != address) return@launch
+                    if (_spendingAddressTxHistory.value.isEmpty() && first.fetchedCount > 0) {
+                        _spendingAddressTxHistory.value = first.transactions
+                    }
+                    if (AddressHistoryLoad.firstPageIsWhole(first.complete, first.fetchedCount)) {
+                        AddressHistoryMemory.storeSpending(_spendingAddressTxHistory.value, address, account)
+                        _spendingAddressTxHistoryFailed.value = false
+                        return@launch
+                    }
+                }
+                val result = addressHistoryService.getTransactionHistoryResult(address, limit = AddressHistoryService.HISTORY_PAGE_SIZE)
+                if (spendingAddressTxHistoryOf != address) return@launch
+                // A read that failed with nothing keeps what's shown (the last list, or the first 25).
+                if (AddressHistoryLoad.replacesShown(result.complete, result.fetchedCount)) {
+                    _spendingAddressTxHistory.value = result.transactions
+                    if (result.complete) AddressHistoryMemory.storeSpending(result.transactions, address, account)
+                }
+                _spendingAddressTxHistoryFailed.value = !result.complete
+            } finally {
+                _loadingSpendingAddressTxHistory.value = false
+            }
         }
     }
 

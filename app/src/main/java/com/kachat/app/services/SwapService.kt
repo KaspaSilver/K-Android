@@ -157,6 +157,14 @@ class SwapService @Inject constructor(
         private set
     /** The trade waiting for Approve or Decline, shown as the approval sheet. */
     var kusdtApproval by mutableStateOf<TrestlyApproval?>(null)
+    /** A kUSDT trade approved and on its way to Trestly's pool: Swap covers the order with a
+     *  "Sending…" screen until it answers (iOS 9e6d97bf, owner 2026-11-30: a few seconds of
+     *  nothing read as a tap that did nothing). Off again for a requote's second approval. */
+    var kusdtExecuting by mutableStateOf(false)
+        private set
+    /** What that screen says is being traded ("10 kUSDT → 52.3 KAS"), taken at the approval. */
+    var kusdtExecutingSummary = ""
+        private set
     /** "Swapped 10 KAS for 0.26 kUSDT", for the screen's toast; cleared once shown. */
     var notice by mutableStateOf<String?>(null)
 
@@ -722,6 +730,9 @@ class SwapService @Inject constructor(
         val target = kusdtTarget ?: return
         val buying = kasIsSendSide
         createSwapState = CreateSwapUiState(CreateSwapStatus.CREATING)
+        val paying = "$amountText ${if (buying) "KAS" else "kUSDT"}"
+        kusdtExecutingSummary = if (receiveAmountText.isEmpty()) paying
+        else "$paying → $receiveAmountText ${if (buying) "kUSDT" else "KAS"}"
         scope.launch {
             try {
                 val done = trestlyTrade.run(
@@ -729,7 +740,12 @@ class SwapService @Inject constructor(
                     params = swapParams(buying, amountIn, minimumOut(quote)),
                     target = target,
                     native = true,
-                    ask = { askKusdt(it) },
+                    ask = { request ->
+                        kusdtExecuting = false
+                        val approved = askKusdt(request)
+                        kusdtExecuting = approved
+                        approved
+                    },
                 )
                 notice = trestlyTrade.recordSwap(done, target) ?: context.getString(R.string.swap_sent)
                 createSwapState = CreateSwapUiState()
@@ -744,6 +760,8 @@ class SwapService @Inject constructor(
                 else CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = e.message)
             } catch (e: Exception) {
                 createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = e.message)
+            } finally {
+                kusdtExecuting = false
             }
         }
     }

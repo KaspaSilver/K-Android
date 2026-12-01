@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -855,6 +856,9 @@ fun TransactionActionsSheet(
     tx: AddressHistoryService.AddressTransaction,
     onOpenExplorer: () -> Unit,
     onDismiss: () -> Unit,
+    /** Add to Portfolio, as Cold Storage's history has it: offered only where this is set (the
+     *  spending-address history, iOS 9e6d97bf). */
+    onAddToPortfolio: (() -> Unit)? = null,
 ) {
     ActionSheetContainer(
         title = stringResource(R.string.transaction),
@@ -868,6 +872,14 @@ fun TransactionActionsSheet(
             subtitle = stringResource(R.string.opens_this_transaction_on_the_block_explorer),
             onClick = onOpenExplorer,
         )
+        if (onAddToPortfolio != null) {
+            ActionSheetRow(
+                icon = Icons.Default.PieChart,
+                title = stringResource(R.string.kp_add_to_portfolio_9eb23),
+                subtitle = stringResource(R.string.kp_records_buy_or_sell_in_portfolio),
+                onClick = onAddToPortfolio,
+            )
+        }
     }
 }
 

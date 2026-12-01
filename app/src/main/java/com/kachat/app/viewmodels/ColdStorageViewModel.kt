@@ -4,6 +4,7 @@ import com.kachat.app.util.UserFacingError
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kachat.app.repository.AppSettingsRepository
+import com.kachat.app.services.AddressHistoryMemory
 import com.kachat.app.services.ColdStorageAddressDiscovery
 import com.kachat.app.services.ColdStorageManager
 import com.kachat.app.services.ColdStorageSendEngine
@@ -535,6 +536,9 @@ class ColdStorageViewModel @Inject constructor(
                 if (loadedAccountId != accountId) return@launch
                 val before = _addresses.value
                 _addresses.value = mergeBalances(before, balances)
+                // coins moved: a quantum address that just sent out loses its tag now, not on a
+                // pull (iOS ad71d70b)
+                refreshQuantumSpent(quantum.map { it.address })
                 // Still probe the rows whose balance moved and the ones whose last probe failed,
                 // so a just-used change address doesn't stay Unused until a pull (iOS 01f71184,
                 // release audit 2026-11-27 C1).
@@ -594,15 +598,26 @@ class ColdStorageViewModel @Inject constructor(
     private val _quantumSpentAddresses = MutableStateFlow<Set<String>>(emptySet())
     val quantumSpentAddresses: StateFlow<Set<String>> = _quantumSpentAddresses.asStateFlow()
 
+    /**
+     * Which quantum addresses have SENT something out, putting their key on chain: they read Not
+     * Quantum Protected (iOS ad71d70b). Receiving, or being Used, never counts; only an input
+     * spending from the address does. Local marks (sends from this phone) show at once, the
+     * chain's history answers for the rest; a mark is never taken back.
+     */
     private fun refreshQuantumSpent(addresses: List<String>) {
-        if (addresses.isEmpty()) return
+        val quantum = addresses.map { it.lowercase() }
+        if (quantum.isEmpty()) return
+        val local = quantum.filter { walletManager.isQuantumAddressSpentLocally(it) }
+        if (local.isNotEmpty()) _quantumSpentAddresses.value = _quantumSpentAddresses.value + local
+        val toCheck = quantum.filter { it !in _quantumSpentAddresses.value }
+        if (toCheck.isEmpty()) return
         viewModelScope.launch {
             val walletService = walletServiceLazy.get()
             val spent = HashSet<String>()
-            for (address in addresses) {
-                if (walletService.quantumAddressSpentState(address) == true) spent.add(address.lowercase())
+            for (address in toCheck) {
+                if (walletService.quantumAddressSpentState(address) == true) spent.add(address)
             }
-            _quantumSpentAddresses.value = _quantumSpentAddresses.value + spent
+            if (spent.isNotEmpty()) _quantumSpentAddresses.value = _quantumSpentAddresses.value + spent
         }
     }
 
@@ -1039,7 +1054,7 @@ class ColdStorageViewModel @Inject constructor(
     // overkill for a watch-only REST screen, but "don't re-blank on every visit" isn't). Each
     // `load*` call serves the cached value immediately (if any) while still kicking off a fresh
     // fetch in the background to keep it current - stale-while-revalidate, not stale-forever.
-    private val txHistoryCache = mutableMapOf<String, List<ColdStorageAddressDiscovery.AddressTransaction>>()
+    // History's is the app-wide [AddressHistoryMemory] (iOS 9e6d97bf).
     private val utxoCache = mutableMapOf<String, List<ColdStorageAddressDiscovery.AddressUtxo>>()
     /** Each address's account addresses, for its history rows; loaded once per address while
      *  the accounts' address sets stay as they were ([ownAddressesStamp]). */
@@ -1055,7 +1070,9 @@ class ColdStorageViewModel @Inject constructor(
         }.hashCode()
 
     fun loadTxHistory(address: String) {
-        val cached = txHistoryCache[address]
+        // the last list read for this address, drawn at once while a fresh read runs (iOS 9e6d97bf)
+        val account = walletManager.activeAddressFlow.value
+        val cached = AddressHistoryMemory.cold(address, account)
         if (cached != null) {
             _txHistory.value = cached
         }
@@ -1071,10 +1088,11 @@ class ColdStorageViewModel @Inject constructor(
                 val own = ownAddressesCache[address] ?: accountAddresses(address).also { ownAddressesCache[address] = it }
                 val result = addressDiscovery.getTransactionHistoryResult(address, ownAddresses = own)
                 _txHistoryIncomplete.value = !result.complete
-                // A fetch that got nothing at all leaves what was already shown.
+                // A fetch that got nothing at all leaves what was already shown (the last list
+                // read); only a complete read is remembered (iOS 9e6d97bf).
                 if (result.complete || result.transactions.isNotEmpty() || cached == null) {
-                    txHistoryCache[address] = result.transactions
                     _txHistory.value = result.transactions
+                    if (result.complete) AddressHistoryMemory.storeCold(result.transactions, address, account)
                 }
             } finally {
                 _isLoadingTxHistory.value = false

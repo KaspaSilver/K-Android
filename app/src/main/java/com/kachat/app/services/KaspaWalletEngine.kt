@@ -223,7 +223,10 @@ class KaspaWalletEngine @Inject constructor(
          * message spent one, a coin arrived, change too small to keep) sends nothing and fails
          * with [SendFeeChangedException] (iOS d23e6f7a `checkFeeAgainstReview`). Null: no check.
          */
-        expectedFeeSompi: Long? = null
+        expectedFeeSompi: Long? = null,
+        /** Handed the signed transaction once it is built, before it is submitted: what a
+         *  caller needs to tell whether change landed on [changeAddress] ([pays], iOS 9e6d97bf). */
+        onBuilt: ((RawTransaction) -> Unit)? = null,
     ): Result<String> = sendMutex.withLock {
         try {
             // A quantum-safe input carries its redeem script after the signature, so every input
@@ -438,6 +441,7 @@ class KaspaWalletEngine @Inject constructor(
                     }
                 }
             }
+            onBuilt?.invoke(signedTx)
 
             // 7. Broadcast transaction.
             // The REST gateway (api.kaspa.org POST /transactions) works fine for plain
@@ -669,6 +673,9 @@ class KaspaWalletEngine @Inject constructor(
         if (pick == null && isQuantumSource) {
             return Result.failure(IllegalStateException(appContext.getString(com.kachat.app.R.string.quantum_next_address_failed)))
         }
+        // Set once the transaction is built: a send with no change (Max) leaves the fresh slot
+        // unrevealed, so no empty quantum address appears (iOS 9e6d97bf `changeLanded`).
+        var changeLanded = false
         val result = try {
             sendKaspa(
                 toAddress = toAddress,
@@ -690,11 +697,12 @@ class KaspaWalletEngine @Inject constructor(
                 confirmedOnly = true,
                 greedyAmongManual = true,
                 expectedFeeSompi = expectedFeeSompi,
+                onBuilt = { tx -> changeLanded = pick != null && tx.pays(pick.address) },
             )
         } catch (e: Throwable) {
             // Interrupted with the outcome unknown: revealed, as revealing a slot is always safe
-            // and handing out one that may hold change is not.
-            pick?.let { walletManager.finishQuantumChangePick(it, reveal = true) }
+            // and handing out one that may hold change is not - when change was on it at all.
+            pick?.let { walletManager.finishQuantumChangePick(it, reveal = changeLanded) }
             // cancelled mid-submit: it may have gone, so the key may be on chain (audit 2026-11-25 P3)
             if (e is kotlinx.coroutines.CancellationException && isQuantumSource) {
                 walletManager.markQuantumAddressSpent(sourceSpendingAddress, owner = owner)
@@ -707,7 +715,7 @@ class KaspaWalletEngine @Inject constructor(
         // removed (iOS ca09dd0, IOS-109 / AND-056).
         // An unknown outcome counts as sent here: the change may be on that slot, and the key on chain.
         val mayHaveGone = result.isSuccess || result.exceptionOrNull() is SendOutcomeUnknownException
-        pick?.let { walletManager.finishQuantumChangePick(it, reveal = mayHaveGone) }
+        pick?.let { walletManager.finishQuantumChangePick(it, reveal = mayHaveGone && changeLanded) }
         // a spend reveals the key for good: the shield comes off (KIP-22)
         if (mayHaveGone && isQuantumSource) walletManager.markQuantumAddressSpent(sourceSpendingAddress, owner = owner)
         return result

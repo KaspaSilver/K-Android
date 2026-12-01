@@ -364,8 +364,7 @@ fun ManagedAddressCard(
                     )
                     nameAccessory()
                 } else {
-                    // The name first, the quantum tag beside it (owner, 2026-11-26) shrinking
-                    // rather than cutting it (iOS b2d6775c); out of the way while it's typed.
+                    // The name, then its accessory; the quantum tag has its own line below.
                     NameFirstRow(
                         spacing = 6.dp,
                         name = {
@@ -379,7 +378,7 @@ fun ManagedAddressCard(
                             )
                         },
                         accessory = { Row(verticalAlignment = Alignment.CenterVertically) { nameAccessory() } },
-                        tag = quantum?.let { q -> { QuantumProtectionTag(q, minScale = TAG_MIN_SCALE) } },
+                        tag = null,
                     )
                 }
             }
@@ -405,6 +404,9 @@ fun ManagedAddressCard(
                 }
             }
         }
+        // Its own line under the name, above the balance (iOS ad71d70b, owner 2026-11-30): beside
+        // the name it squeezed both until neither read well.
+        if (quantum != null) QuantumProtectionTag(quantum)
         KachatFitText(
             amount,
             color = colors.textPrimary,

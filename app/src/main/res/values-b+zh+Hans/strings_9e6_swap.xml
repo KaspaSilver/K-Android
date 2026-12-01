@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Swap: a kUSDT trade on its way (iOS 9e6d97bf) -->
+    <string name="swap_sending_title">正在发送…</string>
+    <string name="swap_sending_note">Trestly 的资金池正在接收你的交易。请保持 K 打开，这需要几秒钟。</string>
+</resources>

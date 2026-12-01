@@ -350,11 +350,16 @@ class ColdStorageAddressDiscovery @Inject constructor(
         var transactions: List<TransactionResponse>? = null
         for ((attempt, delay) in historyRetryDelaysMs.withIndex()) {
             if (delay > 0) kotlinx.coroutines.delay(delay)
+            // The first try on the shared connection, 10 s idle; a retry on a connection of its
+            // own, 20 s: a quietly dead pooled one held every try (iOS 9e6d97bf).
+            val page = networkService.historyPageApi(attempt) ?: NetworkService.HistoryPageApi(api, null)
             try {
-                transactions = api.getTransactions(address, limit = limit)
+                transactions = page.api.getTransactions(address, limit = limit)
                 break
             } catch (e: Exception) {
                 Log.w("ColdStorageAddressDiscovery", "History attempt ${attempt + 1} failed for ${address.redactedForLog()}", e)
+            } finally {
+                page.close()
             }
         }
         val fetched = transactions

@@ -408,6 +408,16 @@ data class RawTransaction(
     val payload: String? = null // hex-encoded
 )
 
+/**
+ * Whether any output pays [address] (by script), e.g. whether a send left change on its change
+ * address at all (iOS 9e6d97bf `KaspaRpcTransaction.pays(to:)`). An address with no script (not
+ * a Kaspa address) is paid by nothing.
+ */
+fun RawTransaction.pays(address: String): Boolean {
+    val script = try { com.kachat.app.util.KaspaAddress.getScriptPublicKey(address) } catch (_: Exception) { return false }
+    return outputs.any { it.scriptPublicKey.scriptPublicKey.equals(script, ignoreCase = true) }
+}
+
 data class RawInput(
     val previousOutpoint: Outpoint,
     val signatureScript: String,

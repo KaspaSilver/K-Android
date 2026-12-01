@@ -154,4 +154,9 @@
     <string name="ex_fees_credit">Daily totals for all of Kaspa · Data: Kaspalytics</string>
     <string name="ex_average">Average</string>
     <string name="ex_per_hour">Per hour</string>
+    <!-- Key exposure tag under an address (iOS ad71d70b) -->
+    <string name="ex_checking_exposure">Checking…</string>
+    <string name="ex_public_key_exposed">Public Key Exposed</string>
+    <string name="ex_quantum_resistant">Quantum Resistant</string>
+    <string name="ex_couldnt_check">Couldn\'t Check</string>
 </resources>

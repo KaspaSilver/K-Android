@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -446,6 +447,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
         )
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(colors.background)) {
         // iOS: Done as the cancellation action on the first screen; on the ones after it, the
         // back button (where it shows) and Done at the trailing edge.
@@ -573,6 +575,16 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
                 }
             }
         }
+    }
+    // An approved kUSDT trade: "Sending…" over whichever step is showing until the pool answers,
+    // then Order Sent (or the order again with the error) (iOS 9e6d97bf, owner 2026-11-30).
+    androidx.compose.animation.AnimatedVisibility(
+        visible = swap.kusdtExecuting,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+    ) {
+        SwapSendingOverlay(summary = swap.kusdtExecutingSummary)
+    }
     }
 
     // Buy kUSDT > Pay with Debit Card: the card purchase, kUSDT only (iOS 7dcef32f
@@ -2201,6 +2213,54 @@ private fun SwapCompleteScreen(service: SwapService, swapId: String, onAddToPort
             }
         }
         SwapBottomButton(text = stringResource(R.string.done), enabled = true, filled = false, onClick = onDone)
+    }
+}
+
+/**
+ * An approved kUSDT trade on its way to Trestly's pool (iOS 9e6d97bf `SwapSendingOverlay`): the
+ * send screen's BlockDAG and "Sending…", covering the order so nothing can be tapped twice.
+ * Seconds long; the DAG runs only while it shows.
+ */
+@Composable
+private fun SwapSendingOverlay(summary: String) {
+    val colors = LocalAppColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            // nothing under it takes a tap
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+            .semantics(mergeDescendants = true) {}
+            .statusBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        com.kachat.app.ui.screens.BlockDagAnimation(
+            highlight = true,
+            minimumIntervalMs = com.kachat.app.ui.screens.SEND_DAG_FRAME_MS,
+            modifier = Modifier.fillMaxWidth().padding(top = 60.dp).height(200.dp),
+        )
+        Column(
+            modifier = Modifier.padding(horizontal = 32.dp).padding(top = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.swap_sending_title), color = colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            if (summary.isNotEmpty()) {
+                Text(summary, color = KaspaTeal, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
+            Text(
+                stringResource(R.string.swap_sending_note),
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            CircularProgressIndicator(
+                color = colors.textSecondary,
+                strokeWidth = 2.dp,
+                modifier = Modifier.padding(top = 16.dp).size(22.dp),
+            )
+        }
     }
 }
 

@@ -6690,6 +6690,8 @@ fun SpendingAddressTxHistoryScreen(
     /** Receive and Send at the bottom: only where Manage Addresses' card isn't behind the page (a
      *  tapped address-activity notification, iOS 824a30bb `showsSendReceive`). */
     showsSendReceive: Boolean = false,
+    /** Add to Portfolio files a transaction there, as Cold Storage's history does (iOS 9e6d97bf). */
+    portfolioViewModel: com.kachat.app.viewmodels.PortfolioViewModel = hiltViewModel(),
 ) {
     val addresses by viewModel.manageAddresses.collectAsState()
     // Looked up from the already-loaded address list (shared with ManageAddressesScreen) rather
@@ -6712,6 +6714,10 @@ fun SpendingAddressTxHistoryScreen(
     val uriHandler = LocalUriHandler.current
     // The tapped transaction, while its action chooser is up.
     var transactionActionTarget by remember { mutableStateOf<AddressHistoryService.AddressTransaction?>(null) }
+    // The transaction being filed into a portfolio, if any - see [AddToPortfolioSheet] (iOS 9e6d97bf).
+    var portfolioCandidate by remember { mutableStateOf<AddressHistoryService.AddressTransaction?>(null) }
+    // Name of the portfolio just added to, for the confirmation capsule.
+    var addedPortfolioName by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
     var selectedTab by remember { mutableStateOf(0) }
@@ -6738,7 +6744,7 @@ fun SpendingAddressTxHistoryScreen(
 
     LaunchedEffect(address) {
         if (address.isNotEmpty()) {
-            viewModel.loadSpendingAddressTxHistory(address)
+            viewModel.loadSpendingAddressHistoryPage(address)
             viewModel.loadSpendingAddressUtxos(address)
             utxoLabels = viewModel.getSpendingUtxoLabels(address)
         }
@@ -6758,7 +6764,7 @@ fun SpendingAddressTxHistoryScreen(
         IosFullSheet(
             onDismissed = {
                 showWithdraw = false
-                viewModel.loadSpendingAddressTxHistory(address)
+                viewModel.loadSpendingAddressHistoryPage(address)
                 viewModel.loadSpendingAddressUtxos(address)
             },
             swipeToDismiss = false,
@@ -6780,7 +6786,7 @@ fun SpendingAddressTxHistoryScreen(
         IosFullSheet(
             onDismissed = {
                 showCompoundFlow = false
-                viewModel.loadSpendingAddressTxHistory(address)
+                viewModel.loadSpendingAddressHistoryPage(address)
                 viewModel.loadSpendingAddressUtxos(address)
             },
             swipeToDismiss = false,
@@ -6858,7 +6864,7 @@ fun SpendingAddressTxHistoryScreen(
                     txHistory = txHistory,
                     isLoading = isLoadingTxHistory,
                     failed = txHistoryFailed,
-                    onRetry = { viewModel.loadSpendingAddressTxHistory(address) },
+                    onRetry = { viewModel.loadSpendingAddressHistoryPage(address) },
                     onTransactionClick = { transactionActionTarget = it },
                     bottomPadding = barInset,
                     ownerAddress = address,
@@ -6987,7 +6993,32 @@ fun SpendingAddressTxHistoryScreen(
                 uriHandler.openUri(kaspaExplorer.txUrl(tapped.txId))
             },
             onDismiss = { transactionActionTarget = null },
+            // Add to Portfolio, as Cold Storage's history has it (iOS 9e6d97bf).
+            onAddToPortfolio = {
+                transactionActionTarget = null
+                portfolioCandidate = tapped
+            },
         )
+    }
+
+    portfolioCandidate?.let { candidate ->
+        com.kachat.app.ui.screens.portfolio.AddToPortfolioSheet(
+            // the row as the list shows it, in the sheet's transaction shape
+            tx = com.kachat.app.services.ColdStorageAddressDiscovery.AddressTransaction(
+                txId = candidate.txId,
+                sent = candidate.sent,
+                amountSompi = candidate.amountSompi,
+                blockTimeMillis = candidate.blockTimeMillis,
+                feeSompi = candidate.feeSompi,
+            ),
+            address = address,
+            viewModel = portfolioViewModel,
+            onDismiss = { portfolioCandidate = null },
+            onAdded = { addedPortfolioName = it },
+        )
+    }
+    addedPortfolioName?.let { name ->
+        com.kachat.app.ui.screens.portfolio.PortfolioAddedSnackbar(name) { addedPortfolioName = null }
     }
 
 }
