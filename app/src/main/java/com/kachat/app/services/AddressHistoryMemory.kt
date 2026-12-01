@@ -83,6 +83,10 @@ object AddressHistoryLoad {
     /** A complete first page shorter than [FIRST_PAGE] was the whole history: no second read. */
     fun firstPageIsWhole(complete: Boolean, fetchedCount: Int): Boolean = complete && fetchedCount < FIRST_PAGE
 
+    /** The first page failed with nothing: report it at once, without the long read's retries
+     *  (iOS ad477625). */
+    fun firstPageFailedEmpty(complete: Boolean, fetchedCount: Int): Boolean = !complete && fetchedCount == 0
+
     /** A read that failed with nothing keeps what's shown. */
     fun replacesShown(complete: Boolean, fetchedCount: Int): Boolean = complete || fetchedCount > 0
 }

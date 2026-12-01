@@ -355,6 +355,11 @@ class WalletService @Inject constructor(
      */
     suspend fun quantumAddressSpentState(address: String): Boolean? {
         if (walletManager.isQuantumAddressSpentLocally(address)) return true
+        // A "not spent" answer is reused for 10 minutes: Cold Storage asks on every reload, the
+        // balances-only one after each coin movement too (iOS ad477625). K's own spends are marked
+        // at broadcast and checked above, so only a spend made elsewhere waits.
+        val cacheKey = address.trim().lowercase()
+        if (QuantumNotSpentMemo.fresh(cacheKey, System.currentTimeMillis())) return false
         // the account whose address this is; the pages below can span an account switch, and a
         // found spend is marked for it - nowhere once it was removed (iOS ca09dd0, IOS-109 /
         // AND-056)
@@ -370,6 +375,7 @@ class WalletService @Inject constructor(
             }
         }
         if (spent == true) walletManager.markQuantumAddressSpent(address, owner = owner)
+        if (spent == false) QuantumNotSpentMemo.note(cacheKey, System.currentTimeMillis())
         return spent
     }
 
@@ -1016,3 +1022,14 @@ class SendAccountChangedException : IllegalStateException(
     runCatching { com.kachat.app.util.AppText.context().getString(com.kachat.app.R.string.not_sent_you_switched_accounts) }
         .getOrDefault("Not sent: you switched accounts")
 )
+
+/** When each quantum address last read as not spent ([WalletService.quantumAddressSpentState]),
+ *  this run (iOS ad477625 `quantumNotSpentCheckedAt`): reused for [REUSE_MS]. */
+internal object QuantumNotSpentMemo {
+    const val REUSE_MS = 600_000L
+    private val checkedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun fresh(key: String, now: Long): Boolean = checkedAt[key]?.let { now - it < REUSE_MS } == true
+    fun note(key: String, now: Long) { checkedAt[key] = now }
+    internal fun clearForTest() = checkedAt.clear()
+}

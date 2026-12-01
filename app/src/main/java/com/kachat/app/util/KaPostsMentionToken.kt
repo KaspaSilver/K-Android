@@ -43,16 +43,18 @@ object KaPostsMentionToken {
     /** The token at the end of [text]. */
     fun query(text: String): String? = query(text, text.length, text.length)
 
-    /** Replaces the token at the caret with "@handle " and returns the new text and the caret just
-     *  after it, or null when there's no token there. No doubled space when the caret sits before
-     *  one already. */
+    /** Replaces the token at the caret with "@handle" and returns the new text and the caret after
+     *  it, or null when there's no token there. At the end of the text a space follows; before a
+     *  space the caret steps over it; before a line break or punctuation ("@al|,") nothing is
+     *  added and the caret stays right after the name (iOS 61527107: it went past a line break,
+     *  and wrote "@alice ,"). */
     fun complete(handle: String, text: String, selectionStart: Int, selectionEnd: Int): Pair<String, Int>? {
         val token = token(text, selectionStart, selectionEnd) ?: return null
+        val next = text.getOrNull(token.replaceEnd)
         val inserted = "@$handle"
-        val followedBySpace = token.replaceEnd < text.length && text[token.replaceEnd].isWhitespace()
-        val replacement = if (followedBySpace) inserted else "$inserted "
+        val replacement = if (next == null) "$inserted " else inserted
         val updated = text.substring(0, token.replaceStart) + replacement + text.substring(token.replaceEnd)
-        val caret = token.replaceStart + replacement.length + (if (followedBySpace) 1 else 0)
+        val caret = token.replaceStart + replacement.length + (if (next == ' ') 1 else 0)
         return updated to caret.coerceAtMost(updated.length)
     }
 }

@@ -1232,6 +1232,12 @@ class WalletViewModel @Inject constructor(
                         _spendingAddressTxHistoryFailed.value = false
                         return@launch
                     }
+                    // It failed with nothing: say so now, not after the long read's own retries
+                    // too (iOS ad477625). Try Again and pulling down read again.
+                    if (AddressHistoryLoad.firstPageFailedEmpty(first.complete, first.fetchedCount)) {
+                        _spendingAddressTxHistoryFailed.value = true
+                        return@launch
+                    }
                 }
                 val result = addressHistoryService.getTransactionHistoryResult(address, limit = AddressHistoryService.HISTORY_PAGE_SIZE)
                 if (spendingAddressTxHistoryOf != address) return@launch

@@ -34,6 +34,10 @@ class KaPostsMentionCaretTest {
         assertEquals("hi @alice and more" to 10, KaPostsMentionToken.complete("alice", "hi @al and more", 6, 6))
         // caret inside the word: the rest of the word is replaced too
         assertEquals("hi @alice and" to 10, KaPostsMentionToken.complete("alice", "hi @alxyz and", 6, 6))
+        // before a line break: no space, and the caret stays before the break (iOS 61527107)
+        assertEquals("hi @alice\nnext" to 9, KaPostsMentionToken.complete("alice", "hi @al\nnext", 6, 6))
+        // before punctuation: no space before the comma
+        assertEquals("hi @alice, ok" to 9, KaPostsMentionToken.complete("alice", "hi @al, ok", 6, 6))
         // no token at the caret: nothing changes
         assertNull(KaPostsMentionToken.complete("alice", "hi there", 8, 8))
     }
