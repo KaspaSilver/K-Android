@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">Bir Coin Seçin</string>
+    <string name="swap_what_get_question">Ne almak istiyorsunuz?</string>
+    <string name="swap_direction">Yönü Değiştir</string>
+    <string name="swap_which_address_swap_with">Hangi adresle takas etmek istiyorsunuz?</string>
+    <string name="swap_kusdt_both_land">Kaspa ve kUSDT\'niz bu adresten çıkar ve bu adrese gelir.</string>
+    <string name="swap_not_selected">Seçilmedi</string>
+    <string name="swap_delete_n_swaps">%1$d takas silinsin mi?</string>
+    <string name="swap_coins_unreadable_before_trade">K, işlemden önce kontrol etmek için bu adresin coinlerini okuyamadı. Hiçbir şey gönderilmedi. Birazdan tekrar deneyin.</string>
+    <string name="swap_scheduled_post_holds_coins">Zamanlanmış bir gönderi, yayınlanana kadar bu adresteki coinleri tutuyor. Hiçbir şey gönderilmedi. Başka bir adresten ya da gönderi yayınlandıktan sonra işlem yapın.</string>
+</resources>

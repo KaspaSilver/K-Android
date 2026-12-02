@@ -324,6 +324,12 @@ fun PortfolioScreen(
     // (iOS wallet 59593af). Up here with the ledger's Select state, since the + hides while
     // rows are being selected.
     var showActions by remember { mutableStateOf(false) }
+    // The + with no portfolio (every one deleted, iOS 5213b7a2, owner 2026-12-01): name one first,
+    // then the actions sheet opens on it.
+    val hasNoPortfolios by viewModel.hasNoPortfolios.collectAsState()
+    var showCreateFirst by remember { mutableStateOf(false) }
+    var firstPortfolioName by remember { mutableStateOf("") }
+    val createFirstScope = rememberCoroutineScope()
     val selectingState = remember { mutableStateOf(false) }
     val haptic = com.kachat.app.util.rememberHaptics()
 
@@ -340,7 +346,12 @@ fun PortfolioScreen(
                     modifier = Modifier.padding(bottom = dockInset),
                     onClick = {
                         haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                        showActions = true
+                        if (hasNoPortfolios) {
+                            firstPortfolioName = com.kachat.app.services.PortfolioManager.defaultName(1)
+                            showCreateFirst = true
+                        } else {
+                            showActions = true
+                        }
                     },
                     icon = Icons.Default.Add,
                     contentDescription = stringResource(R.string.ab_actions_a11y),
@@ -391,8 +402,11 @@ fun PortfolioScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         // The last card scrolls clear of the dock it runs under, and the last
-                        // row out from under the floating + (iOS's 72 of bottom inset).
-                        .padding(bottom = dockInset + 72.dp)
+                        // row out from under the floating +: its 56 circle, its 16 margin and a
+                        // 16 gap for its shadow. 72 was the button's footprint exactly, so the
+                        // Fees Spent card's text still ran under it (iOS 46bde0ad, audit
+                        // 2026-12-01-3 U2).
+                        .padding(bottom = dockInset + 88.dp)
                 ) {
                     PortfolioPickerHeader(
                         portfolios = portfolios,
@@ -456,6 +470,27 @@ fun PortfolioScreen(
             }
         }
       }
+    }
+
+    // No portfolio yet: name one, then the + sheet opens on it (iOS 5213b7a2).
+    if (showCreateFirst) {
+        CreateFirstPortfolioSheet(
+            name = firstPortfolioName,
+            onNameChange = { firstPortfolioName = it },
+            onCancel = { showCreateFirst = false },
+            onCreate = { name ->
+                showCreateFirst = false
+                viewModel.createPortfolio(name) { made ->
+                    if (made == null) return@createPortfolio
+                    haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                    // one sheet at a time: the + sheet once this one has gone down
+                    createFirstScope.launch {
+                        kotlinx.coroutines.delay(350)
+                        showActions = true
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -616,8 +651,9 @@ private fun PortfolioTransactionsContent(
         LazyColumn(
             modifier = Modifier.weight(1f),
             // Horizontal inset is per-item below (not here).
-            // room to scroll the last row out from under the floating + (iOS's 72 inset)
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp + 72.dp),
+            // room to scroll the last row out from under the floating + and its shadow (iOS
+            // 46bde0ad's 88 inset, audit 2026-12-01-3 U2)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp + 88.dp),
         ) {
             if (transactions.isEmpty()) {
                 // iOS emptyState: no card - the 44pt chart glyph, "No Transactions Yet" (title3
@@ -946,7 +982,7 @@ private fun PortfolioTransactionsContent(
                                 }
                             )
                         },
-                        onFailure = { IosToasts.error(it.message ?: context.getString(R.string.shell54_import_failed)) }
+                        onFailure = { IosToasts.error(com.kachat.app.util.UserFacingError.message(it, context.getString(R.string.shell54_import_failed))) }
                     )
                 }
             },

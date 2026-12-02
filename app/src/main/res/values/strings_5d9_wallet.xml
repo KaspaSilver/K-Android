@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Swap / Buy / Receive start sheets (iOS 5d9bb760) -->
+<resources>
+    <string name="wallet_swap">Swap</string>
+    <string name="wallet_swap_question">What do you want to swap?</string>
+    <string name="wallet_swap_kusdt">Kaspa with kUSDT</string>
+    <string name="wallet_swap_kusdt_sub">Swap between Kaspa and kUSDT, right on one of your addresses.</string>
+    <string name="wallet_swap_other">Kaspa with Other Cryptos</string>
+    <string name="wallet_swap_other_sub">Swap between Kaspa and Bitcoin, Ethereum, USDT and more.</string>
+    <string name="wallet_buy_question">What do you want to buy?</string>
+    <string name="wallet_buy_kusdt_card">Buy kUSDT with Debit Card</string>
+    <string name="wallet_card_mainnet_only">Buying with a debit card is only available on mainnet.</string>
+</resources>

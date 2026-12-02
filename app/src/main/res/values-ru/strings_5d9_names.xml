@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">Срок %1$s истекает через 3 дня</string>
+    <string name="names_reminder_1day">Срок %1$s истекает завтра</string>
+    <string name="names_err_no_manifest">Нет манифеста реестра .kachat: %1$s</string>
+    <string name="names_err_dry_run_manifest">Манифест .kachat взят из пробного запуска; такого реестра не существует</string>
+    <string name="names_err_wrong_node_network">Узел работает в %1$s, а не в %2$s</string>
+    <string name="names_err_key_mismatch">Ключ подписи не тот, для которого создана транзакция</string>
+    <string name="names_err_not_on_chain">%1$s нет в сети (или не с идентификатором ковенанта реестра)</string>
+    <string name="names_err_bad_profile">Профиль: %1$s</string>
+    <string name="names_err_submit_mismatch">Узел принял %1$s, ожидалось %2$s</string>
+</resources>

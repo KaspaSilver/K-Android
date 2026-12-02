@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Money core strings ported from iOS 5d9bb760 (audit 2026-12-01 M2). -->
+<resources>
+    <string name="money_compound_quantum_note">La consolidation place la clé de cette adresse sur la chaîne : ses pièces passent donc vers une nouvelle adresse protégée contre le quantique de ce compte.</string>
+</resources>

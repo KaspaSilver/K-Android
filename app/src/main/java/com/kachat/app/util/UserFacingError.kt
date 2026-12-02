@@ -61,8 +61,13 @@ object UserFacingError {
             is java.security.GeneralSecurityException -> fallback
 
             // Anything else IO-shaped is a network problem in this app - OkHttp wraps most of them.
+            // The app's own IO sentences ("The indexer isn't answering") say which, translated
+            // (iOS 5d9bb760 `KasiaError.networkError` through `message(_:)`, audit 2026-12-01 M11).
             is java.io.IOException ->
-                text(R.string.rel_wallet_err_network, "A network error occurred. Check your connection and try again.")
+                // and the ones with numbers, Nextcloud's "returned HTTP 500" among them (iOS
+                // 46bde0ad, audit 2026-12-01-2 M9)
+                error.message?.trim()?.takeIf { KNOWN_SENTENCES.containsKey(it) || filledIn(it) != null }?.let(::translated)
+                    ?: text(R.string.rel_wallet_err_network, "A network error occurred. Check your connection and try again.")
 
             else -> {
                 val appAuthored = error.javaClass.name.startsWith("com.kachat.app")
@@ -134,12 +139,117 @@ object UserFacingError {
         "Backup failed" to R.string.rel5_fb_backup_failed,
         "Invalid Kaspa address format." to R.string.rel5_invalid_address_format,
         "Enter a valid amount." to R.string.rel5_enter_valid_amount,
+        // The thrown sentences a person can read, given keys on iOS (iOS 5d9bb760, audit
+        // 2026-12-01 M11): the ones Android throws in English.
+        "Amount must be greater than zero" to R.string.ui_err_amount_greater_than_zero,
+        "Selected UTXOs are no longer available - please reselect" to R.string.selected_utxos_are_no_longer_available_please,
+        "Only the group admin can change membership." to R.string.ui_err_admin_membership,
+        "Only the group admin can change the group photo." to R.string.ui_err_admin_group_photo,
+        "Only the group admin can rename the group." to R.string.ui_err_admin_rename,
+        "Only the group admin can resend invites." to R.string.ui_err_admin_resend_invites,
+        "Unknown group." to R.string.ui_err_unknown_group,
+        "Invalid channel name" to R.string.ui_err_invalid_channel_name,
+        "The Kaspa REST API is busy" to R.string.ui_err_rest_api_busy,
+        "The indexer isn't answering" to R.string.ui_err_indexer_not_answering,
+        "Too much history to read from the chain" to R.string.ui_err_too_much_history,
+        // Nextcloud and the backup envelope (iOS 46bde0ad `NextcloudError`, audit 2026-12-01-2 M9)
+        "That doesn't look like a valid server URL." to R.string.net46_nc_invalid_server_url,
+        "Sign in to a K account before connecting Nextcloud." to R.string.net46_nc_sign_in_first,
+        "Nextcloud rejected the username or app password." to R.string.nextcloud_rejected_the_username_or_app_password,
+        "Nextcloud is off while Testnet is on." to R.string.nextcloud_off_on_testnet,
+        "Unexpected response from the Nextcloud server." to R.string.net46_nc_unexpected_response,
+        "No K backup was found on this Nextcloud server." to R.string.net46_nc_no_backup_found,
+        "Nextcloud has the backup file locked (HTTP 423): another device or sync is reading or writing it right now. Try again in a minute. If it keeps happening, the lock is stale on the server - clear it with occ (maintenance mode on, empty the file locks, off)." to R.string.net46_nc_backup_locked,
+        "Could not decrypt the backup. It may belong to a different account." to R.string.net46_backup_decrypt_failed,
     )
 
-    /** [sentence] in the app's language when it's one of [KNOWN_SENTENCES]; any other text as is. */
+    /** [sentence] in the app's language when it's one of [KNOWN_SENTENCES] or [filledIn]'s
+     *  sentences with numbers; any other text as is. */
     fun translated(sentence: String): String {
+        filledIn(sentence)?.let { return it }
         val id = KNOWN_SENTENCES[sentence] ?: return sentence
         return text(id, sentence)
+    }
+
+    /**
+     * The error sentences built with numbers in them, which can't be keys as they are: matched
+     * here and rebuilt from a format string (iOS 5d9bb760 `UserFacingError.filledIn`, audit
+     * 2026-12-01 M11). The thrown English stays as it is, since send paths match on it
+     * ("insufficient funds"). Null for any other text.
+     */
+    internal fun filledIn(text: String): String? {
+        fun numbers(pattern: String): List<String>? =
+            Regex(pattern).matchEntire(text)?.groupValues?.drop(1)
+        fun format(id: Int, english: String, vararg args: Any): String =
+            try { tr(id, *args) } catch (e: Exception) { String.format(java.util.Locale.US, english, *args) }
+        fun notEnough(have: Long, need: Long): String =
+            KaspaUnit.label(format(R.string.ui_err_not_enough_kaspa,
+                "Not enough Kaspa: you have %1${'$'}s KAS and this needs %2${'$'}s KAS.",
+                KaspaUnit.plain(have), KaspaUnit.plain(need)))
+
+        // Coin selection, in sompi: iOS's wording, and the media parts' check (ChatViewModel,
+        // GroupRepository), which names the need first.
+        numbers("""Insufficient funds\. Have (\d+), need (\d+)""")?.let { n ->
+            val have = n[0].toLongOrNull(); val need = n[1].toLongOrNull()
+            if (have != null && need != null) return notEnough(have, need)
+        }
+        numbers("""Insufficient funds: Needed (\d+), have (\d+)""")?.let { n ->
+            val need = n[0].toLongOrNull(); val have = n[1].toLongOrNull()
+            if (have != null && need != null) return notEnough(have, need)
+        }
+        numbers("""This send needs more than (\d+) inputs\. .*""")?.let { n ->
+            n[0].toIntOrNull()?.let { max ->
+                return format(R.string.ui_err_send_needs_more_inputs,
+                    "This send needs more than %1${'$'}d inputs. Compound (consolidate) this address's UTXOs first, then try again.", max)
+            }
+        }
+        numbers("""Too many inputs selected \((\d+)\)\. Kaspa transactions are limited to about (\d+) inputs.*""")?.let { n ->
+            val selected = n[0].toIntOrNull(); val max = n[1].toIntOrNull()
+            if (selected != null && max != null) {
+                return format(R.string.ui_err_too_many_inputs,
+                    "Too many inputs selected (%1${'$'}d). Kaspa transactions are limited to about %2${'$'}d inputs - select fewer, or compound this address first.",
+                    selected, max)
+            }
+        }
+        // GroupRepository
+        numbers("""Renamed, but (\d+) member\(s\) may not have received the update yet\.""")?.let { n ->
+            n[0].toIntOrNull()?.let { count ->
+                return format(R.string.ui_err_renamed_members, "Renamed, but %1${'$'}d member(s) may not have received the update yet.", count)
+            }
+        }
+        numbers("""Epoch rotated, but (\d+) member\(s\) may not have received the update yet\.""")?.let { n ->
+            n[0].toIntOrNull()?.let { count ->
+                return format(R.string.ui_err_group_key_members, "The group key changed, but %1${'$'}d member(s) may not have received it yet.", count)
+            }
+        }
+        numbers("""(\d+) invite\(s\) still could not be sent\.""")?.let { n ->
+            n[0].toIntOrNull()?.let { count ->
+                return format(R.string.ui_err_invites_not_sent, "%1${'$'}d invite(s) still could not be sent.", count)
+            }
+        }
+        // NextcloudService (iOS 46bde0ad `NextcloudError`, audit 2026-12-01-2 M9)
+        numbers("""Nextcloud returned HTTP (\d+)\.""")?.let { n ->
+            n[0].toIntOrNull()?.let { code ->
+                return format(R.string.net46_nc_http_error, "Nextcloud returned HTTP %1${'$'}d.", code)
+            }
+        }
+        numbers("""The backup download stopped early \((\d+) of (\d+) bytes\)\. Nothing on the server was changed, so trying again is safe\.""")?.let { n ->
+            val received = n[0].toLongOrNull(); val expected = n[1].toLongOrNull()
+            if (received != null && expected != null) {
+                return format(R.string.net46_nc_download_stopped,
+                    "The backup download stopped early (%1${'$'}d of %2${'$'}d bytes). Nothing on the server was changed, so trying again is safe.",
+                    received, expected)
+            }
+        }
+        numbers("""The backup upload was cut off: the server stored (\d+) of (\d+) bytes\. Something between this device and Nextcloud is ending large uploads early\.""")?.let { n ->
+            val stored = n[0].toLongOrNull(); val sent = n[1].toLongOrNull()
+            if (stored != null && sent != null) {
+                return format(R.string.net46_nc_upload_cut_off,
+                    "The backup upload was cut off: the server stored %1${'$'}d of %2${'$'}d bytes. Something between this device and Nextcloud is ending large uploads early.",
+                    stored, sent)
+            }
+        }
+        return null
     }
 
     /** A string resource, or [english] where resources can't be read (a unit test). */

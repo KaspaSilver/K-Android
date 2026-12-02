@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sends (iOS 46bde0ad): Cold Storage signed-transaction errors. Translations from the iPhone Localizable.strings. -->
+<resources>
+    <string name="sends46_cold_not_signed">Die gescannte Transaktion ist nicht signiert.</string>
+    <string name="sends46_cold_input_count">Die signierte Transaktion hat eine andere Anzahl von Inputs, daher wird sie nicht gesendet.</string>
+    <string name="sends46_cold_output_count">Die signierte Transaktion hat eine andere Anzahl von Outputs, daher wird sie nicht gesendet.</string>
+    <string name="sends46_cold_output_mismatch">Output %1$d der signierten Transaktion stimmt nicht mit dem überein, was zum Signieren gesendet wurde, daher wird sie nicht gesendet.</string>
+    <string name="sends46_cold_input_mismatch">Input %1$d der signierten Transaktion stimmt nicht mit dem überein, was zum Signieren gesendet wurde, daher wird sie nicht gesendet.</string>
+    <string name="sends46_cold_input_unsigned">Input %1$d wurde nicht signiert, daher wird die Transaktion nicht gesendet.</string>
+    <string name="sends46_cold_bad_sig_length">Eine Signatur kam mit %1$d statt 64 Bytes zurück, daher wird die Transaktion nicht gesendet.</string>
+    <string name="sends46_cold_unsupported_sighash">Input %1$d wurde mit einem Signaturtyp signiert, der nicht die ganze Transaktion abdeckt, daher wird sie nicht gesendet.</string>
+</resources>

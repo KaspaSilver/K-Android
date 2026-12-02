@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portfolio (iOS 46bde0ad, 5213b7a2) -->
+<resources>
+    <string name="portfolio46_portfolio_number">سبد دارایی %1$d</string>
+    <string name="portfolio46_err_invalid_address">این به نظر یک آدرس معتبر Kaspa نیست.</string>
+    <string name="portfolio46_err_no_transactions">تراکنش جدیدی برای این آدرس پیدا نشد.</string>
+    <string name="portfolio46_err_no_active_portfolio">سبد دارایی فعالی برای وارد کردن وجود ندارد.</string>
+    <string name="portfolio46_err_history_fetch_failed">دریافت تراکنش‌های این آدرس ممکن نشد. اتصال خود را بررسی کنید و دوباره امتحان کنید.</string>
+    <string name="portfolio46_fetching_transactions">در حال دریافت تراکنش‌ها…</string>
+    <string name="portfolio46_fetching_prices">در حال دریافت قیمت‌ها…</string>
+    <string name="portfolio46_create_a_portfolio">ساخت سبد دارایی</string>
+    <string name="portfolio46_create_portfolio">ساخت سبد دارایی</string>
+    <string name="portfolio46_no_portfolio_yet">هنوز سبد دارایی ندارید. یکی بسازید تا تراکنش‌ها را به آن اضافه کنید.</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">퀸</string>
+    <string name="names46_rook">룩</string>
+    <string name="names46_bishop">비숍</string>
+    <string name="names46_knight">나이트</string>
+    <string name="names46_pawn">폰</string>
+    <string name="names46_king">킹</string>
+    <string name="names46_update_k_usernames">사용자 이름을 사용하려면 K를 업데이트하세요.</string>
+    <string name="names46_usernames_still_loading">사용자 이름을 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="names46_usernames_went_wrong">사용자 이름에 문제가 생겼습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="names46_offer_amount_changed">이 제안의 금액이 표시된 금액과 다릅니다. 아무것도 전송되지 않았습니다.</string>
+</resources>

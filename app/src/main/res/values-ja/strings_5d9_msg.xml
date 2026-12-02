@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Messaging, contacts, push and share (iOS 5d9bb760, audit 2026-12-01). -->
+<resources>
+    <string name="msg_not_saved">保存されませんでした</string>
+    <string name="msg_own_account_not_saved">このアドレスはあなた自身のアカウントの一つのため、名前と通知設定は保存されませんでした。</string>
+    <string name="msg_started_a_conversation">会話を開始しました</string>
+    <string name="msg_accepted_your_request">通信リクエストを承認しました</string>
+</resources>

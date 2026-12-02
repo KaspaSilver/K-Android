@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Swap / Buy / Receive start sheets (iOS 5d9bb760) -->
+<resources>
+    <string name="wallet_swap">兑换</string>
+    <string name="wallet_swap_question">你想兑换什么？</string>
+    <string name="wallet_swap_kusdt">Kaspa 与 kUSDT</string>
+    <string name="wallet_swap_kusdt_sub">直接在你的某个地址上，在 Kaspa 和 kUSDT 之间兑换。</string>
+    <string name="wallet_swap_other">Kaspa 与其他加密货币</string>
+    <string name="wallet_swap_other_sub">在 Kaspa 和比特币、以太坊、USDT 等之间兑换。</string>
+    <string name="wallet_buy_question">你想买什么？</string>
+    <string name="wallet_buy_kusdt_card">用借记卡购买 kUSDT</string>
+    <string name="wallet_card_mainnet_only">借记卡购买仅在主网可用。</string>
+</resources>

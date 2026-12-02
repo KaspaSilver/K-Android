@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">这似乎不是有效的服务器 URL。</string>
+    <string name="net46_nc_sign_in_first">请先登录 K 账户，再连接 Nextcloud。</string>
+    <string name="net46_nc_unexpected_response">Nextcloud 服务器返回了意外的响应。</string>
+    <string name="net46_nc_no_backup_found">此 Nextcloud 服务器上未找到 K 备份。</string>
+    <string name="net46_nc_backup_locked">Nextcloud 锁定了备份文件（HTTP 423）：另一台设备或同步正在读取或写入它。请一分钟后重试。如果一直出现，说明服务器上的锁已失效 - 请用 occ 清除（开启维护模式、清空文件锁、关闭维护模式）。</string>
+    <string name="net46_backup_decrypt_failed">无法解密此备份。它可能属于其他账户。</string>
+    <string name="net46_nc_http_error">Nextcloud 返回了 HTTP %1$d。</string>
+    <string name="net46_nc_download_stopped">备份下载提前中断（%1$d / %2$d 字节）。服务器上没有任何更改，可以放心重试。</string>
+    <string name="net46_nc_upload_cut_off">备份上传被中断：服务器只保存了 %1$d / %2$d 字节。此设备与 Nextcloud 之间的某个环节正在提前终止大文件上传。</string>
+</resources>

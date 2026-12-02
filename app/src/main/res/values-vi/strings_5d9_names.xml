@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s sẽ hết hạn sau 3 ngày</string>
+    <string name="names_reminder_1day">%1$s sẽ hết hạn vào ngày mai</string>
+    <string name="names_err_no_manifest">Không có manifest của sổ đăng ký .kachat: %1$s</string>
+    <string name="names_err_dry_run_manifest">Manifest .kachat là từ một lần chạy thử; sổ đăng ký đó không tồn tại</string>
+    <string name="names_err_wrong_node_network">Nút đang ở %1$s, không phải %2$s</string>
+    <string name="names_err_key_mismatch">Khóa ký không phải là khóa mà giao dịch được tạo cho</string>
+    <string name="names_err_not_on_chain">%1$s không có trên chuỗi (hoặc không có id covenant của sổ đăng ký)</string>
+    <string name="names_err_bad_profile">Hồ sơ: %1$s</string>
+    <string name="names_err_submit_mismatch">Nút đã chấp nhận %1$s, dự kiến là %2$s</string>
+</resources>

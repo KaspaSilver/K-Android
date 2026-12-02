@@ -14,6 +14,7 @@ import com.kachat.app.util.ArcadeRandom
 import com.kachat.app.util.ChessLeaderboardPeriod
 import com.kachat.app.util.ChessTournamentEngine
 import com.kachat.app.util.KaspaAddress
+import com.kachat.app.util.KaspaNetwork
 import com.kachat.app.util.capResponseBodies
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -543,7 +544,8 @@ class ArcadeLeaderboardService @Inject constructor(
     private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** "game|period" -> rows. */
+    /** "network|game|period" -> rows: testnet's boards are never mainnet's (iOS 5d9bb760, audit
+     *  2026-12-01 L18). */
     private val _boards = MutableStateFlow<Map<String, List<ArcadeBoardRow>>>(emptyMap())
     val boards: StateFlow<Map<String, List<ArcadeBoardRow>>> = _boards.asStateFlow()
 
@@ -551,12 +553,13 @@ class ArcadeLeaderboardService @Inject constructor(
     private val _unreachable = MutableStateFlow<Set<ArcadeGame>>(emptySet())
     val unreachable: StateFlow<Set<ArcadeGame>> = _unreachable.asStateFlow()
 
-    private val lastFetch = java.util.concurrent.ConcurrentHashMap<ArcadeGame, Long>()
+    /** By network and game ([fetchKey], iOS 5d9bb760 L18). */
+    private val lastFetch = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** At most every 20 s per game unless forced. */
     fun refresh(game: ArcadeGame, force: Boolean = false) {
         progress.recheckUnconfirmed()
-        val last = lastFetch[game]
+        val last = lastFetch[fetchKey(game, KaspaNetwork.launch)]
         if (!force && last != null && System.currentTimeMillis() - last < 20_000L) return
         scope.launch { load(game) }
     }
@@ -571,7 +574,8 @@ class ArcadeLeaderboardService @Inject constructor(
         val base = runCatching { broadcasts.indexerBaseUrlOrNull(ArcadeStamp.CHANNEL) }.getOrNull()
             ?.trimEnd('/')
         if (base.isNullOrEmpty()) return
-        lastFetch[game] = System.currentTimeMillis()
+        val network = KaspaNetwork.launch
+        lastFetch[fetchKey(game, network)] = System.currentTimeMillis()
         var answered = false
         for (period in ChessLeaderboardPeriod.entries) {
             val url = "$base/arcade/leaderboard".toHttpUrlOrNull()?.newBuilder()
@@ -603,7 +607,8 @@ class ArcadeLeaderboardService @Inject constructor(
                 is Fetch.Body -> {
                     val rows = decode(result.text, game, period) ?: continue
                     answered = true
-                    _boards.value = _boards.value + (key(game, period) to rows)
+                    // filed under the network asked
+                    _boards.value = _boards.value + (key(game, period, network) to rows)
                 }
             }
         }
@@ -652,7 +657,12 @@ class ArcadeLeaderboardService @Inject constructor(
         /** The most bytes an answer may be (audit 2026-11-24 #22). */
         const val MAX_RESPONSE_BYTES = 512L * 1024
 
-        private fun key(game: ArcadeGame, period: ChessLeaderboardPeriod) = "${game.raw}|${period.raw}"
+        /** Boards are kept per network: a network switch never shows the other network's board
+         *  (iOS 5d9bb760, audit 2026-12-01 L18). */
+        internal fun key(game: ArcadeGame, period: ChessLeaderboardPeriod, network: KaspaNetwork.Type = KaspaNetwork.launch) =
+            "${network.raw}|${game.raw}|${period.raw}"
+
+        internal fun fetchKey(game: ArcadeGame, network: KaspaNetwork.Type) = "${network.raw}|${game.raw}"
     }
 }
 

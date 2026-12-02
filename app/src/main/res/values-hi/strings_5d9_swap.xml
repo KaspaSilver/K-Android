@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">एक कॉइन चुनें</string>
+    <string name="swap_what_get_question">आप क्या पाना चाहते हैं?</string>
+    <string name="swap_direction">दिशा बदलें</string>
+    <string name="swap_which_address_swap_with">आप किस पते से स्वैप करना चाहते हैं?</string>
+    <string name="swap_kusdt_both_land">आपके Kaspa और kUSDT दोनों इसी पते से जाते हैं और इसी पर आते हैं।</string>
+    <string name="swap_not_selected">नहीं चुना गया</string>
+    <string name="swap_delete_n_swaps">%1$d स्वैप हटाएँ?</string>
+    <string name="swap_coins_unreadable_before_trade">ट्रेड से पहले जाँचने के लिए K इस पते के कॉइन नहीं पढ़ सका। कुछ भी नहीं भेजा गया। थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="swap_scheduled_post_holds_coins">एक शेड्यूल की गई पोस्ट प्रकाशित होने तक इस पते पर कॉइन रोके हुए है। कुछ भी नहीं भेजा गया। किसी दूसरे पते से ट्रेड करें, या पोस्ट प्रकाशित होने के बाद।</string>
+</resources>

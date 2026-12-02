@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">यूज़रनेम शुल्क</string>
+    <string name="kn_fee_stats_last7">पिछले 7 दिन</string>
+    <string name="kn_fee_stats_last30">पिछले 30 दिन</string>
+    <string name="kn_fee_stats_note">यूज़रनेम की कीमत नेटवर्क शुल्क के रूप में Kaspa माइनर्स को जाती है। K कुछ नहीं लेता।</string>
+    <string name="kn_fee_stats_failed">यूज़रनेम शुल्क लोड नहीं हो सका।</string>
+</resources>

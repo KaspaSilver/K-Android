@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">Đây có vẻ không phải là URL máy chủ hợp lệ.</string>
+    <string name="net46_nc_sign_in_first">Hãy đăng nhập vào một tài khoản K trước khi kết nối Nextcloud.</string>
+    <string name="net46_nc_unexpected_response">Phản hồi không mong đợi từ máy chủ Nextcloud.</string>
+    <string name="net46_nc_no_backup_found">Không tìm thấy bản sao lưu K trên máy chủ Nextcloud này.</string>
+    <string name="net46_nc_backup_locked">Nextcloud đang khóa tệp sao lưu (HTTP 423): một thiết bị hoặc quá trình đồng bộ khác đang đọc hoặc ghi tệp này. Hãy thử lại sau một phút. Nếu vẫn tiếp diễn, khóa đã bị kẹt trên máy chủ - hãy gỡ bằng occ (bật chế độ bảo trì, xóa các khóa tệp, tắt).</string>
+    <string name="net46_backup_decrypt_failed">Không thể giải mã bản sao lưu. Có thể nó thuộc về một tài khoản khác.</string>
+    <string name="net46_nc_http_error">Nextcloud đã trả về HTTP %1$d.</string>
+    <string name="net46_nc_download_stopped">Quá trình tải bản sao lưu dừng sớm (%1$d trên %2$d byte). Không có gì trên máy chủ bị thay đổi, nên thử lại là an toàn.</string>
+    <string name="net46_nc_upload_cut_off">Quá trình tải lên bản sao lưu bị cắt: máy chủ chỉ lưu %1$d trên %2$d byte. Có thứ gì đó giữa thiết bị này và Nextcloud đang ngắt sớm các lượt tải lên lớn.</string>
+</resources>

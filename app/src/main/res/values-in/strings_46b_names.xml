@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">Menteri</string>
+    <string name="names46_rook">Benteng</string>
+    <string name="names46_bishop">Gajah</string>
+    <string name="names46_knight">Kuda</string>
+    <string name="names46_pawn">Pion</string>
+    <string name="names46_king">Raja</string>
+    <string name="names46_update_k_usernames">Perbarui K untuk memakai nama pengguna.</string>
+    <string name="names46_usernames_still_loading">Nama pengguna masih dimuat. Coba lagi sebentar lagi.</string>
+    <string name="names46_usernames_went_wrong">Terjadi masalah pada nama pengguna. Coba lagi sebentar lagi.</string>
+    <string name="names46_offer_amount_changed">Penawaran ini berisi jumlah yang berbeda dari yang ditampilkan. Tidak ada yang dikirim.</string>
+</resources>

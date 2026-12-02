@@ -913,7 +913,7 @@ class KachatNamesActions @Inject constructor(
                 // (iOS 953b255).
                 val liveOffered = liveOffer(op.offer, m)
                 if (liveOffered.value != op.offer.amount) {
-                    throw KachatNames.Failure("This offer holds a different amount than was shown. Nothing was sent.")
+                    throw KachatNames.Failure.forPeople(tr(R.string.names46_offer_amount_changed))
                 }
                 b.acceptOffer(env, liveName(op.name, m), liveOffered)
             }
@@ -1375,7 +1375,7 @@ class KachatNamesActions @Inject constructor(
         registry.refresh()
         // a copy minutes old can say "free" of a name taken since, and the commit costs money (iOS 2da5f4b)
         if (!registry.answersAreCurrent) {
-            throw KachatNames.Failure(tr(R.string.kcn_kp_the_registry_can_t_be_checked_04a09))
+            throw KachatNames.Failure.forPeople(tr(R.string.kcn_kp_the_registry_can_t_be_checked_04a09))
         }
         // Expired past grace: free to claim. The commit and the reclaim that frees the old record
         // both go out now; the driver registers once the commit has aged (iOS eea52b2, beb9c45).
@@ -1384,7 +1384,7 @@ class KachatNamesActions @Inject constructor(
         val c = context(s, quotedFeerate?.let { minOf(rate, maxOf(KachatNames.MIN_FEERATE, it)) } ?: rate)
         // The reads above can outlast a sign-out or account switch: the claim, its salt and its
         // coins are the account that started it, so nothing goes out for it from another (iOS).
-        if (myAddress != walletAddress) throw KachatNames.Failure(tr(R.string.kp5_account_changed_not_sent))
+        if (myAddress != walletAddress) throw KachatNames.Failure.forPeople(tr(R.string.kp5_account_changed_not_sent))
         refuseSecondClaim(name)
         val salt = KachatNamesService.newSalt()
         val plan = c.builder.commit(c.env, c.wallet, name, salt)
@@ -1438,7 +1438,7 @@ class KachatNamesActions @Inject constructor(
                 )
             }
         }
-        if (open) throw KachatNames.Failure(tr(R.string.kn_err_claim_in_progress, com.kachat.app.models.KachatNameLabel.display(name)))
+        if (open) throw KachatNames.Failure.forPeople(tr(R.string.kn_err_claim_in_progress, com.kachat.app.models.KachatNameLabel.display(name)))
     }
 
     /**
@@ -1459,7 +1459,7 @@ class KachatNamesActions @Inject constructor(
             // the answer is already out of date: read it again once
             if (attempt == 0) registry.refresh()
         }
-        throw KachatNames.Failure(tr(R.string.kcn_kp_the_registry_can_t_be_checked_04a09))
+        throw KachatNames.Failure.forPeople(tr(R.string.kcn_kp_the_registry_can_t_be_checked_04a09))
     }
 
     /** Spends the commit back (the name was taken, or the person changed their mind). */
@@ -1923,7 +1923,10 @@ class KachatNamesActions @Inject constructor(
             // funds, a missing salt and a price above the confirmed one need the person; anything
             // else (a gap that just moved, a node hiccup) is retried on the next tick
             val fatal = message.contains("insufficient funds") || e is ActionError
-            set(p) { it.copy(lastError = message, stage = if (fatal) PendingRegistration.Stage.FAILED else it.stage) }
+            // what people see, never a Failure's detail (iOS 46bde0ad, audit 2026-12-01-2 L28):
+            // English, translated by the screens (`kachatPendingError`)
+            val shown = (e as? KachatNames.Failure)?.let { it.peopleSentence ?: it.shownKey } ?: message
+            set(p) { it.copy(lastError = shown, stage = if (fatal) PendingRegistration.Stage.FAILED else it.stage) }
         }
     }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portfolio (iOS 46bde0ad, 5213b7a2) -->
+<resources>
+    <string name="portfolio46_portfolio_number">Portofolio %1$d</string>
+    <string name="portfolio46_err_invalid_address">Itu sepertinya bukan alamat Kaspa yang valid.</string>
+    <string name="portfolio46_err_no_transactions">Tidak ada transaksi baru untuk alamat ini.</string>
+    <string name="portfolio46_err_no_active_portfolio">Tidak ada portofolio aktif untuk diimpor.</string>
+    <string name="portfolio46_err_history_fetch_failed">Tidak dapat mengambil transaksi alamat ini. Periksa koneksi Anda dan coba lagi.</string>
+    <string name="portfolio46_fetching_transactions">Mengambil transaksi…</string>
+    <string name="portfolio46_fetching_prices">Mengambil harga…</string>
+    <string name="portfolio46_create_a_portfolio">Buat Portofolio</string>
+    <string name="portfolio46_create_portfolio">Buat Portofolio</string>
+    <string name="portfolio46_no_portfolio_yet">Anda belum punya portofolio. Buat satu untuk menambahkan transaksi.</string>
+</resources>

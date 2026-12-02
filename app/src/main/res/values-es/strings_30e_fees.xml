@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Comisiones de nombres de usuario</string>
+    <string name="kn_fee_stats_last7">Últimos 7 días</string>
+    <string name="kn_fee_stats_last30">Últimos 30 días</string>
+    <string name="kn_fee_stats_note">El precio de un nombre de usuario se paga a los mineros de Kaspa como comisión de red. K no se queda con nada.</string>
+    <string name="kn_fee_stats_failed">No se pudieron cargar las comisiones de nombres de usuario.</string>
+</resources>

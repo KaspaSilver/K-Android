@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Money core strings ported from iOS 5d9bb760 (audit 2026-12-01 M2). -->
+<resources>
+    <string name="money_compound_quantum_note">Consolidar pone la clave de esta dirección en la cadena, así que sus monedas pasan a una nueva dirección protegida contra cuántica de esta cuenta.</string>
+</resources>

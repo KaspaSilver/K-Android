@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Money core strings ported from iOS 5d9bb760 (audit 2026-12-01 M2). -->
+<resources>
+    <string name="money_compound_quantum_note">통합하면 이 주소의 키가 체인에 공개되므로, 코인은 이 계정의 새 양자 보호 주소로 옮겨집니다.</string>
+</resources>

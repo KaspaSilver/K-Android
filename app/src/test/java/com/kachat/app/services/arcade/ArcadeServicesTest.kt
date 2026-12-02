@@ -166,4 +166,17 @@ class ArcadeServicesTest {
         assertEquals("c", ArcadeProgressRules.best(records, ArcadeGame.G2048, 0)!!.gameId)
         assertNull(ArcadeProgressRules.best(records, ArcadeGame.G2048, 200))
     }
+
+    @Test
+    fun `the boards are kept per network`() {
+        val period = com.kachat.app.util.ChessLeaderboardPeriod.entries.first()
+        val main = ArcadeLeaderboardService.key(ArcadeGame.SNAKE, period, com.kachat.app.util.KaspaNetwork.Type.MAINNET)
+        val test = ArcadeLeaderboardService.key(ArcadeGame.SNAKE, period, com.kachat.app.util.KaspaNetwork.Type.TESTNET)
+        assertFalse(main == test)
+        assertTrue(main.startsWith("mainnet|snake|"))
+        assertFalse(
+            ArcadeLeaderboardService.fetchKey(ArcadeGame.SNAKE, com.kachat.app.util.KaspaNetwork.Type.MAINNET) ==
+                ArcadeLeaderboardService.fetchKey(ArcadeGame.SNAKE, com.kachat.app.util.KaspaNetwork.Type.TESTNET)
+        )
+    }
 }

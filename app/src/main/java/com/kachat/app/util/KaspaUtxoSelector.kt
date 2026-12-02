@@ -114,6 +114,32 @@ object KaspaUtxoSelector {
             }
     }
 
+    /** [utxos] with the coin [leadingOutpoint] ("txid:index") names moved to the front, the order
+     *  otherwise kept (iOS 5d9bb760 `KasiaTransactionBuilder.leadingWith`). */
+    fun leadingWith(leadingOutpoint: String?, utxos: List<UtxoEntry>): List<UtxoEntry> {
+        if (leadingOutpoint == null) return utxos
+        val index = utxos.indexOfFirst {
+            "${it.outpoint.transactionId}:${it.outpoint.index}".equals(leadingOutpoint, ignoreCase = true)
+        }
+        if (index <= 0) return utxos
+        return listOf(utxos[index]) + utxos.filterIndexed { i, _ -> i != index }
+    }
+
+    /**
+     * The coins a hot-wallet quantum (KIP-22) source spends (iOS 5d9bb760
+     * `KasiaTransactionBuilder.quantumSourceCoins`, audit 2026-12-01 M2; Cold Storage's
+     * [com.kachat.app.services.ColdStorageSendEngine.quantumSourceCoins]): every one of them, up to
+     * one transaction's input cap - the spend puts the address's key on chain, and a coin left
+     * there would sit behind a public key. Largest first, a coin a "Not confirmed" send spent
+     * leading. Coins past the cap stay, and the Review says so
+     * ([SendFeeModel.SendFeeEstimate.coinsLeftBehind]).
+     */
+    fun quantumSourceCoins(
+        spendable: List<UtxoEntry>,
+        leadingOutpoint: String? = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(spendable),
+    ): List<UtxoEntry> =
+        leadingWith(leadingOutpoint, spendable.sortedByDescending { it.utxoEntry.amount }).take(MAX_INPUTS_PER_TRANSACTION)
+
     /** The mass-priced fee of a payment with no change output, plus the flat extra. */
     private fun feeWithoutChange(
         inputCount: Int,
@@ -152,7 +178,11 @@ object KaspaUtxoSelector {
          *  [MessageFeeLimit.MAX_SOMPI] and never below what the network minimum rate needs
          *  ([MessageFeeLimit.clamp], iOS 83806b3d) - a typo must not burn a balance. Only for a
          *  message (no amount). */
-        capCustomMessageFee: Boolean = false
+        capCustomMessageFee: Boolean = false,
+        /** The coin a payment adds first, "txid:index": by default one an earlier send whose
+         *  outcome is unknown spent, so this send and that one conflict and at most one lands
+         *  (iOS 5d9bb760 `selectUtxosForPayment`, audit 2026-12-01 M1). A message leads with none. */
+        leadingOutpoint: String? = if (amountSompi > 0) com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(utxos) else null,
     ): SelectionResult {
         var totalSelected = 0L
         val selectedUtxos = mutableListOf<UtxoEntry>()
@@ -184,7 +214,7 @@ object KaspaUtxoSelector {
         var folded: SelectionResult? = null
         var foldedTotalFee = 0L
         var tooManyCoinsForMessage = false
-        for (utxo in utxos.sortedByDescending { it.utxoEntry.amount }) {
+        for (utxo in leadingWith(leadingOutpoint, utxos.sortedByDescending { it.utxoEntry.amount })) {
             // A payment refuses to build an over-mass transaction: at the input cap with the
             // amount still not settled, more inputs would exceed Kaspa's mass limit (iOS
             // selectUtxosForPayment).
@@ -328,8 +358,12 @@ object KaspaUtxoSelector {
         /** Per-input signature-script size - see [selectUtxosAndCalculateFee]. */
         signatureScriptSize: Int = KaspaMass.SCHNORR_SIGNATURE_SCRIPT_LEN,
         /** See [selectUtxosAndCalculateFee]. */
-        allowNoChangeOutput: Boolean = false
+        allowNoChangeOutput: Boolean = false,
+        /** The set is fixed; a coin of a send whose outcome is unknown among it goes first (iOS
+         *  5d9bb760 `selectManualUtxosForPayment`, audit 2026-12-01 M1). */
+        leadingOutpoint: String? = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(utxos),
     ): SelectionResult {
+        val utxos = leadingWith(leadingOutpoint, utxos)
         val totalSelected = UtxoMath.total(utxos.map { it.utxoEntry.amount })
         val outputScriptLens = if (amountSompi > 0) listOf(recipientScriptLen, changeScriptLen) else listOf(changeScriptLen)
         val mass = KaspaMass.calculateMass(

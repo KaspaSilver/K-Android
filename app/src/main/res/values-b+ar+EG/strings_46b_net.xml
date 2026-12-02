@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">ده مش شكله عنوان URL صحيح لسيرفر.</string>
+    <string name="net46_nc_sign_in_first">سجّل دخول لحساب K قبل ما توصّل Nextcloud.</string>
+    <string name="net46_nc_unexpected_response">رد مش متوقع من سيرفر Nextcloud.</string>
+    <string name="net46_nc_no_backup_found">مفيش نسخة احتياطية لـ K على سيرفر Nextcloud ده.</string>
+    <string name="net46_nc_backup_locked">ملف النسخة الاحتياطية مقفول في Nextcloud ‏(HTTP 423): جهاز تاني أو مزامنة بتقرأه أو بتكتب فيه دلوقتي. جرّب تاني بعد دقيقة. لو فضل يحصل، يبقى القفل عالق على السيرفر - شيله بـ occ (شغّل وضع الصيانة، فضّي أقفال الملفات، وبعدين اقفله).</string>
+    <string name="net46_backup_decrypt_failed">مقدرناش نفك تشفير النسخة الاحتياطية. ممكن تكون تبع حساب تاني.</string>
+    <string name="net46_nc_http_error">Nextcloud رجّع HTTP ‏%1$d.</string>
+    <string name="net46_nc_download_stopped">تنزيل النسخة الاحتياطية وقف بدري (%1$d من %2$d بايت). مفيش حاجة اتغيّرت على السيرفر، فتقدر تجرّب تاني بأمان.</string>
+    <string name="net46_nc_upload_cut_off">رفع النسخة الاحتياطية اتقطع: السيرفر خزّن %1$d من %2$d بايت. فيه حاجة بين الجهاز ده وNextcloud بتقفل الرفع الكبير بدري.</string>
+</resources>

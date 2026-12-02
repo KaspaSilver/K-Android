@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Dieser Beitrag wurde bereits veröffentlicht und kann nicht bearbeitet werden.</string>
+    <string name="posts_turned_off">Beiträge sind ausgeschaltet.</string>
+    <string name="posts_changes_being_saved">Die Änderungen an diesem Beitrag werden gerade gespeichert. Versuche es gleich noch einmal.</string>
+    <string name="posts_busy_right_now">Dieser Beitrag wird gerade bearbeitet. Versuche es gleich noch einmal.</string>
+    <string name="posts_changed_while_editing">Dieser Beitrag hat sich geändert, während du ihn bearbeitet hast, daher wurden deine Änderungen nicht gespeichert.</string>
+    <string name="posts_couldnt_check_gone_out">Es ließ sich nicht prüfen, ob dieser Beitrag schon veröffentlicht wurde, daher wurde er nicht geändert. Versuche es gleich noch einmal.</string>
+    <string name="posts_about_to_go_out">Dieser Beitrag wird gleich veröffentlicht und kann nicht mehr bearbeitet werden.</string>
+    <string name="posts_edit_saved_in_drafts">Der bearbeitete Beitrag konnte nicht geplant werden. Er ist in den Entwürfen gespeichert.</string>
+    <string name="posts_edit_saved_in_other_drafts">Das Konto hat gewechselt, daher wurde der bearbeitete Beitrag nicht geplant. Er ist in den Entwürfen dieses Kontos gespeichert.</string>
+    <string name="posts_couldnt_save_changes">Änderungen konnten nicht gespeichert werden</string>
+    <string name="posts_edit_scheduled_post">Geplanten Beitrag bearbeiten</string>
+    <string name="posts_too_long_for_coins">Dieser Beitrag ist zu lang für die Coins, auf denen er geplant wurde. Brich ihn ab und plane ihn neu.</string>
+    <string name="posts_banner_liked">%1$s gefällt dein Beitrag</string>
+    <string name="posts_banner_disliked">%1$s gefällt dein Beitrag nicht</string>
+    <string name="posts_banner_tipped">%1$s hat deinem Beitrag Trinkgeld gegeben</string>
+    <string name="posts_banner_tipped_amount">%1$s hat deinem Beitrag Trinkgeld gegeben: %2$s</string>
+    <string name="posts_banner_replied">%1$s hat auf deinen Beitrag geantwortet</string>
+    <string name="posts_banner_quoted">%1$s hat deinen Beitrag zitiert</string>
+    <string name="posts_banner_reposted">%1$s hat deinen Beitrag geteilt</string>
+    <string name="posts_banner_followed">%1$s folgt dir jetzt</string>
+    <string name="posts_banner_mentioned">%1$s hat dich in einem Beitrag erwähnt</string>
+    <string name="posts_banner_interacted">%1$s hat mit deinem Beitrag interagiert</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/bn.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">এই পোস্টের কয়েনগুলো এখন পাওয়া যাচ্ছে না, তাই আপনার পরিবর্তনগুলো সংরক্ষিত হয়নি। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="posts46_cancelled_on_server">এই পোস্টটি সার্ভারে বাতিল করা হয়েছে, তাই এটি যাবে না।</string>
+    <string name="posts46_changes_in_drafts">আপনার পরিবর্তনগুলো খসড়ায় সংরক্ষিত আছে।</string>
+    <string name="posts46_changes_in_account_drafts">আপনার পরিবর্তনগুলো সেই অ্যাকাউন্টের খসড়ায় সংরক্ষিত আছে।</string>
+    <string name="posts46_turn_off_title">পোস্ট বন্ধ করবেন?</string>
+    <string name="posts46_turn_off_button">পোস্ট বন্ধ করুন</string>
+    <string name="posts46_turn_off_one">১টি নির্ধারিত পোস্ট বাতিল হবে। এর লেখা খসড়ায় রাখা হবে।</string>
+    <string name="posts46_turn_off_many">%1$dটি নির্ধারিত পোস্ট বাতিল হবে। এগুলোর লেখা খসড়ায় রাখা হবে।</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">זו לא נראית כתובת URL תקינה של שרת.</string>
+    <string name="net46_nc_sign_in_first">יש להתחבר לחשבון K לפני חיבור Nextcloud.</string>
+    <string name="net46_nc_unexpected_response">תגובה לא צפויה משרת Nextcloud.</string>
+    <string name="net46_nc_no_backup_found">לא נמצא גיבוי של K בשרת ה-Nextcloud הזה.</string>
+    <string name="net46_nc_backup_locked">קובץ הגיבוי נעול ב-Nextcloud ‏(HTTP 423): מכשיר אחר או סנכרון קוראים או כותבים אותו כרגע. נסו שוב בעוד דקה. אם זה ממשיך לקרות, הנעילה תקועה בשרת - נקו אותה עם occ (מצב תחזוקה פעיל, ריקון נעילות הקבצים, כיבוי).</string>
+    <string name="net46_backup_decrypt_failed">לא ניתן לפענח את הגיבוי. ייתכן שהוא שייך לחשבון אחר.</string>
+    <string name="net46_nc_http_error">Nextcloud החזיר HTTP ‏%1$d.</string>
+    <string name="net46_nc_download_stopped">הורדת הגיבוי נעצרה מוקדם (%1$d מתוך %2$d בתים). דבר לא השתנה בשרת, כך שבטוח לנסות שוב.</string>
+    <string name="net46_nc_upload_cut_off">העלאת הגיבוי נקטעה: השרת שמר %1$d מתוך %2$d בתים. משהו בין המכשיר הזה ל-Nextcloud עוצר העלאות גדולות מוקדם מדי.</string>
+</resources>

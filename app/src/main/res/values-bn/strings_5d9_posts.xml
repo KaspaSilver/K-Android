@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">এই পোস্টটি ইতিমধ্যে প্রকাশিত হয়েছে, তাই এটি সম্পাদনা করা যাবে না।</string>
+    <string name="posts_turned_off">পোস্ট বন্ধ করা আছে।</string>
+    <string name="posts_changes_being_saved">এই পোস্টের পরিবর্তনগুলো সংরক্ষণ করা হচ্ছে। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="posts_busy_right_now">এই পোস্টটি এখন ব্যস্ত। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="posts_changed_while_editing">আপনি সম্পাদনা করার সময় এই পোস্টটি বদলে গেছে, তাই আপনার পরিবর্তনগুলো সংরক্ষণ হয়নি।</string>
+    <string name="posts_couldnt_check_gone_out">এই পোস্টটি চলে গেছে কিনা যাচাই করা যায়নি, তাই এটি বদলানো হয়নি। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="posts_about_to_go_out">এই পোস্টটি এখনই প্রকাশ হতে চলেছে, তাই এটি সম্পাদনা করা যাবে না।</string>
+    <string name="posts_edit_saved_in_drafts">সম্পাদিত পোস্টটি নির্ধারণ করা যায়নি। এটি খসড়ায় সংরক্ষিত আছে।</string>
+    <string name="posts_edit_saved_in_other_drafts">অ্যাকাউন্ট বদলে গেছে, তাই সম্পাদিত পোস্টটি নির্ধারিত হয়নি। এটি সেই অ্যাকাউন্টের ড্রাফটে সংরক্ষিত আছে।</string>
+    <string name="posts_couldnt_save_changes">পরিবর্তনগুলি সংরক্ষণ করা যায়নি</string>
+    <string name="posts_edit_scheduled_post">নির্ধারিত পোস্ট সম্পাদনা</string>
+    <string name="posts_too_long_for_coins">এই পোস্টটি যে কয়েনগুলোর উপর নির্ধারিত হয়েছিল তার জন্য খুব বড়। এটি বাতিল করে আবার নির্ধারণ করুন।</string>
+    <string name="posts_banner_liked">%1$s আপনার পোস্টে লাইক দিয়েছেন</string>
+    <string name="posts_banner_disliked">%1$s আপনার পোস্টে ডিসলাইক দিয়েছেন</string>
+    <string name="posts_banner_tipped">%1$s আপনার পোস্টে টিপ দিয়েছেন</string>
+    <string name="posts_banner_tipped_amount">%1$s আপনার পোস্টে টিপ দিয়েছেন: %2$s</string>
+    <string name="posts_banner_replied">%1$s আপনার পোস্টে উত্তর দিয়েছেন</string>
+    <string name="posts_banner_quoted">%1$s আপনার পোস্ট উদ্ধৃত করেছেন</string>
+    <string name="posts_banner_reposted">%1$s আপনার পোস্ট রিপোস্ট করেছেন</string>
+    <string name="posts_banner_followed">%1$s আপনাকে ফলো করেছেন</string>
+    <string name="posts_banner_mentioned">%1$s একটি পোস্টে আপনাকে উল্লেখ করেছেন</string>
+    <string name="posts_banner_interacted">%1$s আপনার পোস্টে প্রতিক্রিয়া জানিয়েছেন</string>
+</resources>

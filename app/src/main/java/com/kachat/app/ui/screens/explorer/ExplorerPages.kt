@@ -107,6 +107,8 @@ import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.IosHaptic
 import com.kachat.app.util.rememberHaptics
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 // MARK: - Pages
@@ -330,11 +332,17 @@ private fun <T> LazyListScope.explorerCardRows(
 }
 
 /** The live KAS price, read where it is drawn - not at a page's root, where each stats change
- *  recomposed the whole page (audit 2026-11-27 S6). */
+ *  recomposed the whole page (audit 2026-11-27 S6). The Explorer's own once its network numbers
+ *  have loaded, else the app's saved USD price under a day old, else null ("–", never $0.00);
+ *  a price landing redraws it (iOS 46bde0ad, audit 2026-12-01-3 R6). */
 @Composable
-private fun rememberExplorerPrice(viewModel: ExplorerViewModel): Double {
+private fun rememberExplorerPrice(viewModel: ExplorerViewModel): Double? {
     val stats by viewModel.live.stats.collectAsState()
-    return stats?.priceUSD ?: 0.0
+    // read so the line redraws when the app saves a price
+    val savedRevision by viewModel.savedPriceRevision.collectAsState()
+    val explorerPrice = stats?.priceUSD ?: 0.0
+    if (explorerPrice > 0) return explorerPrice
+    return remember(savedRevision) { viewModel.savedUsdPrice() }
 }
 
 // MARK: Transaction
@@ -616,7 +624,11 @@ private const val KEY_EXPOSURE_MAX_PAGES = 25
 private fun ExplorerKeyExposureTag(viewModel: ExplorerViewModel, address: String, loaded: List<ExplorerTransaction>, nextPageBefore: Long?) {
     val colors = LocalAppColors.current
     var exposure by remember(address) { mutableStateOf(KeyExposure.CHECKING) }
-    LaunchedEffect(address) { exposure = checkKeyExposure(viewModel, address, loaded, nextPageBefore) }
+    LaunchedEffect(address) {
+        val result = checkKeyExposure(viewModel, address, loaded, nextPageBefore)
+        // a page left (or another address opened) mid-walk: its answer isn't this one's (iOS 5d9bb760)
+        if (isActive) exposure = result
+    }
     val (title, icon, color) = when (exposure) {
         KeyExposure.CHECKING -> Triple(stringResource(R.string.ex_checking_exposure), Icons.Filled.Shield, colors.textSecondary)
         KeyExposure.REGULAR -> Triple(stringResource(R.string.ex_public_key_exposed), Icons.Filled.LockOpen, colors.danger)
@@ -644,6 +656,28 @@ private suspend fun checkKeyExposure(viewModel: ExplorerViewModel, address: Stri
 }
 
 /**
+ * What the key-exposure walk found per address while K runs, so coming back to an address page
+ * doesn't walk its history again (iOS 5d9bb760, audit 2026-12-01 L15). A spend is for good;
+ * "never spent" is kept 10 minutes (and the newest page is still checked); Couldn't Check isn't kept.
+ */
+internal object KeyExposureMemory {
+    private class Kept(val exposure: KeyExposure, val at: Long)
+    private val kept = java.util.concurrent.ConcurrentHashMap<String, Kept>()
+    const val HIDDEN_KEPT_FOR_MS = 600_000L
+
+    fun remember(address: String, exposure: KeyExposure, now: Long) {
+        kept[address] = Kept(exposure, now)
+    }
+
+    fun recall(address: String, now: Long): KeyExposure? {
+        val k = kept[address] ?: return null
+        return k.exposure.takeIf { it == KeyExposure.EXPOSED_BY_SPEND || now - k.at < HIDDEN_KEPT_FOR_MS }
+    }
+
+    fun clear() = kept.clear()
+}
+
+/**
  * The check behind the Explorer's key-exposure tag (iOS ad71d70b `check`): [script] is the
  * address's script public key, [page] reads the history page before a cursor (throws when it
  * can't). Any spend counts, accepted or not: a transaction in a block shows its scripts either way.
@@ -653,6 +687,7 @@ internal suspend fun keyExposureFor(
     address: String,
     loaded: List<ExplorerTransaction>,
     next: Long?,
+    now: () -> Long = System::currentTimeMillis,
     page: suspend (Long) -> Pair<List<ExplorerTransaction>, Long?>,
 ): KeyExposure {
     // a script hash: OP_BLAKE2B <32 bytes> OP_EQUAL; anything else names its key
@@ -660,7 +695,15 @@ internal suspend fun keyExposureFor(
     if (!isScriptHash) return KeyExposure.REGULAR
     val lowered = address.lowercase()
     fun spends(txs: List<ExplorerTransaction>) = txs.any { tx -> tx.inputs.any { it.address.lowercase() == lowered } }
-    if (spends(loaded)) return KeyExposure.EXPOSED_BY_SPEND
+    // An input kaspa.stream left unresolved (no address) could be this address's spend, so "never
+    // spent" can't be said (iOS 5d9bb760, audit 2026-12-01 L14).
+    fun unresolved(txs: List<ExplorerTransaction>) = txs.any { tx -> tx.inputs.any { it.address.isEmpty() } }
+    if (spends(loaded)) {
+        KeyExposureMemory.remember(lowered, KeyExposure.EXPOSED_BY_SPEND, now())
+        return KeyExposure.EXPOSED_BY_SPEND
+    }
+    KeyExposureMemory.recall(lowered, now())?.let { return it }
+    var sawUnresolved = unresolved(loaded)
     var cursor = next
     var pages = 0
     while (cursor != null) {
@@ -672,10 +715,16 @@ internal suspend fun keyExposureFor(
         } catch (_: Exception) {
             return KeyExposure.UNKNOWN
         }
-        if (spends(txs)) return KeyExposure.EXPOSED_BY_SPEND
+        if (spends(txs)) {
+            KeyExposureMemory.remember(lowered, KeyExposure.EXPOSED_BY_SPEND, now())
+            return KeyExposure.EXPOSED_BY_SPEND
+        }
+        if (unresolved(txs)) sawUnresolved = true
         cursor = following
         pages += 1
     }
+    if (!currentCoroutineContext().isActive || sawUnresolved) return KeyExposure.UNKNOWN
+    KeyExposureMemory.remember(lowered, KeyExposure.HIDDEN, now())
     return KeyExposure.HIDDEN
 }
 

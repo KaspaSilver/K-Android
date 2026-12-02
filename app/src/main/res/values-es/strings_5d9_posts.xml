@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Esta publicación ya salió, así que no se puede editar.</string>
+    <string name="posts_turned_off">Publicaciones está desactivado.</string>
+    <string name="posts_changes_being_saved">Se están guardando los cambios de esta publicación. Inténtalo de nuevo en un momento.</string>
+    <string name="posts_busy_right_now">Esta publicación está ocupada ahora mismo. Inténtalo de nuevo en un momento.</string>
+    <string name="posts_changed_while_editing">Esta publicación cambió mientras la editabas, así que tus cambios no se guardaron.</string>
+    <string name="posts_couldnt_check_gone_out">No se pudo comprobar si esta publicación ya salió, así que no se cambió. Inténtalo de nuevo en un momento.</string>
+    <string name="posts_about_to_go_out">Esta publicación está a punto de salir, así que no se puede editar.</string>
+    <string name="posts_edit_saved_in_drafts">No se pudo programar la publicación editada. Está guardada en Borradores.</string>
+    <string name="posts_edit_saved_in_other_drafts">La cuenta cambió, así que la publicación editada no se programó. Se guardó en los borradores de esa cuenta.</string>
+    <string name="posts_couldnt_save_changes">No se pudieron guardar los cambios</string>
+    <string name="posts_edit_scheduled_post">Editar publicación programada</string>
+    <string name="posts_too_long_for_coins">Esta publicación es demasiado larga para las monedas con las que se programó. Cancélala y prográmala de nuevo.</string>
+    <string name="posts_banner_liked">A %1$s le gustó tu publicación</string>
+    <string name="posts_banner_disliked">A %1$s no le gustó tu publicación</string>
+    <string name="posts_banner_tipped">%1$s dio una propina a tu publicación</string>
+    <string name="posts_banner_tipped_amount">%1$s dio una propina a tu publicación: %2$s</string>
+    <string name="posts_banner_replied">%1$s respondió a tu publicación</string>
+    <string name="posts_banner_quoted">%1$s citó tu publicación</string>
+    <string name="posts_banner_reposted">%1$s reposteó tu publicación</string>
+    <string name="posts_banner_followed">%1$s empezó a seguirte</string>
+    <string name="posts_banner_mentioned">%1$s te mencionó en una publicación</string>
+    <string name="posts_banner_interacted">%1$s interactuó con tu publicación</string>
+</resources>

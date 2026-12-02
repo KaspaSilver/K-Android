@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">后</string>
+    <string name="names46_rook">车</string>
+    <string name="names46_bishop">象</string>
+    <string name="names46_knight">马</string>
+    <string name="names46_pawn">兵</string>
+    <string name="names46_king">王</string>
+    <string name="names46_update_k_usernames">请更新 K 以使用用户名。</string>
+    <string name="names46_usernames_still_loading">用户名仍在加载中。请稍后再试。</string>
+    <string name="names46_usernames_went_wrong">用户名出了点问题。请稍后再试。</string>
+    <string name="names46_offer_amount_changed">此报价的金额与显示的不同。未发送任何内容。</string>
+</resources>

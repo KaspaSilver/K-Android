@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,6 +115,18 @@ fun KaspaLogoIcon(size: Dp = 34.dp) {
 }
 
 /**
+ * [AddressReceiveView] lays out on one screen, no scrolling (iOS 5d9bb760 `\.receiveFitsScreen`,
+ * owner 2026-12-01: Wallet's Receive sheet): no title row (the sheet's header and buttons say
+ * it), and the QR shrinks to the space left, up to the usual 240. [AddressReceivePage] then draws
+ * no bar of its own: the sheet has Done at the bottom.
+ */
+val LocalReceiveFitsScreen = staticCompositionLocalOf { false }
+
+/** The smallest the QR gets when fitting the screen: below this phones struggle to scan it (iOS
+ *  46bde0ad `minimumQRSide`, audit 2026-12-01-2 M10). */
+internal val MinimumReceiveQrSide: Dp = 160.dp
+
+/**
  * Every receive screen in KaChat, as in KaPay (iOS 5b7c772c `AddressReceiveView`): the coin's icon
  * and [title], optional [choices] (Fresh / Chatting), the address's name, its QR on a white card,
  * the whole address, what it means for privacy, then what may be sent to it. A tap anywhere copies
@@ -137,6 +155,12 @@ fun AddressReceiveView(
     val context = LocalContext.current
     val haptic = com.kachat.app.util.rememberHaptics()
     val tokenViewModel: TokenViewModel = hiltViewModel()
+    val fitsScreen = LocalReceiveFitsScreen.current
+    // On one screen while it fits with a QR of at least [MinimumReceiveQrSide]; else (a small
+    // phone, large text) the same screen scrolls with a 200 QR, so the notes never run under Done
+    // and the QR never gets too small to scan (iOS 46bde0ad `ViewThatFits`, audit 2026-12-01-2 M10)
+    var qrFits by remember(fitsScreen) { mutableStateOf(true) }
+    val shrinks = fitsScreen && qrFits
     // a token sent here is noticed by kUSDT's regular look (it watches shown addresses)
     LaunchedEffect(address) {
         if (address.isNotEmpty()) tokenViewModel.noteReceiveAddressShown(address)
@@ -144,7 +168,8 @@ fun AddressReceiveView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            // one screen, no scrolling, in Wallet's Receive sheet where it fits (iOS 5d9bb760, 46bde0ad)
+            .then(if (shrinks) Modifier else Modifier.verticalScroll(rememberScrollState()))
             // the whole screen copies; the choice pills are buttons and still switch
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 if (address.isEmpty()) return@clickable
@@ -153,17 +178,19 @@ fun AddressReceiveView(
                 onHandedOut()
                 com.kachat.app.util.showAddressCopiedToast(context, address, haptic = false)
             }
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            .padding(start = 20.dp, end = 20.dp, bottom = if (fitsScreen) 8.dp else 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(if (fitsScreen) 12.dp else 18.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            icon()
-            Text(title, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (!fitsScreen) {
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                icon()
+                Text(title, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
         }
 
         choices()
@@ -185,23 +212,21 @@ fun AddressReceiveView(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White)
-                .padding(16.dp)
-                .size(240.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (address.isNotEmpty()) {
-                Image(
-                    painter = rememberQrBitmapPainter(address),
-                    contentDescription = stringResource(R.string.qr_code),
-                    modifier = Modifier.size(240.dp),
-                )
-            } else {
-                com.kachat.app.ui.theme.IosActivityIndicator(color = Color.Gray)
+        if (shrinks) {
+            // fitting the screen: as big as the space left allows, up to the usual 240 (measured
+            // after everything else, as iOS's layoutPriority(-1))
+            BoxWithConstraints(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                val room = minOf(maxWidth, maxHeight)
+                // too little room for a scannable QR: the scrolling layout instead (M10)
+                if (room < MinimumReceiveQrSide + 24.dp) SideEffect { qrFits = false }
+                val side = minOf(room, 240.dp + 24.dp) - 24.dp
+                ReceiveQrCard(address = address, side = side.coerceAtLeast(0.dp), padding = 12.dp)
             }
+        } else if (fitsScreen) {
+            // the sheet's scrolling fallback (iOS 46bde0ad `content(qr: .fixed(200))`)
+            ReceiveQrCard(address = address, side = 200.dp, padding = 12.dp)
+        } else {
+            ReceiveQrCard(address = address, side = 240.dp, padding = 16.dp)
         }
 
         Column(
@@ -249,6 +274,29 @@ fun AddressReceiveView(
     }
 }
 
+/** The QR on its white card, [side] square inside [padding]. */
+@Composable
+private fun ReceiveQrCard(address: String, side: Dp, padding: Dp) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .padding(padding)
+            .size(side),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (address.isNotEmpty()) {
+            Image(
+                painter = rememberQrBitmapPainter(address),
+                contentDescription = stringResource(R.string.qr_code),
+                modifier = Modifier.size(side),
+            )
+        } else {
+            com.kachat.app.ui.theme.IosActivityIndicator(color = Color.Gray)
+        }
+    }
+}
+
 /**
  * [AddressReceiveView] with the bar the screen that shows it adds: Back, Close or Done
  * ([dismiss]), on the app's background. For a pushed page ([PushedQrPage] with `white = false`)
@@ -260,6 +308,11 @@ fun AddressReceivePage(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    // Wallet's Receive sheet has its own header and Done (iOS 5d9bb760): no bar here
+    if (LocalReceiveFitsScreen.current) {
+        Box(Modifier.fillMaxSize().background(LocalAppColors.current.background)) { content() }
+        return
+    }
     Column(Modifier.fillMaxSize().background(LocalAppColors.current.background)) {
         Box(
             Modifier

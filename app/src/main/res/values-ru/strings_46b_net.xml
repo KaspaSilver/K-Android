@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">Это не похоже на корректный адрес сервера.</string>
+    <string name="net46_nc_sign_in_first">Войдите в аккаунт K, прежде чем подключать Nextcloud.</string>
+    <string name="net46_nc_unexpected_response">Неожиданный ответ от сервера Nextcloud.</string>
+    <string name="net46_nc_no_backup_found">На этом сервере Nextcloud не найдена резервная копия K.</string>
+    <string name="net46_nc_backup_locked">Nextcloud заблокировал файл резервной копии (HTTP 423): другое устройство или синхронизация сейчас читает или записывает его. Попробуйте через минуту. Если это повторяется, блокировка зависла на сервере - снимите её через occ (включите режим обслуживания, очистите блокировки файлов, выключите).</string>
+    <string name="net46_backup_decrypt_failed">Не удалось расшифровать резервную копию. Возможно, она от другого аккаунта.</string>
+    <string name="net46_nc_http_error">Nextcloud вернул HTTP %1$d.</string>
+    <string name="net46_nc_download_stopped">Загрузка резервной копии прервалась раньше времени (%1$d из %2$d байт). На сервере ничего не изменилось, поэтому можно безопасно попробовать снова.</string>
+    <string name="net46_nc_upload_cut_off">Загрузка резервной копии оборвалась: сервер сохранил %1$d из %2$d байт. Что-то между этим устройством и Nextcloud обрывает большие загрузки раньше времени.</string>
+</resources>

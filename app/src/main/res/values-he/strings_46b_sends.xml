@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sends (iOS 46bde0ad): Cold Storage signed-transaction errors. Translations from the iPhone Localizable.strings. -->
+<resources>
+    <string name="sends46_cold_not_signed">העסקה שנסרקה לא חתומה.</string>
+    <string name="sends46_cold_input_count">בעסקה החתומה יש מספר שונה של קלטים, ולכן היא לא תשודר.</string>
+    <string name="sends46_cold_output_count">בעסקה החתומה יש מספר שונה של פלטים, ולכן היא לא תשודר.</string>
+    <string name="sends46_cold_output_mismatch">פלט %1$d בעסקה החתומה לא תואם למה שנשלח לחתימה, ולכן היא לא תשודר.</string>
+    <string name="sends46_cold_input_mismatch">קלט %1$d בעסקה החתומה לא תואם למה שנשלח לחתימה, ולכן היא לא תשודר.</string>
+    <string name="sends46_cold_input_unsigned">קלט %1$d לא נחתם, ולכן העסקה לא תשודר.</string>
+    <string name="sends46_cold_bad_sig_length">חתימה חזרה באורך %1$d בתים במקום 64, ולכן העסקה לא תשודר.</string>
+    <string name="sends46_cold_unsupported_sighash">קלט %1$d נחתם בסוג חתימה שלא מכסה את כל העסקה, ולכן היא לא תשודר.</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/fa.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">کوین‌های این پست الان در دسترس نیستند، بنابراین تغییرات شما ذخیره نشد. کمی بعد دوباره امتحان کنید.</string>
+    <string name="posts46_cancelled_on_server">این پست در سرور لغو شد، بنابراین ارسال نمی‌شود.</string>
+    <string name="posts46_changes_in_drafts">تغییرات شما در پیش‌نویس‌ها ذخیره شده است.</string>
+    <string name="posts46_changes_in_account_drafts">تغییرات شما در پیش‌نویس‌های همان حساب ذخیره شده است.</string>
+    <string name="posts46_turn_off_title">پست‌ها خاموش شود؟</string>
+    <string name="posts46_turn_off_button">خاموش کردن پست‌ها</string>
+    <string name="posts46_turn_off_one">۱ پست زمان‌بندی‌شده لغو می‌شود. متن آن در پیش‌نویس‌ها نگه داشته می‌شود.</string>
+    <string name="posts46_turn_off_many">%1$d پست زمان‌بندی‌شده لغو می‌شود. متن آن‌ها در پیش‌نویس‌ها نگه داشته می‌شود.</string>
+</resources>

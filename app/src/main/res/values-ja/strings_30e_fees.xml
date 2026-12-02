@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">ユーザー名の手数料</string>
+    <string name="kn_fee_stats_last7">過去7日間</string>
+    <string name="kn_fee_stats_last30">過去30日間</string>
+    <string name="kn_fee_stats_note">ユーザー名の価格はネットワーク手数料としてKaspaのマイナーに支払われます。Kは何も受け取りません。</string>
+    <string name="kn_fee_stats_failed">ユーザー名の手数料を読み込めませんでした。</string>
+</resources>

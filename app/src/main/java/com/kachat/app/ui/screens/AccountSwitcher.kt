@@ -9,15 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Sync
@@ -268,8 +265,9 @@ fun ProfileShareChip(onClick: () -> Unit) {
     }
 }
 
-private const val SWITCHER_ROW_HEIGHT = 64
-private const val SWITCHER_VISIBLE_ROWS = 4
+/** A row's least height; a long name or larger text makes it taller (iOS 5d9bb760, audit
+ *  2026-12-01 L30). */
+private const val SWITCHER_ROW_MIN_HEIGHT = 64
 
 /**
  * The half sheet behind Profile's account chip (iOS 8cb4c88e `AccountSwitcherSheet`): every
@@ -329,12 +327,10 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
         subtitle = null,
         onDismiss = { if (!switching) onDismiss() },
     ) {
-        val rows = minOf(maxOf(accounts.size, 1), SWITCHER_VISIBLE_ROWS)
+        // No scroll of its own: the sheet wraps every row and scrolls once they're taller than
+        // the screen (iOS 5d9bb760, audit 2026-12-01 L30).
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = (rows * (SWITCHER_ROW_HEIGHT + 8)).dp)
-                .verticalScroll(rememberScrollState(), enabled = accounts.size > SWITCHER_VISIBLE_ROWS),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             accounts.forEach { account ->
@@ -343,12 +339,12 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(SWITCHER_ROW_HEIGHT.dp)
+                        .heightIn(min = SWITCHER_ROW_MIN_HEIGHT.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.surface)
                         .border(1.5.dp, if (current) KaspaTeal.copy(alpha = 0.7f) else Color.Transparent, RoundedCornerShape(14.dp))
                         .clickable(enabled = !switching) { switchTo(account) }
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SavedAccountAvatar(address = account.address, name = alias, size = 42.dp)
@@ -359,8 +355,6 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
                             color = colors.textPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         MiddleEllipsisText(
                             account.address,
@@ -384,7 +378,7 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .heightIn(min = 44.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(enabled = !switching) { showLogOutConfirm = true },
             horizontalArrangement = Arrangement.Center,
@@ -397,7 +391,6 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
                 color = KaspaTeal,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
             )
         }
     }

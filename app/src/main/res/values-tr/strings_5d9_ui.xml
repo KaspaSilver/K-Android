@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">Tutar sıfırdan büyük olmalı</string>
+    <string name="ui_err_admin_membership">Üyeleri yalnızca grup yöneticisi değiştirebilir.</string>
+    <string name="ui_err_admin_group_photo">Grup fotoğrafını yalnızca grup yöneticisi değiştirebilir.</string>
+    <string name="ui_err_admin_rename">Grubu yalnızca grup yöneticisi yeniden adlandırabilir.</string>
+    <string name="ui_err_admin_resend_invites">Davetleri yalnızca grup yöneticisi yeniden gönderebilir.</string>
+    <string name="ui_err_unknown_group">Bilinmeyen grup.</string>
+    <string name="ui_err_invalid_channel_name">Geçersiz oda adı</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API meşgul</string>
+    <string name="ui_err_indexer_not_answering">Dizinleyici yanıt vermiyor</string>
+    <string name="ui_err_too_much_history">Zincirden okunamayacak kadar çok geçmiş var</string>
+    <string name="ui_err_not_enough_kaspa">Yeterli Kaspa yok: %1$s KAS\'ınız var, bunun için %2$s KAS gerekiyor.</string>
+    <string name="ui_err_send_needs_more_inputs">Bu gönderim %1$d\'den fazla girdi gerektiriyor. Önce bu adresin UTXO\'larını birleştirin, sonra tekrar deneyin.</string>
+    <string name="ui_err_too_many_inputs">Çok fazla girdi seçildi (%1$d). Kaspa işlemleri yaklaşık %2$d girdiyle sınırlıdır - daha az seçin ya da önce bu adresi birleştirin.</string>
+    <string name="ui_err_renamed_members">Yeniden adlandırıldı, ancak %1$d üye güncellemeyi henüz almamış olabilir.</string>
+    <string name="ui_err_group_key_members">Grup anahtarı değişti, ancak %1$d üye henüz almamış olabilir.</string>
+    <string name="ui_err_invites_not_sent">%1$d davet hâlâ gönderilemedi.</string>
+    <string name="ui_never">Hiç</string>
+</resources>

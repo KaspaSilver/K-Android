@@ -210,6 +210,22 @@ fun SiteSignInSheet(
     }
 }
 
+/** How long a site's Permit, Sign or Connect sheet waits before its button takes a tap (iOS
+ *  5d9bb760, audit 2026-12-01 L7; TrestlyApprovalSheet's 800 ms). */
+const val SITE_SHEET_ARMING_MS = 800L
+
+/** False until [SITE_SHEET_ARMING_MS] after the sheet first shows, then true: a tap meant for the
+ *  page behind can't land on the sheet's button. */
+@Composable
+fun rememberSiteSheetArmed(): Boolean {
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(SITE_SHEET_ARMING_MS)
+        armed = true
+    }
+    return armed
+}
+
 /** The app's own [WalletViewModel] (the activity's, the one MainActivity holds), or null. */
 @Composable
 private fun rememberActivityWalletViewModel(): WalletViewModel? {
@@ -262,6 +278,9 @@ private fun SiteConnectView(
     var source by remember { mutableStateOf<SendSource>(SendSource.Chatting) }
     var choosing by remember { mutableStateOf(false) }
     val chattingBalance by walletViewModel.balanceSompi.collectAsState()
+    // Its button wakes a moment after the sheet appears, so a tap meant for the page behind can't
+    // land on it (as TrestlyApprovalSheet; iOS 5d9bb760, audit 2026-12-01 L7)
+    val armed = rememberSiteSheetArmed()
     LaunchedEffect(Unit) {
         // the address connected last time on this site
         val index = wallet.rememberedSpendingIndex(host) ?: return@LaunchedEffect
@@ -274,8 +293,8 @@ private fun SiteConnectView(
         title = stringResource(if (signIn) R.string.site_signin_title else R.string.site_connect_to_k),
         onCancel = onDecline,
         continueTitle = stringResource(if (signIn) R.string.site_signin_button else R.string.nc_connect),
-        canContinue = !(choosing && source is SendSource.Chatting),
-        onContinue = { onConnect(source) },
+        canContinue = armed && !(choosing && source is SendSource.Chatting),
+        onContinue = { if (armed) onConnect(source) },
     ) {
         SendFromStepContent(
             source = source,
@@ -303,12 +322,14 @@ private fun SiteSignView(
     onDecline: () -> Unit,
 ) {
     val colors = LocalAppColors.current
+    // Sign wakes a moment after the sheet appears (iOS 5d9bb760, audit 2026-12-01 L7)
+    val armed = rememberSiteSheetArmed()
     SendStepScreen(
         title = stringResource(R.string.site_sign_message),
         onCancel = onDecline,
         continueTitle = stringResource(R.string.site_sign),
-        canContinue = true,
-        onContinue = onSign,
+        canContinue = armed,
+        onContinue = { if (armed) onSign() },
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),

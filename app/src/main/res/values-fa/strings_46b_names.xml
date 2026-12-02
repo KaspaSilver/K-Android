@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">وزیر</string>
+    <string name="names46_rook">رخ</string>
+    <string name="names46_bishop">فیل</string>
+    <string name="names46_knight">اسب</string>
+    <string name="names46_pawn">سرباز</string>
+    <string name="names46_king">شاه</string>
+    <string name="names46_update_k_usernames">برای استفاده از نام‌های کاربری، K را به‌روزرسانی کنید.</string>
+    <string name="names46_usernames_still_loading">نام‌های کاربری هنوز در حال بارگیری‌اند. لحظه‌ای بعد دوباره امتحان کنید.</string>
+    <string name="names46_usernames_went_wrong">در نام‌های کاربری مشکلی پیش آمد. لحظه‌ای بعد دوباره امتحان کنید.</string>
+    <string name="names46_offer_amount_changed">مبلغ این پیشنهاد با مبلغ نمایش‌داده‌شده فرق دارد. چیزی ارسال نشد.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">این به نظر نشانی URL معتبری برای سرور نیست.</string>
+    <string name="net46_nc_sign_in_first">پیش از اتصال Nextcloud، وارد یک حساب K شوید.</string>
+    <string name="net46_nc_unexpected_response">پاسخ غیرمنتظره از سرور Nextcloud.</string>
+    <string name="net46_nc_no_backup_found">هیچ نسخه پشتیبان K در این سرور Nextcloud پیدا نشد.</string>
+    <string name="net46_nc_backup_locked">فایل پشتیبان در Nextcloud قفل است (HTTP 423): دستگاه یا همگام‌سازی دیگری همین حالا آن را می‌خواند یا می‌نویسد. یک دقیقه دیگر دوباره تلاش کنید. اگر تکرار شد، قفل روی سرور مانده است - آن را با occ پاک کنید (حالت نگهداری روشن، خالی کردن قفل‌های فایل، خاموش).</string>
+    <string name="net46_backup_decrypt_failed">رمزگشایی نسخهٔ پشتیبان ممکن نشد. شاید متعلق به حساب دیگری باشد.</string>
+    <string name="net46_nc_http_error">Nextcloud پاسخ HTTP ‏%1$d برگرداند.</string>
+    <string name="net46_nc_download_stopped">دانلود نسخهٔ پشتیبان زودتر متوقف شد (%1$d از %2$d بایت). چیزی روی سرور تغییر نکرد، پس تلاش دوباره بی‌خطر است.</string>
+    <string name="net46_nc_upload_cut_off">بارگذاری نسخهٔ پشتیبان قطع شد: سرور %1$d از %2$d بایت را ذخیره کرد. چیزی بین این دستگاه و Nextcloud بارگذاری‌های بزرگ را زودتر قطع می‌کند.</string>
+</resources>

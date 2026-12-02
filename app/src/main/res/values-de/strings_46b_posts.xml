@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/de.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">Die Coins dieses Beitrags sind gerade nicht verfügbar, deshalb wurden deine Änderungen nicht gespeichert. Versuche es gleich noch einmal.</string>
+    <string name="posts46_cancelled_on_server">Dieser Beitrag wurde auf dem Server abgebrochen und wird daher nicht veröffentlicht.</string>
+    <string name="posts46_changes_in_drafts">Deine Änderungen sind in den Entwürfen gespeichert.</string>
+    <string name="posts46_changes_in_account_drafts">Deine Änderungen sind in den Entwürfen dieses Kontos gespeichert.</string>
+    <string name="posts46_turn_off_title">Beiträge ausschalten?</string>
+    <string name="posts46_turn_off_button">Beiträge ausschalten</string>
+    <string name="posts46_turn_off_one">1 geplanter Beitrag wird abgebrochen. Sein Text bleibt in den Entwürfen.</string>
+    <string name="posts46_turn_off_many">%1$d geplante Beiträge werden abgebrochen. Ihr Text bleibt in den Entwürfen.</string>
+</resources>

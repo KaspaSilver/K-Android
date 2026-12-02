@@ -8,7 +8,9 @@ import com.kachat.app.services.OutpointReservations
  * `markUnknownOutcome`, `unknownOutcomeKeys`; KaPay's audit, 2026-11-20): "txid:index" -> until
  * when. A submit whose answer was lost gives its coins back to every pick (so a resend picks the
  * same ones), and a kUSDT send built after it spends one of these FIRST ([KusdtTransfer.prepare]),
- * so the two conflict and at most one can land - never paid twice. Kept as long as a hold lasts
+ * so the two conflict and at most one can land - never paid twice. KAS sends too, since iOS
+ * 5d9bb760 (audit 2026-12-01 M1): every submit marks its coins, and every automatic KAS pick leads
+ * with one ([leading], [com.kachat.app.util.KaspaUtxoSelector]). Kept as long as a hold lasts
  * ([OutpointReservations.TTL_MS]). Process-wide, like iOS's `ChatService.shared`.
  */
 internal class UnknownOutcomeOutpoints(
@@ -26,6 +28,19 @@ internal class UnknownOutcomeOutpoints(
         until.entries.removeAll { it.value <= current }
         val expiry = current + ttlMs
         for (o in outpoints) until[key(o.transactionId, o.index)] = expiry
+    }
+
+    /** The largest of [utxos] a "Not confirmed" send spent, as "txid:index" (its own spelling),
+     *  null when none: every automatic KAS pick leads with it, so a resend conflicts with the
+     *  earlier send and at most one of the two lands (iOS 5d9bb760
+     *  `KasiaTransactionBuilder.UnknownOutcomeCoins.leading(in:)`, audit 2026-12-01 M1). */
+    fun leading(utxos: List<com.kachat.app.services.UtxoEntry>): String? {
+        val marked = keys()
+        if (marked.isEmpty()) return null
+        return utxos
+            .filter { key(it.outpoint.transactionId, it.outpoint.index) in marked }
+            .maxByOrNull { it.utxoEntry.amount }
+            ?.let { "${it.outpoint.transactionId}:${it.outpoint.index}" }
     }
 
     /** Every "txid:index" (lowercase) a "Not confirmed" send spent and that may still land. */

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap strings from iOS 46bde0ad (audit 2026-12-01-2 M3, 2026-12-01-3 W4) -->
+<resources>
+    <string name="swap46_outcome_unknown">نتيجة المبادلة مش معروفة</string>
+</resources>

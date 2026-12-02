@@ -139,7 +139,7 @@ class ConnectionViewModel @Inject constructor(
     /**
      * The message indexer's state for Connection Status's Indexer Status row (iOS 8cb4c88e): null
      * ("Checking…") until the first read, then read every 2 s while the screen shows it, with one
-     * `/metrics` request as it opens so the row says how the indexer is now, not how it was. The
+     * probe ([com.kachat.app.services.probeIndexer]) as it opens so the row says how the indexer is now, not how it was. The
      * request goes through the indexer client, so its answer counts in [IndexerHealth] like any
      * other. Restarts (and asks again) each time the screen opens.
      */
@@ -160,9 +160,11 @@ class ConnectionViewModel @Inject constructor(
     private suspend fun checkIndexerNow() {
         val api = networkService.indexerApi.value ?: return
         try {
-            val response = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { api.getMetrics() }
-            response.body()?.close()
-            response.errorBody()?.close()
+            // `/metrics`, then `/stats` and `/broadcast-channels` when it answers with an HTTP
+            // error (iOS 46bde0ad `probeIndexer`, audit 2026-12-01-3 U1)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.kachat.app.services.probeIndexer { path, step -> api.probe(path, step) }
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -179,21 +181,35 @@ class ConnectionViewModel @Inject constructor(
     val lastSyncAt: StateFlow<String> = flow {
         while (true) {
             val ts = nodePoolManager.lastSuccessAt()
-            emit(
-                if (ts == null) {
-                    "Never"
-                } else {
-                    val secondsAgo = (System.currentTimeMillis() - ts) / 1000
-                    when {
-                        secondsAgo < 60 -> "${secondsAgo}s ago"
-                        secondsAgo < 3600 -> "${secondsAgo / 60}m ago"
-                        else -> "${secondsAgo / 3600}h ago"
-                    }
-                }
-            )
+            // In the app's language: "Never" and the abbreviated "5 sec. ago" iOS's
+            // RelativeDateTimeFormatter writes (iOS 5d9bb760, audit 2026-12-01 L32).
+            emit(if (ts == null) neverText() else lastSyncAgoText((System.currentTimeMillis() - ts) / 1000))
             delay(1000)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Never")
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), neverText())
+
+    private fun neverText(): String =
+        try { com.kachat.app.util.tr(com.kachat.app.R.string.ui_never) } catch (e: Exception) { "Never" }
+
+    private fun lastSyncAgoText(secondsAgo: Long): String {
+        val seconds = secondsAgo.coerceAtLeast(0)
+        val (amount, unit) = when {
+            seconds < 60 -> seconds to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.SECONDS
+            seconds < 3600 -> seconds / 60 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.MINUTES
+            seconds < 86_400 -> seconds / 3600 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.HOURS
+            else -> seconds / 86_400 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.DAYS
+        }
+        return try {
+            android.icu.text.RelativeDateTimeFormatter.getInstance(
+                android.icu.util.ULocale.forLocale(com.kachat.app.util.AppText.locale),
+                null,
+                android.icu.text.RelativeDateTimeFormatter.Style.SHORT,
+                android.icu.text.DisplayContext.CAPITALIZATION_NONE,
+            ).format(amount.toDouble(), android.icu.text.RelativeDateTimeFormatter.Direction.LAST, unit)
+        } catch (e: Exception) {
+            "${seconds}s ago"
+        }
+    }
 
     val network: StateFlow<String> = settings.network.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), "Mainnet")
     // Connection Settings shows the Testnet switch's network's values: after a switch they are

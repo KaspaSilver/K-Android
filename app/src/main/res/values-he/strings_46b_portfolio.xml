@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portfolio (iOS 46bde0ad, 5213b7a2) -->
+<resources>
+    <string name="portfolio46_portfolio_number">תיק השקעות %1$d</string>
+    <string name="portfolio46_err_invalid_address">זו לא נראית כמו כתובת Kaspa תקינה.</string>
+    <string name="portfolio46_err_no_transactions">לא נמצאו עסקאות חדשות לכתובת הזו.</string>
+    <string name="portfolio46_err_no_active_portfolio">אין תיק השקעות פעיל לייבוא אליו.</string>
+    <string name="portfolio46_err_history_fetch_failed">לא ניתן היה לטעון את העסקאות של הכתובת. בדקו את החיבור ונסו שוב.</string>
+    <string name="portfolio46_fetching_transactions">טוען עסקאות…</string>
+    <string name="portfolio46_fetching_prices">טוען מחירים…</string>
+    <string name="portfolio46_create_a_portfolio">יצירת תיק השקעות</string>
+    <string name="portfolio46_create_portfolio">צור תיק השקעות</string>
+    <string name="portfolio46_no_portfolio_yet">עדיין אין לך תיק השקעות. צור אחד כדי להוסיף אליו עסקאות.</string>
+</resources>

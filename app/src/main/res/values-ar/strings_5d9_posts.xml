@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">تم نشر هذا المنشور بالفعل، لذا لا يمكن تعديله.</string>
+    <string name="posts_turned_off">المنشورات متوقفة.</string>
+    <string name="posts_changes_being_saved">جارٍ حفظ تغييرات هذا المنشور. حاول مرة أخرى بعد قليل.</string>
+    <string name="posts_busy_right_now">هذا المنشور قيد المعالجة الآن. حاول مرة أخرى بعد قليل.</string>
+    <string name="posts_changed_while_editing">تغيّر هذا المنشور أثناء تعديلك له، لذا لم تُحفظ تغييراتك.</string>
+    <string name="posts_couldnt_check_gone_out">تعذّر التحقق مما إذا كان هذا المنشور قد نُشر، لذا لم يُغيَّر. حاول مرة أخرى بعد قليل.</string>
+    <string name="posts_about_to_go_out">هذا المنشور على وشك النشر، لذا لا يمكن تعديله.</string>
+    <string name="posts_edit_saved_in_drafts">تعذّر جدولة المنشور المعدّل. تم حفظه في المسودات.</string>
+    <string name="posts_edit_saved_in_other_drafts">تغيّر الحساب، لذا لم تتم جدولة المنشور المعدّل. حُفظ في مسودات ذلك الحساب.</string>
+    <string name="posts_couldnt_save_changes">تعذّر حفظ التغييرات</string>
+    <string name="posts_edit_scheduled_post">تعديل منشور مجدول</string>
+    <string name="posts_too_long_for_coins">هذا المنشور أطول من أن تحمله العملات التي جُدول عليها. ألغِه وجدوله مرة أخرى.</string>
+    <string name="posts_banner_liked">أعجب %1$s بمنشورك</string>
+    <string name="posts_banner_disliked">لم يعجب %1$s منشورك</string>
+    <string name="posts_banner_tipped">أرسل %1$s إكرامية لمنشورك</string>
+    <string name="posts_banner_tipped_amount">أرسل %1$s إكرامية لمنشورك: %2$s</string>
+    <string name="posts_banner_replied">ردّ %1$s على منشورك</string>
+    <string name="posts_banner_quoted">اقتبس %1$s منشورك</string>
+    <string name="posts_banner_reposted">أعاد %1$s نشر منشورك</string>
+    <string name="posts_banner_followed">تابعك %1$s</string>
+    <string name="posts_banner_mentioned">أشار إليك %1$s في منشور</string>
+    <string name="posts_banner_interacted">تفاعل %1$s مع منشورك</string>
+</resources>

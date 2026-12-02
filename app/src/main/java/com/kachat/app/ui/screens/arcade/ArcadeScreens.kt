@@ -727,10 +727,20 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
     val latestFinished by rememberUpdatedState(finished)
 
     // A round on screen holds challenge links until it closes (audit 2026-11-24 #11).
-    DisposableEffect(Unit) {
-        ArcadeLinkRouter.arcadeRoundOpen.value = true
-        onDispose { ArcadeLinkRouter.arcadeRoundOpen.value = false }
-    }
+    // Explorer links wait for it too, instead of closing it (iOS 5d9bb760, audit 2026-12-01 L17).
+    // KaPost's composer is drawn inside this same game window, so the round's hold covers it
+    // (iOS 46bde0ad `arcade-compose`, audit 2026-12-01-2 L26). Through OnScreenPresence: a round
+    // kept but hidden holds no Explorer or challenge link (audit 2026-12-01-3 P2).
+    com.kachat.app.ui.screens.OnScreenPresence(
+        appear = {
+            ArcadeLinkRouter.arcadeRoundOpen.value = true
+            com.kachat.app.services.arcade.GameCoverPresence.set("arcade", up = true)
+        },
+        disappear = {
+            ArcadeLinkRouter.arcadeRoundOpen.value = false
+            com.kachat.app.services.arcade.GameCoverPresence.set("arcade", up = false)
+        },
+    )
 
     fun over(score: Int, seed: Long, moves: String) {
         haptic(IosHaptic.ERROR)
@@ -946,7 +956,10 @@ private fun ArcadeGameOverSheet(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (job.score > 0) {
+                // With Posts off there's no Share to KaPost; a failed stamp still offers its retry
+                // (iOS 46bde0ad, audit 2026-12-01-2 L13).
+                val postsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+                if (job.score > 0 && (postsOn || state is ArcadeStampJob.State.Failed)) {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -956,7 +969,7 @@ private fun ArcadeGameOverSheet(
                             .clickable(enabled = shareEnabled) {
                                 if (state is ArcadeStampJob.State.Failed) {
                                     job.retry()
-                                } else {
+                                } else if (com.kachat.app.ui.KaPostsFeature.isEnabled) {
                                     haptic(IosHaptic.IMPACT_LIGHT)
                                     onShare()
                                 }

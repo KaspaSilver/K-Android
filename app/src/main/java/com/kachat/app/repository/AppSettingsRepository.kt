@@ -911,6 +911,14 @@ class AppSettingsRepository @Inject constructor(
         if (index != null) it[key] = index else it.remove(key)
     }
 
+    /** Tips From moves from [fromIndex] to [toIndex] when it is [fromIndex], in one edit (iOS
+     *  46bde0ad `KaPostsTipSourceStore.followChange`, audit 2026-12-01-2 M4; the rule is
+     *  [com.kachat.app.services.KaPostsTipSourceFollow.followed]). */
+    suspend fun followKaPostsTipSource(walletAddress: String, fromIndex: Int, toIndex: Int) = dataStore.edit {
+        val key = kaPostsTipSourceKey(walletAddress)
+        com.kachat.app.services.KaPostsTipSourceFollow.followed(it[key], fromIndex, toIndex)?.let { moved -> it[key] = moved }
+    }
+
     // Settings > KaPost > Notifications: which KaPost activity notifies (all on by default).
     val kaPostsNotifyLikes: Flow<Boolean> = dataStore.data.map { it[KaPostKeys.NOTIFY_LIKES] ?: true }
     val kaPostsNotifyReposts: Flow<Boolean> = dataStore.data.map { it[KaPostKeys.NOTIFY_REPOSTS] ?: true }

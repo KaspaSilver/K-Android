@@ -149,8 +149,14 @@ class WalletManager @Inject constructor(
             if (isQuantumIndex(index)) index - QUANTUM_INDEX_BASE else index + 1
 
         /** A spending row's number, both chains named "Address #n"; the shield is what tells the
-         *  chains apart (iOS `SpendingAddressEntry.displayTitle`, English like iOS). */
-        fun spendingAddressTitle(index: Int): String = "Address #${addressNumber(index)}"
+         *  chains apart (iOS `SpendingAddressEntry.displayTitle`). In the app's language (iOS
+         *  5d9bb760, audit 2026-12-01 M11: the existing "Address #%lld" key); English where no app
+         *  context is set up (unit tests). */
+        fun spendingAddressTitle(index: Int): String {
+            val number = addressNumber(index)
+            return runCatching { com.kachat.app.util.tr(com.kachat.app.R.string.address_number, number) }
+                .getOrElse { "Address #$number" }
+        }
 
         /**
          * The legacy chain's revealed bound: the stored max, widened by the primary only while the
@@ -779,6 +785,97 @@ class WalletManager @Inject constructor(
         noteWaitingReceive(walletAddress, index)
     }
 
+    /** [hideWaitingReceiveAddress] for several slots in one write of each set (iOS 46bde0ad
+     *  `hideWaitingReceiveAddresses`). The handed-out set keeps regular slots from being
+     *  recycled; quantum slots never are, so they stay out of it. */
+    fun hideWaitingReceiveAddresses(walletAddress: String, indices: Collection<Int>) {
+        if (indices.isEmpty()) return
+        setSpendingAddressesHidden(walletAddress, getHiddenSpendingIndices(walletAddress) + indices)
+        setWaitingReceiveIndices(walletAddress, waitingReceiveIndices(walletAddress) + indices)
+        val regular = indices.filterNot { isQuantumIndex(it) }
+        val handedOut = handedOutReceiveIndices(walletAddress)
+        if (!handedOut.containsAll(regular)) {
+            sharedPrefs.edit().putStringSet("receive_handed_out_$walletAddress", (handedOut + regular).map { it.toString() }.toSet()).apply()
+        }
+    }
+
+    /**
+     * Raises [walletAddress]'s quantum chain end to [quantumIndex] (chain index, not public), every
+     * slot it newly covers revealed hidden as waiting (iOS 46bde0ad `raiseQuantumChainEndHidden`,
+     * owner 2026-12-01: "It should only add an address to my list if I explicitly added one").
+     * Watched for payments, and back on the list by itself once one holds Kaspa. No-op when the
+     * end is already there. False once the account was removed.
+     */
+    private fun raiseQuantumChainEndHidden(walletAddress: String, quantumIndex: Int): Boolean {
+        val record = getAccounts().find { it.address == walletAddress } ?: return false
+        val previous = maxQuantumIndex(record)
+        if (quantumIndex <= previous) return true
+        ensureMaxQuantumAddressIndexAtLeast(walletAddress, quantumIndex)
+        hideWaitingReceiveAddresses(walletAddress, ((previous + 1)..quantumIndex).map { QUANTUM_INDEX_BASE + it })
+        return true
+    }
+
+    /** Whether [owner] is still a saved account (iOS `accountStillSaved`), active or not. */
+    fun accountStillSaved(owner: String): Boolean = getAccounts().any { it.address == owner }
+
+    /** [owner]'s primary spending index, whichever account is active; null once removed. */
+    fun primarySpendingIndex(owner: String): Int? = getAccounts().find { it.address == owner }?.spendingAddressIndex
+
+    /**
+     * The bookkeeping of [SpendingChangeSettler.replaceSpendingAddress] (iOS 46bde0ad
+     * `replaceSpendingAddress`), for [owner], whichever account is active: [newIndex] is shown and
+     * no longer waiting; with [hidesOld] the old one is hidden AS WAITING (audit 2026-12-01-3 S3:
+     * a deposit, or a coin whose send never landed, brings it back by itself) and its name moves
+     * to the new one when that has none; the primary moves with the coins when it was the old
+     * one. Call after [revealSpendingAddress] of [newIndex]. Nothing once [owner] was removed.
+     */
+    fun applySpendingReplacement(owner: String, oldIndex: Int, newIndex: Int, hidesOld: Boolean) {
+        if (oldIndex == newIndex || !accountStillSaved(owner)) return
+        if (hidesOld) {
+            val labels = getSpendingAddressLabels(owner)
+            val oldName = labels[oldIndex]?.trim().orEmpty()
+            val newName = labels[newIndex]?.trim().orEmpty()
+            if (oldName.isNotEmpty() && newName.isEmpty()) setSpendingAddressLabel(owner, newIndex, oldName)
+        }
+        val waitingBefore = waitingReceiveIndices(owner)
+        var waiting = waitingBefore - newIndex
+        var hidden = getHiddenSpendingIndices(owner) - newIndex
+        if (hidesOld) {
+            hidden = hidden + oldIndex
+            waiting = waiting + oldIndex
+        }
+        setSpendingAddressesHidden(owner, hidden)
+        if (waiting != waitingBefore) setWaitingReceiveIndices(owner, waiting)
+        // the primary goes with the coins rather than staying on a hidden, empty address
+        if (primarySpendingIndex(owner) == oldIndex) setSpendingAddressIndex(owner, newIndex)
+    }
+
+    // One-time tidy of empty used addresses (iOS 46bde0ad `kachat_spending_autoCleanupV1_<wallet>`,
+    // owner 2026-12-01).
+    private fun emptyUsedCleanupKey(owner: String) = "spending_autoCleanupV1_$owner"
+
+    /** Whether [owner]'s one-time tidy ([hideEmptyUsedAddressesOnce]) is still to run. */
+    fun needsEmptyUsedAddressCleanup(owner: String): Boolean = !sharedPrefs.getBoolean(emptyUsedCleanupKey(owner), false)
+
+    /**
+     * Once per account (iOS 46bde0ad `hideEmptyUsedAddressesOnce`, owner 2026-12-01): Manage
+     * Addresses had filled with addresses K added by itself (old send change, old requests). The
+     * caller's [targets] (shown, used and holding nothing, by a live read) are hidden, except
+     * [keep] (Tips From, anything holding or listed for kUSDT) and the primary. Reversible in
+     * Address Visibility. Only for the active account; marks the tidy done for [owner] either
+     * way. Returns the indices hidden.
+     */
+    fun hideEmptyUsedAddressesOnce(owner: String, targets: Set<Int>, keep: Set<Int>): Set<Int> {
+        if (getActiveAccount()?.address != owner || !needsEmptyUsedAddressCleanup(owner)) return emptySet()
+        val hiding = targets - keep - setOfNotNull(primarySpendingIndex(owner))
+        if (hiding.isNotEmpty()) {
+            setSpendingAddressesHidden(owner, getHiddenSpendingIndices(owner) + hiding)
+            android.util.Log.i("WalletManager", "Tidy: hid ${hiding.size} empty used addresses")
+        }
+        sharedPrefs.edit().putBoolean(emptyUsedCleanupKey(owner), true).apply()
+        return hiding
+    }
+
     /** [index] waits for its first payment, and is handed out for good (iOS e0ecf6ec). */
     private fun noteWaitingReceive(walletAddress: String, index: Int) {
         setWaitingReceiveIndices(walletAddress, waitingReceiveIndices(walletAddress) + index)
@@ -1260,6 +1357,7 @@ class WalletManager @Inject constructor(
             editor.remove("receive_index_$variant")
             editor.remove("receive_waiting_$variant")
             editor.remove("receive_handed_out_$variant")
+            editor.remove(emptyUsedCleanupKey(variant))
             editor.remove("${PREF_MANAGE_ADDRESSES_SNAPSHOT}_$variant")
             editor.remove(addedAtKey(variant))
             editor.remove(previousChattingKey(variant))
@@ -1744,12 +1842,11 @@ class WalletManager @Inject constructor(
     private fun skipUsedQuantumSlot(account: SpendingSweepAccount, index: Int): Boolean = synchronized(spendingIndexAllocationLock) {
         val record = sweepAccountRecord(account) ?: return@synchronized false
         android.util.Log.i("WalletManager", "Quantum slot ${index - QUANTUM_INDEX_BASE} already has history - skipping it")
-        val revealedMax = maxQuantumIndex(record)
-        pendingQuantumChange[record.address].orEmpty()
-            .filter { it - QUANTUM_INDEX_BASE > revealedMax && it < index }
-            .forEach { setSpendingAddressHidden(record.address, it, true) }
-        ensureMaxQuantumAddressIndexAtLeast(record.address, index - QUANTUM_INDEX_BASE)
-        true
+        // Used elsewhere (another device, before a restore): covered so it's never handed out,
+        // but not listed while it's empty - it and every slot the end passes (a send's change
+        // still in flight among them) hidden as waiting, back once one holds Kaspa (iOS 46bde0ad
+        // `raiseQuantumChainEndHidden`, owner 2026-12-01).
+        raiseQuantumChainEndHidden(record.address, index - QUANTUM_INDEX_BASE)
     }
 
     /** The KIP-22 redeem script of a quantum index's key, pushed after each signature when it
@@ -2132,8 +2229,26 @@ class WalletManager @Inject constructor(
      */
     suspend fun verifiedFreshQuantumChange(owner: String? = null, isUsed: suspend (String) -> Boolean?): QuantumChangePick? {
         val account = spendingSweepAccount(owner) ?: return null
-        verifyFreshQuantumIndex(account, isUsed)
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { pickFreshQuantumChange(account) }
+        // The probe awaits, and meanwhile a payment request or another send's change may take the
+        // slot it checked (iOS 5d9bb760 `verifiedFreshQuantumSlot`, audit 2026-12-01 L2): the
+        // pick then lands past it, on a slot no probe looked at. That one is checked too, held as
+        // in flight meanwhile so nothing else takes it, and the next is tried when it has history.
+        repeat(MAX_USED_FRESH_QUANTUM_SKIPS) {
+            val probed = verifyFreshQuantumIndex(account, isUsed)
+            val pick = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { pickFreshQuantumChange(account) }
+                ?: return null
+            if (pick.index == probed) return pick
+            val used = try {
+                isUsed(pick.address)
+            } catch (e: Throwable) {
+                finishQuantumChangePick(pick, reveal = false)
+                throw e
+            }
+            if (used != true) return pick
+            finishQuantumChangePick(pick, reveal = false)
+            if (!skipUsedQuantumSlot(account, pick.index)) return null
+        }
+        return null
     }
 
     /** A [pickFreshQuantumChange] pick: the account it was picked under, the slot's public index
@@ -2214,10 +2329,12 @@ class WalletManager @Inject constructor(
         val derived = try { account.derive(indices) } catch (e: Exception) { return@synchronized emptyList() }
         val result = indices.map { index -> index to (derived[index] ?: return@synchronized emptyList()) }
         indices.forEach { quantumSlotsHandedOut.add(handedOutKey(account.owner, it)) }
-        inFlight.filter { it - QUANTUM_INDEX_BASE > revealedMax }
-            .forEach { setSpendingAddressHidden(account.owner, it, true) }
         cacheSpendingAddresses(account.owner, result.toMap())
-        ensureMaxQuantumAddressIndexAtLeast(account.owner, indices.last() - QUANTUM_INDEX_BASE)
+        // Watched from now on, but off Manage Addresses until something is paid to it, like
+        // Receive's fresh address (iOS 46bde0ad, owner 2026-12-01: only an address you added
+        // yourself shows empty). A slot it passes over (a send's change still in flight) is
+        // hidden the same way; that send shows it if its change lands there.
+        raiseQuantumChainEndHidden(account.owner, indices.last() - QUANTUM_INDEX_BASE)
         result
     }
 

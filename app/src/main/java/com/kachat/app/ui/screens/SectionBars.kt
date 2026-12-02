@@ -30,6 +30,8 @@ import com.kachat.app.ui.theme.LocalAppColors
 internal fun HubSectionTopBar(
     onBack: (() -> Unit)?,
     principal: @Composable () -> Unit = { BalanceTopBarLabel() },
+    /** More leading items after Back, each on its own glass (Usernames' stats button). */
+    leading: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = LocalAppColors.current
@@ -48,6 +50,7 @@ internal fun HubSectionTopBar(
                         ToolbarIconButton(Icons.Filled.ArrowBackIosNew, androidx.compose.ui.res.stringResource(com.kachat.app.R.string.back), onBack, tint = colors.textPrimary, iconSize = 20.dp)
                     }
                 }
+                leading()
             }
         },
         principal = principal,

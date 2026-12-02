@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">Bu geçerli bir sunucu URL\'si gibi görünmüyor.</string>
+    <string name="net46_nc_sign_in_first">Nextcloud\'u bağlamadan önce bir K hesabına giriş yapın.</string>
+    <string name="net46_nc_unexpected_response">Nextcloud sunucusundan beklenmeyen yanıt.</string>
+    <string name="net46_nc_no_backup_found">Bu Nextcloud sunucusunda K yedeği bulunamadı.</string>
+    <string name="net46_nc_backup_locked">Nextcloud yedek dosyasını kilitledi (HTTP 423): başka bir cihaz veya eşitleme şu anda onu okuyor ya da yazıyor. Bir dakika sonra tekrar deneyin. Sürekli oluyorsa sunucudaki kilit takılı kalmıştır - occ ile temizleyin (bakım modunu açın, dosya kilitlerini boşaltın, kapatın).</string>
+    <string name="net46_backup_decrypt_failed">Yedeğin şifresi çözülemedi. Başka bir hesaba ait olabilir.</string>
+    <string name="net46_nc_http_error">Nextcloud HTTP %1$d döndürdü.</string>
+    <string name="net46_nc_download_stopped">Yedek indirmesi erken durdu (%1$d / %2$d bayt). Sunucuda hiçbir şey değişmedi, bu yüzden tekrar denemek güvenli.</string>
+    <string name="net46_nc_upload_cut_off">Yedek yüklemesi kesildi: sunucu %1$d / %2$d bayt kaydetti. Bu cihaz ile Nextcloud arasındaki bir şey büyük yüklemeleri erken sonlandırıyor.</string>
+</resources>

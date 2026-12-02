@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Biaya Nama Pengguna</string>
+    <string name="kn_fee_stats_last7">7 Hari Terakhir</string>
+    <string name="kn_fee_stats_last30">30 Hari Terakhir</string>
+    <string name="kn_fee_stats_note">Harga nama pengguna dibayarkan ke penambang Kaspa sebagai biaya jaringan. K tidak mengambil apa pun.</string>
+    <string name="kn_fee_stats_failed">Tidak dapat memuat biaya nama pengguna.</string>
+</resources>

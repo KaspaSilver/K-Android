@@ -37,6 +37,11 @@ data class ChangeNowTransaction(
     val toCurrency: String? = null,
     val fromNetwork: String? = null,
     val toNetwork: String? = null,
+    /** What was actually exchanged, once known (v2 `exchange/by-id`; iOS 46bde0ad, audit
+     *  2026-12-01-3 W5). Lenient: a number, a numeric string or null, so an odd value never breaks
+     *  the status read. */
+    val amountFrom: Double? = null,
+    val amountTo: Double? = null,
 ) {
     companion object {
         private fun JsonObject.str(key: String): String? =
@@ -61,6 +66,8 @@ data class ChangeNowTransaction(
                 toCurrency = o.str("toCurrency"),
                 fromNetwork = o.str("fromNetwork"),
                 toNetwork = o.str("toNetwork"),
+                amountFrom = o.num("amountFrom"),
+                amountTo = o.num("amountTo"),
             )
         }
     }

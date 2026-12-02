@@ -69,6 +69,16 @@ class PortfolioRepository @Inject constructor(
     // The app currency, for a price backfill no screen started (after a restore).
     private val settings: AppSettingsRepository,
 ) {
+    /** The swap keys a Kaspa transaction may already be in a portfolio under, from the signed-in
+     *  account's saved Buy/Sell History (iOS `SwapService.portfolioKeys(forKaspaTxId:)`, audit
+     *  2026-12-01-2 M11). */
+    fun swapPortfolioKeys(kaspaTxId: String): List<String> =
+        try {
+            com.kachat.app.services.SwapService.portfolioKeys(context, walletManager.activeAddressFlow.value, kaspaTxId)
+        } catch (e: Exception) {
+            listOf(com.kachat.app.services.SwapService.swapSourceTxId(kaspaTxId))
+        }
+
     /** The wallet's own chatting address - "Add Chatting Address" imports it (iOS 61eff0f). */
     fun chattingAddress(): String? = walletManager.activeAddressFlow.value?.takeIf { it.isNotBlank() }
 
@@ -809,15 +819,23 @@ class PortfolioRepository @Inject constructor(
         }
 
         val walletAddress = walletManager.getAddress()
-        val portfolioId = currentPortfolioId() ?: throw PortfolioAddressImportError.NoTransactions
+        // none (every portfolio deleted): iOS's `.noActivePortfolio` (5213b7a2)
+        val portfolioId = currentPortfolioId() ?: throw PortfolioAddressImportError.NoActivePortfolio
 
-        val existingTxIds = database.portfolioDao().getAllTransactionsForWallet(walletAddress).first()
+        val walletRows = database.portfolioDao().getAllTransactionsForWallet(walletAddress).first()
+        val existingTxIds = walletRows
             .filter { it.sourceAddress == trimmed }
             .mapNotNull { it.sourceTxId }
-            .toSet()
+            .toMutableSet()
+        // A swap added from Buy/Sell History is in the portfolio under its swap key, not its Kaspa
+        // txid: its Kaspa transaction (a Trestly trade, a ChangeNOW sale K paid) isn't imported
+        // again as a plain buy or sell (iOS 46bde0ad, audit 2026-12-01-3 W2), as Add to Portfolio
+        // already checks.
+        val activeKeys = walletRows.filter { it.portfolioId == portfolioId }.mapNotNull { it.sourceTxId }.toSet()
+        existingTxIds += com.kachat.app.services.SwapService.kaspaTxIdsHeldAsSwaps(context, walletAddress, activeKeys)
         val existingFeeTxIds = loadFees(walletAddress).filter { it.portfolioId == portfolioId }.map { it.txId }.toSet()
 
-        onProgress("Fetching transactions…")
+        onProgress(tr(R.string.portfolio46_fetching_transactions))
         val historyResult = coldStorageAddressDiscovery.getFullTransactionHistoryPaginated(trimmed)
         val history = historyResult.transactions
         // The history read can outlast a sign-out or account switch: its rows are the account
@@ -862,7 +880,8 @@ class PortfolioRepository @Inject constructor(
             updateFees(walletAddress) { it + feeCandidates }
         }
 
-        onProgress("Saving ${candidates.size} transaction${if (candidates.size == 1) "" else "s"}…")
+        // the pricing step, in iOS's words and the app's language (iOS 46bde0ad, audit 2026-12-01-2 M9)
+        onProgress(tr(R.string.portfolio46_fetching_prices))
         var importedCount = 0
         var pendingPriceCount = 0
         val importedRows = ArrayList<PortfolioTransactionEntity>(candidates.size)
@@ -1091,7 +1110,10 @@ class PortfolioRepository @Inject constructor(
      * unrelated ledgers share a timestamp.
      */
     suspend fun importCsv(uri: Uri): CsvImportResult {
-        val activePortfolioId = currentPortfolioId() ?: return CsvImportResult()
+        // With every portfolio deleted, an import still makes one: an untouched "Portfolio 1" a
+        // named CSV then renames (iOS 5213b7a2 `ensureActivePortfolio`).
+        val activePortfolioId = currentPortfolioId() ?: portfolioManager.seedDefaultPortfolioIfEmpty()
+            ?: return CsvImportResult()
         // file I/O off the main thread (the caller is viewModelScope)
         val content = withContext(Dispatchers.IO) {
             context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
@@ -1231,7 +1253,8 @@ class PortfolioRepository @Inject constructor(
         val portfolios = database.portfolioDefinitionDao().getPortfoliosOnce(walletAddress)
         portfolios.firstOrNull { it.name.trim().equals(name, ignoreCase = true) }?.let { return it.id }
         val only = portfolios.singleOrNull()
-        if (only != null && only.updatedAtMillis == null && only.name == "Portfolio 1" &&
+        // the seed's name in any of K's languages (iOS 46bde0ad `isSeedName`, audit 2026-12-01-2 M9)
+        if (only != null && only.updatedAtMillis == null && portfolioManager.isSeedName(only.name) &&
             database.portfolioDao().countForPortfolio(only.id) == 0 &&
             ledgerStore.loadFees(walletAddress).none { it.portfolioId == only.id }
         ) {
@@ -1460,10 +1483,18 @@ const val IOS_PRICE_LOADING_NOTE = "Price loading, will fill in automatically"
  *  `PortfolioAddressImporter.isPricePending`). */
 fun isPricePending(notes: String?): Boolean = notes == PRICE_UNAVAILABLE_NOTE || notes == IOS_PRICE_LOADING_NOTE
 
-sealed class PortfolioAddressImportError(message: String) : Exception(message) {
-    object InvalidAddress : PortfolioAddressImportError("That doesn't look like a valid Kaspa address.")
-    object NoTransactions : PortfolioAddressImportError("No new transactions found for this address.")
-    object HistoryFetchFailed : PortfolioAddressImportError("Couldn't fetch this address's transactions. Check your connection and try again.")
+/** Each message in the app's language, read when shown (iOS 46bde0ad, audit 2026-12-01-2 M9);
+ *  English if the text can't be read. */
+sealed class PortfolioAddressImportError(
+    private val english: String,
+    @androidx.annotation.StringRes private val resId: Int,
+) : Exception(english) {
+    override val message: String
+        get() = try { tr(resId) } catch (e: Exception) { english }
+
+    object InvalidAddress : PortfolioAddressImportError("That doesn't look like a valid Kaspa address.", R.string.portfolio46_err_invalid_address)
+    object NoTransactions : PortfolioAddressImportError("No new transactions found for this address.", R.string.portfolio46_err_no_transactions)
+    object HistoryFetchFailed : PortfolioAddressImportError("Couldn't fetch this address's transactions. Check your connection and try again.", R.string.portfolio46_err_history_fetch_failed)
     /** The account signed out or switched while the history loaded (iOS 428a797b, audit #13). */
-    object NoActivePortfolio : PortfolioAddressImportError("No active portfolio to import into.")
+    object NoActivePortfolio : PortfolioAddressImportError("No active portfolio to import into.", R.string.portfolio46_err_no_active_portfolio)
 }

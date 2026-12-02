@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">رسوم أسماء المستخدمين</string>
+    <string name="kn_fee_stats_last7">آخر 7 أيام</string>
+    <string name="kn_fee_stats_last30">آخر 30 يومًا</string>
+    <string name="kn_fee_stats_note">يُدفع سعر اسم المستخدم لمُعدّني كاسبا كرسوم شبكة. لا يأخذ K شيئًا.</string>
+    <string name="kn_fee_stats_failed">تعذّر تحميل رسوم أسماء المستخدمين.</string>
+</resources>

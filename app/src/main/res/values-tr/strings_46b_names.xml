@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">Vezir</string>
+    <string name="names46_rook">Kale</string>
+    <string name="names46_bishop">Fil</string>
+    <string name="names46_knight">At</string>
+    <string name="names46_pawn">Piyon</string>
+    <string name="names46_king">Şah</string>
+    <string name="names46_update_k_usernames">Kullanıcı adlarını kullanmak için K\'yi güncelleyin.</string>
+    <string name="names46_usernames_still_loading">Kullanıcı adları hâlâ yükleniyor. Birazdan tekrar deneyin.</string>
+    <string name="names46_usernames_went_wrong">Kullanıcı adlarında bir sorun oluştu. Birazdan tekrar deneyin.</string>
+    <string name="names46_offer_amount_changed">Bu teklif, gösterilenden farklı bir tutar içeriyor. Hiçbir şey gönderilmedi.</string>
+</resources>

@@ -38,7 +38,16 @@ class GlobalNotificationCenterStore @Inject constructor(
          *  ([parseMentionTarget]) - what tapping the row relates to. Null on wallet rows saved before
          *  receipts carried their address; those open Portfolio. */
         val targetId: String?,
-    )
+        /** When this phone recorded the row (ms), as opposed to [timestampMs], when it happened. A
+         *  row found late (the catch-up, a block time, a backfill) is dated in the past, so
+         *  counting unread by [timestampMs] never counted it once the bell had been opened since
+         *  (iOS 46bde0ad, audit 2026-12-01-3 N8). Null on rows saved by older builds; they fall
+         *  back to [timestampMs], as before. */
+        val recordedAtMs: Long? = null,
+    ) {
+        /** When the row arrived on this phone, for the unread count (iOS 46bde0ad N8). */
+        val arrivedAtMs: Long get() = recordedAtMs ?: timestampMs
+    }
 
     private val prefs = context.getSharedPreferences("global_notification_center", Context.MODE_PRIVATE)
     private val gson = Gson()
@@ -150,7 +159,7 @@ class GlobalNotificationCenterStore @Inject constructor(
         if (id.isEmpty() || isRefused(id, removedIds) || _entries.value.any { it.id == id }) return
         if (isClearedMention(source, timestampMs, mentionsClearedThrough)) return
         val current = _entries.value
-        val updated = withEntry(current, Entry(id, source, title, body, timestampMs, targetId), maxEntries)
+        val updated = withEntry(current, Entry(id, source, title, body, timestampMs, targetId, recordedAtMs = System.currentTimeMillis()), maxEntries)
         // older than everything in a full list: the trim would drop it at once
         if (updated === current) return
         _entries.value = updated
@@ -280,6 +289,11 @@ class GlobalNotificationCenterStore @Inject constructor(
 
         /** [record] refuses a row the person deleted or cleared (iOS a0271930). Pure, for tests. */
         fun isRefused(id: String, removedIds: Set<String>): Boolean = id in removedIds
+
+        /** Rows unread since [lastSeenAt]: by when each arrived on this phone, not when it
+         *  happened (iOS 46bde0ad `unreadCount`, audit 2026-12-01-3 N8). Pure, for tests. */
+        fun unreadCount(entries: List<Entry>, lastSeenAt: Long): Int =
+            entries.count { it.arrivedAtMs > lastSeenAt }
 
         /** A mention at or before the newest one Clear All took away stays out (iOS audit
          *  2026-11-28 L8); other rows aren't held to it. Pure, for tests. */

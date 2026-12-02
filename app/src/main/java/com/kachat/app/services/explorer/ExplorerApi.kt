@@ -141,10 +141,14 @@ class ExplorerApi @Inject constructor(
         val query = mutableListOf("limit" to limit.toString(), "resolve_previous_outpoints" to "light")
         if (before != null) query += "before" to before.toString()
         val answer = request("/addresses/$address/full-transactions-page", query)
-        val array = try {
-            JsonParser.parseString(answer.body) as? JsonArray
-        } catch (e: Exception) {
-            null
+        // decoded off the caller's thread too: the key-exposure walk asks for up to 25 pages from
+        // a screen (iOS 46bde0ad `@concurrent`, audit 2026-12-01-2 L30)
+        val array = withContext(Dispatchers.Default) {
+            try {
+                JsonParser.parseString(answer.body) as? JsonArray
+            } catch (e: Exception) {
+                null
+            }
         } ?: throw ExplorerFailure.BadAnswer()
         val blue = live.currentBlueScore()
         val txs = withContext(Dispatchers.Default) {

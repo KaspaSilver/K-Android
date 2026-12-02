@@ -27,6 +27,8 @@ class KaspaWalletEngine @Inject constructor(
     private val nodePoolManager: NodePoolManager,
     /** For a send's localized refusal (iOS da2c8e2, "Couldn't prepare the next address"). */
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    /** Manage Addresses after a spending address's send (iOS 46bde0ad `settleSpendingChange`). */
+    private val changeSettler: dagger.Lazy<SpendingChangeSettler>,
 ) {
     // The REST UTXO endpoint lags behind what we've actually broadcast — sending twice
     // in quick succession (e.g. two chat messages back to back) would otherwise select
@@ -227,6 +229,29 @@ class KaspaWalletEngine @Inject constructor(
         /** Handed the signed transaction once it is built, before it is submitted: what a
          *  caller needs to tell whether change landed on [changeAddress] ([pays], iOS 9e6d97bf). */
         onBuilt: ((RawTransaction) -> Unit)? = null,
+        /** A quantum (KIP-22) source: spends every coin, up to one transaction's input cap
+         *  ([KaspaUtxoSelector.quantumSourceCoins]), whatever [manualUtxos] says - the spend puts
+         *  its key on chain, and a coin left there would sit behind it (iOS 5d9bb760, audit
+         *  2026-12-01 M2). The Review prices the same set. */
+        spendEveryCoin: Boolean = false,
+        /** Whether an unknown outcome remembers this send's coins, so the next automatic pick
+         *  leads with one of them (iOS 46bde0ad `marksUnknownOutcome`, audit 2026-12-01-2 L3).
+         *  Null: a send that moves money out of [fromAddress] (an amount, not a handshake, to
+         *  another address); a message, a handshake or a self-send never does. */
+        marksUnknownOutcome: Boolean? = null,
+        /** A regular source's change goes to a fresh address only when the send empties it
+         *  (owner, 2026-12-01, iOS 46bde0ad: Manage Addresses only grows when you add an
+         *  address). Asked once the coins are picked, only when they are every coin the node
+         *  lists on [fromAddress] (less those a send from this app holds,
+         *  [SourceEmptiedRule]) and change is left: the address it returns takes the change,
+         *  the selection priced again for its script; null keeps it on [changeAddress]. It may
+         *  throw to refuse the send (an account switch, audit 2026-12-01-3 S1): nothing has
+         *  been broadcast then. */
+        freshChangeIfEmptied: (suspend () -> String?)? = null,
+        /** Told, with the built transaction, whether it spends every coin its source held
+         *  ([SourceEmptiedRule], iOS 46bde0ad `sendEmptiesSource`), and the address its change
+         *  goes to. */
+        onSourceEmptied: ((emptied: Boolean, changeAddress: String) -> Unit)? = null,
     ): Result<String> = sendMutex.withLock {
         try {
             // A quantum-safe input carries its redeem script after the signature, so every input
@@ -258,7 +283,7 @@ class KaspaWalletEngine @Inject constructor(
             // Only the chosen coins (still unspent) - the selection picks from these. If every one
             // is gone, refuse: falling back to all coins would spend ones the person deliberately
             // left out (iOS sendPaymentInternal).
-            val pickedAmong = if (greedyAmongManual && !manualUtxos.isNullOrEmpty()) {
+            val pickedAmong = if (!spendEveryCoin && greedyAmongManual && !manualUtxos.isNullOrEmpty()) {
                 val freshByOutpoint = allSpendable.associateBy { outpointKey(it.outpoint) }
                 manualUtxos.mapNotNull { freshByOutpoint[outpointKey(it.outpoint)] }.also {
                     if (it.isEmpty()) {
@@ -284,8 +309,27 @@ class KaspaWalletEngine @Inject constructor(
                 ?: KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM
 
             val recipientScriptHex = KaspaAddress.getScriptPublicKey(toAddress)
-            val changeScriptHex = KaspaAddress.getScriptPublicKey(changeAddress)
+            // Where the change goes: [changeAddress], or the fresh address [freshChangeIfEmptied]
+            // gave once the send turned out to empty its source (iOS 46bde0ad).
+            var changeTo = changeAddress
+            var changeScriptHex = KaspaAddress.getScriptPublicKey(changeAddress)
             val fromScriptHex = try { KaspaAddress.getScriptPublicKey(fromAddress) } catch (_: Exception) { null }
+            // The node's own listing of the source, for whether a send empties it; asked once.
+            var listedOnSource: List<UtxoEntry> = fetched
+            var freshChangeAsked = false
+            // An emptying send's change moves to the fresh address: true when it did, so the
+            // selection is priced again for that script (iOS 46bde0ad, a rebuilt `buildTransfer`).
+            suspend fun movedChangeForEmptiedSource(selection: KaspaUtxoSelector.SelectionResult): Boolean {
+                val ask = freshChangeIfEmptied ?: return false
+                if (freshChangeAsked) return false
+                if (selection.refusal != null || selection.noChangeOutput || selection.changeAmount <= 0L) return false
+                if (!SourceEmptiedRule.emptiesSource(listedOnSource, selection.selectedUtxos.map { outpointKey(it.outpoint) }.toSet()) { isReserved(it.outpoint) }) return false
+                freshChangeAsked = true
+                val fresh = ask() ?: return false
+                changeTo = fresh
+                changeScriptHex = KaspaAddress.getScriptPublicKey(fresh)
+                return true
+            }
 
             // One build -> sign -> submit attempt against a fixed candidate set. Split out so
             // the transient-rejection fallback below can rerun the whole attempt against a
@@ -296,7 +340,24 @@ class KaspaWalletEngine @Inject constructor(
             suspend fun attempt(candidates: List<UtxoEntry>): Result<SubmittedSend> {
             val utxos = candidates
             // 4. UTXO selection and fee calculation using Kaspa's real mass model
-            val selectionResult = if (!manualUtxos.isNullOrEmpty() && !greedyAmongManual) {
+            // Priced once, and a second time when an emptying send's change moved to a fresh
+            // address ([movedChangeForEmptiedSource]).
+            var pickedSelection: KaspaUtxoSelector.SelectionResult
+            do {
+            pickedSelection = if (spendEveryCoin) {
+                // Every coin, up to the cap, coin control aside (M2): a fixed set, as Cold Storage's.
+                KaspaUtxoSelector.selectManualUtxosAndCalculateFee(
+                    utxos = KaspaUtxoSelector.quantumSourceCoins(utxos),
+                    amountSompi = amountSompi,
+                    feeRateSompiPerGram = feeRateSompiPerGram,
+                    recipientScriptLen = recipientScriptHex.length / 2,
+                    changeScriptLen = changeScriptHex.length / 2,
+                    payloadBytes = payloadBytes,
+                    extraFeeSompi = extraFeeSompi,
+                    signatureScriptSize = signatureScriptSize,
+                    allowNoChangeOutput = true
+                )
+            } else if (!manualUtxos.isNullOrEmpty() && !greedyAmongManual) {
                 val freshByOutpoint = utxos.associateBy { outpointKey(it.outpoint) }
                 val resolved = manualUtxos.mapNotNull { freshByOutpoint[outpointKey(it.outpoint)] }
                 if (resolved.isEmpty()) {
@@ -329,6 +390,8 @@ class KaspaWalletEngine @Inject constructor(
                     capCustomMessageFee = feeRateOverride != null && amountSompi <= 0
                 )
             }
+            } while (movedChangeForEmptiedSource(pickedSelection))
+            val selectionResult = pickedSelection
             var finalAmount = selectionResult.finalAmount
             var changeAmount = selectionResult.changeAmount
             // A payment that can't go is refused in iOS's words, the amount never trimmed to fit
@@ -442,6 +505,10 @@ class KaspaWalletEngine @Inject constructor(
                 }
             }
             onBuilt?.invoke(signedTx)
+            onSourceEmptied?.invoke(
+                SourceEmptiedRule.emptiesSource(listedOnSource, signedTx.inputs.map { outpointKey(it.previousOutpoint) }.toSet()) { isReserved(it.outpoint) },
+                changeTo,
+            )
 
             // 7. Broadcast transaction.
             // The REST gateway (api.kaspa.org POST /transactions) works fine for plain
@@ -482,7 +549,10 @@ class KaspaWalletEngine @Inject constructor(
             // accepted while its answer times out, and the retry below then hears "already in the
             // mempool" for the same transaction - reported as a failure, that invites a resend that
             // pays twice. The id is computed locally, before anything is sent.
-            val transactionId = nodePoolManager.submitConfirmingKnown(signedTx, api) { try {
+            // Only a send moving money out remembers its coins after an unknown outcome (iOS
+            // 46bde0ad, audit 2026-12-01-2 L3).
+            val remembersOutcome = marksUnknownOutcome ?: (movesMoney && !toAddress.equals(fromAddress, ignoreCase = true))
+            val transactionId = nodePoolManager.submitConfirmingKnown(signedTx, api, rememberUnknownOutcome = remembersOutcome) { try {
                 try {
                     nodePoolManager.submitWaitingForParent(signedTx, allowOrphan = allowOrphanSubmit, escalateOrphan = !movesMoney)
                 } catch (e: Exception) {
@@ -550,7 +620,7 @@ class KaspaWalletEngine @Inject constructor(
 
             val changeUtxo = if (changeOutputIndex >= 0) {
                 UtxoEntry(
-                    address = changeAddress,
+                    address = changeTo,
                     outpoint = Outpoint(transactionId = transactionId, index = changeOutputIndex),
                     utxoEntry = UtxoData(
                         amount = changeAmount,
@@ -582,13 +652,14 @@ class KaspaWalletEngine @Inject constructor(
                     logSignatureRejection(attemptInputs, fromScriptHex)
                     dropPendingChange(fromAddress, attemptInputs.filter { it.utxoEntry.blockDaaScore == 0L })
                 }
-                if (!(isTransientNodeRejection(e) || signatureRejected) || !manualUtxos.isNullOrEmpty()) throw e
+                if (!(isTransientNodeRejection(e) || signatureRejected) || !manualUtxos.isNullOrEmpty() || spendEveryCoin) throw e
                 // Not for a send that moves money (audit 2026-11-27 A7): after a Not confirmed
                 // payment its inputs are given back so a resend conflicts with it, and "already
                 // spent" is that conflict - rebuilding from other coins let both land and paid
                 // twice. The person sees the error and can try again once the coins settle.
                 if (!SendRetryRule.mayRebuildAfterRejection(amountSompi, signatureRejected)) throw e
                 val refetched = nodePoolManager.getUtxosByAddress(fromAddress) ?: api.getUtxos(fromAddress)
+                listedOnSource = refetched
                 val confirmedCoins = spendable(filterSpendableCoinbase(reconcileUtxos(fromAddress, refetched)))
                     .filter { it.utxoEntry.blockDaaScore > 0L }
                 if (confirmedCoins.isEmpty()) throw e
@@ -596,7 +667,7 @@ class KaspaWalletEngine @Inject constructor(
                 attempt(confirmedCoins)
             }.getOrElse { return Result.failure(it) }
 
-            recordSpend(fromAddress, changeAddress, submitted.spentUtxos, submitted.changeUtxo)
+            recordSpend(fromAddress, changeTo, submitted.spentUtxos, submitted.changeUtxo)
             Result.success(submitted.txId)
         } catch (e: Exception) {
             // The caller's coroutine was cancelled (the screen went, mid-submit): thrown, never a
@@ -614,7 +685,8 @@ class KaspaWalletEngine @Inject constructor(
      * signed with that address's own key. The coins are picked the normal way - the largest
      * first, just enough for the amount and fee, at most
      * [KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION] - or, with coin control, exactly the picked
-     * ones; whatever is not spent stays on the source address. The change goes to a never-used
+     * ones; whatever is not spent stays on the source address. A quantum source spends every coin
+     * it can, up to the input cap (iOS 5d9bb760, audit 2026-12-01 M2). The change goes to a never-used
      * quantum-safe (KIP-22) address, checked on chain first ([WalletManager.verifyFreshQuantumIndex]
      * with [isAddressUsed]); when it can't be derived a legacy source takes the change back, a
      * quantum source fails the send (IOS-104 / AND-052). It is
@@ -662,20 +734,38 @@ class KaspaWalletEngine @Inject constructor(
         // `verifiedFreshQuantumIndex`, IOS-101 / AND-049). Slot and address both come from the
         // account the source was derived from, whichever is active once the probe returns (iOS
         // fb2323e `verifiedFreshQuantumSlot`, IOS-109 / AND-056 follow-up).
-        val picked = owner?.let { walletManager.verifiedFreshQuantumChange(owner = it, isUsed = isAddressUsed) }
-        val pick = if (picked != null && (picked.index == sourceSpendingIndex || picked.address.equals(sourceSpendingAddress, ignoreCase = true))) {
-            walletManager.finishQuantumChangePick(picked, reveal = false)
-            null
-        } else picked
-        // If it can't be derived a legacy source takes its change back (iOS); a quantum source's
-        // spend reveals its key, and change back to it would park funds on a revealed key - the
-        // send stops instead (iOS da2c8e2, IOS-104 / AND-052).
+        // A quantum source always takes one; a regular source only when the send empties it,
+        // else its change comes back to it (owner, 2026-12-01, iOS 46bde0ad: Manage Addresses
+        // only grows when you add an address), decided once the coins are known
+        // ([freshChangeIfEmptied] below).
+        suspend fun claimSlot(): WalletManager.QuantumChangePick? {
+            // claimed for the account this send started on, refused after a switch: the change
+            // can't land on the other account's slot (iOS 46bde0ad `claimFreshChangeSlot(owner:)`,
+            // audit 2026-12-01-3 S1). Nothing has been broadcast by then.
+            if (owner == null || walletManager.getActiveAccount()?.address != owner) {
+                throw IllegalStateException(appContext.getString(R.string.not_sent_you_switched_accounts))
+            }
+            val picked = walletManager.verifiedFreshQuantumChange(owner = owner, isUsed = isAddressUsed) ?: return null
+            if (picked.index == sourceSpendingIndex || picked.address.equals(sourceSpendingAddress, ignoreCase = true)) {
+                walletManager.finishQuantumChangePick(picked, reveal = false)
+                return null
+            }
+            return picked
+        }
+        var pick: WalletManager.QuantumChangePick? = if (isQuantumSource) {
+            try { claimSlot() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return Result.failure(e) }
+        } else null
+        // If it can't be derived a quantum source's spend would reveal its key with change back
+        // on it - the send stops instead (iOS da2c8e2, IOS-104 / AND-052).
         if (pick == null && isQuantumSource) {
             return Result.failure(IllegalStateException(appContext.getString(com.kachat.app.R.string.quantum_next_address_failed)))
         }
         // Set once the transaction is built: a send with no change (Max) leaves the fresh slot
         // unrevealed, so no empty quantum address appears (iOS 9e6d97bf `changeLanded`).
         var changeLanded = false
+        // the send spent every coin its source held (iOS 46bde0ad `sourceEmptied`)
+        var sourceEmptied = false
+        var spentOutpoints: Set<String> = emptySet()
         val result = try {
             sendKaspa(
                 toAddress = toAddress,
@@ -687,22 +777,38 @@ class KaspaWalletEngine @Inject constructor(
                 feeRateOverride = feeRateOverride,
                 // Coin control: only the chosen coins are spent (iOS 62c2773). Otherwise the normal
                 // largest-first selection, as a chatting-address payment - the fee preview and Max
-                // price the same coins (ChatViewModel.paymentFeeInputs / paymentMaxCoins).
-                manualUtxos = manualUtxos,
+                // price the same coins (ChatViewModel.paymentFeeInputs / paymentMaxCoins). A
+                // quantum source spends every confirmed coin, up to the cap, whatever coin control
+                // picked: the spend makes its key public (iOS 5d9bb760, audit 2026-12-01 M2).
+                manualUtxos = manualUtxos.takeUnless { isQuantumSource },
+                spendEveryCoin = isQuantumSource,
                 extraFeeSompi = extraFeeSompi,
                 senderRedeemScript = senderRedeemScript,
                 // A chat payment, from whichever address (iOS sendPaymentInternal): only confirmed
-                // non-coinbase coins, picked greedily among coin control's.
-                excludeCoinbase = true,
+                // coins, picked greedily among coin control's; no mining reward, except that a
+                // quantum source spends its mature ones too (iOS 46bde0ad `quantumSendSet`, audit
+                // 2026-12-01-2 L2): a coin left there would sit behind the key the spend reveals.
+                excludeCoinbase = !isQuantumSource,
                 confirmedOnly = true,
                 greedyAmongManual = true,
                 expectedFeeSompi = expectedFeeSompi,
-                onBuilt = { tx -> changeLanded = pick != null && tx.pays(pick.address) },
+                // a payment to someone else: its coins lead the next pick after an unknown outcome
+                marksUnknownOutcome = true,
+                freshChangeIfEmptied = if (isQuantumSource) null else suspend { claimSlot()?.also { pick = it }?.address },
+                onSourceEmptied = { emptied, _ -> sourceEmptied = emptied },
+                onBuilt = { tx ->
+                    changeLanded = pick?.let { tx.pays(it.address) } == true
+                    spentOutpoints = tx.inputs.map { outpointKey(it.previousOutpoint) }.toSet()
+                },
             )
         } catch (e: Throwable) {
-            // Interrupted with the outcome unknown: revealed, as revealing a slot is always safe
-            // and handing out one that may hold change is not - when change was on it at all.
-            pick?.let { walletManager.finishQuantumChangePick(it, reveal = changeLanded) }
+            // Interrupted with the outcome unknown: watched but hidden until it holds Kaspa, as
+            // nothing is replaced on an outcome nobody knows (iOS 46bde0ad `shown: false`) - when
+            // change was on it at all.
+            pick?.let {
+                if (changeLanded) walletManager.revealSpendingAddress(it.walletAddress, it.index, shown = false)
+                walletManager.finishQuantumChangePick(it, reveal = false)
+            }
             // cancelled mid-submit: it may have gone, so the key may be on chain (audit 2026-11-25 P3)
             if (e is kotlinx.coroutines.CancellationException && isQuantumSource) {
                 walletManager.markQuantumAddressSpent(sourceSpendingAddress, owner = owner)
@@ -715,7 +821,32 @@ class KaspaWalletEngine @Inject constructor(
         // removed (iOS ca09dd0, IOS-109 / AND-056).
         // An unknown outcome counts as sent here: the change may be on that slot, and the key on chain.
         val mayHaveGone = result.isSuccess || result.exceptionOrNull() is SendOutcomeUnknownException
-        pick?.let { walletManager.finishQuantumChangePick(it, reveal = mayHaveGone && changeLanded) }
+        pick?.let { slot ->
+            if (result.isSuccess && changeLanded) {
+                // Emptied, the source is replaced by the change's new address (named after it,
+                // primary and Tips From moved, the source hidden as waiting); else the new one is
+                // listed beside it (iOS 46bde0ad `settleSpendingChange`). Settled before the
+                // in-flight hold goes, so nothing else is handed the slot meanwhile.
+                try {
+                    changeSettler.get().settle(
+                        sourceIndex = sourceSpendingIndex, changeIndex = slot.index, sourceEmptied = sourceEmptied,
+                        owner = slot.walletAddress, sourceAddress = sourceSpendingAddress, spentOutpoints = spentOutpoints,
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    walletManager.revealSpendingAddress(slot.walletAddress, slot.index)
+                    walletManager.finishQuantumChangePick(slot, reveal = false)
+                    throw e
+                } catch (e: Exception) {
+                    walletManager.revealSpendingAddress(slot.walletAddress, slot.index)
+                }
+            } else if (mayHaveGone && changeLanded) {
+                // an unknown outcome: watched but hidden until it holds Kaspa (iOS 46bde0ad)
+                walletManager.revealSpendingAddress(slot.walletAddress, slot.index, shown = false)
+            }
+            walletManager.finishQuantumChangePick(slot, reveal = false)
+        }
+        // Tips From follows the change in [SpendingChangeSettler.settle] above (iOS 46bde0ad
+        // `followChange`, audit 2026-12-01-2 M4), only for an accepted send.
         // a spend reveals the key for good: the shield comes off (KIP-22)
         if (mayHaveGone && isQuantumSource) walletManager.markQuantumAddressSpent(sourceSpendingAddress, owner = owner)
         return result
@@ -775,6 +906,38 @@ class KaspaWalletEngine @Inject constructor(
      * send that hasn't hit the REST indexer yet) doesn't show up as selectable in the first
      * place, rather than only being caught later at send time.
      */
+    /**
+     * Whether a live read finds Kaspa on [address] beyond the coins sends from this app hold (iOS
+     * 46bde0ad `liveFunded`, audit 2026-12-01-3 S3): what brings a receive address hidden while it
+     * waited back on Manage Addresses. A source a send just emptied still lists the coins it spent
+     * until that is in a block, and the REST balance lags the same way. Null when nothing answered.
+     */
+    suspend fun holdsUnreservedKaspa(address: String): Boolean? {
+        val listed = try {
+            val api = networkService.kaspaRestApi.value
+            nodePoolManager.getUtxosByAddress(address) ?: api?.getUtxos(address) ?: return null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null
+        }
+        val spentHere = synchronized(pendingLock) { pendingSpentOutpoints[address]?.toSet().orEmpty() }
+        return listed.any { it.utxoEntry.amount > 0L && !isReserved(it.outpoint) && outpointKey(it.outpoint) !in spentHere }
+    }
+
+    /**
+     * Every coin listed on [address] less those a send from this app holds, mining rewards
+     * whatever their age and coins not yet in a block included (iOS `unreservedUtxos(utxos)`):
+     * what a quantum source's send leaves behind is counted against it (iOS 46bde0ad
+     * `quantumSendSet`, audit 2026-12-01-2 L2), and whether a send empties its source is told
+     * from it. Throws when nothing could be asked, as [fetchUtxosOrThrow].
+     */
+    suspend fun fetchListedUtxosOrThrow(address: String): List<UtxoEntry> {
+        val api = networkService.kaspaRestApi.value ?: throw IllegalStateException(COIN_FETCH_NOT_CONNECTED)
+        val fetched = nodePoolManager.getUtxosByAddress(address) ?: api.getUtxos(address)
+        return fetched.filterNot { isReserved(it.outpoint) }
+    }
+
     suspend fun fetchUtxos(address: String): List<UtxoEntry> {
         return try {
             fetchUtxosOrThrow(address)

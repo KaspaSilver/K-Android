@@ -419,7 +419,12 @@ class WalletService @Inject constructor(
         // Kaspa - for the account the list is for, never one switched to meanwhile.
         if (walletManager.getActiveAccount()?.address == account.address) {
             val waiting = walletManager.waitingReceiveIndices(account.address)
+            // A live read with a coin no send from this app reserved, not the balance alone: a
+            // source a send just emptied and hid still lists its spent coins until that is in a
+            // block, and REST lags the same way (iOS 46bde0ad `liveFunded`, audit 2026-12-01-3 S3).
             val funded = WalletManager.fundedWaitingIndices(waiting, addressByIndex, balances)
+                .filter { index -> addressByIndex[index]?.let { walletEngine.holdsUnreservedKaspa(it) } == true }
+                .toSet()
             if (funded.isNotEmpty()) {
                 walletManager.setWaitingReceiveIndices(account.address, waiting - funded)
                 val stored = walletManager.getHiddenSpendingIndices(account.address)

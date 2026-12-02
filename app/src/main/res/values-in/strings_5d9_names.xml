@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s kedaluwarsa dalam 3 hari</string>
+    <string name="names_reminder_1day">%1$s kedaluwarsa besok</string>
+    <string name="names_err_no_manifest">Tidak ada manifes registri .kachat: %1$s</string>
+    <string name="names_err_dry_run_manifest">Manifes .kachat berasal dari uji coba; registri itu tidak ada</string>
+    <string name="names_err_wrong_node_network">Node berada di %1$s, bukan %2$s</string>
+    <string name="names_err_key_mismatch">Kunci penandatangan bukan kunci yang digunakan untuk membuat transaksi</string>
+    <string name="names_err_not_on_chain">%1$s tidak ada di chain (atau tidak dengan id covenant registri)</string>
+    <string name="names_err_bad_profile">Profil: %1$s</string>
+    <string name="names_err_submit_mismatch">Node menerima %1$s, yang diharapkan %2$s</string>
+</resources>

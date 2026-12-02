@@ -92,8 +92,10 @@ object ExplorerFormat {
     fun usdValue(dollars: Double): String =
         NumberFormat.getCurrencyInstance(locale()).apply { currency = Currency.getInstance("USD") }.format(dollars)
 
-    /** [sompi] in dollars at [price]. */
-    fun usd(sompi: Long, price: Double): String = usdValue(sompi / 100_000_000.0 * price)
+    /** [sompi] in dollars at [price]; "–" with no price: an unknown value is never shown as 0
+     *  (iOS 46bde0ad `ExplorerFormat.usd`, audit 2026-12-01-3 R6). */
+    fun usd(sompi: Long, price: Double?): String =
+        if (price == null || price <= 0) "\u2013" else usdValue(sompi / 100_000_000.0 * price)
 
     /** "35 TKAS", "0.2 TKAS": exact, trailing zeros dropped (iOS `KaspaUnit.amount`). */
     fun kas(sompi: Long): String = "${KaspaUnit.plain(sompi)} ${KaspaUnit.symbol}"

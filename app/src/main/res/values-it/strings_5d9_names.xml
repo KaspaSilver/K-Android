@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s scade tra 3 giorni</string>
+    <string name="names_reminder_1day">%1$s scade domani</string>
+    <string name="names_err_no_manifest">Nessun manifesto del registro .kachat: %1$s</string>
+    <string name="names_err_dry_run_manifest">Il manifesto .kachat proviene da una prova; quel registro non esiste</string>
+    <string name="names_err_wrong_node_network">Il nodo è su %1$s, non su %2$s</string>
+    <string name="names_err_key_mismatch">La chiave di firma non è quella per cui è stata creata la transazione</string>
+    <string name="names_err_not_on_chain">%1$s non è sulla chain (o non con l’id covenant del registro)</string>
+    <string name="names_err_bad_profile">Profilo: %1$s</string>
+    <string name="names_err_submit_mismatch">Il nodo ha accettato %1$s, era previsto %2$s</string>
+</resources>

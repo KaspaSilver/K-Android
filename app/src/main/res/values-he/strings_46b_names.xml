@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">מלכה</string>
+    <string name="names46_rook">צריח</string>
+    <string name="names46_bishop">רץ</string>
+    <string name="names46_knight">פרש</string>
+    <string name="names46_pawn">רגלי</string>
+    <string name="names46_king">מלך</string>
+    <string name="names46_update_k_usernames">עדכנו את K כדי להשתמש בשמות משתמש.</string>
+    <string name="names46_usernames_still_loading">שמות המשתמש עדיין נטענים. נסו שוב בעוד רגע.</string>
+    <string name="names46_usernames_went_wrong">משהו השתבש בשמות המשתמש. נסו שוב בעוד רגע.</string>
+    <string name="names46_offer_amount_changed">ההצעה הזו מכילה סכום שונה מזה שהוצג. לא נשלח דבר.</string>
+</resources>

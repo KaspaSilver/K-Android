@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Swap / Buy / Receive start sheets (iOS 5d9bb760) -->
+<resources>
+    <string name="wallet_swap">스왑</string>
+    <string name="wallet_swap_question">무엇을 스왑하시겠어요?</string>
+    <string name="wallet_swap_kusdt">Kaspa와 kUSDT</string>
+    <string name="wallet_swap_kusdt_sub">내 주소 중 하나에서 바로 Kaspa와 kUSDT 사이를 스왑합니다.</string>
+    <string name="wallet_swap_other">Kaspa와 다른 암호화폐</string>
+    <string name="wallet_swap_other_sub">Kaspa와 비트코인, 이더리움, USDT 등 사이를 스왑합니다.</string>
+    <string name="wallet_buy_question">무엇을 구매하시겠어요?</string>
+    <string name="wallet_buy_kusdt_card">직불카드로 kUSDT 구매</string>
+    <string name="wallet_card_mainnet_only">직불카드 구매는 메인넷에서만 가능합니다.</string>
+</resources>

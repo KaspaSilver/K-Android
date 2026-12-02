@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s की अवधि 3 दिनों में समाप्त होगी</string>
+    <string name="names_reminder_1day">%1$s की अवधि कल समाप्त होगी</string>
+    <string name="names_err_no_manifest">.kachat रजिस्ट्री का कोई मैनिफ़ेस्ट नहीं: %1$s</string>
+    <string name="names_err_dry_run_manifest">.kachat मैनिफ़ेस्ट एक परीक्षण रन से है; वह रजिस्ट्री मौजूद नहीं है</string>
+    <string name="names_err_wrong_node_network">नोड %1$s पर है, %2$s पर नहीं</string>
+    <string name="names_err_key_mismatch">हस्ताक्षर कुंजी वह कुंजी नहीं है जिसके लिए लेन-देन बनाया गया था</string>
+    <string name="names_err_not_on_chain">%1$s चेन पर नहीं है (या रजिस्ट्री की कवेनेंट आईडी के साथ नहीं)</string>
+    <string name="names_err_bad_profile">प्रोफ़ाइल: %1$s</string>
+    <string name="names_err_submit_mismatch">नोड ने %1$s स्वीकार किया, अपेक्षित था %2$s</string>
+</resources>

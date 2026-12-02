@@ -55,12 +55,38 @@ class PortfolioLedgerStore @Inject constructor(
         }
         if (changed.isEmpty()) return@withLock
         dao.insertAll(changed)
+        changed.map { it.walletAddress }.distinct().forEach(::markPortfolioListSaved)
         noteChanged()
     }
 
     /** A wallet's first "Portfolio 1": never stamped, so it stays a seed until it is touched. */
     suspend fun insertSeed(seed: PortfolioEntity) = writeMutex.withLock {
         database.portfolioDefinitionDao().insert(seed.copy(updatedAtMillis = null))
+        markPortfolioListSaved(seed.walletAddress)
+    }
+
+    // -------------------------------------------------------------------------
+    // Whether a wallet ever had a portfolio list (iOS 5213b7a2 `hasSavedPortfolioList`)
+    // -------------------------------------------------------------------------
+    //
+    // iOS tells "no list saved" from "an empty list saved" by its UserDefaults key. Room has no
+    // such difference - an empty table is the same either way - so a flag per wallet records that
+    // a list was saved. An empty list with the flag means the person deleted every portfolio
+    // (owner, 2026-12-01): nothing is seeded again. No flag is a wallet that never had one.
+
+    private val listPrefs = context.getSharedPreferences("kachat_portfolio_lists", Context.MODE_PRIVATE)
+
+    private fun savedListKey(walletAddress: String) = "saved_" + walletAddress.replace(":", "_")
+
+    fun hasSavedPortfolioList(walletAddress: String?): Boolean {
+        if (walletAddress.isNullOrEmpty()) return false
+        return runCatching { listPrefs.getBoolean(savedListKey(walletAddress), false) }.getOrDefault(false)
+    }
+
+    fun markPortfolioListSaved(walletAddress: String?) {
+        if (walletAddress.isNullOrEmpty() || hasSavedPortfolioList(walletAddress)) return
+        runCatching { listPrefs.edit().putBoolean(savedListKey(walletAddress), true).apply() }
+            .onFailure { Log.w(TAG, "Portfolio list mark not saved", it) }
     }
 
     /**
@@ -168,6 +194,8 @@ class PortfolioLedgerStore @Inject constructor(
             database.portfolioDefinitionDao().deleteAllForWallet(walletAddress)
         }
         synchronized(feeLock) { feePrefs.edit().remove(feesKey(walletAddress)).apply() }
+        // iOS removes the list's key: the same seed imported again gets its "Portfolio 1" (5213b7a2)
+        runCatching { listPrefs.edit().remove(savedListKey(walletAddress)).apply() }
         _feeVersion.value = _feeVersion.value + 1
     }
 

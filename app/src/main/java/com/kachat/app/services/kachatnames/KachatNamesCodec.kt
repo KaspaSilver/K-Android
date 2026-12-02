@@ -23,15 +23,57 @@ import java.io.ByteArrayOutputStream
  */
 object KachatNames {
 
-    /** Errors the core throws. Messages are for logs and developer UI; the screens map them. */
-    class Failure(message: String) : Exception(message) {
+    /**
+     * Errors the core throws. [message] is the detail, in English, for logs and the code that
+     * matches on it; never shown. What people see is one of a few translated sentences picked
+     * from it ([shownKey], the English of a string resource the screens look up: iOS 46bde0ad,
+     * audit 2026-12-01-2 L28), or a sentence the thrower already wrote and translated for people
+     * ([peopleSentence], made with [forPeople]).
+     */
+    class Failure(message: String, val peopleSentence: String? = null) : Exception(message) {
         override fun equals(other: Any?): Boolean = other is Failure && other.message == message
         override fun hashCode(): Int = message.hashCode()
 
         /** True for [OUTDATED_REGISTRY] and [NEWER_REGISTRY] (compared by message, like every Failure). */
         val isOutdatedRegistry: Boolean get() = this == OUTDATED_REGISTRY || this == NEWER_REGISTRY
 
+        /** The English of the sentence people see for this failure (iOS `shownKey`); the screens
+         *  turn it into its string resource. */
+        val shownKey: String
+            get() {
+                val m = (message ?: "").lowercase()
+                fun has(vararg parts: String) = parts.any { m.contains(it) }
+                return when {
+                    this == OUTDATED_REGISTRY -> SHOWN_UPGRADING
+                    this == NEWER_REGISTRY -> SHOWN_UPDATE_K
+                    has("insufficient funds") -> SHOWN_NOT_ENOUGH_KAS
+                    has("a name is 1..32") -> SHOWN_NAME_LENGTH
+                    has("a name is a-z") -> SHOWN_NAME_CHARACTERS
+                    has("cannot start or end with") -> SHOWN_NAME_HYPHEN
+                    this == WAITS_FOR_EARLIER_TRANSACTION ||
+                        has("still being read", "yet - refresh", "no fee totals", "not on chain yet") ||
+                        m.startsWith("no gap") -> SHOWN_STILL_LOADING
+                    has("indexer", "rest api", "not found") -> SHOWN_CANT_CHECK
+                    else -> SHOWN_SOMETHING_WRONG
+                }
+            }
+
         companion object {
+            /** A sentence already written (and translated) for people, shown as it is (iOS
+             *  `Failure(forPeople:)`). */
+            fun forPeople(sentence: String): Failure = Failure(sentence, sentence)
+
+            // The sentences [shownKey] picks from (the iOS keys).
+            const val SHOWN_UPGRADING = "The .kachat registry is being upgraded. Names open here again once the new registry is live."
+            const val SHOWN_UPDATE_K = "Update K to use usernames."
+            const val SHOWN_NOT_ENOUGH_KAS = "Not enough KAS on your chatting address for this."
+            const val SHOWN_NAME_LENGTH = "A name is 1 to 32 characters."
+            const val SHOWN_NAME_CHARACTERS = "Use a-z, 0-9 and hyphens only."
+            const val SHOWN_NAME_HYPHEN = "A name can't start or end with a hyphen."
+            const val SHOWN_STILL_LOADING = "Usernames are still loading. Try again in a moment."
+            const val SHOWN_CANT_CHECK = "The registry can't be checked right now. Try again in a moment."
+            const val SHOWN_SOMETHING_WRONG = "Something went wrong with usernames. Try again in a moment."
+
             /**
              * The manifest describes a registry this app doesn't build for: an earlier one (v1 - v3)
              * or a later one than v5 ([NEWER_REGISTRY]). Not an error to show as one: the screens say

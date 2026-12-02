@@ -113,7 +113,10 @@ fun NfcCardBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
 
     fun show(error: Throwable) {
         if (error is CancellationException) throw error
-        errorMessage = (error as? NfcCardException)?.userMessage(context) ?: error.message
+        // Anything else goes through the one user-facing mapper, never its raw message
+        // (iOS 5d9bb760, audit 2026-12-01 M11).
+        errorMessage = (error as? NfcCardException)?.userMessage(context)
+            ?: com.kachat.app.util.UserFacingError.message(error, context.getString(R.string.something_went_wrong))
     }
 
     fun backToStart() {
@@ -354,7 +357,10 @@ fun NfcCardRestoreScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
 
     fun show(error: Throwable) {
         if (error is CancellationException) throw error
-        errorMessage = (error as? NfcCardException)?.userMessage(context) ?: error.message
+        // Anything else goes through the one user-facing mapper, never its raw message
+        // (iOS 5d9bb760, audit 2026-12-01 M11).
+        errorMessage = (error as? NfcCardException)?.userMessage(context)
+            ?: com.kachat.app.util.UserFacingError.message(error, context.getString(R.string.something_went_wrong))
     }
 
     fun readCard() {

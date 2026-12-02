@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats (iOS 46bde0ad); translations from its Localizable.strings -->
+<resources>
+    <string name="chats46_resync_indexer_unavailable">Подключение к индексатору недоступно. Проверьте настройки подключения и попробуйте снова.</string>
+</resources>

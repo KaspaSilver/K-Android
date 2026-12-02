@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">올바른 서버 URL이 아닌 것 같습니다.</string>
+    <string name="net46_nc_sign_in_first">Nextcloud를 연결하기 전에 K 계정에 로그인하세요.</string>
+    <string name="net46_nc_unexpected_response">Nextcloud 서버에서 예상치 못한 응답을 받았습니다.</string>
+    <string name="net46_nc_no_backup_found">이 Nextcloud 서버에서 K 백업을 찾지 못했습니다.</string>
+    <string name="net46_nc_backup_locked">Nextcloud가 백업 파일을 잠갔습니다(HTTP 423). 다른 기기나 동기화가 지금 이 파일을 읽거나 쓰고 있습니다. 1분 후 다시 시도하세요. 계속 발생하면 서버에 잠금이 남아 있는 것이니 occ로 해제하세요(유지 관리 모드 켜기, 파일 잠금 비우기, 끄기).</string>
+    <string name="net46_backup_decrypt_failed">백업을 복호화할 수 없습니다. 다른 계정의 백업일 수 있습니다.</string>
+    <string name="net46_nc_http_error">Nextcloud가 HTTP %1$d을(를) 반환했습니다.</string>
+    <string name="net46_nc_download_stopped">백업 다운로드가 일찍 중단되었습니다(%1$d / %2$d바이트). 서버에서 변경된 것이 없으니 다시 시도해도 안전합니다.</string>
+    <string name="net46_nc_upload_cut_off">백업 업로드가 중간에 끊겼습니다. 서버에 %1$d / %2$d바이트만 저장되었습니다. 이 기기와 Nextcloud 사이의 무언가가 큰 업로드를 일찍 끊고 있습니다.</string>
+</resources>

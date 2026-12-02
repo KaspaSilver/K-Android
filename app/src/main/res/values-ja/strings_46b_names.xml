@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">クイーン</string>
+    <string name="names46_rook">ルーク</string>
+    <string name="names46_bishop">ビショップ</string>
+    <string name="names46_knight">ナイト</string>
+    <string name="names46_pawn">ポーン</string>
+    <string name="names46_king">キング</string>
+    <string name="names46_update_k_usernames">ユーザー名を使うには K をアップデートしてください。</string>
+    <string name="names46_usernames_still_loading">ユーザー名を読み込み中です。少ししてからもう一度お試しください。</string>
+    <string name="names46_usernames_went_wrong">ユーザー名で問題が発生しました。少ししてからもう一度お試しください。</string>
+    <string name="names46_offer_amount_changed">このオファーの金額は表示された金額と異なります。何も送信されていません。</string>
+</resources>

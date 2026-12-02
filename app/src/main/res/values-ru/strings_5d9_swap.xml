@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">Выберите монету</string>
+    <string name="swap_what_get_question">Что вы хотите получить?</string>
+    <string name="swap_direction">Поменять направление</string>
+    <string name="swap_which_address_swap_with">С какого адреса вы хотите обменять?</string>
+    <string name="swap_kusdt_both_land">Ваши Kaspa и kUSDT уходят с этого адреса и приходят на него.</string>
+    <string name="swap_not_selected">Не выбрано</string>
+    <string name="swap_delete_n_swaps">Удалить обмены (%1$d)?</string>
+    <string name="swap_coins_unreadable_before_trade">K не удалось прочитать монеты этого адреса, чтобы проверить их перед сделкой. Ничего не отправлено. Повторите попытку чуть позже.</string>
+    <string name="swap_scheduled_post_holds_coins">Запланированный пост удерживает монеты на этом адресе до публикации. Ничего не отправлено. Совершите сделку с другого адреса или после выхода поста.</string>
+</resources>

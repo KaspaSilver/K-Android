@@ -77,6 +77,79 @@ import java.util.Date
 import java.util.Locale
 
 /**
+ * What Add to Portfolio records (iOS `PortfolioCandidateTransaction`): an on-chain transaction from
+ * an address's history, or a swap from Buy/Sell History (iOS 5d9bb760, owner 2026-12-01: the same
+ * two steps as a transaction).
+ */
+data class PortfolioCandidateTransaction(
+    /** What the Transaction (or Swap) section shows: the txid, ChangeNOW's exchange id, or a
+     *  Trestly trade's Kaspa txid. */
+    val txId: String,
+    /** Your own address it came from or went to, recorded with the row; empty for none. */
+    val address: String,
+    val amountKas: Double,
+    val isOutgoing: Boolean,
+    val timestampMillis: Long,
+    /** What the row is recorded under, so adding it again warns: the txid, or for a swap
+     *  [com.kachat.app.services.SwapService.swapSourceTxId]. */
+    val sourceTxId: String,
+    val isSwap: Boolean = false,
+    /** A swap's type ("buy" / "sell"), its price when the other coin was dollars, and its note. */
+    val presetType: String? = null,
+    val presetPricePerKas: Double? = null,
+    /** Lowercase currency code of [presetPricePerKas]. */
+    val presetPriceCurrency: String? = null,
+    val presetNotes: String? = null,
+    /** Other keys the same money may already be recorded under, checked for duplicates too (iOS
+     *  46bde0ad, audit 2026-12-01-2 M11): for a swap, its Kaspa transaction ids (a Trestly trade's
+     *  id, a ChangeNOW sale's deposit K paid), which an add from the address's history records. */
+    val otherKeys: List<String> = emptyList(),
+) {
+    companion object {
+        fun of(tx: ColdStorageAddressDiscovery.AddressTransaction, address: String) = PortfolioCandidateTransaction(
+            txId = tx.txId,
+            address = address,
+            amountKas = tx.amountSompi / 100_000_000.0,
+            isOutgoing = tx.sent,
+            // A transaction with no block time yet is still in the mempool; "now" is the honest
+            // stand-in and the date is editable anyway.
+            timestampMillis = tx.blockTimeMillis ?: System.currentTimeMillis(),
+            sourceTxId = tx.txId,
+        )
+
+        /** A ChangeNOW or Trestly swap (iOS 5d9bb760 `init(swapId:shownId:...)`). */
+        fun swap(
+            swapId: String, shownId: String, address: String, amountKas: Double, type: String,
+            timestampMillis: Long, pricePerKas: Double?, priceCurrency: String?, notes: String,
+            /** The swap's Kaspa txids ([com.kachat.app.services.SwapService.kaspaTxIds], M11). */
+            otherKeys: List<String> = emptyList(),
+        ) = PortfolioCandidateTransaction(
+            txId = shownId,
+            address = address,
+            amountKas = amountKas,
+            isOutgoing = type == "sell",
+            timestampMillis = timestampMillis,
+            sourceTxId = com.kachat.app.services.SwapService.swapSourceTxId(swapId),
+            isSwap = true,
+            presetType = type,
+            presetPricePerKas = pricePerKas,
+            presetPriceCurrency = priceCurrency,
+            presetNotes = notes,
+            otherKeys = com.kachat.app.services.SwapService.swapSourceTxId(swapId).let { own -> otherKeys.filter { it != own } },
+        )
+
+        /** The price a candidate brings with it, as typed text: a swap paid in dollars, when the app
+         *  counts in that currency too; null means the day's price is looked up (iOS 5d9bb760). */
+        fun presetPriceText(candidate: PortfolioCandidateTransaction, appCurrency: String): String? {
+            val price = candidate.presetPricePerKas ?: return null
+            if (!(price > 0) || !price.isFinite()) return null
+            if (!candidate.presetPriceCurrency.equals(appCurrency, ignoreCase = true)) return null
+            return trimmedAmount(price, 6)
+        }
+    }
+}
+
+/**
  * Adds an on-chain transaction to a portfolio: pick the portfolio, then check over what is being
  * recorded, then confirm. Mirrors iOS's `AddToPortfolioSheet`.
  *
@@ -84,7 +157,6 @@ import java.util.Locale
  * after it belongs to, and a half sheet cannot hold a picker AND five fields without becoming a
  * scroll.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddToPortfolioSheet(
     tx: ColdStorageAddressDiscovery.AddressTransaction,
@@ -94,36 +166,75 @@ fun AddToPortfolioSheet(
     onDismiss: () -> Unit,
     onAdded: (String) -> Unit,
 ) {
+    AddToPortfolioSheet(
+        candidate = remember(tx, address) { PortfolioCandidateTransaction.of(tx, address) },
+        viewModel = viewModel,
+        onDismiss = onDismiss,
+        onAdded = onAdded,
+    )
+}
+
+/** [AddToPortfolioSheet] for any candidate: a transaction, or a swap from Buy/Sell History. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddToPortfolioSheet(
+    candidate: PortfolioCandidateTransaction,
+    viewModel: PortfolioViewModel,
+    onDismiss: () -> Unit,
+    onAdded: (String) -> Unit,
+) {
     com.kachat.app.util.AppText.init(androidx.compose.ui.platform.LocalContext.current)
     val colors = LocalAppColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    // A full sheet everywhere it opens (iOS 5d9bb760, owner 2026-12-01): the details step is a
+    // whole form.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val portfolios by viewModel.portfolios.collectAsState()
     val activePortfolioId by viewModel.activePortfolioId.collectAsState()
     val currencyCode by viewModel.currency.collectAsState()
 
-    val amountKas = tx.amountSompi / 100_000_000.0
+    val amountKas = candidate.amountKas
     // Editable, like iOS: the block time is when the chain saw it, which is not always when the
     // trade you are recording actually happened.
-    var timestamp by remember { mutableStateOf(tx.blockTimeMillis ?: System.currentTimeMillis()) }
+    var timestamp by remember { mutableStateOf(candidate.timestampMillis) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
     var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedName by remember { mutableStateOf("") }
     // Money leaving the address is a sale, money arriving is a buy. Both editable: a transfer
-    // between your own addresses is neither, and only you know which it was.
-    var type by remember { mutableStateOf(if (tx.sent) "sell" else "buy") }
+    // between your own addresses is neither, and only you know which it was. A swap brings its own.
+    var type by remember { mutableStateOf(candidate.presetType ?: if (candidate.isOutgoing) "sell" else "buy") }
     var amountText by remember { mutableStateOf(trimmedAmount(amountKas)) }
-    var priceText by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
+    // A swap paid in dollars carries its own price, used when the app counts in dollars too;
+    // otherwise the day's price, as for any transaction (iOS 5d9bb760).
+    var priceText by remember { mutableStateOf(PortfolioCandidateTransaction.presetPriceText(candidate, currencyCode).orEmpty()) }
+    var notes by remember { mutableStateOf(candidate.presetNotes.orEmpty()) }
     var isLookingUpPrice by remember { mutableStateOf(false) }
     var alreadyAdded by remember { mutableStateOf(false) }
     // Set on the first Confirm tap, so a second tap before the sheet closes adds nothing (iOS 5848fb0).
     var isSaving by remember { mutableStateOf(false) }
+    // Every key this transaction may already be in a portfolio under: its own, the swap's Kaspa
+    // transactions, and for a plain transaction the Buy/Sell History swap it belongs to (iOS
+    // 46bde0ad, audit 2026-12-01-2 M11). Worked out once, as the sheet opens.
+    val duplicateKeys = remember(candidate) {
+        com.kachat.app.services.PortfolioSwapKeys.duplicateKeys(
+            sourceTxId = candidate.sourceTxId,
+            otherKeys = candidate.otherKeys,
+            isSwap = candidate.isSwap,
+            txId = candidate.txId,
+            swapKeysForTxId = { viewModel.swapPortfolioKeys(it) },
+        )
+    }
+    // With no portfolio (every one deleted, iOS 5213b7a2, owner 2026-12-01) step 1 makes one first.
+    val hasNoPortfolios by viewModel.hasNoPortfolios.collectAsState()
+    var newPortfolioName by remember { mutableStateOf(com.kachat.app.services.PortfolioManager.defaultName(1)) }
+    val haptic = com.kachat.app.util.rememberHaptics()
 
     // The price ON THAT DAY, not today's: today's price on a transaction from last year would
     // quietly misstate every figure the portfolio derives from it.
     LaunchedEffect(timestamp) {
+        // a swap's own price is already in: nothing to look up
+        if (priceText.isNotEmpty()) return@LaunchedEffect
         isLookingUpPrice = true
         val dayStart = Calendar.getInstance().apply {
             timeInMillis = timestamp
@@ -154,14 +265,30 @@ fun AddToPortfolioSheet(
                         .padding(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (selectedId == null) {
+                    if (selectedId == null && hasNoPortfolios && portfolios.isEmpty()) {
+                        Text(tr(R.string.kp_add_to_portfolio_9eb23), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        // No portfolio yet: name one, and the details step opens on it (iOS 5213b7a2).
+                        CreateFirstPortfolioSection(
+                            name = newPortfolioName,
+                            onNameChange = { newPortfolioName = it },
+                            onCreate = { name ->
+                                viewModel.createPortfolio(name) { made ->
+                                    if (made == null) return@createPortfolio
+                                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                    selectedId = made.id
+                                    selectedName = made.name
+                                    alreadyAdded = made.id in viewModel.portfolioIdsContaining(duplicateKeys)
+                                }
+                            },
+                        )
+                    } else if (selectedId == null) {
                         Text(tr(R.string.kp_add_to_portfolio_9eb23), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         // iOS's list section header over the portfolios.
                         Text(tr(R.string.kp_which_portfolio_a39e0), color = colors.textSecondary, fontSize = 13.sp)
                         // Which portfolios already hold this transaction, so the duplicate is visible
                         // while the choice is being made rather than only after it - same as iOS, and the
-                        // same question the swap chooser asks.
-                        val duplicateIds = viewModel.portfolioIdsContaining(tx.txId)
+                        // same question the swap chooser asks. Under any of its keys (M11).
+                        val duplicateIds = viewModel.portfolioIdsContaining(duplicateKeys)
                         portfolios.forEach { portfolio ->
                             val isDuplicate = portfolio.id in duplicateIds
                             Row(
@@ -204,7 +331,7 @@ fun AddToPortfolioSheet(
                         val summaryDate = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(Date(timestamp))
                         Text(
                             stringResource(
-                                if (tx.sent) com.kachat.app.R.string.shell54_sent_on else com.kachat.app.R.string.shell54_received_on,
+                                if (candidate.isOutgoing) com.kachat.app.R.string.shell54_sent_on else com.kachat.app.R.string.shell54_received_on,
                                 formatKasAmount(amountKas),
                                 summaryDate,
                             ),
@@ -242,8 +369,8 @@ fun AddToPortfolioSheet(
                                         timestampMillis = timestamp,
                                         notes = notes.trim().ifBlank { null },
                                         portfolioId = selectedId,
-                                        sourceAddress = address,
-                                        sourceTxId = tx.txId,
+                                        sourceAddress = candidate.address.ifEmpty { null },
+                                        sourceTxId = candidate.sourceTxId,
                                         // the price was looked up and shown in it (iOS e0ecf6ec)
                                         currency = currencyCode,
                                     )
@@ -359,9 +486,12 @@ fun AddToPortfolioSheet(
                             }
                         }
 
-                        Text(tr(R.string.kp_transaction_1a7b7), color = colors.textSecondary, fontSize = 12.sp)
                         Text(
-                            tx.txId,
+                            if (candidate.isSwap) stringResource(R.string.wallet_swap) else tr(R.string.kp_transaction_1a7b7),
+                            color = colors.textSecondary, fontSize = 12.sp,
+                        )
+                        Text(
+                            candidate.txId,
                             color = colors.textPrimary,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,

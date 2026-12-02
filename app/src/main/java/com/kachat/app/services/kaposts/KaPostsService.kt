@@ -330,6 +330,10 @@ class KaPostsApiException(message: String, cause: Throwable, val code: String? =
  *  `KaPostsAPIError.tooLong`). The same text never fits on a later try. */
 class KaPostTooLongException(message: String) : IllegalStateException(message)
 
+/** Posts is turned off: nothing is scheduled with the indexer (iOS 5d9bb760
+ *  `KaPostsAPIError.postsOff`, audit 2026-12-01 L13). */
+class KaPostsOffException(message: String) : IllegalStateException(message)
+
 /** The action was made as another account than the one open now: never signed or sent (iOS
  *  f954738 `KaPostsAPIError.accountChanged`, "The account changed, so this wasn't sent."). */
 class KaPostAccountChangedException(message: String) : IllegalStateException(message)
@@ -1021,6 +1025,8 @@ class KaPostsService @Inject constructor(
      * notification for that user. Deduped; malformed entries and the author's own key dropped.
      */
     suspend fun submitPost(text: String, mentionedPubkeys: List<String> = emptyList(), expectedOwner: String? = null): String {
+        // Posts off: nothing posts (iOS 46bde0ad, audit 2026-12-01-2 L13).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) throw postsOff()
         checkOwner(expectedOwner)
         val b64 = KaPostsProtocol.b64(KaPostsProtocol.KACHAT_MARKER + text)
         val pubkey = requesterPubkey()
@@ -1079,6 +1085,8 @@ class KaPostsService @Inject constructor(
         mentionedPubkeys: List<String> = emptyList(),
         expectedOwner: String? = null,
     ): String {
+        // Posts off: nothing posts (iOS 46bde0ad, audit 2026-12-01-2 L13).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) throw postsOff()
         checkOwner(expectedOwner)
         val b64 = KaPostsProtocol.b64(KaPostsProtocol.KACHAT_MARKER + question)
         val csv = KaPostsProtocol.pollOptionsCsv(options)
@@ -1115,12 +1123,21 @@ class KaPostsService @Inject constructor(
      * the account the post was scheduled as: checked here, after the caller's mention lookup
      * waited, and again once the coins were read, so another account never signs it (iOS audit
      * 2026-11-29).
+     *
+     * [reusing] (an edit, owner 2026-12-01; iOS 5d9bb760) is the original's coins: the new version
+     * spends only those, so at most one of the two can ever go out; [avoidingIds] is the id of
+     * every version so far ([KaPostScheduledEntry.allIds]), none of which the new one may have
+     * (audit 2026-12-01 H1).
      */
     suspend fun buildScheduledPost(
         text: String,
         mentionedPubkeys: List<String> = emptyList(),
         expectedOwner: String? = null,
+        reusing: List<String>? = null,
+        avoidingIds: Set<String> = emptySet(),
     ): ScheduledTransaction {
+        // Posts off: nothing posts (iOS 46bde0ad, audit 2026-12-01-2 L13).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) throw postsOff()
         checkOwner(expectedOwner)
         val b64 = KaPostsProtocol.b64(KaPostsProtocol.KACHAT_MARKER + text)
         val pubkey = requesterPubkey()
@@ -1128,7 +1145,13 @@ class KaPostsService @Inject constructor(
         val signature = sign(KaPostsProtocol.postSigningString(b64, mentions))
         val payload = KaPostsProtocol.postPayload(pubkey, signature, b64, mentions)
         if (!payloadFitsOneTransaction(payload)) throw tooLong()
-        val built = scheduledTxBuilder.buildSignedPayloadSelfSend(payload.toByteArray(Charsets.UTF_8)).getOrThrow()
+        // Turned off while the mentions were looked up (iOS 46bde0ad, audit 2026-12-01-2 L13).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) throw postsOff()
+        val built = if (reusing != null) {
+            scheduledTxBuilder.buildSignedPayloadSelfSendReusing(payload.toByteArray(Charsets.UTF_8), reusing, avoidingIds).getOrThrow()
+        } else {
+            scheduledTxBuilder.buildSignedPayloadSelfSend(payload.toByteArray(Charsets.UTF_8)).getOrThrow()
+        }
         // The coin read waited on the network: still the account it was scheduled as.
         checkOwner(expectedOwner)
         return ScheduledTransaction(
@@ -1140,6 +1163,9 @@ class KaPostsService @Inject constructor(
 
     /** Hands a signed post to the indexer to submit at [notBeforeMs]. */
     suspend fun scheduleOnServer(txId: String, transaction: RawTransaction, notBeforeMs: Long) {
+        // Owed cancels are the only scheduled-post calls made with Posts off (iOS 5d9bb760, audit
+        // 2026-12-01 L13).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) throw postsOff()
         val pubkey = requesterPubkey()
         val signature = sign(KaPostsProtocol.scheduleSigningString(txId, notBeforeMs))
         val client = api()
@@ -1168,6 +1194,7 @@ class KaPostsService @Inject constructor(
 
     /** What the indexer is holding for this wallet, and how each one went. */
     suspend fun fetchScheduledPosts(): List<KScheduledPost> {
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) throw postsOff()
         val requester = requesterPubkey()
         return get(KScheduledPostsResponse::class.java, "scheduled-posts", mapOf("pubkey" to requester)) {
             it.getScheduledPosts(requester)
@@ -1266,6 +1293,8 @@ class KaPostsService @Inject constructor(
         val current = runCatching { walletManager.getAddress() }.getOrNull()
         if (current != expectedOwner) throw accountChanged()
     }
+
+    private fun postsOff() = KaPostsOffException(appContext.getString(com.kachat.app.R.string.posts_turned_off))
 
     private fun tooLong() = KaPostTooLongException(appContext.getString(com.kachat.app.R.string.kaposts_post_too_long))
 

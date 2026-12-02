@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Postingan ini sudah terbit, jadi tidak bisa diedit.</string>
+    <string name="posts_turned_off">Postingan dinonaktifkan.</string>
+    <string name="posts_changes_being_saved">Perubahan postingan ini sedang disimpan. Coba lagi sebentar lagi.</string>
+    <string name="posts_busy_right_now">Postingan ini sedang diproses. Coba lagi sebentar lagi.</string>
+    <string name="posts_changed_while_editing">Postingan ini berubah saat Anda mengeditnya, jadi perubahan Anda tidak disimpan.</string>
+    <string name="posts_couldnt_check_gone_out">Tidak dapat memeriksa apakah postingan ini sudah terkirim, jadi tidak diubah. Coba lagi sebentar lagi.</string>
+    <string name="posts_about_to_go_out">Postingan ini akan segera terbit, jadi tidak bisa diedit.</string>
+    <string name="posts_edit_saved_in_drafts">Postingan yang diedit tidak bisa dijadwalkan. Sudah disimpan di Draf.</string>
+    <string name="posts_edit_saved_in_other_drafts">Akun berubah, jadi postingan yang diedit tidak dijadwalkan. Postingan disimpan di Draf akun tersebut.</string>
+    <string name="posts_couldnt_save_changes">Perubahan tidak bisa disimpan</string>
+    <string name="posts_edit_scheduled_post">Edit Postingan Terjadwal</string>
+    <string name="posts_too_long_for_coins">Postingan ini terlalu panjang untuk koin yang dijadwalkan untuknya. Batalkan dan jadwalkan lagi.</string>
+    <string name="posts_banner_liked">%1$s menyukai postingan Anda</string>
+    <string name="posts_banner_disliked">%1$s tidak menyukai postingan Anda</string>
+    <string name="posts_banner_tipped">%1$s memberi tip pada postingan Anda</string>
+    <string name="posts_banner_tipped_amount">%1$s memberi tip pada postingan Anda: %2$s</string>
+    <string name="posts_banner_replied">%1$s membalas postingan Anda</string>
+    <string name="posts_banner_quoted">%1$s mengutip postingan Anda</string>
+    <string name="posts_banner_reposted">%1$s membagikan ulang postingan Anda</string>
+    <string name="posts_banner_followed">%1$s mengikuti Anda</string>
+    <string name="posts_banner_mentioned">%1$s menyebut Anda dalam postingan</string>
+    <string name="posts_banner_interacted">%1$s berinteraksi dengan postingan Anda</string>
+</resources>

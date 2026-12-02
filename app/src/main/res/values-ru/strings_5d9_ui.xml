@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">Сумма должна быть больше нуля</string>
+    <string name="ui_err_admin_membership">Менять участников может только администратор группы.</string>
+    <string name="ui_err_admin_group_photo">Менять фото группы может только администратор группы.</string>
+    <string name="ui_err_admin_rename">Переименовать группу может только администратор группы.</string>
+    <string name="ui_err_admin_resend_invites">Повторно отправлять приглашения может только администратор группы.</string>
+    <string name="ui_err_unknown_group">Неизвестная группа.</string>
+    <string name="ui_err_invalid_channel_name">Недопустимое название комнаты</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API перегружен</string>
+    <string name="ui_err_indexer_not_answering">Индексатор не отвечает</string>
+    <string name="ui_err_too_much_history">Слишком большая история для чтения из сети</string>
+    <string name="ui_err_not_enough_kaspa">Недостаточно Kaspa: у вас %1$s KAS, а нужно %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">Для этой отправки нужно больше %1$d входов. Сначала объедините UTXO этого адреса, затем попробуйте снова.</string>
+    <string name="ui_err_too_many_inputs">Выбрано слишком много входов (%1$d). В транзакции Kaspa помещается около %2$d входов - выберите меньше или сначала объедините этот адрес.</string>
+    <string name="ui_err_renamed_members">Название изменено, но %1$d участник(ов) могли ещё не получить обновление.</string>
+    <string name="ui_err_group_key_members">Ключ группы изменён, но %1$d участник(ов) могли ещё не получить его.</string>
+    <string name="ui_err_invites_not_sent">%1$d приглашений по-прежнему не удалось отправить.</string>
+    <string name="ui_never">Никогда</string>
+</resources>

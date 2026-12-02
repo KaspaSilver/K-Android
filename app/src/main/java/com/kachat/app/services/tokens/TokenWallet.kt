@@ -62,6 +62,8 @@ class TokenWallet @Inject constructor(
     private val notificationCenter: GlobalNotificationCenterStore,
     private val noticeBubbles: NoticeBubbleStore,
     private val storeRelay: dagger.Lazy<KusdtStoreRelay>,
+    /** The per-address bell and ping switches, shared with Received KAS (iOS 46bde0ad S5, N6). */
+    private val addressActivity: dagger.Lazy<com.kachat.app.services.AddressActivityNotifier>,
 ) {
     /** The tokens KaChat shows, in order. */
     val tokens: List<WalletToken> = listOf(WalletToken.KUSDT)
@@ -227,8 +229,11 @@ class TokenWallet @Inject constructor(
         }
     }
 
+    /** What a failed lookup says: the app's own words, never a raw exception (iOS 5d9bb760
+     *  `UserFacingError`, audit 2026-12-01 M11). Trestly's own failures keep their sentence. */
     private fun describe(e: Exception): String =
-        (e as? KusdtBalances.Failure)?.message ?: e.localizedMessage ?: context.getString(R.string.trestly_no_answer)
+        (e as? KusdtBalances.Failure)?.message
+            ?: com.kachat.app.util.UserFacingError.message(e, context.getString(R.string.trestly_no_answer))
 
     private class Target(val spendingIndex: Int?, val address: String)
 
@@ -621,11 +626,14 @@ class TokenWallet @Inject constructor(
             }
         }
         _holdings.value = _holdings.value + (token.id to list.filter { it.units > 0 || it.coins > 0 })
-        // every output of the send: it can only be yours if it's change, or a send to yourself
-        val seenKey = seenKey(account, token)
-        val seen = prefs.getStringSet(seenKey, null)?.toMutableSet() ?: mutableSetOf()
-        for (index in 0 until prepared.rpc.outputsCount) seen += "${prepared.txid}:$index"
-        prefs.edit().putStringSet(seenKey, seen).apply()
+        // Every output of the send: it can only be yours if it's change, or a send to yourself.
+        // Saved as outpoint -> last seen, and only once the account has had its first look:
+        // creating a known set before it would skip that look (iOS 46bde0ad, audit 2026-12-01-3 N3).
+        seenMap(account, token)?.let { known ->
+            val seen = known.toMutableMap()
+            for (index in 0 until prepared.rpc.outputsCount) seen["${prepared.txid}:$index"] = now
+            saveSeenMap(seen, account, token)
+        }
         scope.launch {
             delay(4_000)
             refresh()
@@ -692,8 +700,15 @@ class TokenWallet @Inject constructor(
         val byHolding = synchronized(lock) { coins }
         val current = byHolding.values.flatten()
         val known = seenOutpoints(account, token)
+        // Each holding's own address, read now, before any await (iOS 46bde0ad, audit
+        // 2026-12-01-3 S5: the bell's and the ping's switches are looked up by this, never by
+        // whatever account is active later).
+        val holdingAddresses = holdingAddressMap(account, token, byHolding.keys)
         // coins waiting for their chat notice stay "new", so a later refresh looks at them again
         val held = HashSet<String>()
+        // the account changed during the REST reads: nothing is filed or remembered for it, so
+        // its next refresh looks at these coins again (iOS 46bde0ad, audit 2026-12-01-3 N4)
+        var abandoned = false
         try {
             if (known == null) return // first look: learn, don't announce
             val fresh = current.filter { it.outpointKey !in known }
@@ -707,6 +722,7 @@ class TokenWallet @Inject constructor(
                 .mapTo(HashSet()) { it.lowercase() }
 
             val received = ArrayList<Pair<String, Long>>()
+            val receivedOutpoints = ArrayList<String>()
             val checked = HashMap<String, Pair<Boolean, Long?>>()
             // Whether any coin announced now came in the last few minutes: only those ring. Coins
             // that came while K was closed or this account was signed out go to the bell quietly,
@@ -716,8 +732,17 @@ class TokenWallet @Inject constructor(
             for ((holdingId, list) in byHolding) {
                 for (coin in list) {
                     if (coin.outpointKey !in freshKeys) continue
-                    val (own, at) = checked.getOrPut(coin.transactionId) {
-                        isOwnTransfer(coin.transactionId, known, ownAddresses, fallback = ownCoinSpent)
+                    val cached = checked[coin.transactionId]
+                    val (own, at) = if (cached != null) cached else {
+                        val read = isOwnTransfer(coin.transactionId, known, ownAddresses, fallback = ownCoinSpent)
+                        checked[coin.transactionId] = read
+                        // Each read is an await: an account switch meanwhile would file this coin
+                        // in the next account's bell and history (iOS 46bde0ad, audit 2026-12-01-3 N4).
+                        if (currentAccount() != account) {
+                            abandoned = true
+                            return
+                        }
+                        read
                     }
                     if (own || coin.state.amount <= 0) continue
                     val key = coin.outpointKey
@@ -734,23 +759,72 @@ class TokenWallet @Inject constructor(
                         continue
                     }
                     synchronized(awaitingNotice) { awaitingNotice.remove(key) }
-                    // a contact's Send Dollars the chat already showed and announced: no second banner
-                    if (!filedByChat) {
+                    val address = holdingAddresses[holdingId]
+                    // a contact's Send Dollars the chat already showed and announced: no second
+                    // banner; an address whose notifications are off stays out of the bell too
+                    // (iOS 46bde0ad, owner 2026-12-01). Still recorded below, so its history and
+                    // switching back on are right.
+                    if (!filedByChat && listsInBell(address)) {
                         received += holdingId to coin.state.amount
-                        // an unknown time counts as now, as the chats' banners have it (C10)
-                        if (isWithinRingWindow(at, now)) anyCurrent = true
+                        receivedOutpoints += key
+                        // An unknown time counts as now, as the chats' banners have it (C10). Only
+                        // a holding whose address rings counts: Settings' spending-address switch
+                        // holds for kUSDT as for Kaspa (iOS 46bde0ad, audit 2026-12-01-3 N6); the
+                        // bell still gets the row.
+                        if (ringsOnReceive(address, isChatting = holdingId == TokenHolding.CHATTING_ID) &&
+                            isWithinRingWindow(at, now)) anyCurrent = true
                         if (at != null) newest = maxOf(newest ?: at, at)
                     }
                     record(TokenActivity("${coin.transactionId}:$holdingId:received", TokenActivity.Kind.RECEIVED.raw,
                         coin.state.amount, "", at ?: System.currentTimeMillis(), holdingId = holdingId), token, account)
                 }
             }
-            // The bell always gets it; only the ping follows the switches (iOS 01f71184, owner 2026-11-27).
+            // The bell gets it unless its address's notifications are off (iOS 46bde0ad, owner
+            // 2026-12-01); the app-wide switches only decide the ping (iOS 01f71184, owner 2026-11-27).
             if (received.isEmpty()) return
-            postReceived(received, token, ring = anyCurrent && notificationsEnabled(), happenedAtMs = newest)
+            // still the account these coins were read for (iOS 46bde0ad, audit 2026-12-01-3 N4)
+            if (currentAccount() != account) {
+                abandoned = true
+                return
+            }
+            postReceived(received, receivedOutpoints, token, ring = anyCurrent && notificationsEnabled(), happenedAtMs = newest)
         } finally {
-            rememberSeen(current.filter { it.outpointKey !in held }, account, token)
+            if (!abandoned) rememberSeen(current.filter { it.outpointKey !in held }, account, token)
         }
+    }
+
+    /**
+     * Each holding id's address for [account], from the holdings this refresh found; a holding not
+     * listed there falls back to its derived address while [account] is still the active one (iOS
+     * 46bde0ad `holdingAddressMap`, audit 2026-12-01-3 S5). Derives on a miss.
+     */
+    private fun holdingAddressMap(account: String, token: WalletToken, holdingIds: Set<String>): Map<String, String> {
+        val map = HashMap<String, String>()
+        map[TokenHolding.CHATTING_ID] = account
+        for (holding in _holdings.value[token.id].orEmpty()) map[holding.id] = holding.address
+        if (currentAccount() != account) return map
+        val missing = holdingIds.filter { it !in map }.mapNotNull { holdingIndex(it) }
+        if (missing.isEmpty()) return map
+        val derived = runCatching { walletManager.deriveSpendingAddresses(missing) }.getOrDefault(emptyMap())
+        for ((index, address) in derived) map["s$index"] = address
+        return map
+    }
+
+    /** Whether a received coin on this holding goes in the bell: its address's own notification
+     *  switch (Manage Addresses' ⋮, shared with Received KAS). Off, it's left out entirely. The
+     *  address is the holding's own (iOS 46bde0ad, audit 2026-12-01-3 S5); unknown, it's listed. */
+    private fun listsInBell(address: String?): Boolean {
+        if (address == null) return true
+        return runCatching { addressActivity.get().listsInBell(address) }.getOrDefault(true)
+    }
+
+    /** Whether a received coin on this holding pings, as Kaspa's: the address's own switch, and
+     *  Settings' spending-address switch for a spending address (iOS 46bde0ad, audit 2026-12-01-3
+     *  N6). An unknown address follows the Chatting Address's rule only when it is the chatting
+     *  holding. */
+    private suspend fun ringsOnReceive(address: String?, isChatting: Boolean): Boolean {
+        if (address == null) return isChatting
+        return runCatching { addressActivity.get().ringsOnReceiveNow(address, isChatting) }.getOrDefault(isChatting)
     }
 
     /** Coins on the Chatting Address waiting for a chat notice, by outpoint, with when first seen. */
@@ -776,13 +850,16 @@ class TokenWallet @Inject constructor(
 
     /** [ring] false: the bell only, no notification (none of the coins is from the last few
      *  minutes); [happenedAtMs] dates the bell's row. */
-    private suspend fun postReceived(received: List<Pair<String, Long>>, token: WalletToken, ring: Boolean, happenedAtMs: Long?) {
+    private suspend fun postReceived(received: List<Pair<String, Long>>, outpoints: List<String>, token: WalletToken, ring: Boolean, happenedAtMs: Long?) {
         val total = received.sumOf { it.second }
         // Just "Received 1.00 kUSDT" (iOS, owner 2026-11-22): no "On your Chatting Address" line,
         // in the notification or the bell.
         val title = context.getString(R.string.token_received_title, TokenAmount.amount(total, token))
         val body = ""
-        val id = "token-received-${token.id}-${java.util.UUID.randomUUID()}"
+        // The same coins always make the same id, so a coin announced again (it dropped out of a
+        // refresh and came back) is refused by the bell's dedupe and replaces, not adds, the
+        // notification (iOS 46bde0ad, audit 2026-12-01-3 N3: this was a random UUID).
+        val id = receivedNoticeId(token.id, outpoints)
         if (ring) notificationHelper.showAddressActivity(title = title, text = body, dedupeKey = id, kind = NOTIFICATION_KIND)
         notificationCenter.record(id, NOTIFICATION_SOURCE, title, body, happenedAtMs ?: System.currentTimeMillis(), token.id)
     }
@@ -793,17 +870,39 @@ class TokenWallet @Inject constructor(
 
     private fun seenKey(account: String, token: WalletToken) = "token_seen_${token.id}_$account"
 
+    /** Outpoint -> when it was last seen (ms), as JSON (iOS 46bde0ad, audit 2026-12-01-3 N3). It
+     *  replaces the plain set under [seenKey], which is read once as all seen now and then removed. */
+    private fun seenMapKey(account: String, token: WalletToken) = "token_seenmap_${token.id}_$account"
+
     /** The coins known on this phone for the account; null before its first look. */
     private fun seenOutpoints(account: String, token: WalletToken): Set<String>? =
-        prefs.getStringSet(seenKey(account, token), null)?.toSet()
+        seenMap(account, token)?.keys
+
+    /** Outpoint -> last seen (ms); null before the account's first look. A set saved by an older
+     *  build reads as all seen now (iOS 46bde0ad `seenMap`). */
+    private fun seenMap(account: String, token: WalletToken): Map<String, Long>? {
+        prefs.getString(seenMapKey(account, token), null)?.let { raw ->
+            decodeSeenMap(raw)?.let { return it }
+        }
+        val legacy = runCatching { prefs.getStringSet(seenKey(account, token), null) }.getOrNull() ?: return null
+        val now = System.currentTimeMillis()
+        return legacy.associateWith { now }
+    }
+
+    /** Drops what wasn't seen within [SEEN_TTL_MS], keeps the newest [SEEN_CAP], and saves. */
+    private fun saveSeenMap(map: Map<String, Long>, account: String, token: WalletToken) {
+        val kept = trimSeenMap(map, System.currentTimeMillis())
+        prefs.edit().putString(seenMapKey(account, token), encodeSeenMap(kept)).remove(seenKey(account, token)).apply()
+    }
 
     private fun rememberSeen(list: List<KusdtBalances.Coin>, account: String, token: WalletToken) {
-        val key = seenKey(account, token)
-        val stored = prefs.getStringSet(key, null)?.toSet() ?: emptySet()
-        // the coins there now (and what Discover found), so the list never outgrows the wallet
-        val present = synchronized(lock) { coins.values.flatten().mapTo(HashSet()) { it.outpointKey } }
-        val next = stored.intersect(present) + list.map { it.outpointKey }
-        prefs.edit().putStringSet(key, next.toSet()).apply()
+        val present = synchronized(lock) { coins.values.flatten().map { it.outpointKey } }
+        // Known coins still there now are seen again; known coins missing now are kept until
+        // [SEEN_TTL_MS] (iOS 46bde0ad, audit 2026-12-01-3 N3: trimming to the coins present now
+        // announced a coin again when it came back). Coins not known yet are added only from
+        // [list] (a coin waiting for its chat notice stays unknown).
+        val next = rememberedSeen(seenMap(account, token).orEmpty(), present, list.map { it.outpointKey }, System.currentTimeMillis())
+        saveSeenMap(next, account, token)
     }
 
     // MARK: Checking while the app is open
@@ -909,7 +1008,7 @@ class TokenWallet @Inject constructor(
      */
     fun forgetLocalData(account: String) {
         val editor = prefs.edit()
-        for (token in tokens) for (kind in listOf("activity", "seen", "hidden", "shown", "receivewatch")) editor.remove("token_${kind}_${token.id}_$account")
+        for (token in tokens) for (kind in listOf("activity", "seen", "seenmap", "hidden", "shown", "receivewatch")) editor.remove("token_${kind}_${token.id}_$account")
         editor.apply()
         // What Trestly's code kept for each spending address's key (liquidity positions, followed
         // trades): read now, while the account's derived-address cache still exists (iOS
@@ -1115,6 +1214,67 @@ class TokenWallet @Inject constructor(
         /** Whether a coin made at [atMs] (null: unknown, so now) still rings at [nowMs]. */
         internal fun isWithinRingWindow(atMs: Long?, nowMs: Long): Boolean =
             atMs == null || nowMs - atMs <= RING_WINDOW_MS
+
+        /** How long a known coin is remembered after it was last seen (iOS 46bde0ad `seenTTL`,
+         *  audit 2026-12-01-3 N3): a coin that drops out of one refresh (a lagging node, Trestly
+         *  listing late) and comes back isn't new. Kept that long, and at most [SEEN_CAP]. */
+        internal const val SEEN_TTL_MS = 4 * 86_400_000L
+        internal const val SEEN_CAP = 2000
+
+        /** A holding id's spending index ("s3" -> 3); null for the Chatting Address. */
+        internal fun holdingIndex(id: String): Int? =
+            if (id.startsWith("s")) id.drop(1).toIntOrNull() else null
+
+        /** [map] without what wasn't seen within [SEEN_TTL_MS] of [nowMs], cut to the newest
+         *  [SEEN_CAP] (iOS 46bde0ad `saveSeenMap`). Pure, for tests. */
+        internal fun trimSeenMap(map: Map<String, Long>, nowMs: Long, cap: Int = SEEN_CAP): Map<String, Long> {
+            val cutoff = nowMs - SEEN_TTL_MS
+            val kept = map.filterValues { it >= cutoff }
+            if (kept.size <= cap) return kept
+            return kept.entries.sortedByDescending { it.value }.take(cap).associate { it.key to it.value }
+        }
+
+        /** The known coins after a look (iOS 46bde0ad `rememberSeen`): known ones in [present] are
+         *  seen again at [nowMs], known ones missing are kept as they were (until the TTL), and
+         *  [added] become known. A coin present but not known and not in [added] stays unknown.
+         *  Pure, for tests. */
+        internal fun rememberedSeen(known: Map<String, Long>, present: Collection<String>, added: Collection<String>, nowMs: Long): Map<String, Long> {
+            val next = HashMap(known)
+            for (outpoint in present) if (outpoint in next) next[outpoint] = nowMs
+            for (outpoint in added) next[outpoint] = nowMs
+            return next
+        }
+
+        internal fun encodeSeenMap(map: Map<String, Long>): String {
+            val json = JSONObject()
+            for ((outpoint, at) in map) json.put(outpoint, at)
+            return json.toString()
+        }
+
+        /** Null when it can't be read: treated as no first look yet (it only learns). */
+        internal fun decodeSeenMap(raw: String): Map<String, Long>? = try {
+            val json = JSONObject(raw)
+            val out = HashMap<String, Long>()
+            for (outpoint in json.keys()) out[outpoint] = json.optLong(outpoint, 0L)
+            out
+        } catch (e: Exception) {
+            null
+        }
+
+        /** A short, stable hash (FNV-1a, 64-bit) for notification ids (iOS 46bde0ad `stableHash`). */
+        internal fun stableHash(text: String): String {
+            var hash = -0x340d631b7bdddcdbL // 0xcbf29ce484222325
+            for (byte in text.toByteArray(Charsets.UTF_8)) {
+                hash = hash xor (byte.toLong() and 0xffL)
+                hash *= 0x100000001b3L
+            }
+            return java.lang.Long.toUnsignedString(hash, 16)
+        }
+
+        /** A received notice's id: the same coins always make the same id (iOS 46bde0ad, audit
+         *  2026-12-01-3 N3). */
+        internal fun receivedNoticeId(tokenId: String, outpoints: List<String>): String =
+            "token-received-$tokenId-${stableHash(outpoints.sorted().joinToString(","))}"
 
         /** When a swap's coins are looked for again, seconds apart (iOS `followTrade`). */
         private val TRADE_FOLLOW_SECONDS = listOf(3L, 4L, 6L, 8L, 10L, 15L, 20L, 30L)

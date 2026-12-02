@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">用户名费用</string>
+    <string name="kn_fee_stats_last7">过去 7 天</string>
+    <string name="kn_fee_stats_last30">过去 30 天</string>
+    <string name="kn_fee_stats_note">用户名的价格作为网络手续费支付给 Kaspa 矿工。K 不收取任何费用。</string>
+    <string name="kn_fee_stats_failed">无法加载用户名费用。</string>
+</resources>

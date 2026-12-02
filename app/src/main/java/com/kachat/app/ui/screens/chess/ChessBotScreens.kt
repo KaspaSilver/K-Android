@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -383,6 +385,14 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
         game.start()
         vm.holdArcadeChallenges()
     }
+    // The board, and KaPost's composer over it (drawn in this same screen), hold Explorer links
+    // until the board is left (iOS 46bde0ad, audit 2026-12-01-2 L26, L27). Through
+    // OnScreenPresence, so a board kept but hidden holds nothing (audit 2026-12-01-3 P2).
+    val presenceId = "chess-bot-${game.id}"
+    com.kachat.app.ui.screens.OnScreenPresence(
+        appear = { com.kachat.app.services.arcade.GameCoverPresence.set(presenceId, up = true) },
+        disappear = { com.kachat.app.services.arcade.GameCoverPresence.set(presenceId, up = false) },
+    )
     ChessGameDock.Hold(lockedIn)
     LaunchedEffect(result) {
         val r = result ?: return@LaunchedEffect
@@ -634,12 +644,14 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         listOf(ChessPieceType.QUEEN, ChessPieceType.ROOK, ChessPieceType.BISHOP, ChessPieceType.KNIGHT).forEach { type ->
+                            // named for TalkBack (iOS 46bde0ad, audit 2026-12-01-2 L40)
+                            val pieceName = androidx.compose.ui.res.stringResource(ChessText.pieceNameRes(type))
                             Box(
                                 Modifier.size(60.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant).clickable {
                                     pendingPromotion = null
                                     haptic(IosHaptic.IMPACT_LIGHT)
                                     game.play(ChessMove(move.from, move.to, type))
-                                },
+                                }.semantics(mergeDescendants = true) { contentDescription = pieceName },
                                 contentAlignment = Alignment.Center,
                             ) { ChessPieceGlyph(ChessPiece(type, playerColor), fontSize = 44.sp) }
                         }
@@ -665,7 +677,7 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
                     onFailure = { error ->
                         if (error is com.kachat.app.services.SendOutcomeUnknownException) {
                             share = ChessBotShareState.Unconfirmed
-                            com.kachat.app.ui.screens.IosToasts.error(error.message.orEmpty())
+                            com.kachat.app.ui.screens.IosToasts.error(com.kachat.app.util.UserFacingError.message(error, shareContext.getString(com.kachat.app.R.string.send_outcome_unknown)))
                         } else {
                             val message = com.kachat.app.services.chess.ChessTournamentService.friendlySendErrorMessage(error)
                             share = ChessBotShareState.Failed(message)
@@ -805,14 +817,23 @@ private fun ChessBotEndOverlay(
                 Text(ChessText.format("%s is unlocked!", unlocked.name), color = Color(0xFFFF9500), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
             // Share to KaPost (the KaPost composer), once the win is on chain: what the post shows off can be looked up.
-            if (result is ChessBotResult.Won) {
+            // Posts off: no Share to KaPost once stamped; stamping and its retry still show (iOS
+            // 46bde0ad, audit 2026-12-01-2 L13).
+            val postsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+            if (result is ChessBotResult.Won && (postsOn || stamp != ChessBotGame.Stamp.Stamped)) {
                 // Nothing to do while it goes out, or once it may have gone through: no second
                 // stamp of the same game (iOS 4922804).
                 val waiting = stamp == ChessBotGame.Stamp.None || stamp == ChessBotGame.Stamp.Sending ||
                     stamp is ChessBotGame.Stamp.Unconfirmed || !share.allowsShare
                 Row(
                     Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFF9500))
-                        .clickable(enabled = !waiting) { if (stamp is ChessBotGame.Stamp.Failed) onRetryStamp() else onShare() }
+                        .clickable(enabled = !waiting) {
+                            when {
+                                stamp is ChessBotGame.Stamp.Failed -> onRetryStamp()
+                                com.kachat.app.ui.KaPostsFeature.isEnabled -> onShare()
+                                else -> Unit
+                            }
+                        }
                         .padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,

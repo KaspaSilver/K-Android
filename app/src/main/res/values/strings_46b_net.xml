@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">That doesn\'t look like a valid server URL.</string>
+    <string name="net46_nc_sign_in_first">Sign in to a K account before connecting Nextcloud.</string>
+    <string name="net46_nc_unexpected_response">Unexpected response from the Nextcloud server.</string>
+    <string name="net46_nc_no_backup_found">No K backup was found on this Nextcloud server.</string>
+    <string name="net46_nc_backup_locked">Nextcloud has the backup file locked (HTTP 423): another device or sync is reading or writing it right now. Try again in a minute. If it keeps happening, the lock is stale on the server - clear it with occ (maintenance mode on, empty the file locks, off).</string>
+    <string name="net46_backup_decrypt_failed">Could not decrypt the backup. It may belong to a different account.</string>
+    <string name="net46_nc_http_error">Nextcloud returned HTTP %1$d.</string>
+    <string name="net46_nc_download_stopped">The backup download stopped early (%1$d of %2$d bytes). Nothing on the server was changed, so trying again is safe.</string>
+    <string name="net46_nc_upload_cut_off">The backup upload was cut off: the server stored %1$d of %2$d bytes. Something between this device and Nextcloud is ending large uploads early.</string>
+</resources>

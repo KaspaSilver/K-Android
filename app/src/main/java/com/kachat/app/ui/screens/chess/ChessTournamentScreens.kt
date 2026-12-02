@@ -1373,6 +1373,14 @@ private fun ChessWaitingRoom(
     val vm: ChessTournamentViewModel = hiltViewModel()
     val service = vm.service
     HoldArena(service)
+    // An Explorer link waits for the room to close instead of opening over it (iOS 5d9bb760,
+    // audit 2026-12-01 L17), held two seconds while it hands over to the board, so a queued link
+    // can't land in between (iOS 46bde0ad, audit 2026-12-01-2 L27). Through OnScreenPresence: a
+    // room kept but hidden holds nothing (audit 2026-12-01-3 P2).
+    com.kachat.app.ui.screens.OnScreenPresence(
+        appear = { com.kachat.app.services.arcade.GameCoverPresence.set("chess-waiting", up = true) },
+        disappear = { com.kachat.app.services.arcade.GameCoverPresence.set("chess-waiting", up = false, holdingMs = 2_000L) },
+    )
     val serviceError by service.lastError.collectAsState()
     val colors = LocalAppColors.current
     val all by service.tournaments.collectAsState()
@@ -2379,6 +2387,24 @@ fun ChessTournamentGameScreen(tournamentId: String, gameId: String, navControlle
         }
     }
 
+    // A player's board (and the result screen over it) holds Explorer links until it's left, as
+    // the arcade and the 1:1 board do; a spectator's doesn't (iOS 46bde0ad, audit 2026-12-01-2
+    // L27). Through OnScreenPresence (audit 2026-12-01-3 P2); down held a second, so the result
+    // and the board, and the waiting room and the board, hand over without a queued link slipping
+    // in; the id is released by name if the game changes under this screen (P3).
+    val gameHold = remember { com.kachat.app.services.arcade.GameCoverPresence.Hold() }
+    var boardOnScreen by remember { mutableStateOf(false) }
+    val presenceId = "chess-arena-$tournamentId|$gameId"
+    val holdsGame = (boardOnScreen || showResult) && myColor != null
+    com.kachat.app.ui.screens.OnScreenPresence(
+        appear = { boardOnScreen = true },
+        disappear = {
+            boardOnScreen = false
+            gameHold.release()
+        },
+    )
+    LaunchedEffect(presenceId, holdsGame) { gameHold.update(presenceId, holdsGame) }
+
     // "1v1", "Round 1", "Semifinal" or "Final" (iOS 077d777 `titleText`).
     val title = game?.let { ChessText.roundTitle(it.round, isDuel = tournament?.isDuel == true) } ?: ChessText.string("Game")
     // A player in a game that is still on: no wandering off - back asks first, because leaving
@@ -2547,11 +2573,13 @@ fun ChessTournamentGameScreen(tournamentId: String, gameId: String, navControlle
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         listOf(ChessPieceType.QUEEN, ChessPieceType.ROOK, ChessPieceType.BISHOP, ChessPieceType.KNIGHT).forEach { type ->
+                            // named for TalkBack (iOS 46bde0ad, audit 2026-12-01-2 L40)
+                            val pieceName = stringResource(ChessText.pieceNameRes(type))
                             Box(
                                 Modifier.size(60.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant).clickable {
                                     pendingPromotion = null
                                     vm.launch { service.play(ChessMove(move.from, move.to, type), tournament, game) }
-                                },
+                                }.semantics(mergeDescendants = true) { contentDescription = pieceName },
                                 contentAlignment = Alignment.Center,
                             ) { ChessPieceGlyph(ChessPiece(type, myColor ?: ChessColor.WHITE), fontSize = 40.sp) }
                         }

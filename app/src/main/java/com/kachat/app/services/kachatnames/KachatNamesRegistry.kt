@@ -308,6 +308,13 @@ class KachatNamesRegistry @Inject constructor(
         identityMisses.clear()
         identityFailed.clear()
         profilesUnavailableUntil = 0L
+        // the fee rebuild was the other network's or account's (iOS 46bde0ad)
+        synchronized(feeRebuildLock) {
+            feeRebuildJob?.cancel()
+            feeRebuildJob = null
+            rebuiltFeeDays = null
+            feeRebuildFailedAt = null
+        }
         _lastError.value = null
         _refreshedAt.value = null
         bump()
@@ -522,8 +529,24 @@ class KachatNamesRegistry @Inject constructor(
         // a network switch while this walked: the answer is the other network's (iOS 4f8e14bb)
         if (preparedNetwork != m.network) return@withLock false
         val changed = report.applied.isNotEmpty() || _chainState.value == null
+        // A fee rebuild that finished while this walked: its totals go on this state, which is
+        // written over the copy it would have filled in, once this walk has taken the copy at
+        // least as far as the rebuild (iOS 46bde0ad, audit 2026-12-01-3 R1).
+        var feeTotalsFilled = false
+        if (rebuiltFeeDays != null) {
+            when (val adoption = withRebuiltFeeDays(state)) {
+                is FeeAdoption.Adopted -> {
+                    state = adoption.state
+                    rebuiltFeeDays = null
+                    feeTotalsFilled = true
+                }
+                FeeAdoption.NotYet -> Unit
+                FeeAdoption.Moot -> rebuiltFeeDays = null
+            }
+        }
         _chainState.value = state
         saveCache(state)
+        if (feeTotalsFilled) _feeTotalsRevision.update { it + 1 }
         changed
     } }
 
@@ -776,10 +799,23 @@ class KachatNamesRegistry @Inject constructor(
      * Addresses and KasSigner. Empty where the registry isn't launched; an address whose lookup
      * fails just isn't tagged (iOS 881ada6 `ownersOfNames(among:)`, gated by 7227d69).
      */
-    suspend fun ownersOfNames(addresses: List<String>): Set<String> {
-        if (!KachatNamesService.isLaunched || addresses.isEmpty()) return emptySet()
+    suspend fun ownersOfNames(addresses: List<String>): Set<String> = readOwnersOfNames(addresses).owners
+
+    /** [ownersOfNames], and whether every lookup answered. */
+    data class NameOwnersRead(val owners: Set<String>, val complete: Boolean)
+
+    /**
+     * [ownersOfNames], saying whether every lookup answered (iOS 46bde0ad
+     * `readOwnersOfNames(among:)`). A failed read isn't "no names": anything that acts on the
+     * absence of a name (Manage Addresses' one-time tidy hides the addresses holding none) must
+     * check [NameOwnersRead.complete] first (audit 2026-12-01-3 S2). An address that can't hold a
+     * name (not a regular one on this network) is a complete answer.
+     */
+    suspend fun readOwnersOfNames(addresses: List<String>): NameOwnersRead {
+        if (!KachatNamesService.isLaunched || addresses.isEmpty()) return NameOwnersRead(emptySet(), true)
         if (refreshedAt.value == null) refresh()
         val owners = mutableSetOf<String>()
+        var complete = true
         for (address in addresses) {
             val key = keyOf(address) ?: continue
             val owned = try {
@@ -787,11 +823,12 @@ class KachatNamesRegistry @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
+                complete = false
                 continue
             }
             if (owned.isNotEmpty()) owners.add(address)
         }
-        return owners
+        return NameOwnersRead(owners, complete)
     }
 
     /**
@@ -946,6 +983,238 @@ class KachatNamesRegistry @Inject constructor(
             }
             // registry v4 has no price changes: every event is a name's (iOS c8f1086)
             else -> (_chainState.value?.events ?: emptyList()).reversed().take(200)
+        }
+    }
+
+    /** What usernames have paid the network over the last 7 and 30 days and all time, in sompi
+     *  (the Usernames screen's stats button, iOS 30eefd5b). A name's price is paid to miners as fee.
+     *  Null: this source can't tell (the screen shows "–"; iOS 5d9bb760). */
+    data class FeeStats(val last7d: Long?, val last30d: Long?, val total: Long?)
+
+    /**
+     * The indexer's `/names/activity/stats` fees (every .kachat transaction's inputs minus outputs,
+     * once each) for 7 days and all time; 30 days from its `last30d` once served, until then the
+     * registry prices of the last 30 days' activity, which leave out only the network fee (about
+     * 0.1%). Without an indexer, or one with no fee totals, all three from the chain copy: its
+     * walked events and its day totals, which unlike the events are never trimmed (iOS 5d9bb760,
+     * audit 2026-12-01 M10).
+     */
+    suspend fun feeStats(): FeeStats {
+        val m = prepare()
+        val params = m.params
+        val now = KachatNames.nowMs()
+        val day = 86_400_000L
+        val src = _source.value
+        // The indexer not answering (a transport error, a 5xx) is not the same as an indexer that
+        // answered without fee totals (an older one: a 404 or no `fees`): both count from the
+        // chain copy, but only the first, when the copy can't answer, is the error shown (iOS
+        // 46bde0ad, audit 2026-12-01-2 L29).
+        var indexerError: Exception? = null
+        if (src is Source.Indexer) {
+            val fees = try {
+                IndexerApi.NamesStatsJson.parseFees(get(src.base, "/names/activity/stats"))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (indexerIsDown(e)) indexerError = e
+                null
+            }
+            val total = fees?.total?.toLongOrNull()
+            val week = fees?.last7d?.toLongOrNull()
+            if (fees != null && total != null && week != null) {
+                fees.last30d?.toLongOrNull()?.let { return FeeStats(week, it, total) }
+                // Page the activity back past 30 days (about 200 events a page). A page that
+                // fails counts the 30 days from the chain copy instead, or leaves them "–" (L29).
+                val month: Long? = try {
+                    val events = mutableListOf<Event>()
+                    var cursor: String? = null
+                    for (i in 0 until 25) {
+                        val path = "/names/activity?length=200" + (cursor?.let { "&cursor=$it" } ?: "")
+                        val (page, next) = IndexerApi.EventJson.parseEventsPage(get(src.base, path))
+                        events += page
+                        cursor = next
+                        val oldest = events.lastOrNull()?.at
+                        if (next.isNullOrEmpty() || oldest == null || oldest <= now - 30 * day) break
+                    }
+                    RegistryState.pricesPaid(events, now - 30 * day, params)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.i(TAG, "a page of the names activity failed (${e.message}); counting 30 days from the chain copy")
+                    try {
+                        feeChainCopy(m).pricesPaid(now - 30 * day, params)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                // never below the week's own total, which includes network fees
+                return FeeStats(week, month?.let { maxOf(it, week) }, total)
+            }
+            if (indexerError != null) {
+                Log.i(TAG, "the names indexer didn't answer for fee totals (${indexerError.message}); counting them from the chain copy")
+            } else {
+                Log.i(TAG, "the names indexer sent no fee totals; counting them from the chain copy")
+            }
+        }
+        val state = try {
+            feeChainCopy(m)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw indexerError ?: e
+        }
+        val total = state.pricesPaid(Long.MIN_VALUE, params)
+        if (total == null) rebuildFeeDaysIfNeeded(m)
+        return FeeStats(
+            last7d = state.pricesPaid(now - 7 * day, params),
+            last30d = state.pricesPaid(now - 30 * day, params),
+            total = total,
+        )
+    }
+
+    /** The chain copy fee totals are counted from: the current one on the chain, else the standby
+     *  copy (fee totals don't need it to the minute, only read to the tip once). */
+    private suspend fun feeChainCopy(m: Manifest): RegistryState {
+        if (_source.value == Source.Chain) return readChainState()
+        withContext(Dispatchers.IO) { loadChainCopyIfNeeded(m) }
+        val st = _chainState.value
+        if (st == null || st.reachedTip != true) {
+            throw KachatNames.Failure("the names indexer has no fee totals and the chain copy isn't read yet")
+        }
+        return st
+    }
+
+    // Fee totals for a copy saved before they existed (iOS 46bde0ad, audit 2026-12-01-2 L25)
+
+    private val _feeTotalsRevision = MutableStateFlow(0)
+    /** Bumped when a rebuild filled in a copy's day totals: the stats screen loads again. */
+    val feeTotalsRevision: StateFlow<Int> = _feeTotalsRevision.asStateFlow()
+    private val feeRebuildLock = Any()
+    @Volatile private var feeRebuildJob: kotlinx.coroutines.Job? = null
+    /** A finished rebuild's totals (with its network), waiting to be put on the copy: by the walk
+     *  under way when it ends (it writes its own state over the copy), else at once. */
+    @Volatile private var rebuiltFeeDays: Pair<String, RegistryState.FeeRebuild>? = null
+    /** When the last rebuild failed or stopped short of the tip (unix ms): it reads the whole
+     *  history, so it isn't started again on every stats visit (iOS 46bde0ad, audit 2026-12-01-3
+     *  R5). In memory only: a launch may try again. */
+    @Volatile private var feeRebuildFailedAt: Long? = null
+
+    /**
+     * A copy saved before the day totals existed, whose events were already trimmed, can't tell
+     * what usernames paid before its oldest event, so All Time stayed "–" for good. Rather than
+     * drop every saved copy (a format bump: every phone walks the whole history again, and a copy
+     * on the chain answers nothing until it's done), this walks the history once from the genesis
+     * on the side, in a throwaway state, only for such a copy, on a connection that isn't
+     * metered, and keeps only its day totals. The copy in use is never touched until then.
+     */
+    private fun rebuildFeeDaysIfNeeded(m: Manifest) {
+        synchronized(feeRebuildLock) {
+            if (feeRebuildJob != null || rebuiltFeeDays != null) return
+            val st = _chainState.value ?: return
+            if (st.feeDays != null || st.events.size < RegistryState.EVENTS_KEEP || meteredNetwork.isMetered) return
+            val failed = feeRebuildFailedAt
+            if (failed != null && System.currentTimeMillis() - failed < FEE_REBUILD_RETRY_AFTER_MS) return
+            Log.i(TAG, "the chain copy has no day totals and its events are trimmed; counting fees from the genesis")
+            val job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) { runFeeRebuild(m) }
+            feeRebuildJob = job
+            job.start()
+        }
+    }
+
+    private suspend fun runFeeRebuild(m: Manifest) {
+        val me = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+        val fresh = RegistryState.atGenesis(m)
+        val counted = HashSet<String>()
+        // every transaction it applies, untrimmed: the copy's catch-up check needs them all
+        val applied = HashSet<String>(fresh.applied)
+        var reachedTip = false
+        try {
+            for (pass in 0 until FEE_REBUILD_MAX_PASSES) {
+                if (preparedNetwork != m.network) break
+                kotlinx.coroutines.yield()
+                val report = walkOnce(fresh, m)
+                report.events.mapTo(counted) { it.txId }
+                applied.addAll(report.applied)
+                if (report.stale || report.reachedTip || !report.ranOutOfRounds) {
+                    reachedTip = report.reachedTip && !report.stale
+                    break
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // let go by `reset`, which may have started another since
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "counting fees from the genesis failed: ${e.message}")
+        }
+        synchronized(feeRebuildLock) {
+            if (feeRebuildJob !== me) return
+            feeRebuildJob = null
+            if (preparedNetwork != m.network) return
+            if (!reachedTip || fresh.feeDays == null) {
+                feeRebuildFailedAt = System.currentTimeMillis()
+                return
+            }
+            feeRebuildFailedAt = null
+            rebuiltFeeDays = m.network to RegistryState.FeeRebuild.of(fresh, counted, applied)
+        }
+        adoptRebuiltFeeDays(m)
+    }
+
+    private sealed class FeeAdoption {
+        class Adopted(val state: RegistryState) : FeeAdoption()
+        /** the copy is behind the rebuild's tip: kept until a walk takes it past */
+        object NotYet : FeeAdoption()
+        /** nothing to do any more (another network or registry, or the copy has totals) */
+        object Moot : FeeAdoption()
+    }
+
+    /**
+     * Puts a finished rebuild's totals on [state] when it still has none and has walked at least
+     * as far as the rebuild: the rebuild's days, plus the copy's own events the rebuild didn't
+     * count (applied after its tip). A copy still behind would add the transactions between its
+     * tip and the rebuild's a second time on its next walks (iOS 46bde0ad, audit 2026-12-01-3 R1).
+     */
+    private fun withRebuiltFeeDays(state: RegistryState): FeeAdoption {
+        val rebuilt = rebuiltFeeDays ?: return FeeAdoption.Moot
+        val m = service.manifest.value ?: return FeeAdoption.Moot
+        if (rebuilt.first != state.network || state.feeDays != null || !state.matches(m)) return FeeAdoption.Moot
+        val filled = state.adoptingFeeDays(rebuilt.second, m.params) ?: return FeeAdoption.NotYet
+        return FeeAdoption.Adopted(filled)
+    }
+
+    /** Puts a finished rebuild on the copy now; one waiting for no walk (the walk under way takes
+     *  it at its end, holding [stateMutex] until then). */
+    private suspend fun adoptRebuiltFeeDays(m: Manifest) {
+        val walkOn = stateMutex.withLock {
+            val st = _chainState.value ?: return
+            when (val adoption = withRebuiltFeeDays(st)) {
+                is FeeAdoption.Adopted -> {
+                    rebuiltFeeDays = null
+                    _chainState.value = adoption.state
+                    saveCache(adoption.state)
+                    _feeTotalsRevision.update { it + 1 }
+                    false
+                }
+                FeeAdoption.NotYet -> true
+                FeeAdoption.Moot -> {
+                    rebuiltFeeDays = null
+                    false
+                }
+            }
+        }
+        if (!walkOn) return
+        // the rebuild passed the copy while it ran: walk the copy on, and the walk puts the
+        // totals on once it's caught up ([walk])
+        scope.launch {
+            try {
+                walkShared(m)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "walking the copy past the fee rebuild failed: ${e.message}")
+            }
         }
     }
 
@@ -1810,6 +2079,11 @@ class KachatNamesRegistry @Inject constructor(
         private const val STANDBY_WALK_MS = 30 * 60 * 1000L
         private const val STANDBY_WALK_METERED_MS = 2 * 60 * 60 * 1000L
         private const val MAX_WALK_PASSES = 20
+        /** A fee rebuild that failed waits this long before it's tried again (iOS 46bde0ad,
+         *  audit 2026-12-01-3 R5). */
+        internal const val FEE_REBUILD_RETRY_AFTER_MS = 6 * 3600 * 1000L
+        /** The most walks a fee rebuild from the genesis takes (iOS: 200). */
+        private const val FEE_REBUILD_MAX_PASSES = 200
         /** How old a walk that reached the live UTXOs may be for its copy to answer. On the chain
          *  the walk repeats every minute; a copy older than this says only what the registry was
          *  (iOS 4f8e14bb). */

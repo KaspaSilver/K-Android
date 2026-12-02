@@ -55,6 +55,9 @@ class CardBuyEthereumProvider(
     private val iconDataUrl: String,
     private val tracker: CardBuyTracker,
     private val walletManager: WalletManager,
+    /** Bought as kUSDT only (Buy kUSDT with Debit Card): the order it makes is kept as such (iOS
+     *  46bde0ad, audit 2026-12-01-2 L7). */
+    val kusdtOnly: Boolean = false,
 ) {
     class ProviderError(val code: Int, override val message: String) : Exception(message)
 
@@ -279,7 +282,7 @@ class CardBuyEthereumProvider(
             val session = report?.get("session")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
             if (session != null && SESSION_PATTERN.matches(session)) {
                 val paid = report.get("paid")?.let { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && it.asBoolean } == true
-                tracker.follow(session, target, paid)
+                tracker.follow(session, target, paid, kusdtOnly)
             }
             null
         }

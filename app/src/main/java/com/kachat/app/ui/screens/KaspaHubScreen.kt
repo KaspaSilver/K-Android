@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -303,10 +307,12 @@ private object KaspaDockIconCache {
 }
 
 /**
- * The X over a Hub section opened while Kaspa Hub is off the dock (iOS 09c9e601
+ * The Close under a Hub section opened while Kaspa Hub is off the dock (iOS 09c9e601
  * `sectionWithoutHub`: every section switched off in Settings > Customization > Kaspa Hub, and a
- * link or Wallet's Your Usernames opens one): top right, a 36dp circle in the material fill; it
- * closes the section, back to the tab you came from. Back does the same.
+ * link or Wallet's Your Usernames opens one): a strip at the bottom with a capsule "Close" (an X
+ * and the word) in the material fill, so it never covers the section's own top-right button
+ * (Usernames' How it works, Portfolio, Cold Storage, the Explorer; iOS 5d9bb760, audit 2026-12-01
+ * L16). It closes the section, back to the tab you came from. Back does the same.
  */
 @Composable
 fun SectionWithoutHubClose(modifier: Modifier = Modifier, onClose: () -> Unit) {
@@ -314,22 +320,37 @@ fun SectionWithoutHubClose(modifier: Modifier = Modifier, onClose: () -> Unit) {
     val colors = com.kachat.app.ui.theme.LocalAppColors.current
     Box(
         modifier
-            .statusBarsPadding()
-            .padding(end = 16.dp, top = 4.dp)
-            .size(36.dp)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(colors.surfaceVariant.copy(alpha = 0.92f))
-            .clickable(onClickLabel = androidx.compose.ui.res.stringResource(R.string.close)) {
-                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                onClose()
-            },
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(top = 6.dp, bottom = 4.dp),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        Icon(
-            androidx.compose.material.icons.Icons.Default.Close,
-            contentDescription = androidx.compose.ui.res.stringResource(R.string.close),
-            tint = colors.textPrimary,
-            modifier = Modifier.size(20.dp),
-        )
+        androidx.compose.foundation.layout.Row(
+            Modifier
+                .height(40.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .background(colors.surfaceVariant.copy(alpha = 0.92f))
+                .clickable {
+                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                    onClose()
+                }
+                .padding(horizontal = 18.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                androidx.compose.material.icons.Icons.Default.Close,
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(16.dp),
+            )
+            androidx.compose.material3.Text(
+                androidx.compose.ui.res.stringResource(R.string.close),
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
     }
 }

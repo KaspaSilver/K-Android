@@ -21,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -270,7 +269,10 @@ fun AccountBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
     var checkIndexes by remember { mutableStateOf(emptyList<Int>()) }
     var answers by remember { mutableStateOf(emptyMap<Int, String>()) }
     var wrongIndexes by remember { mutableStateOf(emptySet<Int>()) }
-    var focusedWord by remember { mutableStateOf<Int?>(null) }
+    // The word being typed on the in-app keyboard: an offset into checkIndexes (iOS 5d9bb760,
+    // audit 2026-12-01 L9).
+    var activeCheckSlot by remember { mutableIntStateOf(0) }
+    val wordList = remember { viewModel.bip39Words }
     var passphraseAnswer by remember { mutableStateOf("") }
     var passphraseWrong by remember { mutableStateOf(false) }
 
@@ -284,6 +286,7 @@ fun AccountBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
         checkIndexes = words.indices.shuffled().take(BACKUP_WORDS_TO_CHECK).sorted()
         answers = emptyMap()
         wrongIndexes = emptySet()
+        activeCheckSlot = 0
         step = BackupStep.WORD_CHECK
     }
 
@@ -329,7 +332,9 @@ fun AccountBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    // The word check isn't in the scroll: the in-app keyboard scrolls its own
+                    // word boxes (iOS 5d9bb760, audit 2026-12-01 L9).
+                    .then(if (step == BackupStep.WORD_CHECK) Modifier else Modifier.verticalScroll(rememberScrollState()))
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
@@ -387,51 +392,29 @@ fun AccountBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
                     }
                     BackupStep.WORD_CHECK -> {
                         BackupHeading(stringResource(R.string.check_your_paper), stringResource(R.string.tap_each_box_and_type_that_word))
-                        for (index in checkIndexes) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(stringResource(R.string.word, index + 1), color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                val shape = RoundedCornerShape(10.dp)
-                                TextField(
-                                    value = answers[index].orEmpty(),
-                                    onValueChange = {
-                                        answers = answers + (index to it)
-                                        wrongIndexes = wrongIndexes - index
-                                    },
-                                    placeholder = { Text(stringResource(R.string.type_word_here, index + 1), color = colors.textSecondary) },
-                                    singleLine = true,
-                                    // The Password keyboard, so no keyboard learns the words.
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Password,
-                                        capitalization = KeyboardCapitalization.None,
-                                        autoCorrect = false,
-                                    ),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = colors.surface,
-                                        unfocusedContainerColor = colors.surface,
-                                        focusedTextColor = colors.textPrimary,
-                                        unfocusedTextColor = colors.textPrimary,
-                                        cursorColor = KaspaTeal,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(shape)
-                                        .onFocusChanged { state ->
-                                            if (state.isFocused) focusedWord = index else if (focusedWord == index) focusedWord = null
-                                        }
-                                        .border(
-                                            1.5.dp,
-                                            when {
-                                                index in wrongIndexes -> colors.danger
-                                                focusedWord == index -> KaspaTeal
-                                                else -> colors.textSecondary.copy(alpha = 0.5f)
-                                            },
-                                            shape,
-                                        ),
-                                )
-                            }
-                        }
+                        // Seed words go in on the app's own keyboard, never the system or a
+                        // third-party one, as Import and Backup Hygiene do (iOS 5d9bb760, audit
+                        // 2026-12-01 L9). A changed word clears its wrong mark.
+                        SeedPhraseKeyboard(
+                            wordCount = checkIndexes.size,
+                            words = checkIndexes.map { answers[it].orEmpty() },
+                            activeSlot = activeCheckSlot.coerceIn(0, maxOf(0, checkIndexes.size - 1)),
+                            wordList = wordList,
+                            modifier = Modifier.weight(1f),
+                            slotNumbers = checkIndexes.map { it + 1 },
+                            onWordsChange = { typed ->
+                                var updated = answers
+                                var cleared = wrongIndexes
+                                checkIndexes.forEachIndexed { offset, index ->
+                                    val word = typed.getOrNull(offset) ?: return@forEachIndexed
+                                    if (answers[index].orEmpty() != word) cleared = cleared - index
+                                    updated = updated + (index to word)
+                                }
+                                answers = updated
+                                wrongIndexes = cleared
+                            },
+                            onActiveSlotChange = { activeCheckSlot = it },
+                        )
                         if (wrongIndexes.isNotEmpty()) {
                             Text(stringResource(R.string.that_doesnt_match_check_your_paper_or), color = colors.danger, fontSize = 13.sp)
                             Text(

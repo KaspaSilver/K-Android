@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">ইউজারনেম ফি</string>
+    <string name="kn_fee_stats_last7">গত ৭ দিন</string>
+    <string name="kn_fee_stats_last30">গত ৩০ দিন</string>
+    <string name="kn_fee_stats_note">একটি ইউজারনেমের দাম নেটওয়ার্ক ফি হিসেবে ক্যাসপা মাইনারদের দেওয়া হয়। K কিছুই নেয় না।</string>
+    <string name="kn_fee_stats_failed">ইউজারনেম ফি লোড করা যায়নি।</string>
+</resources>

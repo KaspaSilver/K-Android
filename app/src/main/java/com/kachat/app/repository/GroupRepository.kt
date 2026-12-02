@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -267,15 +268,71 @@ class GroupRepository @Inject constructor(
         entries.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet()
     }.distinctUntilChanged()
 
-    /** Marks a group's thread as read as of now - backs the Group Chats tab's unread badge. Call when its thread screen opens. */
+    /** Marks a group's thread as read - backs the Group Chats tab's unread badge. Call when its thread screen opens.
+     *  Up to the newest incoming message by block time, not the phone's clock; never backward; from
+     *  now only with nothing stored (iOS 46bde0ad `markGroupAsRead`, audit 2026-12-01-3 C2). Late
+     *  arrivals held for it go too. */
     suspend fun markGroupRead(groupId: String, walletAddress: String = walletManager.getAddress()) {
-        database.groupDao().markGroupRead(groupId, walletAddress, System.currentTimeMillis())
+        val previous = database.groupDao().getGroup(groupId, walletAddress)?.lastReadAt
+        val newest = database.groupDao().newestIncomingBlockTime(groupId, walletAddress)
+        val marker = GroupLateUnread.readMarker(previous, newest, System.currentTimeMillis())
+        database.groupDao().markGroupRead(groupId, walletAddress, marker)
+        updateLateUnread(walletAddress) { it - groupId }
     }
 
     /** Forces a group back to "unread" - clears lastReadAt, the same state as never opened. */
     suspend fun markGroupUnread(groupId: String) {
         val walletAddress = walletManager.getAddress()
         database.groupDao().markGroupUnread(groupId, walletAddress)
+        updateLateUnread(walletAddress) { it - groupId }
+    }
+
+    // Late arrivals under a group's read marker, per wallet (iOS 46bde0ad `groupLateUnread`,
+    // audit 2026-12-01-3 C2): wallet -> group -> txIds, kept in [GroupLateUnread.PREFS].
+    private val lateUnreadPrefs by lazy { context.getSharedPreferences(GroupLateUnread.PREFS, Context.MODE_PRIVATE) }
+    private val lateUnread = MutableStateFlow<Map<String, Map<String, Set<String>>>>(emptyMap())
+    private val lateUnreadLock = Any()
+    private val lateUnreadType = object : TypeToken<Map<String, List<String>>>() {}.type
+
+    private fun lateUnreadOf(walletAddress: String): Map<String, Set<String>> = synchronized(lateUnreadLock) {
+        lateUnread.value[walletAddress]?.let { return@synchronized it }
+        val json = lateUnreadPrefs.getString(walletAddress, null)
+        val loaded: Map<String, Set<String>> = if (json == null) emptyMap() else runCatching {
+            gson.fromJson<Map<String, List<String>>>(json, lateUnreadType)
+                ?.mapValues { it.value.toSet() }.orEmpty()
+        }.getOrDefault(emptyMap())
+        lateUnread.value = lateUnread.value + (walletAddress to loaded)
+        loaded
+    }
+
+    private fun updateLateUnread(walletAddress: String, change: (Map<String, Set<String>>) -> Map<String, Set<String>>) = synchronized(lateUnreadLock) {
+        val current = lateUnreadOf(walletAddress)
+        val next = change(current).filterValues { it.isNotEmpty() }
+        if (next == current) return@synchronized
+        lateUnread.value = lateUnread.value + (walletAddress to next)
+        val edit = lateUnreadPrefs.edit()
+        if (next.isEmpty()) edit.remove(walletAddress) else edit.putString(walletAddress, gson.toJson(next.mapValues { it.value.toList() }))
+        edit.apply()
+    }
+
+    /** [groupId]'s late arrivals for [walletAddress], as they change. */
+    private fun lateUnreadFor(walletAddress: String, groupId: String): Flow<Set<String>> = kotlinx.coroutines.flow.flow {
+        lateUnreadOf(walletAddress)
+        emitAll(lateUnread.map { it[walletAddress]?.get(groupId).orEmpty() })
+    }.distinctUntilChanged()
+
+    /** Notes a just-stored incoming message as late (iOS 46bde0ad `noteLateUnreadIfNeeded`,
+     *  audit 2026-12-01-3 C2): see [GroupLateUnread.isLate]. */
+    private suspend fun noteLateUnreadIfNeeded(walletAddress: String, groupId: String, txId: String, blockTimestamp: Long) {
+        val marker = database.groupDao().getGroup(groupId, walletAddress)?.lastReadAt
+        val late = GroupLateUnread.isLate(
+            blockTimeMs = blockTimestamp,
+            markerMs = marker,
+            isOutgoing = false,
+            isViewing = notificationHelper.isViewingGroup(groupId),
+            isBackfill = isBackfill(blockTimestamp, walletAddress),
+        )
+        if (late) updateLateUnread(walletAddress) { held -> held + (groupId to GroupLateUnread.added(held[groupId].orEmpty(), txId)) }
     }
 
     /** True whenever a wallet is signed in, regardless of group state - not just an account kept
@@ -495,14 +552,25 @@ class GroupRepository @Inject constructor(
                     // either: the badge counted mail you could never see to clear (iOS 8cb4c88e,
                     // audit 2026-11-24 notifications). Hiding or unhiding redoes the count.
                     hiddenMembersIn(groupId),
-                ) { latest, unread, hidden ->
+                    // Late arrivals under the read marker count too (iOS 46bde0ad, audit
+                    // 2026-12-01-3 C2).
+                    lateUnreadFor(address, groupId),
+                ) { latest, unread, hidden, late ->
                     val decrypted = latest?.let {
                         val bag = groupSecretStore.loadBag(address, groupId)
                         if (bag == null) null else decryptCached(it, bag, groupId.hexToByteArray())
                     }?.takeUnless { GroupMemberStatus.isHiddenEnvelope(it.content) }
+                    // The late ones still stored, incoming, under the marker (newer ones are in
+                    // `unread` already), not a hidden member's.
+                    val lateRows: List<GroupMessageEntity> = if (late.isEmpty() || lastReadAt == null) emptyList() else
+                        database.groupDao().getMessagesByTxIds(address, late.take(999)).filter {
+                            it.groupId == groupId && !it.isOutgoing && it.blockTimestamp <= lastReadAt &&
+                                (it.senderAddress == null || it.senderAddress !in hidden)
+                        }
                     // A long voice note's or multi-part photo's parts count once (iOS 7c5c22e3
                     // `unreadUnits`): read the unread rows only when there are several.
                     val units = when {
+                        lateRows.isNotEmpty() -> groupUnreadUnits(groupId, address, lastReadAt, hidden, extra = lateRows) ?: (unread + lateRows.size)
                         hidden.isNotEmpty() && unread > 0 -> groupUnreadUnits(groupId, address, lastReadAt, hidden) ?: unread
                         unread > 1 -> groupUnreadUnits(groupId, address, lastReadAt) ?: unread
                         else -> unread
@@ -518,11 +586,16 @@ class GroupRepository @Inject constructor(
 
     /** The group's unread messages as units, a note's parts counted once, [hidden] members'
      *  left out; null when they can't be read (no secrets on this device), and the plain count
-     *  stands - with hidden members, the rows not theirs. */
-    private suspend fun groupUnreadUnits(groupId: String, walletAddress: String, lastReadAt: Long?, hidden: Set<String> = emptySet()): Int? {
-        val rows = database.groupDao().getUnreadOnce(groupId, walletAddress, lastReadAt)
+     *  stands - with hidden members, the rows not theirs. [extra]: late arrivals under the marker
+     *  (audit 2026-12-01-3 C2), counted with the rest. */
+    private suspend fun groupUnreadUnits(
+        groupId: String, walletAddress: String, lastReadAt: Long?, hidden: Set<String> = emptySet(),
+        extra: List<GroupMessageEntity> = emptyList(),
+    ): Int? {
+        val newer = database.groupDao().getUnreadOnce(groupId, walletAddress, lastReadAt)
             .filter { it.senderAddress == null || it.senderAddress !in hidden }
-        val plain = rows.size.takeIf { hidden.isNotEmpty() }
+        val rows = if (extra.isEmpty()) newer else (extra + newer).distinctBy { it.txId }.sortedBy { it.blockTimestamp }
+        val plain = rows.size.takeIf { hidden.isNotEmpty() || extra.isNotEmpty() }
         val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: return plain
         val groupIdBytes = runCatching { groupId.hexToByteArray() }.getOrNull() ?: return plain
         return com.kachat.app.util.VoicePartGrouping.unreadUnits(rows, groupPartAccessors { decryptCached(it, bag, groupIdBytes)?.content })
@@ -1730,6 +1803,9 @@ class GroupRepository @Inject constructor(
                     }
                     return
                 }
+                // Served after the group was read, under its marker: unread all the same (iOS
+                // 46bde0ad `noteLateUnreadIfNeeded`, audit 2026-12-01-3 C2).
+                noteLateUnreadIfNeeded(walletAddress, group.groupId, txId, blockTimestamp)
                 // A message that @'s you: a row in Profile's bell, whatever the group's
                 // notification setting (iOS d089011f `recordMentionIfAny`).
                 recordMentionIfAny(group, senderAddress, walletAddress, plaintext, txId, blockTimestamp)
@@ -1792,8 +1868,8 @@ class GroupRepository @Inject constructor(
         // same chain the reaction banner and the chat cards use.
         val senderLabel = groupSenderLabel(senderAddress, walletAddress, group)
         return when {
-            VoiceMessage.parseOrNull(plaintext) != null -> context.getString(com.kachat.app.R.string.group_notif_sent_voice, senderLabel)
-            ImageMessage.parseOrNull(plaintext) != null -> context.getString(com.kachat.app.R.string.sent_a_photo, senderLabel)
+            VoiceMessage.parseOrNull(plaintext) != null -> com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_sent_voice, senderLabel)
+            ImageMessage.parseOrNull(plaintext) != null -> com.kachat.app.util.tr(com.kachat.app.R.string.sent_a_photo, senderLabel)
             // A reply says its own words, a payment request link is a card in the chat, and any
             // other envelope gets its placeholder: the same rule as a 1:1 banner (iOS
             // NotificationService.unwrapReplyText).
@@ -1835,14 +1911,14 @@ class GroupRepository @Inject constructor(
         val senderLabel = groupSenderLabel(senderAddress, walletAddress, group)
         val emoji = reaction.emoji.trim().takeIf { it.isNotEmpty() }
         if (reaction.action != "add") {
-            return if (emoji != null) context.getString(com.kachat.app.R.string.group_notif_removed_reaction_emoji, senderLabel, emoji)
-            else context.getString(com.kachat.app.R.string.group_notif_removed_reaction, senderLabel)
+            return if (emoji != null) com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_removed_reaction_emoji, senderLabel, emoji)
+            else com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_removed_reaction, senderLabel)
         }
         return when {
-            targetIsMine && emoji != null -> context.getString(com.kachat.app.R.string.group_notif_reacted_emoji_yours, senderLabel, emoji)
-            targetIsMine -> context.getString(com.kachat.app.R.string.reacted_to_your_message_2, senderLabel)
-            emoji != null -> context.getString(com.kachat.app.R.string.group_notif_reacted_emoji_other, senderLabel, emoji)
-            else -> context.getString(com.kachat.app.R.string.reacted_to_a_message, senderLabel)
+            targetIsMine && emoji != null -> com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_reacted_emoji_yours, senderLabel, emoji)
+            targetIsMine -> com.kachat.app.util.tr(com.kachat.app.R.string.reacted_to_your_message_2, senderLabel)
+            emoji != null -> com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_reacted_emoji_other, senderLabel, emoji)
+            else -> com.kachat.app.util.tr(com.kachat.app.R.string.reacted_to_a_message, senderLabel)
         }
     }
 
@@ -3708,6 +3784,8 @@ class GroupRepository @Inject constructor(
         database.groupDao().deleteAllMessages(walletAddress)
         database.groupDao().deleteGroupSyncCursorsForWallet(walletAddress)
         deepBackfilledGroupKeys.clearWallet(walletAddress)
+        // late arrivals held unread (iOS 46bde0ad `groupLateUnreadKey`, audit 2026-12-01-3 C2)
+        updateLateUnread(walletAddress) { emptyMap() }
         groupSecretStore.clearInviteData(walletAddress)
         withContext(Dispatchers.IO) { groupSeenMessages.forgetWallet(walletAddress) }
         chainCatchUpCursors.keys.removeAll { it.startsWith("$walletAddress|") }

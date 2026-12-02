@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">El importe debe ser mayor que cero</string>
+    <string name="ui_err_admin_membership">Solo el administrador del grupo puede cambiar los miembros.</string>
+    <string name="ui_err_admin_group_photo">Solo el administrador del grupo puede cambiar la foto del grupo.</string>
+    <string name="ui_err_admin_rename">Solo el administrador del grupo puede cambiar el nombre del grupo.</string>
+    <string name="ui_err_admin_resend_invites">Solo el administrador del grupo puede reenviar las invitaciones.</string>
+    <string name="ui_err_unknown_group">Grupo desconocido.</string>
+    <string name="ui_err_invalid_channel_name">Nombre de sala no válido</string>
+    <string name="ui_err_rest_api_busy">La API REST de Kaspa está ocupada</string>
+    <string name="ui_err_indexer_not_answering">El indexador no responde</string>
+    <string name="ui_err_too_much_history">Hay demasiado historial para leerlo de la cadena</string>
+    <string name="ui_err_not_enough_kaspa">No hay suficiente Kaspa: tienes %1$s KAS y se necesitan %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">Este envío necesita más de %1$d entradas. Consolida primero los UTXO de esta dirección e inténtalo de nuevo.</string>
+    <string name="ui_err_too_many_inputs">Demasiadas entradas seleccionadas (%1$d). Las transacciones de Kaspa admiten unas %2$d entradas: selecciona menos o consolida primero esta dirección.</string>
+    <string name="ui_err_renamed_members">Nombre cambiado, pero puede que %1$d miembro(s) aún no hayan recibido el cambio.</string>
+    <string name="ui_err_group_key_members">La clave del grupo cambió, pero puede que %1$d miembro(s) aún no la hayan recibido.</string>
+    <string name="ui_err_invites_not_sent">%1$d invitación(es) aún no se pudieron enviar.</string>
+    <string name="ui_never">Nunca</string>
+</resources>

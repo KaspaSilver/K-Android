@@ -10,6 +10,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -250,6 +251,27 @@ class KaspadConnectionTest {
             listOf(protowire.Rpc.RpcNotifyCommand.NOTIFY_START, protowire.Rpc.RpcNotifyCommand.NOTIFY_START),
             synchronized(commands) { commands.toList() },
         )
+        conn.close()
+    }
+
+    @Test
+    fun `a stream the node ends cleanly fails its waiting call at once as a lost answer`() = runBlocking {
+        // iOS 5d9bb760, audit 2026-12-01 L22: the node takes the request, then ends the stream
+        // with an OK status and no answer.
+        startServer(object : RPCGrpcKt.RPCCoroutineImplBase() {
+            override fun messageStream(requests: Flow<Messages.KaspadRequest>): Flow<Messages.KaspadResponse> =
+                flow<Messages.KaspadResponse> { requests.first() }
+        })
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val conn = newConnection(scope)
+        conn.connect()
+        val started = System.currentTimeMillis()
+        val error = runCatching { callGetInfo(conn, timeoutMs = 10_000) }.exceptionOrNull()
+        val took = System.currentTimeMillis() - started
+        assertTrue("got $error", error is java.io.IOException)
+        assertTrue(com.kachat.app.services.SubmitConfirmation.isLostAnswer(error!!))
+        assertTrue("took ${took}ms, not failed at once", took < 5_000)
+        assertEquals(0, conn.pendingCount)
         conn.close()
     }
 }

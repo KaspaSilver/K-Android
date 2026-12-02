@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">Donna</string>
+    <string name="names46_rook">Torre</string>
+    <string name="names46_bishop">Alfiere</string>
+    <string name="names46_knight">Cavallo</string>
+    <string name="names46_pawn">Pedone</string>
+    <string name="names46_king">Re</string>
+    <string name="names46_update_k_usernames">Aggiorna K per usare i nomi utente.</string>
+    <string name="names46_usernames_still_loading">I nomi utente si stanno ancora caricando. Riprova tra un momento.</string>
+    <string name="names46_usernames_went_wrong">Qualcosa è andato storto con i nomi utente. Riprova tra un momento.</string>
+    <string name="names46_offer_amount_changed">Questa offerta contiene un importo diverso da quello mostrato. Non è stato inviato nulla.</string>
+</resources>

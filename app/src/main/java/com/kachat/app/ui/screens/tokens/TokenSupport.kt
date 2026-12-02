@@ -56,13 +56,11 @@ fun lowercasedKaspaAddress(text: String): String {
 internal fun isTokenScriptAddress(address: String?): Boolean =
     com.kachat.app.repository.ChatRepository.isScriptAddress(address)
 
-/** A history row's fee as Kaspa's rows write one: four decimals, eight under 0.001 KAS (iOS
- *  `TokenActivityRow.feeText`). */
-fun tokenFeeText(sompi: Long, symbol: String = com.kachat.app.util.KaspaUnit.symbol): String {
-    val kas = sompi / 100_000_000.0
-    val number = if (kas >= 0.001) String.format(java.util.Locale.US, "%.4f", kas) else String.format(java.util.Locale.US, "%.8f", kas)
-    return "$number $symbol"
-}
+/** A history row's fee exactly, trailing zeros trimmed ("0.0002 KAS"), as the send screens write
+ *  KAS (iOS 46bde0ad `TokenActivityRow.feeText`, audit 2026-12-01-2 L39: four places hid part of
+ *  it). */
+fun tokenFeeText(sompi: Long, symbol: String = com.kachat.app.util.KaspaUnit.symbol): String =
+    "${com.kachat.app.util.KaspaUnit.plain(sompi)} $symbol"
 
 /**
  * The token a payment bubble's text names ("Sent 12.50 kUSDT", Send Dollars; iOS 5b7c772c

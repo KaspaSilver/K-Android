@@ -259,6 +259,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.ui.text.style.TextAlign
 
 /**
@@ -1053,7 +1055,9 @@ private fun KaPostsFeedScreen(
     var drafts by remember { mutableStateOf(emptyList<KaPostSavedDraft>()) }
     fun reloadDrafts() { drafts = KaPostDraftStore.load(draftContext, viewModel.myAddress().orEmpty()) }
     // read off the main thread when the screen opens (audit L12)
-    LaunchedEffect(draftsAccount) {
+    // and again when a scheduled post's edit kept its words as a draft (iOS 5d9bb760)
+    val draftsRevision by viewModel.draftsRevision.collectAsState()
+    LaunchedEffect(draftsAccount, draftsRevision) {
         val account = viewModel.myAddress().orEmpty()
         drafts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { KaPostDraftStore.load(draftContext, account) }
     }
@@ -2028,6 +2032,9 @@ private fun KaPostsFeedScreen(
             onOpenShared = { txId -> openShared(txId) },
             onRepostTap = { repostHandler(it) },
             onViewEngagement = { engagementTarget = it },
+            // The tip sheet is a window of its own, composed after this thread, so it opens over
+            // it (iOS 46bde0ad, audit 2026-12-01-3 P1).
+            onTip = { tip(it) },
             focusReplyRemoteId = threadFocusReplyId,
             onFocusReplyHandled = { threadFocusReplyId = null },
             replyText = threadReplyText,
@@ -2076,6 +2083,13 @@ private fun KaPostsFeedScreen(
             onOpenFollowList = { followListPubkey = profile.pubkey; followListKind = it },
             onTip = { tip(it) },
             onReply = { replyComposerTarget = it },
+            // Tip beside Chat: a tip to the person, no post named (owner, 2026-12-01; iOS 46bde0ad).
+            // The sheet is a window composed after this profile's, so it opens over it (P1).
+            onTipPerson = { address ->
+                if (address != viewModel.myAddress()) {
+                    tipTarget = KaPostTipTarget(address, viewModel.posterDisplayName(address), null, asset = tipAssetInUse)
+                }
+            },
         )
     }
 
@@ -2276,15 +2290,41 @@ private fun KaPostsScheduledOverlay(viewModel: KaPostsViewModel, onClose: () -> 
     LaunchedEffect(Unit) { viewModel.refreshScheduledPosts() }
     // Why Cancel didn't, with the post still scheduled (iOS ee5ec98).
     val cancelError by viewModel.scheduledCancelError.collectAsState()
+    // What an edit had to say (iOS 5d9bb760: the same alert as Cancel's).
+    val editMessage by viewModel.scheduledEditMessage.collectAsState()
+    // Posts whose edit is being saved: busy rows (audit 2026-12-01 M5).
+    val savingIds by viewModel.scheduledEditing.collectAsState()
+    // A scheduled post opened to edit (owner, 2026-12-01).
+    var editingEntry by remember { mutableStateOf<com.kachat.app.services.KaPostScheduledEntry?>(null) }
+    // The row swiped open, one at a time.
+    var openSwipeKey by remember { mutableStateOf<Any?>(null) }
+    // Redrawn each minute, so the pencil and the tap go at the edit cutoff (iOS 5d9bb760
+    // `TimelineView(.everyMinute)`, audit 2026-12-01 M5).
+    var minuteNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(60_000L - now % 60_000L)
+            minuteNow = System.currentTimeMillis()
+        }
+    }
+    val is24HourClock = com.kachat.app.util.is24HourClock()
     KaPostsOverlayScaffold(title = stringResource(R.string.kpui_scheduled), onClose = onClose) {
-        cancelError?.let { messageRes ->
+        val alertText = cancelError?.let { stringResource(it) } ?: editMessage
+        alertText?.let { message ->
             com.kachat.app.ui.theme.IosAlertDialog(
-                onDismissRequest = { viewModel.clearScheduledCancelError() },
+                onDismissRequest = {
+                    viewModel.clearScheduledCancelError()
+                    viewModel.clearScheduledEditMessage()
+                },
                 // "Posts", not the old name (iOS 01f71184 release audit)
                 title = { Text(stringResource(R.string.tab_posts), color = colors.textPrimary) },
-                text = { Text(stringResource(messageRes), color = colors.textSecondary) },
+                text = { Text(message, color = colors.textSecondary) },
                 confirmButton = {
-                    TextButton(onClick = { viewModel.clearScheduledCancelError() }) {
+                    TextButton(onClick = {
+                        viewModel.clearScheduledCancelError()
+                        viewModel.clearScheduledEditMessage()
+                    }) {
                         Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
                     }
                 },
@@ -2329,7 +2369,30 @@ private fun KaPostsScheduledOverlay(viewModel: KaPostsViewModel, onClose: () -> 
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
             items(entries, key = { it.txId }) { entry ->
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                val saving = entry.txId in savingIds
+                // on the indexer's clock when it runs ahead (iOS 46bde0ad, audit 2026-12-01-2 L15)
+                val editable = com.kachat.app.services.ScheduledPostEdits.canEdit(
+                    entry.status, entry.notBeforeMs, com.kachat.app.services.KaPostsIndexerClock.now(minuteNow), saving,
+                )
+                val editLabel = stringResource(R.string.ab_edit)
+                // Swipe right to edit (iOS 5d9bb760 leading `.swipeActions`, full swipe).
+                SwipeActionsRow(
+                    key = entry.txId,
+                    openKey = openSwipeKey,
+                    onOpenKeyChange = { openSwipeKey = it },
+                    enabled = editable,
+                    leadingActions = if (editable) listOf(
+                        SwipeAction(Icons.Default.Edit, editLabel, KaspaTeal) { editingEntry = entry }
+                    ) else emptyList(),
+                    trailingActions = emptyList(),
+                ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // A tap opens it to edit, read again at tap time (iOS `canEditScheduled(entry)`).
+                        .clickable(enabled = editable) { if (viewModel.canEditScheduled(entry)) editingEntry = entry }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
                     Text(
                         entry.text,
                         color = colors.textPrimary,
@@ -2370,7 +2433,18 @@ private fun KaPostsScheduledOverlay(viewModel: KaPostsViewModel, onClose: () -> 
                             fontSize = 12.sp,
                             modifier = Modifier.weight(1f),
                         )
-                        if (entry.status == com.kachat.app.services.KaPostScheduledEntry.STATUS_SCHEDULED) {
+                        // A pencil marks one that can be edited; a spinner one being saved (iOS 5d9bb760).
+                        if (saving) {
+                            CircularProgressIndicator(color = statusTint, strokeWidth = 1.5.dp, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(10.dp))
+                        } else if (editable) {
+                            Icon(Icons.Default.Edit, contentDescription = null, tint = statusTint, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        // Nothing while its edit is being saved (audit 2026-12-01 M5).
+                        if (saving) {
+                            Unit
+                        } else if (entry.status == com.kachat.app.services.KaPostScheduledEntry.STATUS_SCHEDULED) {
                             Text(
                                 stringResource(R.string.cancel),
                                 color = colors.danger,
@@ -2388,13 +2462,16 @@ private fun KaPostsScheduledOverlay(viewModel: KaPostsViewModel, onClose: () -> 
                             )
                         }
                     }
-                    // Only on a failed post (iOS: caption2, secondary).
+                    // On a failed post, and a cancel the indexer made (iOS 46bde0ad, audit
+                    // 2026-12-01-2 M5; caption2, secondary).
                     entry.error?.takeIf {
-                        it.isNotBlank() && entry.status == com.kachat.app.services.KaPostScheduledEntry.STATUS_FAILED
+                        it.isNotBlank() && (entry.status == com.kachat.app.services.KaPostScheduledEntry.STATUS_FAILED ||
+                            entry.status == com.kachat.app.services.KaPostScheduledEntry.STATUS_CANCELLED)
                     }?.let { error ->
                         Spacer(Modifier.height(4.dp))
                         Text(error, color = colors.textSecondary, fontSize = 11.sp)
                     }
+                }
                 }
                 HorizontalDivider(color = colors.surfaceVariant)
             }
@@ -2403,6 +2480,24 @@ private fun KaPostsScheduledOverlay(viewModel: KaPostsViewModel, onClose: () -> 
             PullToRefreshContainer(state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter))
         }
         }
+    }
+    // The composer as Edit Scheduled Post, over the list (iOS 5d9bb760 `.fullScreenCover`).
+    editingEntry?.let { entry ->
+        KaPostComposerDialog(
+            title = stringResource(R.string.posts_edit_scheduled_post),
+            quoted = null,
+            submitLabel = stringResource(R.string.save),
+            onDismiss = { editingEntry = null },
+            onSubmit = { },
+            viewModel = viewModel,
+            initialText = entry.text,
+            onSchedulePost = { text, notBeforeMs ->
+                editingEntry = null
+                viewModel.saveScheduledEdit(entry, text, notBeforeMs, formatScheduledTime(notBeforeMs, is24HourClock))
+            },
+            editingScheduled = true,
+            initialScheduledAtMs = entry.notBeforeMs,
+        )
     }
 }
 
@@ -4092,6 +4187,12 @@ fun KaPostComposerDialog(
     sourceNotice: String? = null,
     /** Off when editing a post: its text stays as it is (iOS `!editingPost`). */
     attachesChallenge: Boolean = true,
+    /** Editing a scheduled post that hasn't gone out (owner 2026-12-01; iOS 5d9bb760
+     *  `editingScheduled`): its text and time, "Save" through [onSchedulePost]. No poll or thread,
+     *  the time can't be cleared, and closing discards the changes (no [onSaveDraft]). */
+    editingScheduled: Boolean = false,
+    /** The scheduled post's time, when editing one. */
+    initialScheduledAtMs: Long? = null,
 ) {
     val colors = LocalAppColors.current
     // A KaPlay challenge link (a bot's or an arcade score's) the post carries: taken out of the
@@ -4131,7 +4232,7 @@ fun KaPostComposerDialog(
     }
     var pollDurationHours by remember { mutableIntStateOf(24) }
     // Scheduling: when this post goes out instead of now, and the picker that sets it.
-    var scheduledAtMs by remember { mutableStateOf<Long?>(null) }
+    var scheduledAtMs by remember { mutableStateOf<Long?>(initialScheduledAtMs) }
     var showSchedulePicker by remember { mutableStateOf(false) }
     // Closing with something written used to throw it away silently, which is the whole reason
     // drafts exist.
@@ -4274,6 +4375,7 @@ fun KaPostComposerDialog(
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     when {
+                        editingScheduled -> submitLabel ?: stringResource(R.string.save)
                         pollEnabled -> stringResource(R.string.kpui_post_poll)
                         scheduledAtMs != null -> stringResource(R.string.kpui_schedule)
                         totalSegments > 1 -> stringResource(R.string.kpui_post_all, totalSegments)
@@ -4505,7 +4607,8 @@ fun KaPostComposerDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
+                    // No poll on an edited scheduled post (iOS 5d9bb760 `!editingScheduled`).
+                    if (pollAvailable) Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(if (pollEnabled) KaspaTeal else KaspaTeal.copy(alpha = 0.15f))
@@ -4574,7 +4677,8 @@ fun KaPostComposerDialog(
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f),
                     )
-                    Icon(
+                    // An edited scheduled post keeps a time: Reschedule moves it (iOS 5d9bb760).
+                    if (!editingScheduled) Icon(
                         Icons.Default.Close,
                         contentDescription = stringResource(R.string.kpui_post_now_instead),
                         tint = colors.textSecondary,
@@ -5005,6 +5109,9 @@ fun KaPostThreadOverlay(
     onOpenShared: (String) -> Unit,
     onRepostTap: (KaPostDraft) -> Unit,
     onViewEngagement: (KaPostDraft) -> Unit,
+    /** Tip on the open post, a post above it or a reply in it: the tip sheet opens over this
+     *  thread (iOS 46bde0ad `tip(item, level: .thread)`, audit 2026-12-01-3 P1). Null, no Tip. */
+    onTip: ((KaPostDraft) -> Unit)? = null,
     /**
      * Answering a SPECIFIC post in this thread - an ancestor above it, or one of the replies
      * below. Opens the "Reply to Post" composer with that post under the editor, as on iOS and
@@ -5231,6 +5338,7 @@ fun KaPostThreadOverlay(
                             onViewEngagement = { onViewEngagement(ancestor) },
                             truncatesLongText = true,
                             onReply = { onReplyToComment(ancestor) },
+                            onTip = onTip?.let { t -> { t(ancestor) } },
                         )
                     }
                 }
@@ -5263,6 +5371,7 @@ fun KaPostThreadOverlay(
                         // The focused post has no reply bubble: the box under the thread is its
                         // reply (iOS threadCell isRoot).
                         isRoot = true,
+                        onTip = onTip?.let { t -> { t(post) } },
                     )
                     HorizontalDivider(color = colors.surfaceVariant)
                 }
@@ -5290,6 +5399,7 @@ fun KaPostThreadOverlay(
                                 onOpenQuoted = onOpenShared,
                                 onViewEngagement = { onViewEngagement(segment) },
                                 onReply = { onReplyToComment(segment) },
+                                onTip = onTip?.let { t -> { t(segment) } },
                             )
                         }
                     }
@@ -5316,6 +5426,7 @@ fun KaPostThreadOverlay(
                         // A specific reply is answered in the composer, where it renders under the
                         // editor - not by silently re-aiming the box at the bottom of the screen.
                         onReplyTo = { target -> onReplyToComment(target) },
+                        onTip = onTip,
                     )
                     HorizontalDivider(
                         color = colors.surfaceVariant,
@@ -5808,6 +5919,8 @@ private fun ThreadCommentNode(
     onRepostTap: (KaPostDraft) -> Unit,
     onViewEngagement: (KaPostDraft) -> Unit,
     onReplyTo: (KaPostDraft) -> Unit,
+    /** Tip on a reply in the open post (iOS `threadCell` onTip, 46bde0ad P1). */
+    onTip: ((KaPostDraft) -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
     val replyCount = viewModel.commentCount(comment)
@@ -5822,6 +5935,7 @@ private fun ThreadCommentNode(
             onOpenQuoted = onOpenShared,
             onViewEngagement = { onViewEngagement(comment) },
             onReply = { onReplyTo(comment) },
+            onTip = onTip?.let { t -> { t(comment) } },
         )
         if (replyCount > 0) {
             if (expanded) {
@@ -5881,6 +5995,7 @@ private fun ThreadCommentNode(
                                     onOpenQuoted = onOpenShared,
                                     onViewEngagement = { onViewEngagement(reply) },
                                     onReply = { onReplyTo(reply) },
+                                    onTip = onTip?.let { t -> { t(reply) } },
                                 )
                             }
                             // Inline chains page endlessly too (long comment threads). Not its
@@ -5956,8 +6071,13 @@ fun KaPostsProfileOverlay(
     onTip: ((KaPostDraft) -> Unit)? = null,
     /** The reply bubble on a profile row opens the Reply composer (iOS). */
     onReply: ((KaPostDraft) -> Unit)? = null,
+    /** Someone else's profile: Tip beside Chat, a tip to the person (owner, 2026-12-01; iOS
+     *  46bde0ad `profileTipTarget`). */
+    onTipPerson: ((String) -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
+    // Their Chatting Address as a QR, from the bar's top right (owner, 2026-12-01; iOS 46bde0ad).
+    var showAddressQr by remember(address) { mutableStateOf(false) }
     Dialog(
         onDismissRequest = onClose,
         properties = KaPostsFullScreenDialogProperties,
@@ -5974,7 +6094,24 @@ fun KaPostsProfileOverlay(
                     .windowInsetsPadding(KaPostsOverlayInsets),
             ) {
                 // The bar - back chevron, dot, balance - with the banner starting BELOW it (iOS).
-                CompositionLocalProvider(LocalKaPostsBack provides profileSlide.back) { KaPostsOverlayStatusBar() }
+                val qrHaptic = com.kachat.app.util.rememberHaptics()
+                val qrLabel = stringResource(R.string.chatting_address)
+                CompositionLocalProvider(LocalKaPostsBack provides profileSlide.back) {
+                    KaPostsOverlayStatusBar(
+                        trailing = if (isMine || address.isEmpty()) null else ({
+                            ToolbarGlassGroup {
+                                ToolbarIconButton(
+                                    Icons.Filled.QrCode,
+                                    qrLabel,
+                                    onClick = {
+                                        qrHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                        showAddressQr = true
+                                    },
+                                )
+                            }
+                        }),
+                    )
+                }
                 KaPostsProfilePage(
                     address = address,
                     pubkey = pubkey,
@@ -5991,6 +6128,7 @@ fun KaPostsProfileOverlay(
                     onReply = onReply,
                     // The last posts scroll clear of the dock copy.
                     bottomInset = kaPostsDockCopyInsetAboveNavBar(),
+                    onTipPerson = onTipPerson,
                 )
             }
             // The feed's toast layer sits behind this window, Undo included (iOS ee5ec98).
@@ -6001,6 +6139,78 @@ fun KaPostsProfileOverlay(
             // The dock stays in reach over a profile, still while it slides (iOS KaPostsDockCopy),
             // with the fade under it coming and going with the screen.
             KaPostsDockCopy(fadeAlpha = profileSlide.inPlace)
+        }
+        if (showAddressQr) {
+            KaPostsPosterAddressQrSheet(
+                address = address,
+                name = posterDisplayNameState(viewModel, address),
+                viewModel = viewModel,
+                onDismiss = { showAddressQr = false },
+            )
+        }
+    }
+}
+
+/**
+ * Someone's Chatting Address from their Posts profile (owner, 2026-12-01; iOS 46bde0ad
+ * `posterAddressQRSheet`): the QR on the shared receive screen, tap anywhere to copy, Done, and
+ * View in Explorer at the bottom.
+ */
+@Composable
+private fun KaPostsPosterAddressQrSheet(
+    address: String,
+    name: String,
+    viewModel: KaPostsViewModel,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val uriHandler = LocalUriHandler.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val kaspaExplorer by viewModel.kaspaExplorer.collectAsState()
+    val scope = rememberCoroutineScope()
+    QrPageSheet(onDismiss = onDismiss, white = false) {
+        AddressReceivePage(dismiss = QrPageDismiss.DONE, onDismiss = onDismiss) {
+            Column(Modifier.fillMaxSize()) {
+                AddressReceiveView(
+                    title = name,
+                    address = address,
+                    addressLabel = stringResource(R.string.chatting_address),
+                    notes = listOf(ReceiveNotes.kaspaAndKusdt()),
+                    modifier = Modifier.weight(1f),
+                    icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = address) },
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(colors.surface)
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.surfaceVariant)
+                            .border(1.dp, KaspaTeal.copy(alpha = 0.35f), RoundedCornerShape(50))
+                            .clickable {
+                                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                val url = kaspaExplorer.addressUrl(address)
+                                onDismiss()
+                                // once the sheet is down, as iOS opens it 0.35 s later
+                                scope.launch {
+                                    kotlinx.coroutines.delay(350)
+                                    runCatching { uriHandler.openUri(url) }
+                                }
+                            },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Explore, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.view_in_explorer), color = KaspaTeal, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }
@@ -6056,8 +6266,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     /** Share Profile in the row under your name; the Profile tab has it top left instead (iOS
      *  8cb4c88e), the profile overlay, which has no title, keeps it here. */
     shareInHeaderRow: Boolean = true,
+    /** Someone else's profile: Tip beside Chat, the tip sheet as Tip In sets (owner, 2026-12-01;
+     *  iOS 46bde0ad). Null, no Tip. */
+    onTipPerson: ((String) -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
+    // Someone else's avatar or banner, tapped to see it full screen (owner, 2026-12-01; iOS 46bde0ad).
+    var photoPreview by remember(address) { mutableStateOf<KaPostsProfilePhotoPreview?>(null) }
     var showLogoutConfirmation by remember { mutableStateOf(false) }
     var showShareProfile by remember { mutableStateOf(false) }
     // Banner and bio are the .kachat profile's, yours and a tapped poster's alike, on every
@@ -6138,8 +6353,16 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
             Column {
                 val bannerUrl = profileBannerUrl
                 if (bannerUrl != null) {
-                    // The whole banner at the full width (its own proportions, no crop).
-                    WholeBanner(model = bannerUrl, placeholderHeight = 140.dp) {
+                    // The whole banner at the full width (its own proportions, no crop); someone
+                    // else's opens full screen on a tap (owner, 2026-12-01; iOS 46bde0ad).
+                    val bannerLabel = stringResource(R.string.banner)
+                    WholeBanner(
+                        model = bannerUrl,
+                        placeholderHeight = 140.dp,
+                        modifier = if (isMine) Modifier else Modifier.clickable(onClickLabel = bannerLabel) {
+                            photoPreview = KaPostsProfilePhotoPreview(address, isBanner = true, link = bannerUrl)
+                        },
+                    ) {
                         Box(Modifier.fillMaxSize().background(colors.surfaceVariant))
                     }
                 } else {
@@ -6170,7 +6393,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                                 .wrapContentSize(Alignment.TopStart, unbounded = true)
                                 .size(82.dp)
                                 .clip(CircleShape)
-                                .background(colors.background),
+                                .background(colors.background)
+                                // someone else's avatar full screen on a tap (owner, 2026-12-01; iOS 46bde0ad)
+                                .then(
+                                    if (isMine) Modifier
+                                    else Modifier.clickable(onClickLabel = stringResource(R.string.avatar)) {
+                                        photoPreview = KaPostsProfilePhotoPreview(address, isBanner = false, link = null)
+                                    }
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             ContactAvatar(
@@ -6261,6 +6491,28 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                                 Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.kpui_chat), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                            }
+                            // Tip beside Chat (owner, 2026-12-01; iOS 46bde0ad): the tip sheet, as
+                            // Tip In sets
+                            if (!isOwnAddress && onTipPerson != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onTipPerson(address)
+                                    },
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, KaspaTeal.copy(alpha = 0.5f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = KaspaTeal),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                                    modifier = Modifier.height(36.dp),
+                                ) {
+                                    androidx.compose.foundation.Image(
+                                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp).clip(CircleShape),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.kaposts_tip_title), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -6418,6 +6670,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
+    }
+    photoPreview?.let { preview ->
+        KaPostsProfilePhotoViewer(preview = preview, title = name, onDismiss = { photoPreview = null })
     }
 }
 
@@ -6828,11 +7083,8 @@ internal fun KaPostsNotificationsList(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = androidx.compose.ui.text.buildAnnotatedString {
-                                    withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(actorName) }
-                                    append(" ")
-                                    append(notificationActionText(item.kind, item.tipAmountSompi))
-                                },
+                                // one sentence per action with the name in it (iOS 46bde0ad, audit 2026-12-01-2 L14)
+                                text = notificationHeadline(item.kind, item.tipAmountSompi, actorName),
                                 color = colors.textPrimary,
                                 fontSize = 15.sp,
                                 maxLines = 2,
@@ -7193,24 +7445,46 @@ private fun droppingKachatEndings(
     }
 }
 
-/** "tipped your post: 1.5 KAS" for a tip with its amount, else the kind's own text (iOS 09f6ae0). */
-private fun notificationActionText(kind: KaPostsViewModel.NotificationItem.Kind, tipAmountSompi: Long?): String {
-    if (kind == KaPostsViewModel.NotificationItem.Kind.TIP && tipAmountSompi != null) {
-        return "${notificationActionText(kind)}: ${KaspaUnit.plain(tipAmountSompi)} ${KaspaUnit.symbol}"
+/**
+ * The row's sentence with [name] in bold, from one key per action with the name in it, so each
+ * language puts the name where its word order wants it (iOS 46bde0ad `headline(name:)`, audit
+ * 2026-12-01-2 L14: "name + action" glued together read wrong in other word orders). A tip with
+ * its amount says "tipped your post: 1.5 KAS" (iOS 09f6ae0).
+ */
+private fun notificationHeadline(
+    kind: KaPostsViewModel.NotificationItem.Kind,
+    tipAmountSompi: Long?,
+    name: String,
+): androidx.compose.ui.text.AnnotatedString {
+    // Formatted around a stand-in, then split there, so the bold range is the name's place in the
+    // sentence whatever the name contains.
+    val mark = ""
+    val sentence = if (kind == KaPostsViewModel.NotificationItem.Kind.TIP && tipAmountSompi != null) {
+        com.kachat.app.util.tr(R.string.posts_banner_tipped_amount, mark, "${KaspaUnit.plain(tipAmountSompi)} ${KaspaUnit.symbol}")
+    } else {
+        com.kachat.app.util.tr(notificationHeadlineRes(kind), mark)
     }
-    return notificationActionText(kind)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        sentence.split(mark).forEachIndexed { position, piece ->
+            if (position > 0) {
+                withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(name) }
+            }
+            append(piece)
+        }
+    }
 }
 
-private fun notificationActionText(kind: KaPostsViewModel.NotificationItem.Kind): String = when (kind) {
-    KaPostsViewModel.NotificationItem.Kind.LIKE -> com.kachat.app.util.tr(R.string.kpui_notif_liked)
-    KaPostsViewModel.NotificationItem.Kind.DISLIKE -> com.kachat.app.util.tr(R.string.kpui_notif_disliked)
-    KaPostsViewModel.NotificationItem.Kind.REPLY -> com.kachat.app.util.tr(R.string.kpui_notif_replied)
-    KaPostsViewModel.NotificationItem.Kind.QUOTE -> com.kachat.app.util.tr(R.string.kpui_notif_quoted)
-    KaPostsViewModel.NotificationItem.Kind.REPOST -> com.kachat.app.util.tr(R.string.kpui_notif_reposted)
-    KaPostsViewModel.NotificationItem.Kind.FOLLOW -> com.kachat.app.util.tr(R.string.kpui_notif_followed)
-    KaPostsViewModel.NotificationItem.Kind.MENTION -> com.kachat.app.util.tr(R.string.kpui_notif_mentioned)
-    KaPostsViewModel.NotificationItem.Kind.TIP -> com.kachat.app.util.tr(R.string.kpui_notif_tipped)
-    KaPostsViewModel.NotificationItem.Kind.OTHER -> com.kachat.app.util.tr(R.string.kpui_notif_other)
+/** Each action's key, with the name in it (iOS 46bde0ad `headlineKey`). */
+private fun notificationHeadlineRes(kind: KaPostsViewModel.NotificationItem.Kind): Int = when (kind) {
+    KaPostsViewModel.NotificationItem.Kind.LIKE -> R.string.posts_banner_liked
+    KaPostsViewModel.NotificationItem.Kind.DISLIKE -> R.string.posts_banner_disliked
+    KaPostsViewModel.NotificationItem.Kind.REPLY -> R.string.posts_banner_replied
+    KaPostsViewModel.NotificationItem.Kind.QUOTE -> R.string.posts_banner_quoted
+    KaPostsViewModel.NotificationItem.Kind.REPOST -> R.string.posts_banner_reposted
+    KaPostsViewModel.NotificationItem.Kind.FOLLOW -> R.string.posts_banner_followed
+    KaPostsViewModel.NotificationItem.Kind.MENTION -> R.string.posts_banner_mentioned
+    KaPostsViewModel.NotificationItem.Kind.TIP -> R.string.posts_banner_tipped
+    KaPostsViewModel.NotificationItem.Kind.OTHER -> R.string.posts_banner_interacted
 }
 
 // MARK: - Follow list overlay

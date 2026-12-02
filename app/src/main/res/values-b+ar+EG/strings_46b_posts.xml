@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/ar-EG.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">عملات البوست ده مش متاحة دلوقتي، علشان كده تغييراتك ما اتحفظتش. جرّب تاني كمان شوية.</string>
+    <string name="posts46_cancelled_on_server">البوست ده اتلغى على السيرفر، علشان كده مش هيتنشر.</string>
+    <string name="posts46_changes_in_drafts">تغييراتك اتحفظت في المسودات.</string>
+    <string name="posts46_changes_in_account_drafts">تغييراتك اتحفظت في مسودات الحساب ده.</string>
+    <string name="posts46_turn_off_title">تقفل البوستات؟</string>
+    <string name="posts46_turn_off_button">اقفل البوستات</string>
+    <string name="posts46_turn_off_one">هيتلغى بوست واحد متجدول. نصه هيتحفظ في المسودات.</string>
+    <string name="posts46_turn_off_many">هيتلغى %1$d بوستات متجدولة. نصوصها هتتحفظ في المسودات.</string>
+</resources>

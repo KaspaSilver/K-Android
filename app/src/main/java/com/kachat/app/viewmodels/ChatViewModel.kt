@@ -144,6 +144,10 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** [groupId]'s thread is leaving: clears the open group only if it is still that one (iOS
+     *  46bde0ad `exitGroup(_:)`, audit 2026-12-01-3 C3). */
+    fun leaveActiveGroup(groupId: String) = notificationHelper.leaveGroup(groupId)
+
     /** True only when the chatting (identity) address balance is a *confirmed* 0 KAS — never
      *  while it's still unknown/loading. `WalletService.balanceKnown` gates the balance flow's
      *  0L initial placeholder, so a cold launch can't flash the gate before the first fetch
@@ -174,10 +178,17 @@ class ChatViewModel @Inject constructor(
     fun photosUnlockAt(contactId: String): Flow<Long?> = chatRepository.photosUnlockAt(contactId)
 
     /** Per-contact override for the "Incoming Notifications" picker in Chat Info — null clears back to Default. */
-    fun updateContactNotificationOverride(contactId: String, override: com.kachat.app.models.ContactNotificationMode?) {
+    /** [onResult] gets false when the write was refused: [contactId] is one of your own accounts,
+     *  which is never added as a contact (iOS 5d9bb760 ChatInfoView `saveContact`, audit
+     *  2026-12-01 M6), so User Info can say so. */
+    fun updateContactNotificationOverride(
+        contactId: String,
+        override: com.kachat.app.models.ContactNotificationMode?,
+        onResult: (Boolean) -> Unit = {},
+    ) {
         viewModelScope.launch {
             val existing = getOrCreateContact(contactId)
-            chatRepository.addContact(existing.copy(notificationOverride = override?.name))
+            onResult(chatRepository.addContact(existing.copy(notificationOverride = override?.name)))
         }
     }
 
@@ -778,11 +789,12 @@ class ChatViewModel @Inject constructor(
         )
     }
 
-    fun updateContactName(contactId: String, newName: String) {
+    /** [onResult] as in [updateContactNotificationOverride]: false when refused (your own account). */
+    fun updateContactName(contactId: String, newName: String, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val existing = getOrCreateContact(contactId)
             val updated = existing.copy(alias = if (newName.isBlank()) null else newName)
-            chatRepository.addContact(updated)
+            onResult(chatRepository.addContact(updated))
         }
     }
 
@@ -1349,11 +1361,17 @@ class ChatViewModel @Inject constructor(
          *  (P2SH, a byte longer; KaspaWalletEngine.sendSpendingPayment) and it carries no payload
          *  (ChatPaymentSender: only the chatting address seals a memo to the payee). */
         val paymentFromSpending: Boolean,
+        /** The payment From is a quantum (KIP-22) spending address: it spends every coin, up to
+         *  the input cap, coin control aside (iOS 5d9bb760, audit 2026-12-01 M2). */
+        val paymentFromQuantum: Boolean = false,
     )
 
     private val utxosForFeeEstimate: Flow<FeeEstimateCoins> =
         combine(_currentUtxos, _spendingUtxos, _paymentManualUtxos, _paymentSourceIndex) { identity, spending, manual, source ->
-            FeeEstimateCoins(identity, spending, manual, com.kachat.app.services.WalletManager.signatureScriptSize(source), source != null)
+            FeeEstimateCoins(
+                identity, spending, manual, com.kachat.app.services.WalletManager.signatureScriptSize(source), source != null,
+                paymentFromQuantum = source != null && com.kachat.app.services.WalletManager.isQuantumIndex(source),
+            )
         }
 
     /** [paymentFeeEstimateOrThrow], null when it can't go or can't be worked out. */
@@ -1388,15 +1406,19 @@ class ChatViewModel @Inject constructor(
         overrideRate: Long?,
         extraFeeSompi: Long = 0L,
     ): com.kachat.app.util.SendFeeModel.SendFeeEstimate {
-        val candidates = coins.payment.filterNot { it.utxoEntry.isCoinbase }
-        val manual = resolvePaymentSelection(coins.manual, candidates)
+        // a quantum From's mature mining rewards too (iOS 46bde0ad, audit 2026-12-01-2 L2)
+        val candidates = if (coins.paymentFromQuantum) coins.payment else coins.payment.filterNot { it.utxoEntry.isCoinbase }
+        // A quantum From spends every coin, up to the cap, whatever coin control picked (iOS
+        // 5d9bb760, audit 2026-12-01 M2): priced on that set, the coins past the cap named.
+        val quantumCoins = if (coins.paymentFromQuantum) com.kachat.app.util.KaspaUtxoSelector.quantumSourceCoins(candidates) else null
+        val manual = if (quantumCoins != null) null else resolvePaymentSelection(coins.manual, candidates)
         if ((manual ?: candidates).isEmpty()) {
             throw IllegalStateException(appContext.getString(com.kachat.app.R.string.no_spendable_utxos))
         }
-        return com.kachat.app.util.SendFeeModel.estimate(
+        fun priced(changeScriptLen: Int) = com.kachat.app.util.SendFeeModel.estimate(
             // Picked greedily among coin control's coins, as the send does.
             utxos = manual ?: candidates,
-            manual = null,
+            manual = quantumCoins,
             amountSompi = amountSompi,
             feeRateSompiPerGram = overrideRate?.coerceAtLeast(com.kachat.app.util.KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM)
                 ?: com.kachat.app.util.KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM,
@@ -1405,11 +1427,28 @@ class ChatViewModel @Inject constructor(
             payloadSize = if (coins.paymentFromSpending) 0 else MessageProtocol.estimatedPaymentPayloadSize(note.trim(), amountSompi),
             // Priced on the script the change will land on, as the send builds it: the Review's
             // fee is held at the swipe (expectedFeeSompi), so a lower price here would refuse it.
-            changeScriptLen = if (coins.paymentFromSpending) com.kachat.app.util.SendFeeModel.P2SH_SCRIPT_LEN
-                else com.kachat.app.util.SendFeeModel.STANDARD_SCRIPT_LEN,
+            changeScriptLen = changeScriptLen,
             signatureScriptSize = coins.paymentSignatureScriptSize,
             extraFeeSompi = extraFeeSompi,
         )
+        // A quantum From's change goes to a fresh quantum slot; a regular spending From keeps its
+        // change unless the payment empties it, then it goes to a fresh quantum slot, a byte
+        // longer (owner, 2026-12-01, iOS 46bde0ad `estimatePaymentFee`): the send's own choice.
+        // These coins leave out mining rewards and coins not yet in a block, so "empties" can
+        // only over-price (the send then pays less), never under-price.
+        val standard = com.kachat.app.util.SendFeeModel.STANDARD_SCRIPT_LEN
+        val p2sh = com.kachat.app.util.SendFeeModel.P2SH_SCRIPT_LEN
+        return when {
+            coins.paymentFromQuantum -> priced(p2sh)
+            !coins.paymentFromSpending -> priced(standard)
+            else -> priced(standard).let { own ->
+                if (com.kachat.app.services.SourceEmptiedRule.emptiesSource(coins.payment, own.spentOutpoints) { false }) {
+                    try { priced(p2sh) } catch (e: IllegalStateException) { own }
+                } else own
+            }
+        }.let { estimate ->
+            if (quantumCoins == null) estimate else estimate.copy(coinsLeftBehind = candidates.size - quantumCoins.size)
+        }
     }
 
     /** Coin control for the payment's fee or Max: the picked coins still among [candidates], null
@@ -1474,7 +1513,7 @@ class ChatViewModel @Inject constructor(
     private val _paymentCoinsStatus = MutableStateFlow(PaymentCoinsStatus())
 
     /** The payment's fee at the chosen speed, or why it couldn't be worked out. */
-    private data class PaymentFeeQuote(val builtFeeSompi: Long? = null, val error: String? = null)
+    private data class PaymentFeeQuote(val builtFeeSompi: Long? = null, val error: String? = null, val coinsLeftBehind: Int = 0)
 
     /**
      * The fee the payment being priced pays at the chosen speed: network fee, extra and any change
@@ -1498,7 +1537,7 @@ class ChatViewModel @Inject constructor(
             val base = paymentFeeEstimateOrThrow(coins, amountSompi, paymentNote, overrideRate)
             val extra = com.kachat.app.util.SendFeeModel.extraFee(base.networkFeeSompi, multiplier, customExtra)
             val paid = if (extra > 0L) paymentFeeEstimateOrThrow(coins, amountSompi, paymentNote, overrideRate, extra) else base
-            PaymentFeeQuote(builtFeeSompi = paid.networkFeeSompi + paid.foldedChangeSompi)
+            PaymentFeeQuote(builtFeeSompi = paid.networkFeeSompi + paid.foldedChangeSompi, coinsLeftBehind = paid.coinsLeftBehind)
         } catch (e: IllegalStateException) {
             PaymentFeeQuote(error = UserFacingError.message(e, appContext.getString(com.kachat.app.R.string.could_not_work_out_the_network_fee)))
         }
@@ -1507,6 +1546,11 @@ class ChatViewModel @Inject constructor(
     /** [paymentFeeQuote]'s fee; null while unknown or when it can't go. */
     val paymentBuiltFeeSompi: StateFlow<Long?> = paymentFeeQuote.map { it.builtFeeSompi }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    /** A quantum From's coins one transaction can't carry: the Review says they stay behind the
+     *  key this payment reveals (iOS 5d9bb760 `paymentCoinsLeftBehind`, audit 2026-12-01 M2). */
+    val paymentCoinsLeftBehind: StateFlow<Int> = paymentFeeQuote.map { it.coinsLeftBehind }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), 0)
 
     /** Why the payment's fee couldn't be worked out: the Review shows it with Try Again
      *  ([refreshSpendingUtxos]) and the swipe waits. */
@@ -1577,7 +1621,21 @@ class ChatViewModel @Inject constructor(
         } catch (e: IllegalStateException) {
             return PaymentMax(0L, cappedAtInputLimit = false)
         }
-        val (balance, inputs, capped) = paymentMaxCoins(spending, manual)
+        // A quantum From's Max is over every coin its payment spends, coin control aside (iOS
+        // 5d9bb760, audit 2026-12-01 M2).
+        val quantumCoins = _paymentSourceIndex.value
+            ?.takeIf { com.kachat.app.services.WalletManager.isQuantumIndex(it) }
+            // its mature mining rewards too (iOS 46bde0ad, audit 2026-12-01-2 L2: refreshSpendingUtxos keeps them)
+            ?.let { com.kachat.app.util.KaspaUtxoSelector.quantumSourceCoins(spending) }
+        val (balance, inputs, capped) = if (quantumCoins != null) {
+            PaymentMaxCoins(
+                com.kachat.app.util.UtxoMath.checkedTotal(quantumCoins.map { it.utxoEntry.amount }) ?: 0L,
+                quantumCoins.size,
+                cappedAtInputLimit = quantumCoins.size < spending.size,
+            )
+        } else {
+            paymentMaxCoins(spending, manual)
+        }
         val note = _paymentNote.value
         // A spending-address payment carries no payload (see FeeEstimateCoins.paymentFromSpending).
         val fromSpending = _paymentSourceIndex.value != null
@@ -1592,7 +1650,7 @@ class ChatViewModel @Inject constructor(
             customExtraFeeSompi = customExtraFeeSompi,
             signatureScriptSize = com.kachat.app.services.WalletManager.signatureScriptSize(_paymentSourceIndex.value),
             provisionalShape = { provisional ->
-                paymentFeeInputs(spending, manual, provisional).second to
+                (quantumCoins?.size ?: paymentFeeInputs(spending, manual, provisional).second) to
                     (if (fromSpending) 0 else MessageProtocol.estimatedPaymentPayloadSize(note.trim(), provisional))
             },
         )
@@ -1816,8 +1874,11 @@ class ChatViewModel @Inject constructor(
         return viewModelScope.launch {
             try {
                 val address = if (source != null) walletManager.deriveSpendingAddress(source) else walletManager.getAddress()
+                // A quantum source spends its mature mining rewards too (iOS 46bde0ad
+                // `quantumSendSet`, audit 2026-12-01-2 L2); fetchUtxosOrThrow drops unripe ones.
+                val quantumSource = source != null && com.kachat.app.services.WalletManager.isQuantumIndex(source)
                 val utxos = walletEngine.fetchUtxosOrThrow(address)
-                    .filter { !it.utxoEntry.isCoinbase && it.utxoEntry.blockDaaScore > 0 }
+                    .filter { (quantumSource || !it.utxoEntry.isCoinbase) && it.utxoEntry.blockDaaScore > 0 }
                 // A refresh for a source that has since changed would price the wrong address.
                 if (_paymentSourceIndex.value == source) {
                     _spendingUtxos.value = utxos
@@ -4167,7 +4228,15 @@ class ChatViewModel @Inject constructor(
             }
             val coins = sourceCoins.filterNot { it.utxoEntry.isCoinbase }
             val limit = com.kachat.app.util.KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION
-            val spent = if (coins.size > limit) coins.sortedByDescending { it.utxoEntry.amount }.take(limit) else coins
+            // After a "Not confirmed" send the selector leads with one of its coins, wherever it
+            // ranks, so the chunk does too: else Max was the 80 largest, a sum the lead plus 79
+            // others can't reach (iOS 46bde0ad `oneTransactionChunk`, audit 2026-12-01-2 L1).
+            val spent = if (coins.size > limit) {
+                com.kachat.app.util.KaspaUtxoSelector.leadingWith(
+                    com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(coins),
+                    coins.sortedByDescending { it.utxoEntry.amount },
+                ).take(limit)
+            } else coins
             return PaymentMaxCoins(sum(spent), spent.size, cappedAtInputLimit = spent.size < coins.size)
         }
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">This post has already gone out, so it can\'t be edited.</string>
+    <string name="posts_turned_off">Posts is turned off.</string>
+    <string name="posts_changes_being_saved">This post\'s changes are being saved. Try again in a moment.</string>
+    <string name="posts_busy_right_now">This post is busy right now. Try again in a moment.</string>
+    <string name="posts_changed_while_editing">This post changed while you were editing it, so your changes weren\'t saved.</string>
+    <string name="posts_couldnt_check_gone_out">Couldn\'t check whether this post has gone out, so it wasn\'t changed. Try again in a moment.</string>
+    <string name="posts_about_to_go_out">This post is about to go out, so it can\'t be edited.</string>
+    <string name="posts_edit_saved_in_drafts">Couldn\'t schedule the edited post. It\'s saved in Drafts.</string>
+    <string name="posts_edit_saved_in_other_drafts">The account changed, so the edited post wasn\'t scheduled. It\'s saved in that account\'s Drafts.</string>
+    <string name="posts_couldnt_save_changes">Couldn\'t save the changes</string>
+    <string name="posts_edit_scheduled_post">Edit Scheduled Post</string>
+    <string name="posts_too_long_for_coins">This post is too long for the coins it was scheduled on. Cancel it and schedule it again.</string>
+    <string name="posts_banner_liked">%1$s liked your post</string>
+    <string name="posts_banner_disliked">%1$s disliked your post</string>
+    <string name="posts_banner_tipped">%1$s tipped your post</string>
+    <string name="posts_banner_tipped_amount">%1$s tipped your post: %2$s</string>
+    <string name="posts_banner_replied">%1$s replied to your post</string>
+    <string name="posts_banner_quoted">%1$s quoted your post</string>
+    <string name="posts_banner_reposted">%1$s reposted your post</string>
+    <string name="posts_banner_followed">%1$s followed you</string>
+    <string name="posts_banner_mentioned">%1$s mentioned you in a post</string>
+    <string name="posts_banner_interacted">%1$s interacted with your post</string>
+</resources>

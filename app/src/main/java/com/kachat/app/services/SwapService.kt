@@ -59,6 +59,9 @@ class SwapService @Inject constructor(
     /** Refresh Status on a kUSDT swap asks the network whether its transaction was accepted
      *  (iOS `KachatNamesRegistry.isAccepted`). Lazy: only a Refresh reads it. */
     private val namesRegistry: dagger.Lazy<com.kachat.app.services.kachatnames.KachatNamesRegistry>,
+    /** The saved Portfolio ledger, read for [swapKeysInPortfolios] (iOS 5d9bb760). Lazy: only a
+     *  swap's details read it. */
+    private val database: dagger.Lazy<com.kachat.app.services.database.KaChatDatabase>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -91,6 +94,9 @@ class SwapService @Inject constructor(
 
     var history by mutableStateOf<List<SwapTransaction>>(emptyList())
         private set
+    /** The swap ids last saved: the Wallet card is told only when they change (a swap added or
+     *  deleted), never on a status refresh (iOS 46bde0ad `savedIds`, audit 2026-12-01-2 L36). */
+    private var savedIds: List<String> = emptyList()
 
     /** True: KAS is what you send. KAS is always one side; only which side flips. Starts false:
      *  most people opening Swap want KAS. */
@@ -165,6 +171,15 @@ class SwapService @Inject constructor(
     /** What that screen says is being traded ("10 kUSDT → 52.3 KAS"), taken at the approval. */
     var kusdtExecutingSummary = ""
         private set
+    /** The Swap screen's kUSDT trade now under way: its [TrestlyTrade.run] stops (declines) once
+     *  this no longer matches, because Swap closed, the account changed or a newer trade started
+     *  (iOS 5d9bb760, audit 2026-12-01 M4). Main thread only. */
+    private var kusdtSession: String? = null
+    /** The Swap screen's ChangeNOW exchange now being created, as [kusdtSession] is for kUSDT (iOS
+     *  46bde0ad `changeNowSession`, audit 2026-12-01-3 W1): a create still in flight when Swap
+     *  closes, the account changes or a newer swap starts only files its exchange into the history.
+     *  It never touches the next swap's state, amounts or payout address. Main thread only. */
+    private var changeNowSession: String? = null
     /** "Swapped 10 KAS for 0.26 kUSDT", for the screen's toast; cleared once shown. */
     var notice by mutableStateOf<String?>(null)
 
@@ -194,6 +209,7 @@ class SwapService @Inject constructor(
     init {
         account = currentAccount()
         history = loadHistory(account)
+        savedIds = history.map { it.id }
         refreshToAddress()
         scope.launch {
             walletManager.activeAddressFlow
@@ -214,6 +230,7 @@ class SwapService @Inject constructor(
         account = now
         sellSourceBySwapId.clear()
         history = loadHistory(now)
+        savedIds = history.map { it.id }
         estimateJob?.cancel()
         kusdtFrom = null
         kusdtFromPickedByPerson = false
@@ -226,9 +243,34 @@ class SwapService @Inject constructor(
         receiveAmountText = ""
         editedSide = AmountSide.SEND
         estimateState = EstimateUiState()
+        // a kUSDT approval of the last account's is declined, never shown to this one (M4)
+        endKusdtSession()
+        changeNowSession = null
         createSwapState = CreateSwapUiState()
         refreshToAddress()
         agreementsRevision += 1
+    }
+
+    /**
+     * Swap went away (the screen left composition): a kUSDT trade waiting for its approval, or still
+     * being prepared, is declined, and a "creating" state goes back to idle, so the next open starts
+     * clean (iOS 5d9bb760 `swapScreenClosed`, audit 2026-12-01 M4). A trade already approved and
+     * sent to the pool runs on: its outcome still lands in the history and the bell.
+     */
+    fun swapScreenClosed() {
+        endKusdtSession()
+        // a ChangeNOW create still in flight only files its exchange (iOS 46bde0ad, audit
+        // 2026-12-01-3 W1)
+        changeNowSession = null
+        if (createSwapState.status == CreateSwapStatus.CREATING) createSwapState = CreateSwapUiState()
+    }
+
+    /** Declines whatever kUSDT approval is up and stops the trade waiting on it. */
+    private fun endKusdtSession() {
+        kusdtSession = null
+        val pending = kusdtApproval
+        kusdtApproval = null
+        pending?.respond(false)
     }
 
     // Available and Max (kUSDT swaps, iOS 6b99c6dd)
@@ -329,6 +371,9 @@ class SwapService @Inject constructor(
         if (coin != otherCoin) {
             clearCreatedSwap()
             payoutExtraIdText = ""
+            // an address typed for another network isn't one for this coin (iOS 46bde0ad, audit
+            // 2026-12-01-2 L5: an Ethereum address stayed for USDT on BNB Smart Chain)
+            if (coin.network != otherCoin.network) payoutAddressText = ""
         }
         otherCoin = coin
         // Trestly's pool quotes from what you send, so a typed "You Get" moves to "You Send"
@@ -344,6 +389,8 @@ class SwapService @Inject constructor(
      *  `setKusdtFrom`). [byPerson]: a tap on a row; false for an address step's default pick
      *  ([kusdtFromPickedByPerson]). */
     fun chooseKusdtFrom(target: TrestlyTarget?, byPerson: Boolean = true) {
+        // the last attempt's failure was about the address it was made from (iOS 46bde0ad M1)
+        if (target?.address != kusdtFrom?.address) clearSwapFailure()
         kusdtFrom = target
         kusdtFromPickedByPerson = byPerson
         rescheduleEstimate()
@@ -373,7 +420,8 @@ class SwapService @Inject constructor(
 
     /** "You Send" typed. Cleaned as every amount field is: "1,5" is 1.5, never 15 (iOS audit #3). */
     fun typeAmount(text: String) {
-        amountText = KaspaUnit.sanitizeAmountInput(text)
+        clearSwapFailure()
+        amountText = capped(KaspaUnit.sanitizeAmountInput(text), sendSide = true)
         editedSide = AmountSide.SEND
         receiveAmountText = ""
         rescheduleEstimate()
@@ -381,10 +429,27 @@ class SwapService @Inject constructor(
 
     /** "You Get" typed: the reverse quote will fill "You Send" with what that costs. */
     fun typeReceiveAmount(text: String) {
-        receiveAmountText = KaspaUnit.sanitizeAmountInput(text)
+        clearSwapFailure()
+        receiveAmountText = capped(KaspaUnit.sanitizeAmountInput(text), sendSide = false)
         editedSide = AmountSide.GET
         amountText = ""
         rescheduleEstimate()
+    }
+
+    /** The decimals a side's coin takes: kUSDT's 6 when that side is kUSDT, else null (KAS's 8,
+     *  which the cleaner already keeps to). */
+    private fun decimalPlaces(sendSide: Boolean): Int? {
+        if (!isKusdt) return null
+        // "You Send" is kUSDT on a sell (KAS is the receive side), "You Get" on a buy
+        val kusdtSide = if (sendSide) !kasIsSendSide else kasIsSendSide
+        return if (kusdtSide) WalletToken.KUSDT.decimals else null
+    }
+
+    /** A kUSDT amount keeps at most kUSDT's 6 decimals, typed or pasted: a 7th or 8th made the
+     *  amount unreadable and the quote silently never came (iOS 5d9bb760, audit 2026-12-01 L8). */
+    private fun capped(text: String, sendSide: Boolean): String {
+        val places = decimalPlaces(sendSide) ?: return text
+        return capDecimals(text, places)
     }
 
     private val editedAmountText: String get() = if (editedSide == AmountSide.SEND) amountText else receiveAmountText
@@ -482,6 +547,10 @@ class SwapService @Inject constructor(
     /** kUSDT: Trestly's `prepare` for what was typed (nothing signed), with no minimum, so the pool's
      *  own quote lands in "You Get". A paused pool or its circuit breaker says so instead. */
     private fun rescheduleKusdtEstimate() {
+        // an amount typed for KAS (8 decimals) that is now kUSDT, after a flip or a coin change, is
+        // cut to kUSDT's 6 rather than left with no quote (L8)
+        val cut = capped(amountText, sendSide = true)
+        if (cut != amountText) amountText = cut
         val amountIn = kusdtAmountIn
         val target = kusdtTarget
         if (amountIn == null || target == null) {
@@ -611,9 +680,16 @@ class SwapService @Inject constructor(
                 return
             }
         }
+        // A sale's address as it is now, when the exchange is asked for: its refund address and the
+        // address Send KAS from K pays from, whatever is picked while ChangeNOW answers (iOS
+        // 46bde0ad, audit 2026-12-01-2 L8)
+        val saleSource: TrestlyTarget? = if (from == SwapCoin.KAS) kusdtTarget else null
         // only an address of the signed-in account is a refund address (iOS e0ecf6ec)
-        val soldFromIsOwn = kusdtTarget?.let { t -> t.spendingIndex?.let { walletManager.isOwnRegularAddress(t.address, it) } } ?: false
-        val refund = saleRefundAddress(from, kusdtTarget, chattingAddress, soldFromIsOwn)
+        val soldFromIsOwn = saleSource?.let { t -> t.spendingIndex?.let { walletManager.isOwnRegularAddress(t.address, it) } } ?: false
+        val refund = saleRefundAddress(from, saleSource, chattingAddress, soldFromIsOwn)
+        // this create's session: Swap closing, an account switch or a newer swap ends it (W1)
+        val session = java.util.UUID.randomUUID().toString()
+        changeNowSession = session
 
         scope.launch {
             // Into KAS: a fresh, never-used spending address by default (so exchange-received coins
@@ -635,12 +711,24 @@ class SwapService @Inject constructor(
                     address.takeIf { payoutMatchesPreview(it, previewedAddress) && walletManager.isOwnRegularAddress(it, index) }
                 }
                 if (derived == null || previewedIndex == null || startedOn != account) {
+                    // Swap closed meanwhile: the screen now open (or none) keeps its own state (W1)
+                    if (changeNowSession != session) return@launch
+                    changeNowSession = null
                     createSwapState = if (startedOn != account) CreateSwapUiState()
                     else CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.e0e_swap_payout_not_set_up))
                     refreshToAddress()
                     return@launch
                 }
-                withContext(Dispatchers.Default) { walletManager.extendRegularChain(previewedIndex) }
+                // revealed as every fresh receive address is (Receive, kUSDT Receive, a card buy):
+                // watched, hidden while it waits for the Kaspa, and recorded as handed out, so
+                // Receive never gives it to someone else (iOS 5d9bb760, audit 2026-12-01 L4)
+                try {
+                    withContext(Dispatchers.Default) { tokenWallet.revealFreshReceiveAddress(previewedIndex) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Default) { walletManager.extendRegularChain(previewedIndex) }
+                }
                 derived
             } else {
                 typedPayout
@@ -648,10 +736,17 @@ class SwapService @Inject constructor(
 
             // the account changed while the address was found: it may be the other account's
             if (startedOn != account) {
-                createSwapState = CreateSwapUiState()
+                if (changeNowSession == session) {
+                    changeNowSession = null
+                    createSwapState = CreateSwapUiState()
+                }
                 return@launch
             }
+            // Swap closed while the address was revealed: ChangeNOW isn't asked, and the state now
+            // on screen belongs to whatever swap is open (iOS 46bde0ad, audit 2026-12-01-3 W1)
+            if (changeNowSession != session) return@launch
             if (payoutAddress.isEmpty()) {
+                changeNowSession = null
                 createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.swap_enter_payout_address, to.displayName))
                 return@launch
             }
@@ -663,11 +758,16 @@ class SwapService @Inject constructor(
                 )
                 val payinAddress = response.payinAddress?.trim().orEmpty()
                 if (payinAddress.isEmpty()) {
+                    // a closed session's failure is said on no screen: no exchange to pay (W1)
+                    if (changeNowSession != session) return@launch
+                    changeNowSession = null
                     createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.swap_no_deposit_address))
                     return@launch
                 }
                 // ChangeNOW's answer must be the exchange asked for (iOS audit 2026-11-24 #6)
                 if (!answerMatches(response, from, to, amount, payoutAddress, extraId)) {
+                    if (changeNowSession != session) return@launch
+                    changeNowSession = null
                     createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.swap_answer_mismatch))
                     return@launch
                 }
@@ -694,11 +794,22 @@ class SwapService @Inject constructor(
                 // filed under the account it was made on, even if that changed meanwhile
                 if (startedOn != account) {
                     appendToStoredHistory(transaction, startedOn)
-                    createSwapState = CreateSwapUiState()
+                    if (changeNowSession == session) {
+                        changeNowSession = null
+                        createSwapState = CreateSwapUiState()
+                    }
                     return@launch
                 }
                 history = listOf(transaction) + history
                 saveHistory()
+                // a sale: its Kaspa goes from the address it was asked from (Send KAS from K; iOS
+                // 46bde0ad, audit 2026-12-01-2 L8)
+                if (saleSource != null) sellSourceBySwapId[transaction.id] = saleSource
+                // Swap closed (or a newer swap started) while ChangeNOW answered: the exchange is in
+                // Buy/Sell History, where its deposit can still be paid, and the screen now open
+                // keeps its own amounts, picked address and state (iOS 46bde0ad, audit 2026-12-01-3 W1)
+                if (changeNowSession != session) return@launch
+                changeNowSession = null
                 createSwapState = CreateSwapUiState(CreateSwapStatus.SUCCESS, CreatedSwap(transaction, from, to))
                 amountText = ""
                 receiveAmountText = ""
@@ -710,10 +821,20 @@ class SwapService @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (changeNowSession != session) return@launch
+                changeNowSession = null
                 createSwapState = if (startedOn != account) CreateSwapUiState()
                 else CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = e.message)
             }
         }
+    }
+
+    /** The last attempt's failure, said on the step that made it (`SwapFailureNote`), goes once
+     *  something is changed or the step shows again: it was about that attempt (iOS 46bde0ad
+     *  `clearSwapFailure`, audit 2026-12-01-2 M1). */
+    fun clearSwapFailure() {
+        if (createSwapState.status != CreateSwapStatus.FAILED) return
+        createSwapState = CreateSwapUiState()
     }
 
     /** The deposit card goes once the coin, direction or account changes (iOS audit #2). */
@@ -733,6 +854,11 @@ class SwapService @Inject constructor(
         val paying = "$amountText ${if (buying) "KAS" else "kUSDT"}"
         kusdtExecutingSummary = if (receiveAmountText.isEmpty()) paying
         else "$paying → $receiveAmountText ${if (buying) "kUSDT" else "KAS"}"
+        val summary = kusdtExecutingSummary
+        val startedOn = account
+        // this trade's session: Swap closing, an account switch or a newer trade ends it (M4)
+        val session = java.util.UUID.randomUUID().toString()
+        kusdtSession = session
         scope.launch {
             try {
                 val done = trestlyTrade.run(
@@ -742,12 +868,18 @@ class SwapService @Inject constructor(
                     native = true,
                     ask = { request ->
                         kusdtExecuting = false
-                        val approved = askKusdt(request)
-                        kusdtExecuting = approved
+                        val approved = askKusdt(request, session)
+                        kusdtExecuting = approved && kusdtSession == session
                         approved
                     },
+                    isClosed = { kusdtSession != session },
                 )
-                notice = trestlyTrade.recordSwap(done, target) ?: context.getString(R.string.swap_sent)
+                val text = trestlyTrade.recordSwap(done, target) ?: context.getString(R.string.swap_sent)
+                // Swap closed or another trade started meanwhile: the trade is filed (history,
+                // bell), and this screen's state is left to whoever owns it now
+                if (kusdtSession != session) return@launch
+                kusdtSession = null
+                notice = text
                 createSwapState = CreateSwapUiState()
                 amountText = ""
                 receiveAmountText = ""
@@ -756,19 +888,34 @@ class SwapService @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TrestlyProvider.ProviderError) {
+                // A trade that may have gone out goes in the bell too, whether or not Swap is still
+                // open (iOS 46bde0ad, audit 2026-12-01-2 M3: closed during "Sending…", nothing said
+                // so), and in the bell of the account it started on, even after a switch (W4)
+                if (e.maybeSent) trestlyTrade.recordMaybeSent(e, summary, startedOn)
+                if (kusdtSession != session) return@launch
+                kusdtSession = null
                 createSwapState = if (e.code == TrestlyProvider.Code.REJECTED) CreateSwapUiState()
                 else CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = e.message)
             } catch (e: Exception) {
+                if (kusdtSession != session) return@launch
+                kusdtSession = null
                 createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = e.message)
             } finally {
-                kusdtExecuting = false
+                // a newer trade's "Sending…" cover is that trade's to lift
+                if (kusdtSession == null || kusdtSession == session) kusdtExecuting = false
             }
         }
     }
 
-    /** Shows the approval and waits for Approve or Decline (closing the sheet declines). */
-    private suspend fun askKusdt(request: TrestlyApproval): Boolean {
+    /** Shows the approval and waits for Approve or Decline (closing the sheet declines). A trade
+     *  whose Swap has closed (or that a newer one replaced) is declined at once, never shown (iOS
+     *  5d9bb760, audit 2026-12-01 M4). */
+    private suspend fun askKusdt(request: TrestlyApproval, session: String): Boolean {
+        if (kusdtSession != session) return false
+        // an older approval still up is answered first, so its wait never hangs
+        val older = kusdtApproval
         kusdtApproval = request
+        if (older != null && older !== request) older.respond(false)
         try {
             return request.await()
         } finally {
@@ -821,18 +968,25 @@ class SwapService @Inject constructor(
             }
             return "finished"
         }
-        val status = try {
-            ChangeNowApiClient.getTransactionStatus(id).status
+        val response = try {
+            ChangeNowApiClient.getTransactionStatus(id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null
         } ?: return null
+        val status = response.status ?: return null
         // only a change is written: each write re-saved the whole history, every 10 s on the
         // deposit screen (iOS d88891ea, audit 2026-11-27 L18)
-        if (history.any { it.id == id && it.status != status }) {
-            history = history.map { if (it.id == id) it.copy(status = status) else it }
-            saveHistory()
+        val current = history.firstOrNull { it.id == id }
+        if (current != null) {
+            // a finished swap keeps what really moved, not the quote (iOS 46bde0ad, audit
+            // 2026-12-01-3 W5)
+            val updated = withChangeNowStatus(current, status, response.amountFrom, response.amountTo)
+            if (updated != current) {
+                history = history.map { if (it.id == id) updated else it }
+                saveHistory()
+            }
         }
         return status
     }
@@ -844,7 +998,33 @@ class SwapService @Inject constructor(
 
     // Add to Portfolio
 
+    /** The swaps some portfolio of this account holds right now, as [swapSourceTxId] keys, read
+     *  from the saved ledger. Buy/Sell History's Add to Portfolio turns back on once its entry is
+     *  deleted (iOS 5d9bb760 `swapKeysInPortfolios`, owner 2026-12-01). */
+    suspend fun swapKeysInPortfolios(): Set<String> {
+        val wallet = walletManager.activeAddressFlow.value?.takeIf { it.isNotBlank() } ?: return emptySet()
+        return try {
+            withContext(Dispatchers.IO) {
+                database.get().portfolioDao().getAllTransactionsForWalletOnce(wallet).mapNotNull { it.sourceTxId }.toSet()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptySet()
+        }
+    }
+
+    /** Moves on every Add to Portfolio of a swap: the screens showing "Added to Portfolio" read the
+     *  ledger again (iOS 46bde0ad `portfolioRevision`, audit 2026-12-01-2 M11). */
+    var portfolioRevision by mutableIntStateOf(0)
+        private set
+
+    /** Whether a portfolio of this account holds [swap] now, under its swap key or one of its Kaspa
+     *  transactions ([isInPortfolio], iOS 46bde0ad M11), from the saved ledger. */
+    suspend fun swapIsInPortfolio(swap: SwapTransaction): Boolean = isInPortfolio(swap, swapKeysInPortfolios())
+
     fun markAddedToPortfolio(swapId: String) {
+        portfolioRevision += 1
         if (history.none { it.id == swapId }) return
         history = history.map { if (it.id == swapId) it.copy(addedToPortfolio = true) else it }
         saveHistory()
@@ -876,14 +1056,19 @@ class SwapService @Inject constructor(
     private fun saveHistory() {
         history = history.sortedByDescending { it.createdAtMillis }
         val account = account ?: return
-        prefs.edit().putString(historyKey(account), SwapTransaction.listToJson(history)).apply()
+        storeHistory(prefs, history, account)
+        val ids = history.map { it.id }
+        if (ids == savedIds) return
+        savedIds = ids
+        noteHistoryChanged()
     }
 
     /** An exchange made for an account that is no longer the open one: into its stored list. */
     private fun appendToStoredHistory(transaction: SwapTransaction, account: String?) {
         account ?: return
         val list = (listOf(transaction) + loadHistory(account)).sortedByDescending { it.createdAtMillis }
-        prefs.edit().putString(historyKey(account), SwapTransaction.listToJson(list)).apply()
+        storeHistory(prefs, list, account)
+        noteHistoryChanged()
     }
 
     data class PortfolioPrefill(
@@ -1022,6 +1207,31 @@ class SwapService @Inject constructor(
             )
         }
 
+        /** The swap as Add to Portfolio's two steps take it (iOS 5d9bb760 `portfolioCandidate`,
+         *  owner 2026-12-01): which portfolio, then the details to check over, as a transaction
+         *  from an address's history. Null when its amounts don't read, or no Kaspa moved. */
+        fun portfolioCandidate(swap: SwapTransaction): com.kachat.app.ui.screens.portfolio.PortfolioCandidateTransaction? {
+            val prefill = portfolioPrefill(swap)?.takeIf { it.amountKas > 0 } ?: return null
+            val isKasReceived = swap.toTicker == "kas"
+            // Your own address on the Kaspa side: where bought Kaspa landed, or (Trestly) the
+            // address that traded. A ChangeNOW sale's pay-in address is ChangeNOW's, so none.
+            val address = if (isKasReceived) swap.payoutAddress else if (swap.isTrestly) swap.payinAddress else ""
+            return com.kachat.app.ui.screens.portfolio.PortfolioCandidateTransaction.swap(
+                swapId = swap.id,
+                shownId = swap.id,
+                address = address,
+                amountKas = prefill.amountKas,
+                type = prefill.type,
+                timestampMillis = prefill.timestampMillis,
+                pricePerKas = if (prefill.currency == null) null else prefill.fiatValue / prefill.amountKas,
+                priceCurrency = prefill.currency,
+                notes = prefill.notes,
+                // its Kaspa transactions, checked for duplicates too (iOS 46bde0ad, audit
+                // 2026-12-01-2 M11)
+                otherKeys = kaspaTxIds(swap),
+            )
+        }
+
         /** What [recordKusdtSwap] files: a [SwapTransaction] from Trestly ([SwapTransaction.TRESTLY]),
          *  its Kaspa txid as the id, both addresses the one it traded from. */
         fun kusdtSwapTransaction(
@@ -1056,6 +1266,121 @@ class SwapService @Inject constructor(
         /** The key a ChangeNOW swap is recorded under in Portfolio (iOS `swapSourceTxId`). */
         fun swapSourceTxId(swapId: String): String = "changenow:$swapId"
 
+        /** A kUSDT amount cut to [places] decimals (iOS 5d9bb760 `capDecimals`, audit 2026-12-01
+         *  L8): "1.1234567" at 6 is "1.123456"; text with no point, or few enough places, as it is. */
+        fun capDecimals(text: String, places: Int): String {
+            val dot = text.indexOf('.')
+            if (dot < 0) return text
+            val fraction = text.substring(dot + 1)
+            if (fraction.length <= places) return text
+            return text.substring(0, dot + 1) + fraction.take(places)
+        }
+
+        private val _historyRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
+        /** Bumped whenever Buy/Sell History is saved (a swap added, updated or deleted), for the
+         *  Wallet card's count (iOS 5d9bb760 `historyDidChange`). */
+        val historyRevision: kotlinx.coroutines.flow.StateFlow<Int> = _historyRevision
+
+        private fun noteHistoryChanged() {
+            _historyRevision.value += 1
+        }
+
+        /** How many swaps [walletAddress]'s Buy/Sell History holds, read from what's saved, so the
+         *  Wallet card can show it without starting the service, whose start holds a fresh payout
+         *  address (iOS 5d9bb760 `savedHistoryCount`). Collect [historyRevision] to read it again. */
+        fun savedHistoryCount(context: Context, walletAddress: String?): Int {
+            val account = walletAddress?.lowercase()?.takeIf { it.isNotEmpty() } ?: return 0
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            // the count saved beside the list, so the card reads a number, not the whole list
+            // (iOS 46bde0ad, audit 2026-12-01-2 L36); the list decoded once if there's none yet
+            if (prefs.contains(historyCountKey(account))) return prefs.getInt(historyCountKey(account), 0)
+            val json = prefs.getString(historyKey(account), null)
+            val count = SwapTransaction.listFromJson(json).size
+            if (json != null) prefs.edit().putInt(historyCountKey(account), count).apply()
+            return count
+        }
+
+        /** How many swaps an account's saved list holds, kept beside it (iOS 46bde0ad
+         *  `historyCountKey`, audit 2026-12-01-2 L36). */
+        fun historyCountKey(account: String): String = "kachat_swap_history_count_$account"
+
+        /** An account's list saved, with its count (iOS 46bde0ad `storeHistory`). */
+        private fun storeHistory(prefs: android.content.SharedPreferences, list: List<SwapTransaction>, account: String) {
+            prefs.edit()
+                .putString(historyKey(account), SwapTransaction.listToJson(list))
+                .putInt(historyCountKey(account), list.size)
+                .apply()
+        }
+
+        /** [swap] with ChangeNOW's [status], and once finished its actual amounts in place of the
+         *  quote's (iOS 46bde0ad, audit 2026-12-01-3 W5), so Add to Portfolio records what really
+         *  moved. An amount not above 0 (or not given) leaves the stored one. */
+        fun withChangeNowStatus(swap: SwapTransaction, status: String, amountFrom: Double?, amountTo: Double?): SwapTransaction {
+            var updated = swap.copy(status = status)
+            if (status.lowercase() == "finished") {
+                if (amountFrom != null && amountFrom.isFinite() && amountFrom > 0) updated = updated.copy(fromAmount = formatQuotedAmount(amountFrom))
+                if (amountTo != null && amountTo.isFinite() && amountTo > 0) updated = updated.copy(toAmount = formatQuotedAmount(amountTo))
+            }
+            return updated
+        }
+
+        // Swaps and Portfolio (iOS 46bde0ad, audit 2026-12-01-2 M11)
+
+        /** The swap's own Kaspa transactions, under which it may also be in a portfolio (added from
+         *  that address's history, as a plain transaction): a Trestly trade's id is its Kaspa txid,
+         *  and a ChangeNOW sale K paid has its deposit's (iOS 46bde0ad `kaspaTxIds(of:)`). */
+        fun kaspaTxIds(swap: SwapTransaction): List<String> {
+            val ids = ArrayList<String>()
+            if (swap.isTrestly) ids.add(swap.id)
+            val sent = swap.kasSendTxId
+            if (!sent.isNullOrEmpty() && sent !in ids) ids.add(sent)
+            return ids
+        }
+
+        /** Whether [keys] (portfolio rows' `sourceTxId`s) hold this swap: under its swap key
+         *  ([swapSourceTxId]) or one of its Kaspa transactions (iOS 46bde0ad `isInPortfolio`). */
+        fun isInPortfolio(swap: SwapTransaction, keys: Set<String>): Boolean =
+            swapSourceTxId(swap.id) in keys || kaspaTxIds(swap).any { it in keys }
+
+        /** The other keys a Kaspa transaction may be in a portfolio under: the swap it was part of,
+         *  added from Buy/Sell History (a Trestly trade with this txid, or a ChangeNOW sale whose
+         *  deposit K paid with it) (iOS 46bde0ad `portfolioKeys(forKaspaTxId:)`). Pure: [history]
+         *  is the account's saved list. */
+        fun portfolioKeys(kaspaTxId: String, history: List<SwapTransaction>): List<String> {
+            if (kaspaTxId.isEmpty()) return emptyList()
+            val keys = mutableListOf(swapSourceTxId(kaspaTxId))
+            for (swap in history) {
+                if (swap.id != kaspaTxId && swap.kasSendTxId == kaspaTxId) keys.add(swapSourceTxId(swap.id))
+            }
+            return keys
+        }
+
+        /** [portfolioKeys] from [walletAddress]'s saved Buy/Sell History, read without starting the
+         *  service. */
+        fun portfolioKeys(context: Context, walletAddress: String?, kaspaTxId: String): List<String> =
+            portfolioKeys(kaspaTxId, storedHistory(context, walletAddress))
+
+        /** The Kaspa transactions of the account's swaps that [keys] (one portfolio's `sourceTxId`s)
+         *  already hold as a swap, added from Buy/Sell History: Import Address leaves these out, so a
+         *  swap isn't counted twice (iOS 46bde0ad `kaspaTxIdsHeldAsSwaps`, audit 2026-12-01-3 W2).
+         *  Pure: [history] is the account's saved list. */
+        fun kaspaTxIdsHeldAsSwaps(keys: Set<String>, history: List<SwapTransaction>): Set<String> {
+            if (keys.isEmpty()) return emptySet()
+            val ids = HashSet<String>()
+            for (swap in history) if (isInPortfolio(swap, keys)) ids.addAll(kaspaTxIds(swap))
+            return ids
+        }
+
+        /** [kaspaTxIdsHeldAsSwaps] from [walletAddress]'s saved Buy/Sell History. */
+        fun kaspaTxIdsHeldAsSwaps(context: Context, walletAddress: String?, keys: Set<String>): Set<String> =
+            if (keys.isEmpty()) emptySet() else kaspaTxIdsHeldAsSwaps(keys, storedHistory(context, walletAddress))
+
+        /** An account's saved Buy/Sell History as it is. */
+        private fun storedHistory(context: Context, walletAddress: String?): List<SwapTransaction> {
+            val account = walletAddress?.lowercase()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+            return SwapTransaction.listFromJson(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(historyKey(account), null))
+        }
+
         /**
          * The account is being removed (Delete Account): its swap history and its accepted
          * agreements, every version (iOS `SwapService.removeAllData`, audit 2026-11-24 #5).
@@ -1064,6 +1389,7 @@ class SwapService @Inject constructor(
             val account = walletAddress.lowercase()
             val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             editor.remove(historyKey(account))
+            editor.remove(historyCountKey(account))
             for (version in 1..AGREEMENTS_VERSION) editor.remove(agreementsStorageKey(version, account))
             editor.apply()
         }

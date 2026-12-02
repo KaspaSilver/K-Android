@@ -143,6 +143,8 @@ fun KaPostTipSheet(
         sourceBalanceSompi = fromBalanceSompi,
         sourceAddress = from.address(myAddress),
         walletViewModel = walletViewModel,
+        // the Review's To with their picture and full address (iOS 46bde0ad, owner 2026-12-01)
+        recipientAddress = address,
         // what the From means for the tip: counted on the post, or private (iOS 071e901); only a
         // tip on a post is counted anywhere, so a chat's tip says nothing (iOS 518fdc8c)
         fromNote = if (tip == null) null else stringResource(

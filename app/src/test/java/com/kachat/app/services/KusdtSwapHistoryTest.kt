@@ -71,12 +71,13 @@ class KusdtSwapHistoryTest {
     fun `rows say which service ran the swap, kUSDT written as kUSDT`() {
         val trestly = SwapService.kusdtSwapTransaction(txid, true, 10_000_000_000L, 2_610_000L, address, true, 9L)
         assertEquals("Trestly", swapProviderName(trestly))
-        assertEquals("100 KAS → 2.61 kUSDT", swapSummary(trestly))
+        assertEquals("100 KAS → 2.61 kUSDT", swapSummary(trestly, java.util.Locale.US))
         val changeNow = trestly.copy(
-            id = "cn1", fromTicker = "usdc", toTicker = "kas", fromAmount = "50", toAmount = "1234.5", provider = null,
+            id = "cn1", fromTicker = "usdc", toTicker = "kas", fromAmount = "50", toAmount = "1234.50000000", provider = null,
         )
         assertEquals("ChangeNOW", swapProviderName(changeNow))
-        assertEquals("50 USDC → 1234.50000000 KAS", swapSummary(changeNow))
+        // trimmed and grouped, never eight places (iOS 46bde0ad, audit 2026-12-01-2 L39)
+        assertEquals("50 USDC → 1,234.5 KAS", swapSummary(changeNow, java.util.Locale.US))
         assertEquals("kUSDT", SwapTransaction.displayTicker("KUSDT"))
         assertEquals("BTC", SwapTransaction.displayTicker("btc"))
     }

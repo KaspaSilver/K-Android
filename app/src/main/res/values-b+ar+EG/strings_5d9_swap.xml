@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">اختر عملة</string>
+    <string name="swap_what_get_question">ماذا تريد أن تحصل عليه؟</string>
+    <string name="swap_direction">عكس الاتجاه</string>
+    <string name="swap_which_address_swap_with">بأي عنوان تريد أن تبادل؟</string>
+    <string name="swap_kusdt_both_land">يأتي كاسبا وkUSDT الخاصان بك من هذا العنوان ويصلان إليه.</string>
+    <string name="swap_not_selected">غير محدد</string>
+    <string name="swap_delete_n_swaps">حذف %1$d من عمليات المبادلة؟</string>
+    <string name="swap_coins_unreadable_before_trade">K ماقدرش يقرا عملات العنوان ده عشان يتأكد منها قبل التداول. ماتبعتش حاجة. جرّب تاني كمان شوية.</string>
+    <string name="swap_scheduled_post_holds_coins">فيه بوست متجدول حاجز عملات على العنوان ده لحد ما يتنشر. ماتبعتش حاجة. اتداول من عنوان تاني، أو بعد ما البوست يتنشر.</string>
+</resources>

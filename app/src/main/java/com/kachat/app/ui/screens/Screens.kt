@@ -2166,6 +2166,8 @@ fun ChatThreadScreen(
         // Why the fee couldn't be worked out: the Review shows it with Try Again, and the swipe
         // waits (iOS d23e6f7a `paymentFeeError`).
         val paymentFeeError by chatViewModel.paymentFeeError.collectAsState()
+        /** A quantum From's coins one transaction can't carry (iOS 5d9bb760, audit 2026-12-01 M2). */
+        val paymentCoinsLeftBehind by chatViewModel.paymentCoinsLeftBehind.collectAsState()
         /** The From address's balance: the amount's Available and its check. */
         val paymentFromBalanceSompi = rememberSendSourceBalance(paymentFrom, walletViewModel)
         SendKasSheet(
@@ -2191,6 +2193,8 @@ fun ChatThreadScreen(
             sourceBalanceSompi = paymentFromBalanceSompi,
             sourceAddress = paymentFrom.address(myAddress),
             walletViewModel = walletViewModel,
+            // the Review's To with their picture and full address (iOS 46bde0ad, owner 2026-12-01)
+            recipientAddress = contactId,
             // From a spending address the chatting address tells them about it (a small message
             // fee); an empty one can't, until it has some KAS (iOS 710fdc0, IOS-086).
             fromWarning = if (paymentFrom != SendSource.Chatting && fundingGate.active) {
@@ -2255,10 +2259,20 @@ fun ChatThreadScreen(
                         }
                         isEditingPaymentFee = false
                     },
+                    // A quantum source spends every coin it has (iOS 5d9bb760, audit 2026-12-01
+                    // M2), so there's nothing to pick.
+                    showsCoinControl = paymentFrom.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } != true,
                     coinControlSummary = coinControlSummary(paymentManualUtxos),
                     onCoinControl = { if (!paymentSending) showPaymentCoinControl = true },
                     onEditFee = onEditFee,
                 )
+                if (paymentCoinsLeftBehind > 0) {
+                    Text(
+                        stringResource(R.string.coldq_coins_left_behind, paymentCoinsLeftBehind),
+                        color = LocalAppColors.current.warning,
+                        fontSize = 13.sp,
+                    )
+                }
             },
             baseFeeSompi = paymentBaseFeeSompi,
             totalFeeSompi = paymentTotalFeeSompi,
@@ -5672,8 +5686,9 @@ private fun AddressVisibilityChainList(
                     }
                     Spacer(Modifier.width(8.dp))
                     when {
+                        // the plain KAS formatter (iOS 5d9bb760, audit 2026-12-01 L31)
                         funded -> Text(
-                            "%.4f ${KaspaUnit.symbol}".format(java.util.Locale.US, entry.balanceSompi / 100_000_000.0),
+                            "${KaspaUnit.plain(entry.balanceSompi)} ${KaspaUnit.symbol}",
                             color = KaspaTeal,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -5749,7 +5764,8 @@ private fun AddressVisibilityChattingRow(address: String, balanceSompi: Long) {
         if (balanceSompi > 0) {
             Spacer(Modifier.width(8.dp))
             Text(
-                "%.4f ${KaspaUnit.symbol}".format(java.util.Locale.US, balanceSompi / 100_000_000.0),
+                // the plain KAS formatter (iOS 5d9bb760, audit 2026-12-01 L31)
+                "${KaspaUnit.plain(balanceSompi)} ${KaspaUnit.symbol}",
                 color = KaspaTeal,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
@@ -5941,6 +5957,9 @@ fun SpendingAddressSendFlow(
     var isEstimatingFee by remember { mutableStateOf(false) }
     /** Why the fee couldn't be worked out (usually: not enough Kaspa for the amount and fee). */
     var feeError by remember { mutableStateOf<String?>(null) }
+    /** A quantum source's coins one transaction can't carry: they stay behind the key this send
+     *  reveals, and the Review says so (iOS 5d9bb760 `coinsLeftBehind`, audit 2026-12-01 M2). */
+    var coinsLeftBehind by remember { mutableStateOf(0) }
     /** The fee being typed on the fee editor, in KAS. */
     var feeDraft by remember { mutableStateOf("") }
     // Bumped when a send stopped because its fee went up, or by Try Again under a failed
@@ -6063,6 +6082,7 @@ fun SpendingAddressSendFlow(
         if (!hasValidRecipient || estimatedAmount == null) {
             normalFeeSompi = null
             builtFeeSompi = null
+            coinsLeftBehind = 0
             feeError = null
             isEstimatingFee = false
             return@LaunchedEffect
@@ -6093,6 +6113,7 @@ fun SpendingAddressSendFlow(
             }
             normalFeeSompi = base.networkFeeSompi
             builtFeeSompi = paid.networkFeeSompi + paid.foldedChangeSompi
+            coinsLeftBehind = paid.coinsLeftBehind
             feeError = null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -6100,6 +6121,7 @@ fun SpendingAddressSendFlow(
             Log.w("SendFlow", "Fee estimate failed for ${sourceAddress.redactedForLog()}", e)
             normalFeeSompi = null
             builtFeeSompi = null
+            coinsLeftBehind = 0
             feeError = UserFacingError.message(e, context.getString(R.string.could_not_work_out_the_network_fee))
         }
         isEstimatingFee = false
@@ -6258,14 +6280,16 @@ fun SpendingAddressSendFlow(
                             }
                         }
                     } else if (fromIndex != null) {
-                        viewModel.withdrawFromSpendingAddress(sendId, fromIndex, recipient, sompi, feeRateOverride = null, manualUtxos = utxos, extraFeeSompi = extra, expectedFeeSompi = expectedFee)
+                        viewModel.withdrawFromSpendingAddress(sendId, fromIndex, recipient, sompi, feeRateOverride = null, manualUtxos = utxos, extraFeeSompi = extra, expectedFeeSompi = expectedFee, expectedAddress = sourceAddress)
                     } else {
                         viewModel.onSendClicked(sendId, recipient, sompi, feeRateOverride = null, manualUtxos = utxos, extraFeeSompi = extra, expectedFeeSompi = expectedFee)
                     }
                 }
             } else if (sourceIndex != null) {
                 // what the Review showed: a send rebuilt at the swipe that would pay more doesn't go
-                viewModel.withdrawFromSpendingAddress(sendId, sourceIndex, recipient, it, feeRateOverride = null, manualUtxos = manualUtxos, extraFeeSompi = extraFeeSompi, expectedFeeSompi = totalFeeSompi)
+                // acted on by index: the send refuses if that index is no longer this address (iOS
+                // 5d9bb760, audit 2026-12-01 L1)
+                viewModel.withdrawFromSpendingAddress(sendId, sourceIndex, recipient, it, feeRateOverride = null, manualUtxos = manualUtxos, extraFeeSompi = extraFeeSompi, expectedFeeSompi = totalFeeSompi, expectedAddress = sourceAddress)
             } else {
                 viewModel.onSendClicked(sendId, recipient, it, feeRateOverride = null, manualUtxos = manualUtxos, extraFeeSompi = extraFeeSompi, expectedFeeSompi = totalFeeSompi)
             }
@@ -6567,6 +6591,16 @@ fun SpendingAddressSendFlow(
                             Text("·")
                             Text(sourceLabel ?: title)
                         }
+                        // the send moves a quantum address's coins to a fresh quantum slot (iOS
+                        // 5d9bb760, audit 2026-12-01 M2)
+                        if (com.kachat.app.services.WalletManager.isQuantumIndex(spendingIndex)) {
+                            Text(
+                                stringResource(R.string.money_compound_quantum_note),
+                                color = LocalAppColors.current.textSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     } else {
                         SendReviewAmount(
                             label = stringResource(if (isCompoundMode) R.string.send_consolidating else R.string.send_youre_sending),
@@ -6577,19 +6611,17 @@ fun SpendingAddressSendFlow(
                         )
 
                         SendReviewCard {
-                            SendReviewRow(stepToLabel) {
-                                if (isCompoundMode) {
+                            // both sides with their picture, name and full address (iOS 46bde0ad,
+                            // owner 2026-12-01)
+                            if (isCompoundMode) {
+                                SendReviewRow(stepToLabel) {
                                     SendReviewValue(stringResource(R.string.send_this_address_consolidating))
-                                } else {
-                                    recipientName?.let { SendReviewValue(it) }
-                                    SendReviewAddress(trimmedRecipient, middleEllipsis = true)
                                 }
+                            } else {
+                                SendReviewParty(label = stepToLabel, address = trimmedRecipient, name = recipientName, isRecipient = true)
                             }
                             HorizontalDivider(color = LocalAppColors.current.divider)
-                            SendReviewRow(stepFromLabel) {
-                                SendReviewValue(sourceName)
-                                SendReviewAddress(sourceAddress)
-                            }
+                            SendReviewParty(label = stepFromLabel, address = sourceAddress, fallbackName = sourceName)
                             HorizontalDivider(color = LocalAppColors.current.divider)
                             SendReviewRow(stringResource(R.string.total)) {
                                 SendReviewTotal(
@@ -6618,6 +6650,9 @@ fun SpendingAddressSendFlow(
                         feeText = feeText,
                         onStartEditing = {},
                         onCommit = {},
+                        // A quantum source spends every coin it has (iOS 5d9bb760, audit
+                        // 2026-12-01 M2), so there's nothing to pick.
+                        showsCoinControl = sourceIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } != true,
                         coinControlSummary = coinControlSummary(manualUtxos),
                         onCoinControl = { if (!isSending) showCoinControl = true },
                         onEditFee = openFeeEditor,
@@ -6635,6 +6670,15 @@ fun SpendingAddressSendFlow(
                                 Text(stringResource(R.string.try_again), color = KaspaTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
+                    } else if (coinsLeftBehind > 0) {
+                        // A quantum source's coins past one transaction's cap stay behind the key
+                        // this send puts on chain (iOS 5d9bb760, audit 2026-12-01 M2).
+                        Text(
+                            stringResource(R.string.coldq_coins_left_behind, coinsLeftBehind),
+                            color = LocalAppColors.current.warning,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        )
                     } else if (usedMax && maxCapped) {
                         Text(maxCappedNote, color = LocalAppColors.current.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
@@ -10439,7 +10483,7 @@ fun DiagnosticsSettingsSections(
 
 /**
  * Kaspa-logo total-balance row — Android port of iOS's BalanceToolbarLabel
- * (SettingsView.swift): 15dp Kaspa logo + full 8-decimal balance in bold with
+ * (SettingsView.swift): 15dp Kaspa logo + the exact plain KAS balance (iOS 5d9bb760 L31) in bold with
  * tabular figures and secondary color, so the header balance reads identically
  * on every main page (Chats/Settings via TopStatusBar; Broadcasts, Cold Storage,
  * Swap, Portfolio and KaPosts via BalanceTopBarLabel below).
@@ -11778,6 +11822,9 @@ fun ReceiveKaspaQrPage(
     dismiss: QrPageDismiss,
     onDismiss: () -> Unit,
     addressLabel: String? = null,
+    /** Copied: handed out now (Wallet's Receive sheet reveals it then; iOS 46bde0ad, audit
+     *  2026-12-01-2 L9). */
+    onHandedOut: () -> Unit = {},
 ) {
     if (address != null) {
         AddressReceivePage(dismiss = dismiss, onDismiss = onDismiss) {
@@ -11790,6 +11837,7 @@ fun ReceiveKaspaQrPage(
                     ReceiveNotes.kaspaAndKusdt(),
                     ReceiveNote(ReceiveNote.Kind.INFO, stringResource(R.string.receive_note_lands_in_this_account)),
                 ),
+                onHandedOut = onHandedOut,
                 icon = { KaspaLogoIcon() },
             )
         }
@@ -12963,6 +13011,12 @@ fun ChatInfoScreen(
     }
 
     var contactName by remember { mutableStateOf("") }
+    // The name as the screen showed it: Save writes only when it changed, so looking at someone
+    // (a room member) and tapping Save never makes them a contact (iOS 5d9bb760 `shownAlias`,
+    // audit 2026-12-01 M6).
+    var shownContactName by remember { mutableStateOf("") }
+    // Why a save didn't happen (the add was refused: one of your own accounts), for the alert.
+    var saveRefusal by remember { mutableStateOf<String?>(null) }
 
     // Synchronize local state with database when it loads: the name you gave them, wherever you
     // gave it (the chat or the Address Book, iOS 2831fab).
@@ -12970,6 +13024,7 @@ fun ChatInfoScreen(
         contactName = conversation?.contact?.alias?.takeIf { it.isNotBlank() }
             ?: com.kachat.app.services.AddressBookManager.shared?.entry(contactId)?.customName
             ?: ""
+        shownContactName = contactName
     }
 
 
@@ -13062,17 +13117,32 @@ fun ChatInfoScreen(
                 SheetBarButton(
                     text = stringResource(R.string.save),
                     onClick = {
-                        chatViewModel.updateContactName(contactId, contactName)
-                        // One name per person: the Address Book entry, if there is one, takes
-                        // the same name - so clearing it here really clears it, and they go by
-                        // their .kachat name or their address (iOS 2831fab).
-                        val book = com.kachat.app.services.AddressBookManager.shared
-                        val entry = book?.entry(contactId)
                         val trimmedName = contactName.trim()
-                        if (book != null && entry != null && entry.customName != trimmedName.ifEmpty { null }) {
-                            runCatching { book.save(entry.address, trimmedName, entry.note) }
+                        // Nothing changed, nothing written: Save on someone who isn't a contact
+                        // (a room member) just closes (iOS 5d9bb760 `saveChanges`, audit
+                        // 2026-12-01 M6). The notification choice is kept as it's picked.
+                        if (trimmedName == shownContactName.trim()) {
+                            onBack()
+                        } else {
+                            val ownAccountRefusal = context.getString(R.string.msg_own_account_not_saved)
+                            chatViewModel.updateContactName(contactId, contactName) { saved ->
+                                if (!saved) {
+                                    // stays open, so the alert can say why
+                                    saveRefusal = ownAccountRefusal
+                                    return@updateContactName
+                                }
+                                shownContactName = contactName
+                                // One name per person: the Address Book entry, if there is one,
+                                // takes the same name - so clearing it here really clears it, and
+                                // they go by their .kachat name or their address (iOS 2831fab).
+                                val book = com.kachat.app.services.AddressBookManager.shared
+                                val entry = book?.entry(contactId)
+                                if (book != null && entry != null && entry.customName != trimmedName.ifEmpty { null }) {
+                                    runCatching { book.save(entry.address, trimmedName, entry.note) }
+                                }
+                                onBack()
+                            }
                         }
-                        onBack()
                     },
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
@@ -13411,6 +13481,8 @@ fun ChatInfoScreen(
                         } else {
                             conversation?.contact?.alias?.trim()?.takeIf { it.isNotEmpty() } ?: ""
                         }
+                        // saved there: nothing left for this screen's Save to write (iOS 5d9bb760)
+                        shownContactName = contactName
                         IosToasts.show(if (result == AddressBookEditResult.SAVED) savedToast else removedToast)
                     },
                     onDismiss = { infoSheet = null },
@@ -13430,20 +13502,45 @@ fun ChatInfoScreen(
                     val defaultSoundOn by notifSettings.notificationSoundEnabled.collectAsState()
                     val defaultMode = com.kachat.app.models.ContactNotificationMode.globalDefault(defaultNotificationsOn, defaultSoundOn)
                     // iOS ChatInfoView: "Default (Sound)" - the row names what Default means now.
-                    SheetChoiceRow(label = stringResource(R.string.notification_mode_default, stringResource(defaultMode.labelRes)), selected = notificationOverride == null) {
-                        chatViewModel.updateContactNotificationOverride(contactId, null)
+                    // Written only when the choice changed (a room member's Default writes no
+                    // contact), and a refused add (one of your own accounts) says so (iOS
+                    // 5d9bb760 `applyNotificationMode`, audit 2026-12-01 M6).
+                    val notificationRefusal = stringResource(R.string.msg_own_account_not_saved)
+                    val pickNotificationMode: (com.kachat.app.models.ContactNotificationMode?) -> Unit = { mode ->
+                        if (mode != notificationOverride) {
+                            chatViewModel.updateContactNotificationOverride(contactId, mode) { saved ->
+                                if (!saved) saveRefusal = notificationRefusal
+                            }
+                        }
                         infoSheet = null
+                    }
+                    SheetChoiceRow(label = stringResource(R.string.notification_mode_default, stringResource(defaultMode.labelRes)), selected = notificationOverride == null) {
+                        pickNotificationMode(null)
                     }
                     com.kachat.app.models.ContactNotificationMode.entries.forEach { mode ->
                         SheetChoiceRow(
                             label = stringResource(mode.labelRes),
                             selected = notificationOverride == mode,
                         ) {
-                            chatViewModel.updateContactNotificationOverride(contactId, mode)
-                            infoSheet = null
+                            pickNotificationMode(mode)
                         }
                     }
                 }
+            }
+
+            // Why Save (or a notification choice) wasn't kept: one of your own accounts is never a
+            // contact (iOS 5d9bb760 "Not Saved", audit 2026-12-01 M6).
+            saveRefusal?.let { refusal ->
+                com.kachat.app.ui.theme.IosAlertDialog(
+                    onDismissRequest = { saveRefusal = null },
+                    title = { Text(stringResource(R.string.msg_not_saved), color = LocalAppColors.current.textPrimary) },
+                    text = { Text(refusal, color = LocalAppColors.current.textSecondary) },
+                    confirmButton = {
+                        TextButton(onClick = { saveRefusal = null }) {
+                            Text(stringResource(R.string.ok), color = KaspaTeal)
+                        }
+                    },
+                )
             }
 
             // The header's Following / Followers (iOS 2251f15c `KaPostsFollowListView`): your own

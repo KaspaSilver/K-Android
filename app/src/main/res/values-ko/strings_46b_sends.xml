@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sends (iOS 46bde0ad): Cold Storage signed-transaction errors. Translations from the iPhone Localizable.strings. -->
+<resources>
+    <string name="sends46_cold_not_signed">스캔한 거래에 서명이 없습니다.</string>
+    <string name="sends46_cold_input_count">서명된 거래의 입력 수가 달라 브로드캐스트하지 않습니다.</string>
+    <string name="sends46_cold_output_count">서명된 거래의 출력 수가 달라 브로드캐스트하지 않습니다.</string>
+    <string name="sends46_cold_output_mismatch">서명된 거래의 출력 %1$d이(가) 서명하라고 보낸 내용과 달라 브로드캐스트하지 않습니다.</string>
+    <string name="sends46_cold_input_mismatch">서명된 거래의 입력 %1$d이(가) 서명하라고 보낸 내용과 달라 브로드캐스트하지 않습니다.</string>
+    <string name="sends46_cold_input_unsigned">입력 %1$d에 서명이 없어 거래를 브로드캐스트하지 않습니다.</string>
+    <string name="sends46_cold_bad_sig_length">서명 길이가 64바이트가 아니라 %1$d바이트로 돌아와 거래를 브로드캐스트하지 않습니다.</string>
+    <string name="sends46_cold_unsupported_sighash">입력 %1$d이(가) 거래 전체를 포함하지 않는 서명 유형으로 서명되어 브로드캐스트하지 않습니다.</string>
+</resources>

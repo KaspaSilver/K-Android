@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/hi.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">इस पोस्ट के कॉइन अभी उपलब्ध नहीं हैं, इसलिए आपके बदलाव सहेजे नहीं गए। थोड़ी देर में फिर से कोशिश करें।</string>
+    <string name="posts46_cancelled_on_server">यह पोस्ट सर्वर पर रद्द कर दी गई, इसलिए यह नहीं जाएगी।</string>
+    <string name="posts46_changes_in_drafts">आपके बदलाव ड्राफ़्ट में सहेजे गए हैं।</string>
+    <string name="posts46_changes_in_account_drafts">आपके बदलाव उस खाते के ड्राफ़्ट में सहेजे गए हैं।</string>
+    <string name="posts46_turn_off_title">पोस्ट बंद करें?</string>
+    <string name="posts46_turn_off_button">पोस्ट बंद करें</string>
+    <string name="posts46_turn_off_one">1 शेड्यूल की गई पोस्ट रद्द हो जाएगी। उसका टेक्स्ट ड्राफ़्ट में रखा जाएगा।</string>
+    <string name="posts46_turn_off_many">%1$d शेड्यूल की गई पोस्ट रद्द हो जाएँगी। उनका टेक्स्ट ड्राफ़्ट में रखा जाएगा।</string>
+</resources>

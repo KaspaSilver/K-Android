@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s süresi 3 gün içinde doluyor</string>
+    <string name="names_reminder_1day">%1$s süresi yarın doluyor</string>
+    <string name="names_err_no_manifest">.kachat kayıt manifestosu yok: %1$s</string>
+    <string name="names_err_dry_run_manifest">.kachat manifestosu bir deneme çalışmasına ait; o kayıt mevcut değil</string>
+    <string name="names_err_wrong_node_network">Düğüm %1$s üzerinde, %2$s değil</string>
+    <string name="names_err_key_mismatch">İmzalama anahtarı, işlemin oluşturulduğu anahtar değil</string>
+    <string name="names_err_not_on_chain">%1$s zincirde değil (veya kayıt covenant kimliğiyle değil)</string>
+    <string name="names_err_bad_profile">Profil: %1$s</string>
+    <string name="names_err_submit_mismatch">Düğüm %1$s kabul etti, beklenen %2$s</string>
+</resources>

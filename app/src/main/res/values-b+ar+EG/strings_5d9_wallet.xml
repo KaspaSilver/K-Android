@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Swap / Buy / Receive start sheets (iOS 5d9bb760) -->
+<resources>
+    <string name="wallet_swap">مبادلة</string>
+    <string name="wallet_swap_question">ماذا تريد أن تبادل؟</string>
+    <string name="wallet_swap_kusdt">كاسبا مع kUSDT</string>
+    <string name="wallet_swap_kusdt_sub">بادل بين كاسبا وkUSDT، مباشرةً على أحد عناوينك.</string>
+    <string name="wallet_swap_other">كاسبا مع عملات رقمية أخرى</string>
+    <string name="wallet_swap_other_sub">بادل بين كاسبا وبيتكوين وإيثيريوم وUSDT وغيرها.</string>
+    <string name="wallet_buy_question">ماذا تريد أن تشتري؟</string>
+    <string name="wallet_buy_kusdt_card">شراء kUSDT ببطاقة الخصم</string>
+    <string name="wallet_card_mainnet_only">الشراء ببطاقة الخصم متاح على الشبكة الرئيسية فقط.</string>
+</resources>

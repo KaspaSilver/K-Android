@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s-এর মেয়াদ ৩ দিনে শেষ হবে</string>
+    <string name="names_reminder_1day">%1$s-এর মেয়াদ আগামীকাল শেষ হবে</string>
+    <string name="names_err_no_manifest">.kachat রেজিস্ট্রির কোনো ম্যানিফেস্ট নেই: %1$s</string>
+    <string name="names_err_dry_run_manifest">.kachat ম্যানিফেস্টটি একটি পরীক্ষামূলক রান থেকে; সেই রেজিস্ট্রির অস্তিত্ব নেই</string>
+    <string name="names_err_wrong_node_network">নোডটি %1$s-এ আছে, %2$s-এ নয়</string>
+    <string name="names_err_key_mismatch">স্বাক্ষরের কী সেই কী নয় যার জন্য লেনদেনটি তৈরি হয়েছিল</string>
+    <string name="names_err_not_on_chain">%1$s চেইনে নেই (অথবা রেজিস্ট্রির কভেন্যান্ট আইডি সহ নেই)</string>
+    <string name="names_err_bad_profile">প্রোফাইল: %1$s</string>
+    <string name="names_err_submit_mismatch">নোড %1$s গ্রহণ করেছে, প্রত্যাশিত ছিল %2$s</string>
+</resources>

@@ -47,8 +47,10 @@ import javax.inject.Singleton
  *   (default ON) plus the global notifications toggle. The gates decide only what rings:
  *   baselines, handled marks and the catch-up floors follow every own address whatever they say,
  *   so turning a switch back on never announces what came while it was off (iOS 8cb4c88e, audit
- *   2026-11-24 notifications). Every receive goes in the bell, with the switches off too (iOS
- *   01f71184, owner 2026-11-27: "the switches are the pings, not the record").
+ *   2026-11-24 notifications). Every receive goes in the bell, with the app-wide switches off too
+ *   (iOS 01f71184, owner 2026-11-27: "the switches are the pings, not the record"), except on an
+ *   address whose own switch is off or a Cold Storage account with Alerts Off, which stays out of
+ *   the bell entirely, still marked handled (iOS 46bde0ad, owner 2026-12-01: [listsInBell]).
  *
  * The chatting address notifies too, for plain transfers only (no payload, iOS 56b75c8): a
  * KaChat chat payment or a handshake is the chat's own news and stays quiet. Its catch-up only
@@ -251,9 +253,9 @@ class AddressActivityNotifier @Inject constructor(
 
     /**
      * Addresses whose Received notification is off (iOS b2d6775c, owner 2026-11-28: Manage
-     * Addresses' ⋮ turns one address off or on), for the current wallet, lowercased. Like every
-     * switch here, it only stops the ping: the receive still goes in the bell. Kept out of the
-     * push registration too ([pushWatchOnlyAddresses]).
+     * Addresses' ⋮ turns one address off or on), for the current wallet, lowercased. Off keeps the
+     * address out of the bell too (iOS 46bde0ad, owner 2026-12-01: [listsInBell]), not only the
+     * ping. Kept out of the push registration too ([pushWatchOnlyAddresses]).
      */
     private val _mutedAddresses = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
     val mutedAddresses: kotlinx.coroutines.flow.StateFlow<Set<String>> = _mutedAddresses
@@ -294,6 +296,43 @@ class AddressActivityNotifier @Inject constructor(
             prefs.edit().putStringSet(mutedKey(wallet), HashSet(next)).apply()
             watchOnlyChanges.value = watchOnlyChanges.value + 1
         }
+    }
+
+    /** Whether this address's own switch is on, whatever the app-wide switches say (iOS
+     *  `isAddressSwitchOn`). */
+    fun isAddressSwitchOn(address: String): Boolean = address.lowercase() !in mutedForCurrentWallet()
+
+    /**
+     * Whether a receive on this address goes in the bell at all (iOS 46bde0ad `listsInBell`, owner
+     * 2026-12-01: "If you have notifications off for an address it should stay out entirely of the
+     * bell"): its own switch, and for a Cold Storage address its account's Alerts. The app-wide
+     * switches (notifications, Address Activity, the spending switch) still only decide the ping.
+     * What's left out is still marked handled and folded into the baseline, so switching back on
+     * never files it late.
+     */
+    fun listsInBell(address: String): Boolean {
+        if (!isAddressSwitchOn(address)) return false
+        val walletAddress = walletAddressOrNull()
+        return listsInBell(
+            switchOn = true,
+            isColdOwn = address in coldLabelByAddress,
+            coldNotifies = address in coldNotifyAddresses,
+            isSpendingOrChatting = address == walletAddress || address in walletManager.allSpendingAddresses(),
+        )
+    }
+
+    /** Whether a receive on this address rings right now (iOS `ringsOnReceive(_:isChatting:)`):
+     *  notifications and Address Activity on, the spending switch for a spending address, and the
+     *  address's own switch. kUSDT's ping reads it too (iOS 46bde0ad, audit 2026-12-01-3 N6). */
+    suspend fun ringsOnReceiveNow(address: String, isChatting: Boolean): Boolean {
+        val featureOn = settingsRepository.addressActivityNotificationsEnabled.first() &&
+            settingsRepository.notificationsEnabled.first()
+        return ringsOnReceive(
+            featureOn = featureOn,
+            addressSwitchOn = isAddressSwitchOn(address),
+            isChatting = isChatting,
+            spendingOn = settingsRepository.spendingReceiveNotifications.first(),
+        )
     }
 
     /** What [pushWatchOnlyAddresses] was last made of, so a change re-registers once. */
@@ -477,9 +516,9 @@ class AddressActivityNotifier @Inject constructor(
         // while it's quiet)
         if (isFirstLookOnly(storedFloor, isChatting, rings)) return
         if (transactions.isEmpty()) {
-            // Resolution failed entirely - still surface the funds, neutral wording (not for the
-            // chatting address, whose balance moves with every chat payment too).
-            if (!isChatting) postBalanceIncreased(address, delta)
+            // The history read failed: the coins themselves say what came (not for the chatting
+            // address, whose balance moves with every chat payment too; iOS 46bde0ad).
+            if (!isChatting) announceUnattributedCoins(address, delta, floor, ownAll, rings, walletAddress, api)
             return
         }
         // Receives the push service announced while the app was away (see [activeSinceMs]).
@@ -532,9 +571,107 @@ class AddressActivityNotifier @Inject constructor(
         }
         if (!attributedAny && !isChatting) {
             // Balance grew but none of the fetched recent txs pays this address (deep history
-            // page or indexer lag) - neutral fallback rather than staying silent.
-            postBalanceIncreased(address, delta)
+            // page or indexer lag): the coins themselves say what came (iOS 46bde0ad).
+            announceUnattributedCoins(address, delta, floor, ownAll, rings, walletAddress, api)
         }
+    }
+
+    /**
+     * An increase the address's newest history doesn't explain, checked against the coins it holds
+     * now (iOS 46bde0ad `announceUnattributedCoins`, owner 2026-12-01: the same "Balance increased
+     * by 1.94454365 KAS" was filed twice, hours apart, for a quantum address whose notifications
+     * were off):
+     * - Coins whose transactions were all handled before: nothing came. The balance only read low
+     *   once (a lagging node, a send in flight) and is back, so nothing is filed again.
+     * - Each new coin's transaction is read: one from your own addresses (change, a move) is never
+     *   news; anything else is a Received row, dated when it happened, ringing as a receive does.
+     *   At or below the catch-up floor it is skipped, marked handled: the handled list keeps only
+     *   the newest 500, so it can't be what says "seen" (audit 2026-12-01-3 N1).
+     * - Only a transaction that can't be read leaves the neutral "Balance increased", once, for what
+     *   the rows didn't cover (N2): its coins are marked handled with it.
+     * iOS has the coins from its balance read; Android reads them here, only on this rare path. A
+     * coin read that fails falls back to "Balance increased" as before.
+     */
+    private suspend fun announceUnattributedCoins(
+        address: String,
+        delta: Long,
+        floor: Long,
+        ownAll: Set<String>,
+        rings: Boolean,
+        walletAddress: String,
+        api: KaspaRestApi,
+    ) {
+        // the transactions behind the address's coins now (not block rewards)
+        val coinTxIds = try {
+            api.getUtxos(address).filter { !it.utxoEntry.isCoinbase }.mapTo(HashSet()) { it.outpoint.transactionId.lowercase() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (!isStillCurrent(walletAddress)) return
+        if (coinTxIds == null) {
+            postBalanceIncreased(address, delta)
+            return
+        }
+        val fresh = freshCoinTransactions(coinTxIds) { isHandled(it, walletAddress) }
+        if (fresh.isEmpty()) {
+            Log.i(TAG, "Balance of ${shortAddress(address)} is back to coins already seen; nothing filed")
+            return
+        }
+        // As the history path: a receive the push service announced while the app was away is
+        // listed quietly (audit 2026-12-01-3 N5).
+        val pushWatched = pushState.isActive &&
+            runCatching { address in pushWatchOnlyAddresses() }.getOrDefault(false)
+        val awayBeforeMs = activeSinceMs
+        val nowMs = System.currentTimeMillis()
+        val unread = ArrayList<String>()
+        var filed = 0L
+        // at most a handful of reads per address per catch-up; the rest are named by the fallback
+        for ((position, txId) in fresh.withIndex()) {
+            if (position >= UNATTRIBUTED_READ_LIMIT) { unread += txId; continue }
+            val tx = readTransactionOnce(api, txId)
+            if (tx == null) { unread += txId; continue }
+            if (!isStillCurrent(walletAddress)) return
+            if (isHandled(txId, walletAddress)) continue
+            markHandled(txId, walletAddress)
+            val blockTime = tx.blockTime ?: 0L
+            // at or below the floor: already looked at, or from before the address was watched (N1)
+            if (floor > 0L && blockTime > 0L && blockTime <= floor) continue
+            val inputAddresses = tx.inputs.mapNotNull { it.previousOutpointAddress }.filter { it.isNotEmpty() }
+            if (inputAddresses.any { it in ownAll }) continue
+            val toAddress = saturatingSum(tx.outputs.filter { it.scriptPublicKeyAddress == address }.map { it.amount })
+            if (toAddress <= 0L) continue
+            val pushWasTheNotice = pushWatched && blockTime > 0L && blockTime < awayBeforeMs
+            filed = saturatingSum(listOf(filed, toAddress))
+            postReceive(
+                totalSompi = toAddress,
+                address = address,
+                dedupeKey = txId,
+                banner = rings && isRecent(blockTime, nowMs) && !pushWasTheNotice,
+                happenedAtMs = blockTime.takeIf { it > 0L },
+            )
+        }
+        if (unread.isEmpty()) return
+        for (txId in unread) markHandled(txId, walletAddress)
+        // only what the rows above didn't already cover (audit 2026-12-01-3 N2)
+        val rest = uncoveredDelta(delta, filed)
+        if (rest > 0L) postBalanceIncreased(address, rest)
+    }
+
+    /** One transaction with its inputs' owners, one retry a second later (iOS
+     *  `fetchKaspaFullTransaction(retries: 1)`); null when it can't be read. */
+    private suspend fun readTransactionOnce(api: KaspaRestApi, txId: String): TransactionResponse? {
+        repeat(2) { attempt ->
+            try {
+                return api.getTransactionWithInputAddresses(txId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (attempt == 0) kotlinx.coroutines.delay(1_000L)
+            }
+        }
+        return null
     }
 
     // --- Notifications ----------------------------------------------------------------
@@ -552,6 +689,9 @@ class AddressActivityNotifier @Inject constructor(
         happenedAtMs: Long? = null,
     ) {
         if (totalSompi <= 0) return
+        // an address whose notifications are off is left out entirely, bell included (iOS
+        // 46bde0ad, owner 2026-12-01); the caller has already marked it handled
+        if (!listsInBell(address)) return
         // The chatting address: the payment sync may have bannered this payment already.
         // One notice per transaction (iOS 428a797b `InAppBanner.claim`): the payment sync, or this
         // transaction's Received push (`address_activity`, same tx_id) already showing, means none.
@@ -582,6 +722,8 @@ class AddressActivityNotifier @Inject constructor(
 
     private suspend fun postBalanceIncreased(address: String, delta: Long) {
         if (delta <= 0) return
+        // notifications off for this address: not even the bell (iOS 46bde0ad, owner 2026-12-01)
+        if (!listsInBell(address)) return
         val dedupeKey = "bal-${address.takeLast(12)}-${System.currentTimeMillis()}"
         // a Cold Storage address's tap opens Wallet (iOS 428a797b)
         val opensAddress = !isColdOnly(address, walletAddressOrNull(), walletManager.allSpendingAddresses().toSet())
@@ -887,6 +1029,27 @@ class AddressActivityNotifier @Inject constructor(
          */
         fun ringsOnReceive(featureOn: Boolean, addressSwitchOn: Boolean, isChatting: Boolean, spendingOn: Boolean): Boolean =
             featureOn && addressSwitchOn && (isChatting || spendingOn)
+
+        /**
+         * Whether a receive goes in the bell (iOS 46bde0ad `listsInBell`, owner 2026-12-01): the
+         * address's own switch on, and not a Cold Storage address whose account has Alerts Off (or
+         * a hidden slot), unless it is also the chatting or a spending address. Pure, for tests.
+         */
+        internal fun listsInBell(switchOn: Boolean, isColdOwn: Boolean, coldNotifies: Boolean, isSpendingOrChatting: Boolean): Boolean =
+            switchOn && !(isColdOwn && !coldNotifies && !isSpendingOrChatting)
+
+        /** The coin transactions an unexplained increase still has to look at: those not handled
+         *  yet, sorted (iOS 46bde0ad `announceUnattributedCoins`). Pure, for tests. */
+        internal fun freshCoinTransactions(coinTxIds: Set<String>, isHandled: (String) -> Boolean): List<String> =
+            coinTxIds.filterNot(isHandled).sorted()
+
+        /** How many of an unexplained increase's coin transactions are read per catch-up; the rest
+         *  are named by the "Balance increased" fallback (iOS 46bde0ad: 5). */
+        internal const val UNATTRIBUTED_READ_LIMIT = 5
+
+        /** What the "Balance increased" fallback still names after the Received rows filed
+         *  [filed] of [delta] (iOS 46bde0ad, audit 2026-12-01-3 N2); 0 for nothing. */
+        internal fun uncoveredDelta(delta: Long, filed: Long): Long = if (delta > filed) delta - filed else 0L
 
         internal fun shortAddress(a: String): String =
             if (a.length <= 20) a else a.take(14) + "..." + a.takeLast(6)

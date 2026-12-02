@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">Số tiền phải lớn hơn 0</string>
+    <string name="ui_err_admin_membership">Chỉ quản trị viên nhóm mới có thể thay đổi thành viên.</string>
+    <string name="ui_err_admin_group_photo">Chỉ quản trị viên nhóm mới có thể đổi ảnh nhóm.</string>
+    <string name="ui_err_admin_rename">Chỉ quản trị viên nhóm mới có thể đổi tên nhóm.</string>
+    <string name="ui_err_admin_resend_invites">Chỉ quản trị viên nhóm mới có thể gửi lại lời mời.</string>
+    <string name="ui_err_unknown_group">Nhóm không xác định.</string>
+    <string name="ui_err_invalid_channel_name">Tên phòng không hợp lệ</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API đang bận</string>
+    <string name="ui_err_indexer_not_answering">Indexer không phản hồi</string>
+    <string name="ui_err_too_much_history">Lịch sử quá nhiều để đọc từ chuỗi</string>
+    <string name="ui_err_not_enough_kaspa">Không đủ Kaspa: bạn có %1$s KAS và cần %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">Lần gửi này cần hơn %1$d đầu vào. Hãy gộp các UTXO của địa chỉ này trước rồi thử lại.</string>
+    <string name="ui_err_too_many_inputs">Đã chọn quá nhiều đầu vào (%1$d). Giao dịch Kaspa giới hạn khoảng %2$d đầu vào - hãy chọn ít hơn hoặc gộp địa chỉ này trước.</string>
+    <string name="ui_err_renamed_members">Đã đổi tên, nhưng có thể %1$d thành viên chưa nhận được cập nhật.</string>
+    <string name="ui_err_group_key_members">Khóa nhóm đã thay đổi, nhưng có thể %1$d thành viên chưa nhận được.</string>
+    <string name="ui_err_invites_not_sent">Vẫn chưa gửi được %1$d lời mời.</string>
+    <string name="ui_never">Chưa bao giờ</string>
+</resources>

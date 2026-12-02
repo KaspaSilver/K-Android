@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portfolio (iOS 46bde0ad, 5213b7a2) -->
+<resources>
+    <string name="portfolio46_portfolio_number">الاستثمارات %1$d</string>
+    <string name="portfolio46_err_invalid_address">ده مش شكله عنوان Kaspa صحيح.</string>
+    <string name="portfolio46_err_no_transactions">مفيش معاملات جديدة للعنوان ده.</string>
+    <string name="portfolio46_err_no_active_portfolio">مفيش محفظة استثمارات نشطة نستورد فيها.</string>
+    <string name="portfolio46_err_history_fetch_failed">مقدرناش نجيب معاملات العنوان ده. اتأكد من الاتصال وجرّب تاني.</string>
+    <string name="portfolio46_fetching_transactions">بنجيب المعاملات…</string>
+    <string name="portfolio46_fetching_prices">بنجيب الأسعار…</string>
+    <string name="portfolio46_create_a_portfolio">اعمل محفظة استثمارية</string>
+    <string name="portfolio46_create_portfolio">اعمل المحفظة الاستثمارية</string>
+    <string name="portfolio46_no_portfolio_yet">لسه معندكش محفظة استثمارية. اعمل واحدة عشان تضيف لها معاملات.</string>
+</resources>

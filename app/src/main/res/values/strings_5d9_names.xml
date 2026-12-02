@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s expires in 3 days</string>
+    <string name="names_reminder_1day">%1$s expires tomorrow</string>
+    <string name="names_err_no_manifest">No .kachat registry manifest: %1$s</string>
+    <string name="names_err_dry_run_manifest">The .kachat manifest is from a dry run; that registry does not exist</string>
+    <string name="names_err_wrong_node_network">The node is on %1$s, not %2$s</string>
+    <string name="names_err_key_mismatch">The signing key is not the key the transaction was built for</string>
+    <string name="names_err_not_on_chain">%1$s is not on chain (or not with the registry covenant id)</string>
+    <string name="names_err_bad_profile">Profile: %1$s</string>
+    <string name="names_err_submit_mismatch">The node accepted %1$s, expected %2$s</string>
+</resources>

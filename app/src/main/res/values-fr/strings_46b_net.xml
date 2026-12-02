@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">Cela ne ressemble pas à une URL de serveur valide.</string>
+    <string name="net46_nc_sign_in_first">Connectez-vous à un compte K avant de connecter Nextcloud.</string>
+    <string name="net46_nc_unexpected_response">Réponse inattendue du serveur Nextcloud.</string>
+    <string name="net46_nc_no_backup_found">Aucune sauvegarde K n\'a été trouvée sur ce serveur Nextcloud.</string>
+    <string name="net46_nc_backup_locked">Nextcloud a verrouillé le fichier de sauvegarde (HTTP 423) : un autre appareil ou une synchronisation le lit ou l\'écrit en ce moment. Réessayez dans une minute. Si cela continue, le verrou est bloqué sur le serveur - supprimez-le avec occ (mode maintenance activé, vider les verrous de fichiers, désactivé).</string>
+    <string name="net46_backup_decrypt_failed">Impossible de déchiffrer la sauvegarde. Elle appartient peut-être à un autre compte.</string>
+    <string name="net46_nc_http_error">Nextcloud a renvoyé HTTP %1$d.</string>
+    <string name="net46_nc_download_stopped">Le téléchargement de la sauvegarde s\'est arrêté trop tôt (%1$d sur %2$d octets). Rien n\'a été modifié sur le serveur, vous pouvez donc réessayer sans risque.</string>
+    <string name="net46_nc_upload_cut_off">L\'envoi de la sauvegarde a été interrompu : le serveur a enregistré %1$d sur %2$d octets. Quelque chose entre cet appareil et Nextcloud coupe les gros envois trop tôt.</string>
+</resources>

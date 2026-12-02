@@ -872,7 +872,8 @@ fun ColdStorageDetailScreen(
                         IosToasts.show(tr(R.string.coldq_added_toast))
                         null
                     },
-                    onFailure = { it.message ?: tr(R.string.coldq_error_not_quantum) },
+                    // through UserFacingError, in the app's language (iOS 5d9bb760, audit 2026-12-01 M11)
+                    onFailure = { com.kachat.app.util.UserFacingError.message(it, tr(R.string.coldq_error_not_quantum)) },
                 )
             },
         )
@@ -1086,7 +1087,7 @@ fun ColdStorageAddressVisibilityScreen(
                         Spacer(Modifier.width(8.dp))
                         if (funded) {
                             Text(
-                                "%.4f ${KaspaUnit.symbol}".format(java.util.Locale.US, entry.balanceSompi / 100_000_000.0),
+                                "${KaspaUnit.plain(entry.balanceSompi)} ${KaspaUnit.symbol}",
                                 color = KaspaTeal,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -1171,7 +1172,7 @@ fun ColdStorageAddressVisibilityScreen(
                     Spacer(Modifier.width(8.dp))
                     when {
                         funded -> Text(
-                            "%.4f ${KaspaUnit.symbol}".format(java.util.Locale.US, entry.balanceSompi / 100_000_000.0),
+                            "${KaspaUnit.plain(entry.balanceSompi)} ${KaspaUnit.symbol}",
                             color = KaspaTeal,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -1944,35 +1945,19 @@ private fun ColdSendFlow(
     }
 
     // The summary's To and From rows (iOS summaryCard / the review's card).
+    // Both sides with their picture, name and full address (iOS 46bde0ad `SendReviewParty`,
+    // owner 2026-12-01); a compound into itself keeps its To row.
     val toRow: @Composable () -> Unit = {
-        ColdReviewRow(stringResource(R.string.to)) {
-            if (compoundsIntoItself) {
+        if (compoundsIntoItself) {
+            ColdReviewRow(stringResource(R.string.to)) {
                 Text(tr(R.string.kp_this_address_consolidating_d0ba3), color = colors.textPrimary, fontSize = 15.sp, textAlign = TextAlign.End)
-            } else {
-                knsResolvedDomain?.let {
-                    Text(it, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
-                }
-                MiddleEllipsisText(
-                    effectiveAddress,
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.End,
-                )
             }
+        } else {
+            SendReviewParty(label = stringResource(R.string.to), address = effectiveAddress, name = knsResolvedDomain, isRecipient = true)
         }
     }
     val fromRow: @Composable () -> Unit = {
-        ColdReviewRow(stringResource(R.string.from)) {
-            Text(stringResource(R.string.cold_storage), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "${fromAddress.take(14)}...${fromAddress.takeLast(6)}",
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-            )
-        }
+        SendReviewParty(label = stringResource(R.string.from), address = fromAddress, fallbackName = stringResource(R.string.cold_storage))
     }
     // To, From, the fee and the total, as built (iOS summaryCard).
     val summaryCard: @Composable (Long) -> Unit = { feeSompi ->
@@ -2114,7 +2099,8 @@ private fun ColdSendFlow(
                             title = if (isCompoundMode) screenTitle else tr(R.string.kp_review_e29a7),
                             onBack = if (isCompoundMode) null else ({ go(ColdFormStep.AMOUNT) }),
                             onCancel = onDone,
-                            continueTitle = if (isBuilding) "Building..." else stringResource(R.string.build_unsigned_transaction),
+                            // (iOS 46bde0ad "Building the transaction…")
+                            continueTitle = if (isBuilding) stringResource(R.string.token_building_transaction) else stringResource(R.string.build_unsigned_transaction),
                             canContinue = canBuild && !isBuilding,
                             onContinue = buildTransaction,
                         ) {

@@ -640,7 +640,8 @@ private fun ActionSheetRowFrame(
             // Both wrap in full, never "…" (iOS b2d6775c): the sheet holding the rows wraps its
             // content (ActionSheetContainer), so it grows to fit instead.
             Text(title, color = tileTitleColor ?: colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text(subtitle, color = colors.textSecondary, fontSize = 12.sp)
+            // an empty subtitle: the title alone (iOS 5d9bb760, Swap's choices, owner 2026-12-01)
+            if (subtitle.isNotEmpty()) Text(subtitle, color = colors.textSecondary, fontSize = 12.sp)
         }
     }
 }

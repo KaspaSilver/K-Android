@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">Chọn một đồng</string>
+    <string name="swap_what_get_question">Bạn muốn nhận gì?</string>
+    <string name="swap_direction">Đổi chiều</string>
+    <string name="swap_which_address_swap_with">Bạn muốn hoán đổi bằng địa chỉ nào?</string>
+    <string name="swap_kusdt_both_land">Kaspa và kUSDT của bạn đều đi từ và về địa chỉ này.</string>
+    <string name="swap_not_selected">Chưa chọn</string>
+    <string name="swap_delete_n_swaps">Xóa %1$d giao dịch hoán đổi?</string>
+    <string name="swap_coins_unreadable_before_trade">K không đọc được các đồng coin của địa chỉ này để kiểm tra trước giao dịch. Chưa có gì được gửi. Hãy thử lại sau giây lát.</string>
+    <string name="swap_scheduled_post_holds_coins">Một bài đăng đã lên lịch đang giữ coin trên địa chỉ này cho đến khi được đăng. Chưa có gì được gửi. Hãy giao dịch từ địa chỉ khác, hoặc sau khi bài đăng được đăng.</string>
+</resources>

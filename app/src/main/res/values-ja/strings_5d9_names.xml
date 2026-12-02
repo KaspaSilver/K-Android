@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s の期限まであと3日です</string>
+    <string name="names_reminder_1day">%1$s の期限は明日です</string>
+    <string name="names_err_no_manifest">.kachat レジストリのマニフェストがありません: %1$s</string>
+    <string name="names_err_dry_run_manifest">.kachat のマニフェストは試験実行のもので、そのレジストリは存在しません</string>
+    <string name="names_err_wrong_node_network">ノードは %1$s にあり、%2$s ではありません</string>
+    <string name="names_err_key_mismatch">署名鍵が、取引の作成に使われた鍵と一致しません</string>
+    <string name="names_err_not_on_chain">%1$s はチェーン上にありません（またはレジストリのコベナント ID ではありません）</string>
+    <string name="names_err_bad_profile">プロフィール: %1$s</string>
+    <string name="names_err_submit_mismatch">ノードは %1$s を受け入れました（想定は %2$s）</string>
+</resources>

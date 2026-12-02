@@ -104,8 +104,9 @@ class SwapSellFromTest {
         assertEquals(SwapFormKasNote.CANT_BUY, swapFormKasNote(true, true, kept, null))
         assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, kept + 1, null))
         assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, null, null))
-        // a ChangeNOW sale bigger than the address holds (audit L5)
-        assertEquals(SwapFormKasNote.SALE_TOO_BIG, swapFormKasNote(false, true, 100L, 101L))
+        // a ChangeNOW sale bigger than the address holds is said on the address step now, not
+        // under You Pay before an address is picked (iOS 46bde0ad, audit 2026-12-01-2 L6)
+        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(false, true, 100L, 101L))
         assertEquals(SwapFormKasNote.NONE, swapFormKasNote(false, true, 100L, 100L))
         assertEquals(SwapFormKasNote.NONE, swapFormKasNote(false, true, null, 101L))
         // buying Kaspa: nothing
@@ -179,9 +180,11 @@ class SwapSellFromTest {
     }
 
     @Test
-    fun `Sell's coin step comes after its address step and can go back`() {
-        assertTrue(SwapStep.SellCoin.canGoBack)
-        assertEquals("sellCoin", SwapStep.SellCoin.key)
+    fun `Swap's address steps can go back`() {
+        // iOS 5d9bb760: Sell's coin step is gone; Swap's address steps go back
+        assertTrue(SwapStep.SellFrom.canGoBack)
+        assertEquals("sellFrom", SwapStep.SellFrom.key)
+        assertTrue(SwapStep.KusdtAddress.canGoBack)
         assertEquals(SwapStep.Form, swapPairPlan(SwapCoin.KAS, SwapCoin.KUSDT, buyToChatting = false).next)
     }
 }

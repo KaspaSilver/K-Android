@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">Choisir une crypto</string>
+    <string name="swap_what_get_question">Que voulez-vous recevoir ?</string>
+    <string name="swap_direction">Inverser le sens</string>
+    <string name="swap_which_address_swap_with">Avec quelle adresse voulez-vous échanger ?</string>
+    <string name="swap_kusdt_both_land">Votre Kaspa et votre kUSDT partent de cette adresse et y arrivent.</string>
+    <string name="swap_not_selected">Non sélectionné</string>
+    <string name="swap_delete_n_swaps">Supprimer %1$d échanges ?</string>
+    <string name="swap_coins_unreadable_before_trade">K n\'a pas pu lire les pièces de cette adresse pour les vérifier avant l\'échange. Rien n\'a été envoyé. Réessayez dans un instant.</string>
+    <string name="swap_scheduled_post_holds_coins">Une publication programmée retient des pièces sur cette adresse jusqu\'à sa parution. Rien n\'a été envoyé. Échangez depuis une autre adresse, ou après la parution de la publication.</string>
+</resources>

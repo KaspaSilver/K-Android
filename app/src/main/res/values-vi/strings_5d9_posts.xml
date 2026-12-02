@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Bài đăng này đã được đăng nên không thể sửa.</string>
+    <string name="posts_turned_off">Bài đăng đang tắt.</string>
+    <string name="posts_changes_being_saved">Đang lưu thay đổi của bài đăng này. Hãy thử lại sau giây lát.</string>
+    <string name="posts_busy_right_now">Bài đăng này đang bận. Hãy thử lại sau giây lát.</string>
+    <string name="posts_changed_while_editing">Bài đăng này đã thay đổi trong lúc bạn chỉnh sửa, nên thay đổi của bạn chưa được lưu.</string>
+    <string name="posts_couldnt_check_gone_out">Không thể kiểm tra bài đăng này đã được gửi đi chưa, nên nó chưa được thay đổi. Hãy thử lại sau giây lát.</string>
+    <string name="posts_about_to_go_out">Bài đăng này sắp được đăng nên không thể sửa.</string>
+    <string name="posts_edit_saved_in_drafts">Không thể lên lịch bài đăng đã sửa. Bài đã được lưu trong Bản nháp.</string>
+    <string name="posts_edit_saved_in_other_drafts">Tài khoản đã thay đổi nên bài đăng đã sửa chưa được lên lịch. Nó đã được lưu trong Bản nháp của tài khoản đó.</string>
+    <string name="posts_couldnt_save_changes">Không thể lưu thay đổi</string>
+    <string name="posts_edit_scheduled_post">Sửa bài đăng đã lên lịch</string>
+    <string name="posts_too_long_for_coins">Bài đăng này quá dài so với số coin đã dùng để lên lịch. Hãy hủy và lên lịch lại.</string>
+    <string name="posts_banner_liked">%1$s đã thích bài đăng của bạn</string>
+    <string name="posts_banner_disliked">%1$s đã không thích bài đăng của bạn</string>
+    <string name="posts_banner_tipped">%1$s đã tip cho bài đăng của bạn</string>
+    <string name="posts_banner_tipped_amount">%1$s đã tip cho bài đăng của bạn: %2$s</string>
+    <string name="posts_banner_replied">%1$s đã trả lời bài đăng của bạn</string>
+    <string name="posts_banner_quoted">%1$s đã trích dẫn bài đăng của bạn</string>
+    <string name="posts_banner_reposted">%1$s đã đăng lại bài đăng của bạn</string>
+    <string name="posts_banner_followed">%1$s đã theo dõi bạn</string>
+    <string name="posts_banner_mentioned">%1$s đã nhắc đến bạn trong một bài đăng</string>
+    <string name="posts_banner_interacted">%1$s đã tương tác với bài đăng của bạn</string>
+</resources>

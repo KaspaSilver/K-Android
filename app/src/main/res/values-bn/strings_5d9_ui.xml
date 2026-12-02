@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">পরিমাণ শূন্যের বেশি হতে হবে</string>
+    <string name="ui_err_admin_membership">শুধু গ্রুপ অ্যাডমিন সদস্য পরিবর্তন করতে পারেন।</string>
+    <string name="ui_err_admin_group_photo">শুধু গ্রুপ অ্যাডমিন গ্রুপের ছবি পরিবর্তন করতে পারেন।</string>
+    <string name="ui_err_admin_rename">শুধু গ্রুপ অ্যাডমিন গ্রুপের নাম বদলাতে পারেন।</string>
+    <string name="ui_err_admin_resend_invites">শুধু গ্রুপ অ্যাডমিন আবার আমন্ত্রণ পাঠাতে পারেন।</string>
+    <string name="ui_err_unknown_group">অজানা গ্রুপ।</string>
+    <string name="ui_err_invalid_channel_name">রুমের নাম সঠিক নয়</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API এখন ব্যস্ত</string>
+    <string name="ui_err_indexer_not_answering">ইনডেক্সার সাড়া দিচ্ছে না</string>
+    <string name="ui_err_too_much_history">চেইন থেকে পড়ার জন্য ইতিহাস অনেক বেশি</string>
+    <string name="ui_err_not_enough_kaspa">যথেষ্ট Kaspa নেই: আপনার আছে %1$s KAS, আর এতে লাগবে %2$s KAS।</string>
+    <string name="ui_err_send_needs_more_inputs">এই পাঠানোর জন্য %1$d-এর বেশি ইনপুট লাগবে। আগে এই ঠিকানার UTXO একত্র করুন, তারপর আবার চেষ্টা করুন।</string>
+    <string name="ui_err_too_many_inputs">অনেক বেশি ইনপুট বেছে নেওয়া হয়েছে (%1$d)। Kaspa লেনদেনে প্রায় %2$d ইনপুটের সীমা আছে - কম বেছে নিন, অথবা আগে এই ঠিকানা একত্র করুন।</string>
+    <string name="ui_err_renamed_members">নাম বদলানো হয়েছে, তবে %1$d জন সদস্য হয়তো এখনো আপডেট পাননি।</string>
+    <string name="ui_err_group_key_members">গ্রুপের কি বদলেছে, তবে %1$d জন সদস্য হয়তো এখনো তা পাননি।</string>
+    <string name="ui_err_invites_not_sent">%1$dটি আমন্ত্রণ এখনো পাঠানো যায়নি।</string>
+    <string name="ui_never">কখনো না</string>
+</resources>

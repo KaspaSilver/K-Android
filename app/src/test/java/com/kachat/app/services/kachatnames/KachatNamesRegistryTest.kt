@@ -235,6 +235,34 @@ open class KachatNamesRegistryTest {
             }
         }
         r.eq(state.offers.size, 0, "offers left after the e2e plan")
+        // the fee day totals (never trimmed) add up to what the events paid (iOS 5d9bb760 M10)
+        val paid = RegistryState.pricesPaid(state.events, Long.MIN_VALUE, m.params)
+        r.check(paid > 0) { "fees: the e2e plan paid registry prices" }
+        r.eq(state.feeDays?.values?.sum(), paid, "fees: day totals = the events' prices")
+        r.eq(state.pricesPaid(Long.MIN_VALUE, m.params), paid, "fees: all time from the walked copy")
+        val trimmed = state.copy(
+            events = List(RegistryState.EVENTS_KEEP) { Event(txId = "00", op = "list", name = "x", at = 5_000) }
+        )
+        r.eq(trimmed.pricesPaid(Long.MIN_VALUE, m.params), paid, "fees: all time survives trimmed events")
+        r.eq(trimmed.copy(feeDays = null).pricesPaid(Long.MIN_VALUE, m.params), null, "fees: unknown without day totals once events were trimmed")
+        // a rebuild from the genesis is put on a copy with no day totals only once the copy has
+        // walked at least as far (iOS 46bde0ad, audit 2026-12-01-3 R1): a copy behind would count
+        // the transactions between the two tips again on its next walks
+        val stages = arrayListOf(RegistryState.atGenesis(m))
+        for ((i, st) in e2e.withIndex()) {
+            val next = stages.last().copy()
+            runCatching { next.apply(view(st, 1_000L + i), m) }
+            stages += next
+        }
+        val mid = lead + 12
+        val rebuilt = stages[mid]
+        val rebuild = RegistryState.FeeRebuild.of(rebuilt, rebuilt.events.map { it.txId }.toSet(), rebuilt.applied.toSet())
+        fun lost(st: RegistryState) = st.copy(feeDays = null)
+        r.check(!lost(stages[lead + 6]).hasCaughtUp(rebuild)) { "fee rebuild: a copy behind it hasn't caught up" }
+        r.eq(lost(stages[lead + 6]).adoptingFeeDays(rebuild, m.params), null, "fee rebuild: not put on a copy behind it")
+        r.eq(lost(stages[mid]).adoptingFeeDays(rebuild, m.params)?.feeDays, rebuilt.feeDays, "fee rebuild: a copy at its tip takes its totals")
+        r.eq(lost(state).adoptingFeeDays(rebuild, m.params)?.feeDays, state.feeDays, "fee rebuild: a copy past its tip adds only the newer events")
+        r.eq(state.adoptingFeeDays(rebuild, m.params), null, "fee rebuild: a copy with totals keeps them")
         val accepted = state.events.firstOrNull { it.op == "offer_accepted" }
         val payout = accepted?.price ?: 0L
         r.check(payout > 9 * 100_000_000L && payout < 10 * 100_000_000L) { "accepted offer payout is the offer less the fee ($payout)" }
@@ -249,6 +277,14 @@ open class KachatNamesRegistryTest {
         val snapshot = state.copy()
         for ((i, st) in e2e.withIndex()) runCatching { state.apply(view(st, 1_000L + i), m) }
         r.eq(state, snapshot, "re-applying is a no-op")
+        // ...and so it is once `applied` has forgotten them (iOS 46bde0ad, audit 2026-12-01-2 D3): a
+        // transaction's registry inputs left the state when it was applied, so seen again it counts
+        // nothing twice
+        val forgetful = snapshot.copy(applied = emptyList())
+        for ((i, st) in e2e.withIndex()) runCatching { forgetful.apply(view(st, 1_000L + i), m) }
+        r.eq(forgetful.feeDays, snapshot.feeDays, "re-applying after `applied` was trimmed: day totals unchanged")
+        r.eq(forgetful.events, snapshot.events, "re-applying after `applied` was trimmed: no events added")
+        r.eq(forgetful.names, snapshot.names, "re-applying after `applied` was trimmed: names unchanged")
 
         // the edge cases, each on a state seeded with its own records
         for (st in steps.drop(e2eCount)) {

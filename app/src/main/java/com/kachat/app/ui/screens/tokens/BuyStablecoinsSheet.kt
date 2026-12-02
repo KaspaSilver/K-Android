@@ -393,7 +393,8 @@ private fun ChoiceRow(
                 maxLines = 1,
             )
             Text(
-                kas?.let { "${KaspaUnit.plain(it)} ${KaspaUnit.symbol}" } ?: "– ${KaspaUnit.symbol}",
+                // unknown: "--", as every unknown balance (iOS 46bde0ad, audit 2026-12-01-2 L41)
+                kas?.let { "${KaspaUnit.plain(it)} ${KaspaUnit.symbol}" } ?: "--",
                 color = if ((kas ?: 0L) > 0) colors.textPrimary else colors.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

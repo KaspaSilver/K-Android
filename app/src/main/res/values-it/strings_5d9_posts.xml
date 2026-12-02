@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Questo post è già uscito, quindi non può essere modificato.</string>
+    <string name="posts_turned_off">I post sono disattivati.</string>
+    <string name="posts_changes_being_saved">Le modifiche a questo post sono in fase di salvataggio. Riprova tra un momento.</string>
+    <string name="posts_busy_right_now">Questo post è occupato in questo momento. Riprova tra un momento.</string>
+    <string name="posts_changed_while_editing">Questo post è cambiato mentre lo modificavi, quindi le tue modifiche non sono state salvate.</string>
+    <string name="posts_couldnt_check_gone_out">Impossibile verificare se questo post è già stato pubblicato, quindi non è stato modificato. Riprova tra un momento.</string>
+    <string name="posts_about_to_go_out">Questo post sta per uscire, quindi non può essere modificato.</string>
+    <string name="posts_edit_saved_in_drafts">Impossibile programmare il post modificato. È salvato nelle bozze.</string>
+    <string name="posts_edit_saved_in_other_drafts">L\'account è cambiato, quindi il post modificato non è stato programmato. È salvato nelle bozze di quell\'account.</string>
+    <string name="posts_couldnt_save_changes">Impossibile salvare le modifiche</string>
+    <string name="posts_edit_scheduled_post">Modifica post programmato</string>
+    <string name="posts_too_long_for_coins">Questo post è troppo lungo per le monete su cui è stato programmato. Annullalo e programmalo di nuovo.</string>
+    <string name="posts_banner_liked">A %1$s piace il tuo post</string>
+    <string name="posts_banner_disliked">A %1$s non piace il tuo post</string>
+    <string name="posts_banner_tipped">%1$s ha lasciato una mancia al tuo post</string>
+    <string name="posts_banner_tipped_amount">%1$s ha lasciato una mancia al tuo post: %2$s</string>
+    <string name="posts_banner_replied">%1$s ha risposto al tuo post</string>
+    <string name="posts_banner_quoted">%1$s ha citato il tuo post</string>
+    <string name="posts_banner_reposted">%1$s ha ricondiviso il tuo post</string>
+    <string name="posts_banner_followed">%1$s ha iniziato a seguirti</string>
+    <string name="posts_banner_mentioned">%1$s ti ha menzionato in un post</string>
+    <string name="posts_banner_interacted">%1$s ha interagito con il tuo post</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s 3일 후 만료</string>
+    <string name="names_reminder_1day">%1$s 내일 만료</string>
+    <string name="names_err_no_manifest">.kachat 레지스트리 매니페스트가 없습니다: %1$s</string>
+    <string name="names_err_dry_run_manifest">.kachat 매니페스트가 시험 실행용이며 해당 레지스트리는 존재하지 않습니다</string>
+    <string name="names_err_wrong_node_network">노드가 %1$s에 있으며 %2$s이(가) 아닙니다</string>
+    <string name="names_err_key_mismatch">서명 키가 거래를 만든 키와 다릅니다</string>
+    <string name="names_err_not_on_chain">%1$s이(가) 체인에 없습니다(또는 레지스트리 코버넌트 ID가 아닙니다)</string>
+    <string name="names_err_bad_profile">프로필: %1$s</string>
+    <string name="names_err_submit_mismatch">노드가 %1$s을(를) 수락했습니다. 예상: %2$s</string>
+</resources>

@@ -234,5 +234,34 @@ class ChatRequestStore @Inject constructor(
             val first = firstMessageAt ?: return false
             return first >= state.startedAt && contactAddedAt >= state.startedAt
         }
+
+        /**
+         * Whether a 1:1 push from this contact is an ordinary chat (iOS 5d9bb760
+         * `SharedContact.accepted`, audit 2026-12-01 M6): written to, accepted (Accept, a Private
+         * chat), from before Message Requests, or a chat that already isn't a request. A contact
+         * made only by looking at someone (a room or group member's User Info) whose first message
+         * this is reads as [isMessageRequest] will once it lands, so it goes through Who Can
+         * Message You? and the request ring like any stranger's. With no message stored yet
+         * ([firstMessageAt] null) the incoming one counts as the first, sent now. Blocked is never
+         * accepted (the caller checks it first anyway).
+         */
+        fun isAcceptedForPush(
+            contactId: String,
+            contactAddedAt: Long,
+            myAddress: String?,
+            state: ChatRequestState,
+            firstMessageAt: Long?,
+            anySent: Boolean,
+        ): Boolean {
+            if (contactId.lowercase() in state.blocked) return false
+            return !isMessageRequest(
+                contactId = contactId,
+                contactAddedAt = contactAddedAt,
+                myAddress = myAddress,
+                state = state,
+                firstMessageAt = firstMessageAt ?: Long.MAX_VALUE,
+                anySent = anySent,
+            )
+        }
     }
 }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">Le montant doit être supérieur à zéro</string>
+    <string name="ui_err_admin_membership">Seul l’administrateur du groupe peut modifier les membres.</string>
+    <string name="ui_err_admin_group_photo">Seul l’administrateur du groupe peut modifier la photo du groupe.</string>
+    <string name="ui_err_admin_rename">Seul l’administrateur du groupe peut renommer le groupe.</string>
+    <string name="ui_err_admin_resend_invites">Seul l’administrateur du groupe peut renvoyer les invitations.</string>
+    <string name="ui_err_unknown_group">Groupe inconnu.</string>
+    <string name="ui_err_invalid_channel_name">Nom de salon non valide</string>
+    <string name="ui_err_rest_api_busy">L’API REST Kaspa est occupée</string>
+    <string name="ui_err_indexer_not_answering">L’indexeur ne répond pas</string>
+    <string name="ui_err_too_much_history">Trop d’historique à lire depuis la chaîne</string>
+    <string name="ui_err_not_enough_kaspa">Pas assez de Kaspa : vous avez %1$s KAS et il faut %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">Cet envoi nécessite plus de %1$d entrées. Consolidez d’abord les UTXO de cette adresse, puis réessayez.</string>
+    <string name="ui_err_too_many_inputs">Trop d’entrées sélectionnées (%1$d). Les transactions Kaspa sont limitées à environ %2$d entrées - sélectionnez-en moins ou consolidez d’abord cette adresse.</string>
+    <string name="ui_err_renamed_members">Renommé, mais %1$d membre(s) n’ont peut-être pas encore reçu la mise à jour.</string>
+    <string name="ui_err_group_key_members">La clé du groupe a changé, mais %1$d membre(s) ne l’ont peut-être pas encore reçue.</string>
+    <string name="ui_err_invites_not_sent">%1$d invitation(s) n’ont toujours pas pu être envoyée(s).</string>
+    <string name="ui_never">Jamais</string>
+</resources>

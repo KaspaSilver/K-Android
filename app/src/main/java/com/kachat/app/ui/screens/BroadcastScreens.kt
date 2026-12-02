@@ -271,7 +271,8 @@ fun BroadcastChannelScreen(
     channelName: String,
     onBack: () -> Unit,
     navController: NavController,
-    /** A sender's View Profile: their KaPost profile (iOS `viewProfile`), wired by the navigation. */
+    /** A KaPost profile (an @, or your own avatar's View Profile; anyone else's opens User Info,
+     *  iOS 5d9bb760 `viewProfile`), wired by the navigation. */
     onOpenKaPostProfile: (String) -> Unit = {},
     broadcastViewModel: BroadcastViewModel = hiltViewModel(),
     walletViewModel: WalletViewModel = hiltViewModel(),
@@ -499,8 +500,9 @@ fun BroadcastChannelScreen(
     var voiceViaNextcloud by remember { mutableStateOf(false) }
     val recordAudioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) broadcastViewModel.startVoiceRecording(channelName, viaNextcloud = voiceViaNextcloud)
-        // iOS PublicChatAudioRecorder's failure, shown as the room's toast.
-        else IosToasts.show(com.kachat.app.util.tr(R.string.kpui_microphone_access_denied), durationMs = IosToastDuration.LONG)
+        // iOS PublicChatAudioRecorder's failure, shown as the room's toast: the sentence the 1:1
+        // and group mics say (iOS 46bde0ad, audit 2026-12-01-2 M9).
+        else IosToasts.show(com.kachat.app.util.tr(R.string.allow_microphone_access_in_settings_to_record_voice), durationMs = IosToastDuration.LONG)
     }
     val startVoiceRecordingIfPermitted = { viaNextcloud: Boolean ->
         voiceViaNextcloud = viaNextcloud
@@ -999,7 +1001,8 @@ fun BroadcastChannelScreen(
                             )
                         }
                         RoomComposerSquareButton(
-                            contentDescription = stringResource(R.string.send),
+                            // iOS 5d9bb760 (audit 2026-12-01 L33): says what it sends.
+                            contentDescription = stringResource(R.string.c54_send_voice_message),
                             enabled = !encoding,
                             onClick = { broadcastViewModel.stopAndSendVoiceRecording(channelName) },
                         ) {
@@ -1185,9 +1188,13 @@ fun BroadcastChannelScreen(
                     displayName = addressDisplayName(address, contactAliases[address], senderKnsNames[address]),
                     isOwnMessage = target.isOwnMessage,
                     onDismiss = { senderSheetTarget = null },
-                    // Their KaPost profile (iOS PublicChatChannelView `viewProfile`): the KaPosts
-                    // tab, wired by the navigation.
-                    onViewProfile = { onOpenKaPostProfile(address) },
+                    // Someone else's User Info over the room, as a group member's opens (owner, iOS
+                    // 5d9bb760 `viewProfile`): no contact is saved until something on it is (M6).
+                    // Your own avatar opens the Profile tab, as your own @ does everywhere.
+                    onViewProfile = {
+                        if (target.isOwnMessage) onOpenKaPostProfile(address)
+                        else navController.navigate("chat_info/$address")
+                    },
                     // The send screen with their address filled in.
                     onPayInKaspa = { sendTarget = address },
                     onCopyAddress = {
@@ -2753,7 +2760,7 @@ private data class RoomSenderSheetTarget(
 
 /**
  * A room sender's half sheet (iOS 148a5331 `PublicChatChannelView.senderSheet`): View Profile
- * (their KaPost profile), Send Kaspa, Copy Address, Hide User, Report and Block. No Open Chat, as
+ * (their User Info; yours, the Profile tab: iOS 5d9bb760), Send Kaspa, Copy Address, Hide User, Report and Block. No Open Chat, as
  * on iPhone. Where an option opens something of its own, it runs after [onDismiss].
  */
 @Composable
@@ -2789,7 +2796,8 @@ private fun RoomSenderActionsSheet(
         ActionSheetRow(
             icon = Icons.Default.Person,
             title = stringResource(R.string.view_profile),
-            subtitle = stringResource(R.string.pc_sender_view_profile_subtitle),
+            // iOS 5d9bb760: View Profile opens User Info now
+            subtitle = stringResource(R.string.their_profile_kachat_name_address),
         ) { onDismiss(); onViewProfile() }
         if (!isOwnMessage) {
             ActionSheetRow(

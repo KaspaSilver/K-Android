@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">वज़ीर</string>
+    <string name="names46_rook">हाथी</string>
+    <string name="names46_bishop">ऊँट</string>
+    <string name="names46_knight">घोड़ा</string>
+    <string name="names46_pawn">प्यादा</string>
+    <string name="names46_king">राजा</string>
+    <string name="names46_update_k_usernames">उपयोगकर्ता नाम इस्तेमाल करने के लिए K अपडेट करें।</string>
+    <string name="names46_usernames_still_loading">उपयोगकर्ता नाम अभी लोड हो रहे हैं। थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="names46_usernames_went_wrong">उपयोगकर्ता नामों में कुछ गड़बड़ हुई। थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="names46_offer_amount_changed">इस ऑफ़र में दिखाई गई राशि से अलग राशि है। कुछ भी नहीं भेजा गया।</string>
+</resources>

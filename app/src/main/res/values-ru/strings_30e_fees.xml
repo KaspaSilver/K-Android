@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Комиссии за имена пользователей</string>
+    <string name="kn_fee_stats_last7">Последние 7 дней</string>
+    <string name="kn_fee_stats_last30">Последние 30 дней</string>
+    <string name="kn_fee_stats_note">Цена имени пользователя уходит майнерам Kaspa как комиссия сети. K ничего не берёт.</string>
+    <string name="kn_fee_stats_failed">Не удалось загрузить комиссии за имена пользователей.</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">O valor deve ser maior que zero</string>
+    <string name="ui_err_admin_membership">Só o administrador do grupo pode alterar os membros.</string>
+    <string name="ui_err_admin_group_photo">Só o administrador do grupo pode alterar a foto do grupo.</string>
+    <string name="ui_err_admin_rename">Só o administrador do grupo pode renomear o grupo.</string>
+    <string name="ui_err_admin_resend_invites">Só o administrador do grupo pode reenviar convites.</string>
+    <string name="ui_err_unknown_group">Grupo desconhecido.</string>
+    <string name="ui_err_invalid_channel_name">Nome de sala inválido</string>
+    <string name="ui_err_rest_api_busy">A API REST da Kaspa está ocupada</string>
+    <string name="ui_err_indexer_not_answering">O indexador não está respondendo</string>
+    <string name="ui_err_too_much_history">Histórico demais para ler da cadeia</string>
+    <string name="ui_err_not_enough_kaspa">Kaspa insuficiente: você tem %1$s KAS e são necessários %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">Este envio precisa de mais de %1$d entradas. Consolide primeiro os UTXOs deste endereço e tente de novo.</string>
+    <string name="ui_err_too_many_inputs">Entradas demais selecionadas (%1$d). Transações Kaspa têm limite de cerca de %2$d entradas - selecione menos ou consolide este endereço primeiro.</string>
+    <string name="ui_err_renamed_members">Renomeado, mas %1$d membro(s) talvez ainda não tenham recebido a atualização.</string>
+    <string name="ui_err_group_key_members">A chave do grupo mudou, mas %1$d membro(s) talvez ainda não a tenham recebido.</string>
+    <string name="ui_err_invites_not_sent">%1$d convite(s) ainda não puderam ser enviados.</string>
+    <string name="ui_never">Nunca</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">یک کوین انتخاب کنید</string>
+    <string name="swap_what_get_question">چه چیزی می‌خواهید دریافت کنید؟</string>
+    <string name="swap_direction">تغییر جهت</string>
+    <string name="swap_which_address_swap_with">با کدام آدرس می‌خواهید مبادله کنید؟</string>
+    <string name="swap_kusdt_both_land">کاسپا و kUSDT شما هر دو از این آدرس می‌روند و به همین آدرس می‌رسند.</string>
+    <string name="swap_not_selected">انتخاب‌نشده</string>
+    <string name="swap_delete_n_swaps">%1$d مبادله حذف شود؟</string>
+    <string name="swap_coins_unreadable_before_trade">K نتوانست سکه‌های این آدرس را پیش از معامله برای بررسی بخواند. چیزی ارسال نشد. کمی بعد دوباره امتحان کنید.</string>
+    <string name="swap_scheduled_post_holds_coins">یک پست زمان‌بندی‌شده تا زمان انتشار، سکه‌هایی را روی این آدرس نگه داشته است. چیزی ارسال نشد. از آدرس دیگری معامله کنید، یا پس از انتشار پست.</string>
+</resources>

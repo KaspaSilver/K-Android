@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/vi.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">Các coin của bài đăng này hiện không khả dụng, nên thay đổi của bạn chưa được lưu. Hãy thử lại sau giây lát.</string>
+    <string name="posts46_cancelled_on_server">Bài đăng này đã bị hủy trên máy chủ, nên sẽ không được gửi đi.</string>
+    <string name="posts46_changes_in_drafts">Thay đổi của bạn đã được lưu trong Bản nháp.</string>
+    <string name="posts46_changes_in_account_drafts">Thay đổi của bạn đã được lưu trong Bản nháp của tài khoản đó.</string>
+    <string name="posts46_turn_off_title">Tắt Bài đăng?</string>
+    <string name="posts46_turn_off_button">Tắt Bài đăng</string>
+    <string name="posts46_turn_off_one">1 bài đăng đã lên lịch sẽ bị hủy. Nội dung của nó được giữ trong Bản nháp.</string>
+    <string name="posts46_turn_off_many">%1$d bài đăng đã lên lịch sẽ bị hủy. Nội dung của chúng được giữ trong Bản nháp.</string>
+</resources>

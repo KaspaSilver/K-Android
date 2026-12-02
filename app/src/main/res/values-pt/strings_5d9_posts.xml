@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Esta publicação já saiu, então não pode ser editada.</string>
+    <string name="posts_turned_off">Publicações está desativado.</string>
+    <string name="posts_changes_being_saved">As alterações desta publicação estão sendo salvas. Tente novamente em instantes.</string>
+    <string name="posts_busy_right_now">Esta publicação está ocupada agora. Tente novamente em instantes.</string>
+    <string name="posts_changed_while_editing">Esta publicação mudou enquanto você a editava, então suas alterações não foram salvas.</string>
+    <string name="posts_couldnt_check_gone_out">Não foi possível verificar se esta publicação já saiu, então ela não foi alterada. Tente novamente em instantes.</string>
+    <string name="posts_about_to_go_out">Esta publicação está prestes a sair, então não pode ser editada.</string>
+    <string name="posts_edit_saved_in_drafts">Não foi possível agendar a publicação editada. Ela foi salva em Rascunhos.</string>
+    <string name="posts_edit_saved_in_other_drafts">A conta mudou, então a publicação editada não foi agendada. Ela foi salva nos rascunhos dessa conta.</string>
+    <string name="posts_couldnt_save_changes">Não foi possível salvar as alterações</string>
+    <string name="posts_edit_scheduled_post">Editar publicação agendada</string>
+    <string name="posts_too_long_for_coins">Esta publicação é longa demais para as moedas em que foi agendada. Cancele-a e agende-a novamente.</string>
+    <string name="posts_banner_liked">%1$s curtiu sua publicação</string>
+    <string name="posts_banner_disliked">%1$s descurtiu sua publicação</string>
+    <string name="posts_banner_tipped">%1$s deu uma gorjeta à sua publicação</string>
+    <string name="posts_banner_tipped_amount">%1$s deu uma gorjeta à sua publicação: %2$s</string>
+    <string name="posts_banner_replied">%1$s respondeu à sua publicação</string>
+    <string name="posts_banner_quoted">%1$s citou sua publicação</string>
+    <string name="posts_banner_reposted">%1$s repostou sua publicação</string>
+    <string name="posts_banner_followed">%1$s começou a seguir você</string>
+    <string name="posts_banner_mentioned">%1$s mencionou você em uma publicação</string>
+    <string name="posts_banner_interacted">%1$s interagiu com sua publicação</string>
+</resources>

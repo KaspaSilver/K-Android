@@ -46,13 +46,32 @@ data class KaPostScheduledEntry(
     val status: String = STATUS_SCHEDULED,
     val error: String? = null,
     val submittedAtMs: Long? = null,
+    /**
+     * The ids of every earlier version of this post, oldest first (an edit cancels one and signs
+     * the next on the same coins, owner 2026-12-01). Signatures are deterministic, so the same
+     * text on the same coins builds the same id again, and the indexer answers "scheduled" for an
+     * id it already has as cancelled: no new version may reuse any of these (iOS 5d9bb760, audit
+     * 2026-12-01 H1). Nullable, so entries saved before it read.
+     */
+    val previousIds: List<String>? = null,
 ) {
+    /** This version's id and every earlier one's. */
+    val allIds: Set<String> get() = setOf(txId) + previousIds.orEmpty()
+
     companion object {
         const val STATUS_SCHEDULED = "scheduled"
         const val STATUS_SUBMITTED = "submitted"
         const val STATUS_FAILED = "failed"
         const val STATUS_CANCELLED = "cancelled"
     }
+}
+
+/** The scheduled store from a screen outside Posts (Settings > Customization > Kaspa Hub asks
+ *  how many posts turning Posts off would cancel; iOS 46bde0ad, audit 2026-12-01-2 M6). */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface KaPostsScheduledStoreDeps {
+    fun kaPostsScheduledStore(): KaPostsScheduledStore
 }
 
 /**
@@ -76,6 +95,8 @@ class KaPostsScheduledStore @Inject constructor(
     private val chainReader: KaPostChainReader,
     /** Holds the scheduled coins out of KaChat's own coin picks (see [holdReservedCoins]). */
     private val walletEngine: KaspaWalletEngine,
+    /** Whether an edited post's original has gone out (iOS 5d9bb760 `hasGoneOut`). */
+    private val nodePoolManager: NodePoolManager,
 ) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val appContext: Context = context.applicationContext
@@ -91,8 +112,27 @@ class KaPostsScheduledStore @Inject constructor(
      *  ee5ec98). */
     private val inFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /** Posts whose edit is being saved right now (iOS 5d9bb760, audit 2026-12-01 M5): held from
+     *  Save until the new version is scheduled or the edit gives up. Nothing submits, cancels or
+     *  removes them meanwhile, and their row can't be tapped. Observed, so the row shows it. */
+    private val _editing = MutableStateFlow<Set<String>>(emptySet())
+    val editing: StateFlow<Set<String>> = _editing.asStateFlow()
+
+    /** A post's @mentions as the keys they sign, for a post signed again here
+     *  ([rescheduleAfterLostCancel]; iOS `KaPostsView.mentionedPubkeys(in:)`). Set by the Posts
+     *  screen's view model while it lives; none without it. */
+    @Volatile
+    var mentionResolver: (suspend (String) -> List<String>)? = null
+
+    private val purgeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+
     init {
         instance = this
+        // Posts off (owner, 2026-12-01; iOS 5d9bb760 `KaPostsFeature.didChange`, audit L13): every
+        // scheduled post is cancelled and deleted.
+        purgeScope.launch {
+            com.kachat.app.ui.KaPostsFeature.enabled.collect { on -> if (!on) runCatching { purgeForPostsOff() } }
+        }
         // The coins scheduled KaPosts hold, for every builder from the moment a wallet loads -
         // not first when the KaPosts page renders, and never the previous wallet's (iOS 58a0b22, IOS-064).
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
@@ -143,6 +183,11 @@ class KaPostsScheduledStore @Inject constructor(
         loadedWallet = wallet
         _entries.value = read(wallet)
         publishReserved()
+        // Posts off (owner, 2026-12-01): an account signed in with Posts off has its scheduled
+        // posts cancelled and deleted too (iOS 5d9bb760).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled && _entries.value.isNotEmpty()) {
+            purgeScope.launch { runCatching { purgeForPostsOff() } }
+        }
     }
 
     private fun read(wallet: String): List<KaPostScheduledEntry> = readEntries(prefs, wallet)
@@ -171,8 +216,17 @@ class KaPostsScheduledStore @Inject constructor(
     /**
      * Records a signed post for [notBeforeMs], hands it to the indexer, and - when the indexer
      * cannot be reached - keeps it here for this phone to submit once the time has passed.
+     * [previousIds]: an edit's earlier versions ([KaPostScheduledEntry.previousIds]). Null, and
+     * nothing recorded, while Posts is off: nothing is scheduled then (iOS 5d9bb760, audit
+     * 2026-12-01 L13).
      */
-    suspend fun add(scheduled: KaPostsService.ScheduledTransaction, text: String, notBeforeMs: Long): KaPostScheduledEntry {
+    suspend fun add(
+        scheduled: KaPostsService.ScheduledTransaction,
+        text: String,
+        notBeforeMs: Long,
+        previousIds: List<String>? = null,
+    ): KaPostScheduledEntry? {
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) return null
         reloadIfNeeded()
         val wallet = loadedWallet
         var entry = KaPostScheduledEntry(
@@ -182,18 +236,26 @@ class KaPostsScheduledStore @Inject constructor(
             createdAtMs = System.currentTimeMillis(),
             spentOutpoints = scheduled.spentOutpoints,
             transaction = scheduled.transaction,
+            previousIds = previousIds?.takeIf { it.isNotEmpty() },
         )
         persist(_entries.value.filterNot { it.txId == entry.txId } + entry)
         inFlight.add(entry.txId)
         try {
             kaPostsService.get().scheduleOnServer(entry.txId, entry.transaction, notBeforeMs)
             entry = entry.copy(onServer = true)
+            // Posts turned off while the indexer was asked: the purge may have missed this one on
+            // the indexer, so its cancel is owed too (audit 2026-12-01 L13).
+            if (!com.kachat.app.ui.KaPostsFeature.isEnabled) {
+                rememberCancel(entry.txId, wallet)
+                purgeScope.launch { runCatching { flushPendingCancels() } }
+                return entry
+            }
             update(entry, wallet)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Scheduling on the indexer failed, keeping it on the phone", e)
-            reminder.schedule(entry)
+            if (com.kachat.app.ui.KaPostsFeature.isEnabled) reminder.schedule(entry)
         } finally {
             inFlight.remove(entry.txId)
         }
@@ -226,6 +288,8 @@ class KaPostsScheduledStore @Inject constructor(
      *  the post still scheduled: an indexer that didn't answer will still send it (iOS ee5ec98). */
     @androidx.annotation.StringRes
     suspend fun cancel(entry: KaPostScheduledEntry): Int? {
+        // Its edit is being saved (iOS 5d9bb760, audit 2026-12-01 M5).
+        if (entry.txId in _editing.value) return com.kachat.app.R.string.posts_changes_being_saved
         if (!inFlight.add(entry.txId)) return com.kachat.app.R.string.kaposts_scheduled_on_its_way
         try {
             // The account the post belongs to, whatever is loaded once the indexer answers: after
@@ -237,6 +301,7 @@ class KaPostsScheduledStore @Inject constructor(
             if (!stillLoaded(wallet)) return com.kachat.app.R.string.kp5_account_changed_not_sent
             val current = _entries.value.firstOrNull { it.txId == entry.txId } ?: entry
             if (current.status == KaPostScheduledEntry.STATUS_SCHEDULED) {
+                var failure: Exception? = null
                 try {
                     kaPostsService.get().cancelScheduledOnServer(entry.txId)
                 } catch (e: CancellationException) {
@@ -245,21 +310,29 @@ class KaPostsScheduledStore @Inject constructor(
                     // The indexer said it holds no such scheduled post: nothing there to cancel.
                     // Any other answer (rate limit, bad signature, a 5xx with a body) leaves it
                     // able to send the post, so it is handled as below (iOS b78fdb0 `isNotFound`).
-                    if (!e.isNotFound) {
-                        Log.w(TAG, "Cancelling a scheduled post failed", e)
-                        if (current.onServer) return com.kachat.app.R.string.kaposts_scheduled_cancel_unreachable
+                    if (!e.isNotFound) failure = e
+                } catch (e: Exception) {
+                    failure = e
+                }
+                if (failure != null) {
+                    Log.w(TAG, "Cancelling a scheduled post failed", failure)
+                    if (current.onServer) {
+                        // The cancel may have landed with only its answer lost: asked once, and
+                        // carried on when the indexer lists it cancelled (iOS 46bde0ad, audit
+                        // 2026-12-01-2 M5). Only an edit's lost cancel is rescheduled.
+                        if (isCancelledOnServer(entry.txId, wallet) != true) {
+                            return com.kachat.app.R.string.kaposts_scheduled_cancel_unreachable
+                        }
+                    } else {
+                        // Kept only here, but the indexer may have it anyway: a schedule whose
+                        // answer was lost reached it all the same. Cancelled here now, and told to
+                        // the indexer whenever it can be reached again, before the post's time if
+                        // possible (iOS 369794e).
                         rememberCancel(entry.txId, wallet)
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Cancelling a scheduled post failed", e)
-                    if (current.onServer) return com.kachat.app.R.string.kaposts_scheduled_cancel_unreachable
-                    // Kept only here, but the indexer may have it anyway: a schedule whose answer
-                    // was lost reached it all the same. Cancelled here now, and told to the
-                    // indexer whenever it can be reached again, before the post's time if
-                    // possible (iOS 369794e).
-                    rememberCancel(entry.txId, wallet)
                 }
             }
+            forgetLostCancel(entry.txId, wallet)
             removeEntry(entry.txId, wallet)
             reminder.cancel(entry.txId)
             return null
@@ -310,31 +383,317 @@ class KaPostsScheduledStore @Inject constructor(
         val key = pendingCancelsKey(wallet) ?: return
         val ids = prefs.getStringSet(key, null)?.toSet().orEmpty()
         if (ids.isEmpty()) return
-        val left = mutableSetOf<String>()
+        val answered = mutableSetOf<String>()
         for (id in ids) {
             // The cancel is signed by the account signed in: after a switch, the rest wait for
             // their own account to come back, rather than being refused on every run (iOS).
-            if (!stillLoaded(wallet)) {
-                left += id
-                continue
-            }
+            if (!stillLoaded(wallet)) break
             try {
                 kaPostsService.get().cancelScheduledOnServer(id)
+                answered += id
             } catch (e: CancellationException) {
                 throw e
             } catch (e: KaPostsApiException) {
                 // Answered that it doesn't hold it; any other answer keeps it for next time.
-                if (!e.isNotFound) left += id
+                if (e.isNotFound) answered += id
             } catch (_: Exception) {
-                left += id
+                // kept for next time
             }
         }
-        prefs.edit().putStringSet(key, left).apply()
+        dropAnsweredCancels(key, answered)
+    }
+
+    /** Read again before writing: a cancel recorded during the waits stays owed (iOS 46bde0ad,
+     *  audit 2026-12-01-2 L11). Not written back when Delete Account removed the list meanwhile. */
+    @Synchronized
+    private fun dropAnsweredCancels(key: String, answered: Set<String>) {
+        if (answered.isEmpty()) return
+        val current = prefs.getStringSet(key, null) ?: return
+        prefs.edit().putStringSet(key, current - answered).apply()
+    }
+
+    // MARK: - Cancels whose answer was lost (iOS 46bde0ad, audit 2026-12-01-2 M5)
+
+    /** Posts the indexer held whose edit's cancel got no answer, while the person was told
+     *  they're still scheduled. If the indexer turns out to have cancelled one after all,
+     *  [pullServerOutcomes] signs it again and reschedules it: it's meant to go out. */
+    private fun lostCancels(wallet: String?): Set<String> =
+        wallet?.let { prefs.getStringSet(lostCancelsKeyFor(it), null)?.toSet() }.orEmpty()
+
+    @Synchronized
+    private fun rememberLostCancel(txId: String, wallet: String?) {
+        val key = wallet?.let { lostCancelsKeyFor(it) } ?: return
+        val ids = prefs.getStringSet(key, null)?.toMutableSet() ?: mutableSetOf()
+        if (ids.add(txId)) prefs.edit().putStringSet(key, ids).apply()
+    }
+
+    @Synchronized
+    private fun forgetLostCancel(txId: String, wallet: String?) {
+        val key = wallet?.let { lostCancelsKeyFor(it) } ?: return
+        val ids = prefs.getStringSet(key, null) ?: return
+        if (txId !in ids) return
+        prefs.edit().putStringSet(key, ids - txId).apply()
+    }
+
+    /** Whether the indexer lists [txId] as cancelled: true or false from its answer, null when it
+     *  couldn't be asked as [wallet]. */
+    private suspend fun isCancelledOnServer(txId: String, wallet: String?): Boolean? {
+        if (!stillLoaded(wallet)) return null
+        val remote = try {
+            kaPostsService.get().fetchScheduledPosts()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (!stillLoaded(wallet)) return null
+        return remote.firstOrNull { it.txId == txId }?.status == KaPostScheduledEntry.STATUS_CANCELLED
+    }
+
+    /**
+     * Signs a post the indexer cancelled after a lost answer again, on the same coins with an id
+     * no version had, and schedules it as it was: the person was told it's still going out (iOS
+     * 46bde0ad `rescheduleAfterLostCancel`, audit 2026-12-01-2 M5).
+     */
+    private suspend fun rescheduleAfterLostCancel(txId: String, wallet: String) {
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled || !stillLoaded(wallet)) return
+        val entry = _entries.value.firstOrNull { it.txId == txId } ?: return
+        if (entry.status != KaPostScheduledEntry.STATUS_SCHEDULED || txId in _editing.value) return
+        if (!inFlight.add(txId)) return
+        try {
+            val mentions = mentionResolver?.invoke(entry.text).orEmpty()
+            val built = kaPostsService.get().buildScheduledPost(
+                entry.text, mentions, expectedOwner = wallet,
+                reusing = entry.spentOutpoints, avoidingIds = entry.allIds,
+            )
+            if (!com.kachat.app.ui.KaPostsFeature.isEnabled || !stillLoaded(wallet)) return
+            if (_entries.value.none { it.txId == txId && it.status == KaPostScheduledEntry.STATUS_SCHEDULED }) return
+            removeEntry(txId, wallet)
+            forgetLostCancel(txId, wallet)
+            reminder.cancel(txId)
+            Log.i(TAG, "Rescheduling a post the indexer cancelled after a lost answer: ${txId.take(12)}")
+            if (add(built, entry.text, entry.notBeforeMs, previousIds = entry.previousIds.orEmpty() + entry.txId) == null) {
+                // Posts went off meanwhile: the words go to Drafts, as the purge's do.
+                saveToDrafts(wallet, entry.text)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: KaPostScheduledAlreadySentException) {
+            // A version is in a mempool or on chain: nothing to reschedule.
+            if (!stillLoaded(wallet)) return
+            _entries.value.firstOrNull { it.txId == txId }?.let { found ->
+                update(found.copy(
+                    status = KaPostScheduledEntry.STATUS_CANCELLED,
+                    error = appContext.getString(com.kachat.app.R.string.posts46_cancelled_on_server),
+                ), wallet)
+            }
+            forgetLostCancel(txId, wallet)
+        } catch (e: Exception) {
+            // Tried again on the next look at the indexer.
+            Log.w(TAG, "Rescheduling after a lost cancel failed", e)
+        } finally {
+            inFlight.remove(txId)
+        }
+    }
+
+    /** [text] as a new draft of [wallet] (iOS `KaPostsDraftStore.saveRescued`). */
+    private fun saveToDrafts(wallet: String, text: String) {
+        if (text.isBlank()) return
+        com.kachat.app.ui.screens.KaPostDraftStore.save(appContext, wallet, null, text, emptyList())
     }
 
     /** Forgets a submitted/failed row - nothing is reserved by it any more. */
     fun remove(entry: KaPostScheduledEntry) {
+        // Not one being submitted or edited right now (iOS 5d9bb760, audit 2026-12-01 M5).
+        if (entry.txId in inFlight || entry.txId in _editing.value) return
         persist(_entries.value.filterNot { it.txId == entry.txId })
+    }
+
+    // MARK: - Editing (owner 2026-12-01; iOS 5d9bb760, audit 2026-12-01 M5)
+
+    /** Holds [txId] busy for a whole edit. False when it's being submitted, cancelled or edited. */
+    @Synchronized
+    fun beginEditing(txId: String): Boolean {
+        if (txId in inFlight || txId in _editing.value) return false
+        _editing.value = _editing.value + txId
+        return true
+    }
+
+    @Synchronized
+    fun endEditing(txId: String) {
+        _editing.value = _editing.value - txId
+    }
+
+    /** The cancel step of an edit ([cancelForEdit]). */
+    sealed class EditCancelOutcome {
+        /** The original is cancelled and gone from the list: this is it, as it was. */
+        data class Cancelled(val original: KaPostScheduledEntry) : EditCancelOutcome()
+        /** Not cancelled, the original as it was (or already sent): what to tell the person. */
+        data class Refused(@androidx.annotation.StringRes val message: Int) : EditCancelOutcome()
+    }
+
+    /**
+     * The cancel step of an edit, for an id held with [beginEditing]. The original is read afresh
+     * and the margin checked again right before the indexer is asked, since the new version took
+     * a while to build. For an original the indexer held, NOT_FOUND may mean it just sent it: the
+     * node is asked, and if any of its coins are gone (or it's in the mempool) the edit stops there.
+     */
+    suspend fun cancelForEdit(txId: String, marginMs: Long): EditCancelOutcome {
+        val wallet = loadedWallet
+        if (wallet == null || !stillLoaded(wallet)) return EditCancelOutcome.Refused(com.kachat.app.R.string.kp5_account_changed_not_sent)
+        val current = _entries.value.firstOrNull { it.txId == txId }
+            ?: return EditCancelOutcome.Refused(com.kachat.app.R.string.posts_changed_while_editing)
+        if (current.status != KaPostScheduledEntry.STATUS_SCHEDULED) {
+            return EditCancelOutcome.Refused(
+                if (current.status == KaPostScheduledEntry.STATUS_SUBMITTED) com.kachat.app.R.string.posts_already_gone_out
+                else com.kachat.app.R.string.posts_changed_while_editing
+            )
+        }
+        // On the indexer's clock when it runs ahead of the phone's (iOS 46bde0ad, audit 2026-12-01-2 L15).
+        if (current.notBeforeMs - KaPostsIndexerClock.now() <= marginMs) {
+            return EditCancelOutcome.Refused(com.kachat.app.R.string.posts_about_to_go_out)
+        }
+        if (isPendingCancel(txId, wallet)) return EditCancelOutcome.Refused(com.kachat.app.R.string.posts_changed_while_editing)
+        if (!inFlight.add(txId)) return EditCancelOutcome.Refused(com.kachat.app.R.string.kaposts_scheduled_on_its_way)
+        try {
+            try {
+                kaPostsService.get().cancelScheduledOnServer(txId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: KaPostsApiException) {
+                if (e.isNotFound) {
+                    if (current.onServer) {
+                        // The indexer held it and now doesn't: maybe it just sent it.
+                        when (hasGoneOut(current, wallet)) {
+                            true -> {
+                                if (stillLoaded(wallet)) {
+                                    _entries.value.firstOrNull { it.txId == txId }
+                                        ?.takeIf { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }
+                                        ?.let { found ->
+                                            holdAfterServerSubmit(found.spentOutpoints)
+                                            update(found.copy(status = KaPostScheduledEntry.STATUS_SUBMITTED, submittedAtMs = System.currentTimeMillis()), wallet)
+                                        }
+                                }
+                                return EditCancelOutcome.Refused(com.kachat.app.R.string.posts_already_gone_out)
+                            }
+                            false -> Unit
+                            null -> return EditCancelOutcome.Refused(com.kachat.app.R.string.posts_couldnt_check_gone_out)
+                        }
+                    }
+                } else {
+                    Log.w(TAG, "Cancelling a scheduled post for an edit failed", e)
+                    editCancelFailed(txId, current, wallet)?.let { return it }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Cancelling a scheduled post for an edit failed", e)
+                editCancelFailed(txId, current, wallet)?.let { return it }
+            }
+            forgetLostCancel(txId, wallet)
+            removeEntry(txId, wallet)
+            reminder.cancel(txId)
+            return EditCancelOutcome.Cancelled(current)
+        } finally {
+            inFlight.remove(txId)
+        }
+    }
+
+    /**
+     * An edit's cancel got no answer other than NOT_FOUND. For an original the indexer held, the
+     * cancel may have landed with only its answer lost: the indexer is asked once, and the edit
+     * carries on (null) when it lists the original cancelled. Otherwise the original stays, and if
+     * the indexer did cancel it, [pullServerOutcomes] reschedules it (iOS 46bde0ad, audit
+     * 2026-12-01-2 M5). One only here is told again later, as [cancel] does: the new version
+     * spends the same coins, so only one can go out.
+     */
+    private suspend fun editCancelFailed(txId: String, current: KaPostScheduledEntry, wallet: String): EditCancelOutcome? {
+        if (current.onServer) {
+            if (isCancelledOnServer(txId, wallet) != true) {
+                rememberLostCancel(txId, wallet)
+                return EditCancelOutcome.Refused(com.kachat.app.R.string.kaposts_scheduled_cancel_unreachable)
+            }
+        } else {
+            rememberCancel(txId, wallet)
+        }
+        return null
+    }
+
+    /**
+     * Whether [entry]'s transaction (this version or an earlier one: they spend the same coins)
+     * has left: in a node's mempool, or on chain. False only when every coin it spends is still on
+     * the address. Null when that can't be settled: the node couldn't be asked, or a coin is
+     * missing but no version is found in the mempool or on chain. A coin missing from one read
+     * alone (a lagging node) used to count as gone out, so the edit was refused, the post marked
+     * submitted, and it never posted (iOS 46bde0ad, audit 2026-12-01-3 P4).
+     */
+    private suspend fun hasGoneOut(entry: KaPostScheduledEntry, address: String): Boolean? {
+        val ids = entry.allIds
+        for (id in ids) if (inAnyMempool(id)) return true
+        val listed = try {
+            nodePoolManager.getUtxosByAddressesFromNode(listOf(address))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (coinsStillUnspent(entry.spentOutpoints, listed)) return false
+        // A coin is missing: only a version seen in the mempool or on chain says it went out.
+        for (id in ids) {
+            if (inAnyMempool(id)) return true
+            val onChain = try {
+                chainReader.fetch(id) != null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (onChain) return true
+        }
+        return null
+    }
+
+    private suspend fun inAnyMempool(txId: String): Boolean = try {
+        nodePoolManager.isInMempool(txId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    // MARK: - Posts off (owner, 2026-12-01; iOS 5d9bb760, audit 2026-12-01 L13)
+
+    /**
+     * Posts turned off: every scheduled post of the loaded account is cancelled and deleted. Each
+     * still scheduled becomes an owed cancel and the list is emptied at once, so this phone never
+     * sends one; its coins and reminder go with it. The owed cancels then go to the indexer (the
+     * one last call); any that fail stay owed, and owed cancels are the only Posts indexer calls
+     * made while Posts is off ([sendDueLocally], [refreshFromServer]).
+     */
+    suspend fun purgeForPostsOff() {
+        val wallet = loadedWallet ?: return
+        if (!stillLoaded(wallet)) return
+        val ids = synchronized(this) {
+            val current = _entries.value
+            if (current.isEmpty()) return@synchronized emptyList<String>()
+            current.filter { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }
+                .forEach {
+                    rememberCancel(it.txId, wallet)
+                    // The words are kept in the account's Drafts (iOS 46bde0ad, audit 2026-12-01-2
+                    // M6, D4: an edit's new version still being scheduled is in the list too).
+                    saveToDrafts(wallet, it.text)
+                }
+            prefs.edit().remove(lostCancelsKeyFor(wallet)).apply()
+            persist(emptyList())
+            current.map { it.txId }
+        }
+        ids.forEach { reminder.cancel(it) }
+        flushPendingCancels()
+    }
+
+    /** How many posts of the open account are still scheduled: what turning Posts off would
+     *  cancel (Settings > Customization > Kaspa Hub asks first; iOS 46bde0ad, audit 2026-12-01-2 M6). */
+    fun scheduledCountForCurrentAccount(): Int {
+        reloadIfNeeded()
+        return _entries.value.count { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }
     }
 
     /**
@@ -349,11 +708,20 @@ class KaPostsScheduledStore @Inject constructor(
         // nothing goes out for an account behind the sign-in screen
         if (walletManager.isLoggedOut) return@withLock
         reloadIfNeeded()
+        // Posts off: nothing is sent or scheduled, only owed cancels told (iOS 5d9bb760, audit
+        // 2026-12-01 L13).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) {
+            purgeForPostsOff()
+            return@withLock
+        }
         flushPendingCancels()
         // What the indexer did with posts past their time comes first; with no answer from it,
         // the phone sends them (iOS ee5ec98).
         val now = System.currentTimeMillis()
-        if (_entries.value.any { it.onServer && it.status == KaPostScheduledEntry.STATUS_SCHEDULED && it.notBeforeMs <= now }) {
+        // Also while an edit's cancel got no answer: if the indexer did cancel it, it's
+        // rescheduled before its time (iOS 46bde0ad, audit 2026-12-01-2 M5).
+        val lost = lostCancels(loadedWallet)
+        if (_entries.value.any { it.onServer && it.status == KaPostScheduledEntry.STATUS_SCHEDULED && (it.notBeforeMs <= now || it.txId in lost) }) {
             pullServerOutcomes()
         }
         submitDue(runningReminderTxId)
@@ -373,6 +741,10 @@ class KaPostsScheduledStore @Inject constructor(
             val entry = (if (wallet == loadedWallet) _entries.value else read(wallet))
                 .firstOrNull { it.txId == snapshot.txId } ?: continue
             if (entry.status != KaPostScheduledEntry.STATUS_SCHEDULED) continue
+            // Its edit is being saved (iOS 5d9bb760, audit 2026-12-01 M5).
+            if (entry.txId in _editing.value) continue
+            // Turned off during an earlier turn's wait: nothing more goes out (audit L13).
+            if (!com.kachat.app.ui.KaPostsFeature.isEnabled) return
             // Cancelled by the person, with the indexer not told yet: never sent from here (iOS
             // audit 2026-11-29). Read each turn, since a cancel can land during a wait.
             if (isPendingCancel(entry.txId, wallet)) continue
@@ -447,6 +819,10 @@ class KaPostsScheduledStore @Inject constructor(
     /** The indexer's view of this wallet's scheduled posts, then whatever is left for the phone. */
     suspend fun refreshFromServer(): Unit = sendDueMutex.withLock {
         reloadIfNeeded()
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) {
+            purgeForPostsOff()
+            return@withLock
+        }
         flushPendingCancels()
         pullServerOutcomes()
         if (!walletManager.isLoggedOut) submitDue(null)
@@ -457,8 +833,9 @@ class KaPostsScheduledStore @Inject constructor(
      * knows turns local, so [submitDue] settles it: on chain, or rejected and its coins freed.
      */
     private suspend fun pullServerOutcomes() {
-        // Only posts the server holds have anything to learn from it (iOS e5a9b11).
-        if (_entries.value.none { it.onServer }) return
+        // Only posts the server holds have anything to learn from it (iOS e5a9b11); none with
+        // Posts off (iOS 5d9bb760, audit 2026-12-01 L13).
+        if (!com.kachat.app.ui.KaPostsFeature.isEnabled || _entries.value.none { it.onServer }) return
         val wallet = loadedWallet
         val remote = try {
             kaPostsService.get().fetchScheduledPosts()
@@ -472,8 +849,12 @@ class KaPostsScheduledStore @Inject constructor(
         val byId = remote.associateBy { it.txId }
         val now = System.currentTimeMillis()
         var changed = false
+        val lost = lostCancels(wallet)
+        val owed = wallet?.let { prefs.getStringSet(pendingCancelsKeyFor(it), null)?.toSet() }.orEmpty()
+        val toReschedule = mutableListOf<String>()
+        val editingNow = _editing.value
         val updated = _entries.value.map { entry ->
-            if (!entry.onServer || entry.txId in inFlight) return@map entry
+            if (!entry.onServer || entry.txId in inFlight || entry.txId in editingNow) return@map entry
             val server = byId[entry.txId]
             if (server == null) {
                 if (entry.status == KaPostScheduledEntry.STATUS_SCHEDULED && entry.notBeforeMs <= now) {
@@ -483,6 +864,24 @@ class KaPostsScheduledStore @Inject constructor(
                 return@map entry
             }
             val status = server.status?.takeIf { it in KNOWN_STATUSES } ?: entry.status
+            // Cancelled on the indexer while this phone still holds it as scheduled (iOS
+            // 46bde0ad, audit 2026-12-01-2 M5). After an edit's cancel whose answer was lost, the
+            // person was told it's still scheduled: it's signed again and rescheduled. Any other
+            // (another device holding the same words, say) is marked, and the row says so.
+            when (serverCancelOutcome(status, entry.status, entry.txId in owed, entry.txId in lost)) {
+                ServerCancelOutcome.RESCHEDULE -> {
+                    toReschedule += entry.txId
+                    return@map entry
+                }
+                ServerCancelOutcome.MARK_CANCELLED -> {
+                    changed = true
+                    return@map entry.copy(
+                        status = KaPostScheduledEntry.STATUS_CANCELLED,
+                        error = appContext.getString(com.kachat.app.R.string.posts46_cancelled_on_server),
+                    )
+                }
+                ServerCancelOutcome.NONE -> Unit
+            }
             if (status == entry.status && server.error == entry.error) return@map entry
             // Sent by the indexer: this store stops holding its coins now, but the node lists them
             // until the spend is in a block, so they stay held a while longer (iOS 369794e
@@ -494,7 +893,16 @@ class KaPostsScheduledStore @Inject constructor(
             entry.copy(status = status, error = server.error, submittedAtMs = server.submittedAt ?: entry.submittedAtMs)
         }
         if (changed) persist(updated)
+        if (wallet != null) {
+            for (id in toReschedule) {
+                if (!stillLoaded(wallet)) return
+                rescheduleAfterLostCancel(id, wallet)
+            }
+        }
     }
+
+    /** What a scheduled post's indexer status says to do here ([serverCancelOutcome]). */
+    internal enum class ServerCancelOutcome { NONE, RESCHEDULE, MARK_CANCELLED }
 
     /** Drops [wallet]'s list from memory when it is the loaded one (its account was deleted). */
     @Synchronized
@@ -526,12 +934,34 @@ class KaPostsScheduledStore @Inject constructor(
 
         private fun key(wallet: String) = "$KEY_PREFIX${wallet.replace(":", "_")}"
 
+        /** Whether every coin of [spentOutpoints] is still in [listed] (iOS 5d9bb760 `hasGoneOut`). */
+        internal fun coinsStillUnspent(spentOutpoints: List<String>, listed: List<UtxoEntry>): Boolean {
+            val unspent = listed.mapTo(HashSet()) { "${it.outpoint.transactionId}:${it.outpoint.index}" }
+            return spentOutpoints.all { it in unspent }
+        }
+
         /** [entries] without [txId], in time order, as they are stored. */
         internal fun entriesWithout(entries: List<KaPostScheduledEntry>, txId: String): List<KaPostScheduledEntry> =
             entries.filterNot { it.txId == txId }.sortedBy { it.notBeforeMs }
 
         /** The pending-cancels key of [wallet]'s list (audit 2026-11-27 D4: never another's). */
         internal fun pendingCancelsKeyFor(wallet: String): String = "${key(wallet)}_pending_cancels"
+
+        /** The key of [wallet]'s edits whose cancel got no answer (iOS 46bde0ad `lostCancelsKey`). */
+        internal fun lostCancelsKeyFor(wallet: String): String = "${key(wallet)}_lost_cancels"
+
+        /**
+         * A post this phone holds as [localStatus] that the indexer lists as [serverStatus] (iOS
+         * 46bde0ad `pullServerOutcomes`, audit 2026-12-01-2 M5): cancelled there but scheduled
+         * here, and no cancel of ours owed ([owed]), it's rescheduled when an edit's cancel lost
+         * its answer ([lostCancel]), else marked cancelled.
+         */
+        internal fun serverCancelOutcome(serverStatus: String, localStatus: String, owed: Boolean, lostCancel: Boolean): ServerCancelOutcome {
+            if (serverStatus != KaPostScheduledEntry.STATUS_CANCELLED || localStatus != KaPostScheduledEntry.STATUS_SCHEDULED || owed) {
+                return ServerCancelOutcome.NONE
+            }
+            return if (lostCancel) ServerCancelOutcome.RESCHEDULE else ServerCancelOutcome.MARK_CANCELLED
+        }
 
         private fun readEntries(prefs: android.content.SharedPreferences, wallet: String): List<KaPostScheduledEntry> {
             val raw = prefs.getString(key(wallet), null) ?: return emptyList()
@@ -589,7 +1019,7 @@ class KaPostsScheduledStore @Inject constructor(
             val reminder = KaPostsScheduledReminder(appContext)
             for (wallet in com.kachat.app.util.KaspaNetwork.accountAddressVariants(address)) {
                 readEntries(prefs, wallet).forEach { reminder.cancel(it.txId) }
-                prefs.edit().remove(key(wallet)).apply()
+                prefs.edit().remove(key(wallet)).remove(lostCancelsKeyFor(wallet)).apply()
                 instance?.forget(wallet)
             }
         }

@@ -49,6 +49,10 @@ object ExplorerDeepLink {
     private val lockedSheets = java.util.concurrent.atomic.AtomicInteger(0)
     /** A link from outside K waits for those sheets to close. */
     @Volatile private var waitingForSheets = false
+    /** A link came while a game was on screen ([com.kachat.app.services.arcade.GameCoverPresence]):
+     *  it opens when the game closes, as from outside if the latest one was (iOS 5d9bb760 L17). */
+    @Volatile private var waitingForGame = false
+    @Volatile private var gameWaitFromOutside = false
 
     fun sheetLocked() {
         lockedSheets.incrementAndGet()
@@ -72,6 +76,18 @@ object ExplorerDeepLink {
      */
     fun open(route: ExplorerRoute, fromOutside: Boolean = false) {
         _pending.value = route
+        // A game on screen (an arcade round, a chess board) isn't closed by a link: the page waits
+        // for it to close (iOS 5d9bb760, audit 2026-12-01 L17). Later links only replace the page.
+        if (com.kachat.app.services.arcade.GameCoverPresence.isUp) {
+            gameWaitFromOutside = fromOutside
+            if (waitingForGame) return
+            waitingForGame = true
+            com.kachat.app.services.arcade.GameCoverPresence.afterGames {
+                waitingForGame = false
+                _pending.value?.let { open(it, gameWaitFromOutside) }
+            }
+            return
+        }
         if (opensNow(fromOutside, lockedSheets.get())) _opens.tryEmit(Unit) else waitingForSheets = true
     }
 

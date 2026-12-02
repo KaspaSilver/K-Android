@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s 将在 3 天后过期</string>
+    <string name="names_reminder_1day">%1$s 将在明天过期</string>
+    <string name="names_err_no_manifest">没有 .kachat 注册表清单：%1$s</string>
+    <string name="names_err_dry_run_manifest">.kachat 清单来自试运行；该注册表不存在</string>
+    <string name="names_err_wrong_node_network">节点在 %1$s 上，而不是 %2$s</string>
+    <string name="names_err_key_mismatch">签名密钥不是构建此交易所用的密钥</string>
+    <string name="names_err_not_on_chain">%1$s 不在链上（或不带注册表的契约 ID）</string>
+    <string name="names_err_bad_profile">个人资料：%1$s</string>
+    <string name="names_err_submit_mismatch">节点接受了 %1$s，预期为 %2$s</string>
+</resources>

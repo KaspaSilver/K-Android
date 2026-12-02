@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">Der Betrag muss größer als null sein</string>
+    <string name="ui_err_admin_membership">Nur der Gruppenadmin kann die Mitglieder ändern.</string>
+    <string name="ui_err_admin_group_photo">Nur der Gruppenadmin kann das Gruppenbild ändern.</string>
+    <string name="ui_err_admin_rename">Nur der Gruppenadmin kann die Gruppe umbenennen.</string>
+    <string name="ui_err_admin_resend_invites">Nur der Gruppenadmin kann Einladungen erneut senden.</string>
+    <string name="ui_err_unknown_group">Unbekannte Gruppe.</string>
+    <string name="ui_err_invalid_channel_name">Ungültiger Raumname</string>
+    <string name="ui_err_rest_api_busy">Die Kaspa-REST-API ist ausgelastet</string>
+    <string name="ui_err_indexer_not_answering">Der Indexer antwortet nicht</string>
+    <string name="ui_err_too_much_history">Zu viel Verlauf, um ihn von der Chain zu lesen</string>
+    <string name="ui_err_not_enough_kaspa">Nicht genug Kaspa: Du hast %1$s KAS, benötigt werden %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">Diese Sendung braucht mehr als %1$d Inputs. Führe zuerst die UTXOs dieser Adresse zusammen und versuche es dann erneut.</string>
+    <string name="ui_err_too_many_inputs">Zu viele Inputs ausgewählt (%1$d). Kaspa-Transaktionen sind auf etwa %2$d Inputs begrenzt - wähle weniger aus oder führe diese Adresse zuerst zusammen.</string>
+    <string name="ui_err_renamed_members">Umbenannt, aber %1$d Mitglied(er) haben die Änderung möglicherweise noch nicht erhalten.</string>
+    <string name="ui_err_group_key_members">Der Gruppenschlüssel wurde geändert, aber %1$d Mitglied(er) haben ihn möglicherweise noch nicht erhalten.</string>
+    <string name="ui_err_invites_not_sent">%1$d Einladung(en) konnten weiterhin nicht gesendet werden.</string>
+    <string name="ui_never">Nie</string>
+</resources>

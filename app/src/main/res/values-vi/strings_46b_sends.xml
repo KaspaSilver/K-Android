@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sends (iOS 46bde0ad): Cold Storage signed-transaction errors. Translations from the iPhone Localizable.strings. -->
+<resources>
+    <string name="sends46_cold_not_signed">Giao dịch đã quét chưa được ký.</string>
+    <string name="sends46_cold_input_count">Giao dịch đã ký có số đầu vào khác, nên sẽ không được phát đi.</string>
+    <string name="sends46_cold_output_count">Giao dịch đã ký có số đầu ra khác, nên sẽ không được phát đi.</string>
+    <string name="sends46_cold_output_mismatch">Đầu ra %1$d của giao dịch đã ký không khớp với nội dung đã gửi để ký, nên sẽ không được phát đi.</string>
+    <string name="sends46_cold_input_mismatch">Đầu vào %1$d của giao dịch đã ký không khớp với nội dung đã gửi để ký, nên sẽ không được phát đi.</string>
+    <string name="sends46_cold_input_unsigned">Đầu vào %1$d chưa được ký, nên giao dịch sẽ không được phát đi.</string>
+    <string name="sends46_cold_bad_sig_length">Một chữ ký trả về dài %1$d byte thay vì 64, nên giao dịch sẽ không được phát đi.</string>
+    <string name="sends46_cold_unsupported_sighash">Đầu vào %1$d được ký bằng loại chữ ký không bao trùm toàn bộ giao dịch, nên sẽ không được phát đi.</string>
+</resources>

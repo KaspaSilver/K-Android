@@ -92,7 +92,8 @@ class AllNotificationsBadge @Inject constructor(
         // on the dock or on the bell (iOS 09c9e601, audit 2026-11-28 L13)
         com.kachat.app.ui.KaPostsFeature.enabled,
     ) { kaPosts, entries, seenAt, postsOn ->
-        (if (postsOn) kaPosts else 0) + entries.count { it.timestampMs > seenAt }
+        // by when a row arrived on this phone, not when it happened (iOS 46bde0ad, audit 2026-12-01-3 N8)
+        (if (postsOn) kaPosts else 0) + GlobalNotificationCenterStore.unreadCount(entries, seenAt)
     }.stateIn(scope, SharingStarted.Eagerly, 0)
 
     init {
@@ -193,7 +194,8 @@ fun AllNotificationsSheet(
     val unseen by viewModel.unseenNotifications.collectAsState()
     LaunchedEffect(unseen) { if (unseen > 0) viewModel.markNotificationsSeen() }
     val walletLastSeen by allViewModel.walletCenter.lastSeenAt.collectAsState()
-    val newestWallet = remember(walletEntries) { walletEntries.maxOfOrNull { it.timestampMs } ?: 0L }
+    // by arrival, so a row dated in the past still reads as seen while the list is open (iOS 46bde0ad N8)
+    val newestWallet = remember(walletEntries) { walletEntries.maxOfOrNull { it.arrivedAtMs } ?: 0L }
     LaunchedEffect(newestWallet, walletLastSeen) {
         if (newestWallet > walletLastSeen) allViewModel.walletCenter.markAllSeen()
     }

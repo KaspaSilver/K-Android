@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Kullanıcı Adı Ücretleri</string>
+    <string name="kn_fee_stats_last7">Son 7 Gün</string>
+    <string name="kn_fee_stats_last30">Son 30 Gün</string>
+    <string name="kn_fee_stats_note">Bir kullanıcı adının fiyatı ağ ücreti olarak Kaspa madencilerine ödenir. K hiçbir şey almaz.</string>
+    <string name="kn_fee_stats_failed">Kullanıcı adı ücretleri yüklenemedi.</string>
+</resources>

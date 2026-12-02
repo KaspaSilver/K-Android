@@ -34,6 +34,11 @@ class NotificationHelper @Inject constructor(
     private val walletManager: WalletManager,
 ) {
     /** The localized words a 1:1 banner body uses (dmNotificationText), in the app's language. */
+    /** Banner text in the language picked in K, not the phone's: below Android 13 this
+     *  singleton's application context follows the phone (iOS 5d9bb760 `localizedPushString`,
+     *  audit 2026-12-01 M11). The app's own resources when that isn't set up yet. */
+    private fun appText(): Context = runCatching { com.kachat.app.util.AppText.context() }.getOrDefault(context)
+
     fun dmNotificationLabels(): com.kachat.app.util.DmNotificationLabels =
         // Settings > Language's choice (AppText), as iOS's AppLocalization; the app's own resources
         // when that isn't set up yet
@@ -327,6 +332,14 @@ class NotificationHelper @Inject constructor(
         refreshOpenChat()
     }
 
+    /** [groupId]'s thread is leaving: the mark clears only if it is still that group's (iOS
+     *  46bde0ad `exitGroup(_:)`, audit 2026-12-01-3 C3). Group B's thread enters before group A's
+     *  disposes, and A's leave cleared B's mark, so B counted unread while on screen. */
+    fun leaveGroup(groupId: String) {
+        if (!activeGroupId.compareAndSet(groupId, null)) return
+        refreshOpenChat()
+    }
+
     private fun refreshOpenChat() {
         openChat.value = activeContactId.value != null || activeGroupId.value != null
     }
@@ -368,8 +381,8 @@ class NotificationHelper @Inject constructor(
         show(
             fromPush = fromPush,
             contactId = contactId,
-            title = context.getString(com.kachat.app.R.string.new_message_request),
-            text = context.getString(
+            title = appText().getString(com.kachat.app.R.string.new_message_request),
+            text = appText().getString(
                 com.kachat.app.R.string.wants_to_chat_with_you,
                 displayName?.takeIf { it.isNotBlank() } ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId)
             ),
@@ -655,8 +668,8 @@ class NotificationHelper @Inject constructor(
         val channelId = channelFor(soundEnabled, vibrationEnabled)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(context.getString(R.string.new_message_request))
-            .setContentText(withoutBidiControls(context.getString(R.string.group_invite_notification, inviteBannerGroupName(groupName))))
+            .setContentTitle(appText().getString(R.string.new_message_request))
+            .setContentText(withoutBidiControls(appText().getString(R.string.group_invite_notification, inviteBannerGroupName(groupName))))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

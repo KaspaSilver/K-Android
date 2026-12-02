@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Этот пост уже вышел, поэтому его нельзя изменить.</string>
+    <string name="posts_turned_off">Посты отключены.</string>
+    <string name="posts_changes_being_saved">Изменения этого поста сохраняются. Попробуйте ещё раз через минуту.</string>
+    <string name="posts_busy_right_now">Этот пост сейчас занят. Попробуйте ещё раз через минуту.</string>
+    <string name="posts_changed_while_editing">Пост изменился, пока вы его редактировали, поэтому ваши изменения не сохранены.</string>
+    <string name="posts_couldnt_check_gone_out">Не удалось проверить, ушёл ли этот пост, поэтому он не изменён. Попробуйте ещё раз через минуту.</string>
+    <string name="posts_about_to_go_out">Этот пост вот-вот выйдет, поэтому его нельзя изменить.</string>
+    <string name="posts_edit_saved_in_drafts">Не удалось запланировать изменённый пост. Он сохранён в черновиках.</string>
+    <string name="posts_edit_saved_in_other_drafts">Аккаунт сменился, поэтому отредактированный пост не запланирован. Он сохранён в черновиках того аккаунта.</string>
+    <string name="posts_couldnt_save_changes">Не удалось сохранить изменения</string>
+    <string name="posts_edit_scheduled_post">Изменить запланированный пост</string>
+    <string name="posts_too_long_for_coins">Этот пост слишком длинный для монет, на которых он был запланирован. Отмените его и запланируйте снова.</string>
+    <string name="posts_banner_liked">%1$s оценил(а) ваш пост</string>
+    <string name="posts_banner_disliked">%1$s поставил(а) дизлайк вашему посту</string>
+    <string name="posts_banner_tipped">%1$s отправил(а) чаевые за ваш пост</string>
+    <string name="posts_banner_tipped_amount">%1$s отправил(а) чаевые за ваш пост: %2$s</string>
+    <string name="posts_banner_replied">%1$s ответил(а) на ваш пост</string>
+    <string name="posts_banner_quoted">%1$s процитировал(а) ваш пост</string>
+    <string name="posts_banner_reposted">%1$s сделал(а) репост вашего поста</string>
+    <string name="posts_banner_followed">%1$s подписался(-ась) на вас</string>
+    <string name="posts_banner_mentioned">%1$s упомянул(а) вас в посте</string>
+    <string name="posts_banner_interacted">%1$s взаимодействовал(а) с вашим постом</string>
+</resources>

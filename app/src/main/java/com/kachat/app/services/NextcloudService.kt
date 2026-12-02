@@ -136,6 +136,15 @@ class NextcloudService @Inject constructor(
 
         /** Pauses between PUT attempts while the archive is locked - half a minute in all. */
         private val LOCK_RETRY_DELAYS_SECONDS = listOf(1L, 2L, 4L, 8L, 15L)
+        /** Backup passes in all when the file keeps changing under the PUT (HTTP 412, iOS
+         *  46bde0ad `changedRetries`, audit 2026-12-01-3 R7). */
+        private const val BACKUP_CHANGED_RETRIES = 3
+
+        /** Thrown in English, shown in the app's language by [com.kachat.app.util.UserFacingError]
+         *  (iOS 46bde0ad, audit 2026-12-01-2 M9): a translated IOException message read as a
+         *  network error there. */
+        const val BAD_CREDENTIALS_MESSAGE = "Nextcloud rejected the username or app password."
+        const val OFF_ON_TESTNET_MESSAGE = "Nextcloud is off while Testnet is on."
         private const val SECURE_PREFS_NAME = "nextcloud_secure_prefs"
         // Base names only: the active wallet's hash suffix is appended via `scopedKey`. The bare
         // names are the LEGACY pre-per-account entries, read once by the migration then deleted.
@@ -229,6 +238,15 @@ class NextcloudService @Inject constructor(
          * mismatch is taken at face value - as iOS does. An unknown stored size (the PROPFIND
          * failed or omitted getcontentlength) is no evidence either way.
          */
+        /** The backup PUT's precondition header (iOS 46bde0ad, audit 2026-12-01-3 R7): `If-Match`
+         *  with the quoted ETag the pass read, `If-None-Match: *` when there was no file, none when
+         *  the ETag couldn't be read. */
+        internal fun uploadConditionHeader(condition: UploadCondition): Pair<String, String>? = when (condition) {
+            is UploadCondition.IfMatch -> "If-Match" to "\"${condition.etag}\""
+            UploadCondition.IfNoneMatch -> "If-None-Match" to "*"
+            UploadCondition.None -> null
+        }
+
         internal fun isUploadCutOff(sentBytes: Long, storedBytes: Long?, putEtag: String?, currentEtag: String?): Boolean {
             if (storedBytes == null || storedBytes == sentBytes) return false
             return putEtag == null || currentEtag == putEtag
@@ -471,14 +489,14 @@ class NextcloudService @Inject constructor(
      * then persists them. Throws with a user-facing message — a 401 says exactly what's wrong.
      */
     suspend fun connect(serverInput: String, username: String, appPassword: String) {
-        if (isOffForTestnet) throw IOException(context.getString(com.kachat.app.R.string.nextcloud_off_on_testnet))
-        if (currentWalletAddress == null) throw IOException("Open a wallet account before connecting to Nextcloud.")
+        if (isOffForTestnet) throw IOException(OFF_ON_TESTNET_MESSAGE)
+        if (currentWalletAddress == null) throw IOException("Sign in to a K account before connecting Nextcloud.")
         val server = normalizeServer(serverInput)
             ?: throw IOException("That doesn't look like a valid server URL.")
         val user = username.trim()
         val password = appPassword.trim()
         if (user.isEmpty() || password.isEmpty()) {
-            throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+            throw IOException(BAD_CREDENTIALS_MESSAGE)
         }
         val candidate = NextcloudAccount(server = server, username = user, appPassword = password)
 
@@ -490,7 +508,7 @@ class NextcloudService @Inject constructor(
                 .header("Accept", "application/json")
                 .build()
             client.newCall(request).execute().use { response ->
-                if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+                if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
                 if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
                 val body = response.body?.string() ?: throw IOException("Unexpected response from the Nextcloud server.")
                 val ocsData = runCatching { JSONObject(body).getJSONObject("ocs").optJSONObject("data") }.getOrNull()
@@ -714,7 +732,7 @@ class NextcloudService @Inject constructor(
             val mkcol = Request.Builder().url(davUrl(account, level)).method("MKCOL", null)
                 .header("Authorization", basicAuth(account)).build()
             client.newCall(mkcol).execute().use { response ->
-                if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+                if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
                 if (!response.isSuccessful && response.code != 405) throw IOException("Nextcloud returned HTTP ${response.code}.")
             }
         }
@@ -727,7 +745,7 @@ class NextcloudService @Inject constructor(
         val put = Request.Builder().url(davUrl(account, path)).put(bytes.toRequestBody(mediaType))
             .header("Authorization", basicAuth(account)).build()
         client.newCall(put).execute().use { response ->
-            if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
             if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
         }
         path
@@ -739,7 +757,7 @@ class NextcloudService @Inject constructor(
         val account = requireAccount()
         val get = Request.Builder().url(davUrl(account, relativePath)).header("Authorization", basicAuth(account)).build()
         client.newCall(get).execute().use { response ->
-            if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
             if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
             val body = response.body ?: throw IOException(context.getString(R.string.nextcloud_sent_an_empty_file))
             if (body.contentLength() > maxBytes) throw IOException(context.getString(R.string.that_file_is_too_large_to_import))
@@ -775,7 +793,7 @@ class NextcloudService @Inject constructor(
             .build()
 
         client.newCall(request).execute().use { response ->
-            if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
             if (response.code != 207) throw IOException("Nextcloud returned HTTP ${response.code}.")
             val xml = response.body?.string() ?: throw IOException("Unexpected response from the Nextcloud server.")
             parseMultistatus(xml, davBasePath, listedPath)
@@ -915,7 +933,7 @@ class NextcloudService @Inject constructor(
             .build()
 
         client.newCall(request).execute().use { response ->
-            if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
             if (response.isSuccessful) {
                 val body = response.body?.string()
                 val url = body?.let { shareUrlFromOcsObject(it) }
@@ -996,7 +1014,7 @@ class NextcloudService @Inject constructor(
                     .header("Authorization", basicAuth(account))
                     .build()
                 client.newCall(mkcol).execute().use { response ->
-                    if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+                    if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
                     if (!response.isSuccessful && response.code != 405) {
                         throw IOException("Nextcloud returned HTTP ${response.code}.")
                     }
@@ -1013,7 +1031,7 @@ class NextcloudService @Inject constructor(
                 .header("Authorization", basicAuth(account))
                 .build()
             client.newCall(put).execute().use { response ->
-                if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+                if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
                 if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
             }
             path
@@ -1258,16 +1276,62 @@ class NextcloudService @Inject constructor(
     }
 
     private suspend fun runBackupLocked(buildBody: suspend (String?) -> String?): String? = backupMutex.withLock {
+        runBackupPasses(buildBody)
+    }
+
+    /**
+     * The PUT is conditional on the file being the one this pass read (iOS 46bde0ad, audit
+     * 2026-12-01-3 R7): another device writing between the download and the upload used to be
+     * overwritten. When it was (HTTP 412), the pass reads, merges and writes again, up to
+     * [BACKUP_CHANGED_RETRIES] times in all.
+     */
+    private suspend fun runBackupPasses(buildBody: suspend (String?) -> String?): String? {
+        for (attempt in 1..BACKUP_CHANGED_RETRIES) {
+            try {
+                return runBackupPass(buildBody)
+            } catch (e: BackupChangedOnServerException) {
+                if (attempt >= BACKUP_CHANGED_RETRIES) break
+                Log.i(TAG, "The contacts file changed during the backup; merging again")
+            }
+        }
+        throw IOException("Nextcloud returned HTTP 412.")
+    }
+
+    /** Another device wrote the contacts file after this pass read it (HTTP 412 on the PUT). */
+    private class BackupChangedOnServerException : Exception()
+
+    /** What the backup PUT requires of the file on the server (iOS `UploadCondition`). */
+    internal sealed class UploadCondition {
+        /** still the version with this ETag (normalized) */
+        data class IfMatch(val etag: String) : UploadCondition()
+        /** no file yet */
+        object IfNoneMatch : UploadCondition()
+        /** unknown (the ETag read failed): written as before */
+        object None : UploadCondition()
+    }
+
+    private suspend fun runBackupPass(buildBody: suspend (String?) -> String?): String? {
         // Snapshot the account/folder/wallet so a wallet switch mid-backup can't redirect the upload.
         val account = requireAccount()
         val folder = backupFolderPath
         val walletAtStart = currentWalletAddress ?: throw IOException("Open a wallet account before backing up.")
+        // The ETag before the download, from WebDAV's getetag rather than the GET's header (a
+        // compressing proxy can rewrite that one, and the PUT would then never match). Read first,
+        // so a file replaced between the two makes the PUT fail and the pass run again: the safe
+        // direction. Unreadable: the PUT goes unconditionally, as before (R7).
+        val condition: UploadCondition = try {
+            fetchBackupEtag(account, folder)?.let { UploadCondition.IfMatch(it) } ?: UploadCondition.IfNoneMatch
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            UploadCondition.None
+        }
         val existingRemote = readBackupBody(account, folder, onProgress = null)
         ensureWalletUnchanged(walletAtStart)
         val body = buildBody(existingRemote)
         ensureWalletUnchanged(walletAtStart)
-        if (body == null) return@withLock runCatching { fetchBackupEtag(account, folder) }.getOrNull()
-        return@withLock writeAndVerifyBackup(body, account, folder)
+        if (body == null) return runCatching { fetchBackupEtag(account, folder) }.getOrNull()
+        return writeAndVerifyBackup(body, account, folder, condition)
     }
 
     /**
@@ -1294,10 +1358,10 @@ class NextcloudService @Inject constructor(
      * The same PROPFIND's ETag doubles as the fallback when a proxy stripped the PUT response's
      * ETag headers (§4.5), so the common case still costs one request.
      */
-    private suspend fun writeAndVerifyBackup(archiveJson: String, account: NextcloudAccount, folder: String): String? {
+    private suspend fun writeAndVerifyBackup(archiveJson: String, account: NextcloudAccount, folder: String, condition: UploadCondition): String? {
         // The exact bytes the PUT carries - the size the server must report back.
         val bytes = archiveJson.toByteArray(Charsets.UTF_8)
-        val putEtag = uploadBackup(bytes, account, folder)
+        val putEtag = uploadBackup(bytes, account, folder, condition)
         val stat = runCatching { statBackup(account, folder) }.getOrNull()
         if (isUploadCutOff(bytes.size.toLong(), stat?.size, putEtag, stat?.etag)) {
             Log.w(TAG, "Backup upload cut off: server stored ${stat?.size} of ${bytes.size} bytes")
@@ -1309,13 +1373,14 @@ class NextcloudService @Inject constructor(
     /**
      * Uploads the contacts to `<backup folder>/kachat-contacts.json`, creating the folder first
      * (MKCOL answers 405 when it already exists — fine; a user-picked folder always already
-     * exists since it was chosen through the folder browser). Overwrites in place: every caller
-     * goes through [runBackup] and the body is a merge, not a replacement.
+     * exists since it was chosen through the folder browser). Overwrites in place, only the
+     * version [condition] names (a 412 throws [BackupChangedOnServerException], iOS 46bde0ad R7):
+     * every caller goes through [runBackup] and the body is a merge, not a replacement.
      * Returns the new file's ETag when the server sends one on the PUT response, else null:
      * `OC-ETag` first - Nextcloud's canonical header - then `ETag` (NEXTCLOUD_SYNC.md §4.5, same
      * order as iOS).
      */
-    private suspend fun uploadBackup(archiveBytes: ByteArray, account: NextcloudAccount, folder: String): String? = withContext(Dispatchers.IO) {
+    private suspend fun uploadBackup(archiveBytes: ByteArray, account: NextcloudAccount, folder: String, condition: UploadCondition): String? = withContext(Dispatchers.IO) {
         val folderUrl = davUrl(account, folder)
 
         val mkcol = Request.Builder()
@@ -1324,21 +1389,24 @@ class NextcloudService @Inject constructor(
             .header("Authorization", basicAuth(account))
             .build()
         client.newCall(mkcol).execute().use { response ->
-            if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
             if (!response.isSuccessful && response.code != 405) {
                 throw IOException("Nextcloud returned HTTP ${response.code}.")
             }
         }
 
-        val put = Request.Builder()
+        val putBuilder = Request.Builder()
             .url(folderUrl.newBuilder().addPathSegment(BACKUP_FILE_NAME).build())
             .put(archiveBytes.toRequestBody("application/json".toMediaType()))
             .header("Authorization", basicAuth(account))
-            .build()
+        uploadConditionHeader(condition)?.let { (name, value) -> putBuilder.header(name, value) }
+        val put = putBuilder.build()
         var attempt = 0
         while (true) {
             val outcome = backupWriteClient.newCall(put).execute().use { response ->
-                if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+                if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+                // the file isn't the one this pass read: [runBackupPasses] merges again (R7)
+                if (response.code == 412) throw BackupChangedOnServerException()
                 // 423 Locked: another device, or this one's own sync, is reading or writing the
                 // archive. The lock clears in seconds, so wait it out rather than failing the
                 // backup - only a lock that never clears is worth telling the user about.
@@ -1388,7 +1456,7 @@ class NextcloudService @Inject constructor(
         client.newCall(request).execute().use { response ->
             when {
                 response.code == 404 -> null
-                response.code == 401 -> throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+                response.code == 401 -> throw IOException(BAD_CREDENTIALS_MESSAGE)
                 response.code != 207 -> throw IOException("Nextcloud returned HTTP ${response.code}.")
                 else -> {
                     val xml = response.body?.string() ?: throw IOException("Unexpected response from the Nextcloud server.")
@@ -1421,7 +1489,7 @@ class NextcloudService @Inject constructor(
         client.newCall(request).execute().use { response ->
             when {
                 response.code == 404 -> null
-                response.code == 401 -> throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+                response.code == 401 -> throw IOException(BAD_CREDENTIALS_MESSAGE)
                 response.code != 207 -> throw IOException("Nextcloud returned HTTP ${response.code}.")
                 else -> parseBackupStat(
                     response.body?.string() ?: throw IOException("Unexpected response from the Nextcloud server.")
@@ -1511,7 +1579,7 @@ class NextcloudService @Inject constructor(
             .build()
         client.newCall(request).execute().use { response ->
             if (response.code == 404) return@withContext null
-            if (response.code == 401) throw IOException(context.getString(R.string.nextcloud_rejected_the_username_or_app_password))
+            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
             if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
             val contentType = response.header("Content-Type")?.lowercase() ?: ""
             if ("html" in contentType) throw IOException("Unexpected response from the Nextcloud server.")

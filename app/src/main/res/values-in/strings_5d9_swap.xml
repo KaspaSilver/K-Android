@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">Pilih Koin</string>
+    <string name="swap_what_get_question">Apa yang ingin Anda dapatkan?</string>
+    <string name="swap_direction">Balik Arah</string>
+    <string name="swap_which_address_swap_with">Dengan alamat mana Anda ingin menukar?</string>
+    <string name="swap_kusdt_both_land">Kaspa dan kUSDT Anda berasal dari dan masuk ke alamat ini.</string>
+    <string name="swap_not_selected">Tidak dipilih</string>
+    <string name="swap_delete_n_swaps">Hapus %1$d Penukaran?</string>
+    <string name="swap_coins_unreadable_before_trade">K tidak dapat membaca koin alamat ini untuk memeriksanya sebelum transaksi. Tidak ada yang dikirim. Coba lagi sebentar lagi.</string>
+    <string name="swap_scheduled_post_holds_coins">Sebuah postingan terjadwal menahan koin di alamat ini sampai diposting. Tidak ada yang dikirim. Bertransaksilah dari alamat lain, atau setelah postingan terbit.</string>
+</resources>

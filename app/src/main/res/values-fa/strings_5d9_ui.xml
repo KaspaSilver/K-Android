@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">مبلغ باید بیشتر از صفر باشد</string>
+    <string name="ui_err_admin_membership">فقط مدیر گروه می‌تواند اعضا را تغییر دهد.</string>
+    <string name="ui_err_admin_group_photo">فقط مدیر گروه می‌تواند عکس گروه را تغییر دهد.</string>
+    <string name="ui_err_admin_rename">فقط مدیر گروه می‌تواند نام گروه را تغییر دهد.</string>
+    <string name="ui_err_admin_resend_invites">فقط مدیر گروه می‌تواند دعوت‌ها را دوباره بفرستد.</string>
+    <string name="ui_err_unknown_group">گروه ناشناخته.</string>
+    <string name="ui_err_invalid_channel_name">نام اتاق نامعتبر است</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API مشغول است</string>
+    <string name="ui_err_indexer_not_answering">ایندکسر پاسخ نمی‌دهد</string>
+    <string name="ui_err_too_much_history">تاریخچه برای خواندن از زنجیره بیش از حد زیاد است</string>
+    <string name="ui_err_not_enough_kaspa">Kaspa کافی نیست: %1$s KAS دارید و این کار %2$s KAS لازم دارد.</string>
+    <string name="ui_err_send_needs_more_inputs">این ارسال به بیش از %1$d ورودی نیاز دارد. اول UTXOهای این آدرس را ادغام کنید، سپس دوباره امتحان کنید.</string>
+    <string name="ui_err_too_many_inputs">ورودی‌های زیادی انتخاب شده‌اند (%1$d). تراکنش‌های Kaspa حدود %2$d ورودی را می‌پذیرند - کمتر انتخاب کنید یا اول این آدرس را ادغام کنید.</string>
+    <string name="ui_err_renamed_members">نام تغییر کرد، اما ممکن است %1$d عضو هنوز به‌روزرسانی را دریافت نکرده باشند.</string>
+    <string name="ui_err_group_key_members">کلید گروه تغییر کرد، اما ممکن است %1$d عضو هنوز آن را دریافت نکرده باشند.</string>
+    <string name="ui_err_invites_not_sent">هنوز %1$d دعوت ارسال نشد.</string>
+    <string name="ui_never">هرگز</string>
+</resources>

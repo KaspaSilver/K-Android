@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">রানি</string>
+    <string name="names46_rook">নৌকা</string>
+    <string name="names46_bishop">গজ</string>
+    <string name="names46_knight">ঘোড়া</string>
+    <string name="names46_pawn">বোড়ে</string>
+    <string name="names46_king">রাজা</string>
+    <string name="names46_update_k_usernames">ব্যবহারকারীর নাম ব্যবহার করতে K আপডেট করুন।</string>
+    <string name="names46_usernames_still_loading">ব্যবহারকারীর নাম এখনও লোড হচ্ছে। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="names46_usernames_went_wrong">ব্যবহারকারীর নামে কিছু সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="names46_offer_amount_changed">এই অফারে দেখানো পরিমাণের চেয়ে ভিন্ন পরিমাণ আছে। কিছুই পাঠানো হয়নি।</string>
+</resources>

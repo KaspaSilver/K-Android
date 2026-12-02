@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sends (iOS 46bde0ad): Cold Storage signed-transaction errors. Translations from the iPhone Localizable.strings. -->
+<resources>
+    <string name="sends46_cold_not_signed">স্ক্যান করা লেনদেনটি স্বাক্ষরিত নয়।</string>
+    <string name="sends46_cold_input_count">স্বাক্ষরিত লেনদেনে ইনপুটের সংখ্যা ভিন্ন, তাই এটি সম্প্রচার করা হবে না।</string>
+    <string name="sends46_cold_output_count">স্বাক্ষরিত লেনদেনে আউটপুটের সংখ্যা ভিন্ন, তাই এটি সম্প্রচার করা হবে না।</string>
+    <string name="sends46_cold_output_mismatch">স্বাক্ষরিত লেনদেনের আউটপুট %1$d স্বাক্ষরের জন্য পাঠানোটির সাথে মিলছে না, তাই এটি সম্প্রচার করা হবে না।</string>
+    <string name="sends46_cold_input_mismatch">স্বাক্ষরিত লেনদেনের ইনপুট %1$d স্বাক্ষরের জন্য পাঠানোটির সাথে মিলছে না, তাই এটি সম্প্রচার করা হবে না।</string>
+    <string name="sends46_cold_input_unsigned">ইনপুট %1$d স্বাক্ষরিত হয়নি, তাই লেনদেনটি সম্প্রচার করা হবে না।</string>
+    <string name="sends46_cold_bad_sig_length">একটি স্বাক্ষর 64-এর বদলে %1$d বাইট দীর্ঘ হয়ে ফিরেছে, তাই লেনদেনটি সম্প্রচার করা হবে না।</string>
+    <string name="sends46_cold_unsupported_sighash">ইনপুট %1$d এমন এক ধরনের স্বাক্ষরে স্বাক্ষরিত যা পুরো লেনদেন কভার করে না, তাই এটি সম্প্রচার করা হবে না।</string>
+</resources>

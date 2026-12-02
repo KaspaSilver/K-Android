@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">Jumlah harus lebih dari nol</string>
+    <string name="ui_err_admin_membership">Hanya admin grup yang dapat mengubah anggota.</string>
+    <string name="ui_err_admin_group_photo">Hanya admin grup yang dapat mengubah foto grup.</string>
+    <string name="ui_err_admin_rename">Hanya admin grup yang dapat mengganti nama grup.</string>
+    <string name="ui_err_admin_resend_invites">Hanya admin grup yang dapat mengirim ulang undangan.</string>
+    <string name="ui_err_unknown_group">Grup tidak dikenal.</string>
+    <string name="ui_err_invalid_channel_name">Nama ruang tidak valid</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API sedang sibuk</string>
+    <string name="ui_err_indexer_not_answering">Indexer tidak merespons</string>
+    <string name="ui_err_too_much_history">Riwayat terlalu banyak untuk dibaca dari chain</string>
+    <string name="ui_err_not_enough_kaspa">Kaspa tidak cukup: Anda punya %1$s KAS dan ini butuh %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">Pengiriman ini butuh lebih dari %1$d input. Gabungkan UTXO alamat ini terlebih dahulu, lalu coba lagi.</string>
+    <string name="ui_err_too_many_inputs">Terlalu banyak input dipilih (%1$d). Transaksi Kaspa dibatasi sekitar %2$d input - pilih lebih sedikit, atau gabungkan alamat ini terlebih dahulu.</string>
+    <string name="ui_err_renamed_members">Nama diubah, tetapi %1$d anggota mungkin belum menerima pembaruannya.</string>
+    <string name="ui_err_group_key_members">Kunci grup berubah, tetapi %1$d anggota mungkin belum menerimanya.</string>
+    <string name="ui_err_invites_not_sent">%1$d undangan masih belum dapat dikirim.</string>
+    <string name="ui_never">Belum pernah</string>
+</resources>

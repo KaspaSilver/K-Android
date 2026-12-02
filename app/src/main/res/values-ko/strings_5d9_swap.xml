@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">코인 선택</string>
+    <string name="swap_what_get_question">무엇을 받으시겠어요?</string>
+    <string name="swap_direction">방향 바꾸기</string>
+    <string name="swap_which_address_swap_with">어느 주소로 스왑하시겠어요?</string>
+    <string name="swap_kusdt_both_land">Kaspa와 kUSDT 모두 이 주소에서 나가고 이 주소로 들어옵니다.</string>
+    <string name="swap_not_selected">선택 안 됨</string>
+    <string name="swap_delete_n_swaps">스왑 %1$d개를 삭제할까요?</string>
+    <string name="swap_coins_unreadable_before_trade">거래 전에 확인하려고 했지만 K가 이 주소의 코인을 읽지 못했습니다. 아무것도 전송되지 않았습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="swap_scheduled_post_holds_coins">예약된 게시물이 게시될 때까지 이 주소의 코인을 보류하고 있습니다. 아무것도 전송되지 않았습니다. 다른 주소에서 거래하거나 게시물이 올라간 후에 거래하세요.</string>
+</resources>

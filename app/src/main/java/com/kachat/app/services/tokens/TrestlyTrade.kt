@@ -12,6 +12,7 @@ import com.kachat.app.services.NodePoolManager
 import com.kachat.app.services.Outpoint
 import com.kachat.app.services.OutpointReservations
 import com.kachat.app.services.WalletManager
+import com.kachat.app.services.KaPostsScheduledStore
 import com.kachat.app.util.KaspaNetwork
 import com.kachat.app.util.KaspaUnit
 import com.kachat.app.util.Schnorr
@@ -51,6 +52,8 @@ class TrestlyTrade @Inject constructor(
     /** Buy/Sell History, where every kUSDT swap goes too (iOS b49a021d). Lazy: [SwapService]
      *  needs this class itself. */
     private val swapService: dagger.Lazy<com.kachat.app.services.SwapService>,
+    /** For another account's saved bell feed ([recordInBell], iOS 46bde0ad W4). */
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -102,6 +105,9 @@ class TrestlyTrade @Inject constructor(
         heldMinutes(target.address)?.let { minutes ->
             throw TrestlyProvider.ProviderError(Code.BUSY, "Your last trade from this address gave no answer and may still go through. Check the address's history. K takes trades from it again once that one shows on the network, or in about $minutes min.")
         }
+        // a coin a scheduled post holds is never offered to the trade (iOS 5d9bb760, audit
+        // 2026-12-01 M3): refused before the approval is even shown
+        coinsClearOfK(target.address)
         val paramsJSON: JsonElement = params ?: JsonNull.INSTANCE
         val wallet = wallet(target)
         val owner = Kusdt.schnorrOwner(target.address)
@@ -121,14 +127,12 @@ class TrestlyTrade @Inject constructor(
             }
 
             // the address's coins as they were before the trade: if it gives no answer, these are
-            // held, and the hold ends early once one of them is spent (the trade landed)
-            val coinsBefore = try {
-                withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddressesFromNode(listOf(target.address)) }
-                    .map { it.outpoint }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                emptyList()
+            // held, and the hold ends early once one of them is spent (the trade landed). Checked
+            // again right before the key goes in: no coin a scheduled post holds, and a K send
+            // still going out is let settle first (iOS 5d9bb760, audit 2026-12-01 M3).
+            val coinsBefore = coinsClearOfK(target.address, settleHeld = true)
+            if (isClosed()) {
+                throw TrestlyProvider.ProviderError(Code.REJECTED, "You declined in K. Nothing was sent.")
             }
 
             // the key goes into this one request only, never into `wallet`
@@ -266,10 +270,12 @@ class TrestlyTrade @Inject constructor(
             if (bought) kas else kusdt,
             if (bought) kusdt else kas,
         )
-        notificationCenter.record(
-            "trestly-swap-$txid", TokenWallet.NOTIFICATION_SOURCE,
+        // the bell of the account the trade started on, as its history (iOS 46bde0ad, audit
+        // 2026-12-01-3 W4)
+        recordInBell(
+            "trestly-swap-$txid",
             tr(if (confirmed) R.string.kp_swap_complete else R.string.kp_swap_sent),
-            text, System.currentTimeMillis(), WalletToken.KUSDT.id,
+            text, done.account ?: currentAccount,
         )
         scope.launch {
             tokenWallet.noteSwap(
@@ -286,6 +292,111 @@ class TrestlyTrade @Inject constructor(
             )
         }
         return text
+    }
+
+    /** The account signed in now, lowercased; null while signed out (iOS 46bde0ad
+     *  `TrestlyTrade.currentAccount`). */
+    val currentAccount: String?
+        get() = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
+
+    /**
+     * A trade whose outcome K doesn't know (`maybeSent`): a line in the bell of the account it
+     * started on, opening Manage kUSDT, with what was traded (when known) and what to check. Used by
+     * Swap and by Trestly's site inside K alike (iOS 46bde0ad `recordMaybeSent`, audit 2026-12-01-2
+     * M3 and 2026-12-01-3 W4: a Swap closed during "Sending…", the site's trades and a trade
+     * outliving an account switch said nothing).
+     */
+    fun recordMaybeSent(failure: TrestlyProvider.ProviderError, summary: String, account: String?) {
+        val now = System.currentTimeMillis()
+        recordInBell(
+            "trestly-swap-unknown-$now",
+            tr(R.string.swap46_outcome_unknown),
+            maybeSentBody(summary, failure.message),
+            account,
+        )
+    }
+
+    /**
+     * A kUSDT line ([TokenWallet.NOTIFICATION_SOURCE], opening Manage kUSDT) in [account]'s bell
+     * (iOS 46bde0ad `recordInBell`, audit 2026-12-01-3 W4). The bell holds only the signed-in
+     * account's rows and saves each account's feed under its own key, reloading it at sign-in. So for
+     * another account still saved on this phone the row goes into that saved feed, newest first and
+     * capped as the bell caps it, and shows the next time that account signs in. An account no longer
+     * on the phone gets nothing, so nothing of it is written back.
+     */
+    fun recordInBell(id: String, title: String, body: String, account: String?) {
+        val owner = account?.lowercase() ?: return
+        val now = System.currentTimeMillis()
+        if (currentAccount == owner) {
+            notificationCenter.record(id, TokenWallet.NOTIFICATION_SOURCE, title, body, now, WalletToken.KUSDT.id)
+            return
+        }
+        val saved = walletManager.getAllAccounts().firstOrNull { KaspaNetwork.isSameAccount(it.address, owner) } ?: return
+        // the store's own prefs and key for that account's feed (GlobalNotificationCenterStore
+        // `entriesKey`), written under its lock so a sign-in can't load it half-written
+        synchronized(notificationCenter) {
+            val prefs = appContext.getSharedPreferences(BELL_PREFS, android.content.Context.MODE_PRIVATE)
+            val key = "entries_${saved.address}"
+            val raw = prefs.getString(key, null)
+            val stored: List<GlobalNotificationCenterStore.Entry> = if (raw == null) emptyList() else {
+                // a feed this build can't read is left as it is, never overwritten
+                try {
+                    bellGson.fromJson<List<GlobalNotificationCenterStore.Entry>>(raw, bellListType) ?: return
+                } catch (e: Exception) {
+                    return
+                }
+            }
+            val entry = GlobalNotificationCenterStore.Entry(
+                id, TokenWallet.NOTIFICATION_SOURCE, title, body, now, WalletToken.KUSDT.id, recordedAtMs = now,
+            )
+            val updated = withSavedBellEntry(stored, entry) ?: return
+            prefs.edit().putString(key, bellGson.toJson(updated)).apply()
+        }
+    }
+
+    // K's own reservations (iOS 5d9bb760, audit 2026-12-01 M3)
+    //
+    // Trestly's pinned code picks the address's KAS coins itself. It leaves out coins it spent (its
+    // own pending set, private to the page) and coins already spent in the mempool, but it can't
+    // see K's reservations: the coins a scheduled KaPost's signed transaction will spend
+    // ([KaPostsScheduledStore]) and the coins a K send is submitting right now
+    // ([OutpointReservations]). The page offers no hook to mark coins as taken, and its files are
+    // pinned, so K checks the address itself instead:
+    // - a coin a scheduled post holds: the trade is refused (it would make the post invalid at its
+    //   time), until the post goes out or from another address;
+    // - a coin a K send holds: the trade waits a few seconds for that send to reach the mempool or
+    //   a block. A hold still there after that is one left from a send that already landed or a
+    //   trade that gave no answer; at worst one of the two transactions is refused by the network
+    //   and nothing is lost.
+
+    /** The address's coins from K's node, once none is reserved by K. Throws when a scheduled post
+     *  holds one, or when the coins can't be read while scheduled posts hold coins (K can't tell
+     *  which address they're on). An unreadable list with nothing scheduled answers empty, as
+     *  before. */
+    private suspend fun coinsClearOfK(address: String, settleHeld: Boolean = false): List<Outpoint> {
+        var waits = 0
+        while (true) {
+            val utxos = try {
+                withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddressesFromNode(listOf(address)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (utxos == null) {
+                if (KaPostsScheduledStore.reservedOutpoints.isNotEmpty()) {
+                    throw TrestlyProvider.ProviderError(Code.BUSY, tr(R.string.swap_coins_unreadable_before_trade))
+                }
+                return emptyList()
+            }
+            if (KaPostsScheduledStore.filterReserved(utxos).size != utxos.size) {
+                throw TrestlyProvider.ProviderError(Code.BUSY, tr(R.string.swap_scheduled_post_holds_coins))
+            }
+            val outpoints = utxos.map { it.outpoint }
+            if (!settleHeld || !coinsAwaitingSettle(outpoints, waits)) return outpoints
+            waits += 1
+            delay(SETTLE_WAIT_MS)
+        }
     }
 
     /** One call into Trestly's code; its refusal becomes the provider's error (their message, their code). */
@@ -417,6 +528,18 @@ class TrestlyTrade @Inject constructor(
             txid.isNotEmpty() && index != null && isHeld(txid, index)
         }
 
+        /** Whether the trade waits another second for a K send to settle (M3): one of [coins] is
+         *  still held by a send of this app's, and fewer than [MAX_SETTLE_WAITS] waits were made. */
+        internal fun coinsAwaitingSettle(
+            coins: List<Outpoint>,
+            waits: Int,
+            isHeld: (String, Int) -> Boolean = UnknownOutcomeOutpoints::isHeld,
+        ): Boolean = waits < MAX_SETTLE_WAITS && coins.any { isHeld(it.transactionId, it.index) }
+
+        /** At most 4 s waited for a K send still going out (iOS: 4 waits of a second). */
+        internal const val MAX_SETTLE_WAITS = 4
+        private const val SETTLE_WAIT_MS = 1_000L
+
         private const val REFRESH_AFTER_TRADE_MS = 4_000L
         /** How long an address that may have a trade out takes no new one (iOS `holdSeconds`). */
         private const val HOLD_MS = 600_000L
@@ -427,5 +550,29 @@ class TrestlyTrade @Inject constructor(
         /** K's network as Trestly's code names it. */
         val networkName: String
             get() = if (KaspaNetwork.launch == KaspaNetwork.Type.MAINNET) "mainnet" else "testnet-10"
+
+        /** The bell's own prefs file ([GlobalNotificationCenterStore]), for another account's saved
+         *  feed ([recordInBell]). */
+        private const val BELL_PREFS = "global_notification_center"
+        /** As the bell caps its feed. */
+        internal const val BELL_MAX_ENTRIES = 100
+        private val bellGson = com.google.gson.Gson()
+        private val bellListType = object : com.google.gson.reflect.TypeToken<List<GlobalNotificationCenterStore.Entry>>() {}.type
+
+        /** A maybe-sent trade's bell text (iOS 46bde0ad `recordMaybeSent`): what was traded, when
+         *  known, over what to check. Pure, for tests. */
+        internal fun maybeSentBody(summary: String, message: String): String =
+            if (summary.isEmpty()) message else summary + "\n" + message
+
+        /** A saved feed with [entry] put first, capped at [max]; null when a row with its id is
+         *  already there (iOS 46bde0ad `recordInBell`). Pure, for tests. */
+        internal fun withSavedBellEntry(
+            stored: List<GlobalNotificationCenterStore.Entry>,
+            entry: GlobalNotificationCenterStore.Entry,
+            max: Int = BELL_MAX_ENTRIES,
+        ): List<GlobalNotificationCenterStore.Entry>? {
+            if (stored.any { it.id == entry.id }) return null
+            return (listOf(entry) + stored).take(max)
+        }
     }
 }

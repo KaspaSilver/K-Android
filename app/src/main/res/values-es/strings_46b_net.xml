@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">Eso no parece una URL de servidor válida.</string>
+    <string name="net46_nc_sign_in_first">Inicia sesión en una cuenta de K antes de conectar Nextcloud.</string>
+    <string name="net46_nc_unexpected_response">Respuesta inesperada del servidor de Nextcloud.</string>
+    <string name="net46_nc_no_backup_found">No se encontró ninguna copia de seguridad de K en este servidor de Nextcloud.</string>
+    <string name="net46_nc_backup_locked">Nextcloud tiene bloqueado el archivo de copia de seguridad (HTTP 423): otro dispositivo o una sincronización lo está leyendo o escribiendo ahora mismo. Vuelve a intentarlo en un minuto. Si sigue pasando, el bloqueo quedó atascado en el servidor: elimínalo con occ (activa el modo de mantenimiento, vacía los bloqueos de archivos y desactívalo).</string>
+    <string name="net46_backup_decrypt_failed">No se pudo descifrar la copia de seguridad. Puede que pertenezca a otra cuenta.</string>
+    <string name="net46_nc_http_error">Nextcloud devolvió HTTP %1$d.</string>
+    <string name="net46_nc_download_stopped">La descarga de la copia de seguridad se detuvo antes de tiempo (%1$d de %2$d bytes). No se cambió nada en el servidor, así que puedes volver a intentarlo con seguridad.</string>
+    <string name="net46_nc_upload_cut_off">La subida de la copia de seguridad se cortó: el servidor guardó %1$d de %2$d bytes. Algo entre este dispositivo y Nextcloud está cortando antes de tiempo las subidas grandes.</string>
+</resources>

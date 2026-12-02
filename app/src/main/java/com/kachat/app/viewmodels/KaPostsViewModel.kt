@@ -19,6 +19,7 @@ import com.kachat.app.services.KPost
 import com.kachat.app.services.KaPostsService
 import com.kachat.app.services.PostTranslationService
 import com.kachat.app.services.WalletManager
+import com.kachat.app.services.ScheduledPostEdits
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -216,7 +217,9 @@ class KaPostsViewModel @Inject constructor(
                 // Filed under the account that signed it ([KaPostsScheduledStore.add] files under
                 // the one loaded).
                 kaPostsService.checkOwner(owner)
+                // Null while Posts is off: nothing is scheduled (iOS 5d9bb760, audit 2026-12-01 L13).
                 val entry = scheduledStore.add(built, clean, notBeforeMs)
+                    ?: throw com.kachat.app.services.KaPostsOffException(appContext.getString(R.string.posts_turned_off))
                 showActionToast(if (entry.onServer) scheduled else scheduledOnPhone, txId = "")
             } catch (e: Exception) {
                 Log.w(TAG, "Could not schedule a post", e)
@@ -247,6 +250,146 @@ class KaPostsViewModel @Inject constructor(
     fun dismissScheduledPost(entry: com.kachat.app.services.KaPostScheduledEntry) {
         scheduledStore.remove(entry)
     }
+
+    // MARK: - Editing a scheduled post (owner 2026-12-01; iOS 5d9bb760)
+
+    /** Posts whose edit is being saved right now: their row is busy (audit 2026-12-01 M5). */
+    val scheduledEditing: StateFlow<Set<String>> = scheduledStore.editing
+
+    /** What an edit of a scheduled post has to say, on the Scheduled screen's own alert (the
+     *  feed's toasts sit behind it). Already worded, in the app's language. */
+    private val _scheduledEditMessage = MutableStateFlow<String?>(null)
+    val scheduledEditMessage: StateFlow<String?> = _scheduledEditMessage.asStateFlow()
+    fun clearScheduledEditMessage() { _scheduledEditMessage.value = null }
+
+    /** Whether [entry] can still be edited at [nowMs]: waiting, more than 2 minutes out, and not
+     *  being saved already (iOS `canEditScheduled`). */
+    fun canEditScheduled(entry: com.kachat.app.services.KaPostScheduledEntry, nowMs: Long = System.currentTimeMillis()): Boolean =
+        // On the indexer's clock when it runs ahead of the phone's (iOS 46bde0ad, audit 2026-12-01-2 L15).
+        ScheduledPostEdits.canEdit(entry.status, entry.notBeforeMs, com.kachat.app.services.KaPostsIndexerClock.now(nowMs), entry.txId in scheduledStore.editing.value)
+
+    /**
+     * Saves an edited scheduled post (iOS 5d9bb760 `saveScheduledEdit`): a new version signed on
+     * the original's own coins (so the two can never both go out), the original cancelled, then
+     * the new one scheduled. If the original can't be cancelled it stays as it was; if the new one
+     * can't be scheduled after that, its text is kept as a draft of the account it belonged to.
+     *
+     * Audit 2026-12-01 M5: the original is held busy for the whole edit (no submit, cancel, remove
+     * or second edit meanwhile); the store reads it afresh and checks the margin again right
+     * before the cancel, and treats NOT_FOUND for one the indexer held as "maybe sent". H1: the new
+     * version's id is one no earlier version had, and the list of them goes on.
+     */
+    fun saveScheduledEdit(entry: com.kachat.app.services.KaPostScheduledEntry, text: String, notBeforeMs: Long, whenText: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        if (clean == entry.text && notBeforeMs == entry.notBeforeMs) return
+        val owner = myAddress()
+        // Every refusal keeps the edited words in the owner's Drafts and says so (iOS 46bde0ad,
+        // audit 2026-12-01-2 L12): the composer has closed, so they'd be gone otherwise.
+        fun refuse(message: String) {
+            _scheduledEditMessage.value = scheduledEditRefusal(message, clean, entry.text, owner)
+        }
+        if (!scheduledStore.beginEditing(entry.txId)) {
+            refuse(appContext.getString(R.string.posts_busy_right_now))
+            return
+        }
+        viewModelScope.launch {
+            var cancelled = false
+            try {
+                if (owner == null) throw IllegalStateException("No active wallet")
+                if (!com.kachat.app.ui.KaPostsFeature.isEnabled) {
+                    throw com.kachat.app.services.KaPostsOffException(appContext.getString(R.string.posts_turned_off))
+                }
+                // The stored copy: it carries every earlier version's id.
+                val current = scheduledStore.entries.value.firstOrNull { it.txId == entry.txId }
+                if (current == null || current.status != com.kachat.app.services.KaPostScheduledEntry.STATUS_SCHEDULED) {
+                    refuse(appContext.getString(R.string.posts_changed_while_editing))
+                    return@launch
+                }
+                // On the indexer's clock when it runs ahead (iOS 46bde0ad, audit 2026-12-01-2 L15).
+                if (current.notBeforeMs - com.kachat.app.services.KaPostsIndexerClock.now() <= ScheduledPostEdits.EDIT_MARGIN_MS) {
+                    refuse(appContext.getString(R.string.posts_about_to_go_out))
+                    return@launch
+                }
+                val mentions = mentionedPubkeys(clean)
+                // Built (and its mass checked) before anything is cancelled.
+                val built = kaPostsService.buildScheduledPost(
+                    clean, mentions, expectedOwner = owner,
+                    reusing = current.spentOutpoints, avoidingIds = current.allIds,
+                )
+                kaPostsService.checkOwner(owner)
+                val previousIds = when (val outcome = scheduledStore.cancelForEdit(entry.txId, ScheduledPostEdits.EDIT_MARGIN_MS)) {
+                    is com.kachat.app.services.KaPostsScheduledStore.EditCancelOutcome.Refused -> {
+                        refuse(appContext.getString(outcome.message))
+                        return@launch
+                    }
+                    is com.kachat.app.services.KaPostsScheduledStore.EditCancelOutcome.Cancelled ->
+                        ScheduledPostEdits.previousIdsAfter(outcome.original.txId, outcome.original.previousIds)
+                }
+                cancelled = true
+                kaPostsService.checkOwner(owner)
+                val added = scheduledStore.add(built, clean, notBeforeMs, previousIds = previousIds)
+                    ?: throw com.kachat.app.services.KaPostsOffException(appContext.getString(R.string.posts_turned_off))
+                // Nobody was told when the new version stays on the phone only (audit M5).
+                if (!added.onServer) {
+                    _scheduledEditMessage.value = appContext.getString(R.string.kaposts_scheduled_for_on_phone_toast, whenText)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // The screen closed mid-save: the words are kept all the same once the original
+                // is gone.
+                if (cancelled && owner != null) rescueScheduledEdit(owner, clean)
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Editing a scheduled post failed", e)
+                val failure = failureText(appContext.getString(R.string.posts_couldnt_save_changes), e)
+                _scheduledEditMessage.value = if (cancelled && owner != null) {
+                    // The original is gone and the new version isn't scheduled: keep the words,
+                    // under the account the post belonged to.
+                    when (rescueScheduledEdit(owner, clean)) {
+                        true -> appContext.getString(
+                            if (owner == myAddress()) R.string.posts_edit_saved_in_drafts else R.string.posts_edit_saved_in_other_drafts
+                        )
+                        false -> failure
+                    }
+                } else {
+                    scheduledEditRefusal(failure, clean, entry.text, owner)
+                }
+            } finally {
+                scheduledStore.endEditing(entry.txId)
+            }
+        }
+    }
+
+    /**
+     * [message], and when the edit changed the words, those words kept in [owner]'s Drafts with a
+     * line saying so (iOS 46bde0ad `saveScheduledEdit.refuse`, audit 2026-12-01-2 L12). Just
+     * [message] when only the time changed or they couldn't be kept.
+     */
+    private fun scheduledEditRefusal(message: String, text: String, originalText: String, owner: String?): String {
+        if (text == originalText || owner == null || !rescueScheduledEdit(owner, text)) return message
+        val kept = appContext.getString(
+            if (owner == myAddress()) R.string.posts46_changes_in_drafts else R.string.posts46_changes_in_account_drafts
+        )
+        return "$message $kept"
+    }
+
+    /** Saves [text] as a new draft of [owner], whichever account is open now (iOS 5d9bb760
+     *  `saveRescued`, audit 2026-12-01 M5). False, nothing written, when there's no text or that
+     *  account is no longer on this phone. */
+    private fun rescueScheduledEdit(owner: String, text: String): Boolean {
+        if (text.isBlank() || owner.isEmpty()) return false
+        val stillHere = owner == myAddress() || walletManager.getAllAccounts().any {
+            com.kachat.app.util.KaspaNetwork.isSameAccount(it.address, owner)
+        }
+        if (!stillHere) return false
+        com.kachat.app.ui.screens.KaPostDraftStore.save(appContext, owner, null, text, emptyList())
+        _draftsRevision.value = _draftsRevision.value + 1
+        return true
+    }
+
+    /** Bumped when a draft is written from here, so an open Drafts list reloads. */
+    private val _draftsRevision = MutableStateFlow(0)
+    val draftsRevision: StateFlow<Int> = _draftsRevision.asStateFlow()
 
     /**
      * On opening KaPosts: load this wallet's scheduled posts, send any the indexer never took
@@ -1732,7 +1875,12 @@ class KaPostsViewModel @Inject constructor(
     @Volatile
     private var feedWorkStarted = false
 
+    /** The @mentions of a post the scheduled store signs again (iOS 46bde0ad
+     *  `rescheduleAfterLostCancel`, audit 2026-12-01-2 M5). */
+    private val scheduledMentionResolver: suspend (String) -> List<String> = { mentionedPubkeys(it) }
+
     init {
+        scheduledStore.mentionResolver = scheduledMentionResolver
         // Bookmarks and reposts are shared by every KaPostsViewModel (Feed and Profile): a change
         // made in one shows on every copy of the post in the others (iOS f954738).
         viewModelScope.launch {
@@ -1821,6 +1969,7 @@ class KaPostsViewModel @Inject constructor(
         // The countdowns die with this view model: what they held becomes a draft at that
         // account's next recover rather than only after a cold start (audit L7).
         abandonCountdowns()
+        if (scheduledStore.mentionResolver === scheduledMentionResolver) scheduledStore.mentionResolver = null
         super.onCleared()
     }
 

@@ -146,6 +146,18 @@ object DebitCardBuy {
      */
     fun open(tracker: CardBuyTracker, openSwap: (target: TrestlyTarget, units: Long) -> Unit, openPage: (CardBuy?) -> Unit) {
         val buy = shownOrder(tracker.currentBuy())
+        // An order bought as kUSDT only (Buy kUSDT with Debit Card) is never turned into a sale of
+        // that kUSDT here (iOS 46bde0ad, audit 2026-12-01-2 L7): once it's over a new order starts;
+        // on its way, its page opens as the kUSDT purchase it is.
+        if (buy != null && buy.isKusdtOnly) {
+            if (!buy.isFinished || buy.stage == CardBuy.Stage.REFUNDED) {
+                openPage(buy)
+                return
+            }
+            tracker.clear()
+            openPage(null)
+            return
+        }
         if (buy != null) {
             val units = buy.mintedUnits
             if (buy.stage == CardBuy.Stage.ARRIVED && units != null) {
@@ -171,14 +183,25 @@ object DebitCardBuy {
      * and a new one starts ([openPage] with null). Never on to Swap: Buy kUSDT is only for kUSDT.
      */
     fun openKusdtOnly(tracker: CardBuyTracker, openPage: (CardBuy?) -> Unit) {
+        openPage(kusdtOnlyResume(tracker))
+    }
+
+    /**
+     * Buy kUSDT with Debit Card (iOS 5d9bb760 `kusdtOnlyResume`, owner 2026-12-01): the order to open
+     * [BuyKaspaScreen] with `kusdtOnly = true` on. A kUSDT order still on its way, or refunded, opens
+     * on its page; one that's over is cleared and a new one starts (null). A Buy Kaspa order is
+     * never picked up here, whatever its stage (iOS 46bde0ad, audit 2026-12-01-3 W6): Buy kUSDT
+     * starts its own order, and the Buy Kaspa one stays followed under Buy Kaspa with Debit Card.
+     */
+    fun kusdtOnlyResume(tracker: CardBuyTracker): CardBuy? {
         val buy = shownOrder(tracker.currentBuy())
-        when (kusdtOnlyOpening(buy)) {
-            KusdtOnlyOpening.RESUME -> openPage(buy)
+        return when (kusdtOnlyOpening(buy)) {
+            KusdtOnlyOpening.RESUME -> buy
             KusdtOnlyOpening.CLEAR_AND_START -> {
                 tracker.clear()
-                openPage(null)
+                null
             }
-            KusdtOnlyOpening.START -> openPage(null)
+            KusdtOnlyOpening.START -> null
         }
     }
 
@@ -186,7 +209,8 @@ object DebitCardBuy {
     internal enum class KusdtOnlyOpening { RESUME, CLEAR_AND_START, START }
 
     internal fun kusdtOnlyOpening(shown: CardBuy?): KusdtOnlyOpening = when {
-        shown == null -> KusdtOnlyOpening.START
+        // no order, or a Buy Kaspa one, which is left as it is (W6)
+        shown == null || !shown.isKusdtOnly -> KusdtOnlyOpening.START
         !shown.isFinished || shown.stage == CardBuy.Stage.REFUNDED -> KusdtOnlyOpening.RESUME
         else -> KusdtOnlyOpening.CLEAR_AND_START
     }
@@ -195,6 +219,16 @@ object DebitCardBuy {
      *  and never shows, even before that check runs). A refused one shows too. */
     fun shownOrder(buy: CardBuy?): CardBuy? =
         buy?.takeIf { it.paidSeen == true || it.stage == CardBuy.Stage.REJECTED }
+
+    /** The order's stage under the row of its own kind only (iOS 46bde0ad `debitSubtitle`, audit
+     *  2026-12-01-2 L7): a Buy Kaspa order under Buy Kaspa with Debit Card. Null: the row's own
+     *  subtitle. */
+    fun kaspaOrderLine(buy: CardBuy?): String? =
+        shownOrder(buy)?.takeIf { !it.isKusdtOnly }?.let { BuyKaspaStatus.line(it) }
+
+    /** A kUSDT-only order under Buy kUSDT with Debit Card (iOS 46bde0ad `kusdtCardSubtitle`). */
+    fun kusdtOrderLine(buy: CardBuy?): String? =
+        shownOrder(buy)?.takeIf { it.isKusdtOnly }?.let { BuyKaspaStatus.line(it, kusdtOnly = true) }
 }
 
 /** What a purchase's stage reads as, in the Buy chooser and over the page (iOS `BuyKaspaStatus`). */
@@ -248,6 +282,10 @@ fun BuyKaspaScreen(
     preferChatting: Boolean = false,
     kusdtOnly: Boolean = false,
 ) {
+    // an order picked up again is what it was made as (iOS 46bde0ad, audit 2026-12-01-2 L7); an
+    // order saved before that was kept is taken as asked
+    @Suppress("NAME_SHADOWING")
+    val kusdtOnly = resume?.kusdtOnly ?: kusdtOnly
     val context = LocalContext.current
     remember { AppText.init(context) }
     val colors = LocalAppColors.current
@@ -268,7 +306,8 @@ fun BuyKaspaScreen(
             else null
         )
     }
-    /** The next unused regular address ([TokenWallet.freshReceiveAddress]); listed only once paid. */
+    /** The next unused regular address ([TokenWallet.freshReceiveAddress]); revealed (hidden, waiting) only once
+     *  the page makes an order to it ([CardBuyTracker.follow], iOS 5d9bb760, audit 2026-12-01 L5). */
     var fresh by remember { mutableStateOf<Pair<Int, String>?>(null) }
     /** K's Ethereum address for this account; null when its words aren't on this phone. */
     var ethereumAddress by remember { mutableStateOf<String?>(null) }
@@ -522,8 +561,12 @@ internal fun CardBuyBrowserScreen(
         if (session == null) buy else Uri.parse(buy).buildUpon().appendQueryParameter("session", session).build().toString()
     }
     val provider = remember(target) { deps.trestlyProviderFactory().make(target, siteUrl) }
+    // the order it makes is kept as kUSDT-only when there's no Swap to Kaspa (iOS 46bde0ad, audit
+    // 2026-12-01-2 L7)
+    val kusdtOnlyOrder = onSwap == null
     val ethereum = remember(target, ethereumAddress) {
-        CardBuyEthereumProvider(target, siteUrl, ethereumAddress, deps.trestlyProviderFactory().iconDataUrl, tracker, deps.walletManager())
+        CardBuyEthereumProvider(target, siteUrl, ethereumAddress, deps.trestlyProviderFactory().iconDataUrl, tracker, deps.walletManager(),
+            kusdtOnly = kusdtOnlyOrder)
     }
     DisposableEffect(provider, ethereum) {
         onDispose {
@@ -828,11 +871,18 @@ internal fun CardBuySignSheet(request: PermitRequest, onAnswer: (Boolean) -> Uni
             android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(request.deadlineMs))
         }
     }
+    // Approve wakes a moment after the sheet appears, so a tap meant for the page behind can't land
+    // on it (as TrestlyApprovalSheet; iOS 5d9bb760, audit 2026-12-01 L7)
+    var armed by remember(request.id) { mutableStateOf(false) }
+    LaunchedEffect(request.id) {
+        kotlinx.coroutines.delay(com.kachat.app.ui.screens.SITE_SHEET_ARMING_MS)
+        armed = true
+    }
     SendStepScreen(
         title = stringResource(R.string.buykaspa_approve_bridge),
         onCancel = { onAnswer(false) },
-        canContinue = true,
-        onContinue = { onAnswer(true) },
+        canContinue = armed,
+        onContinue = { if (armed) onAnswer(true) },
         continueTitle = stringResource(R.string.kp_approve),
     ) {
         Column(

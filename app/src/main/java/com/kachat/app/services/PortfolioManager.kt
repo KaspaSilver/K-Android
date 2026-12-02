@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -44,12 +45,54 @@ class PortfolioManager @Inject constructor(
 
     companion object {
         const val MAX_PORTFOLIOS = 5
-        /** The name a seeded first portfolio carries, and the only name the duplicate cleanup
-         *  in [ensureDefaultPortfolio] will touch. */
-        private const val DEFAULT_PORTFOLIO_NAME = "Portfolio 1"
+        /** The seed's name as saved before it was translated; still a seed name ([isSeedName]). */
+        private const val ENGLISH_SEED_NAME = "Portfolio 1"
         private const val SECURE_PREFS_NAME = "portfolio_manager_secure_prefs"
         private const val ACTIVE_PORTFOLIO_KEY_PREFIX = "active_portfolio_"
+
+        /** The languages K ships (its `values-*` folders), for [isSeedName]. */
+        private val APP_LANGUAGE_TAGS = listOf(
+            "en", "ar", "ar-EG", "bn", "de", "es", "fa", "fr", "he", "hi", "in", "it", "ja", "ko",
+            "pt", "ru", "tr", "vi", "zh-Hans",
+        )
+
+        /** [format] ("Portfolio %1$d") filled with [number] in Western digits, as iOS's
+         *  `String(format:)` without a locale. */
+        fun formatDefaultName(format: String, number: Int): String =
+            runCatching { String.format(java.util.Locale.ROOT, format, number) }.getOrElse { "Portfolio $number" }
+
+        /** A portfolio's default name ("Portfolio 2"), in the in-app language (iOS 46bde0ad
+         *  `defaultName`, audit 2026-12-01-2 M9). */
+        fun defaultName(number: Int): String {
+            val format = runCatching { com.kachat.app.util.tr(com.kachat.app.R.string.portfolio46_portfolio_number) }
+                .getOrDefault("Portfolio %1\$d")
+            return formatDefaultName(format, number)
+        }
+
+        /** Whether a wallet with [existingCount] portfolios gets a "Portfolio 1": only one that
+         *  never saved a list (iOS 5213b7a2, owner 2026-12-01: one whose portfolios were all
+         *  deleted stays empty until the person makes one). */
+        fun shouldSeed(existingCount: Int, hasSavedList: Boolean): Boolean = existingCount == 0 && !hasSavedList
     }
+
+    /** "Portfolio 1" in each of K's languages (it's saved in the language K spoke when it was
+     *  made) and as saved before it was translated (iOS 46bde0ad `seedNames`). */
+    private val seedNames: Set<String> by lazy {
+        val names = mutableSetOf(ENGLISH_SEED_NAME)
+        for (tag in APP_LANGUAGE_TAGS) {
+            runCatching {
+                val config = android.content.res.Configuration(context.resources.configuration)
+                config.setLocale(java.util.Locale.forLanguageTag(tag))
+                val format = context.createConfigurationContext(config).getString(com.kachat.app.R.string.portfolio46_portfolio_number)
+                names.add(formatDefaultName(format, 1))
+            }
+        }
+        names
+    }
+
+    /** Whether [name] is the seed's name, "Portfolio 1", in any of K's languages (iOS 46bde0ad
+     *  `isSeedName`, audit 2026-12-01-2 M9). */
+    fun isSeedName(name: String): Boolean = name in seedNames
 
     // The same encrypted file as always. Where the Keystore refuses to open it (seen on hardened
     // ROMs), the selection lives in memory for this session and the file is left alone - built at
@@ -74,7 +117,7 @@ class PortfolioManager @Inject constructor(
             .onFailure { android.util.Log.w("PortfolioManager", "Stored portfolio selection unreadable", it) }
             .getOrNull()
 
-    /** Every portfolio for the currently active wallet — seeds a default "Portfolio 1" inline on first read for a wallet that has none yet, same "claim/seed before read" shape as [com.kachat.app.services.database.PortfolioDao.claimUnscopedTransactions]. */
+    /** Every portfolio for the currently active wallet — seeds a default "Portfolio 1" inline on first read for a wallet that never had a list (not one whose portfolios were all deleted, iOS 5213b7a2), same "claim/seed before read" shape as [com.kachat.app.services.database.PortfolioDao.claimUnscopedTransactions]. */
     fun getPortfolios(): Flow<List<PortfolioEntity>> =
         walletManager.activeAddressFlow.flatMapLatest { address ->
             if (address == null) {
@@ -128,18 +171,15 @@ class PortfolioManager @Inject constructor(
         val dao = database.portfolioDefinitionDao()
         val existing = dao.getPortfoliosOnce(walletAddress)
         if (existing.isEmpty()) {
-            ledgerStore.insertSeed(
-                PortfolioEntity(
-                    id = UUID.randomUUID().toString(),
-                    walletAddress = walletAddress,
-                    name = DEFAULT_PORTFOLIO_NAME,
-                    sortOrder = 0,
-                    createdAtMillis = System.currentTimeMillis()
-                )
-            )
+            // Never after the person deleted every portfolio (iOS 5213b7a2, owner 2026-12-01):
+            // the list then stays empty until they create one.
+            if (!shouldSeed(0, ledgerStore.hasSavedPortfolioList(walletAddress))) return@withLock
+            insertSeedLocked(walletAddress)
             return@withLock
         }
-        val seeded = existing.filter { it.name == DEFAULT_PORTFOLIO_NAME }
+        // A list saved before the mark existed: it has one now, so deleting them all sticks.
+        ledgerStore.markPortfolioListSaved(walletAddress)
+        val seeded = existing.filter { isSeedName(it.name) }
         if (seeded.size < 2) return@withLock
         val keep = seeded.minByOrNull { it.createdAtMillis } ?: return@withLock
         val fees = ledgerStore.loadFees(walletAddress)
@@ -151,6 +191,37 @@ class PortfolioManager @Inject constructor(
             }
         }
         normalizeSortOrder(walletAddress)
+    }
+
+    /** Writes [walletAddress]'s unstamped "Portfolio 1". Call holding [defaultSeedMutex]. */
+    private suspend fun insertSeedLocked(walletAddress: String): PortfolioEntity {
+        val seed = PortfolioEntity(
+            id = UUID.randomUUID().toString(),
+            walletAddress = walletAddress,
+            name = defaultName(1),
+            sortOrder = 0,
+            createdAtMillis = System.currentTimeMillis()
+        )
+        ledgerStore.insertSeed(seed)
+        return seed
+    }
+
+    /**
+     * Seeds an untouched "Portfolio 1" when the active wallet has none, even one whose portfolios
+     * were all deleted: a CSV import still makes one (iOS 5213b7a2 `ensureActivePortfolio`, its
+     * `seedDefaultPortfolioIfEmpty`). A CSV naming its portfolio then renames it. Returns the
+     * wallet's active portfolio id, null with no wallet.
+     */
+    suspend fun seedDefaultPortfolioIfEmpty(): String? {
+        val address = walletManager.activeAddressFlow.value?.takeIf { it.isNotBlank() } ?: return null
+        val seeded = defaultSeedMutex.withLock {
+            if (database.portfolioDefinitionDao().count(address) > 0) null else insertSeedLocked(address)
+        }
+        if (seeded != null) {
+            setActivePortfolio(seeded.id)
+            return seeded.id
+        }
+        return activePortfolioIdFlow.first()
     }
 
     /** [makeActive] false adds it without switching to it (a CSV import naming a new portfolio,
@@ -165,7 +236,7 @@ class PortfolioManager @Inject constructor(
             val created = PortfolioEntity(
                 id = UUID.randomUUID().toString(),
                 walletAddress = address,
-                name = trimmed.ifBlank { "Portfolio ${count + 1}" },
+                name = trimmed.ifBlank { defaultName(count + 1) },
                 sortOrder = count,
                 createdAtMillis = System.currentTimeMillis()
             )
@@ -212,10 +283,14 @@ class PortfolioManager @Inject constructor(
         ledgerStore.savePortfolios(listOf(existing.copy(name = trimmed)))
     }
 
-    /** Never allows deleting the last remaining portfolio — every wallet must always have at least one. Also deletes that portfolio's own ledger rows and fees, all recorded as deleted for the Nextcloud backup. */
+    /** Deletes a portfolio and its own ledger rows and fees. The last one can go too (iOS
+     *  5213b7a2, owner 2026-12-01): the list is then empty, and Portfolio's + asks for a new one
+     *  first. */
     suspend fun deletePortfolio(id: String): Boolean {
         val address = walletManager.getAddress()
-        if (database.portfolioDefinitionDao().count(address) <= 1) return false
+        if (database.portfolioDefinitionDao().getById(id) == null) return false
+        // the empty list that's left is one the person chose: never seeded again
+        ledgerStore.markPortfolioListSaved(address)
         ledgerStore.deletePortfolio(address, id)
         normalizeSortOrder(address)
         return true

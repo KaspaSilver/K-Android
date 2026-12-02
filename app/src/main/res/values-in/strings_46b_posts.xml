@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/id.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">Koin postingan ini sedang tidak tersedia, jadi perubahanmu tidak disimpan. Coba lagi sebentar lagi.</string>
+    <string name="posts46_cancelled_on_server">Postingan ini dibatalkan di server, jadi tidak akan terkirim.</string>
+    <string name="posts46_changes_in_drafts">Perubahanmu disimpan di Draf.</string>
+    <string name="posts46_changes_in_account_drafts">Perubahanmu disimpan di Draf akun tersebut.</string>
+    <string name="posts46_turn_off_title">Matikan Postingan?</string>
+    <string name="posts46_turn_off_button">Matikan Postingan</string>
+    <string name="posts46_turn_off_one">1 postingan terjadwal akan dibatalkan. Teksnya disimpan di Draf.</string>
+    <string name="posts46_turn_off_many">%1$d postingan terjadwal akan dibatalkan. Teksnya disimpan di Draf.</string>
+</resources>

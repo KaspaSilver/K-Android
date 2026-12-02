@@ -860,7 +860,8 @@ fun SendInfoPill(
 // MARK: - From (which of your addresses a send comes out of)
 
 /** A spending address as the Send screens name it: its nickname, else "Address #N", numbered on
- *  its own chain (iOS `SpendingAddressEntry.displayLabel`, English like iOS). */
+ *  its own chain (iOS `SpendingAddressEntry.displayLabel`), in the app's language (iOS 5d9bb760,
+ *  audit 2026-12-01 M11). */
 fun spendingAddressDisplayLabel(index: Int, label: String?): String =
     label?.trim()?.takeIf { it.isNotEmpty() } ?: com.kachat.app.services.WalletManager.spendingAddressTitle(index)
 
@@ -1750,6 +1751,76 @@ fun SendReviewAddress(address: String, middleEllipsis: Boolean = false) {
             maxLines = 1,
         )
     }
+}
+
+/**
+ * One side of a send on its Review, To or From (iOS 46bde0ad `SendReviewParty`, owner 2026-12-01):
+ * inside the Review's summary card, the picture (the address's own, else the default empty avatar)
+ * at 44 dp on the left, then the [label], the name and the full address, all left-aligned. Every
+ * send's Review uses it for both rows, so they look alike.
+ * - [name]: shown as is (the username typed, an Address Book name).
+ * - [fallbackName]: shown only when the address has no username (From: "Chatting Address",
+ *   "Address #3", "Cold Storage"), so your own address reads as your username when it has one.
+ * - [isRecipient]: To. Paying someone counts as looking at them, so their `.kachat` picture may be
+ *   looked up (`KachatSocialImageResolver.noteProfileOpened`).
+ */
+@Composable
+fun SendReviewParty(
+    label: String,
+    address: String,
+    name: String? = null,
+    fallbackName: String? = null,
+    isRecipient: Boolean = false,
+) {
+    val colors = LocalAppColors.current
+    var username by remember(address) { mutableStateOf<String?>(null) }
+    LaunchedEffect(address, isRecipient) {
+        username = null
+        if (isRecipient) com.kachat.app.services.kachatnames.KachatSocialImageResolver.instance?.noteProfileOpened(address)
+        if (!com.kachat.app.services.kachatnames.KachatNamesService.isEnabled) return@LaunchedEffect
+        val registry = com.kachat.app.services.kachatnames.KachatNamesRegistry.shared ?: return@LaunchedEffect
+        username = try {
+            registry.identity(address).label
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val shownName = name?.takeIf { it.isNotEmpty() }
+        ?: username?.takeIf { it.isNotEmpty() }?.let(com.kachat.app.models.KachatNameLabel::display)
+        ?: fallbackName?.takeIf { it.isNotEmpty() }
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ContactAvatar(imageUrl = null, fallbackText = "", size = 44.dp, address = address)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
+            Text(label, color = colors.textSecondary, fontSize = 15.sp)
+            if (shownName != null) {
+                Text(shownName, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            SendReviewFullAddress(address)
+        }
+    }
+}
+
+/**
+ * An address on a send's Review, To or From (iOS 46bde0ad `SendReviewAddress`, owner 2026-12-01):
+ * always in full, wrapped, never cut in the middle - the last check before money moves, so every
+ * character must be there to compare. Display only ([SendReviewAddressText.wrappable]).
+ */
+@Composable
+fun SendReviewFullAddress(address: String) {
+    Text(
+        com.kachat.app.util.SendReviewAddressText.wrappable(address),
+        color = LocalAppColors.current.textSecondary,
+        fontSize = 12.sp,
+        fontFamily = FontFamily.Monospace,
+        textAlign = TextAlign.Start,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** The Total row's value: amount + fee, a spinner while either is being worked out, else "—". */

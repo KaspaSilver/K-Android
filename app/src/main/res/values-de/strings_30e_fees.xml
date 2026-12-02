@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Benutzernamen-Gebühren</string>
+    <string name="kn_fee_stats_last7">Letzte 7 Tage</string>
+    <string name="kn_fee_stats_last30">Letzte 30 Tage</string>
+    <string name="kn_fee_stats_note">Der Preis eines Benutzernamens geht als Netzwerkgebühr an die Kaspa-Miner. K behält nichts.</string>
+    <string name="kn_fee_stats_failed">Benutzernamen-Gebühren konnten nicht geladen werden.</string>
+</resources>

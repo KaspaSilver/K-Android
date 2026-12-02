@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">تنتهي صلاحية %1$s خلال 3 أيام</string>
+    <string name="names_reminder_1day">تنتهي صلاحية %1$s غدًا</string>
+    <string name="names_err_no_manifest">لا يوجد بيان لسجل .kachat: %1$s</string>
+    <string name="names_err_dry_run_manifest">بيان .kachat من تجربة تشغيل؛ هذا السجل غير موجود</string>
+    <string name="names_err_wrong_node_network">العقدة على %1$s وليست على %2$s</string>
+    <string name="names_err_key_mismatch">مفتاح التوقيع ليس المفتاح الذي بُنيت له المعاملة</string>
+    <string name="names_err_not_on_chain">%1$s ليس على السلسلة (أو ليس بمعرّف عهد السجل)</string>
+    <string name="names_err_bad_profile">الملف الشخصي: %1$s</string>
+    <string name="names_err_submit_mismatch">قبلت العقدة %1$s، والمتوقع %2$s</string>
+</resources>

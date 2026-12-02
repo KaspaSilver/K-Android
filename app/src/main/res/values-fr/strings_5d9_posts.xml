@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Cette publication est déjà partie, elle ne peut donc pas être modifiée.</string>
+    <string name="posts_turned_off">Les publications sont désactivées.</string>
+    <string name="posts_changes_being_saved">Les modifications de cette publication sont en cours d\'enregistrement. Réessayez dans un instant.</string>
+    <string name="posts_busy_right_now">Cette publication est occupée pour le moment. Réessayez dans un instant.</string>
+    <string name="posts_changed_while_editing">Cette publication a changé pendant que vous la modifiiez, vos modifications n\'ont donc pas été enregistrées.</string>
+    <string name="posts_couldnt_check_gone_out">Impossible de vérifier si cette publication est déjà partie, elle n\'a donc pas été modifiée. Réessayez dans un instant.</string>
+    <string name="posts_about_to_go_out">Cette publication est sur le point de partir, elle ne peut donc pas être modifiée.</string>
+    <string name="posts_edit_saved_in_drafts">Impossible de programmer la publication modifiée. Elle est enregistrée dans les brouillons.</string>
+    <string name="posts_edit_saved_in_other_drafts">Le compte a changé, la publication modifiée n\'a donc pas été programmée. Elle est enregistrée dans les brouillons de ce compte.</string>
+    <string name="posts_couldnt_save_changes">Impossible d’enregistrer les modifications</string>
+    <string name="posts_edit_scheduled_post">Modifier la publication programmée</string>
+    <string name="posts_too_long_for_coins">Cette publication est trop longue pour les pièces sur lesquelles elle a été programmée. Annulez-la et programmez-la à nouveau.</string>
+    <string name="posts_banner_liked">%1$s a aimé votre publication</string>
+    <string name="posts_banner_disliked">%1$s n\'a pas aimé votre publication</string>
+    <string name="posts_banner_tipped">%1$s a donné un pourboire à votre publication</string>
+    <string name="posts_banner_tipped_amount">%1$s a donné un pourboire à votre publication : %2$s</string>
+    <string name="posts_banner_replied">%1$s a répondu à votre publication</string>
+    <string name="posts_banner_quoted">%1$s a cité votre publication</string>
+    <string name="posts_banner_reposted">%1$s a republié votre publication</string>
+    <string name="posts_banner_followed">%1$s s\'est abonné(e) à vous</string>
+    <string name="posts_banner_mentioned">%1$s vous a mentionné(e) dans une publication</string>
+    <string name="posts_banner_interacted">%1$s a interagi avec votre publication</string>
+</resources>

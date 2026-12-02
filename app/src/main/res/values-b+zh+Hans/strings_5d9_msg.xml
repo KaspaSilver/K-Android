@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Messaging, contacts, push and share (iOS 5d9bb760, audit 2026-12-01). -->
+<resources>
+    <string name="msg_not_saved">未保存</string>
+    <string name="msg_own_account_not_saved">此地址是你自己的账户之一，因此其名称和通知设置未保存。</string>
+    <string name="msg_started_a_conversation">发起了会话</string>
+    <string name="msg_accepted_your_request">已接受你的通信请求</string>
+</resources>

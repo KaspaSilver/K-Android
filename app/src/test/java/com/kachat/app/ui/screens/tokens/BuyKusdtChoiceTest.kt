@@ -3,6 +3,7 @@ package com.kachat.app.ui.screens.tokens
 import com.kachat.app.R
 import com.kachat.app.services.tokens.CardBuy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,7 +30,7 @@ class BuyKusdtChoiceTest {
         assertEquals(R.string.buykaspa_arrived, BuyKaspaStatus.arrivedLine(kusdtOnly = false))
     }
 
-    private fun buy(stage: CardBuy.Stage, paid: Boolean? = true) = CardBuy(
+    private fun buy(stage: CardBuy.Stage, paid: Boolean? = true, kusdtOnly: Boolean? = true) = CardBuy(
         session = "s1",
         address = "kaspa:a1",
         label = "Address #1",
@@ -38,7 +39,31 @@ class BuyKusdtChoiceTest {
         stage = stage,
         mintedUnits = if (stage == CardBuy.Stage.ARRIVED) 5_000_000L else null,
         paidSeen = paid,
+        kusdtOnly = kusdtOnly,
     )
+
+    /** iOS 46bde0ad, audit 2026-12-01-3 W6: Buy kUSDT never picks up a Buy Kaspa order, whatever
+     *  its stage (nor one saved before orders were marked), so it starts its own. */
+    @Test
+    fun aBuyKaspaOrderIsNeverResumedByBuyKusdt() {
+        for (stage in CardBuy.Stage.values()) {
+            assertEquals(stage.name, DebitCardBuy.KusdtOnlyOpening.START, DebitCardBuy.kusdtOnlyOpening(buy(stage, kusdtOnly = false)))
+            assertEquals(stage.name, DebitCardBuy.KusdtOnlyOpening.START, DebitCardBuy.kusdtOnlyOpening(buy(stage, kusdtOnly = null)))
+        }
+    }
+
+    /** iOS 46bde0ad, audit 2026-12-01-2 L7: each Buy row shows only an order of its own kind. */
+    @Test
+    fun eachRowShowsOnlyItsOwnKindOfOrder() {
+        val kaspaOrder = buy(CardBuy.Stage.BRIDGING, kusdtOnly = null)
+        val kusdtOrder = buy(CardBuy.Stage.BRIDGING, kusdtOnly = true)
+        assertTrue(kaspaOrder.isKusdtOnly.not())
+        assertTrue(kusdtOrder.isKusdtOnly)
+        assertNull(DebitCardBuy.kaspaOrderLine(kusdtOrder))
+        assertNull(DebitCardBuy.kusdtOrderLine(kaspaOrder))
+        assertNull(DebitCardBuy.kaspaOrderLine(null))
+        assertNull(DebitCardBuy.kusdtOrderLine(null))
+    }
 
     @Test
     fun noOrderStartsANewPurchase() {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sends (iOS 46bde0ad): Cold Storage signed-transaction errors. Translations from the iPhone Localizable.strings. -->
+<resources>
+    <string name="sends46_cold_not_signed">تراکنش اسکن‌شده امضا نشده است.</string>
+    <string name="sends46_cold_input_count">تعداد ورودی‌های تراکنش امضاشده فرق دارد، پس منتشر نمی‌شود.</string>
+    <string name="sends46_cold_output_count">تعداد خروجی‌های تراکنش امضاشده فرق دارد، پس منتشر نمی‌شود.</string>
+    <string name="sends46_cold_output_mismatch">خروجی %1$d تراکنش امضاشده با آنچه برای امضا فرستاده شد یکی نیست، پس منتشر نمی‌شود.</string>
+    <string name="sends46_cold_input_mismatch">ورودی %1$d تراکنش امضاشده با آنچه برای امضا فرستاده شد یکی نیست، پس منتشر نمی‌شود.</string>
+    <string name="sends46_cold_input_unsigned">ورودی %1$d امضا نشده، پس تراکنش منتشر نمی‌شود.</string>
+    <string name="sends46_cold_bad_sig_length">یک امضا به‌جای 64 بایت، %1$d بایت برگشت، پس تراکنش منتشر نمی‌شود.</string>
+    <string name="sends46_cold_unsupported_sighash">ورودی %1$d با نوعی امضا امضا شده که کل تراکنش را پوشش نمی‌دهد، پس منتشر نمی‌شود.</string>
+</resources>

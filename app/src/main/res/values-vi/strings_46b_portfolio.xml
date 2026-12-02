@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portfolio (iOS 46bde0ad, 5213b7a2) -->
+<resources>
+    <string name="portfolio46_portfolio_number">Danh mục đầu tư %1$d</string>
+    <string name="portfolio46_err_invalid_address">Đây có vẻ không phải là địa chỉ Kaspa hợp lệ.</string>
+    <string name="portfolio46_err_no_transactions">Không tìm thấy giao dịch mới cho địa chỉ này.</string>
+    <string name="portfolio46_err_no_active_portfolio">Không có danh mục đầu tư đang dùng để nhập vào.</string>
+    <string name="portfolio46_err_history_fetch_failed">Không thể tải giao dịch của địa chỉ này. Hãy kiểm tra kết nối và thử lại.</string>
+    <string name="portfolio46_fetching_transactions">Đang tải giao dịch…</string>
+    <string name="portfolio46_fetching_prices">Đang tải giá…</string>
+    <string name="portfolio46_create_a_portfolio">Tạo danh mục</string>
+    <string name="portfolio46_create_portfolio">Tạo danh mục</string>
+    <string name="portfolio46_no_portfolio_yet">Bạn chưa có danh mục nào. Hãy tạo một danh mục để thêm giao dịch.</string>
+</resources>

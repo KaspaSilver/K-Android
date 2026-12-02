@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats (iOS 46bde0ad); translations from its Localizable.strings -->
+<resources>
+    <string name="chats46_resync_indexer_unavailable">索引器连接不可用。请检查连接设置后重试。</string>
+</resources>

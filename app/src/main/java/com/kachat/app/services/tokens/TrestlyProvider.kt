@@ -402,10 +402,18 @@ class TrestlyProvider internal constructor(
         declinedAt?.let { if (System.currentTimeMillis() - it < DECLINE_PAUSE_MS) throw ProviderError(Code.REJECTED, "You declined in K a moment ago.") }
         tradeInFlight = true
         try {
+            val startedOn = deps.trade.currentAccount
             val done = try {
                 deps.trade.run(method, params, target, ask = { ask(it) }, isClosed = { closed })
             } catch (e: ProviderError) {
-                if (e.code == Code.REJECTED) declinedAt = System.currentTimeMillis()
+                if (e.code == Code.REJECTED) {
+                    declinedAt = System.currentTimeMillis()
+                } else if (e.maybeSent) {
+                    // as Swap's: a trade that may have gone out is in the bell of the account it
+                    // started on, even when the page is closed by then (iOS 46bde0ad, audit
+                    // 2026-12-01-3 W4)
+                    deps.trade.recordMaybeSent(e, "", startedOn)
+                }
                 throw e
             }
             if (method == "kusdt_swap") deps.trade.recordSwap(done, target)?.let { showBanner(it) }

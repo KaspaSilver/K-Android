@@ -64,9 +64,10 @@ class AddrFix29Test {
     // N2
 
     @Test
-    fun `Sell and Buy kUSDT start with no pick, the form opened for a card buy keeps its own`() {
-        assertTrue(swapStartResetsPick(SwapStart.SELL))
-        assertTrue(swapStartResetsPick(SwapStart.BUY_KUSDT))
+    fun `Both Swaps start with no pick, the form opened for a card buy keeps its own`() {
+        // iOS 5d9bb760: Swap > kUSDT and Swap > Other Cryptos replaced Sell and Buy kUSDT
+        assertTrue(swapStartResetsPick(SwapStart.SWAP_KUSDT))
+        assertTrue(swapStartResetsPick(SwapStart.SWAP_OTHER))
         // a new Buy too (iOS e0ecf6ec)
         assertTrue(swapStartResetsPick(SwapStart.BUY))
         assertFalse(swapStartResetsPick(SwapStart.FORM))

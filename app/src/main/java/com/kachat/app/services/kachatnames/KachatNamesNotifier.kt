@@ -415,11 +415,12 @@ class KachatNamesNotifier @Inject constructor(
 }
 
 /**
- * Local reminders for this wallet's .kachat names: renewal opens, the name expired, a week before
- * grace ends (mainnet) and a day before (the last call). The indexer's renewal and expiry pushes
- * reach only the chatting address and stop at expiry, so the phone schedules every reminder for a
- * name on another address (iOS d1026de, XP-024) or when push is off, and the grace-ending ones for
- * every name (iOS b49a021d, owner 2026-11-27). Nothing leaves the phone. Rescheduled on every
+ * Local reminders for this wallet's .kachat names: renewal opens, 3 days and 1 day before expiry
+ * (iOS 5d9bb760), the name expired, a week before grace ends (mainnet) and a day before (the last
+ * call). The indexer's renewal and expiry pushes reach only the chatting address and stop at
+ * expiry, so the phone schedules every reminder for a name on another address (iOS d1026de,
+ * XP-024) or when push is off, and the grace-ending ones for every name (iOS b49a021d, owner
+ * 2026-11-27). Nothing leaves the phone. Rescheduled on every
  * notifier check: a renewed name moves its reminders, a name that left the wallet loses them.
  * Each one is a one-time [KachatNameReminderWorker] under its own unique work name; tapping it
  * opens the name, like the pushes.
@@ -515,20 +516,34 @@ class KachatNameReminders @Inject constructor(
             val id = "$prefix${n.name}-${n.expiresAt}-${r.kind}"
             wanted[id] = if (r.kind == KIND_RENEW) {
                 Reminder(r.date, s(R.string.kn_bell_renew_title, display), s(R.string.kn_bell_renewal_open, day(n.expiresAt)), n.name)
+            } else if (r.kind == KIND_3DAYS || r.kind == KIND_1DAY) {
+                // as the indexer's pushes for the chatting address (iOS 5d9bb760, audit 2026-12-01 M9)
+                val title = if (r.kind == KIND_3DAYS) R.string.names_reminder_3days else R.string.names_reminder_1day
+                Reminder(r.date, s(title, display), s(R.string.kn_bell_renewal_open, day(n.expiresAt)), n.name)
             } else {
                 // expired, a week before grace ends, the last call: renew before grace ends
                 Reminder(r.date, s(R.string.kn_bell_expired_title, display), s(R.string.kn_bell_expired_body, day(r.graceEnds)), n.name)
             }
         }
+        // Only the soonest are scheduled, leaving room for other accounts' reminders; the later ones
+        // are added by a later check as these ring (iOS 5d9bb760, audit 2026-12-01 M9: iOS keeps 64
+        // waiting notifications; here it bounds the WorkManager queue the same way).
+        // The budget is planned across the phone's accounts (iOS 46bde0ad, audit 2026-12-01-2
+        // L24): another account's plan, left waiting since it was signed in, is trimmed to a fair
+        // share, so it can't starve this one; each keeps its last calls and expiries first, then
+        // the soonest. Its later reminders come back when that account is signed in and checks again.
+        val budget = budgetAcrossAccounts(wanted.mapValues { it.value.date }, others.filterKeys { it.startsWith(ROOT) })
+        for (id in budget.trimmed) work.cancelUniqueWork(id)
+        val planned = budget.planned.associateWith { wanted.getValue(it) }
         // iOS hands a due notification to the system at its time; WorkManager may run one a little
         // late (Doze), so one just past its time for a name that is still here is left to fire
         val keep = HashMap<String, Long>()
         for ((id, date) in pending) {
-            if (wanted.containsKey(id)) continue
+            if (planned.containsKey(id)) continue
             val overdue = date <= now && now - date < 86_400_000L && bases.any { id.startsWith(it) }
             if (overdue) keep[id] = date else work.cancelUniqueWork(id)
         }
-        for ((id, r) in wanted) {
+        for ((id, r) in planned) {
             if (pending.containsKey(id)) continue
             val request = OneTimeWorkRequestBuilder<KachatNameReminderWorker>()
                 .setInitialDelay(maxOf(1_000L, r.date - now), TimeUnit.MILLISECONDS)
@@ -544,11 +559,13 @@ class KachatNameReminders @Inject constructor(
                 .build()
             work.enqueueUniqueWork(id, ExistingWorkPolicy.REPLACE, request)
         }
-        save(others + keep + wanted.mapValues { it.value.date })
+        save(others - budget.trimmed.toSet() + keep + planned.mapValues { it.value.date })
     }
 
     companion object {
         const val KIND_RENEW = "renew"
+        const val KIND_3DAYS = "3days"
+        const val KIND_1DAY = "1day"
         const val KIND_GRACE = "grace"
         const val KIND_GRACE_WEEK = "graceweek"
         const val KIND_LAST_CALL = "lastcall"
@@ -559,11 +576,60 @@ class KachatNameReminders @Inject constructor(
         private const val DAY_MS = 86_400_000L
         private const val WEEK_MS = 7 * DAY_MS
 
+        /** The most reminders waiting at once across this phone's accounts (iOS 5d9bb760
+         *  `maximumPending`); each account's share is planned in [budgetAcrossAccounts]. */
+        const val MAXIMUM_PENDING = 48
+
+        /** What a check schedules for the signed-in account ([planned]) and which of other
+         *  accounts' waiting reminders it cancels ([trimmed]) (iOS 46bde0ad, audit 2026-12-01-2 L24). */
+        class Budget(val planned: List<String>, val trimmed: List<String>)
+
+        /**
+         * The reminder budget planned across the phone's accounts: [others] (work name -> when, other
+         * accounts' and networks' reminders) are grouped by account and network; a group over a fair
+         * share of [MAXIMUM_PENDING] is trimmed to it, keeping its last calls, then its expiries,
+         * then the soonest. [wanted] (this account's) gets what's left, at least that share, in the
+         * same order (iOS 46bde0ad, audit 2026-12-01-2 L24).
+         */
+        fun budgetAcrossAccounts(wanted: Map<String, Long>, others: Map<String, Long>): Budget {
+            val groups = others.keys.groupBy { walletGroup(it) }
+            val share = maxOf(1, MAXIMUM_PENDING / (groups.size + 1))
+            val trimmed = ArrayList<String>()
+            for ((_, group) in groups) {
+                if (group.size <= share) continue
+                trimmed += group.sortedWith(compareBy<String>({ rank(it) }, { others.getValue(it) }, { it })).drop(share)
+            }
+            val budget = maxOf(share, MAXIMUM_PENDING - (others.size - trimmed.size))
+            val planned = wanted.entries
+                .sortedWith(compareBy<Map.Entry<String, Long>>({ rank(it.key) }, { it.value }, { it.key }))
+                .take(budget).map { it.key }
+            return Budget(planned, trimmed)
+        }
+
+        /** Which reminders a short budget keeps first: each name's last call, then its expiry,
+         *  then the rest by date (iOS `rank`, L24). */
+        internal fun rank(id: String): Int = when {
+            id.endsWith("-$KIND_LAST_CALL") -> 0
+            id.endsWith("-$KIND_GRACE") -> 1
+            else -> 2
+        }
+
+        /** The account and network a reminder belongs to: `kachat-reminder-<network>-<tag>-`
+         *  (the network may hold a "-", as testnet-10 does; the tag is 12 address characters). */
+        internal fun walletGroup(id: String): String {
+            val rest = id.removePrefix(ROOT)
+            return WALLET_GROUP.find(rest)?.groupValues?.get(1) ?: rest
+        }
+
+        private val WALLET_GROUP = Regex("^(.+?-[a-z0-9]{12})-")
+
         /**
          * Which reminders [names] get, and when (iOS b49a021d `KachatNameReminders.schedule`), only
          * those still ahead of [nowMs]:
-         * - renewal opens, and the name expired: unless push already sends them (a name of
-         *   [chattingKey] with [pushCoversChatting]);
+         * - renewal opens, 3 days and 1 day before expiry, and the name expired: unless push
+         *   already sends them (a name of [chattingKey] with [pushCoversChatting]). The 3-day and
+         *   1-day ones never come before renewal opens: on testnet's short clock both land on it,
+         *   where the renew reminder already rings, so they're skipped (iOS 5d9bb760, M9);
          * - a week before grace ends, where grace is long enough to warn that early (mainnet);
          * - the last call: a day before grace ends, or halfway through a short testnet grace.
          * Push sends neither of the last two, so every name gets them. Sums are clamped: a junk
@@ -585,6 +651,14 @@ class KachatNameReminders @Inject constructor(
                 if (!pushCovered) {
                     val renewAt = p.renewOpens(n.expiresAt)
                     if (renewAt > nowMs) out += Planned(n, KIND_RENEW, renewAt, graceEnds)
+                    val threeDays = maxOf(KachatNames.clampedSum(n.expiresAt, -3 * DAY_MS), renewAt)
+                    val oneDay = maxOf(KachatNames.clampedSum(n.expiresAt, -DAY_MS), renewAt)
+                    if (threeDays > nowMs && threeDays != renewAt && threeDays < n.expiresAt) {
+                        out += Planned(n, KIND_3DAYS, threeDays, graceEnds)
+                    }
+                    if (oneDay > nowMs && oneDay != renewAt && oneDay != threeDays && oneDay < n.expiresAt) {
+                        out += Planned(n, KIND_1DAY, oneDay, graceEnds)
+                    }
                     if (n.expiresAt > nowMs) out += Planned(n, KIND_GRACE, n.expiresAt, graceEnds)
                 }
                 if (p.graceMs > 2 * WEEK_MS) {

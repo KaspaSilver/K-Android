@@ -76,6 +76,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.kachat.app.models.MessageEntity
@@ -141,6 +143,12 @@ fun ChessGameScreen(
     DisposableEffect(contactId) {
         chatViewModel.enterContact(contactId)
         onDispose { chatViewModel.leaveContact(contactId) }
+    }
+    // An Explorer link waits for the board to close instead of closing it (iOS 5d9bb760, audit
+    // 2026-12-01 L17).
+    DisposableEffect(Unit) {
+        com.kachat.app.services.arcade.GameCoverPresence.set("chess-1v1", up = true)
+        onDispose { com.kachat.app.services.arcade.GameCoverPresence.set("chess-1v1", up = false) }
     }
 
     // Every non-chess message in the conversation - chess move/invite/response/resign envelopes
@@ -641,13 +649,17 @@ fun ChessGameScreen(
             text = {
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     for (type in listOf(ChessPieceType.QUEEN, ChessPieceType.ROOK, ChessPieceType.BISHOP, ChessPieceType.KNIGHT)) {
+                        // named for TalkBack (iOS 46bde0ad, audit 2026-12-01-2 L40)
+                        val pieceName = stringResource(com.kachat.app.util.ChessText.pieceNameRes(type))
                         ChessPieceGlyph(
                             piece = ChessPiece(type, myColor ?: ChessColor.WHITE),
                             fontSize = 36.sp,
-                            modifier = Modifier.clickable {
-                                pendingPromotionMove = null
-                                send(pendingMove.copy(promotion = type))
-                            }
+                            modifier = Modifier
+                                .clickable {
+                                    pendingPromotionMove = null
+                                    send(pendingMove.copy(promotion = type))
+                                }
+                                .semantics(mergeDescendants = true) { contentDescription = pieceName }
                         )
                     }
                 }

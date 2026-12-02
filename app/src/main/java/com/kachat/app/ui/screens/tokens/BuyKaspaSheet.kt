@@ -1,8 +1,16 @@
 package com.kachat.app.ui.screens.tokens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.outlined.CreditCard
@@ -48,43 +56,95 @@ internal fun buyOpening(isTestnet: Boolean): BuyOpening =
     if (DebitCardBuyOffer.isOffered(isTestnet)) BuyOpening.CHOOSER else BuyOpening.CRYPTO
 
 /**
- * The Wallet tab's Buy button, a half sheet (iOS 824a30bb `BuyKaspaSheet`): Buy Kaspa with Crypto
- * or with Debit Card. [debitCardSubtitle] is the card order's stage when there is one (as the
- * Wallet card it replaced showed); null shows what paying by card does. Each choice closes the
- * sheet itself ([onDismiss] is for a swipe or a tap outside).
+ * Buy's choices as a half sheet (iOS 5d9bb760 `BuyKaspaSheet`): Buy Kaspa with Crypto (the funding
+ * cards only), Buy Kaspa with Debit Card, Buy kUSDT with Debit Card (the Wallet's Buy), Receive
+ * Kaspa (the fund button). [debitCardSubtitle] is the card order's stage when there is one; null
+ * shows what paying by card does. Each choice closes the sheet itself ([onDismiss] is for a swipe
+ * or a tap outside). Inside a step sheet (the Wallet's Buy, [com.kachat.app.ui.screens.StepChoiceSheet])
+ * use [BuyKaspaChoices], which has no title or sheet of its own.
  */
 @Composable
 fun BuyKaspaSheet(
     onDismiss: () -> Unit,
-    onBuyWithCrypto: () -> Unit,
+    /** Buy Kaspa with Crypto: the funding cards only (iOS 5d9bb760: the Wallet's Buy is cards
+     *  alone; crypto moved to its Swap). */
+    onBuyWithCrypto: (() -> Unit)?,
     /** Null where card buying isn't offered (testnet, iOS 09c9e601 `onDebitCard: nil`). */
     onBuyWithDebitCard: (() -> Unit)?,
     debitCardSubtitle: String?,
     /** Tap To Fund Your Chatting Address (iOS 09c9e601 `onReceive`): the Chatting Address's QR, to
      *  be paid by someone or to copy it. Null elsewhere. */
     onReceive: (() -> Unit)? = null,
-    /** The Wallet tab's Buy kUSDT (iOS 09c9e601 `onKusdt`, the same as Sell then kUSDT); null
-     *  elsewhere (funding a chatting address). */
-    onBuyKusdt: (() -> Unit)? = null,
+    /** Buy kUSDT with Debit Card (iOS 5d9bb760 `onKusdtCard`); null elsewhere. */
+    onBuyKusdtCard: (() -> Unit)? = null,
+    /** The sheet's title; null is "Buy Kaspa". */
+    title: String? = null,
 ) {
     ActionSheetContainer(
-        title = stringResource(R.string.buysell_buy_kaspa),
+        title = title ?: stringResource(R.string.buysell_buy_kaspa),
         subtitle = null,
         onDismiss = onDismiss,
     ) {
-        // the Kaspa logo, not Bitcoin's (iOS 09c9e601): it's Kaspa you're buying
-        ActionSheetRow(
-            icon = painterResource(R.drawable.ic_kaspa_logo),
-            title = stringResource(R.string.buysell_buy_with_crypto),
-            subtitle = stringResource(R.string.buysell_buy_with_crypto_sub),
-            onClick = onBuyWithCrypto,
+        BuyKaspaChoices(
+            onBuyWithCrypto = onBuyWithCrypto,
+            onBuyWithDebitCard = onBuyWithDebitCard,
+            debitCardSubtitle = debitCardSubtitle,
+            onReceive = onReceive,
+            onBuyKusdtCard = onBuyKusdtCard,
         )
-        if (onBuyWithDebitCard != null) {
+    }
+}
+
+/**
+ * Buy's rows alone (iOS 5d9bb760 `BuyKaspaSheet(showsTitle: false)`), for a sheet that has its own
+ * title and margins: the Wallet's Buy step sheet ("What do you want to buy?") offers Buy Kaspa with
+ * Debit Card and Buy kUSDT with Debit Card. With nothing to offer (testnet: card buying is mainnet
+ * only) it says so.
+ */
+@Composable
+fun BuyKaspaChoices(
+    onBuyWithCrypto: (() -> Unit)? = null,
+    onBuyWithDebitCard: (() -> Unit)?,
+    debitCardSubtitle: String?,
+    onReceive: (() -> Unit)? = null,
+    onBuyKusdtCard: (() -> Unit)? = null,
+) {
+    val colors = LocalAppColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        // the Kaspa logo, not Bitcoin's (iOS 09c9e601): it's Kaspa you're buying
+        if (onBuyWithCrypto != null) {
             ActionSheetRow(
-                icon = Icons.Outlined.CreditCard,
-                title = stringResource(R.string.buysell_buy_with_debit_card),
-                subtitle = debitCardSubtitle ?: stringResource(R.string.buysell_debit_card_sub),
-                onClick = onBuyWithDebitCard,
+                icon = painterResource(R.drawable.ic_kaspa_logo),
+                title = stringResource(R.string.buysell_buy_with_crypto),
+                subtitle = stringResource(R.string.buysell_buy_with_crypto_sub),
+                onClick = onBuyWithCrypto,
+            )
+        }
+        if (onBuyWithDebitCard != null) {
+            val subtitle = debitCardSubtitle ?: stringResource(R.string.buysell_debit_card_sub)
+            if (onBuyWithCrypto == null) {
+                // the Kaspa logo when crypto isn't beside it (iOS 5d9bb760)
+                ActionSheetRow(
+                    icon = painterResource(R.drawable.ic_kaspa_logo),
+                    title = stringResource(R.string.buysell_buy_with_debit_card),
+                    subtitle = subtitle,
+                    onClick = onBuyWithDebitCard,
+                )
+            } else {
+                ActionSheetRow(
+                    icon = Icons.Outlined.CreditCard,
+                    title = stringResource(R.string.buysell_buy_with_debit_card),
+                    subtitle = subtitle,
+                    onClick = onBuyWithDebitCard,
+                )
+            }
+        }
+        if (onBuyKusdtCard != null) {
+            ActionSheetRow(
+                icon = rememberKusdtLogoPainter(),
+                title = stringResource(R.string.wallet_buy_kusdt_card),
+                subtitle = stringResource(R.string.buy7dc_pay_with_debit_card_sub),
+                onClick = onBuyKusdtCard,
             )
         }
         if (onReceive != null) {
@@ -95,13 +155,13 @@ fun BuyKaspaSheet(
                 onClick = onReceive,
             )
         }
-        if (onBuyKusdt != null) {
-            ActionSheetRow(
-                icon = rememberKusdtLogoPainter(),
-                title = stringResource(R.string.kp_buy_kusdt),
-                // with the card offered, Buy kUSDT asks Kaspa or a debit card first (iOS 7dcef32f)
-                subtitle = stringResource(if (DebitCardBuy.isOffered) R.string.buy7dc_buy_kusdt_sub_card else R.string.swap09c_buy_kusdt_sub),
-                onClick = onBuyKusdt,
+        if (onBuyWithCrypto == null && onBuyWithDebitCard == null && onBuyKusdtCard == null && onReceive == null) {
+            Text(
+                stringResource(R.string.wallet_card_mainnet_only),
+                color = colors.textSecondary,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
     }
@@ -240,7 +300,8 @@ fun BuyKaspaFlow(
                     })
                 }
             } else null,
-            debitCardSubtitle = DebitCardBuy.shownOrder(followedBuy)?.let { BuyKaspaStatus.line(it) },
+            // a Buy Kaspa order's stage only (iOS 46bde0ad, audit 2026-12-01-2 L7)
+            debitCardSubtitle = DebitCardBuy.kaspaOrderLine(followedBuy),
             onReceive = if (offersReceive) {
                 {
                     state.showSheet = false

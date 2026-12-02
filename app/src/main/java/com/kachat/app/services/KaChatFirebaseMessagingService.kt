@@ -380,7 +380,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                             contactId = sender,
                             title = contactTitle(sender, sender),
                             // A payment: "<who> - Sent you 1.5 KAS" (iOS dcb329a).
-                            text = tipText ?: if (type == "payment") paymentPushBody(data["amount"]) else body.ifEmpty { getString(R.string.dm_notif_new_message) },
+                            text = tipText ?: if (type == "payment") paymentPushBody(data["amount"]) else body.ifEmpty { pushText(R.string.dm_notif_new_message) },
                             // The contact's own Notifications choice (Off, No Sound, Sound), as
                             // for their messages (iOS NotificationService `effectiveMode`).
                             notificationOverride = contactOverride(sender),
@@ -617,8 +617,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
 
     /** "Received a tip: 0.2 KAS" (TKAS on testnet), or "Received a tip" with no amount. */
     private fun tipWording(kas: String?): String =
-        if (kas != null) com.kachat.app.util.KaspaUnit.label(getString(R.string.received_a_tip_kas, kas))
-        else getString(R.string.received_a_tip)
+        if (kas != null) com.kachat.app.util.KaspaUnit.label(pushText(R.string.received_a_tip_kas, kas))
+        else pushText(R.string.received_a_tip)
 
     /** Removes the notification the system drew for [txId]'s push (its tag is the push's collapse
      *  id; the app's own carry none): true when there was one, so the notice replacing it is
@@ -725,8 +725,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             // and the open-thread suppression keys correctly.
             groupId = resolvedGroup?.groupId ?: groupId,
             // Never the push's own title: the service sends the sender's raw address there.
-            title = resolvedGroup?.name ?: getString(R.string.group_chat),
-            text = getString(R.string.new_group_message),
+            title = resolvedGroup?.name ?: pushText(R.string.group_chat),
+            text = pushText(R.string.new_group_message),
             dedupeTxId = txId.takeIf { it.isNotBlank() },
             // Unresolved: `groupId` here is the per-sender BLINDED id, which is not a route
             // argument any thread can be found by. Send the tap to the Chats list instead.
@@ -864,7 +864,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         // Media/large messages exceed FCM's 4KB cap, so the server can't attach the encrypted body
         // (enc_payload absent) — the server's generic body is used for those. Small text messages
         // carry enc_payload and are decrypted here for the real preview.
-        val fallback = data["body"].orEmpty().ifEmpty { getString(R.string.dm_notif_new_message) }
+        val fallback = data["body"].orEmpty().ifEmpty { pushText(R.string.dm_notif_new_message) }
 
         // No enc_payload means the message was too big for FCM - which is EVERY photo and voice
         // message, since those run to tens of kilobytes. Read it off chain so the preview below
@@ -960,6 +960,15 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
     private fun kasText(sompi: Long): String =
         String.format(java.util.Locale.US, "%.8f", sompi / 100_000_000.0).trimEnd('0').trimEnd('.')
 
+    /**
+     * A push's text in the language picked in K's Settings > Language, not the phone's (iOS
+     * 5d9bb760 `localizedPushString`, audit 2026-12-01 M11): below Android 13 this service's own
+     * resources follow the phone, so it reads through [com.kachat.app.util.AppText].
+     */
+    private fun pushText(@androidx.annotation.StringRes id: Int, vararg args: Any?): String =
+        runCatching { com.kachat.app.util.tr(id, *args) }
+            .getOrElse { if (args.isEmpty()) getString(id) else getString(id, *args) }
+
     private suspend fun applyMessageRequestRule(sender: String, data: Map<String, String>): Boolean {
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull() ?: return false
         if (sender.equals(myAddress, ignoreCase = true)) return false
@@ -968,9 +977,15 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             chatRepository.isChatBlocked(sender) -> true
             else -> {
                 val contact = runCatching { chatRepository.getContact(sender) }.getOrNull()
-                if (contact != null) {
-                    if (!chatRepository.isMessageRequest(contact, myAddress)) return false
+                if (contact != null && chatRepository.isMessageRequest(contact, myAddress)) {
+                    // a request already in Message Requests: silent until accepted
                     true
+                } else if (contact != null && chatRepository.isAcceptedChat(contact, myAddress)) {
+                    // Someone the app knows as a chat: an ordinary one. A contact made only by
+                    // looking at someone (a room member's User Info) isn't: their first message
+                    // is a stranger's, through Who Can Message You? and the request below (iOS
+                    // 5d9bb760 NotificationService, audit 2026-12-01 M6).
+                    return false
                 } else if (
                     WhoCanMessage.current(applicationContext) == WhoCanMessage.USERNAMES &&
                     KnownKachatNames.name(applicationContext, sender) == null
@@ -1053,9 +1068,9 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
     private fun paymentPushBody(amount: String?): String {
         val text = amount?.trim().orEmpty()
         val sompi = text.toLongOrNull() ?: text.toDoubleOrNull()?.toLong()
-        if (sompi == null || sompi <= 0) return getString(com.kachat.app.R.string.push_sent_you_payment)
+        if (sompi == null || sompi <= 0) return pushText(com.kachat.app.R.string.push_sent_you_payment)
         return com.kachat.app.util.KaspaUnit.label(
-            getString(com.kachat.app.R.string.push_sent_you_kas, com.kachat.app.util.KaspaUnit.plain(sompi))
+            pushText(com.kachat.app.R.string.push_sent_you_kas, com.kachat.app.util.KaspaUnit.plain(sompi))
         )
     }
 

@@ -73,6 +73,7 @@ import com.kachat.app.ui.screens.KeypadAmountText
 import com.kachat.app.ui.screens.MiddleEllipsisText
 import com.kachat.app.ui.screens.QrScannerSheet
 import com.kachat.app.ui.screens.SendRecipientCard
+import com.kachat.app.ui.screens.SendReviewParty
 import com.kachat.app.ui.screens.SendStepChip
 import com.kachat.app.ui.screens.SendStepQuestion
 import com.kachat.app.ui.screens.SendStepScreen
@@ -388,7 +389,8 @@ internal fun TokenSendContent(
                     prepareError = e.message
                 } else {
                     fundShortfall = null
-                    prepareError = e?.message ?: context.getString(R.string.kusdt_build_failed)
+                    // the app's own words for a failure (iOS 5d9bb760 `UserFacingError`, audit 2026-12-01 M11)
+                    prepareError = com.kachat.app.util.UserFacingError.message(e, context.getString(R.string.kusdt_build_failed))
                 }
             }
         } finally {
@@ -642,6 +644,7 @@ internal fun TokenSendContent(
                     recipient = recipient,
                     resolvedName = resolvedName,
                     fromLabel = fromLabel,
+                    fromAddress = from?.address,
                     prepared = prepared,
                     isPreparing = isPreparing,
                     prepareError = prepareError,
@@ -752,6 +755,8 @@ private fun ColumnScope.TokenSendReview(
     recipient: String?,
     resolvedName: String?,
     fromLabel: String?,
+    /** The From holding's address, for the Review's From row (iOS 46bde0ad `SendReviewParty`). */
+    fromAddress: String?,
     prepared: KusdtTransfer.Prepared?,
     isPreparing: Boolean,
     prepareError: String?,
@@ -796,16 +801,21 @@ private fun ColumnScope.TokenSendReview(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.to).uppercase(), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            AddressResolutionCard(address = recipient, domain = resolvedName)
-        }
-
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth().sendKaspaGlass(18.dp).padding(16.dp),
         ) {
-            TokenReviewLine(stringResource(R.string.from), fromLabel ?: "--")
+            // both sides with their picture, name and full address, as every send's Review (iOS
+            // 46bde0ad, owner 2026-12-01)
+            if (recipient != null) {
+                SendReviewParty(label = stringResource(R.string.to), address = recipient, name = resolvedName, isRecipient = true)
+                HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
+            }
+            if (fromAddress != null) {
+                SendReviewParty(label = stringResource(R.string.from), address = fromAddress, fallbackName = fromLabel)
+            } else {
+                TokenReviewLine(stringResource(R.string.from), fromLabel ?: "--")
+            }
             HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
             TokenReviewLine(stringResource(R.string.token_goes_with_it), KaspaUnit.amount(prepared?.kasToRecipient ?: token.kasPerCoinSompi))
             TokenReviewLine(

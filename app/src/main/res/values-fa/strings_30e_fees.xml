@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">کارمزد نام‌های کاربری</string>
+    <string name="kn_fee_stats_last7">۷ روز گذشته</string>
+    <string name="kn_fee_stats_last30">۳۰ روز گذشته</string>
+    <string name="kn_fee_stats_note">قیمت نام کاربری به‌عنوان کارمزد شبکه به ماینرهای کاسپا پرداخت می‌شود. K چیزی برنمی‌دارد.</string>
+    <string name="kn_fee_stats_failed">بارگیری کارمزد نام‌های کاربری ممکن نشد.</string>
+</resources>

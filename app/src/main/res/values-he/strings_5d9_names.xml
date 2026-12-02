@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s יפוג בעוד 3 ימים</string>
+    <string name="names_reminder_1day">%1$s יפוג מחר</string>
+    <string name="names_err_no_manifest">אין מניפסט לרישום ‎.kachat: %1$s</string>
+    <string name="names_err_dry_run_manifest">המניפסט של ‎.kachat הוא מהרצת ניסיון; הרישום הזה לא קיים</string>
+    <string name="names_err_wrong_node_network">הצומת נמצא ב-%1$s, לא ב-%2$s</string>
+    <string name="names_err_key_mismatch">מפתח החתימה אינו המפתח שעבורו נבנתה העסקה</string>
+    <string name="names_err_not_on_chain">%1$s לא נמצא בשרשרת (או לא עם מזהה ה-covenant של הרישום)</string>
+    <string name="names_err_bad_profile">פרופיל: %1$s</string>
+    <string name="names_err_submit_mismatch">הצומת קיבל את %1$s, היה צפוי %2$s</string>
+</resources>

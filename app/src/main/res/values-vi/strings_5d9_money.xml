@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Money core strings ported from iOS 5d9bb760 (audit 2026-12-01 M2). -->
+<resources>
+    <string name="money_compound_quantum_note">Gộp sẽ đưa khóa của địa chỉ này lên chuỗi, nên coin của nó được chuyển sang một địa chỉ mới được bảo vệ lượng tử của tài khoản này.</string>
+</resources>

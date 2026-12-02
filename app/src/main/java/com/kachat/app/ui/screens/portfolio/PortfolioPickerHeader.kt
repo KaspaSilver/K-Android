@@ -390,8 +390,8 @@ private fun PortfolioActionsSheet(
     var renameText by remember { mutableStateOf(target.name) }
     var reorderDraft by remember { mutableStateOf(portfolios) }
 
-    // The last portfolio cannot be deleted - every wallet keeps at least one - and there is nothing
-    // to reorder with only one card.
+    // There is nothing to reorder with only one card. The last one can still be deleted (iOS
+    // 5213b7a2, owner 2026-12-01).
     val hasOthers = portfolios.size > 1
 
     com.kachat.app.ui.theme.IosSheetColors {
@@ -449,16 +449,11 @@ private fun PortfolioActionsSheet(
                                     reorderDraft = portfolios
                                     mode = SheetMode.REORDER
                                 }
-                                SheetActionRow(tr(R.string.kp_delete_3e8dc, target.name), Icons.Default.Delete, destructive = true) {
-                                    mode = SheetMode.CONFIRM_DELETE
-                                }
-                            } else {
-                                Text(
-                                    tr(R.string.kp_this_is_your_only_portfolio_so_9f168),
-                                    color = colors.textSecondary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                                )
+                            }
+                            // The last one can be deleted too (iOS 5213b7a2, owner 2026-12-01):
+                            // Portfolio's + then asks for a new one first.
+                            SheetActionRow(tr(R.string.kp_delete_3e8dc, target.name), Icons.Default.Delete, destructive = true) {
+                                mode = SheetMode.CONFIRM_DELETE
                             }
                         }
 

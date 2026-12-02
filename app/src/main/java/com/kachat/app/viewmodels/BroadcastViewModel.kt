@@ -1172,7 +1172,9 @@ class BroadcastViewModel @Inject constructor(
             // (iOS d816404 `notEnoughKasMessage`). The send already fails at once here.
             appContext.getString(com.kachat.app.R.string.pc_room_not_enough_kas)
         } else {
-            raw
+            // the reason in the app's language, never a raw exception (iOS 46bde0ad
+            // `UserFacingError.message(for:)`, audit 2026-12-01-2 M9)
+            com.kachat.app.util.UserFacingError.message(e, raw)
         }
     }
 

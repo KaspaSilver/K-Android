@@ -102,20 +102,22 @@ class KachatNamesService @Inject constructor(
 
     private val manifestMutex = Mutex()
 
-    /** The service's errors; messages are English like iOS's (the screens show them as they are). */
+    /** The service's errors; messages are English, and the screens show them in the app's language
+     *  (`kachatErrorText`; iOS 5d9bb760: the details (`why`, `what`, transaction ids) stay as the
+     *  code wrote them). */
     sealed class ServiceError(message: String) : Exception(message) {
         /** shown localized, `kachat_names_not_live_here` (iOS ef6b21e) */
         class TestnetOnly : ServiceError(".kachat names aren't live on this network yet")
         /** the profile record's address is not on the network the app runs on (iOS d36fc42;
          *  shown localized, `kn_err_wrong_address_network`) */
         class WrongAddressNetwork : ServiceError("This address is on a different network than the app.")
-        class NoManifest(why: String) : ServiceError("No .kachat registry manifest: $why")
+        class NoManifest(val why: String) : ServiceError("No .kachat registry manifest: $why")
         class DryRunManifest : ServiceError("The .kachat manifest is from a dry run; that registry does not exist")
-        class WrongNodeNetwork(network: String) : ServiceError("The node is on $network, not ${KachatNamesService.networkName}")
+        class WrongNodeNetwork(val network: String) : ServiceError("The node is on $network, not ${KachatNamesService.networkName}")
         class KeyMismatch : ServiceError("The signing key is not the key the transaction was built for")
-        class NotOnChain(what: String) : ServiceError("$what is not on chain (or not with the registry covenant id)")
-        class BadProfile(why: String) : ServiceError("Profile: $why")
-        class SubmitMismatch(expected: String, got: String) : ServiceError("The node accepted $got, expected $expected")
+        class NotOnChain(val what: String) : ServiceError("$what is not on chain (or not with the registry covenant id)")
+        class BadProfile(val why: String) : ServiceError("Profile: $why")
+        class SubmitMismatch(val expected: String, val got: String) : ServiceError("The node accepted $got, expected $expected")
         /** the manifest is an earlier registry's; this app builds for v3 and waits for its genesis
          *  (the screens show it localized, `kn_registry_being_upgraded`) */
         class RegistryUpgrading :

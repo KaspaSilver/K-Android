@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portfolio (iOS 46bde0ad, 5213b7a2) -->
+<resources>
+    <string name="portfolio46_portfolio_number">Portföy %1$d</string>
+    <string name="portfolio46_err_invalid_address">Bu geçerli bir Kaspa adresine benzemiyor.</string>
+    <string name="portfolio46_err_no_transactions">Bu adres için yeni işlem bulunamadı.</string>
+    <string name="portfolio46_err_no_active_portfolio">İçe aktarılacak etkin bir portföy yok.</string>
+    <string name="portfolio46_err_history_fetch_failed">Bu adresin işlemleri alınamadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="portfolio46_fetching_transactions">İşlemler alınıyor…</string>
+    <string name="portfolio46_fetching_prices">Fiyatlar alınıyor…</string>
+    <string name="portfolio46_create_a_portfolio">Portföy Oluştur</string>
+    <string name="portfolio46_create_portfolio">Portföy Oluştur</string>
+    <string name="portfolio46_no_portfolio_yet">Henüz bir portföyünüz yok. İşlem eklemek için bir tane oluşturun.</string>
+</resources>

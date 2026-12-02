@@ -806,7 +806,12 @@ data class RegistryState(
     var verifiedAt: Long? = null,
     /** A walk has reached the live UTXOs at least once. Until then this copy is only part of the
      *  registry: a name missing from it may well exist, so nothing is answered from it (iOS 4f8e14bb). */
-    var reachedTip: Boolean? = null
+    var reachedTip: Boolean? = null,
+    /** The registry prices paid per UTC day (`at / DAY_MS` -> sompi), from every event the walker
+     *  applied, never trimmed ([events] keeps only the newest [EVENTS_KEEP]): Usernames' fee stats
+     *  (iOS 5d9bb760, audit 2026-12-01 M10). Null in a copy saved before it existed; filled in from
+     *  [events] while those were never trimmed. */
+    var feeDays: Map<Int, Long>? = null
 ) {
     data class Gap(val txid: String, val index: Int, val lo: String, val hi: String, val value: Long)
 
@@ -861,6 +866,84 @@ data class RegistryState(
     /** Whether this cache belongs to [m]'s registry. */
     fun matches(m: Manifest): Boolean =
         version == FORMAT_VERSION && network == m.network && registryCovenantId == hex(m.registryCovenantId)
+
+    // Fees paid (Usernames' stats; iOS 5d9bb760)
+
+    /**
+     * What this copy's names paid after [since] (ms), or null when it can't tell: exact from
+     * [events] while they reach back past [since] (or were never trimmed), else from the day totals
+     * (whole UTC days, so a window can take in a few hours more), else null (audit 2026-12-01 M10).
+     */
+    fun pricesPaid(since: Long, params: Params): Long? {
+        val complete = events.size < EVENTS_KEEP
+        if (complete || events.firstOrNull()?.at?.let { it <= since } == true) {
+            return RegistryState.pricesPaid(events, since, params)
+        }
+        val days = feeDays ?: return null
+        val firstDay = if (since == Long.MIN_VALUE) Int.MIN_VALUE else (since / DAY_MS).toInt()
+        var sum = 0L
+        for ((day, paid) in days) {
+            if (day >= firstDay) sum = addOrKeep(sum, paid)
+        }
+        return sum
+    }
+
+    // Fee totals rebuilt from the genesis (iOS 46bde0ad, audit 2026-12-01-2 L25)
+
+    /**
+     * What a walk from the genesis on the side ([KachatNamesRegistry]'s fee rebuild) leaves for a
+     * copy whose day totals were lost: its totals, the transactions it applied and its live set
+     * at its tip, so the copy can tell whether it has caught up with it.
+     */
+    data class FeeRebuild(
+        val days: Map<Int, Long>,
+        /** the txids of every event the rebuild counted */
+        val counted: Set<String>,
+        /** every transaction the rebuild applied, the genesis included (never trimmed) */
+        val applied: Set<String>,
+        /** the rebuild's live registry outpoints at its tip ("txid:index") */
+        val live: Set<String>,
+    ) {
+        companion object {
+            fun of(rebuilt: RegistryState, counted: Set<String>, applied: Set<String>): FeeRebuild = FeeRebuild(
+                days = rebuilt.feeDays ?: emptyMap(),
+                counted = counted,
+                applied = applied + rebuilt.applied,
+                live = rebuilt.liveOutpoints,
+            )
+        }
+    }
+
+    /** The registry outpoints this state tracks as live. */
+    val liveOutpoints: Set<String>
+        get() = (gaps.map { "${it.txid}:${it.index}" } + names.map { "${it.txid}:${it.index}" } +
+            offers.map { "${it.txid}:${it.index}" }).toSet()
+
+    /**
+     * Whether this copy has walked at least as far as [r]: none of its live outpoints is one the
+     * rebuild saw made and then spent. A copy behind the rebuild still holds an outpoint the
+     * rebuild walked past; a copy at or past it holds only the rebuild's live ones and ones made
+     * by transactions the rebuild never saw.
+     */
+    fun hasCaughtUp(r: FeeRebuild): Boolean = liveOutpoints.none { outpoint ->
+        val colon = outpoint.indexOf(':')
+        colon >= 0 && outpoint.substring(0, colon) in r.applied && outpoint !in r.live
+    }
+
+    /**
+     * This copy with [r]'s day totals, plus its own events the rebuild didn't count (applied after
+     * the rebuild's tip), each registry transaction once. Null while the copy is behind the
+     * rebuild: its next walks would add the transactions between its tip and the rebuild's to
+     * totals that already hold them, so the totals wait until a walk has taken it past (iOS
+     * 46bde0ad, audit 2026-12-01-3 R1). Also null when the copy already has totals.
+     */
+    fun adoptingFeeDays(r: FeeRebuild, params: Params): RegistryState? {
+        if (feeDays != null || !hasCaughtUp(r)) return null
+        val days = r.days.toMutableMap()
+        val newer = events.filter { it.txId !in r.counted }
+        for ((day, paid) in dayTotals(newer, params)) days[day] = addOrKeep(days[day] ?: 0L, paid)
+        return copy(feeDays = days)
+    }
 
     // Reading
 
@@ -968,6 +1051,12 @@ data class RegistryState(
         }
         val newOffer = offerFromMarker(tx, m)
         if (regOuts.isEmpty() && gapIns.isEmpty() && nameIns.isEmpty() && offerIns.isEmpty() && newOffer == null) {
+            return emptyList()
+        }
+        // An offer made, seen again once `applied` has forgotten it: it spends nothing the
+        // registry tracks, so nothing else stops it being added (and its event listed) twice
+        // (iOS 46bde0ad, audit 2026-12-01-2 D3).
+        if (newOffer != null && gapIns.isEmpty() && nameIns.isEmpty() && offerIns.isEmpty() && this.events.any { it.txId == id }) {
             return emptyList()
         }
         val short = id.take(12)
@@ -1153,6 +1242,23 @@ data class RegistryState(
         names = newNames
         offers = newOffers
         applied = (applied + id).takeLast(APPLIED_KEEP)
+        // the day totals: a copy saved before they existed starts them from its events while none
+        // were ever trimmed (the list only ever shrinks to EVENTS_KEEP; iOS 5d9bb760 M10).
+        // Each priced transaction is counted once without `applied` (iOS 46bde0ad, audit
+        // 2026-12-01-2 D3): only register, renew and extend pay, and each of them spends a
+        // tracked gap or name, which this commit just took out of the state. Its outpoint is the
+        // durable key: a UTXO is spent once, and gaps and names are only ever tracked from the
+        // outputs of a transaction applied here, so the same transaction seen again finds its
+        // inputs untracked and waits or is refused (above) before reaching this line. Only a walk
+        // from the genesis starts over, with empty totals.
+        if (feeDays == null && this.events.size < EVENTS_KEEP) {
+            feeDays = dayTotals(this.events, m.params)
+        }
+        feeDays?.let { old ->
+            val days = old.toMutableMap()
+            for ((day, paid) in dayTotals(events, m.params)) days[day] = addOrKeep(days[day] ?: 0L, paid)
+            feeDays = days
+        }
         this.events = (this.events + events).takeLast(EVENTS_KEEP)
         return events
     }
@@ -1279,8 +1385,64 @@ data class RegistryState(
             offers = emptyList(),
             applied = listOf(hex(m.genesisTxid)),
             events = emptyList(),
-            verifiedAt = null
+            verifiedAt = null,
+            feeDays = emptyMap()
         )
+
+        // Fees paid (Usernames' stats; iOS 5d9bb760, audit 2026-12-01 M10)
+
+        const val DAY_MS = 86_400_000L
+
+        /** [a] + [b], or [a] when that overflows (Swift's `addingReportingOverflow` guard). */
+        private fun addOrKeep(a: Long, b: Long): Long = try { Math.addExact(a, b) } catch (_: ArithmeticException) { a }
+
+        /**
+         * The registry price [e] paid: a registration's first period at the register price and the
+         * rest at the renewal price; renewals and extensions per period. Imports paid nothing here,
+         * and the other operations pay only the network fee (null).
+         */
+        fun pricePaid(e: Event, params: Params): Long? {
+            val name = e.name ?: return null
+            // a server's number: kept to what a name can hold, so the price can't overflow
+            val years = (e.years ?: 1L).coerceIn(1L, maxOf(params.maxYears, 1L))
+            val length = name.toByteArray(Charsets.UTF_8).size
+            return try {
+                when (e.op) {
+                    "register" -> params.registerCost(length, years)
+                    "renew", "extend" -> Math.multiplyExact(params.renewPrice(length), years)
+                    else -> null
+                }
+            } catch (_: ArithmeticException) {
+                null
+            }
+        }
+
+        /** What [events] paid after [since] (ms), each event once. */
+        fun pricesPaid(events: List<Event>, since: Long, params: Params): Long {
+            var sum = 0L
+            val seen = HashSet<String>()
+            for (e in events) {
+                val at = e.at ?: continue
+                if (at <= since || !seen.add(e.id)) continue
+                val paid = pricePaid(e, params) ?: continue
+                sum = addOrKeep(sum, paid)
+            }
+            return sum
+        }
+
+        /** [events]' prices by UTC day, each event once. */
+        fun dayTotals(events: List<Event>, params: Params): Map<Int, Long> {
+            val days = HashMap<Int, Long>()
+            val seen = HashSet<String>()
+            for (e in events) {
+                val at = e.at ?: continue
+                if (!seen.add(e.id)) continue
+                val paid = pricePaid(e, params) ?: continue
+                val day = (at / DAY_MS).toInt()
+                days[day] = addOrKeep(days[day] ?: 0L, paid)
+            }
+            return days
+        }
 
         fun outpoint(txid: String, index: Int): Outpoint =
             Outpoint(runCatching { unhex32(txid) }.getOrNull() ?: KachatNames.ZERO32, index)
@@ -1521,6 +1683,23 @@ object IndexerApi {
             /** `{"events": [...], "next"}` */
             fun parseEvents(e: JsonElement): List<Event> = objectOf(e).array("events").map { from(objectOf(it)).event }
 
+            /** `{"events": [...], "next"}` with its cursor (iOS 30eefd5b `EventsJSON.next`). */
+            fun parseEventsPage(e: JsonElement): Pair<List<Event>, String?> =
+                parseEvents(e) to objectOf(e).str("next")
+        }
+    }
+
+    /**
+     * `GET /names/activity/stats` (the indexer's `/stats/names`): only the fee totals are read.
+     * Sompi as decimal strings; `last30d` once the indexer serves it (iOS 30eefd5b).
+     */
+    object NamesStatsJson {
+        class Fees(val total: String, val last7d: String?, val last30d: String?)
+
+        /** The `fees` object, or null when the indexer serves none. */
+        fun parseFees(e: JsonElement): Fees? {
+            val f = objectOf(e).obj("fees") ?: return null
+            return Fees(required(f.str("total"), "total"), f.str("last7d"), f.str("last30d"))
         }
     }
 

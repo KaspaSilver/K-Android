@@ -145,8 +145,37 @@ class ExplorerViewModel @Inject constructor(
     val live: ExplorerLive,
     val kStats: ExplorerKStats,
     private val walletManager: WalletManager,
+    private val priceRepository: com.kachat.app.repository.KasPriceRepository,
 ) : ViewModel() {
     val ownAddress: StateFlow<String?> = walletManager.activeAddressFlow
+
+    /** Bumped when the app saves a fetched price: a USD line showing "–" redraws with the worth
+     *  once one lands (iOS 46bde0ad `ExplorerPriceRedraw`, audit 2026-12-01-3 R6). */
+    val savedPriceRevision: StateFlow<Int> get() = priceRepository.savedRevision
+
+    /** When [savedUsdPrice] last found no recent price and asked for one (unix ms). */
+    @Volatile private var savedPriceAskedAt = 0L
+
+    /**
+     * The app's saved USD price, for before the Explorer's own has loaded (an address opened
+     * straight from a link): only one under 24 hours old, so a page shows "–" rather than a worth
+     * from a price saved weeks ago. With none, a fetch starts, at most once a minute (this is read
+     * while drawing) (iOS 46bde0ad `ExplorerFormat.usd`, audit 2026-12-01-3 R6).
+     */
+    fun savedUsdPrice(): Double? {
+        val now = System.currentTimeMillis()
+        val saved = priceRepository.readPersisted("usd")
+        if (saved != null && saved.price > 0 && now - saved.fetchedAtMillis < SAVED_PRICE_MAX_AGE_MS) return saved.price
+        if (now - savedPriceAskedAt >= 60_000L) {
+            savedPriceAskedAt = now
+            priceRepository.fetchShared("usd")
+        }
+        return null
+    }
+
+    private companion object {
+        const val SAVED_PRICE_MAX_AGE_MS = 24 * 3600 * 1000L
+    }
 
     /** The signed-in account's name, for its picture's fallback. */
     fun ownName(): String = runCatching { walletManager.getActiveAccount()?.name }.getOrNull().orEmpty()

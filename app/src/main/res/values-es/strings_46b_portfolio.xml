@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portfolio (iOS 46bde0ad, 5213b7a2) -->
+<resources>
+    <string name="portfolio46_portfolio_number">Portafolio %1$d</string>
+    <string name="portfolio46_err_invalid_address">Eso no parece una dirección de Kaspa válida.</string>
+    <string name="portfolio46_err_no_transactions">No se encontraron transacciones nuevas para esta dirección.</string>
+    <string name="portfolio46_err_no_active_portfolio">No hay un portafolio activo al que importar.</string>
+    <string name="portfolio46_err_history_fetch_failed">No se pudieron obtener las transacciones de esta dirección. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="portfolio46_fetching_transactions">Obteniendo transacciones…</string>
+    <string name="portfolio46_fetching_prices">Obteniendo precios…</string>
+    <string name="portfolio46_create_a_portfolio">Crear un portafolio</string>
+    <string name="portfolio46_create_portfolio">Crear portafolio</string>
+    <string name="portfolio46_no_portfolio_yet">Aún no tienes un portafolio. Crea uno para añadirle transacciones.</string>
+</resources>

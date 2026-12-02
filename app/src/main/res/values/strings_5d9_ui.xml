@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">Amount must be greater than zero</string>
+    <string name="ui_err_admin_membership">Only the group admin can change membership.</string>
+    <string name="ui_err_admin_group_photo">Only the group admin can change the group photo.</string>
+    <string name="ui_err_admin_rename">Only the group admin can rename the group.</string>
+    <string name="ui_err_admin_resend_invites">Only the group admin can resend invites.</string>
+    <string name="ui_err_unknown_group">Unknown group.</string>
+    <string name="ui_err_invalid_channel_name">Invalid channel name</string>
+    <string name="ui_err_rest_api_busy">The Kaspa REST API is busy</string>
+    <string name="ui_err_indexer_not_answering">The indexer isn\'t answering</string>
+    <string name="ui_err_too_much_history">Too much history to read from the chain</string>
+    <string name="ui_err_not_enough_kaspa">Not enough Kaspa: you have %1$s KAS and this needs %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">This send needs more than %1$d inputs. Compound (consolidate) this address\'s UTXOs first, then try again.</string>
+    <string name="ui_err_too_many_inputs">Too many inputs selected (%1$d). Kaspa transactions are limited to about %2$d inputs - select fewer, or compound this address first.</string>
+    <string name="ui_err_renamed_members">Renamed, but %1$d member(s) may not have received the update yet.</string>
+    <string name="ui_err_group_key_members">The group key changed, but %1$d member(s) may not have received it yet.</string>
+    <string name="ui_err_invites_not_sent">%1$d invite(s) still could not be sent.</string>
+    <string name="ui_never">Never</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">Hậu</string>
+    <string name="names46_rook">Xe</string>
+    <string name="names46_bishop">Tượng</string>
+    <string name="names46_knight">Mã</string>
+    <string name="names46_pawn">Tốt</string>
+    <string name="names46_king">Vua</string>
+    <string name="names46_update_k_usernames">Hãy cập nhật K để dùng tên người dùng.</string>
+    <string name="names46_usernames_still_loading">Tên người dùng vẫn đang tải. Hãy thử lại sau giây lát.</string>
+    <string name="names46_usernames_went_wrong">Đã xảy ra lỗi với tên người dùng. Hãy thử lại sau giây lát.</string>
+    <string name="names46_offer_amount_changed">Đề nghị này có số tiền khác với số đã hiển thị. Chưa có gì được gửi.</string>
+</resources>

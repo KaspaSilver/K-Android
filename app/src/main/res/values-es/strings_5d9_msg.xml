@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Messaging, contacts, push and share (iOS 5d9bb760, audit 2026-12-01). -->
+<resources>
+    <string name="msg_not_saved">No guardado</string>
+    <string name="msg_own_account_not_saved">Esta dirección es una de tus propias cuentas, así que no se guardaron su nombre ni su ajuste de notificaciones.</string>
+    <string name="msg_started_a_conversation">Inició una conversación</string>
+    <string name="msg_accepted_your_request">Aceptó tu solicitud de comunicación</string>
+</resources>

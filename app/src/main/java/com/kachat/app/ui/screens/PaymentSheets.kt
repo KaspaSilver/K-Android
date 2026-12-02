@@ -107,6 +107,9 @@ fun SendKasSheet(
     /** The From address itself, for the Review. */
     sourceAddress: String?,
     walletViewModel: WalletViewModel,
+    /** Who it goes to, for the Review's To row with their picture and full address (iOS
+     *  46bde0ad `SendReviewParty`, owner 2026-12-01). Null keeps the name-only row. */
+    recipientAddress: String? = null,
     /** A warning on the Review (iOS 710fdc0, IOS-086): a chat payment From a spending address
      *  while the chatting address is empty, which can't tell the payee about it yet. */
     fromWarning: String? = null,
@@ -279,6 +282,7 @@ fun SendKasSheet(
                 ) {
                     SendKasReview(
                         recipientName = recipientName,
+                        recipientAddress = recipientAddress,
                         sourceName = sourceName,
                         sourceAddress = sourceAddress,
                         amountSompi = amountSompi,
@@ -328,6 +332,7 @@ private enum class SendKasStep { FROM, AMOUNT, REVIEW, FEE }
 @Composable
 private fun SendKasReview(
     recipientName: String,
+    recipientAddress: String?,
     sourceName: String,
     sourceAddress: String?,
     amountSompi: Long,
@@ -363,14 +368,23 @@ private fun SendKasReview(
         )
 
         SendReviewCard {
-            SendReviewRow(stringResource(R.string.to)) {
-                // iOS truncates a long address-like name in the middle, so it keeps its end.
-                MiddleEllipsisText(recipientName, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            // both sides with their picture, name and full address, as Send Kaspa's Review (iOS
+            // 46bde0ad, owner 2026-12-01): the chat's Send KAS and a tip
+            if (recipientAddress != null) {
+                SendReviewParty(label = stringResource(R.string.to), address = recipientAddress, name = recipientName, isRecipient = true)
+            } else {
+                SendReviewRow(stringResource(R.string.to)) {
+                    // iOS truncates a long address-like name in the middle, so it keeps its end.
+                    MiddleEllipsisText(recipientName, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
             HorizontalDivider(color = colors.divider)
-            SendReviewRow(stringResource(R.string.from)) {
-                SendReviewValue(sourceName)
-                sourceAddress?.let { SendReviewAddress(it) }
+            if (sourceAddress != null) {
+                SendReviewParty(label = stringResource(R.string.from), address = sourceAddress, fallbackName = sourceName)
+            } else {
+                SendReviewRow(stringResource(R.string.from)) {
+                    SendReviewValue(sourceName)
+                }
             }
             HorizontalDivider(color = colors.divider)
             SendReviewRow(stringResource(R.string.total)) {

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">این پست قبلاً منتشر شده است، بنابراین نمی‌توان آن را ویرایش کرد.</string>
+    <string name="posts_turned_off">پست‌ها خاموش است.</string>
+    <string name="posts_changes_being_saved">تغییرات این پست در حال ذخیره است. چند لحظه دیگر دوباره امتحان کنید.</string>
+    <string name="posts_busy_right_now">این پست در حال حاضر مشغول است. چند لحظه دیگر دوباره امتحان کنید.</string>
+    <string name="posts_changed_while_editing">این پست در حین ویرایش شما تغییر کرد، بنابراین تغییرات شما ذخیره نشد.</string>
+    <string name="posts_couldnt_check_gone_out">نتوانستیم بررسی کنیم که این پست ارسال شده است یا نه، بنابراین تغییری نکرد. چند لحظه دیگر دوباره امتحان کنید.</string>
+    <string name="posts_about_to_go_out">این پست در آستانهٔ انتشار است، بنابراین نمی‌توان آن را ویرایش کرد.</string>
+    <string name="posts_edit_saved_in_drafts">پست ویرایش‌شده زمان‌بندی نشد. در پیش‌نویس‌ها ذخیره شده است.</string>
+    <string name="posts_edit_saved_in_other_drafts">حساب عوض شد، بنابراین پست ویرایش‌شده زمان‌بندی نشد. در پیش‌نویس‌های همان حساب ذخیره شده است.</string>
+    <string name="posts_couldnt_save_changes">ذخیرهٔ تغییرات ممکن نشد</string>
+    <string name="posts_edit_scheduled_post">ویرایش پست زمان‌بندی‌شده</string>
+    <string name="posts_too_long_for_coins">این پست برای سکه‌هایی که روی آن‌ها زمان‌بندی شده بیش از حد طولانی است. آن را لغو کنید و دوباره زمان‌بندی کنید.</string>
+    <string name="posts_banner_liked">%1$s پست شما را پسندید</string>
+    <string name="posts_banner_disliked">%1$s پست شما را نپسندید</string>
+    <string name="posts_banner_tipped">%1$s به پست شما انعام داد</string>
+    <string name="posts_banner_tipped_amount">%1$s به پست شما انعام داد: %2$s</string>
+    <string name="posts_banner_replied">%1$s به پست شما پاسخ داد</string>
+    <string name="posts_banner_quoted">%1$s پست شما را نقل کرد</string>
+    <string name="posts_banner_reposted">%1$s پست شما را بازنشر کرد</string>
+    <string name="posts_banner_followed">%1$s شما را دنبال کرد</string>
+    <string name="posts_banner_mentioned">%1$s در یک پست از شما نام برد</string>
+    <string name="posts_banner_interacted">%1$s با پست شما تعامل کرد</string>
+</resources>

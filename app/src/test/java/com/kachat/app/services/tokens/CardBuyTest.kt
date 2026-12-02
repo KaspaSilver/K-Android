@@ -193,7 +193,12 @@ class CardBuyTest {
         assertEquals(CardBuyTracker.FollowAction.KEEP_CURRENT, CardBuyTracker.followAction(paid, "sess_other", paid = false))
         assertEquals(CardBuyTracker.FollowAction.START_NEW, CardBuyTracker.followAction(paid, "sess_other", paid = true))
         // once it's over, a new order takes its place
-        assertEquals(CardBuyTracker.FollowAction.START_NEW, CardBuyTracker.followAction(paid.copy(stage = CardBuy.Stage.ARRIVED), "sess_other", paid = false))
+        assertEquals(CardBuyTracker.FollowAction.START_NEW, CardBuyTracker.followAction(paid.copy(stage = CardBuy.Stage.REFUNDED), "sess_other", paid = false))
+        // except a Buy Kaspa order whose kUSDT arrived: its Swap to Kaspa still waits (iOS
+        // 46bde0ad, audit 2026-12-01-3 W3); a kUSDT-only one is over once it arrives
+        assertEquals(CardBuyTracker.FollowAction.KEEP_CURRENT, CardBuyTracker.followAction(paid.copy(stage = CardBuy.Stage.ARRIVED), "sess_other", paid = false))
+        assertEquals(CardBuyTracker.FollowAction.START_NEW, CardBuyTracker.followAction(paid.copy(stage = CardBuy.Stage.ARRIVED), "sess_other", paid = true))
+        assertEquals(CardBuyTracker.FollowAction.START_NEW, CardBuyTracker.followAction(paid.copy(stage = CardBuy.Stage.ARRIVED, kusdtOnly = true), "sess_other", paid = false))
         // an unpaid one is replaced by anything
         assertEquals(CardBuyTracker.FollowAction.START_NEW, CardBuyTracker.followAction(buy, "sess_other", paid = false))
         assertEquals(CardBuyTracker.FollowAction.START_NEW, CardBuyTracker.followAction(null, "sess_other", paid = false))

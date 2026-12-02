@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Phí tên người dùng</string>
+    <string name="kn_fee_stats_last7">7 ngày qua</string>
+    <string name="kn_fee_stats_last30">30 ngày qua</string>
+    <string name="kn_fee_stats_note">Giá của tên người dùng được trả cho thợ đào Kaspa dưới dạng phí mạng. K không lấy gì cả.</string>
+    <string name="kn_fee_stats_failed">Không thể tải phí tên người dùng.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Frais des noms d\'utilisateur</string>
+    <string name="kn_fee_stats_last7">7 derniers jours</string>
+    <string name="kn_fee_stats_last30">30 derniers jours</string>
+    <string name="kn_fee_stats_note">Le prix d\'un nom d\'utilisateur est versé aux mineurs de Kaspa comme frais de réseau. K ne prend rien.</string>
+    <string name="kn_fee_stats_failed">Impossible de charger les frais des noms d\'utilisateur.</string>
+</resources>

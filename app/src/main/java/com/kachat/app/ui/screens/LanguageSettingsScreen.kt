@@ -88,6 +88,8 @@ fun applyAppLanguage(language: AppLanguage) {
     } else {
         LocaleListCompat.forLanguageTags(language.tag)
     }
+    // copied for pushes handled with no activity running (iOS 5d9bb760, audit 2026-12-01 M11)
+    com.kachat.app.util.AppText.rememberLanguage(locales.toLanguageTags())
     AppCompatDelegate.setApplicationLocales(locales)
 }
 

@@ -1358,15 +1358,25 @@ fun MainShell(
                     // Runs on under the dock, as iOS's content runs on under its tab bar.
                     CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                         if (tab == AppTab.HUB) {
-                            Box(Modifier.fillMaxSize()) {
-                                KaspaHubScreen(content = { section -> tabContent(section) })
-                                // Kaspa Hub off the dock: the section full screen with an X (iOS
-                                // 09c9e601 `sectionWithoutHub`); Kasshi has its own.
-                                if (AppTab.HUB !in dockTabs && hubOpenSection != null && hubOpenSection != AppTab.KASSHI) {
-                                    com.kachat.app.ui.screens.SectionWithoutHubClose(
-                                        modifier = Modifier.align(Alignment.TopEnd),
-                                        onClose = { HubRouter.close() },
-                                    )
+                            // Kaspa Hub off the dock: the section full screen with a Close (iOS
+                            // 09c9e601 `sectionWithoutHub`); Kasshi has its own. The Close sits in
+                            // its own strip at the bottom, which the section makes room for: over
+                            // the top-right corner it covered each section's own button there
+                            // (iOS 5d9bb760, audit 2026-12-01 L16).
+                            val closeStrip = AppTab.HUB !in dockTabs && hubOpenSection != null && hubOpenSection != AppTab.KASSHI
+                            // The strip steps aside while the keyboard is up, so it doesn't ride
+                            // the keyboard between a field and its Continue (iOS 46bde0ad, audit
+                            // 2026-12-01-2 L34).
+                            val keyboardUp = WindowInsets.isImeVisible
+                            Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().weight(1f)) {
+                                    // the strip takes the bottom inset: the section reserves none
+                                    CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides if (closeStrip) 0.dp else dockInset) {
+                                        KaspaHubScreen(content = { section -> tabContent(section) })
+                                    }
+                                }
+                                if (closeStrip && !keyboardUp) {
+                                    com.kachat.app.ui.screens.SectionWithoutHubClose(onClose = { HubRouter.close() })
                                 }
                             }
                         } else {
@@ -1422,7 +1432,8 @@ fun MainShell(
                         channelName = channel,
                         onBack = { navController.popBackStack() },
                         navController = navController,
-                        // A sender's View Profile: their KaPost profile.
+                        // An @'s KaPost profile; a sender's View Profile opens User Info since iOS
+                        // 5d9bb760 (the room navigates to it itself).
                         // Your own (View Profile, an @ of you): the Profile tab (iOS d089011f).
                         onOpenKaPostProfile = { address ->
                             com.kachat.app.ui.screens.KaPostsDeepLink.openProfile(address)
@@ -1716,7 +1727,11 @@ fun MainShell(
                 // The messages run on under the dock, as iOS's do under its tab bar; the composer
                 // sits just above it (LocalDockInset, see threadDockInset).
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides threadDockInset(dockInset)) {
-                    GroupChatThreadScreen(navController = navController, groupId = groupId, chatViewModel = chatViewModel, walletViewModel = walletViewModel)
+                    // a fresh screen per group, never one group's state reused for another (iOS
+                    // 46bde0ad `.id(group.id)`, audit 2026-12-01-3 C3)
+                    key(groupId) {
+                        GroupChatThreadScreen(navController = navController, groupId = groupId, chatViewModel = chatViewModel, walletViewModel = walletViewModel)
+                    }
                 }
             }
 

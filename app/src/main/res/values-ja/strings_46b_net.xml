@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">有効なサーバー URL ではないようです。</string>
+    <string name="net46_nc_sign_in_first">Nextcloud に接続する前に K アカウントにサインインしてください。</string>
+    <string name="net46_nc_unexpected_response">Nextcloud サーバーから予期しない応答がありました。</string>
+    <string name="net46_nc_no_backup_found">このNextcloudサーバーにKのバックアップが見つかりませんでした。</string>
+    <string name="net46_nc_backup_locked">Nextcloud がバックアップファイルをロックしています（HTTP 423）。別のデバイスまたは同期が現在読み書き中です。1 分後にもう一度お試しください。繰り返し起こる場合は、サーバー上のロックが残っています。occ で解除してください（メンテナンスモードをオン、ファイルロックを空にして、オフ）。</string>
+    <string name="net46_backup_decrypt_failed">バックアップを復号できませんでした。別のアカウントのものかもしれません。</string>
+    <string name="net46_nc_http_error">Nextcloud が HTTP %1$d を返しました。</string>
+    <string name="net46_nc_download_stopped">バックアップのダウンロードが途中で止まりました（%1$d / %2$d バイト）。サーバー上は何も変更されていないので、安全にやり直せます。</string>
+    <string name="net46_nc_upload_cut_off">バックアップのアップロードが途中で切れました。サーバーに保存されたのは %1$d / %2$d バイトです。このデバイスと Nextcloud の間の何かが、大きなアップロードを途中で終わらせています。</string>
+</resources>

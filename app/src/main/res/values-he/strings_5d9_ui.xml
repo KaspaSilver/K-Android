@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">הסכום חייב להיות גדול מאפס</string>
+    <string name="ui_err_admin_membership">רק מנהל הקבוצה יכול לשנות את החברים.</string>
+    <string name="ui_err_admin_group_photo">רק מנהל הקבוצה יכול לשנות את תמונת הקבוצה.</string>
+    <string name="ui_err_admin_rename">רק מנהל הקבוצה יכול לשנות את שם הקבוצה.</string>
+    <string name="ui_err_admin_resend_invites">רק מנהל הקבוצה יכול לשלוח שוב הזמנות.</string>
+    <string name="ui_err_unknown_group">קבוצה לא ידועה.</string>
+    <string name="ui_err_invalid_channel_name">שם חדר לא תקין</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API עמוס</string>
+    <string name="ui_err_indexer_not_answering">האינדקסר לא עונה</string>
+    <string name="ui_err_too_much_history">יש יותר מדי היסטוריה לקריאה מהשרשרת</string>
+    <string name="ui_err_not_enough_kaspa">אין מספיק Kaspa: יש לכם %1$s KAS ונדרשים %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">השליחה הזו צריכה יותר מ-%1$d קלטים. אחדו קודם את ה-UTXO של הכתובת הזו ונסו שוב.</string>
+    <string name="ui_err_too_many_inputs">נבחרו יותר מדי קלטים (%1$d). עסקאות Kaspa מוגבלות לכ-%2$d קלטים - בחרו פחות, או אחדו קודם את הכתובת הזו.</string>
+    <string name="ui_err_renamed_members">השם שונה, אבל ייתכן ש-%1$d חברים עוד לא קיבלו את העדכון.</string>
+    <string name="ui_err_group_key_members">מפתח הקבוצה השתנה, אבל ייתכן ש-%1$d חברים עוד לא קיבלו אותו.</string>
+    <string name="ui_err_invites_not_sent">עדיין לא ניתן היה לשלוח %1$d הזמנות.</string>
+    <string name="ui_never">אף פעם</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Messaging, contacts, push and share (iOS 5d9bb760, audit 2026-12-01). -->
+<resources>
+    <string name="msg_not_saved">সংরক্ষিত হয়নি</string>
+    <string name="msg_own_account_not_saved">এই ঠিকানাটি আপনার নিজের অ্যাকাউন্টগুলোর একটি, তাই এর নাম ও বিজ্ঞপ্তি সেটিং সংরক্ষিত হয়নি।</string>
+    <string name="msg_started_a_conversation">কথোপকথন শুরু করেছে</string>
+    <string name="msg_accepted_your_request">আপনার যোগাযোগের অনুরোধ গ্রহণ করা হয়েছে</string>
+</resources>

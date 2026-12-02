@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">Bu gönderi zaten yayınlandı, bu yüzden düzenlenemez.</string>
+    <string name="posts_turned_off">Gönderiler kapalı.</string>
+    <string name="posts_changes_being_saved">Bu gönderideki değişiklikler kaydediliyor. Birazdan tekrar dene.</string>
+    <string name="posts_busy_right_now">Bu gönderi şu anda meşgul. Birazdan tekrar dene.</string>
+    <string name="posts_changed_while_editing">Bu gönderi sen düzenlerken değişti, bu yüzden değişikliklerin kaydedilmedi.</string>
+    <string name="posts_couldnt_check_gone_out">Bu gönderinin gönderilip gönderilmediği kontrol edilemedi, bu yüzden değiştirilmedi. Birazdan tekrar dene.</string>
+    <string name="posts_about_to_go_out">Bu gönderi birazdan yayınlanacak, bu yüzden düzenlenemez.</string>
+    <string name="posts_edit_saved_in_drafts">Düzenlenen gönderi zamanlanamadı. Taslaklara kaydedildi.</string>
+    <string name="posts_edit_saved_in_other_drafts">Hesap değişti, bu yüzden düzenlenen gönderi zamanlanmadı. O hesabın taslaklarına kaydedildi.</string>
+    <string name="posts_couldnt_save_changes">Değişiklikler kaydedilemedi</string>
+    <string name="posts_edit_scheduled_post">Zamanlanmış Gönderiyi Düzenle</string>
+    <string name="posts_too_long_for_coins">Bu gönderi, zamanlandığı coinler için fazla uzun. İptal edip yeniden zamanlayın.</string>
+    <string name="posts_banner_liked">%1$s gönderini beğendi</string>
+    <string name="posts_banner_disliked">%1$s gönderini beğenmedi</string>
+    <string name="posts_banner_tipped">%1$s gönderine bahşiş verdi</string>
+    <string name="posts_banner_tipped_amount">%1$s gönderine bahşiş verdi: %2$s</string>
+    <string name="posts_banner_replied">%1$s gönderine yanıt verdi</string>
+    <string name="posts_banner_quoted">%1$s gönderini alıntıladı</string>
+    <string name="posts_banner_reposted">%1$s gönderini yeniden paylaştı</string>
+    <string name="posts_banner_followed">%1$s seni takip etti</string>
+    <string name="posts_banner_mentioned">%1$s bir gönderide senden bahsetti</string>
+    <string name="posts_banner_interacted">%1$s gönderinle etkileşime geçti</string>
+</resources>

@@ -80,6 +80,8 @@ class WalletViewModel @Inject constructor(
     /** Delete Account removes KaPost's, Public Chats', KaPlay's, Cold Storage's, the Portfolio's
      *  and Trestly's data too (iOS 148a5331 `removeLocalData`). */
     private val accountFeatureCleanup: dagger.Lazy<com.kachat.app.services.AccountFeatureCleanup>,
+    /** Manage Addresses after a spending address's send (iOS 46bde0ad `settleSpendingChange`). */
+    private val changeSettler: com.kachat.app.services.SpendingChangeSettler,
 ) : ViewModel() {
 
     /**
@@ -152,7 +154,8 @@ class WalletViewModel @Inject constructor(
      *  (iOS 83806b3d BalanceToolbarLabel). */
     val fullBalance: StateFlow<String> = combine(walletService.balance, walletService.balanceKnown) { balance, known ->
         if (!known) "-- ${KaspaUnit.symbol}"
-        else "%.8f %s".format(java.util.Locale.US, balance.toDouble() / 100_000_000.0, KaspaUnit.symbol)
+        // The plain KAS figure, never a padded "12.50000000" (iOS 5d9bb760, audit 2026-12-01 L31).
+        else "${KaspaUnit.plain(balance)} ${KaspaUnit.symbol}"
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), "-- ${KaspaUnit.symbol}")
 
     val balanceSompi: StateFlow<Long> = walletService.balance
@@ -745,8 +748,18 @@ class WalletViewModel @Inject constructor(
     suspend fun reserveFreshSpendingAddress(): String? = withContext(Dispatchers.IO) {
         try {
             val account = walletManager.spendingSweepAccount() ?: return@withContext null
-            walletManager.verifyFreshQuantumIndex(account) { walletService.spendingAddressUsedState(it) }
-            walletManager.allocateFreshQuantumIndices(1, account).firstOrNull()?.second
+            // A send's change may take the probed slot while the probe awaits (iOS 5d9bb760,
+            // audit 2026-12-01 L2): the reservation then lands past it, and that slot is checked
+            // too; one with history is passed (it's behind the chain's end now) for the next.
+            var reserved: String? = null
+            for (attempt in 0 until WalletManager.MAX_USED_FRESH_QUANTUM_SKIPS) {
+                val probed = walletManager.verifyFreshQuantumIndex(account) { walletService.spendingAddressUsedState(it) }
+                val slot = walletManager.allocateFreshQuantumIndices(1, account).firstOrNull() ?: break
+                reserved = slot.second
+                if (slot.first == probed || walletService.spendingAddressUsedState(slot.second) != true) break
+                reserved = null
+            }
+            reserved
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -846,6 +859,10 @@ class WalletViewModel @Inject constructor(
          *  changed since the Review) fails with [com.kachat.app.services.SendFeeChangedException]
          *  and sends nothing (iOS d23e6f7a `expectedFeeSompi`). */
         expectedFeeSompi: Long? = null,
+        /** The address the screen shows for [index]. The send is acted on by index, so it refuses
+         *  when that index is now another address (an account switched under the screen; iOS
+         *  5d9bb760 `expectedAddress`, audit 2026-11-28 L7, 2026-12-01 L1). Null skips the check. */
+        expectedAddress: String? = null,
     ) {
         sends.start(sendId)
         // Off the main thread: the key derivation and signing would freeze the screen.
@@ -861,6 +878,10 @@ class WalletViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 sends.finish(sendId, Result.failure(e))
+                return@launch
+            }
+            if (expectedAddress != null && !expectedAddress.equals(fromAddress, ignoreCase = true)) {
+                sends.finish(sendId, Result.failure(IllegalStateException(appContext.getString(R.string.swap09c_not_this_account))))
                 return@launch
             }
             // Fresh change index for the primary (and a quantum source, its key being revealed by
@@ -882,14 +903,21 @@ class WalletViewModel @Inject constructor(
                 sends.finish(sendId, Result.failure(IllegalStateException(appContext.getString(R.string.could_not_derive_the_quantum_addresss_key))))
                 return@launch
             }
-            // A self-send (Compound) still consolidates into the address itself, shield off.
+            // A legacy self-send (Compound) still consolidates into the address itself; a quantum
+            // one moves to a fresh quantum slot: the spend puts its key on chain (iOS 5d9bb760,
+            // audit 2026-12-01 M2, as Cold Storage's compound). Same script length, so the
+            // Review's fee holds.
             // Picked, not revealed: held as in flight so nothing else gets the same slot, and
             // given back if the send fails ([WalletManager.pickFreshQuantumChange]). Checked on
             // chain first: a slot that already has history is skipped (iOS da2c8e2
             // `verifiedFreshQuantumIndex`, IOS-101 / AND-049). Slot and address from the source's
             // account, whichever is active once the probe returns (iOS fb2323e
             // `verifiedFreshQuantumSlot`, IOS-109 / AND-056 follow-up).
-            val fresh = if (owner != null && !isSelfSend && (isQuantumSource || index == activeIndex)) {
+            // A quantum source always takes one; a legacy primary only when the send empties it
+            // (owner, 2026-12-01, iOS 46bde0ad: Manage Addresses only grows when you add an
+            // address), decided once the coins are known ([emptiedPick] below); otherwise the
+            // change stays on the address, and so does the primary.
+            val fresh = if (owner != null && isQuantumSource) {
                 // a slot that can't be derived is no slot: handled just below, never a crash
                 try {
                     walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.spendingAddressUsedState(it) }
@@ -902,30 +930,81 @@ class WalletViewModel @Inject constructor(
             // Never change back onto the key this spend reveals: a quantum source whose fresh
             // slot can't be derived stops here (iOS da2c8e2, IOS-104 / AND-052). A legacy source
             // keeps its fallback - change and primary stay put.
-            if (fresh == null && !isSelfSend && isQuantumSource) {
+            if (fresh == null && isQuantumSource) {
                 sends.finish(sendId, Result.failure(IllegalStateException(appContext.getString(com.kachat.app.R.string.quantum_next_address_failed))))
                 return@launch
             }
+            // The key below is derived from the account active now; the source and its change
+            // slot were taken before the probe's await. A switch meanwhile would mix the two:
+            // refused, nothing sent (iOS 5d9bb760, audit 2026-12-01 L1).
+            val stillSameAccount = walletManager.getActiveAccount()?.address == owner
+            val stillSameAddress = stillSameAccount && try {
+                walletManager.deriveSpendingAddress(index).equals(fromAddress, ignoreCase = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                fresh?.let { walletManager.finishQuantumChangePick(it, reveal = false) }
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (!stillSameAccount || !stillSameAddress) {
+                fresh?.let { walletManager.finishQuantumChangePick(it, reveal = false) }
+                sends.finish(sendId, Result.failure(IllegalStateException(appContext.getString(
+                    if (!stillSameAccount) R.string.not_sent_you_switched_accounts else R.string.swap09c_not_this_account
+                ))))
+                return@launch
+            }
+            // a quantum Compound's coins go to the fresh slot, never back onto the revealed key
+            val target = if (isSelfSend && isQuantumSource && fresh != null) fresh.address else toAddress
             // A send with no change (Max) leaves the fresh slot unrevealed and the primary where
             // it is: no empty quantum address appears (iOS 9e6d97bf). Set once the transaction is built.
             var noChangeOnFresh = false
+            // A legacy primary's fresh slot, claimed only once the send turned out to empty it
+            // (iOS 46bde0ad); and whether it did, with the coins it spent.
+            var emptiedPick: WalletManager.QuantumChangePick? = null
+            var sourceEmptied = false
+            var spentOutpoints: Set<String> = emptySet()
             val result = try {
                 walletEngine.sendKaspa(
-                    toAddress = toAddress,
+                    toAddress = target,
                     amountSompi = amountSompi,
                     fromAddress = fromAddress,
                     signingPrivateKey = walletManager.getSpendingPrivateKeyBytes(index),
                     changeAddress = fresh?.address ?: fromAddress,
                     feeRateOverride = feeRateOverride,
-                    manualUtxos = manualUtxos,
+                    // A quantum source spends every coin, up to the cap, whatever coin control
+                    // picked (iOS 5d9bb760, audit 2026-12-01 M2); the Review priced that set.
+                    manualUtxos = manualUtxos.takeUnless { isQuantumSource },
                     extraFeeSompi = extraFeeSompi,
                     senderRedeemScript = redeemScript,
                     expectedFeeSompi = expectedFeeSompi,
-                    onBuilt = { tx -> noChangeOnFresh = fresh != null && !tx.pays(fresh.address) },
+                    onBuilt = { tx ->
+                        val changeSlot = fresh ?: emptiedPick
+                        noChangeOnFresh = changeSlot != null && !tx.pays(changeSlot.address)
+                        spentOutpoints = tx.inputs.map { "${it.previousOutpoint.transactionId}:${it.previousOutpoint.index}" }.toSet()
+                    },
+                    spendEveryCoin = isQuantumSource,
+                    // a self-send (Compound) moves nothing out, so its coins don't steer the next
+                    // pick (iOS 46bde0ad, audit 2026-12-01-2 L3)
+                    marksUnknownOutcome = !isSelfSend,
+                    // The claim comes after the coin reads: for [owner], the account whose key
+                    // signs, refused (nothing sent) when another is active by now (iOS 46bde0ad
+                    // `claimFreshChangeSlot(owner:)`, audit 2026-12-01-3 S1).
+                    freshChangeIfEmptied = if (isSelfSend || isQuantumSource || index != activeIndex || owner == null) null else suspend {
+                        if (walletManager.getActiveAccount()?.address != owner) {
+                            throw IllegalStateException(appContext.getString(R.string.not_sent_you_switched_accounts))
+                        }
+                        walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.spendingAddressUsedState(it) }
+                            ?.also { emptiedPick = it }?.address
+                    },
+                    onSourceEmptied = { emptied, _ -> sourceEmptied = emptied },
                 )
             } catch (e: Throwable) {
-                // outcome unknown: revealing a slot is always safe, handing it out again is not
-                fresh?.let { walletManager.finishQuantumChangePick(it, reveal = !noChangeOnFresh) }
+                // Outcome unknown: watched but hidden until it holds Kaspa, nothing replaced on an
+                // outcome nobody knows (iOS 46bde0ad `shown: false`).
+                (fresh ?: emptiedPick)?.let {
+                    if (!noChangeOnFresh) walletManager.revealSpendingAddress(it.walletAddress, it.index, shown = false)
+                    walletManager.finishQuantumChangePick(it, reveal = false)
+                }
                 if (e is kotlinx.coroutines.CancellationException) {
                     // Cancelled mid-submit: it may have gone, as an unknown outcome - the source's
                     // key may be on chain, and the send reads Not confirmed, not failed (audit
@@ -950,14 +1029,35 @@ class WalletViewModel @Inject constructor(
                 // the spend put this address's key on chain for good (self-sends included)
                 walletManager.markQuantumAddressSpent(fromAddress, owner = owner)
             }
-            if (fresh != null) {
-                walletManager.finishQuantumChangePick(fresh, reveal = mayHaveGone && !noChangeOnFresh)
-                if (result.isSuccess && index == activeIndex && !noChangeOnFresh) {
-                    // The primary follows its change onto the fresh address. Manage Addresses
-                    // reloads below and moves its star. Spent from some other address: its change
-                    // is listed and the primary stays (iOS 4f8e14bb).
-                    walletManager.setSpendingAddressIndex(fresh.walletAddress, fresh.index)
+            val changeSlot = fresh ?: emptiedPick
+            if (changeSlot != null) {
+                if (result.isSuccess && !noChangeOnFresh) {
+                    // The primary follows its change onto the fresh address (Manage Addresses
+                    // reloads below and moves its star); an emptied source is replaced by it,
+                    // named after it and hidden as waiting (iOS 46bde0ad `settleSpendingChange`).
+                    // Settled before the in-flight hold goes.
+                    try {
+                        changeSettler.settle(
+                            sourceIndex = index, changeIndex = changeSlot.index, sourceEmptied = sourceEmptied,
+                            owner = changeSlot.walletAddress, primaryFollows = index == activeIndex,
+                            sourceAddress = fromAddress, spentOutpoints = spentOutpoints,
+                        )
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        walletManager.finishQuantumChangePick(changeSlot, reveal = true)
+                        throw e
+                    } catch (e: Exception) {
+                        walletManager.revealSpendingAddress(changeSlot.walletAddress, changeSlot.index)
+                    }
+                    walletManager.finishQuantumChangePick(changeSlot, reveal = false)
+                } else {
+                    // an unknown outcome: watched but hidden until it holds Kaspa (iOS 46bde0ad)
+                    if (mayHaveGone && !noChangeOnFresh) {
+                        walletManager.revealSpendingAddress(changeSlot.walletAddress, changeSlot.index, shown = false)
+                    }
+                    walletManager.finishQuantumChangePick(changeSlot, reveal = false)
                 }
+                // Tips From follows the change in [SpendingChangeSettler.settle] (iOS 46bde0ad
+                // `followChange`, audit 2026-12-01-2 M4), only for an accepted send.
             }
             sends.finish(sendId, result)
             // Another account's primary moves without touching what is on screen now (iOS
@@ -988,8 +1088,11 @@ class WalletViewModel @Inject constructor(
         val fetched = walletEngine.fetchUtxosOrThrow(address)
         // A chat payment spends confirmed, non-coinbase coins from any From (audit A5,
         // KaspaWalletEngine.sendSpendingPayment), so it is priced on those.
+        // A quantum source's chat payment spends its mature mining rewards too (iOS 46bde0ad
+        // `quantumSendSet`, audit 2026-12-01-2 L2); [fetchUtxosOrThrow] drops unripe ones.
+        val quantumPayment = chatPayment && sourceIndex != null && WalletManager.isQuantumIndex(sourceIndex)
         val spendable = if (sourceIndex == null || chatPayment) {
-            fetched.filter { !it.utxoEntry.isCoinbase && it.utxoEntry.blockDaaScore > 0 }
+            fetched.filter { (quantumPayment || !it.utxoEntry.isCoinbase) && it.utxoEntry.blockDaaScore > 0 }
         } else {
             fetched
         }
@@ -1030,17 +1133,53 @@ class WalletViewModel @Inject constructor(
         chatPayment: Boolean = false,
     ): SendFeeModel.SendFeeEstimate {
         val spendable = spendableForEstimate(address, sourceIndex, chatPayment)
-        return SendFeeModel.estimate(
+        // A quantum source spends every coin it can, whatever coin control says (iOS 5d9bb760,
+        // audit 2026-12-01 M2): priced on that set, and the coins it leaves (past the cap, or
+        // unripe mining rewards: iOS 46bde0ad `quantumSendSet`, audit 2026-12-01-2 L2) are named
+        // on the Review.
+        val isQuantumSource = sourceIndex != null && WalletManager.isQuantumIndex(sourceIndex)
+        val quantumCoins = if (isQuantumSource) KaspaUtxoSelector.quantumSourceCoins(spendable) else null
+        val manual = quantumCoins ?: resolveReviewSelection(manualUtxos, spendable)
+        // Change is priced at the script the send puts it on: a quantum source's goes to a fresh
+        // quantum slot (the same script length as its own); a regular source keeps its change
+        // unless the send empties it, then it goes to a fresh quantum slot, a byte longer (owner,
+        // 2026-12-01, iOS 46bde0ad `estimatePaymentFee` / `estimateSpendingAddressWithdrawalFee`):
+        // the same choice the send makes, so the fee matches.
+        fun priced(changeScriptLen: Int) = SendFeeModel.estimate(
             utxos = spendable,
-            manual = resolveReviewSelection(manualUtxos, spendable),
+            manual = manual,
             amountSompi = amountSompi,
             payloadSize = ChatPaymentPricing.payloadSize(chatPayment, sourceIndex, payloadSize),
             recipientScriptLen = recipientScriptLen,
-            changeScriptLen = if (chatPayment && sourceIndex != null) SendFeeModel.P2SH_SCRIPT_LEN
-                else sendChangeScriptLen(address, sourceIndex, toAddress),
+            changeScriptLen = changeScriptLen,
             signatureScriptSize = WalletManager.signatureScriptSize(sourceIndex),
             extraFeeSompi = extraFeeSompi,
         )
+        var estimate = priced(scriptLen(address))
+        val mayMoveChange = sourceIndex != null && !isQuantumSource && !toAddress.equals(address, ignoreCase = true) &&
+            (chatPayment || sourceIndex == walletManager.getActiveAccount()?.spendingAddressIndex)
+        if (mayMoveChange) {
+            val listed = try {
+                walletEngine.fetchListedUtxosOrThrow(address)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (listed != null && com.kachat.app.services.SourceEmptiedRule.emptiesSource(listed, estimate.spentOutpoints) { walletEngine.isReserved(it.outpoint) }) {
+                estimate = try { priced(SendFeeModel.P2SH_SCRIPT_LEN) } catch (e: Exception) { estimate }
+            }
+        }
+        if (quantumCoins == null) return estimate
+        val listed = try {
+            walletEngine.fetchListedUtxosOrThrow(address)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            spendable
+        }
+        val listedCount = listed.count { !chatPayment || it.utxoEntry.blockDaaScore > 0L }
+        return estimate.copy(coinsLeftBehind = maxOf(spendable.size, listedCount) - quantumCoins.size)
     }
 
     /** A Max: the amount, and whether it is what one transaction's largest coins can carry rather
@@ -1072,16 +1211,30 @@ class WalletViewModel @Inject constructor(
         chatPayment: Boolean = false,
     ): MaxSendable {
         val spendable = spendableForEstimate(address, sourceIndex, chatPayment)
-        val picked = resolveReviewSelection(manualUtxos, spendable)
-        val chunk = if (picked == null) oneTransactionChunk(spendable) else null
-        val coins = picked ?: chunk ?: spendable
+        // a quantum source's Max is over the coins its send spends, coin control aside (iOS
+        // 5d9bb760, audit 2026-12-01 M2)
+        val quantumCoins = if (sourceIndex != null && WalletManager.isQuantumIndex(sourceIndex)) {
+            KaspaUtxoSelector.quantumSourceCoins(spendable)
+        } else null
+        val picked = if (quantumCoins != null) null else resolveReviewSelection(manualUtxos, spendable)
+        val chunk = if (quantumCoins == null && picked == null) oneTransactionChunk(spendable) else null
+        val coins = quantumCoins ?: picked ?: chunk ?: spendable
         return MaxSendable(
             maxOrThrow(
                 coins, address, sourceIndex, feeMultiplier, customExtraFeeSompi, recipientScriptLen,
                 payloadSize = ChatPaymentPricing.payloadSize(chatPayment, sourceIndex, payloadSize),
                 changeScriptLen = if (chatPayment && sourceIndex != null) SendFeeModel.P2SH_SCRIPT_LEN else null,
             ),
-            cappedAtInputLimit = chunk != null,
+            // a quantum source's Max also leaves unripe mining rewards behind (iOS 46bde0ad
+            // `quantumSendSet`, audit 2026-12-01-2 L2)
+            cappedAtInputLimit = chunk != null || (quantumCoins != null && quantumCoins.size < maxOf(spendable.size,
+                try {
+                    walletEngine.fetchListedUtxosOrThrow(address).count { !chatPayment || it.utxoEntry.blockDaaScore > 0L }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    spendable.size
+                })),
         )
     }
 
@@ -1090,7 +1243,12 @@ class WalletViewModel @Inject constructor(
      *  first, the order the selector adds them in, so a Max from it is what the send builds. */
     private fun oneTransactionChunk(spendable: List<UtxoEntry>): List<UtxoEntry>? {
         if (spendable.size <= KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION) return null
-        return spendable.sortedByDescending { it.utxoEntry.amount }.take(KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION)
+        // After a "Not confirmed" send the selector leads with one of its coins, wherever it
+        // ranks, so the chunk does too (iOS 46bde0ad, audit 2026-12-01-2 L1, as Cold Storage's
+        // Max): without it Max was the 80 largest, a sum the lead plus 79 others can't reach.
+        val lead = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(spendable)
+        return KaspaUtxoSelector.leadingWith(lead, spendable.sortedByDescending { it.utxoEntry.amount })
+            .take(KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION)
     }
 
     /** [coins]' total less the send-all fee, priced on two outputs as the first selection tries
@@ -1123,29 +1281,6 @@ class WalletViewModel @Inject constructor(
         runCatching { KaspaAddress.getScriptPublicKey(address).length / 2 }.getOrDefault(SendFeeModel.STANDARD_SCRIPT_LEN)
 
     /**
-     * The script a send's change is priced at, the one the send will put it on (iOS 4f8e14bb
-     * `estimateSpendingAddressWithdrawalFee`): a legacy primary's change goes to a fresh quantum
-     * slot, a byte longer than its own P2PK, which costs more than the Review's margin and had
-     * every such send refused at the swipe. No slot derivable: the send keeps the change on the
-     * source, and so does this.
-     */
-    private suspend fun sendChangeScriptLen(address: String, sourceIndex: Int?, toAddress: String?): Int {
-        val isLegacyPrimary = sourceIndex != null && !WalletManager.isQuantumIndex(sourceIndex) &&
-            sourceIndex == walletManager.getActiveAccount()?.spendingAddressIndex
-        if (!isLegacyPrimary || toAddress.equals(address, ignoreCase = true)) return scriptLen(address)
-        val slotAddress = try {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                walletManager.deriveSpendingAddress(walletManager.nextFreshQuantumIndex())
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return scriptLen(address)
-        }
-        return scriptLen(slotAddress)
-    }
-
-    /**
      * The largest set of UTXOs that fit in a single mass-safe transaction (up to
      * [KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION], largest-first), plus the max self-send amount
      * for exactly that set. Kaspa caps a transaction's mass (~89 inputs), so a spending address's
@@ -1164,9 +1299,14 @@ class WalletViewModel @Inject constructor(
         feeMultiplier: Long = 1L,
         customExtraFeeSompi: Long? = null,
     ): Pair<Long, List<UtxoEntry>> {
-        val chunk = walletEngine.fetchCompoundUtxosOrThrow(address)
-            .sortedByDescending { it.utxoEntry.amount }
-            .take(KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION)
+        val coins = walletEngine.fetchCompoundUtxosOrThrow(address)
+        // A quantum source's chunk is the set its send spends (iOS 5d9bb760 `quantumSourceCoins`,
+        // audit 2026-12-01 M2), so the two agree.
+        val chunk = if (WalletManager.isQuantumIndex(index)) {
+            KaspaUtxoSelector.quantumSourceCoins(coins)
+        } else {
+            coins.sortedByDescending { it.utxoEntry.amount }.take(KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION)
+        }
         return maxOrThrow(chunk, address, index, feeMultiplier, customExtraFeeSompi, scriptLen(address)) to chunk
     }
 
@@ -1758,7 +1898,9 @@ class WalletViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("WalletViewModel", "createAccountInOneTap failed", e)
-                _createAccountError.value = e.message ?: appContext.getString(R.string.something_went_wrong)
+                // Through the one user-facing mapper, never the raw message (iOS 5d9bb760, audit
+                // 2026-12-01 M11).
+                _createAccountError.value = UserFacingError.message(e, appContext.getString(R.string.something_went_wrong))
             } finally {
                 _isCreatingAccount.value = false
             }
@@ -2418,19 +2560,88 @@ class WalletViewModel @Inject constructor(
      *  rows are already visible, so tags fill in without blocking. */
     private fun refreshDomainOwningAddresses(addresses: List<String>) {
         if (addresses.isEmpty()) return
-        if (!com.kachat.app.services.kachatnames.KachatNamesService.isLaunched) {
-            _domainOwningAddresses.value = emptySet()
-            return
-        }
+        val owner = walletManager.getActiveAccount()?.address ?: return
+        val launched = com.kachat.app.services.kachatnames.KachatNamesService.isLaunched
+        if (!launched) _domainOwningAddresses.value = emptySet()
         viewModelScope.launch {
-            _domainOwningAddresses.value = try {
-                kachatRegistry.get().ownersOfNames(addresses)
+            // a names read that didn't complete says nothing about which addresses hold a name
+            // (iOS 46bde0ad `readOwnersOfNames`, audit 2026-12-01-3 S2)
+            val read = if (!launched) {
+                com.kachat.app.services.kachatnames.KachatNamesRegistry.NameOwnersRead(emptySet(), complete = true)
+            } else try {
+                kachatRegistry.get().readOwnersOfNames(addresses)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                emptySet()
+                com.kachat.app.services.kachatnames.KachatNamesRegistry.NameOwnersRead(emptySet(), complete = false)
+            }
+            if (walletManager.getActiveAccount()?.address != owner) return@launch
+            if (launched) _domainOwningAddresses.value = read.owners
+            // The one-time tidy, once balances, uses and names are known (owner, 2026-12-01).
+            // An incomplete names read leaves it for a later load, not marked done (S2).
+            if (read.complete && walletManager.needsEmptyUsedAddressCleanup(owner)) {
+                hideEmptyUsedAddressesOnce(owner, read.owners.map { it.lowercase() }.toSet())
             }
         }
+    }
+
+    /**
+     * Once per account (iOS 46bde0ad ManageAddressesView `hideEmptyUsedAddressesOnce`, owner
+     * 2026-12-01: "It should only add an address to my list if I explicitly added one"): the shown
+     * addresses K had added by itself (old send change, old requests) that are used and now empty
+     * are hidden. Kept: the primary, Tips From, anything holding or listed for kUSDT and an address
+     * holding a .kachat name. It waits for a load where every shown row's use and balance is known
+     * live, and reads the candidates' coins live once more first: when that fails it runs on a
+     * later load. Address Visibility brings any back.
+     */
+    private suspend fun hideEmptyUsedAddressesOnce(owner: String, nameOwners: Set<String>) {
+        fun stillOwner() = walletManager.getActiveAccount()?.address == owner
+        if (manageAddressesOwner != owner.lowercase()) return
+        val shown = _manageAddressesRaw.value.filter { !it.hidden }
+        // every shown row's use and balance known, else a later load does it (offline, a probe
+        // that failed, the saved list)
+        if (shown.isEmpty() || shown.any { !it.liveChecked || it.balanceUnknown }) return
+        val candidates = shown.filter { it.everUsed && it.balanceSompi == 0L && it.address.lowercase() !in nameOwners }
+        if (candidates.isEmpty()) {
+            walletManager.hideEmptyUsedAddressesOnce(owner, emptySet(), emptySet())
+            return
+        }
+        // a live read: the rows' balances may lag what just arrived
+        val funded = mutableSetOf<Int>()
+        for (entry in candidates) {
+            val listed = try {
+                walletEngine.fetchListedUtxosOrThrow(entry.address)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return
+            }
+            if (listed.isNotEmpty()) funded += entry.index
+        }
+        if (!stillOwner()) return
+        val tokens = tokenWallet.get()
+        val held = try {
+            tokens.freshHoldingIndices()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (!stillOwner()) return
+        val keep = tokens.listedSpendingIndices().toMutableSet()
+        keep += held ?: tokens.possibleHoldingIndices()
+        try {
+            settings.kaPostsTipSourceIndex(owner).first()?.let { keep += it }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        if (!stillOwner()) return
+        val empty = candidates.map { it.index }.filterNot { it in funded }.toSet()
+        val hidden = walletManager.hideEmptyUsedAddressesOnce(owner, empty, keep)
+        if (hidden.isEmpty() || !stillOwner() || manageAddressesOwner != owner.lowercase()) return
+        _manageAddressesRaw.value = _manageAddressesRaw.value.map { if (it.index in hidden) it.copy(hidden = true) else it }
     }
 
     val kaspaExplorer: StateFlow<com.kachat.app.models.KaspaExplorer> = settings.kaspaExplorer

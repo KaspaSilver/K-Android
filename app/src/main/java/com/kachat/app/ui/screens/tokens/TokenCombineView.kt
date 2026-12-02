@@ -100,7 +100,8 @@ private fun TokenCombineContent(
         try {
             val result = tokenViewModel.prepareCombine(holding)
             prepared = result.getOrNull()
-            if (prepared == null) prepareError = result.exceptionOrNull()?.message ?: context.getString(R.string.kusdt_build_failed)
+            // the app's own words for a failure (iOS 5d9bb760 `UserFacingError`, audit 2026-12-01 M11)
+            if (prepared == null) prepareError = com.kachat.app.util.UserFacingError.message(result.exceptionOrNull(), context.getString(R.string.kusdt_build_failed))
         } finally {
             isPreparing = false
         }

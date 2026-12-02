@@ -42,6 +42,53 @@ internal fun indexerFailureKind(error: IOException, metered: Boolean, nowMs: Lon
     return if (inGrace && KaPostsIndexerHealth.isHandoffError(error)) IndexerFailureKind.IGNORED else IndexerFailureKind.FAILURE
 }
 
+/** Marks an indexer probe step that a later step stands behind ([probeIndexer]): the interceptor
+ *  takes it off the request and doesn't count that step's HTTP failure (iOS 46bde0ad, audit
+ *  2026-12-01-3 U1). */
+const val INDEXER_PROBE_HEADER = "X-K-Indexer-Probe"
+
+/** The paths [probeIndexer] tries, in order: every K indexer serves the last two. */
+internal val INDEXER_PROBE_PATHS = listOf("metrics", "stats", "broadcast-channels")
+
+/**
+ * Whether the indexer answers, for the liveness checks (Connection Status, the once-a-minute
+ * recovery check; iOS 46bde0ad `probeIndexer`). `/metrics` first; when the server answers it with
+ * an HTTP error, cheap endpoints every K indexer serves are tried before it counts as a failure.
+ * On 2026-12-01 the indexer's `/metrics` returned 502 while every real read worked, so Connection
+ * Status read Degraded and an outage could never end (audit 2026-12-01-3 U1). Only the final
+ * outcome counts in [IndexerHealth]: the earlier steps carry [INDEXER_PROBE_HEADER], and a
+ * transport failure (no answer at all, counted by the interceptor) stops at once.
+ * [fetch] is [KasiaIndexerApi.probe].
+ */
+internal suspend fun probeIndexer(
+    fetch: suspend (path: String, probeStep: String?) -> retrofit2.Response<okhttp3.ResponseBody>,
+): Boolean {
+    for ((index, path) in INDEXER_PROBE_PATHS.withIndex()) {
+        val last = index == INDEXER_PROBE_PATHS.lastIndex
+        val response = try {
+            fetch(path, if (last) null else "1")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            // no answer from the server at all: another path won't do better
+            return false
+        } catch (e: Exception) {
+            if (last) return false
+            continue
+        }
+        val contentType = response.headers()["Content-Type"] ?: response.body()?.contentType()?.toString()
+        val answered = indexerProbeAnswered(response.code(), contentType)
+        response.body()?.close()
+        response.errorBody()?.close()
+        if (answered) return true
+    }
+    return false
+}
+
+/** One probe step's answer is the indexer working: a 2xx JSON answer (iOS: it decodes as JSON). */
+internal fun indexerProbeAnswered(code: Int, contentType: String?): Boolean =
+    code in 200..299 && classifyIndexerAnswer(code, contentType) == IndexerOutcome.ANSWERED
+
 /** One HTTP answer from the indexer. A body it couldn't decode is still the indexer answering: one
  *  odd row isn't an outage. Anything but JSON on a success is something else answering for it. */
 internal fun classifyIndexerAnswer(code: Int, contentType: String?): IndexerOutcome {
@@ -65,8 +112,12 @@ class IndexerHealthInterceptor(
     private val lastNetworkChangeAtMs: () -> Long = { 0L },
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
+        // A probe step a later one stands behind: its HTTP failure isn't counted, the probe's
+        // final step is (iOS 46bde0ad, audit 2026-12-01-3 U1). The marker never leaves the phone.
+        val probeStep = chain.request().header(INDEXER_PROBE_HEADER) != null
+        val request = if (probeStep) chain.request().newBuilder().removeHeader(INDEXER_PROBE_HEADER).build() else chain.request()
         val response = try {
-            chain.proceed(chain.request())
+            chain.proceed(request)
         } catch (e: IOException) {
             if (!chain.call().isCanceled() && isOnline()) {
                 when (indexerFailureKind(e, isMetered(), System.currentTimeMillis(), lastNetworkChangeAtMs())) {
@@ -80,6 +131,8 @@ class IndexerHealthInterceptor(
         when (classifyIndexerAnswer(response.code, contentType)) {
             IndexerOutcome.ANSWERED -> IndexerHealth.reportSuccess()
             IndexerOutcome.DOWN -> {
+                // a probe step's failure: the probe reads the answer itself and tries the next path
+                if (probeStep) return response
                 if (isOnline()) IndexerHealth.reportFailure()
                 if (response.isSuccessful) {
                     response.close()
@@ -110,9 +163,8 @@ internal class ResilientIndexerApi(
         if (IndexerHealth.claimRecoveryCheck()) {
             scope.launch {
                 try {
-                    val response = indexer.getMetrics()
-                    response.body()?.close()
-                    response.errorBody()?.close()
+                    // `/metrics`, then the cheap paths (iOS 46bde0ad, audit 2026-12-01-3 U1)
+                    probeIndexer { path, step -> indexer.probe(path, step) }
                 } catch (_: Exception) {
                     // the interceptor has already counted it
                 }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">يجب أن يكون المبلغ أكبر من صفر</string>
+    <string name="ui_err_admin_membership">يمكن لمشرف المجموعة فقط تغيير الأعضاء.</string>
+    <string name="ui_err_admin_group_photo">يمكن لمشرف المجموعة فقط تغيير صورة المجموعة.</string>
+    <string name="ui_err_admin_rename">يمكن لمشرف المجموعة فقط إعادة تسمية المجموعة.</string>
+    <string name="ui_err_admin_resend_invites">يمكن لمشرف المجموعة فقط إعادة إرسال الدعوات.</string>
+    <string name="ui_err_unknown_group">مجموعة غير معروفة.</string>
+    <string name="ui_err_invalid_channel_name">اسم الغرفة غير صالح</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API مشغول</string>
+    <string name="ui_err_indexer_not_answering">المفهرس لا يستجيب</string>
+    <string name="ui_err_too_much_history">السجل أكبر من أن يُقرأ من السلسلة</string>
+    <string name="ui_err_not_enough_kaspa">لا يوجد Kaspa كافٍ: لديك %1$s KAS وهذا يحتاج إلى %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">يحتاج هذا الإرسال إلى أكثر من %1$d مُدخل. ادمج UTXOs هذا العنوان أولًا، ثم حاول مرة أخرى.</string>
+    <string name="ui_err_too_many_inputs">تم تحديد مُدخلات كثيرة (%1$d). معاملات Kaspa محدودة بنحو %2$d مُدخل - حدّد عددًا أقل، أو ادمج هذا العنوان أولًا.</string>
+    <string name="ui_err_renamed_members">تمت إعادة التسمية، لكن ربما لم يتلقَّ %1$d من الأعضاء التحديث بعد.</string>
+    <string name="ui_err_group_key_members">تغيّر مفتاح المجموعة، لكن ربما لم يتلقَّه %1$d من الأعضاء بعد.</string>
+    <string name="ui_err_invites_not_sent">لا يزال تعذّر إرسال %1$d من الدعوات.</string>
+    <string name="ui_never">أبدًا</string>
+</resources>

@@ -596,6 +596,25 @@ class ChatRepository @Inject constructor(
         )
     }
 
+    /**
+     * Whether a push from [contact] is an ordinary chat, not a would-be Message Request (iOS
+     * 5d9bb760 `SharedDataManager.isAcceptedForExtension`, audit 2026-12-01 M6): a contact made only
+     * by looking at someone (a room member's User Info, a name typed there) isn't, so their first
+     * message goes through Who Can Message You? like a stranger's. See
+     * [ChatRequestStore.isAcceptedForPush].
+     */
+    suspend fun isAcceptedChat(contact: ContactEntity, myAddress: String = walletManager.getAddress()): Boolean {
+        val first = database.messageDao().getFirstMessageForContact(contact.id, myAddress)
+        return ChatRequestStore.isAcceptedForPush(
+            contactId = contact.id,
+            contactAddedAt = contact.addedAt,
+            myAddress = myAddress,
+            state = chatRequestStore.state(myAddress),
+            firstMessageAt = first?.blockTimestamp,
+            anySent = database.messageDao().hasSentToContact(contact.id, myAddress),
+        )
+    }
+
     fun isChatBlocked(address: String): Boolean = chatRequestStore.isBlocked(address)
 
     /** Push: records [address] as rung with "New message request"; false when it already was. */
@@ -1660,8 +1679,10 @@ class ChatRepository @Inject constructor(
         onChatProgress: suspend (done: Int, total: Int) -> Unit
     ): IncomingResyncResult {
         ensureStillActive(address)
+        // shown on the re-sync sheet, so in the app's language (iOS 46bde0ad `notConfigured`,
+        // audit 2026-12-01-2 M9)
         val api = networkService.indexerApi.value
-            ?: throw IllegalStateException("Not connected to the message indexer. Check your connection and try again.")
+            ?: throw IllegalStateException(appContext.getString(com.kachat.app.R.string.chats46_resync_indexer_unavailable))
         liveBaselineMs = settingsRepository.liveNotificationBaseline(address)
 
         syncHandshakes(address, api)
@@ -2055,6 +2076,11 @@ class ChatRepository @Inject constructor(
             val pending = pushedMessageQueue.entries(myAddress)
             val done = mutableSetOf<String>()
             for ((_, entries) in pending.groupBy { it.sender.lowercase() }) {
+                // Every fetch below suspends: an account switch meanwhile stops the pass, and
+                // what's left stays queued for this account, never fetched while another is
+                // signed in (iOS 46bde0ad, audit 2026-12-01-3 N7).
+                val stillActive = runCatching { walletManager.getAddress() }.getOrNull()
+                if (walletManager.isLoggedOut || stillActive == null || !stillActive.equals(myAddress, ignoreCase = true)) break
                 val sender = entries.first().sender
                 val open = entries.filter { entry ->
                     when {
@@ -2356,7 +2382,6 @@ class ChatRepository @Inject constructor(
             )
         )
 
-        val displayName = theirAlias ?: com.kachat.app.util.KaspaAddress.shortDisplay(sender)
         // The remote push is the only banner source while push is active, foreground or
         // background - see PushState. The sync still lands the handshake; it just no longer
         // announces it. Only a device with no push at all banners from here.
@@ -2366,8 +2391,14 @@ class ChatRepository @Inject constructor(
         ) {
             notificationHelper.show(
                 contactId = sender,
-                title = if (newStatus == "pending") "Request to communicate" else "Connected",
-                text = if (newStatus == "pending") "$displayName wants to connect" else "$displayName accepted your request",
+                // Named as the push names them (`displayName`, not the alias they sent), the
+                // body as iOS's in-app banner says it (iOS 5d9bb760 postInAppBanner, audit
+                // 2026-12-01 L11).
+                title = updatedContact.displayName,
+                text = com.kachat.app.util.tr(
+                    if (newStatus == "pending") com.kachat.app.R.string.msg_started_a_conversation
+                    else com.kachat.app.R.string.msg_accepted_your_request
+                ),
                 notificationOverride = ContactNotificationMode.fromName(existing?.notificationOverride),
                 dedupeTxId = handshake.txId
             )
@@ -3749,7 +3780,7 @@ class ChatRepository @Inject constructor(
             notificationHelper.show(
                 contactId = contact.id,
                 title = contact.displayName,
-                text = appContext.getString(com.kachat.app.R.string.push_sent_you_token, what),
+                text = com.kachat.app.util.tr(com.kachat.app.R.string.push_sent_you_token, what),
                 notificationOverride = ContactNotificationMode.fromName(contact.notificationOverride),
                 dedupeTxId = noticeTxId
             )
@@ -4276,11 +4307,17 @@ class ChatRepository @Inject constructor(
             val isTip = tipPostId != null && conversationId == sender
             notificationHelper.show(
                 contactId = conversationId,
+                // Under the sender's name, tip or not, as the push titles it (iOS 5d9bb760
+                // postInAppBanner `displayName`, audit 2026-12-01 L11); an unknown sender's lands
+                // in your own chat, named as that chat is.
                 title = if (isTip) {
                     database.contactDao().getContact(sender, myAddress)?.displayName
                         ?: com.kachat.app.util.KaspaAddress.shortDisplay(sender)
-                } else "Payment received",
-                text = if (isTip) KaspaUnit.label(appContext.getString(com.kachat.app.R.string.received_a_tip_kas, formatKas(receivedSompi))) else com.kachat.app.util.PaymentDisplayText.paymentDisplayText(displayText),
+                } else {
+                    database.contactDao().getContact(conversationId, myAddress)?.displayName
+                        ?: com.kachat.app.models.addressDisplayName(conversationId)
+                },
+                text = if (isTip) KaspaUnit.label(com.kachat.app.util.tr(com.kachat.app.R.string.received_a_tip_kas, formatKas(receivedSompi))) else com.kachat.app.util.PaymentDisplayText.paymentDisplayText(displayText),
                 notificationOverride = ContactNotificationMode.fromName(existingContact?.notificationOverride),
                 dedupeTxId = tx.transactionId,
             )

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/zh-Hans.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">此帖子的币暂时不可用，因此你的更改未保存。请稍后再试。</string>
+    <string name="posts46_cancelled_on_server">此帖子已在服务器上取消，因此不会发出。</string>
+    <string name="posts46_changes_in_drafts">你的更改已保存在草稿中。</string>
+    <string name="posts46_changes_in_account_drafts">你的更改已保存在该账户的草稿中。</string>
+    <string name="posts46_turn_off_title">关闭帖子？</string>
+    <string name="posts46_turn_off_button">关闭帖子</string>
+    <string name="posts46_turn_off_one">1 条定时帖子将被取消。其文字会保留在草稿中。</string>
+    <string name="posts46_turn_off_many">%1$d 条定时帖子将被取消。其文字会保留在草稿中。</string>
+</resources>

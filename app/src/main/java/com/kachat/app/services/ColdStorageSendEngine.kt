@@ -66,6 +66,11 @@ class ColdStorageSendEngine @Inject constructor(
         /** A quantum source's spendable coins this transaction couldn't take (past
          *  [KsptCodec.MAX_INPUTS]): they stay behind the key this spend reveals. */
         val coinsLeftBehind: Int = 0,
+        /** Pays something out of the account: false for a Compound (back to the source, or a
+         *  quantum source's coins moved to another quantum address of the same account). Only a
+         *  send that moves money out has its coins remembered after an unknown outcome (iOS
+         *  46bde0ad `movesMoneyOut`, audit 2026-12-01-2 L3). */
+        val movesMoneyOut: Boolean = true,
     )
 
     /**
@@ -216,6 +221,10 @@ class ColdStorageSendEngine @Inject constructor(
                     quantumUnitChain = quantumUnitChain,
                     changeAddress = if (built.changeSompi > 0) (changeAddress ?: fromAddress) else null,
                     coinsLeftBehind = coinsLeftBehind,
+                    movesMoneyOut = !toAddress.trim().equals(fromAddress.trim(), ignoreCase = true) && !(isQuantumSource &&
+                        coldStorageManager.quantumAddressRecord(toAddress)?.first?.id?.let { to ->
+                            to == coldStorageManager.quantumAddressRecord(fromAddress)?.first?.id
+                        } == true),
                 )
             )
         } catch (e: Exception) {
@@ -268,7 +277,10 @@ class ColdStorageSendEngine @Inject constructor(
             // UTXO to reach it, trips the input cap, and refuses - and the reader only finds that
             // out after pressing Build. Compound is the way to spend the rest, and it is a tap
             // away in the same menu.
-            fetched.sortedByDescending { it.utxoEntry.amount }.take(KsptCodec.MAX_INPUTS)
+            // After a "Not confirmed" send the selector leads with one of its coins, wherever it
+            // ranks, so Max does too: else past the cap it offered the largest coins' sum, which
+            // the lead plus the others can't reach (iOS 46bde0ad, audit 2026-12-01-2 L1).
+            quantumSourceCoins(fetched, conflictingOutpoint(fetched))
         }
         if (utxos.isEmpty()) return 0L
 
@@ -613,18 +625,19 @@ class ColdStorageSendEngine @Inject constructor(
      */
     suspend fun broadcastSigned(unsignedTx: UnsignedColdTx, decoded: KsptCodec.Decoded): Result<String> {
         return try {
-            require(decoded.signed) { "Scanned transaction is not signed" }
+            // in the app's language (iOS 46bde0ad)
+            require(decoded.signed) { tr(R.string.sends46_cold_not_signed) }
             // Nothing this app builds binds a covenant: a reply that does is not what was signed for.
             if (decoded.records.any { it is KsptCodec.Record.Covenant || it is KsptCodec.Record.CoinCovenant }) {
                 throw IllegalStateException(tr(R.string.coldq_error_unexpected_covenant))
             }
-            require(decoded.inputs.size == unsignedTx.rawTx.inputs.size) { "Signed transaction has a different number of inputs" }
-            require(decoded.outputs.size == unsignedTx.rawTx.outputs.size) { "Signed transaction has a different number of outputs" }
+            require(decoded.inputs.size == unsignedTx.rawTx.inputs.size) { tr(R.string.sends46_cold_input_count) }
+            require(decoded.outputs.size == unsignedTx.rawTx.outputs.size) { tr(R.string.sends46_cold_output_count) }
 
             decoded.outputs.forEachIndexed { index, decodedOutput ->
                 val original = unsignedTx.rawTx.outputs[index]
                 require(decodedOutput.valueSompi == original.amount && decodedOutput.spkScriptHex == original.scriptPublicKey.scriptPublicKey) {
-                    "Signed transaction's outputs don't match what was sent for signing, so it won't be broadcast"
+                    tr(R.string.sends46_cold_output_mismatch, index)
                 }
             }
 
@@ -633,12 +646,12 @@ class ColdStorageSendEngine @Inject constructor(
                 require(
                     decodedInput.prevTxId == input.previousOutpoint.transactionId &&
                         decodedInput.prevIndex == input.previousOutpoint.index
-                ) { "Signed transaction's input $index doesn't match what was sent for signing" }
+                ) { tr(R.string.sends46_cold_input_mismatch, index) }
 
                 val sigHex = decodedInput.signatureHex
-                    ?: return Result.failure(IllegalStateException("Input $index wasn't signed"))
+                    ?: return Result.failure(IllegalStateException(tr(R.string.sends46_cold_input_unsigned, index)))
                 val sigBytes = sigHex.hexToBytesLocal()
-                require(sigBytes.size == 64) { "Unexpected signature length for input $index" }
+                require(sigBytes.size == 64) { tr(R.string.sends46_cold_bad_sig_length, sigBytes.size) }
 
                 // Only SIGHASH_ALL: a NONE / ANYONECANPAY signature doesn't commit to the outputs,
                 // so anyone seeing it in the mempool could redirect the funds (audit IOS-019).
@@ -664,7 +677,7 @@ class ColdStorageSendEngine @Inject constructor(
                     sigScript + byteArrayOf(redeem.size.toByte()) + redeem
                 } else {
                     // a plain single-key input never carries one
-                    require(redeemHex == null) { "Signed transaction's input $index doesn't match what was sent for signing" }
+                    require(redeemHex == null) { tr(R.string.sends46_cold_input_mismatch, index) }
                     sigScript
                 }
                 input.copy(signatureScript = fullScript.toHexStringLocal())
@@ -676,11 +689,15 @@ class ColdStorageSendEngine @Inject constructor(
             // Its coins are remembered when the outcome is unknown (audit 2026-11-27 A6), so the
             // next Cold Storage send leads with one of them ([conflictingOutpoint]) and at most one
             // of the two can land: the transaction-only overload never marked them.
+            // The account this send started on: the shield comes off there even if the person
+            // switched accounts while the submit was out (iOS 5d9bb760, audit 2026-12-01 L3).
+            val owner = walletManagerLazy.get().getActiveAccount()?.address
             val txId = nodePoolManager.submitConfirmingKnown(
                 expectedTxId = runCatching { com.kachat.app.util.KaspaTransactionId.compute(signedTx) }.getOrDefault(""),
                 rest = networkService.kaspaRestApi.value,
                 spent = signedTx.inputs.map { it.previousOutpoint },
-                rememberUnknownOutcome = true,
+                // only a send moving money out (iOS 46bde0ad, audit 2026-12-01-2 L3)
+                rememberUnknownOutcome = unsignedTx.movesMoneyOut,
             ) {
                 // a send that moves money isn't left in a node's orphan pool (iOS 5848fb0)
                 nodePoolManager.submitWaitingForParent(signedTx, escalateOrphan = false)
@@ -692,7 +709,7 @@ class ColdStorageSendEngine @Inject constructor(
             // it; receiving never does.
             if (unsignedTx.isQuantumSource) {
                 unsignedTx.inputUtxos.map { it.address.lowercase() }.toSet().forEach {
-                    walletManagerLazy.get().markQuantumAddressSpent(it)
+                    walletManagerLazy.get().markQuantumAddressSpent(it, owner = owner)
                 }
             }
             Result.success(txId)
@@ -767,7 +784,7 @@ class ColdStorageSendEngine @Inject constructor(
             val type = sighashType ?: SIGHASH_ALL
             if (type != SIGHASH_ALL) {
                 throw IllegalStateException(
-                    "Input $index was signed with a signature type that doesn't cover the whole transaction, so it won't be broadcast"
+                    tr(R.string.sends46_cold_unsupported_sighash, index)
                 )
             }
             return type

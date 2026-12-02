@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/en.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">This post\'s coins aren\'t available right now, so your changes weren\'t saved. Try again in a moment.</string>
+    <string name="posts46_cancelled_on_server">This post was cancelled on the server, so it won\'t go out.</string>
+    <string name="posts46_changes_in_drafts">Your changes are saved in Drafts.</string>
+    <string name="posts46_changes_in_account_drafts">Your changes are saved in that account\'s Drafts.</string>
+    <string name="posts46_turn_off_title">Turn Off Posts?</string>
+    <string name="posts46_turn_off_button">Turn Off Posts</string>
+    <string name="posts46_turn_off_one">1 scheduled post will be cancelled. Its text is kept in Drafts.</string>
+    <string name="posts46_turn_off_many">%1$d scheduled posts will be cancelled. Their text is kept in Drafts.</string>
+</resources>

@@ -187,7 +187,7 @@ class TokenViewModel @Inject constructor(
         if (!outcomeUnknown && reviewed.isStale) {
             val rebuilt = if (isCombine) prepareCombine(reviewed.holding) else prepare(reviewed.holding, reviewed.recipient, reviewed.amount, reviewed.recipientLabel)
             val next = rebuilt.getOrElse { e ->
-                return SendOutcome.Failed(e.message ?: context.getString(R.string.kusdt_build_failed))
+                return SendOutcome.Failed(com.kachat.app.util.UserFacingError.message(e, context.getString(R.string.kusdt_build_failed)))
             }
             if (KusdtTransfer.changedSinceReview(reviewed, next)) return SendOutcome.Changed(next, transfer.sendChanged().message.orEmpty())
             prepared = next
@@ -220,7 +220,8 @@ class TokenViewModel @Inject constructor(
             }
             SendOutcome.NotConfirmed(prepared, context.getString(R.string.kusdt_not_confirmed))
         } catch (e: Exception) {
-            SendOutcome.Failed(e.message ?: context.getString(R.string.kusdt_build_failed))
+            // the app's own words for a failure (iOS 5d9bb760 `UserFacingError`, audit 2026-12-01 M11)
+            SendOutcome.Failed(com.kachat.app.util.UserFacingError.message(e, context.getString(R.string.kusdt_build_failed)))
         }
     }
 

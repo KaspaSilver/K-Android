@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">עמלות שמות משתמש</string>
+    <string name="kn_fee_stats_last7">7 הימים האחרונים</string>
+    <string name="kn_fee_stats_last30">30 הימים האחרונים</string>
+    <string name="kn_fee_stats_note">מחיר שם המשתמש משולם לכורי Kaspa כעמלת רשת. K לא לוקחת דבר.</string>
+    <string name="kn_fee_stats_failed">לא ניתן לטעון את עמלות שמות המשתמש.</string>
+</resources>

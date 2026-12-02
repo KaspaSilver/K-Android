@@ -130,6 +130,10 @@ class KaPostsNotificationPoller @Inject constructor(
         if (!com.kachat.app.ui.KaPostsFeature.isEnabled) return
         // signed out (the sign-in screen): nothing to poll for (iOS 961fc05a, B19)
         if (walletManager.isLoggedOut) return
+        // Only while K is in the foreground (iOS 46bde0ad, audit 2026-12-01-2 L18): a start from
+        // the background polls nothing; the foreground's own start runs the first poll at once
+        // (P5: it never waits a beat, as nothing here skips it).
+        if (!appNotifications.isAppInForeground) return
         pollJob = scope.launch {
             // At once: K just opened or came back (or a push asked, [pollSoon]).
             runPoll()
@@ -275,6 +279,9 @@ class KaPostsNotificationPoller @Inject constructor(
             .reversed()
         for (n in recent) {
             if (isNotificationsScreenVisible || !appNotifications.isAppInForeground) return
+            // Each banner waits on the last: an account switched meanwhile gets none of the
+            // previous account's activity (iOS 46bde0ad, audit 2026-12-01-2 L17).
+            if ((try { walletManager.getAddress() } catch (_: Exception) { null }) != address) return
             // A tip is a payment in the tipper's chat: that chat's banner says "Received a tip"
             // and opens the chat, so this one would be a second notice for it (iOS 2026-11-22).
             if (n.contentType == "tip") continue
@@ -297,7 +304,9 @@ class KaPostsNotificationPoller @Inject constructor(
             val name = actorDisplayName(actor)
             notificationHelper.showKaPosts(
                 // "alice liked your post: <text>", the text cut at 200 characters (iOS 428a797b).
-                text = "$name ${actionText(n.contentType, n.voteType, text, n.tipAmountSompi)}" + if (text.isEmpty()) "" else ": ${prefixCodePoints(text, 200)}",
+                // One key per action with the name in it, so each language puts the name where
+                // its word order wants it (iOS 5d9bb760, audit 2026-12-01 L35).
+                text = headline(name, n.contentType, n.voteType, text, n.tipAmountSompi) + if (text.isEmpty()) "" else ": ${prefixCodePoints(text, 200)}",
                 actionTxId = n.id,
                 // Same per-kind target rule as the in-app notifications overlay and iOS: a
                 // reply targets the reply ITSELF, and the landing rule opens its parent's thread
@@ -344,22 +353,30 @@ class KaPostsNotificationPoller @Inject constructor(
             return if (points <= count) text else text.substring(0, text.offsetByCodePoints(0, count))
         }
 
+        /** The banner's line for an action, its actor's name in it (iOS 5d9bb760, audit 2026-12-01
+         *  L35): a quote with no text is a repost. */
+        internal fun headlineRes(contentType: String?, voteType: String?, textEmpty: Boolean, hasTipAmount: Boolean): Int = when (contentType) {
+            "vote" -> if (voteType == "downvote") R.string.posts_banner_disliked else R.string.posts_banner_liked
+            "tip" -> if (hasTipAmount) R.string.posts_banner_tipped_amount else R.string.posts_banner_tipped
+            "reply" -> R.string.posts_banner_replied
+            "quote" -> if (textEmpty) R.string.posts_banner_reposted else R.string.posts_banner_quoted
+            "follow" -> R.string.posts_banner_followed
+            "mention" -> R.string.posts_banner_mentioned
+            else -> R.string.posts_banner_interacted
+        }
+
         /** How far back one poll follows the bell's count (50 a page, iOS ee5ec98). */
         private const val MAX_UNSEEN_COUNT_PAGES = 10
     }
 
-    // in the app's language (iOS audit 2026-11-27 M10)
-    private fun actionText(contentType: String?, voteType: String?, text: String, tipAmountSompi: Long? = null): String = when (contentType) {
-        "vote" -> if (voteType == "downvote") notice(R.string.notice_post_disliked) else notice(R.string.notice_post_liked)
-        // "tipped your post: 1.5 KAS" (iOS 09f6ae0)
-        "tip" -> tipAmountSompi?.let { notice(R.string.notice_post_tipped_amount, "${com.kachat.app.util.KaspaUnit.plain(it)} ${com.kachat.app.util.KaspaUnit.symbol}") }
-            ?: notice(R.string.notice_post_tipped)
-        "reply" -> notice(R.string.notice_post_replied)
-        "quote" -> if (text.isEmpty()) notice(R.string.notice_post_reposted) else notice(R.string.notice_post_quoted)
-        "follow" -> notice(R.string.notice_followed_you)
-        "mention" -> notice(R.string.notice_post_mentioned)
-        else -> notice(R.string.notice_post_interacted)
-    }
+    // In the app's language (iOS audit 2026-11-27 M10), one key per action with [name] in it
+    // (iOS 5d9bb760, audit 2026-12-01 L35).
+    private fun headline(name: String, contentType: String?, voteType: String?, text: String, tipAmountSompi: Long? = null): String =
+        when (val res = headlineRes(contentType, voteType, text.isEmpty(), tipAmountSompi != null)) {
+            // "alice tipped your post: 1.5 KAS" (iOS 09f6ae0)
+            R.string.posts_banner_tipped_amount -> notice(res, name, "${com.kachat.app.util.KaspaUnit.plain(tipAmountSompi ?: 0L)} ${com.kachat.app.util.KaspaUnit.symbol}")
+            else -> notice(res, name)
+        }
 
     private fun notice(res: Int, vararg args: Any): String =
         runCatching { com.kachat.app.util.tr(res, *args) }.getOrElse { appContext.stringOrFormat(res, *args) }

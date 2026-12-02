@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Swap / Buy / Receive start sheets (iOS 5d9bb760) -->
+<resources>
+    <string name="wallet_swap">החלפה</string>
+    <string name="wallet_swap_question">מה תרצה להחליף?</string>
+    <string name="wallet_swap_kusdt">Kaspa עם kUSDT</string>
+    <string name="wallet_swap_kusdt_sub">החלף בין Kaspa ל-kUSDT, ישירות באחת מהכתובות שלך.</string>
+    <string name="wallet_swap_other">Kaspa עם מטבעות קריפטו אחרים</string>
+    <string name="wallet_swap_other_sub">החלף בין Kaspa לביטקוין, את\'ריום, USDT ועוד.</string>
+    <string name="wallet_buy_question">מה תרצה לקנות?</string>
+    <string name="wallet_buy_kusdt_card">קנה kUSDT בכרטיס חיוב</string>
+    <string name="wallet_card_mainnet_only">קנייה בכרטיס חיוב זמינה רק ברשת הראשית.</string>
+</resources>

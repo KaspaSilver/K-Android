@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Taxas de nomes de usuário</string>
+    <string name="kn_fee_stats_last7">Últimos 7 dias</string>
+    <string name="kn_fee_stats_last30">Últimos 30 dias</string>
+    <string name="kn_fee_stats_note">O preço de um nome de usuário é pago aos mineradores da Kaspa como taxa de rede. O K não fica com nada.</string>
+    <string name="kn_fee_stats_failed">Não foi possível carregar as taxas de nomes de usuário.</string>
+</resources>

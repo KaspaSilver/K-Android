@@ -34,6 +34,11 @@ interface GroupDao {
     @Query("UPDATE groups SET lastReadAt = :timestamp WHERE groupId = :groupId AND walletAddress = :walletAddress AND lastReadAt IS NULL")
     suspend fun seedGroupReadMarker(groupId: String, walletAddress: String, timestamp: Long)
 
+    /** The newest incoming message's block time in a group, for its read marker (iOS 46bde0ad
+     *  `markGroupAsRead`, audit 2026-12-01-3 C2); null with none stored. */
+    @Query("SELECT MAX(blockTimestamp) FROM group_messages WHERE groupId = :groupId AND walletAddress = :walletAddress AND isOutgoing = 0 AND blockTimestamp > 0")
+    suspend fun newestIncomingBlockTime(groupId: String, walletAddress: String): Long?
+
     /** Forces a group back to "unread" - clears lastReadAt to NULL, same state as never opened. */
     @Query("UPDATE groups SET lastReadAt = NULL WHERE groupId = :groupId AND walletAddress = :walletAddress")
     suspend fun markGroupUnread(groupId: String, walletAddress: String)

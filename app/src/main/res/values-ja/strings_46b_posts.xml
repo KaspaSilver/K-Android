@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts, iOS 46bde0ad (audit 2026-12-01-2 M5, M6, L12, L16): verbatim from KaChat/ja.lproj -->
+<resources>
+    <string name="posts46_coins_unavailable">この投稿のコインは現在利用できないため、変更は保存されませんでした。少し待ってからもう一度お試しください。</string>
+    <string name="posts46_cancelled_on_server">この投稿はサーバー上でキャンセルされたため、送信されません。</string>
+    <string name="posts46_changes_in_drafts">変更は下書きに保存されています。</string>
+    <string name="posts46_changes_in_account_drafts">変更はそのアカウントの下書きに保存されています。</string>
+    <string name="posts46_turn_off_title">投稿をオフにしますか？</string>
+    <string name="posts46_turn_off_button">投稿をオフにする</string>
+    <string name="posts46_turn_off_one">予約済みの投稿1件がキャンセルされます。本文は下書きに保存されます。</string>
+    <string name="posts46_turn_off_many">予約済みの投稿%1$d件がキャンセルされます。本文は下書きに保存されます。</string>
+</resources>

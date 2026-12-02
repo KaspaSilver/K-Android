@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Messaging, contacts, push and share (iOS 5d9bb760, audit 2026-12-01). -->
+<resources>
+    <string name="msg_not_saved">ذخیره نشد</string>
+    <string name="msg_own_account_not_saved">این نشانی یکی از حساب‌های خود شماست، بنابراین نام و تنظیم اعلان آن ذخیره نشد.</string>
+    <string name="msg_started_a_conversation">گفتگو را شروع کرد</string>
+    <string name="msg_accepted_your_request">درخواست شما برای ارتباط را پذیرفت</string>
+</resources>

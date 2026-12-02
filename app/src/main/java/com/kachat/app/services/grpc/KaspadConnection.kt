@@ -350,6 +350,11 @@ class KaspadConnection internal constructor(
         streamJob = scope.launch {
             try {
                 stub.messageStream(outbound.receiveAsFlow()).collect { response -> handleIncoming(response) }
+                // The node ended the stream cleanly (an OK status): no answer can come on it any
+                // more, so the requests on it fail now, as on an error, rather than wait out their
+                // timeouts and count as node failures (iOS 5d9bb760, audit 2026-12-01 L22). An
+                // IOException, so a submit cut off here takes the lost-answer path.
+                if (!closed) handleTransportDeath(java.io.IOException("Stream to $address closed by the node"))
             } catch (e: CancellationException) {
                 // A deliberate close() cancels this job itself - `closed`/`isConnected` are
                 // already set there, so this must not be treated as an unexpected drop.

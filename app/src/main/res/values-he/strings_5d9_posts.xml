@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">הפוסט כבר פורסם, ולכן אי אפשר לערוך אותו.</string>
+    <string name="posts_turned_off">הפוסטים כבויים.</string>
+    <string name="posts_changes_being_saved">השינויים בפוסט הזה נשמרים כעת. נסה שוב בעוד רגע.</string>
+    <string name="posts_busy_right_now">הפוסט הזה עסוק כרגע. נסה שוב בעוד רגע.</string>
+    <string name="posts_changed_while_editing">הפוסט הזה השתנה בזמן שערכת אותו, ולכן השינויים שלך לא נשמרו.</string>
+    <string name="posts_couldnt_check_gone_out">לא ניתן היה לבדוק אם הפוסט הזה כבר יצא, ולכן הוא לא שונה. נסה שוב בעוד רגע.</string>
+    <string name="posts_about_to_go_out">הפוסט עומד להתפרסם, ולכן אי אפשר לערוך אותו.</string>
+    <string name="posts_edit_saved_in_drafts">לא ניתן לתזמן את הפוסט הערוך. הוא נשמר בטיוטות.</string>
+    <string name="posts_edit_saved_in_other_drafts">החשבון השתנה, ולכן הפוסט הערוך לא תוזמן. הוא נשמר בטיוטות של אותו חשבון.</string>
+    <string name="posts_couldnt_save_changes">לא ניתן לשמור את השינויים</string>
+    <string name="posts_edit_scheduled_post">עריכת פוסט מתוזמן</string>
+    <string name="posts_too_long_for_coins">הפוסט הזה ארוך מדי עבור המטבעות שעליהם הוא תוזמן. בטלו אותו ותזמנו אותו מחדש.</string>
+    <string name="posts_banner_liked">%1$s אהב/ה את הפוסט שלך</string>
+    <string name="posts_banner_disliked">%1$s לא אהב/ה את הפוסט שלך</string>
+    <string name="posts_banner_tipped">%1$s נתן/ה טיפ לפוסט שלך</string>
+    <string name="posts_banner_tipped_amount">%1$s נתן/ה טיפ לפוסט שלך: %2$s</string>
+    <string name="posts_banner_replied">%1$s הגיב/ה לפוסט שלך</string>
+    <string name="posts_banner_quoted">%1$s ציטט/ה את הפוסט שלך</string>
+    <string name="posts_banner_reposted">%1$s שיתף/ה מחדש את הפוסט שלך</string>
+    <string name="posts_banner_followed">%1$s התחיל/ה לעקוב אחריך</string>
+    <string name="posts_banner_mentioned">%1$s הזכיר/ה אותך בפוסט</string>
+    <string name="posts_banner_interacted">%1$s הגיב/ה לפוסט שלך</string>
+</resources>

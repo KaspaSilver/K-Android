@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">यह किसी मान्य सर्वर URL जैसा नहीं दिखता।</string>
+    <string name="net46_nc_sign_in_first">Nextcloud कनेक्ट करने से पहले किसी K खाते में साइन इन करें।</string>
+    <string name="net46_nc_unexpected_response">Nextcloud सर्वर से अप्रत्याशित जवाब मिला।</string>
+    <string name="net46_nc_no_backup_found">इस Nextcloud सर्वर पर K का कोई बैकअप नहीं मिला।</string>
+    <string name="net46_nc_backup_locked">Nextcloud ने बैकअप फ़ाइल लॉक कर रखी है (HTTP 423): कोई दूसरा डिवाइस या सिंक अभी इसे पढ़ या लिख रहा है। एक मिनट बाद फिर कोशिश करें। अगर ऐसा होता रहे, तो सर्वर पर लॉक अटका है - इसे occ से हटाएँ (मेंटेनेंस मोड चालू, फ़ाइल लॉक खाली, फिर बंद)।</string>
+    <string name="net46_backup_decrypt_failed">बैकअप डिक्रिप्ट नहीं हो सका। हो सकता है यह किसी दूसरे खाते का हो।</string>
+    <string name="net46_nc_http_error">Nextcloud ने HTTP %1$d लौटाया।</string>
+    <string name="net46_nc_download_stopped">बैकअप डाउनलोड बीच में रुक गया (%1$d में से %2$d बाइट)। सर्वर पर कुछ नहीं बदला, इसलिए फिर से कोशिश करना सुरक्षित है।</string>
+    <string name="net46_nc_upload_cut_off">बैकअप अपलोड बीच में कट गया: सर्वर ने %1$d में से %2$d बाइट सहेजे। इस डिवाइस और Nextcloud के बीच कुछ बड़े अपलोड जल्दी रोक रहा है।</string>
+</resources>

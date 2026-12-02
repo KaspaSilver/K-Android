@@ -381,6 +381,16 @@ fun Context.kachatErrorText(e: Throwable): String {
         is KachatNamesService.ServiceError.TestnetOnly -> getString(R.string.kachat_names_not_live_here)
         // localized on iOS too (d36fc42 `wrongAddressNetwork`)
         is KachatNamesService.ServiceError.WrongAddressNetwork -> getString(R.string.kn_err_wrong_address_network)
+        // the rest of the service's errors, localized on iOS too; their details (why, what,
+        // transaction ids) stay as the code wrote them (iOS 5d9bb760, audit 2026-12-01 M11)
+        is KachatNamesService.ServiceError.NoManifest -> getString(R.string.names_err_no_manifest, e.why)
+        is KachatNamesService.ServiceError.DryRunManifest -> getString(R.string.names_err_dry_run_manifest)
+        is KachatNamesService.ServiceError.WrongNodeNetwork ->
+            getString(R.string.names_err_wrong_node_network, e.network, KachatNamesService.networkName)
+        is KachatNamesService.ServiceError.KeyMismatch -> getString(R.string.names_err_key_mismatch)
+        is KachatNamesService.ServiceError.NotOnChain -> getString(R.string.names_err_not_on_chain, e.what)
+        is KachatNamesService.ServiceError.BadProfile -> getString(R.string.names_err_bad_profile, e.why)
+        is KachatNamesService.ServiceError.SubmitMismatch -> getString(R.string.names_err_submit_mismatch, e.got, e.expected)
         is KachatNamesActions.ActionError.NotRegisterable -> when {
             m == "An expired name can't be listed. Renew it first." -> getString(R.string.kn_err_expired_list)
             m.endsWith(" is already registered.") -> getString(R.string.kn_err_already_registered, m.removeSuffix(" is already registered."))
@@ -390,8 +400,28 @@ fun Context.kachatErrorText(e: Throwable): String {
         // developer text (audit LOW L12)
         is java.io.IOException, is io.grpc.StatusRuntimeException, is io.grpc.StatusException ->
             getString(R.string.send_failure_network_hint)
+        // A sentence written for people as it is; else the driver's own notes, else one of a
+        // few translated sentences picked from the detail, never the detail itself (iOS
+        // 46bde0ad, audit 2026-12-01-2 L28).
+        is KachatNames.Failure -> e.peopleSentence
+            ?: kachatPendingError(m).takeIf { it != m }
+            ?: kachatPendingError(e.shownKey)
         else -> kachatPendingError(m)
     }
+}
+
+/** The English sentences [KachatNames.Failure.shownKey] picks from, in the picked language. */
+private fun Context.kachatShownFailure(key: String): String? = when (key) {
+    KachatNames.Failure.SHOWN_UPGRADING -> getString(R.string.kn_registry_being_upgraded)
+    KachatNames.Failure.SHOWN_UPDATE_K -> getString(R.string.names46_update_k_usernames)
+    KachatNames.Failure.SHOWN_NOT_ENOUGH_KAS -> getString(R.string.kn_not_enough_to_combine)
+    KachatNames.Failure.SHOWN_NAME_LENGTH -> getString(R.string.kn_invalid_length)
+    KachatNames.Failure.SHOWN_NAME_CHARACTERS -> getString(R.string.kn_invalid_chars)
+    KachatNames.Failure.SHOWN_NAME_HYPHEN -> getString(R.string.kn_invalid_hyphen)
+    KachatNames.Failure.SHOWN_STILL_LOADING -> getString(R.string.names46_usernames_still_loading)
+    KachatNames.Failure.SHOWN_CANT_CHECK -> getString(R.string.kcn_kp_the_registry_can_t_be_checked_04a09)
+    KachatNames.Failure.SHOWN_SOMETHING_WRONG -> getString(R.string.names46_usernames_went_wrong)
+    else -> null
 }
 
 /** A registration's `lastError`: the driver's own messages are localized (iOS 1ed6e57). */
@@ -401,6 +431,8 @@ fun Context.kachatPendingError(m: String): String {
     REGISTRATION_NOT_OPEN.matchEntire(m)?.groupValues?.get(1)?.toLongOrNull()?.let {
         return getString(R.string.kn_registration_not_open, KachatLive.day(it))
     }
+    // a failure's shown sentence, kept by the driver (iOS 46bde0ad, audit 2026-12-01-2 L28)
+    kachatShownFailure(m)?.let { return it }
     return when (m) {
         "The commit never reached the chain." -> getString(R.string.kn_err_commit_never)
         "The commit is no longer on chain." -> getString(R.string.kn_err_commit_gone)

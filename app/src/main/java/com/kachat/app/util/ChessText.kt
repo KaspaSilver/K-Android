@@ -21,6 +21,17 @@ object ChessText {
      *  language's locale (its digits). Ints go in as `%d`. */
     fun format(key: String, vararg args: Any): String = KaPlayText.format(key, *args)
 
+    /** A piece's name, for TalkBack on the promotion choices (iOS 46bde0ad `pieceName`, audit
+     *  2026-12-01-2 L40). A string resource: the screens read it with `stringResource`. */
+    fun pieceNameRes(type: ChessPieceType): Int = when (type) {
+        ChessPieceType.QUEEN -> com.kachat.app.R.string.names46_queen
+        ChessPieceType.ROOK -> com.kachat.app.R.string.names46_rook
+        ChessPieceType.BISHOP -> com.kachat.app.R.string.names46_bishop
+        ChessPieceType.KNIGHT -> com.kachat.app.R.string.names46_knight
+        ChessPieceType.PAWN -> com.kachat.app.R.string.names46_pawn
+        ChessPieceType.KING -> com.kachat.app.R.string.names46_king
+    }
+
     /** m:ss */
     fun clock(ms: Long): String {
         val seconds = (maxOf(0L, ms) / 1000).toInt()

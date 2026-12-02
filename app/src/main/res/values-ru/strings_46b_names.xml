@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad: usernames, the Explorer, Arcade and Chess (translations from its Localizable.strings) -->
+<resources>
+    <string name="names46_queen">Ферзь</string>
+    <string name="names46_rook">Ладья</string>
+    <string name="names46_bishop">Слон</string>
+    <string name="names46_knight">Конь</string>
+    <string name="names46_pawn">Пешка</string>
+    <string name="names46_king">Король</string>
+    <string name="names46_update_k_usernames">Обновите K, чтобы пользоваться именами пользователей.</string>
+    <string name="names46_usernames_still_loading">Имена пользователей ещё загружаются. Попробуйте снова через мгновение.</string>
+    <string name="names46_usernames_went_wrong">С именами пользователей что-то пошло не так. Попробуйте снова через мгновение.</string>
+    <string name="names46_offer_amount_changed">В этом предложении сумма отличается от показанной. Ничего не отправлено.</string>
+</resources>

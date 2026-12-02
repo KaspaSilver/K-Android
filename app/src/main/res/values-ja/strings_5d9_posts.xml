@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Posts: iOS 5d9bb760 (audit 2026-12-01 H1, M5, L13, L35; editing scheduled posts) -->
+<resources>
+    <string name="posts_already_gone_out">この投稿はすでに公開されたため、編集できません。</string>
+    <string name="posts_turned_off">投稿はオフになっています。</string>
+    <string name="posts_changes_being_saved">この投稿の変更を保存しています。しばらくしてからもう一度お試しください。</string>
+    <string name="posts_busy_right_now">この投稿は現在処理中です。しばらくしてからもう一度お試しください。</string>
+    <string name="posts_changed_while_editing">編集中にこの投稿が変更されたため、変更は保存されませんでした。</string>
+    <string name="posts_couldnt_check_gone_out">この投稿がすでに送信されたか確認できなかったため、変更されませんでした。しばらくしてからもう一度お試しください。</string>
+    <string name="posts_about_to_go_out">この投稿はまもなく公開されるため、編集できません。</string>
+    <string name="posts_edit_saved_in_drafts">編集した投稿を予約できませんでした。下書きに保存されています。</string>
+    <string name="posts_edit_saved_in_other_drafts">アカウントが切り替わったため、編集した投稿は予約されませんでした。そのアカウントの下書きに保存されています。</string>
+    <string name="posts_couldnt_save_changes">変更を保存できませんでした</string>
+    <string name="posts_edit_scheduled_post">予約投稿を編集</string>
+    <string name="posts_too_long_for_coins">この投稿は、予約に使ったコインには長すぎます。キャンセルして、もう一度予約してください。</string>
+    <string name="posts_banner_liked">%1$sがあなたの投稿にいいねしました</string>
+    <string name="posts_banner_disliked">%1$sがあなたの投稿によくないねしました</string>
+    <string name="posts_banner_tipped">%1$sがあなたの投稿にチップを送りました</string>
+    <string name="posts_banner_tipped_amount">%1$sがあなたの投稿にチップを送りました: %2$s</string>
+    <string name="posts_banner_replied">%1$sがあなたの投稿に返信しました</string>
+    <string name="posts_banner_quoted">%1$sがあなたの投稿を引用しました</string>
+    <string name="posts_banner_reposted">%1$sがあなたの投稿をリポストしました</string>
+    <string name="posts_banner_followed">%1$sがあなたをフォローしました</string>
+    <string name="posts_banner_mentioned">%1$sが投稿であなたをメンションしました</string>
+    <string name="posts_banner_interacted">%1$sがあなたの投稿に反応しました</string>
+</resources>

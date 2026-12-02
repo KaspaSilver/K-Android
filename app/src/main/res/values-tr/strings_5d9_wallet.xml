@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Swap / Buy / Receive start sheets (iOS 5d9bb760) -->
+<resources>
+    <string name="wallet_swap">Takas</string>
+    <string name="wallet_swap_question">Neyi takas etmek istiyorsunuz?</string>
+    <string name="wallet_swap_kusdt">kUSDT ile Kaspa</string>
+    <string name="wallet_swap_kusdt_sub">Kaspa ile kUSDT arasında, doğrudan adreslerinizden birinde takas yapın.</string>
+    <string name="wallet_swap_other">Diğer Kriptolarla Kaspa</string>
+    <string name="wallet_swap_other_sub">Kaspa ile Bitcoin, Ethereum, USDT ve daha fazlası arasında takas yapın.</string>
+    <string name="wallet_buy_question">Ne satın almak istiyorsunuz?</string>
+    <string name="wallet_buy_kusdt_card">Banka Kartıyla kUSDT Al</string>
+    <string name="wallet_card_mainnet_only">Banka kartıyla satın alma yalnızca ana ağda kullanılabilir.</string>
+</resources>

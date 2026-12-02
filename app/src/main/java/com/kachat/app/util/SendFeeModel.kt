@@ -80,7 +80,18 @@ object SendFeeModel {
      * other fee, so it counts in what the Review shows. It isn't part of the base the speed tiers
      * multiply, and a tier's extra comes out of it before anything more is spent.
      */
-    data class SendFeeEstimate(val networkFeeSompi: Long, val foldedChangeSompi: Long) {
+    data class SendFeeEstimate(
+        val networkFeeSompi: Long,
+        val foldedChangeSompi: Long,
+        /** A quantum source's coins past one transaction's input cap: they stay on the address,
+         *  whose key this send makes public, and the Review says so (iOS 5d9bb760
+         *  `SendFeeEstimate.coinsLeftBehind`, audit 2026-12-01 M2). */
+        val coinsLeftBehind: Int = 0,
+        /** The coins the priced send spends ("txid:index"), so a caller can tell whether it
+         *  empties its source (iOS 46bde0ad `SendFeeEstimate.spentOutpoints`,
+         *  [com.kachat.app.services.SourceEmptiedRule]). */
+        val spentOutpoints: Set<String> = emptySet(),
+    ) {
         fun total(extraSompi: Long): Long = networkFeeSompi + maxOf(extraSompi, foldedChangeSompi)
     }
 
@@ -139,7 +150,10 @@ object SendFeeModel {
             )
         }
         selection.refusal?.let { throw KaspaUtxoSelector.SendRefusedException(it) }
-        return SendFeeEstimate(selection.estimatedFee, selection.foldedChangeSompi)
+        return SendFeeEstimate(
+            selection.estimatedFee, selection.foldedChangeSompi,
+            spentOutpoints = selection.selectedUtxos.map { "${it.outpoint.transactionId}:${it.outpoint.index}" }.toSet(),
+        )
     }
 
     /**

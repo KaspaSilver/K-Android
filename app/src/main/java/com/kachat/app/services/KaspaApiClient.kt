@@ -442,6 +442,15 @@ interface KasiaIndexerApi {
     @GET("metrics")
     suspend fun getMetrics(): retrofit2.Response<okhttp3.ResponseBody>
 
+    /** One step of [probeIndexer]: [path] relative to the indexer's base ("metrics", "stats",
+     *  "broadcast-channels"). [probeStep] non-null marks a step a later one stands behind, so the
+     *  health record doesn't count its HTTP failure ([INDEXER_PROBE_HEADER], iOS 46bde0ad U1). */
+    @GET
+    suspend fun probe(
+        @retrofit2.http.Url path: String,
+        @retrofit2.http.Header(INDEXER_PROBE_HEADER) probeStep: String?,
+    ): retrofit2.Response<okhttp3.ResponseBody>
+
     /** [blockTime], when given, returns only handshakes at or after that block time — the indexer's own cursor param, letting sync fetch just what's new instead of the same recent window every time. */
     @GET("handshakes/by-receiver")
     suspend fun getHandshakesByReceiver(

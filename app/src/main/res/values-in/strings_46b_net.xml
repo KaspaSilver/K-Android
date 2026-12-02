@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 46bde0ad (audit 2026-12-01-2 M9): Nextcloud and backup error sentences. -->
+<resources>
+    <string name="net46_nc_invalid_server_url">Itu tidak tampak seperti URL server yang valid.</string>
+    <string name="net46_nc_sign_in_first">Masuk ke akun K sebelum menghubungkan Nextcloud.</string>
+    <string name="net46_nc_unexpected_response">Respons tak terduga dari server Nextcloud.</string>
+    <string name="net46_nc_no_backup_found">Tidak ditemukan cadangan K di server Nextcloud ini.</string>
+    <string name="net46_nc_backup_locked">Nextcloud mengunci file cadangan (HTTP 423): perangkat lain atau sinkronisasi sedang membaca atau menulisnya. Coba lagi dalam satu menit. Jika terus terjadi, kunci tersebut macet di server - hapus dengan occ (mode pemeliharaan aktif, kosongkan kunci file, nonaktifkan).</string>
+    <string name="net46_backup_decrypt_failed">Tidak dapat mendekripsi cadangan. Mungkin cadangan ini milik akun lain.</string>
+    <string name="net46_nc_http_error">Nextcloud mengembalikan HTTP %1$d.</string>
+    <string name="net46_nc_download_stopped">Unduhan cadangan berhenti lebih awal (%1$d dari %2$d byte). Tidak ada yang berubah di server, jadi aman untuk mencoba lagi.</string>
+    <string name="net46_nc_upload_cut_off">Unggahan cadangan terpotong: server menyimpan %1$d dari %2$d byte. Ada sesuatu di antara perangkat ini dan Nextcloud yang menghentikan unggahan besar lebih awal.</string>
+</resources>

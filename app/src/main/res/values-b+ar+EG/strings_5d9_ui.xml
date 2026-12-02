@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">المبلغ لازم يكون أكبر من صفر</string>
+    <string name="ui_err_admin_membership">مشرف الجروب بس هو اللي يقدر يغيّر الأعضاء.</string>
+    <string name="ui_err_admin_group_photo">مشرف الجروب بس هو اللي يقدر يغيّر صورة الجروب.</string>
+    <string name="ui_err_admin_rename">مشرف الجروب بس هو اللي يقدر يغيّر اسم الجروب.</string>
+    <string name="ui_err_admin_resend_invites">مشرف الجروب بس هو اللي يقدر يبعت الدعوات تاني.</string>
+    <string name="ui_err_unknown_group">جروب مش معروف.</string>
+    <string name="ui_err_invalid_channel_name">اسم الأوضة مش صح</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API مشغول دلوقتي</string>
+    <string name="ui_err_indexer_not_answering">الـ indexer مش بيرد</string>
+    <string name="ui_err_too_much_history">السجل كبير قوي عشان يتقري من السلسلة</string>
+    <string name="ui_err_not_enough_kaspa">الـ Kaspa مش كفاية: معاك %1$s KAS والعملية دي محتاجة %2$s KAS.</string>
+    <string name="ui_err_send_needs_more_inputs">الإرسال ده محتاج أكتر من %1$d مدخل. ادمج UTXOs العنوان ده الأول وبعدين جرّب تاني.</string>
+    <string name="ui_err_too_many_inputs">اخترت مدخلات كتير (%1$d). معاملات Kaspa حدها حوالي %2$d مدخل - اختار أقل، أو ادمج العنوان ده الأول.</string>
+    <string name="ui_err_renamed_members">الاسم اتغيّر، بس ممكن %1$d من الأعضاء لسه ما وصلهمش التحديث.</string>
+    <string name="ui_err_group_key_members">مفتاح الجروب اتغيّر، بس ممكن %1$d من الأعضاء لسه ما وصلهمش.</string>
+    <string name="ui_err_invites_not_sent">لسه مقدرناش نبعت %1$d دعوة.</string>
+    <string name="ui_never">ولا مرة</string>
+</resources>

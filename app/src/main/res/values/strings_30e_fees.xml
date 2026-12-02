@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: fee stats (iOS 30eefd5b) -->
+    <string name="kn_fee_stats_title">Username Fees</string>
+    <string name="kn_fee_stats_last7">Last 7 Days</string>
+    <string name="kn_fee_stats_last30">Last 30 Days</string>
+    <string name="kn_fee_stats_note">A username\'s price is paid to Kaspa miners as the network fee. K takes nothing.</string>
+    <string name="kn_fee_stats_failed">Couldn\'t load username fees.</string>
+</resources>

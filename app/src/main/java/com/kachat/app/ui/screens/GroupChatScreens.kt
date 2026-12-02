@@ -477,7 +477,9 @@ fun GroupChatThreadScreen(
     DisposableEffect(groupId) {
         chatViewModel.setActiveGroup(groupId)
         onDispose {
-            chatViewModel.setActiveGroup(null)
+            // only if still this group's: another group's thread may have entered first (iOS
+            // 46bde0ad, audit 2026-12-01-3 C3)
+            chatViewModel.leaveActiveGroup(groupId)
             // Leaving ends a recording, as in 1:1 (iOS 83806b3d): the mic must not stay on behind
             // another screen (a member's 1:1 chat opened from here), and its files go with it.
             chatViewModel.cancelGroupVoiceRecording()

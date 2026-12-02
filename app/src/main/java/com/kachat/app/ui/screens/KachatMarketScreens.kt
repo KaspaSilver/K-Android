@@ -191,6 +191,12 @@ fun KachatMarketScreen(
             return
         }
     }
+    // The stats button (top left): what usernames have paid the network (iOS 30eefd5b).
+    var showFeeStats by remember { mutableStateOf(false) }
+    if (showFeeStats && live != null) {
+        KachatFeeStatsScreen(live.registry, onBack = { showFeeStats = false })
+        return
+    }
     if (onBack != null) BackHandler(onBack = onBack)
     // the search stays as typed, as iOS's stack keeps the screen under a page
     val closePage = { page = null }
@@ -241,14 +247,28 @@ fun KachatMarketScreen(
                 // item, and "?" on glass trailing; the backup strip under it (iOS 953b255). Names
                 // being claimed show on the screen itself, under the search (iOS 5848fb0).
                 Column {
-                HubSectionTopBar(onBack = onBack) {
-                    ToolbarIconButton(
-                        Icons.Outlined.HelpOutline,
-                        stringResource(R.string.km_how_it_works),
-                        onClick = { showHowItWorks = true },
-                        iconSize = HubHelpIconSize,
-                    )
-                }
+                HubSectionTopBar(
+                    onBack = onBack,
+                    // what usernames have paid the network: 7 days, 30 days, all time (iOS 30eefd5b)
+                    leading = {
+                        if (isLive) ToolbarGlassGroup {
+                            ToolbarIconButton(
+                                Icons.Filled.BarChart,
+                                stringResource(R.string.kn_fee_stats_title),
+                                onClick = { showFeeStats = true },
+                                iconSize = HubHelpIconSize,
+                            )
+                        }
+                    },
+                    actions = {
+                        ToolbarIconButton(
+                            Icons.Outlined.HelpOutline,
+                            stringResource(R.string.km_how_it_works),
+                            onClick = { showHowItWorks = true },
+                            iconSize = HubHelpIconSize,
+                        )
+                    },
+                )
                 banner()
                 }
             }

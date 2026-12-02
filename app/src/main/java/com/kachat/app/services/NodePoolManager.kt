@@ -1361,9 +1361,22 @@ class NodePoolManager @Inject constructor(
      * ever fail, the submit runs exactly as before, unchecked. [rest] is the REST API for the
      * acceptance lookup, null to ask the nodes only.
      */
-    suspend fun submitConfirmingKnown(transaction: RawTransaction, rest: KaspaRestApi?, submit: suspend () -> String): String {
+    suspend fun submitConfirmingKnown(
+        transaction: RawTransaction,
+        rest: KaspaRestApi?,
+        /** Only a send that moves money out (a payment, a withdrawal) has its coins remembered
+         *  after an unknown outcome, so the next automatic pick leads with one of them (iOS
+         *  5d9bb760, audit 2026-12-01 M1). A message's or a self-send's would steer the next
+         *  payment onto a coin that may already be spent (iOS 46bde0ad `marksUnknownOutcome`,
+         *  audit 2026-12-01-2 L3). */
+        rememberUnknownOutcome: Boolean = false,
+        submit: suspend () -> String,
+    ): String {
         val txId = runCatching { com.kachat.app.util.KaspaTransactionId.compute(transaction) }.getOrDefault("")
-        return submitConfirmingKnown(txId, rest, spent = transaction.inputs.map { it.previousOutpoint }, rememberUnknownOutcome = false, submit = submit)
+        return submitConfirmingKnown(
+            txId, rest, spent = transaction.inputs.map { it.previousOutpoint },
+            rememberUnknownOutcome = rememberUnknownOutcome, submit = submit,
+        )
     }
 
     /**
@@ -1380,9 +1393,9 @@ class NodePoolManager @Inject constructor(
          *  one whose outcome is unknown, gives them back: a resend then picks the same coins, so at
          *  most one of the two can land. */
         spent: List<Outpoint> = emptyList(),
-        /** A version-1 submit (iOS `submitRpcTransaction`): when its outcome is unknown, its coins
-         *  are remembered ([com.kachat.app.services.tokens.UnknownOutcomeOutpoints]) so the next
-         *  kUSDT send from them spends one again. The v0 sends above don't (as on iOS). */
+        /** When its outcome is unknown, its coins are remembered
+         *  ([com.kachat.app.services.tokens.UnknownOutcomeOutpoints]) so the next send from them -
+         *  kUSDT, or since iOS 5d9bb760 (audit 2026-12-01 M1) KAS too - spends one again. */
         rememberUnknownOutcome: Boolean = true,
         submit: suspend () -> String,
     ): String {
@@ -1404,8 +1417,9 @@ class NodePoolManager @Inject constructor(
             )
         } catch (e: Throwable) {
             OutpointReservations.shared.release(hold)
-            // not held, as above; remembered, so the next kUSDT send from these coins spends one
-            // of them again and at most one of the two can land (iOS 5b7c772c `markUnknownOutcome`)
+            // not held, as above; remembered, so the next send from these coins (kUSDT or KAS)
+            // spends one of them again and at most one of the two can land (iOS 5b7c772c, 5d9bb760
+            // `markUnknownOutcome`)
             if (rememberUnknownOutcome && e is SendOutcomeUnknownException) {
                 com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.mark(spent)
             }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Money core strings ported from iOS 5d9bb760 (audit 2026-12-01 M2). -->
+<resources>
+    <string name="money_compound_quantum_note">合并会将此地址的密钥公开到链上，因此其币会转到此账户的一个新的抗量子保护地址。</string>
+</resources>

@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -86,6 +89,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -113,6 +118,8 @@ import com.kachat.app.ui.screens.ManagedAddressCard
 import com.kachat.app.ui.screens.ManagedAddressUsed
 import com.kachat.app.ui.screens.SheetBarBackButton
 import com.kachat.app.ui.screens.SheetBarIconButton
+import com.kachat.app.ui.screens.SwipeAction
+import com.kachat.app.ui.screens.SwipeActionsRow
 import com.kachat.app.ui.screens.amount
 import com.kachat.app.ui.screens.sendKaspaGlass
 import com.kachat.app.ui.theme.IosActivityIndicator
@@ -127,6 +134,7 @@ import com.kachat.app.util.showAddressCopiedToast
 import com.kachat.app.viewmodels.TokenViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -147,7 +155,7 @@ import kotlinx.coroutines.withContext
  * lives on quantum addresses), and a pull down is Discover kUSDT Addresses. Full-screen content: it
  * draws its own bar ([onBack]).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TokenManageScreen(
     token: WalletToken,
@@ -172,8 +180,9 @@ fun TokenManageScreen(
 
     var showAbout by remember { mutableStateOf(false) }
     var showVisibility by remember { mutableStateOf(false) }
-    /** Open Trestly, under the balance card (iOS 518fdc8c, owner's call 2026-11-23): the address it
-     *  should use, then Trestly's site inside K, for its pool and everything else there. */
+    /** Open Trestly, a pill on the balance card (iOS 518fdc8c, owner's call 2026-11-23; on the card
+     *  since iOS 46bde0ad, 2026-12-01): the address it should use, then Trestly's site inside K,
+     *  for its pool and everything else there. */
     var showTrestly by remember { mutableStateOf(false) }
     /** The ⋮ on an address card: Send to Chatting Address, Combine Coins and Hide. */
     var rowActionsTarget by remember { mutableStateOf<TokenHolding?>(null) }
@@ -265,6 +274,14 @@ fun TokenManageScreen(
         )
     }
 
+    // The row whose swipe-to-hide is open: one at a time, closed when the list scrolls (as Manage
+    // Addresses' rows, iOS 5d9bb760).
+    val listState = rememberLazyListState()
+    var openSwipeRow by remember { mutableStateOf<Any?>(null) }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) openSwipeRow = null
+    }
+
     val pullRefreshState = rememberPullToRefreshState()
     // a pull is Discover kUSDT Addresses: every address to 20 past the last, revealing any holding
     // some (its own button is gone, iOS 824a30bb)
@@ -308,7 +325,7 @@ fun TokenManageScreen(
                     .clipToBounds()
                     .nestedScroll(pullRefreshState.nestedScrollConnection),
             ) {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     item {
                         // the same card as Manage Addresses' total and an address's own page
                         AddressBalanceCard(
@@ -316,10 +333,26 @@ fun TokenManageScreen(
                             amount = total?.let { TokenAmount.amount(it, token) } ?: "--",
                             detail = total?.let { TokenAmount.dollars(it, token) },
                         ) {
-                            BridgedByPill(token, onClick = {
-                                haptic(IosHaptic.IMPACT_LIGHT)
-                                showAbout = true
-                            })
+                            // the card's pills: side by side, or the second under the first when a
+                            // language's words don't fit one line (iOS 46bde0ad `balancePills`)
+                            FlowRow(
+                                modifier = Modifier.padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                BridgedByPill(token, onClick = {
+                                    haptic(IosHaptic.IMPACT_LIGHT)
+                                    showAbout = true
+                                })
+                                // Open Trestly, a pill beside it (owner, 2026-12-01; it was a row
+                                // under the card)
+                                if (token == WalletToken.KUSDT) {
+                                    OpenTrestlyPill(onClick = {
+                                        haptic(IosHaptic.IMPACT_LIGHT)
+                                        showTrestly = true
+                                    })
+                                }
+                            }
                             val error = lastError
                             if (error != null) {
                                 Row(
@@ -368,53 +401,62 @@ fun TokenManageScreen(
                             }
                         }
                     }
-                    if (token == WalletToken.KUSDT) {
-                        item {
-                            OpenTrestlyButton(
-                                onClick = {
-                                    haptic(IosHaptic.IMPACT_LIGHT)
-                                    showTrestly = true
-                                },
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-                            )
-                        }
-                    }
                     val list = rows
                     if (list != null) {
                         if (list.isEmpty() && hiddenCount == 0) {
                             item { TokenManageEmptyState(token) }
                         } else {
                             items(list, key = { it.id }) { holding ->
-                                TokenManageAddressRow(
-                                    token = token,
-                                    holding = holding,
-                                    used = isUsed(holding),
-                                    labelRevision = labelRevision,
-                                    tokenViewModel = tokenViewModel,
-                                    onOpen = {
-                                        lastOpenedHolding = holding
-                                        openedHolding = holding
-                                    },
-                                    onCopy = {
-                                        clipboard.setText(AnnotatedString(holding.address))
-                                        showAddressCopiedToast(context, holding.address)
-                                    },
-                                    onSend = { sendTarget = holding },
-                                    onReceive = { qrTarget = holding },
-                                    // In place (iOS b49a021d, owner 2026-11-27), saved once when
-                                    // the rename ends (iOS d88891ea, audit 2026-11-27 L20) under the
-                                    // address's Kaspa name, which Manage Addresses shows too; empty
-                                    // goes back to "Address #n". No pop-up.
-                                    onRenameChange = holding.spendingIndex?.takeUnless { holding.isChatting }?.let { index ->
-                                        { text: String ->
-                                            walletViewModel.setManageAddressLabel(index, text)
-                                            labelRevision++
-                                        }
-                                    },
-                                    // the Chatting Address's ⋮ has only Combine Coins
-                                    onActions = if (rowActionCount(holding) == 0) null else { { rowActionsTarget = holding } },
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                )
+                                // Swipe left to hide, as on Manage Addresses (iOS 5d9bb760, owner
+                                // 2026-12-01): a partial swipe shows the Hide button, a full swipe
+                                // hides at once. The same rule as the ⋮'s Hide Address; never the
+                                // Chatting Address.
+                                val swipeable = !holding.isChatting
+                                SwipeActionsRow(
+                                    key = holding.id,
+                                    openKey = openSwipeRow,
+                                    onOpenKeyChange = { openSwipeRow = it },
+                                    enabled = swipeable,
+                                    leadingActions = emptyList(),
+                                    trailingActions = if (swipeable) listOf(
+                                        SwipeAction(Icons.Filled.VisibilityOff, stringResource(R.string.hide), colors.warning) {
+                                            haptic(IosHaptic.IMPACT_MEDIUM)
+                                            if (tokenViewModel.isListed(holding, token)) tokenViewModel.toggleListed(holding, token)
+                                        },
+                                    ) else emptyList(),
+                                    trailingFullSwipe = true,
+                                ) {
+                                    TokenManageAddressRow(
+                                        token = token,
+                                        holding = holding,
+                                        used = isUsed(holding),
+                                        labelRevision = labelRevision,
+                                        tokenViewModel = tokenViewModel,
+                                        onOpen = {
+                                            lastOpenedHolding = holding
+                                            openedHolding = holding
+                                        },
+                                        onCopy = {
+                                            clipboard.setText(AnnotatedString(holding.address))
+                                            showAddressCopiedToast(context, holding.address)
+                                        },
+                                        onSend = { sendTarget = holding },
+                                        onReceive = { qrTarget = holding },
+                                        // In place (iOS b49a021d, owner 2026-11-27), saved once when
+                                        // the rename ends (iOS d88891ea, audit 2026-11-27 L20) under the
+                                        // address's Kaspa name, which Manage Addresses shows too; empty
+                                        // goes back to "Address #n". No pop-up.
+                                        onRenameChange = holding.spendingIndex?.takeUnless { holding.isChatting }?.let { index ->
+                                            { text: String ->
+                                                walletViewModel.setManageAddressLabel(index, text)
+                                                labelRevision++
+                                            }
+                                        },
+                                        // the Chatting Address's ⋮ has only Combine Coins
+                                        onActions = if (rowActionCount(holding) == 0) null else { { rowActionsTarget = holding } },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
                             if (hiddenCount > 0) {
                                 item {
@@ -533,7 +575,6 @@ private fun BridgedByPill(token: WalletToken, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier
-            .padding(top = 8.dp)
             .clip(RoundedCornerShape(50))
             .background(KaspaTeal.copy(alpha = 0.15f))
             .clickable(role = Role.Button, onClick = onClick)
@@ -688,12 +729,15 @@ private fun TokenRowActionsSheet(
 // MARK: - Address Visibility
 
 /**
- * kUSDT Address Visibility (iOS `TokenAddressVisibilityView`): the same screen as Kaspa's
- * Non-Quantum Addresses, for the token. Tokens never live on quantum addresses, so there's no
- * chain to choose. Every regular address in pages of 50 (#0 the Chatting Address, always on), a
- * checkmark per row (checked = on Manage kUSDT's list), and the token's amount on the right, or
- * Unused. A tap saves at once; Hide All starts the list over with only the Chatting Address.
- * Presents itself (a sheet); [onDismiss] once it has gone.
+ * kUSDT Address Visibility (iOS `TokenAddressVisibilityView`): laid out and behaving as Kaspa's
+ * Address Visibility list (iOS 5d9bb760, owner 2026-12-01), for the token. Tokens never live on
+ * quantum addresses, so there's no chain to choose. Every regular address in pages of 50 (#0 the
+ * Chatting Address, always on, dimmed), a checkmark per row (checked = on Manage kUSDT's list), the
+ * address's name when it has one, and on the right its kUSDT when it holds some, else Used or
+ * Unused, never KAS ("…" while Used is checked; iOS 46bde0ad, owner 2026-12-01). Balances come from
+ * what K already holds (the token lookup, Manage Addresses' list): one not known yet shows
+ * nothing, never 0. A tap saves at once; Hide All starts the list over with
+ * only the Chatting Address. Presents itself (a sheet); [onDismiss] once it has gone.
  */
 @Composable
 fun TokenAddressVisibilityScreen(
@@ -708,18 +752,46 @@ fun TokenAddressVisibilityScreen(
     var page by remember { mutableIntStateOf(0) }
     var showHideAllConfirm by remember { mutableStateOf(false) }
     val holdingsMap by tokenViewModel.holdingsFlow.collectAsState()
+    val activityMap by tokenViewModel.activityFlow.collectAsState()
     val revision by tokenViewModel.visibilityRevision.collectAsState()
     val chattingAddress by walletViewModel.address.collectAsState()
+    // Manage Addresses' list by slot (the saved snapshot, then the live one): each row's name and
+    // whether it's used (its known KAS counts). Read once for the screen, not per row.
+    val manageAddresses by walletViewModel.manageAddresses.collectAsState()
+    LaunchedEffect(Unit) { walletViewModel.loadManageAddresses() }
+    // Each list merged over the last (iOS 46bde0ad `apply`): a "used" the saved list knew is kept
+    // when the live one lands without it; used never goes back.
+    val lastSpendingByIndex = remember { java.util.concurrent.atomic.AtomicReference<Map<Int, com.kachat.app.services.WalletService.SpendingAddressEntry>>(emptyMap()) }
+    val spendingByIndex = remember(manageAddresses) {
+        mergeTokenVisibilityEntries(lastSpendingByIndex.get(), manageAddresses).also { lastSpendingByIndex.set(it) }
+    }
+    /** History probes for rows nothing else marks used (address -> ever used), as Kaspa's list. */
+    val usedByAddress = remember { mutableStateMapOf<String, Boolean>() }
 
     /** The page's regular addresses (#1 on: #0 is the Chatting Address), derived in one go, with
-     *  the token's amount where they hold some. */
+     *  the token's amount where they hold some (the first holding of a slot, iOS 5d9bb760). */
     val pageRows by produceState<List<TokenHolding>?>(null, page, holdingsMap) {
-        val held = tokenViewModel.holdings(token).mapNotNull { h -> h.spendingIndex?.let { it to h } }.toMap()
+        val held = LinkedHashMap<Int, TokenHolding>()
+        tokenViewModel.holdings(token).forEach { h -> h.spendingIndex?.let { held.putIfAbsent(it, h) } }
         val range = (page * pageSize) until (page * pageSize + pageSize)
         val derived = withContext(Dispatchers.Default) { walletViewModel.spendingAddressesAt(range) }
         value = range.mapNotNull { index ->
             held[index] ?: derived[index]?.let { TokenHolding(spendingIndex = index, address = it, units = 0, coins = 0) }
         }
+    }
+
+    /** Used when anything K knows says so; null when that can't tell. */
+    fun knownUsed(holding: TokenHolding): Boolean? {
+        val entry = holding.spendingIndex?.let { spendingByIndex[it] }
+        return tokenVisibilityKnownUsed(
+            units = holding.units,
+            coins = holding.coins,
+            everUsed = entry?.everUsed == true,
+            // a KAS balance counts only when it's known now, not a stale cached one (iOS
+            // 46bde0ad, K Desktop D2)
+            kasSompi = tokenVisibilityKas(entry?.balanceSompi, entry?.balanceUnknown == true) ?: 0L,
+            hasActivity = activityMap.isNotEmpty() && tokenViewModel.activity(token, holding).isNotEmpty(),
+        )
     }
 
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
@@ -732,22 +804,6 @@ fun TokenAddressVisibilityScreen(
             // A new list per page, scrolled to the top.
             androidx.compose.runtime.key(page) {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                    val wallet = chattingAddress
-                    if (page == 0 && wallet != null) {
-                        item {
-                            val units = remember(holdingsMap) { tokenViewModel.holdings(token).firstOrNull { it.isChatting }?.units ?: 0L }
-                            TokenVisibilityRow(
-                                number = "#0",
-                                caption = stringResource(R.string.chatting_address),
-                                address = wallet,
-                                listed = true,
-                                dimmed = true,
-                                units = units,
-                                token = token,
-                                onClick = null,
-                            )
-                        }
-                    }
                     val rowsNow = pageRows
                     if (rowsNow != null && rowsNow.isEmpty()) {
                         item {
@@ -759,15 +815,47 @@ fun TokenAddressVisibilityScreen(
                             )
                         }
                     }
+                    val wallet = chattingAddress
+                    if (page == 0 && wallet != null) {
+                        item {
+                            val units = remember(holdingsMap) { tokenViewModel.holdings(token).firstOrNull { it.isChatting }?.units ?: 0L }
+                            // the Chatting Address is always Used
+                            TokenVisibilityRow(
+                                number = "#0",
+                                caption = stringResource(R.string.chatting_address),
+                                address = wallet,
+                                listed = true,
+                                dimmed = true,
+                                units = units,
+                                unitsKnown = tokenViewModel.wallet.holdingsKnown,
+                                used = true,
+                                token = token,
+                                onClick = null,
+                            )
+                        }
+                    }
                     items(rowsNow.orEmpty(), key = { it.id }) { holding ->
                         val listed = remember(revision, holding.id) { tokenViewModel.isListed(holding, token) }
+                        val entry = holding.spendingIndex?.let { spendingByIndex[it] }
+                        val used = knownUsed(holding)
+                        // As Kaspa's list: one history probe for a row nothing else marks used. The
+                        // list is lazy, so only the rows on screen ask (about a dozen, not the
+                        // page's 50; iOS 46bde0ad, audit 2026-12-01-2 L10). Keyed on whether Used is
+                        // known too: the saved list can say used and the live one, landing a moment
+                        // later, not, and a probe skipped on the first draw left the row on "…".
+                        LaunchedEffect(holding.address, used == null) {
+                            if (used != null || usedByAddress.containsKey(holding.address)) return@LaunchedEffect
+                            walletViewModel.spendingAddressUsedState(holding.address)?.let { usedByAddress[holding.address] = it }
+                        }
                         TokenVisibilityRow(
                             number = "#${WalletManager.addressNumber(holding.spendingIndex ?: 0)}",
-                            caption = null,
+                            caption = entry?.label?.trim()?.takeIf { it.isNotEmpty() },
                             address = holding.address,
                             listed = listed,
                             dimmed = false,
                             units = holding.units,
+                            unitsKnown = tokenViewModel.wallet.holdingsKnown,
+                            used = used ?: usedByAddress[holding.address],
                             token = token,
                             onClick = {
                                 haptic(IosHaptic.IMPACT_LIGHT)
@@ -777,7 +865,7 @@ fun TokenAddressVisibilityScreen(
                     }
                 }
             }
-            // the pager
+            // Bottom pager: "#start - #end" with arrows; the right arrow never runs out.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -788,7 +876,7 @@ fun TokenAddressVisibilityScreen(
             ) {
                 SheetBarIconButton(
                     Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = stringResource(R.string.back),
+                    contentDescription = stringResource(R.string.previous_page),
                     onClick = { page = maxOf(0, page - 1) },
                     enabled = page > 0,
                 )
@@ -803,7 +891,7 @@ fun TokenAddressVisibilityScreen(
                 )
                 SheetBarIconButton(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.next_page),
                     onClick = { page += 1 },
                 )
             }
@@ -828,8 +916,36 @@ fun TokenAddressVisibilityScreen(
     }
 }
 
-/** One row of [TokenAddressVisibilityScreen]: the check, "#n" (with the Chatting Address's name
- *  on #0), the address, and the token's amount in accent, or Unused. */
+/** kUSDT Address Visibility's Used, from what K knows (iOS 5d9bb760 `knownUsed`): the token on it
+ *  now or its coins, Manage Addresses' used flag or KAS, kUSDT history on this phone. Null when
+ *  that can't tell (a history probe then answers). Pure, for tests. */
+internal fun tokenVisibilityKnownUsed(units: Long, coins: Int, everUsed: Boolean, kasSompi: Long, hasActivity: Boolean): Boolean? =
+    if (units > 0 || coins > 0 || everUsed || kasSompi > 0 || hasActivity) true else null
+
+/** The KAS a kUSDT Address Visibility row shows: null (nothing shown) when Manage Addresses' list
+ *  doesn't have the address, or its last read couldn't learn the balance; never a guessed 0. Pure. */
+internal fun tokenVisibilityKas(balanceSompi: Long?, balanceUnknown: Boolean): Long? =
+    if (balanceUnknown) null else balanceSompi
+
+/** kUSDT Address Visibility's Manage Addresses rows by slot (iOS 46bde0ad `apply`): [entries]
+ *  (quantum ones left out) over [previous]. A slot the saved list knew as used, at the same
+ *  address, stays used when the live list lands without it: used never goes back. Pure. */
+internal fun mergeTokenVisibilityEntries(
+    previous: Map<Int, com.kachat.app.services.WalletService.SpendingAddressEntry>,
+    entries: List<com.kachat.app.services.WalletService.SpendingAddressEntry>,
+): Map<Int, com.kachat.app.services.WalletService.SpendingAddressEntry> {
+    val byIndex = previous.toMutableMap()
+    for (entry in entries) {
+        if (entry.isQuantum) continue
+        val before = byIndex[entry.index]
+        byIndex[entry.index] =
+            if (!entry.everUsed && before?.address == entry.address && before.everUsed) entry.copy(everUsed = true) else entry
+    }
+    return byIndex
+}
+
+/** One row of [TokenAddressVisibilityScreen]: the check, "#n" with the address's name (the Chatting
+ *  Address's on #0), the address, and on the right [VisibilityBalanceTags]. */
 @Composable
 private fun TokenVisibilityRow(
     number: String,
@@ -838,6 +954,8 @@ private fun TokenVisibilityRow(
     listed: Boolean,
     dimmed: Boolean,
     units: Long,
+    unitsKnown: Boolean,
+    used: Boolean?,
     token: WalletToken,
     onClick: (() -> Unit)?,
 ) {
@@ -848,7 +966,10 @@ private fun TokenVisibilityRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                // one element with its state, read as a button you can switch (iOS 46bde0ad,
+                // audit 2026-12-01-2 L40)
+                .semantics(mergeDescendants = true) { selected = listed }
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Icon(
@@ -861,19 +982,39 @@ private fun TokenVisibilityRow(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(number, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, style = TextStyle(fontFeatureSettings = "tnum"))
                     if (caption != null) {
-                        Text(caption, color = colors.textSecondary, fontSize = 12.sp, maxLines = 1)
+                        Text(caption, color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Text(shortTokenAddress(address, head = 16, separator = "…"), color = colors.textSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
             }
             Spacer(Modifier.width(6.dp))
-            if (units > 0) {
-                Text(TokenAmount.amount(units, token), color = KaspaTeal, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            } else {
-                Text(stringResource(R.string.pr_unused), color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
+            VisibilityBalanceTags(units = units, unitsKnown = unitsKnown, used = used, token = token)
         }
         HorizontalDivider(color = colors.textSecondary.copy(alpha = 0.2f), thickness = 0.5.dp, modifier = Modifier.padding(start = 48.dp))
+    }
+}
+
+/** The right side, as Kaspa's list does for KAS but kUSDT only (iOS 46bde0ad `balanceTags`, owner
+ *  2026-12-01): the address's kUSDT when it holds some (the balance says it's used), else Used
+ *  (orange) or Unused. No KAS here. "…" while Used is still being checked (or the check failed),
+ *  as Kaspa's list shows it. */
+@Composable
+private fun VisibilityBalanceTags(units: Long, unitsKnown: Boolean, used: Boolean?, token: WalletToken) {
+    val colors = LocalAppColors.current
+    Box(contentAlignment = Alignment.CenterEnd) {
+        if (unitsKnown && units > 0) {
+            Text(TokenAmount.amount(units, token), color = KaspaTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        } else if (used != null) {
+            Text(
+                stringResource(if (used) R.string.pr_used else R.string.pr_unused),
+                color = if (used) colors.warning else colors.textSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        } else {
+            Text("…", color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
+        }
     }
 }
 
@@ -1095,22 +1236,21 @@ fun TokenAboutCard(token: WalletToken, modifier: Modifier = Modifier) {
     }
 }
 
-/** Manage kUSDT's Open Trestly (iOS 518fdc8c `openTrestlyButton`): a glass row, the safari symbol,
- *  "Open Trestly" and a chevron. */
+/** Manage kUSDT's Open Trestly (iOS 46bde0ad `openTrestlyPill`, owner 2026-12-01): a pill on the
+ *  Total Balance card beside "Bridged by Trestly", drawn as it is, the safari symbol and "Open
+ *  Trestly"; it opens the address step, then Trestly's site inside K. */
 @Composable
-private fun OpenTrestlyButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = LocalAppColors.current
+private fun OpenTrestlyPill(onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .iosGlass(18.dp)
-            .clickable(onClick = onClick)
-            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(KaspaTeal.copy(alpha = 0.15f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        Icon(Icons.Filled.Explore, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
-        Text(stringResource(R.string.kp_open_trestly), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+        Icon(Icons.Filled.Explore, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(12.dp))
+        Text(stringResource(R.string.kp_open_trestly), color = KaspaTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }

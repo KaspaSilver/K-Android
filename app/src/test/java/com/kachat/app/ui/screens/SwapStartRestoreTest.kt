@@ -21,7 +21,7 @@ class SwapStartRestoreTest {
 
     @Test
     fun theOtherStartsOpenFromNothingInANewProcess() {
-        for (start in listOf(SwapStart.BUY, SwapStart.SELL, SwapStart.HISTORY)) {
+        for (start in listOf(SwapStart.BUY, SwapStart.SWAP_KUSDT, SwapStart.SWAP_OTHER, SwapStart.HISTORY)) {
             assertEquals(start, restoredSwapStart(savedSwapStart(start, "p1"), "p2"))
         }
     }

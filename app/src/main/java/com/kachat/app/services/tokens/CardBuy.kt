@@ -214,7 +214,14 @@ data class CardBuy(
     /** The page said Stripe took the payment. Until then (or Trestly says so) the order is dropped
      *  once Buy Kaspa closes: an order never paid isn't followed. */
     val paidSeen: Boolean? = null,
+    /** Bought as kUSDT only (Buy kUSDT with Debit Card): arriving is the end, never Buy Kaspa's
+     *  swap (iOS 46bde0ad, audit 2026-12-01-2 L7). Nullable so orders saved before it still read
+     *  (null: a Buy Kaspa order, as they all were). */
+    val kusdtOnly: Boolean? = null,
 ) {
+    /** [kusdtOnly] set (iOS 46bde0ad `isKusdtOnly`). */
+    val isKusdtOnly: Boolean get() = kusdtOnly == true
+
     enum class Stage {
         /** Created on Trestly; Stripe hasn't been paid. */
         WAITING_PAYMENT,
@@ -372,11 +379,18 @@ class CardBuyTracker @Inject constructor(
         return _buy.value
     }
 
-    /** The page saved an order (or marked it paid): follow it. */
-    fun follow(session: String, target: TrestlyTarget, paid: Boolean) {
+    /** The page saved an order (or marked it paid): follow it. [kusdtOnly]: made from Buy kUSDT with
+     *  Debit Card, and kept as such (iOS 46bde0ad, audit 2026-12-01-2 L7). */
+    fun follow(session: String, target: TrestlyTarget, paid: Boolean, kusdtOnly: Boolean = false) {
         syncAccount()
         when (followAction(_buy.value, session, paid)) {
-            FollowAction.NOTHING, FollowAction.KEEP_CURRENT -> return
+            FollowAction.NOTHING -> return
+            FollowAction.KEEP_CURRENT -> {
+                // not followed, but its address is handed out all the same (iOS 5d9bb760, audit
+                // 2026-12-01 L5)
+                revealFreshSlot(target.address, target.spendingIndex)
+                return
+            }
             FollowAction.MARK_PAID -> {
                 val current = _buy.value ?: return
                 val marked = current.copy(paidSeen = true)
@@ -397,26 +411,42 @@ class CardBuyTracker @Inject constructor(
             session = session, address = target.address, label = target.label,
             spendingIndex = target.spendingIndex, startedAtMs = System.currentTimeMillis(),
             paidSeen = if (paid) true else null,
+            kusdtOnly = kusdtOnly,
         )
         _buy.value = started
         save()
-        if (paid) revealAddress(started)
+        // An order exists for this address now, paid or not (iOS 5d9bb760, audit 2026-12-01 L5):
+        // its fresh slot is recorded as handed out (revealed hidden, as a receive address waiting
+        // for its first payment), so it's watched, and after a relaunch no other screen gives it
+        // out again while the order may still be paid. Still off Manage Addresses until something
+        // lands.
+        revealAddress(started)
         // the regular kUSDT look covers this address from now on
         tokenWallet.noteReceiveAddressShown(target.address)
         ensurePolling()
     }
 
-    /** A paid order's fresh address goes on Manage Addresses' list (Buy Kaspa only derives it, so
-     *  leaving without paying uses nothing up). Nothing for the Chatting Address or one already listed. */
+    /** An order's fresh address is revealed hidden, waiting for its first payment (Buy Kaspa only
+     *  derives it, so leaving before an order is made uses nothing up). It shows on Manage
+     *  Addresses once something lands. Nothing for the Chatting Address or one already listed. */
     private fun revealAddress(buy: CardBuy) {
-        val index = buy.spendingIndex ?: return
+        revealFreshSlot(buy.address, buy.spendingIndex)
+    }
+
+    /** Only a slot of the signed-in account: an order reported after an account switch never
+     *  extends this account's chain for the other one's address (iOS 5d9bb760 `revealFreshSlot`). */
+    private fun revealFreshSlot(address: String, spendingIndex: Int?) {
+        val index = spendingIndex ?: return
         scope.launch {
             try {
-                withContext(Dispatchers.Default) { tokenWallet.revealFreshReceiveAddress(index) }
+                withContext(Dispatchers.Default) {
+                    // derives, so off the main thread
+                    if (walletManager.isOwnRegularAddress(address, index)) tokenWallet.revealFreshReceiveAddress(index)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "a paid order's address wasn't listed: ${e.javaClass.simpleName}")
+                Log.w(TAG, "an order's address wasn't revealed: ${e.javaClass.simpleName}")
             }
         }
     }
@@ -491,7 +521,9 @@ class CardBuyTracker @Inject constructor(
             while (scope.isActive && loop.isCurrent(token)) {
                 val current = _buy.value ?: return
                 if (!current.isFollowed()) return
-                poll(current)
+                // asks Trestly only while K is in front (iOS 5d9bb760, audit 2026-12-01 L27): off
+                // screen the turn is skipped and the loop waits for the next one
+                if (notificationHelper.isAppInForeground) poll(current)
                 if (!loop.isCurrent(token)) return
                 val after = _buy.value ?: return
                 if (!after.isFollowed()) return
@@ -676,13 +708,18 @@ class CardBuyTracker @Inject constructor(
          * What the page's report of [session] does to the order followed now (iOS `follow`): the
          * same session marks it paid once; a paid order still on its way isn't swapped for a new
          * one nobody has paid (audit 2026-11-26: its progress and its kUSDT-arrived shortcut would
-         * be lost); anything else starts following the new one (one order at a time).
+         * be lost); nor is a Buy Kaspa order whose kUSDT arrived: its Swap to Kaspa waits under Buy
+         * Kaspa with Debit Card until it's taken or closed (iOS 46bde0ad, audit 2026-12-01-3 W3);
+         * anything else starts following the new one (one order at a time).
          */
         internal fun followAction(current: CardBuy?, session: String, paid: Boolean): FollowAction {
             if (current != null && current.session == session) {
                 return if (paid && current.paidSeen != true) FollowAction.MARK_PAID else FollowAction.NOTHING
             }
-            if (current != null && current.paidSeen == true && !current.isFinished && !paid) return FollowAction.KEEP_CURRENT
+            if (current != null && !paid &&
+                ((current.paidSeen == true && !current.isFinished) ||
+                    (current.stage == CardBuy.Stage.ARRIVED && !current.isKusdtOnly))
+            ) return FollowAction.KEEP_CURRENT
             return FollowAction.START_NEW
         }
 

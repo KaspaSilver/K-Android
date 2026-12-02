@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usernames: reminders and registry errors (iOS 5d9bb760, audit 2026-12-01 M9) -->
+    <string name="names_reminder_3days">%1$s تا ۳ روز دیگر منقضی می‌شود</string>
+    <string name="names_reminder_1day">%1$s فردا منقضی می‌شود</string>
+    <string name="names_err_no_manifest">مانیفست رجیستری .kachat وجود ندارد: %1$s</string>
+    <string name="names_err_dry_run_manifest">مانیفست .kachat از یک اجرای آزمایشی است؛ آن رجیستری وجود ندارد</string>
+    <string name="names_err_wrong_node_network">نود روی %1$s است، نه %2$s</string>
+    <string name="names_err_key_mismatch">کلید امضا همان کلیدی نیست که تراکنش برای آن ساخته شده است</string>
+    <string name="names_err_not_on_chain">%1$s روی زنجیره نیست (یا با شناسه کاوننت رجیستری نیست)</string>
+    <string name="names_err_bad_profile">پروفایل: %1$s</string>
+    <string name="names_err_submit_mismatch">نود %1$s را پذیرفت، انتظار می‌رفت %2$s</string>
+</resources>

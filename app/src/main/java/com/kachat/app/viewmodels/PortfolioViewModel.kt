@@ -215,6 +215,28 @@ class PortfolioViewModel @Inject constructor(
         viewModelScope.launch { portfolioManager.addPortfolio(name) }
     }
 
+    /** True once the wallet's list has loaded EMPTY: every portfolio was deleted (iOS 5213b7a2,
+     *  owner 2026-12-01). False while it loads, so nothing asks to create one before it knows. */
+    val hasNoPortfolios: StateFlow<Boolean> = portfolioManager.getPortfolios()
+        .map { it.isEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Creates a portfolio and makes it active; [onDone] gets it, or null at the limit or with no
+     *  wallet (iOS 5213b7a2: Create a Portfolio, then the + sheet or Add to Portfolio's details). */
+    fun createPortfolio(name: String, onDone: (PortfolioEntity?) -> Unit) {
+        viewModelScope.launch {
+            val made = try {
+                portfolioManager.addPortfolio(name)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("PortfolioViewModel", "Portfolio not created", e)
+                null
+            }
+            onDone(made)
+        }
+    }
+
     fun renamePortfolio(id: String, newName: String) {
         viewModelScope.launch { portfolioManager.renamePortfolio(id, newName) }
     }
@@ -714,6 +736,18 @@ class PortfolioViewModel @Inject constructor(
     fun portfolioIdsContaining(sourceTxId: String): Set<String> =
         if (sourceTxId.isEmpty()) emptySet()
         else allWalletTransactions.value.filter { it.sourceTxId == sourceTxId }.map { it.portfolioId }.toSet()
+
+    /** Portfolios holding the same money under any of [keys]: a swap's key and its Kaspa
+     *  transactions (iOS 46bde0ad, audit 2026-12-01-2 M11). */
+    fun portfolioIdsContaining(keys: Collection<String>): Set<String> {
+        val wanted = keys.filter { it.isNotEmpty() }.toSet()
+        if (wanted.isEmpty()) return emptySet()
+        return allWalletTransactions.value.filter { it.sourceTxId in wanted }.map { it.portfolioId }.toSet()
+    }
+
+    /** The Buy/Sell History swap keys a Kaspa transaction may already be in a portfolio under
+     *  (iOS `SwapService.portfolioKeys(forKaspaTxId:)`, M11). */
+    fun swapPortfolioKeys(kaspaTxId: String): List<String> = repository.swapPortfolioKeys(kaspaTxId)
 
 
     /**

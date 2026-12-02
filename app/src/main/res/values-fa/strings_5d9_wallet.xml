@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Swap / Buy / Receive start sheets (iOS 5d9bb760) -->
+<resources>
+    <string name="wallet_swap">سوآپ</string>
+    <string name="wallet_swap_question">چه چیزی را می‌خواهید مبادله کنید؟</string>
+    <string name="wallet_swap_kusdt">کاسپا با kUSDT</string>
+    <string name="wallet_swap_kusdt_sub">بین کاسپا و kUSDT، مستقیماً روی یکی از آدرس‌هایتان مبادله کنید.</string>
+    <string name="wallet_swap_other">کاسپا با رمزارزهای دیگر</string>
+    <string name="wallet_swap_other_sub">بین کاسپا و بیت‌کوین، اتریوم، USDT و بیشتر مبادله کنید.</string>
+    <string name="wallet_buy_question">چه چیزی می‌خواهید بخرید؟</string>
+    <string name="wallet_buy_kusdt_card">خرید kUSDT با کارت بانکی</string>
+    <string name="wallet_card_mainnet_only">خرید با کارت بانکی فقط در شبکهٔ اصلی در دسترس است.</string>
+</resources>

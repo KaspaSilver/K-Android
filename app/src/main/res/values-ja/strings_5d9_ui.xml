@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">金額は0より大きくする必要があります</string>
+    <string name="ui_err_admin_membership">メンバーを変更できるのはグループの管理者だけです。</string>
+    <string name="ui_err_admin_group_photo">グループの写真を変更できるのはグループの管理者だけです。</string>
+    <string name="ui_err_admin_rename">グループ名を変更できるのはグループの管理者だけです。</string>
+    <string name="ui_err_admin_resend_invites">招待を再送できるのはグループの管理者だけです。</string>
+    <string name="ui_err_unknown_group">不明なグループです。</string>
+    <string name="ui_err_invalid_channel_name">ルーム名が正しくありません</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST APIが混み合っています</string>
+    <string name="ui_err_indexer_not_answering">インデクサーが応答していません</string>
+    <string name="ui_err_too_much_history">チェーンから読み込むには履歴が多すぎます</string>
+    <string name="ui_err_not_enough_kaspa">Kaspaが足りません。保有額は%1$s KASで、必要額は%2$s KASです。</string>
+    <string name="ui_err_send_needs_more_inputs">この送金には%1$d個を超える入力が必要です。先にこのアドレスのUTXOを統合してから、もう一度お試しください。</string>
+    <string name="ui_err_too_many_inputs">選択した入力が多すぎます（%1$d）。Kaspaの取引は約%2$d個の入力までです。減らすか、先にこのアドレスを統合してください。</string>
+    <string name="ui_err_renamed_members">名前を変更しましたが、%1$d人のメンバーにはまだ更新が届いていない可能性があります。</string>
+    <string name="ui_err_group_key_members">グループの鍵を変更しましたが、%1$d人のメンバーにはまだ届いていない可能性があります。</string>
+    <string name="ui_err_invites_not_sent">%1$d件の招待をまだ送信できませんでした。</string>
+    <string name="ui_never">なし</string>
+</resources>

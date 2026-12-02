@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap, Buy and swap history (iOS 5d9bb760) -->
+<resources>
+    <string name="swap_choose_a_coin">בחר מטבע</string>
+    <string name="swap_what_get_question">מה תרצה לקבל?</string>
+    <string name="swap_direction">היפוך כיוון</string>
+    <string name="swap_which_address_swap_with">עם איזו כתובת תרצה להחליף?</string>
+    <string name="swap_kusdt_both_land">ה-Kaspa וה-kUSDT שלך יוצאים מהכתובת הזו ומגיעים אליה.</string>
+    <string name="swap_not_selected">לא נבחר</string>
+    <string name="swap_delete_n_swaps">למחוק %1$d החלפות?</string>
+    <string name="swap_coins_unreadable_before_trade">‏K לא הצליח לקרוא את המטבעות של הכתובת הזו כדי לבדוק אותם לפני העסקה. שום דבר לא נשלח. נסו שוב בעוד רגע.</string>
+    <string name="swap_scheduled_post_holds_coins">‏פוסט מתוזמן מחזיק מטבעות בכתובת הזו עד שיתפרסם. שום דבר לא נשלח. סחרו מכתובת אחרת, או אחרי שהפוסט יתפרסם.</string>
+</resources>

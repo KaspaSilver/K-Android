@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 5d9bb760 (audit 2026-12-01 M11, L32): error sentences and Node Status, from Localizable.strings. -->
+<resources>
+    <string name="ui_err_amount_greater_than_zero">金额必须大于零</string>
+    <string name="ui_err_admin_membership">只有群管理员可以更改成员。</string>
+    <string name="ui_err_admin_group_photo">只有群管理员可以更改群头像。</string>
+    <string name="ui_err_admin_rename">只有群管理员可以重命名群组。</string>
+    <string name="ui_err_admin_resend_invites">只有群管理员可以重新发送邀请。</string>
+    <string name="ui_err_unknown_group">未知群组。</string>
+    <string name="ui_err_invalid_channel_name">房间名称无效</string>
+    <string name="ui_err_rest_api_busy">Kaspa REST API 繁忙</string>
+    <string name="ui_err_indexer_not_answering">索引器没有响应</string>
+    <string name="ui_err_too_much_history">历史记录过多，无法从链上读取</string>
+    <string name="ui_err_not_enough_kaspa">Kaspa 不足：你有 %1$s KAS，需要 %2$s KAS。</string>
+    <string name="ui_err_send_needs_more_inputs">此次发送需要超过 %1$d 个输入。请先合并此地址的 UTXO，然后重试。</string>
+    <string name="ui_err_too_many_inputs">选择的输入过多（%1$d 个）。Kaspa 交易最多约 %2$d 个输入，请少选一些，或先合并此地址。</string>
+    <string name="ui_err_renamed_members">已重命名，但可能有 %1$d 位成员尚未收到更新。</string>
+    <string name="ui_err_group_key_members">群组密钥已更改，但可能有 %1$d 位成员尚未收到。</string>
+    <string name="ui_err_invites_not_sent">仍有 %1$d 个邀请无法发送。</string>
+    <string name="ui_never">从未</string>
+</resources>
