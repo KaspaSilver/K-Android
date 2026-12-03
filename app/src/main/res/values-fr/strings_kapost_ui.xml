@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">Aucun signet pour l\'instant</string>
     <string name="kpui_bookmarks_empty">Touchez le signet sur une publication pour l\'enregistrer ici.</string>
     <string name="kpui_show_1_new_post">Afficher 1 nouvelle publication</string>
-    <string name="kpui_menu">Menu</string>
-    <string name="kpui_close_menu">Fermer le menu</string>
     <string name="kpui_add_another_post">Ajouter une autre publication</string>
     <string name="kpui_be_first_to_post_in">Soyez le premier à publier dans #%1$s.</string>
     <string name="kpui_couldnt_load_feed">Impossible de charger le fil</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">Rechercher des publications plus anciennes</string>
     <string name="kpui_searched_recent">Les %1$d publications les plus récentes ont été parcourues. Les plus anciennes n\'ont pas encore été lues.</string>
     <string name="kpui_share_post">Partager la publication</string>
-    <string name="kpui_share_room_subtitle">Envoie un lien qui l\'ouvre dans K, et un lien web pour ceux qui n\'ont pas l\'app.</string>
     <string name="kpui_show_n_new_posts">Afficher %1$d nouvelles publications</string>
     <string name="kpui_shows_message_in">Affiche ce message en %1$s.</string>
     <string name="kpui_tip_in_fiat">Pourboire en %1$s, passer en KAS</string>

@@ -21,7 +21,6 @@
     <string name="import_action">Importieren</string>
     <string name="import_csv">CSV importieren</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">24-Stunden-Änderung noch nicht verfügbar</string>
     <string name="kp_about_amount">etwa %1$s</string>
     <string name="kp_add_61cc5">Hinzufügen</string>
     <string name="kp_add_kaspa_address_5dd6b">Kaspa-Adresse hinzufügen</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">Notizen (optional)</string>
     <string name="paste_from_clipboard">Aus Zwischenablage einfügen</string>
     <string name="paste_kpub">kpub einfügen</string>
-    <string name="pf_actions_add">Hinzufügen</string>
-    <string name="pf_actions_import_export">Import &amp; Export</string>
     <string name="pf_add_kaspa_address_sub">Verfolge das Guthaben einer Adresse als Teil dieses Portfolios.</string>
     <string name="pf_add_transaction_sub">Erfasse einen Kauf oder Verkauf von Hand.</string>
     <string name="pf_export_csv_sub">Schreibe die Transaktionen dieses Portfolios in eine Datei.</string>

@@ -369,6 +369,14 @@ class PortfolioViewModel @Inject constructor(
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** What every portfolio is worth together, on Wallet's Portfolio square (iOS a512e744
+     *  `WalletPortfolioValueText`); null with no portfolio or no price yet. */
+    val totalValue: StateFlow<Double?> = combine(
+        portfolios, repository.getAllTransactionsForWallet(), currentPriceUsd
+    ) { portfolioList, allTransactions, price ->
+        totalPortfolioValue(portfolioList.map { it.id }, allTransactions, price)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** The currency code the most recent [refreshPrice] actually fetched in — lets the currency
      *  collector below distinguish "DataStore just emitted the currency we already fetched" from
      *  a real change, without drop(1)'s ordering assumption (which skipped the stored currency's
@@ -437,6 +445,28 @@ class PortfolioViewModel @Inject constructor(
                 scheduleRetry()
             }
         }
+    }
+
+    /** When the price card's line was last fetched for it; see [refreshChartIfStale]. */
+    private var lastChartRefreshAt: Long? = null
+
+    /**
+     * The Wallet tab's price card coming on screen (iOS a512e744 `refreshChartIfStale`): the price as
+     * above, and the line again when it's a quarter of an hour old (it's on the main screen now, not
+     * behind Portfolio). What's drawn stays until the new one lands.
+     */
+    fun refreshChartIfStale() {
+        val now = System.currentTimeMillis()
+        val last = lastChartRefreshAt
+        // this view model's own first load (its init) counts as the first
+        if (last == null) {
+            lastChartRefreshAt = now
+            return
+        }
+        refreshSpotPriceIfStale()
+        if (!isChartStale(last, now)) return
+        lastChartRefreshAt = now
+        fetchPriceHistory(_priceRangeDays.value, force = true)
     }
 
     /**
@@ -876,6 +906,23 @@ class PortfolioViewModel @Inject constructor(
 
         /** How old a spot price has to be before returning to the app refetches it. */
         private const val SPOT_PRICE_STALE_MILLIS = 5 * 60 * 1000L
+
+        /** How old the Wallet card's line has to be before it's fetched again (iOS a512e744). */
+        private const val CHART_STALE_MILLIS = 15 * 60 * 1000L
+
+        internal fun isChartStale(lastRefreshAt: Long, now: Long): Boolean = now - lastRefreshAt > CHART_STALE_MILLIS
+
+        /** What [portfolioIds]' holdings are worth together at [price]; null with no portfolio or no
+         *  price. Rows of a portfolio that's gone don't count. */
+        internal fun totalPortfolioValue(
+            portfolioIds: List<String>,
+            transactions: List<PortfolioTransactionEntity>,
+            price: Double?,
+        ): Double? {
+            if (portfolioIds.isEmpty() || price == null) return null
+            val byPortfolio = transactions.groupBy { it.portfolioId }
+            return portfolioIds.sumOf { computeSummary(byPortfolio[it].orEmpty(), price).currentValue }
+        }
         /** 1.5s behind the launch burst, then a growing backoff - four tries before the card is
          *  left to the next refresh. Mirrors iOS. */
         private val SEVEN_DAY_RETRY_DELAYS_MILLIS = listOf(1_500L, 6_000L, 15_000L, 40_000L)

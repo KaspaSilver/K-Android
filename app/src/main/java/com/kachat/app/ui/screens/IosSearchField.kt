@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -56,10 +57,24 @@ fun IosSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    /** Set where the field is opened by a button (Chats' search icon, iOS db9dc228): it takes the
+     *  keyboard as it appears, and Cancel, always there, closes it. */
+    onCancel: (() -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
     val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
+    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (onCancel != null) {
+        // once: not again when the list comes back from a chat with the search still open
+        var asked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (!asked) {
+                asked = true
+                runCatching { focusRequester.requestFocus() }
+            }
+        }
+    }
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -74,6 +89,7 @@ fun IosSearchField(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrect = false),
         modifier = Modifier
             .weight(1f)
+            .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused }
             .height(44.dp)
             .clip(RoundedCornerShape(50))
@@ -105,7 +121,7 @@ fun IosSearchField(
             }
         },
     )
-    if (focused) {
+    if (focused || onCancel != null) {
         Text(
             stringResource(R.string.cancel),
             color = KaspaTeal,
@@ -113,6 +129,7 @@ fun IosSearchField(
             modifier = Modifier.clickable {
                 onValueChange("")
                 focusManager.clearFocus()
+                onCancel?.invoke()
             },
         )
     }

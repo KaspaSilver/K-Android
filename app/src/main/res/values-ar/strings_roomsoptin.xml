@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">لغات أخرى</string>
     <string name="roomsoptin_create_title">كيف تعمل الغرفة التي تنشئها</string>
     <string name="roomsoptin_create_point_name">كل من يكتب الاسم نفسه ينضم إلى الغرفة نفسها. لا مالك لها ولا دعوة.</string>
-    <string name="roomsoptin_create_point_history">لا يحفظ أي مفهرس سجلها. يقرؤه K من شبكة كاسبا أثناء فتح الغرفة، ويحتفظ بما يصل إلى 3 أيام على هاتفك.</string>
+    <string name="roomsoptin_create_point_history">لا يحفظ أي مفهرس سجلها. يقرؤه K من شبكة كاسبا أثناء فتح الغرفة، ويحتفظ به على هاتفك.</string>
     <string name="roomsoptin_create_point_bell">لا إشعارات أثناء إغلاق K. مع تشغيل جرسها، يُشعرك K فقط أثناء فتحه.</string>
     <string name="roomsoptin_create_point_public">كل ما يُقال فيها علني: يمكن لأي شخص قراءته على شبكة كاسبا.</string>
     <string name="roomsoptin_create_room">إنشاء غرفة</string>

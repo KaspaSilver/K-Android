@@ -176,10 +176,8 @@
     <string name="chat_history">Chatverlauf</string>
     <string name="clear_connection_pool">Verbindungspool leeren</string>
     <string name="connected_node">Verbundener Node</string>
-    <string name="connection">Verbindung</string>
     <string name="copy_message">Nachricht kopieren</string>
     <string name="created">Erstellt</string>
-    <string name="customization">Anpassung</string>
     <string name="diagnostics">Diagnose</string>
     <string name="email">E-Mail</string>
     <string name="explorer">Explorer</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">Primär</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">Nach vorne angeheftet</string>
     <string name="chats_unpinned">Losgelöst</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Kaspa senden</string>
     <string name="spending_address_unlocking">Die Ausgabeadresse wird entsperrt – geh zurück und versuch es erneut.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">Nach vorne anheften</string>
     <string name="chats_circle_unpin">Loslösen</string>
-    <string name="chats_circle_unpin_hint">Kehrt an seinen Platz nach letzter Aktivität zurück.</string>
-    <string name="chats_circle_pin_hint">Bleibt an erster Stelle in der Reihe über deinen Chats.</string>
-    <string name="chats_circle_hold_for_options">Für Optionen halten</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">Diese Adresse gehört nicht mehr zu diesem Wallet.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -610,8 +603,6 @@
     <string name="ab_photos_remove_question">Kontaktfotos entfernen?</string>
     <string name="ab_photos_frees">Gibt %1$s frei. Gespeicherte Adressen behalten ihre Namen und zeigen stattdessen den Avatar, den ihr Inhaber festgelegt hat.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">Speichere diese Adresse unter einem Namen, den du wiedererkennst.</string>
-    <string name="ab_row_edit_subtitle">Diese gespeicherte Adresse bearbeiten oder entfernen.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">Hinzufügen (%1$d)</string>
     <string name="ab_add_members">Mitglieder hinzufügen</string>
@@ -679,10 +670,6 @@
     <string name="bot_kaspa_answers_summary">Frag alles rund um Kaspa.</string>
     <string name="bots_coming_soon">Demnächst verfügbar.</string>
     <string name="bots_mainnet_only">Bots laufen nur im Mainnet.</string>
-    <string name="bot_sheet_clears_unread">Entfernt das Ungelesen-Abzeichen dieses Chats.</string>
-    <string name="bot_sheet_notifications_resume">Benachrichtigungen von diesem Bot kommen wieder.</string>
-    <string name="bot_sheet_no_notification">Keine Benachrichtigung von diesem Bot.</string>
-    <string name="bot_sheet_delete_keeps_circle">Löscht die Nachrichten dieses Chats von diesem Gerät. Der Bot bleibt in der Reihe.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">Zahlung anfordern</string>
     <string name="pr_chatting_footer">Die Zahlung landet in deinem Chat mit der zahlenden Person, mit der Notiz.</string>
@@ -785,11 +772,7 @@
     <string name="addresses_shown_count">%1$d von %2$d angezeigt</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">Gruppe auswählen</string>
-    <string name="pin_to_top_row">In obere Reihe anheften</string>
-    <string name="chats_pin_top_hint">Verschiebt ihn in die Reihe über deinen Chats.</string>
-    <string name="chats_unpin_top_hint">Verschiebt ihn zurück in deine Chatliste.</string>
     <string name="groups_pin_top_hint">Verschiebt ihn in die Reihe über deinen Chats.</string>
-    <string name="groups_unpin_top_hint">Verschiebt sie zurück zu deinen Chats.</string>
     <string name="pinned_to_top_row">In die obere Reihe angeheftet</string>
     <string name="nc_uploading">Wird in Nextcloud hochgeladen…</string>
     <string name="nc_upload_failed_sends_on_chain">Upload fehlgeschlagen. Wird über die Chain gesendet.</string>
@@ -914,7 +897,7 @@
     <string name="keep_your_passphrase_apart">Bewahre deine Passphrase getrennt auf</string>
     <string name="store_it_away_from_your_12_or">Bewahre sie getrennt von deinen 12 oder 24 Wörtern auf. Du brauchst beides, und wenn eines verloren geht, ist das Konto verloren.</string>
     <string name="you_can_see_it_again">Du kannst es dir wieder ansehen</string>
-    <string name="your_12_or_24_words_stay_available">Deine 12 oder 24 Wörter bleiben unter Einstellungen &gt; Konto sichern verfügbar.</string>
+    <string name="your_12_or_24_words_stay_available">Deine 12 oder 24 Wörter bleiben unter Einstellungen &gt; Konto verfügbar.</string>
     <string name="start_backup">Backup starten</string>
     <string name="show_my_12_or_24_words">Meine 12 oder 24 Wörter anzeigen</string>
     <string name="next_words">Nächste Wörter</string>
@@ -1032,7 +1015,6 @@
     <string name="tap_to_reveal_private_key">Zum Anzeigen des privaten Schlüssels tippen</string>
     <string name="could_not_load_transactions">Transaktionen konnten nicht geladen werden.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">Privater Schlüssel (Hex) kopiert. Zwischenablage wird in 30s geleert.</string>
-    <string name="cache">Cache</string>
     <string name="failed_to_export_diagnostics">Diagnoseexport fehlgeschlagen.</string>
     <string name="node_network">Node-Netzwerk</string>
     <string name="blocked">Blockiert</string>
@@ -1120,10 +1102,6 @@
     <string name="unsilence">Stummschaltung aufheben</string>
     <string name="silence">Stummschalten</string>
     <string name="pin">Anheften</string>
-    <string name="puts_the_unread_badge_back_so_you">Zeigt das Ungelesen-Abzeichen wieder an, damit du erneut darauf stößt.</string>
-    <string name="notifications_from_this_chat_resume">Benachrichtigungen aus diesem Chat werden wieder angezeigt.</string>
-    <string name="no_notification_from_this_chat_whatever_your">Keine Benachrichtigungen aus diesem Chat, unabhängig von deiner App-weiten Einstellung.</string>
-    <string name="removes_this_chat_and_its_messages_from">Entfernt diesen Chat und seine Nachrichten von diesem Gerät.</string>
     <string name="shared_a_kachat_profile">Hat ein KaChat-Profil geteilt</string>
     <string name="chess_game">♟️ Schachpartie - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Schachpartie</string>
@@ -1152,10 +1130,6 @@
     <string name="adding_of">%1$d von %2$d wird hinzugefügt</string>
     <string name="adding_member">Mitglied wird hinzugefügt</string>
     <string name="each_member_re_keys_the_group_on">Für jedes Mitglied wird die Gruppe on-chain neu verschlüsselt, das kann also eine Minute dauern. Lass die App geöffnet.</string>
-    <string name="clears_the_unread_badge_on_this_group">Entfernt das Ungelesen-Abzeichen dieser Gruppe.</string>
-    <string name="notifications_from_this_group_resume_including_menti">Benachrichtigungen aus dieser Gruppe werden wieder angezeigt, auch Erwähnungen.</string>
-    <string name="no_notification_from_this_group_mentions_included">Keine Benachrichtigungen aus dieser Gruppe, auch nicht bei Erwähnungen.</string>
-    <string name="removes_this_group_and_its_messages_from">Entfernt diese Gruppe und ihre Nachrichten von diesem Gerät.</string>
     <string name="you_reacted_to_a_message">Du hast auf eine Nachricht reagiert</string>
     <string name="restored_messages_from_chats">%1$d Nachrichten aus %2$d Chats wiederhergestellt.</string>
     <string name="please_try_again">Bitte versuche es erneut</string>
@@ -1604,6 +1578,5 @@
     <string name="history_to_address">An %1$s</string>
     <string name="history_change_to_address">Wechselgeld %1$s an %2$s</string>
     <string name="cycle_hint_next_page">Wechselt zur nächsten Seite</string>
-    <string name="cycle_hint_next_feed">Wechselt zum nächsten Feed</string>
     <string name="gif">GIF</string>
 </resources>

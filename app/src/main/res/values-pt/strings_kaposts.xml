@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">A gorjeta não foi enviada: o endereço de Gorjetas de não pode ser lido agora.</string>
     <string name="feed54_tip_minimum_footer">A menor gorjeta que a rede aceita é %1$s.</string>
     <string name="feed54_tip_no_price">Gorjeta não enviada: não há um preço recente do KAS para converter %1$s em KAS.</string>
-    <string name="feed54_tip_too_small">A gorjeta não foi enviada: a menor gorjeta que a rede aceita é %1$s. Altere sua gorjeta padrão em Configurações &gt; Personalização &gt; Gorjetas.</string>
+    <string name="feed54_tip_too_small">A gorjeta não foi enviada: a menor gorjeta que a rede aceita é %1$s. Altere sua gorjeta padrão em Configurações &gt; Conversas e posts &gt; Gorjetas.</string>
     <string name="feed54_tipped">Gorjeta de %1$s enviada para %2$s</string>
     <string name="feed54_tipped_privately">Gorjeta de %1$s enviada para %2$s de forma privada</string>
     <string name="feed54_unfollow_posted">Deixar de seguir publicado na rede</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">Curtidas</string>
     <string name="kaposts_no_tips_yet">Ainda sem gorjetas.</string>
     <string name="kaposts_not_on_testnet">Os posts ainda não estão disponíveis na Testnet</string>
-    <string name="kaposts_not_on_testnet_sub">Não há um indexador de Publicações para a testnet. Desative a Testnet em Ajustes &gt; Configurações de conexão para ler e publicar na mainnet.</string>
+    <string name="kaposts_not_on_testnet_sub">Não há um indexador de Publicações para a testnet. Desative a Testnet em Ajustes &gt; Avançado para ler e publicar na mainnet.</string>
     <string name="kaposts_poll_days_left">faltam %1$d d</string>
     <string name="kaposts_poll_final_results">%1$s · Resultado final</string>
     <string name="kaposts_poll_hours_left">faltam %1$d h</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">Gorjeta pergunta sempre se deve enviar Kaspa ou kUSDT.</string>
     <string name="kp5_tip_in_kusdt_footer">Gorjeta envia kUSDT para o endereço de chat da pessoa. Gorjetas em kUSDT não são contadas em uma publicação.</string>
     <string name="kp5_tip_not_counted">Não é contada na publicação</string>
-    <string name="kp5_tip_set_in_settings">Escolha o que Gorjeta envia em Configurações &gt; Personalização &gt; Gorjetas.</string>
+    <string name="kp5_tip_set_in_settings">Escolha o que Gorjeta envia em Configurações &gt; Conversas e posts &gt; Gorjetas.</string>
     <string name="kp5_tip_title">Gorjeta</string>
     <string name="kp5_tip_what_in">Em que você dá a gorjeta?</string>
     <string name="l53_already_in_your_language">Já está no seu idioma</string>

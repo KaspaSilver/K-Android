@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">その他の言語</string>
     <string name="roomsoptin_create_title">作成したルームの仕組み</string>
     <string name="roomsoptin_create_point_name">同じ名前を入力した人は同じルームに入ります。オーナーも招待もありません。</string>
-    <string name="roomsoptin_create_point_history">履歴を保存するインデクサーはありません。ルームを開いている間にKがKaspaネットワークから読み込み、端末には最大3日分を保存します。</string>
+    <string name="roomsoptin_create_point_history">履歴を保存するインデクサーはありません。ルームを開いている間にKがKaspaネットワークから読み込み、端末に保存します。</string>
     <string name="roomsoptin_create_point_bell">Kを閉じている間は通知されません。ベルをオンにすると、Kが開いている間だけ通知します。</string>
     <string name="roomsoptin_create_point_public">そこでの発言はすべて公開され、誰でもKaspaネットワーク上で読めます。</string>
     <string name="roomsoptin_create_room">ルームを作成</string>

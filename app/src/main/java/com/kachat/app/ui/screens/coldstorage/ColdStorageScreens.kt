@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -122,6 +123,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** "What is KasSigner?" on Cold Storage with no account (iOS a512e744). */
+private const val KASSIGNER_VIDEO_URL = "https://youtu.be/eTplBPaoUH8"
+
 /**
  * Cold Storage — a fully separate area of the app for watching/spending funds held on an
  * air-gapped KasSigner device. Everything here is watch-only (public keys only); signing always
@@ -138,6 +142,8 @@ fun ColdStorageListScreen(
     // MainShell's one WalletViewModel, for the backup banner (see PortfolioScreen).
     walletViewModel: WalletViewModel,
     viewModel: ColdStorageViewModel = hiltViewModel(),
+    /** Pushed from the Wallet tab: a back button (iOS a512e744). */
+    onBack: (() -> Unit)? = null,
 ) {
     val accounts by viewModel.accounts.collectAsState()
     val importState by viewModel.importState.collectAsState()
@@ -205,6 +211,7 @@ fun ColdStorageListScreen(
         topBar = {
             MainPageHeader(
                 title = stringResource(R.string.cold_storage),
+                onBack = onBack,
                 // No backup strip: it's on Profile only (iOS 518fdc8c, owner 2026-11-23).
             )
         },
@@ -284,6 +291,29 @@ fun ColdStorageListScreen(
                     fontSize = 15.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
+                // a video about it, in YouTube or the browser (iOS a512e744, owner 2026-12-02)
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                Row(
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(KaspaTeal.copy(alpha = 0.15f))
+                        .clickable {
+                            kpubHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                            uriHandler.openUri(KASSIGNER_VIDEO_URL)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Default.PlayCircle, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(19.dp))
+                    Text(
+                        stringResource(R.string.a51wallet_what_is_kassigner),
+                        color = KaspaTeal,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         } else {
             Box(

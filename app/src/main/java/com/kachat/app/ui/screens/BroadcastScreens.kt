@@ -279,7 +279,7 @@ fun BroadcastChannelScreen(
     settingsViewModel: com.kachat.app.viewmodels.SettingsViewModel = hiltViewModel()
 ) {
     // A room the indexer tracks (the curated ones, or one added on the indexer): history comes
-    // from the public chat indexer and retention is fixed at 30 days. Any other room reaches only
+    // from the public chat indexer. Any other room reaches only
     // whoever is in it at the time, which the info button in the header says (iOS 21c480d).
     val trackedRoomsVersion by com.kachat.app.services.IndexerTrackedRooms.changes.collectAsState()
     val isIndexedRoom = remember(channelName, trackedRoomsVersion) {
@@ -518,8 +518,8 @@ fun BroadcastChannelScreen(
         if (nextcloudAccount != null) showVoiceRouteSheet = true else startVoiceRecordingIfPermitted(false)
     }
 
-    // First fill JUMPS to the newest message instantly - featured rooms hold the whole 30-day
-    // window, and the old unconditional animateScrollToItem crawled the full history on every
+    // First fill JUMPS to the newest message instantly - rooms hold a long history,
+    // and the old unconditional animateScrollToItem crawled the full history on every
     // open. After that, follow new arrivals only when the reader is already at the bottom, so
     // indexer backfill and live inserts never yank someone reading history (same policy as 1:1
     // chats). Keyed on the NEWEST message, not the count: each backfill page of OLDER history
@@ -1128,8 +1128,6 @@ fun BroadcastChannelScreen(
         // Full height, NOT padded by the header and composer: the messages scroll on underneath
         // both (iOS), and the list takes their heights as content padding instead.
         Column(modifier = Modifier.fillMaxSize()) {
-        // The in-room retention banner was removed to keep the chat clean; the retention note
-        // now lives next to the "Popular" header on the broadcast list (matches iOS).
         Box(
             modifier = Modifier
                 .fillMaxSize()

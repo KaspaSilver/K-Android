@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">جستجوی گفتگوهای عمومی</string>
-    <string name="r55_page_cycle_hint">بین گفتگوهای شما و گفتگوهای عمومی جابه‌جا می‌شود</string>
     <string name="r55_delete_one_public_chat">۱ گفتگوی عمومی حذف شود؟</string>
     <string name="r55_delete_n_public_chats">%1$d گفتگوی عمومی حذف شود؟</string>
     <string name="r55_delete_for_everyone">حذف برای همه</string>

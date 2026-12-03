@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">공개 채팅 검색</string>
-    <string name="r55_page_cycle_hint">내 채팅과 공개 채팅을 전환합니다</string>
     <string name="r55_delete_one_public_chat">공개 채팅 1개를 삭제할까요?</string>
     <string name="r55_delete_n_public_chats">공개 채팅 %1$d개를 삭제할까요?</string>
     <string name="r55_delete_for_everyone">모두에게서 삭제</string>

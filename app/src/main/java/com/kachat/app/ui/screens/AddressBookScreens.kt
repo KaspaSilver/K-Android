@@ -118,8 +118,8 @@ fun rememberAddressBookEntries(): List<AddressBookEntry> {
 }
 
 /**
- * The Contacts tab: the list with its search, add, and the entry pages it opens. [onBack] is a way
- * back when it is pushed; null as a dock tab.
+ * Contacts, opened from Chats' top left (iOS a512e744, owner 2026-12-02; a Kaspa Hub section before):
+ * the list with its search, add, and the entry pages it opens. [onBack] is the way back to Chats.
  */
 @Composable
 fun AddressBookScreen(

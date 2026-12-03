@@ -184,7 +184,7 @@ fun KaspaHubScreen(
  * pages are the shell's own routes, and the rest load once and refresh on a pull.
  */
 private val KEPT_ALIVE: Set<AppTab> = setOf(
-    AppTab.KAPOSTS, AppTab.PORTFOLIO, AppTab.GAMES, AppTab.KACHAT_NAMES, AppTab.COLD_STORAGE, AppTab.EXPLORER,
+    AppTab.KAPOSTS, AppTab.GAMES, AppTab.KACHAT_NAMES, AppTab.EXPLORER,
 )
 
 /**

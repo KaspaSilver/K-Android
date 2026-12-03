@@ -14,15 +14,15 @@ import com.kachat.app.viewmodels.ColdStorageViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 
 /**
- * The Cold Storage tab (iOS 148a5331 `Views/ColdStorage/ColdStorageView.swift`, back from KaPay;
- * it starts as a tile in Kaspa Hub): the KasSigner accounts, each account's addresses, an
+ * Cold Storage (iOS 148a5331 `Views/ColdStorage/ColdStorageView.swift`, back from KaPay; pushed from
+ * the Wallet tab since iOS a512e744, owner 2026-12-02, with [onBack] its back button): the KasSigner accounts, each account's addresses, an
  * address's history, coins and domains, Address Visibility, and the send round trip through the
  * KasSigner device (Sign with KasSigner, then the signed one scanned back and swiped up).
  *
  * The tab keeps its own little stack - list, account, address, visibility - with one
  * [ColdStorageViewModel] for all of it (KaPay shared one across its routes for the same reason: an
  * address's page reads the account's rows for its "Address #N" title). Android Back walks back
- * down that stack; at the list it is left to whatever hosts the tab.
+ * down that stack; at the list it is left to whatever hosts it.
  *
  * [walletViewModel] is the shell's one, for the backup banner over the title (iOS
  * `pinnedTabHeader("Cold Storage")` with `AccountBackupBanner`); [onOpenAccountBackup] opens Back
@@ -33,6 +33,7 @@ fun ColdStorageTab(
     walletViewModel: WalletViewModel,
     onOpenAccountBackup: () -> Unit,
     viewModel: ColdStorageViewModel = hiltViewModel(),
+    onBack: (() -> Unit)? = null,
 ) {
     AppText.init(LocalContext.current)
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -55,6 +56,7 @@ fun ColdStorageTab(
             onOpenAccountBackup = onOpenAccountBackup,
             walletViewModel = walletViewModel,
             viewModel = viewModel,
+            onBack = onBack,
         )
         showsVisibility -> ColdStorageAddressVisibilityScreen(
             accountId = openAccount,

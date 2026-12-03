@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">Le pourboire n\'est pas parti : l\'adresse Pourboires depuis ne peut pas être lue pour le moment.</string>
     <string name="feed54_tip_minimum_footer">Le plus petit pourboire accepté par le réseau est de %1$s.</string>
     <string name="feed54_tip_no_price">Pourboire non envoyé : aucun cours récent du KAS pour convertir %1$s en KAS.</string>
-    <string name="feed54_tip_too_small">Le pourboire n\'est pas parti : le plus petit pourboire accepté par le réseau est de %1$s. Changez votre pourboire par défaut dans Réglages &gt; Personnalisation &gt; Pourboires.</string>
+    <string name="feed54_tip_too_small">Le pourboire n\'est pas parti : le plus petit pourboire accepté par le réseau est de %1$s. Changez votre pourboire par défaut dans Réglages &gt; Discussions et publications &gt; Pourboires.</string>
     <string name="feed54_tipped">Pourboire de %1$s envoyé à %2$s</string>
     <string name="feed54_tipped_privately">Pourboire de %1$s envoyé à %2$s en privé</string>
     <string name="feed54_unfollow_posted">Désabonnement publié sur le réseau</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">J\'aime</string>
     <string name="kaposts_no_tips_yet">Pas encore de pourboires.</string>
     <string name="kaposts_not_on_testnet">Les posts ne sont pas encore disponibles sur le Testnet</string>
-    <string name="kaposts_not_on_testnet_sub">Il n\'existe pas d\'indexeur de Publications pour le testnet. Désactivez Testnet dans Réglages &gt; Paramètres de connexion pour lire et publier sur le mainnet.</string>
+    <string name="kaposts_not_on_testnet_sub">Il n\'existe pas d\'indexeur de Publications pour le testnet. Désactivez Testnet dans Réglages &gt; Avancé pour lire et publier sur le mainnet.</string>
     <string name="kaposts_poll_days_left">%1$d j restants</string>
     <string name="kaposts_poll_final_results">%1$s · Résultats finaux</string>
     <string name="kaposts_poll_hours_left">%1$d h restantes</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">Pourboire demande à chaque fois s\'il faut envoyer du Kaspa ou du kUSDT.</string>
     <string name="kp5_tip_in_kusdt_footer">Pourboire envoie des kUSDT à son adresse de discussion. Les pourboires en kUSDT ne sont pas comptés sur une publication.</string>
     <string name="kp5_tip_not_counted">Non compté sur la publication</string>
-    <string name="kp5_tip_set_in_settings">Choisissez ce qu\'envoie Pourboire dans Réglages &gt; Personnalisation &gt; Pourboires.</string>
+    <string name="kp5_tip_set_in_settings">Choisissez ce qu\'envoie Pourboire dans Réglages &gt; Discussions et publications &gt; Pourboires.</string>
     <string name="kp5_tip_title">Pourboire</string>
     <string name="kp5_tip_what_in">En quoi donnez-vous le pourboire ?</string>
     <string name="l53_already_in_your_language">Déjà dans votre langue</string>

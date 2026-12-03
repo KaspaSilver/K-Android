@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">جاري الترميز…</string>
     <string name="pc_room_voice_receiving">جارٍ الاستلام… %1$d من %2$d</string>
     <string name="pc_room_voice_recording">تسجيل...</string>
-    <string name="pc_rooms53_day_one">%1$d يوم</string>
-    <string name="pc_rooms53_days">%1$d أيام</string>
     <string name="pc_rooms54_failed_to_edit">التعديل فشل: %1$s</string>
     <string name="pc_rooms54_failed_to_send">الإرسال فشل: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">إرسال الرسالة الصوتية فشل: %1$s</string>

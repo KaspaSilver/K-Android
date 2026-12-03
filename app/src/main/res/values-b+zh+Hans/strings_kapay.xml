@@ -21,7 +21,6 @@
     <string name="import_action">导入</string>
     <string name="import_csv">导入 CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">24 小时变化暂不可用</string>
     <string name="kp_about_amount">约 %1$s</string>
     <string name="kp_add_61cc5">添加</string>
     <string name="kp_add_kaspa_address_5dd6b">添加 Kaspa 地址</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">备注(可选)</string>
     <string name="paste_from_clipboard">从剪贴板粘贴</string>
     <string name="paste_kpub">粘贴 kpub</string>
-    <string name="pf_actions_add">添加</string>
-    <string name="pf_actions_import_export">导入和导出</string>
     <string name="pf_add_kaspa_address_sub">将某个地址的余额作为此投资组合的一部分进行追踪。</string>
     <string name="pf_add_transaction_sub">手动记录一笔买入或卖出。</string>
     <string name="pf_export_csv_sub">将此投资组合的交易写入一个文件。</string>

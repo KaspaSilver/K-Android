@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">Без звука</string>
     <string name="b2d_addr_receive_notify_on">Уведомления о поступлениях включены</string>
     <string name="b2d_addr_receive_notify_off">Уведомления о поступлениях выключены</string>
-    <string name="b2d_addr_stops_chatting">Больше не уведомляет, когда на этот адрес отправляют Kaspa вне чата. Это всё равно появится в Уведомлениях.</string>
-    <string name="b2d_addr_stops_spending">Больше не уведомляет, когда на этот адрес приходят Kaspa. Это всё равно появится в Уведомлениях.</string>
+    <string name="b2d_addr_stops_chatting">Больше не уведомляет, когда на этот адрес отправляют Kaspa вне чата. В Уведомлениях это тоже не появится.</string>
+    <string name="b2d_addr_stops_spending">Больше не уведомляет, когда на этот адрес приходят Kaspa. В Уведомлениях это тоже не появится.</string>
     <string name="b2d_addr_notifies_you">Уведомляет, когда на этот адрес приходят Kaspa.</string>
     <string name="b2d_addr_app_wide_off">Уведомления о поступлениях выключены в разделе Настройки &gt; Уведомления &gt; Кошелёк, поэтому этот адрес сейчас не уведомляет.</string>
 </resources>

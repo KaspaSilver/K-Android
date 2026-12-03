@@ -21,19 +21,34 @@ class DockLayoutTest {
 
     @Test
     fun `the Hub keeps a saved order and lists every other tab once`() {
-        val (dock, hub) = DockLayout.arrangement(listOf(AppTab.GAMES, AppTab.WALLET, AppTab.PORTFOLIO, AppTab.GAMES))
-        // its own order first; a dock tab named in it (Customize Dock had moved it) is left out
-        assertEquals(listOf(AppTab.GAMES, AppTab.PORTFOLIO), hub.take(2))
+        val (dock, hub) = DockLayout.arrangement(listOf(AppTab.GAMES, AppTab.WALLET, AppTab.PORTFOLIO, AppTab.KASSHI, AppTab.GAMES))
+        // its own order first; a dock tab named in it (Customize Dock had moved it) is left out, and so
+        // is a screen that moved inside a tab
+        assertEquals(listOf(AppTab.GAMES, AppTab.KASSHI), hub.take(2))
         assertTrue(dock.none { it in hub })
         assertEquals(hub.size, hub.toSet().size)
-        assertEquals(AppTab.entries.toSet(), (dock + hub).toSet())
+        assertEquals(AppTab.entries.toSet(), (dock + hub).toSet() + AppTab.INSIDE_TABS.keys)
+    }
+
+    @Test
+    fun `Portfolio and Cold Storage live on Wallet, Contacts on Chats`() {
+        val (dock, hub) = DockLayout.arrangement(emptyList())
+        assertEquals(setOf(AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.ADDRESS_BOOK), AppTab.INSIDE_TABS.keys)
+        for ((tab, home) in AppTab.INSIDE_TABS) {
+            assertTrue(tab !in dock && tab !in hub)
+            assertEquals(home, tab.home)
+            assertTrue(home in dock)
+            assertTrue(tab.insideRoute != null)
+        }
+        assertEquals(AppTab.HUB, AppTab.EXPLORER.home)
+        assertEquals(null, AppTab.EXPLORER.insideRoute)
     }
 
     @Test
     fun `a tab added in an update lands at the end of the Hub`() {
         val (_, hub) = DockLayout.arrangement(listOf(AppTab.EXPLORER))
         assertEquals(AppTab.EXPLORER, hub.first())
-        assertEquals(AppTab.entries.size - AppTab.DEFAULT_DOCK.size, hub.size)
+        assertEquals(AppTab.entries.size - AppTab.DEFAULT_DOCK.size - AppTab.INSIDE_TABS.size, hub.size)
     }
 
     @Test

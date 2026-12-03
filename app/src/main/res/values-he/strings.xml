@@ -176,10 +176,8 @@
     <string name="chat_history">היסטוריית צ\'אט</string>
     <string name="clear_connection_pool">נקה מאגר חיבורים</string>
     <string name="connected_node">צומת מחובר</string>
-    <string name="connection">חיבור</string>
     <string name="copy_message">העתק הודעה</string>
     <string name="created">נוצר</string>
-    <string name="customization">התאמה אישית</string>
     <string name="diagnostics">אבחון</string>
     <string name="email">אימייל</string>
     <string name="explorer">סייר</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">ראשי</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">הוצמד להתחלה</string>
     <string name="chats_unpinned">ההצמדה בוטלה</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">שלח קספה</string>
     <string name="spending_address_unlocking">כתובת ההוצאה נפתחת — חזרו ונסו שוב.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">הצמדה להתחלה</string>
     <string name="chats_circle_unpin">ביטול הצמדה</string>
-    <string name="chats_circle_unpin_hint">חוזר למקומו לפי הפעילות האחרונה.</string>
-    <string name="chats_circle_pin_hint">נשאר ראשון בשורה שמעל הצ\'אטים שלך.</string>
-    <string name="chats_circle_hold_for_options">החזיקו לאפשרויות</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">הכתובת הזו כבר לא נמצאת בארנק הזה.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">להסיר תמונות אנשי קשר?</string>
     <string name="ab_photos_frees">משחרר %1$s. הכתובות השמורות שומרות על השמות שלהן ומציגות במקום זאת את האווטאר שהבעלים הגדירו.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">שמרו את הכתובת הזו בשם שתזהו.</string>
-    <string name="ab_row_edit_subtitle">עריכה או הסרה של הכתובת השמורה.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">הוספה (%1$d)</string>
     <string name="ab_add_members">הוספת חברים</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">שאלו כל דבר שקשור ל-Kaspa.</string>
     <string name="bots_coming_soon">בקרוב.</string>
     <string name="bots_mainnet_only">הבוטים פועלים רק ברשת הראשית.</string>
-    <string name="bot_sheet_clears_unread">מסיר את תג הלא-נקרא מהצ׳אט הזה.</string>
-    <string name="bot_sheet_notifications_resume">ההתראות מהבוט הזה חוזרות.</string>
-    <string name="bot_sheet_no_notification">אין התראות מהבוט הזה.</string>
-    <string name="bot_sheet_delete_keeps_circle">מוחק את הודעות הצ\'אט הזה מהמכשיר הזה. הבוט נשאר בשורה.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">בקשת תשלום</string>
     <string name="pr_chatting_footer">התשלום מגיע לצ׳אט שלך עם המשלם, עם ההערה.</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">%1$d מתוך %2$d מוצגות</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">בחר קבוצה</string>
-    <string name="pin_to_top_row">הצמד לשורה העליונה</string>
-    <string name="chats_pin_top_hint">מעביר אותו לשורה שמעל הצ\'אטים שלך.</string>
-    <string name="chats_unpin_top_hint">מחזיר אותו לרשימת הצ\'אטים שלך.</string>
     <string name="groups_pin_top_hint">מעביר אותו לשורה שמעל הצ\'אטים שלך.</string>
-    <string name="groups_unpin_top_hint">מחזיר אותה לצ\'אטים שלכם.</string>
     <string name="pinned_to_top_row">הוצמד לשורה העליונה</string>
     <string name="nc_uploading">מעלה ל-Nextcloud…</string>
     <string name="nc_upload_failed_sends_on_chain">ההעלאה נכשלה. יישלח דרך השרשרת.</string>
@@ -916,7 +899,7 @@
     <string name="keep_your_passphrase_apart">שמרו את ביטוי הסיסמה בנפרד</string>
     <string name="store_it_away_from_your_12_or">שמרו אותו הרחק מ-12 או 24 המילים שלכם. צריך את שניהם, ואובדן של אחד מהם מאבד את החשבון.</string>
     <string name="you_can_see_it_again">אפשר לראות אותו שוב</string>
-    <string name="your_12_or_24_words_stay_available">12 או 24 המילים שלכם נשארות זמינות בהגדרות &gt; גיבוי חשבון.</string>
+    <string name="your_12_or_24_words_stay_available">12 או 24 המילים שלכם נשארות זמינות בהגדרות &gt; חשבון.</string>
     <string name="start_backup">התחלת גיבוי</string>
     <string name="show_my_12_or_24_words">הצגת 12 או 24 המילים שלי</string>
     <string name="next_words">המילים הבאות</string>
@@ -1034,7 +1017,6 @@
     <string name="tap_to_reveal_private_key">הקישו כדי לחשוף את המפתח הפרטי</string>
     <string name="could_not_load_transactions">לא ניתן היה לטעון את העסקאות.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">המפתח הפרטי (hex) הועתק. הלוח יימחק תוך 30 שניות.</string>
-    <string name="cache">מטמון</string>
     <string name="failed_to_export_diagnostics">ייצוא האבחון נכשל.</string>
     <string name="node_network">רשת צמתים</string>
     <string name="blocked">חסום</string>
@@ -1122,10 +1104,6 @@
     <string name="unsilence">ביטול השתקה</string>
     <string name="silence">השתקה</string>
     <string name="pin">הצמדה</string>
-    <string name="puts_the_unread_badge_back_so_you">מחזיר את סימון ההודעה שלא נקראה, כדי שתחזרו אליה.</string>
-    <string name="notifications_from_this_chat_resume">ההתראות מהצ\'אט הזה יחזרו.</string>
-    <string name="no_notification_from_this_chat_whatever_your">ללא התראות מהצ\'אט הזה, בלי קשר להגדרה הכללית של האפליקציה.</string>
-    <string name="removes_this_chat_and_its_messages_from">מסיר את הצ\'אט הזה ואת ההודעות שלו מהמכשיר.</string>
     <string name="shared_a_kachat_profile">שיתוף פרופיל KaChat</string>
     <string name="chess_game">♟️ משחק שחמט - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ משחק שחמט</string>
@@ -1154,10 +1132,6 @@
     <string name="adding_of">מוסיף %1$d מתוך %2$d</string>
     <string name="adding_member">מוסיף חבר</string>
     <string name="each_member_re_keys_the_group_on">כל חבר מחליף את מפתח הקבוצה על השרשרת, ולכן זה עשוי לקחת דקה. השאירו את האפליקציה פתוחה.</string>
-    <string name="clears_the_unread_badge_on_this_group">מנקה את סימון הלא נקראו בקבוצה הזו.</string>
-    <string name="notifications_from_this_group_resume_including_menti">ההתראות מהקבוצה הזו יחזרו, כולל אזכורים.</string>
-    <string name="no_notification_from_this_group_mentions_included">ללא התראות מהקבוצה הזו, כולל אזכורים.</string>
-    <string name="removes_this_group_and_its_messages_from">מסיר את הקבוצה הזו ואת ההודעות שלה מהמכשיר.</string>
     <string name="you_reacted_to_a_message">הגבת להודעה</string>
     <string name="restored_messages_from_chats">שוחזרו %1$d הודעות מ-%2$d צ\'אטים.</string>
     <string name="please_try_again">נסו שוב</string>
@@ -1609,6 +1583,5 @@
     <string name="history_to_address">אל %1$s</string>
     <string name="history_change_to_address">עודף %1$s אל %2$s</string>
     <string name="cycle_hint_next_page">עובר לעמוד הבא</string>
-    <string name="cycle_hint_next_feed">עובר לפיד הבא</string>
     <string name="gif">GIF</string>
 </resources>

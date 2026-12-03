@@ -21,7 +21,6 @@
     <string name="import_action">وارد کردن</string>
     <string name="import_csv">وارد کردن CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">تغییر ۲۴ ساعته هنوز در دسترس نیست</string>
     <string name="kp_about_amount">حدود %1$s</string>
     <string name="kp_add_61cc5">افزودن</string>
     <string name="kp_add_kaspa_address_5dd6b">افزودن آدرس Kaspa</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">یادداشت‌ها (اختیاری)</string>
     <string name="paste_from_clipboard">جای‌گذاری از حافظه</string>
     <string name="paste_kpub">چسباندن kpub</string>
-    <string name="pf_actions_add">افزودن</string>
-    <string name="pf_actions_import_export">وارد و صادر کردن</string>
     <string name="pf_add_kaspa_address_sub">موجودی یک آدرس را به‌عنوان بخشی از این سبد دارایی دنبال کنید.</string>
     <string name="pf_add_transaction_sub">یک خرید یا فروش را دستی ثبت کنید.</string>
     <string name="pf_export_csv_sub">تراکنش‌های این سبد دارایی را در یک فایل بنویسید.</string>

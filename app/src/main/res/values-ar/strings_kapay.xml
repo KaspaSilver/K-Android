@@ -21,7 +21,6 @@
     <string name="import_action">استيراد</string>
     <string name="import_csv">استيراد CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">تغيّر 24 ساعة غير متاح بعد</string>
     <string name="kp_about_amount">نحو %1$s</string>
     <string name="kp_add_61cc5">إضافة</string>
     <string name="kp_add_kaspa_address_5dd6b">إضافة عنوان Kaspa</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">ملاحظات (اختياري)</string>
     <string name="paste_from_clipboard">لصق من الحافظة</string>
     <string name="paste_kpub">لصق kpub</string>
-    <string name="pf_actions_add">إضافة</string>
-    <string name="pf_actions_import_export">الاستيراد والتصدير</string>
     <string name="pf_add_kaspa_address_sub">تتبّع رصيد عنوان كجزء من هذه المحفظة.</string>
     <string name="pf_add_transaction_sub">سجّل عملية شراء أو بيع يدويًا.</string>
     <string name="pf_export_csv_sub">اكتب معاملات هذه المحفظة في ملف.</string>

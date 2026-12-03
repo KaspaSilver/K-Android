@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats' Bots page, User Info's Show QR, Share this room (iOS 709ab132) -->
+<resources>
+    <string name="s709_bots">बॉट</string>
+    <string name="s709_search_bots">बॉट खोजें</string>
+    <string name="s709_show_qr">QR दिखाएं</string>
+    <string name="s709_share_room_subtitle">शेयर करने पर इस रूम के लिंक वाला आमंत्रण कॉपी होता है, जिसे चैट या पोस्ट में पेस्ट किया जा सकता है।</string>
+</resources>

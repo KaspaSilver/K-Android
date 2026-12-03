@@ -176,10 +176,8 @@
     <string name="chat_history">Lịch sử trò chuyện</string>
     <string name="clear_connection_pool">Xóa nhóm kết nối</string>
     <string name="connected_node">Nút đã kết nối</string>
-    <string name="connection">Kết nối</string>
     <string name="copy_message">Sao chép tin nhắn</string>
     <string name="created">Đã tạo</string>
-    <string name="customization">Tùy chỉnh</string>
     <string name="diagnostics">Chẩn đoán</string>
     <string name="email">Email</string>
     <string name="explorer">Trình khám phá</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">Chính</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">Đã ghim lên đầu</string>
     <string name="chats_unpinned">Đã bỏ ghim</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Gửi Kaspa</string>
     <string name="spending_address_unlocking">Địa chỉ chi tiêu đang mở khóa — hãy quay lại và thử lại.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">Ghim lên đầu</string>
     <string name="chats_circle_unpin">Bỏ ghim</string>
-    <string name="chats_circle_unpin_hint">Trở về vị trí theo hoạt động gần nhất.</string>
-    <string name="chats_circle_pin_hint">Luôn đứng đầu hàng phía trên các cuộc trò chuyện.</string>
-    <string name="chats_circle_hold_for_options">Giữ để xem tùy chọn</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">Địa chỉ này không còn trong ví này.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">Xóa ảnh danh bạ?</string>
     <string name="ab_photos_frees">Giải phóng %1$s. Các địa chỉ đã lưu vẫn giữ tên và sẽ hiển thị ảnh đại diện do chủ sở hữu đặt.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">Lưu địa chỉ này với một cái tên dễ nhận ra.</string>
-    <string name="ab_row_edit_subtitle">Sửa hoặc gỡ địa chỉ đã lưu này.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">Thêm (%1$d)</string>
     <string name="ab_add_members">Thêm thành viên</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">Hỏi bất cứ điều gì về Kaspa.</string>
     <string name="bots_coming_soon">Sắp ra mắt.</string>
     <string name="bots_mainnet_only">Bot chỉ chạy trên mainnet.</string>
-    <string name="bot_sheet_clears_unread">Xóa huy hiệu chưa đọc của cuộc trò chuyện này.</string>
-    <string name="bot_sheet_notifications_resume">Thông báo từ bot này hoạt động lại.</string>
-    <string name="bot_sheet_no_notification">Không có thông báo từ bot này.</string>
-    <string name="bot_sheet_delete_keeps_circle">Xóa tin nhắn của cuộc trò chuyện này khỏi thiết bị. Bot vẫn ở trong hàng.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">Yêu cầu thanh toán</string>
     <string name="pr_chatting_footer">Khoản thanh toán kèm ghi chú sẽ vào cuộc trò chuyện của bạn với người trả.</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">Hiển thị %1$d/%2$d</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">Chọn nhóm</string>
-    <string name="pin_to_top_row">Ghim lên hàng trên cùng</string>
-    <string name="chats_pin_top_hint">Chuyển nó lên hàng phía trên các cuộc trò chuyện.</string>
-    <string name="chats_unpin_top_hint">Đưa nó trở lại danh sách trò chuyện.</string>
     <string name="groups_pin_top_hint">Chuyển nó lên hàng phía trên các cuộc trò chuyện.</string>
-    <string name="groups_unpin_top_hint">Chuyển nó trở lại các cuộc trò chuyện của bạn.</string>
     <string name="pinned_to_top_row">Đã ghim lên hàng trên cùng</string>
     <string name="nc_uploading">Đang tải lên Nextcloud…</string>
     <string name="nc_upload_failed_sends_on_chain">Tải lên thất bại. Sẽ gửi qua chuỗi.</string>
@@ -916,7 +899,7 @@
     <string name="keep_your_passphrase_apart">Giữ cụm mật khẩu riêng biệt</string>
     <string name="store_it_away_from_your_12_or">Hãy cất nó tách khỏi 12 hoặc 24 từ của bạn. Bạn cần cả hai, và mất một trong hai là mất tài khoản.</string>
     <string name="you_can_see_it_again">Bạn có thể xem lại</string>
-    <string name="your_12_or_24_words_stay_available">12 hoặc 24 từ của bạn vẫn có trong Cài đặt &gt; Sao lưu tài khoản.</string>
+    <string name="your_12_or_24_words_stay_available">12 hoặc 24 từ của bạn vẫn có trong Cài đặt &gt; Tài khoản.</string>
     <string name="start_backup">Bắt đầu sao lưu</string>
     <string name="show_my_12_or_24_words">Hiện 12 hoặc 24 từ của tôi</string>
     <string name="next_words">Các từ tiếp theo</string>
@@ -1034,7 +1017,6 @@
     <string name="tap_to_reveal_private_key">Chạm để hiện khóa riêng</string>
     <string name="could_not_load_transactions">Không thể tải các giao dịch.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">Đã sao chép khóa riêng hex. Bộ nhớ tạm sẽ xóa sau 30 giây.</string>
-    <string name="cache">Bộ nhớ đệm</string>
     <string name="failed_to_export_diagnostics">Không thể xuất chẩn đoán.</string>
     <string name="node_network">Mạng nút</string>
     <string name="blocked">Đã chặn</string>
@@ -1121,10 +1103,6 @@
     <string name="unsilence">Bỏ tắt tiếng</string>
     <string name="silence">Tắt tiếng</string>
     <string name="pin">Ghim</string>
-    <string name="puts_the_unread_badge_back_so_you">Đặt lại huy hiệu chưa đọc để bạn thấy lại nó.</string>
-    <string name="notifications_from_this_chat_resume">Thông báo từ cuộc trò chuyện này sẽ tiếp tục.</string>
-    <string name="no_notification_from_this_chat_whatever_your">Không có thông báo từ cuộc trò chuyện này, bất kể cài đặt chung của ứng dụng.</string>
-    <string name="removes_this_chat_and_its_messages_from">Xóa cuộc trò chuyện này và tin nhắn của nó khỏi thiết bị này.</string>
     <string name="shared_a_kachat_profile">Đã chia sẻ một hồ sơ KaChat</string>
     <string name="chess_game">♟️ Ván cờ vua - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Ván cờ vua</string>
@@ -1153,10 +1131,6 @@
     <string name="adding_of">Đang thêm %1$d trong %2$d</string>
     <string name="adding_member">Đang thêm thành viên</string>
     <string name="each_member_re_keys_the_group_on">Mỗi thành viên đổi lại khóa của nhóm trên chuỗi nên có thể mất khoảng một phút. Hãy để ứng dụng mở.</string>
-    <string name="clears_the_unread_badge_on_this_group">Xóa huy hiệu chưa đọc của nhóm này.</string>
-    <string name="notifications_from_this_group_resume_including_menti">Thông báo từ nhóm này sẽ tiếp tục, kể cả lượt nhắc đến.</string>
-    <string name="no_notification_from_this_group_mentions_included">Không có thông báo từ nhóm này, kể cả lượt nhắc đến.</string>
-    <string name="removes_this_group_and_its_messages_from">Xóa nhóm này và tin nhắn của nó khỏi thiết bị này.</string>
     <string name="you_reacted_to_a_message">Bạn đã bày tỏ cảm xúc với một tin nhắn</string>
     <string name="restored_messages_from_chats">Đã khôi phục %1$d tin nhắn từ %2$d cuộc trò chuyện.</string>
     <string name="please_try_again">Vui lòng thử lại</string>
@@ -1603,6 +1577,5 @@
     <string name="history_to_address">Đến %1$s</string>
     <string name="history_change_to_address">Tiền thừa %1$s đến %2$s</string>
     <string name="cycle_hint_next_page">Chuyển sang trang tiếp theo</string>
-    <string name="cycle_hint_next_feed">Chuyển sang bảng tin tiếp theo</string>
     <string name="gif">GIF</string>
 </resources>

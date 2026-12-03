@@ -7,11 +7,7 @@
     <string name="c54_who_row_footer">कौन आपके साथ चैट शुरू कर सकता है। जिनसे आप पहले से चैट करते हैं, उन पर इसका असर नहीं पड़ता।</string>
     <string name="c54_who_anyone_footer">कोई भी आपको पहला मैसेज भेज सकता है। जब तक आप स्वीकार नहीं करते, यह मैसेज अनुरोध में इंतज़ार करता है।</string>
     <string name="c54_who_usernames_footer">सिर्फ़ उपयोगकर्ता नाम (एक .kachat नाम) वाले लोग आपके मैसेज अनुरोध तक पहुँच सकते हैं। बाकी सभी के पहले मैसेज छिपे रहते हैं और आपको सूचित नहीं करते; उन्हें फिर से देखने के लिए \"कोई भी\" चुनें। जिनसे आप पहले से चैट करते हैं, उन पर इसका असर नहीं पड़ता।</string>
-    <string name="c54_room_clears_unread">इस पब्लिक चैट का अपठित बैज हटाता है।</string>
-    <string name="c54_room_no_notifications">इस पब्लिक चैट से कोई सूचना नहीं।</string>
-    <string name="c54_room_notifications_resume">इस पब्लिक चैट की सूचनाएं फिर से शुरू होती हैं।</string>
-    <string name="c54_room_delete_subtitle">इस पब्लिक चैट को आपकी चैट से हटाता है।</string>
-    <string name="c54_tip_subtitle">इस संपर्क को टिप दें, जैसा सेटिंग्स &gt; कस्टमाइज़ेशन &gt; टिपिंग में सेट है।</string>
+    <string name="c54_tip_subtitle">इस संपर्क को टिप दें, जैसा सेटिंग्स &gt; चैट और पोस्ट &gt; टिपिंग में सेट है।</string>
     <string name="c54_send_tip">टिप भेजें</string>
     <string name="c54_send_deferred">आपके कॉइन की पुष्टि का इंतज़ार है। यह कुछ ही पल में अपने आप भेज दिया जाएगा, इसलिए इसे दोबारा न भेजें।</string>
     <string name="c54_failed_start_recording">रिकॉर्डिंग शुरू नहीं हो सकी: %1$s</string>

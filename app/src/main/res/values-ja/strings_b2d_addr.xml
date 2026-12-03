@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">サイレント</string>
     <string name="b2d_addr_receive_notify_on">受け取り通知オン</string>
     <string name="b2d_addr_receive_notify_off">受け取り通知オフ</string>
-    <string name="b2d_addr_stops_chatting">チャット以外でこのアドレスにKaspaが送られても通知しません。通知一覧には引き続き表示されます。</string>
-    <string name="b2d_addr_stops_spending">このアドレスにKaspaが届いても通知しません。通知一覧には引き続き表示されます。</string>
+    <string name="b2d_addr_stops_chatting">チャット以外でこのアドレスにKaspaが送られても通知しません。通知一覧にも表示されません。</string>
+    <string name="b2d_addr_stops_spending">このアドレスにKaspaが届いても通知しません。通知一覧にも表示されません。</string>
     <string name="b2d_addr_notifies_you">このアドレスにKaspaが届いたときに通知します。</string>
     <string name="b2d_addr_app_wide_off">設定 &gt; 通知 &gt; ウォレットで受け取り通知がオフのため、このアドレスは今は通知しません。</string>
 </resources>

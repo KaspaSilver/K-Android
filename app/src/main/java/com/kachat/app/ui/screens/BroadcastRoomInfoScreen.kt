@@ -1,6 +1,5 @@
 package com.kachat.app.ui.screens
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.CheckCircle
@@ -84,6 +83,8 @@ fun BroadcastRoomInfoScreen(
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val haptic = com.kachat.app.util.rememberHaptics()
     val normalized = remember(channelName) { channelName.trim().lowercase() }
 
     // The room's window, as iOS counts it, and built once: a flow made inside composition would
@@ -111,9 +112,6 @@ fun BroadcastRoomInfoScreen(
     }
 
     val isCurated = normalized in FeaturedBroadcastChannels.CURATED_NAMES
-    // Collected so "Kept for" follows the moment the indexer turns out to track this room.
-    val trackedRoomsVersion by com.kachat.app.services.IndexerTrackedRooms.changes.collectAsState()
-    val isTracked = remember(normalized, trackedRoomsVersion) { FeaturedBroadcastChannels.isIndexerTracked(normalized) }
     val channel = joinedChannels.firstOrNull { it.channelName == normalized }
     val participants = remember(messages) { messages.map { it.senderAddress }.distinct().size }
     val hiddenHere = remember(hiddenSenders, normalized) {
@@ -176,29 +174,23 @@ fun BroadcastRoomInfoScreen(
                 messages.minOfOrNull { it.blockTimestamp }?.let {
                     InfoRow(stringResource(R.string.kpui_oldest_held), com.kachat.app.util.IosDateStyle.mediumDateShortTime(it, is24Hour))
                 }
-                // Only rooms the indexer tracks have history worth a number: the indexer keeps
-                // theirs, 30 days, which is what this phone keeps too. A room you made holds
-                // nothing for anyone who was not there (see its info button). iOS 21c480d.
-                if (isTracked) {
-                    val days = Math.round(com.kachat.app.models.BroadcastRetention.INDEXER_MILLIS / 86_400_000.0).toInt()
-                    // In the app's language (iOS 369794e `retentionDescription`).
-                    InfoRow(stringResource(R.string.pc_l53_room_kept_for), stringResource(if (days == 1) R.string.pc_rooms53_day_one else R.string.pc_rooms53_days, days))
-                }
+                // Never removed for their age (iOS a512e744, owner 2026-12-02).
+                InfoRow(stringResource(R.string.pc_l53_room_kept_for), stringResource(R.string.a51rooms_forever))
             }
 
+            // Copied, no share sheet (iOS 709ab132, owner 2026-12-02): paste it in a chat, a post,
+            // anywhere.
             ActionSheetRow(
-                icon = Icons.Default.Share,
+                icon = Icons.Default.ContentCopy,
                 title = stringResource(R.string.kpui_share_this_room),
-                subtitle = stringResource(R.string.kpui_share_room_subtitle),
+                subtitle = stringResource(R.string.s709_share_room_subtitle),
             ) {
                 // The https link only: it previews everywhere and opens the app when it is
                 // installed, which a bare kachat:// line does neither of.
                 val text = com.kachat.app.services.publicchats.PublicChatLink.shareText(normalized)
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, text)
-                }
-                runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                IosToasts.show(context.getString(R.string.copied_to_clipboard))
             }
 
             ActionSheetRow(

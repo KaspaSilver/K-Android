@@ -7,11 +7,7 @@
     <string name="c54_who_row_footer">কে আপনার সাথে চ্যাট শুরু করতে পারবে। যাদের সাথে আপনি আগে থেকেই চ্যাট করছেন, তাদের ওপর এর প্রভাব নেই।</string>
     <string name="c54_who_anyone_footer">যে কেউ আপনাকে প্রথম মেসেজ পাঠাতে পারে। আপনি গ্রহণ না করা পর্যন্ত এটি মেসেজ অনুরোধে অপেক্ষা করে।</string>
     <string name="c54_who_usernames_footer">শুধু ব্যবহারকারীর নাম (একটি .kachat নাম) আছে এমন লোকেরাই আপনার মেসেজ অনুরোধে পৌঁছাতে পারে। অন্য সবার প্রথম মেসেজ লুকানো থাকে এবং আপনাকে নোটিফাই করে না; আবার দেখতে \"যে কেউ\" বেছে নিন। যাদের সাথে আপনি আগে থেকেই চ্যাট করছেন, তাদের ওপর এর প্রভাব নেই।</string>
-    <string name="c54_room_clears_unread">এই পাবলিক চ্যাটের অপঠিত ব্যাজ মুছে দেয়।</string>
-    <string name="c54_room_no_notifications">এই পাবলিক চ্যাট থেকে কোনো নোটিফিকেশন নয়।</string>
-    <string name="c54_room_notifications_resume">এই পাবলিক চ্যাটের নোটিফিকেশন আবার চালু হয়।</string>
-    <string name="c54_room_delete_subtitle">এই পাবলিক চ্যাটটি আপনার চ্যাট থেকে সরিয়ে দেয়।</string>
-    <string name="c54_tip_subtitle">এই কন্টাক্টকে টিপ দিন, সেটিংস &gt; কাস্টমাইজেশন &gt; টিপ দেওয়া-তে যেমন সেট করা আছে।</string>
+    <string name="c54_tip_subtitle">এই কন্টাক্টকে টিপ দিন, সেটিংস &gt; চ্যাট ও পোস্ট &gt; টিপ দেওয়া-তে যেমন সেট করা আছে।</string>
     <string name="c54_send_tip">টিপ পাঠান</string>
     <string name="c54_send_deferred">আপনার কয়েন নিশ্চিত হওয়ার অপেক্ষায়। কিছুক্ষণের মধ্যে এটি নিজে থেকেই যাবে, তাই আবার পাঠাবেন না।</string>
     <string name="c54_failed_start_recording">রেকর্ডিং শুরু করা যায়নি: %1$s</string>

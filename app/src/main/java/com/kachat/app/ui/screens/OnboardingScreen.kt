@@ -187,19 +187,18 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
         }
 
         // App Settings (the gear on the accounts screen, matching iOS's gearshape sheet on
-        // OnboardingView): ONLY the app-wide settings tier - Customization/Security/Connection/
-        // Diagnostics - every leaf reusing the exact screens the in-account Settings uses.
+        // OnboardingView): ONLY the app-wide settings tier - Appearance/Security/Advanced -
+        // every leaf reusing the exact screens the in-account Settings uses.
         composable("app_settings") {
             AppSettingsHubScreen(
                 onBack = { navController.popBackStack() },
-                onOpenCustomization = { navController.navigate("app_settings_customization") },
+                onOpenAppearance = { navController.navigate("app_settings_appearance") },
                 onOpenSecurity = { navController.navigate("app_settings_security") },
-                onOpenConnection = { navController.navigate("app_settings_connection") },
-                onOpenDiagnostics = { navController.navigate("app_settings_diagnostics") }
+                onOpenAdvanced = { navController.navigate("app_settings_advanced") },
             )
         }
-        composable("app_settings_customization") {
-            AppCustomizationScreen(
+        composable("app_settings_appearance") {
+            AppAppearanceScreen(
                 onBack = { navController.popBackStack() },
                 onNavigateToLanguage = { navController.navigate("app_settings_language") },
                 onNavigateToCurrency = { navController.navigate("app_settings_currency") },
@@ -218,13 +217,14 @@ fun OnboardingScreen(viewModel: WalletViewModel) {
                 walletViewModel = viewModel
             )
         }
-        // The same Connection page as in-account Settings (iOS ConnectionHubPage): Connection
-        // Settings, the Testnet switch, Kaspa Explorer.
-        composable("app_settings_connection") {
-            AppConnectionScreen(
+        // The same Advanced page as in-account Settings (iOS AdvancedSettingsPage): Connection
+        // Settings, Kaspa Explorer, Diagnostics, the Testnet switch.
+        composable("app_settings_advanced") {
+            AppAdvancedScreen(
                 onBack = { navController.popBackStack() },
                 onOpenConnectionSettings = { navController.navigate("app_settings_connection_settings") },
                 onOpenExplorer = { navController.navigate("app_settings_explorer") },
+                onOpenDiagnostics = { navController.navigate("app_settings_diagnostics") },
             )
         }
         composable("app_settings_connection_settings") {

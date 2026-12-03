@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">Diğer Diller</string>
     <string name="roomsoptin_create_title">Oluşturduğunuz Oda Nasıl Çalışır</string>
     <string name="roomsoptin_create_point_name">Aynı adı yazan herkes aynı odaya katılır. Sahibi ve daveti yoktur.</string>
-    <string name="roomsoptin_create_point_history">Geçmişini hiçbir dizinleyici tutmaz. Oda açıkken K onu Kaspa ağından okur ve telefonunuzda en fazla 3 gün saklar.</string>
+    <string name="roomsoptin_create_point_history">Geçmişini hiçbir dizinleyici tutmaz. Oda açıkken K onu Kaspa ağından okur ve telefonunuzda saklar.</string>
     <string name="roomsoptin_create_point_bell">K kapalıyken bildirim gelmez. Zili açıkken K yalnızca açıkken bildirir.</string>
     <string name="roomsoptin_create_point_public">Orada söylenen her şey herkese açıktır: herkes Kaspa ağında okuyabilir.</string>
     <string name="roomsoptin_create_room">Oda Oluştur</string>

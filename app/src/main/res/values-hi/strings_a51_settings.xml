@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS a512e744: the names of the seven Settings pages, and Donate to K. -->
+<resources>
+    <string name="a51settings_account">खाता</string>
+    <string name="a51settings_chats_and_posts">चैट और पोस्ट</string>
+    <string name="a51settings_help_and_about">सहायता और परिचय</string>
+    <string name="a51settings_theme">थीम</string>
+    <string name="a51settings_cache_and_photos">कैश और फ़ोटो</string>
+    <string name="a51settings_advanced">उन्नत</string>
+    <string name="a51settings_donate">K को दान दें</string>
+</resources>

@@ -9,14 +9,13 @@ import org.junit.Test
 /** iOS d089011f: for a room the indexer tracks, the indexer is the truth. */
 class IndexerAbsenceTest {
     private val day = 86_400_000L
-    private val retention = 30 * day
     private val now = 100 * day
 
     @Test
     fun `the newest page answers from a minute above its oldest row up to 90 seconds ago`() {
         // a quiet room: the newest page's rows are hours old, yet it answers up to now - 90 s,
         // so a deleted newest message goes too
-        val span = IndexerAbsence.span(oldest = now - 6 * 3_600_000L, before = null, now = now, retentionMs = retention)!!
+        val span = IndexerAbsence.span(oldest = now - 6 * 3_600_000L, before = null, now = now)!!
         assertEquals(now - 6 * 3_600_000L + 60_000, span.first)
         assertEquals(now - 90_000, span.last)
         // a message 2 minutes old is inside, one a minute old is the indexer's catch-up time
@@ -27,22 +26,28 @@ class IndexerAbsenceTest {
     @Test
     fun `an older page answers between its oldest row and before, a minute inside both`() {
         val before = now - 19 * day
-        val older = IndexerAbsence.span(oldest = now - 21 * day, before = before, now = now, retentionMs = retention)!!
+        val older = IndexerAbsence.span(oldest = now - 21 * day, before = before, now = now)!!
         assertEquals(now - 21 * day + 60_000, older.first)
         assertEquals(before - 1 - 60_000, older.last)
         // `before` near now: still never the last 90 seconds
-        val recent = IndexerAbsence.span(oldest = now - 3_600_000L, before = now - 10_000, now = now, retentionMs = retention)!!
+        val recent = IndexerAbsence.span(oldest = now - 3_600_000L, before = now - 10_000, now = now)!!
         assertEquals(now - 90_000, recent.last)
     }
 
     @Test
-    fun `never below the page's oldest row nor in the oldest day of the window`() {
-        val edge = IndexerAbsence.span(oldest = now - 30 * day, before = null, now = now, retentionMs = retention)!!
-        assertEquals(now - retention + day, edge.first)
+    fun `never below the page's oldest row, however old the page (iOS a512e744)`() {
+        // an indexer whose history starts here says nothing about the older rows the phone holds
+        val newest = IndexerAbsence.span(oldest = now - 30 * day, before = null, now = now)!!
+        assertEquals(now - 30 * day + 60_000, newest.first)
+        assertFalse(now - 31 * day in newest)
+        // a page from months ago still answers for its own span
+        val old = IndexerAbsence.span(oldest = now - 90 * day, before = now - 80 * day, now = now)!!
+        assertEquals(now - 90 * day + 60_000, old.first)
+        assertEquals(now - 80 * day - 1 - 60_000, old.last)
         // a page whose only row is newer than 90 s ago answers for nothing
-        assertNull(IndexerAbsence.span(oldest = now - 30_000, before = null, now = now, retentionMs = retention))
+        assertNull(IndexerAbsence.span(oldest = now - 30_000, before = null, now = now))
         // an older page one minute long: nothing inside its edges
-        assertNull(IndexerAbsence.span(oldest = now - day - 60_000, before = now - day, now = now, retentionMs = retention))
+        assertNull(IndexerAbsence.span(oldest = now - day - 60_000, before = now - day, now = now))
     }
 
     @Test

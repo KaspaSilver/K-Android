@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">正在编码…</string>
     <string name="pc_room_voice_receiving">正在接收… %1$d/%2$d</string>
     <string name="pc_room_voice_recording">记录...</string>
-    <string name="pc_rooms53_day_one">%1$d 天</string>
-    <string name="pc_rooms53_days">%1$d 天</string>
     <string name="pc_rooms54_failed_to_edit">编辑失败：%1$s</string>
     <string name="pc_rooms54_failed_to_send">发送失败：%1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">语音消息发送失败：%1$s</string>

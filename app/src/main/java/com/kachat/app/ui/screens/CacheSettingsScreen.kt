@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,9 @@ import androidx.compose.ui.unit.sp
 import com.kachat.app.services.CacheManager
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** iOS CacheManager's `systemImage`s: person.crop.square, globe, doc. */
 private fun CacheManager.Category.icon(): ImageVector = when (this) {
@@ -65,10 +68,11 @@ private fun CacheManager.Category.icon(): ImageVector = when (this) {
 }
 
 /**
- * What the app is holding that it could fetch again, with a way to drop any of it.
+ * Settings > Storage > Cache & Photos (iOS a512e744 `CacheSettingsPage`): what the app is holding that
+ * it could fetch again, with a way to drop any of it, then the photos you gave your contacts.
  *
- * Nothing on this screen is user data - see [CacheManager] for why each category qualifies. That
- * is the whole reason it can offer a plain "Clear" rather than the warnings the Danger Zone needs.
+ * No cache category is user data - see [CacheManager] for why each qualifies. That is the whole reason
+ * it can offer a plain "Clear". The photos are, so they have their own section and their own button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +98,7 @@ fun CacheSettingsScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { SettingsSubpageBar(title = stringResource(R.string.cache), onBack = onBack) }
+        topBar = { SettingsSubpageBar(title = stringResource(R.string.a51settings_cache_and_photos), onBack = onBack) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -174,6 +178,8 @@ fun CacheSettingsScreen(
                 )
             }
 
+            ContactPhotosSection()
+
             // Pushed inside the Settings tab: the page ends clear of the dock.
             Spacer(Modifier.height(24.dp + LocalDockInset.current))
         }
@@ -198,6 +204,64 @@ fun CacheSettingsScreen(
             confirmIcon = Icons.Outlined.Delete,
             onConfirm = { scope.launch { cacheManager.clearAll(); refresh() } },
             onDismiss = { showClearAll = false },
+        )
+    }
+}
+
+/** Your own data, not cache: photos you assigned in Contacts (iOS cda0d99; here from Storage, iOS
+ *  a512e744). Their own section, with their own button: clearing the cache never touches them. */
+@Composable
+private fun ContactPhotosSection() {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val addressBook = com.kachat.app.services.AddressBookManager.shared
+    var photoBytes by remember { mutableStateOf<Long?>(null) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val photoVersion = addressBook?.photoVersion ?: 0
+    LaunchedEffect(photoVersion) {
+        photoBytes = withContext(Dispatchers.IO) { addressBook?.photosBytesOnDevice() ?: 0L }
+    }
+    SettingsFormSection(title = null) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(ContactsIcon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(16.dp))
+            Text(stringResource(R.string.ab_photos_title), color = colors.textPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            val bytes = photoBytes
+            if (bytes != null) {
+                Text(
+                    com.kachat.app.util.IosByteCount.format(context, bytes),
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                )
+            } else {
+                com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(16.dp), color = colors.textSecondary, strokeWidth = 2.dp)
+            }
+        }
+        if ((photoBytes ?: 0L) > 0L) {
+            SettingsDivider(inset = IosRowTextInset)
+            Text(
+                stringResource(R.string.ab_photos_remove),
+                color = colors.danger,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { confirmRemove = true }
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            )
+        }
+    }
+    if (confirmRemove) {
+        ConfirmActionSheet(
+            title = stringResource(R.string.ab_photos_remove_question),
+            confirmTitle = stringResource(R.string.remove),
+            confirmSubtitle = stringResource(R.string.ab_photos_frees, com.kachat.app.util.IosByteCount.format(context, photoBytes ?: 0L)),
+            confirmIcon = Icons.Outlined.Delete,
+            onConfirm = { addressBook?.removeAllPhotos() },
+            onDismiss = { confirmRemove = false },
         )
     }
 }

@@ -21,7 +21,6 @@
     <string name="import_action">Importar</string>
     <string name="import_csv">Importar CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">Variação de 24h ainda não disponível</string>
     <string name="kp_about_amount">cerca de %1$s</string>
     <string name="kp_add_61cc5">Adicionar</string>
     <string name="kp_add_kaspa_address_5dd6b">Adicionar endereço Kaspa</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">Notas (opcional)</string>
     <string name="paste_from_clipboard">Colar da area de transferencia</string>
     <string name="paste_kpub">Colar kpub</string>
-    <string name="pf_actions_add">Adicionar</string>
-    <string name="pf_actions_import_export">Importar e exportar</string>
     <string name="pf_add_kaspa_address_sub">Acompanhe o saldo de um endereço como parte deste portfolio.</string>
     <string name="pf_add_transaction_sub">Registre uma compra ou uma venda manualmente.</string>
     <string name="pf_export_csv_sub">Grave as transações deste portfolio em um arquivo.</string>

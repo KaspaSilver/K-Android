@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">هنوز نشانکی نیست</string>
     <string name="kpui_bookmarks_empty">روی نشانک هر پست بزنید تا اینجا ذخیره شود.</string>
     <string name="kpui_show_1_new_post">نمایش ۱ پست جدید</string>
-    <string name="kpui_menu">منو</string>
-    <string name="kpui_close_menu">بستن منو</string>
     <string name="kpui_add_another_post">افزودن پست دیگر</string>
     <string name="kpui_be_first_to_post_in">اولین نفری باشید که در #%1$s پست می‌گذارد.</string>
     <string name="kpui_couldnt_load_feed">فید بارگذاری نشد</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">جستجو در پست‌های قدیمی‌تر</string>
     <string name="kpui_searched_recent">در %1$d پست اخیر جستجو شد. پست‌های قدیمی‌تر هنوز خوانده نشده‌اند.</string>
     <string name="kpui_share_post">اشتراک‌گذاری پست</string>
-    <string name="kpui_share_room_subtitle">پیوندی می‌فرستد که آن را در K باز می‌کند، و یک پیوند وب برای کسانی که آن را ندارند.</string>
     <string name="kpui_show_n_new_posts">نمایش %1$d پست جدید</string>
     <string name="kpui_shows_message_in">این پیام را به %1$s نشان می‌دهد.</string>
     <string name="kpui_tip_in_fiat">انعام به %1$s، تغییر به KAS</string>

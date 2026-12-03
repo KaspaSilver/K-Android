@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">Belum ada markah</string>
     <string name="kpui_bookmarks_empty">Ketuk penanda di postingan mana pun untuk menyimpannya di sini.</string>
     <string name="kpui_show_1_new_post">Tampilkan 1 postingan baru</string>
-    <string name="kpui_menu">Menu</string>
-    <string name="kpui_close_menu">Tutup menu</string>
     <string name="kpui_add_another_post">Tambahkan postingan lain</string>
     <string name="kpui_be_first_to_post_in">Jadilah yang pertama memposting di #%1$s.</string>
     <string name="kpui_couldnt_load_feed">Tidak dapat memuat feed</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">Cari postingan lebih lama</string>
     <string name="kpui_searched_recent">Mencari di %1$d postingan terbaru. Yang lebih lama belum dibaca.</string>
     <string name="kpui_share_post">Bagikan Postingan</string>
-    <string name="kpui_share_room_subtitle">Mengirim tautan yang membukanya di K, dan tautan web untuk yang belum punya aplikasinya.</string>
     <string name="kpui_show_n_new_posts">Tampilkan %1$d postingan baru</string>
     <string name="kpui_shows_message_in">Menampilkan pesan ini dalam %1$s.</string>
     <string name="kpui_tip_in_fiat">Tip dalam %1$s, ganti ke KAS</string>

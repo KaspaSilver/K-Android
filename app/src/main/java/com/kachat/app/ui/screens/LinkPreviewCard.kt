@@ -1218,7 +1218,7 @@ fun KaChatInternalLinkCard(
         is KaChatLinkRef.PaymentRequest -> payEyebrow
         is KaChatLinkRef.KaPost -> stringResource(R.string.kpui_post)
         is KaChatLinkRef.PublicChatRoom -> stringResource(R.string.link_card_public_chat_room)
-        is KaChatLinkRef.HubSection -> stringResource(R.string.shell_kaspa_hub)
+        is KaChatLinkRef.HubSection -> stringResource(ref.tab.home.labelRes)
     }
     val title = when (ref) {
         is KaChatLinkRef.Profile -> profileName ?: com.kachat.app.util.KaspaAddress.shortDisplay(ref.address)

@@ -168,10 +168,8 @@
     <string name="chat_history">Riwayat Obrolan</string>
     <string name="clear_connection_pool">Kosongkan Kumpulan Koneksi</string>
     <string name="connected_node">Node Terhubung</string>
-    <string name="connection">Koneksi</string>
     <string name="copy_message">Salin Pesan</string>
     <string name="created">Dibuat</string>
-    <string name="customization">Kustomisasi</string>
     <string name="diagnostics">Diagnostik</string>
     <string name="email">Email</string>
     <string name="explorer">Penjelajah</string>
@@ -442,17 +440,12 @@
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">Disematkan di depan</string>
     <string name="chats_unpinned">Sematan dilepas</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Kirim Kaspa</string>
     <string name="spending_address_unlocking">Alamat pengeluaran sedang dibuka — kembali dan coba lagi.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">Sematkan di Depan</string>
     <string name="chats_circle_unpin">Lepas Sematan</string>
-    <string name="chats_circle_unpin_hint">Kembali ke tempatnya menurut aktivitas terbaru.</string>
-    <string name="chats_circle_pin_hint">Tetap pertama di baris atas obrolan Anda.</string>
-    <string name="chats_circle_hold_for_options">Tahan untuk opsi</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">Alamat ini sudah tidak ada di dompet ini.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -604,8 +597,6 @@
     <string name="ab_photos_remove_question">Hapus foto kontak?</string>
     <string name="ab_photos_frees">Membebaskan %1$s. Alamat tersimpan tetap memakai namanya dan menampilkan avatar yang dipasang pemiliknya.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">Simpan alamat ini dengan nama yang mudah dikenali.</string>
-    <string name="ab_row_edit_subtitle">Edit atau hapus alamat tersimpan ini.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">Tambah (%1$d)</string>
     <string name="ab_add_members">Tambah Anggota</string>
@@ -673,10 +664,6 @@
     <string name="bot_kaspa_answers_summary">Tanyakan apa saja tentang Kaspa.</string>
     <string name="bots_coming_soon">Segera hadir.</string>
     <string name="bots_mainnet_only">Bot hanya berjalan di mainnet.</string>
-    <string name="bot_sheet_clears_unread">Menghapus lencana belum dibaca di obrolan ini.</string>
-    <string name="bot_sheet_notifications_resume">Notifikasi dari bot ini kembali aktif.</string>
-    <string name="bot_sheet_no_notification">Tidak ada notifikasi dari bot ini.</string>
-    <string name="bot_sheet_delete_keeps_circle">Menghapus pesan obrolan ini dari perangkat ini. Bot tetap di barisan.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">Minta Pembayaran</string>
     <string name="pr_chatting_footer">Pembayaran masuk ke obrolan Anda dengan pembayar, beserta catatannya.</string>
@@ -779,11 +766,7 @@
     <string name="addresses_shown_count">%1$d dari %2$d ditampilkan</string>
     <string name="select_group">Pilih grup</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
-    <string name="pin_to_top_row">Sematkan di Baris Atas</string>
-    <string name="chats_pin_top_hint">Memindahkannya ke baris di atas obrolan Anda.</string>
-    <string name="chats_unpin_top_hint">Mengembalikannya ke daftar obrolan Anda.</string>
     <string name="groups_pin_top_hint">Memindahkannya ke baris di atas obrolan Anda.</string>
-    <string name="groups_unpin_top_hint">Mengembalikannya ke obrolan Anda.</string>
     <string name="pinned_to_top_row">Disematkan di baris atas</string>
     <string name="nc_uploading">Mengunggah ke Nextcloud…</string>
     <string name="nc_upload_failed_sends_on_chain">Unggahan gagal. Dikirim lewat chain.</string>
@@ -910,7 +893,7 @@
     <string name="keep_your_passphrase_apart">Simpan frasa sandi Anda terpisah</string>
     <string name="store_it_away_from_your_12_or">Simpan terpisah dari 12 atau 24 kata Anda. Anda membutuhkan keduanya, dan kehilangan salah satunya berarti kehilangan akun.</string>
     <string name="you_can_see_it_again">Anda bisa melihatnya lagi</string>
-    <string name="your_12_or_24_words_stay_available">12 atau 24 kata Anda tetap tersedia di Pengaturan &gt; Cadangkan Akun.</string>
+    <string name="your_12_or_24_words_stay_available">12 atau 24 kata Anda tetap tersedia di Pengaturan &gt; Akun.</string>
     <string name="start_backup">Mulai Cadangan</string>
     <string name="show_my_12_or_24_words">Tampilkan 12 atau 24 Kata Saya</string>
     <string name="next_words">Kata Berikutnya</string>
@@ -1028,7 +1011,6 @@
     <string name="tap_to_reveal_private_key">Ketuk untuk menampilkan kunci privat</string>
     <string name="could_not_load_transactions">Tidak dapat memuat transaksi.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">Hex kunci privat disalin. Papan klip akan dibersihkan dalam 30 detik.</string>
-    <string name="cache">Cache</string>
     <string name="failed_to_export_diagnostics">Gagal mengekspor diagnostik.</string>
     <string name="node_network">Jaringan Node</string>
     <string name="blocked">Diblokir</string>
@@ -1118,10 +1100,6 @@
     <string name="unsilence">Batal Senyapkan</string>
     <string name="silence">Senyapkan</string>
     <string name="pin">Sematkan</string>
-    <string name="puts_the_unread_badge_back_so_you">Mengembalikan lencana belum dibaca agar Anda menemukannya lagi nanti.</string>
-    <string name="notifications_from_this_chat_resume">Pemberitahuan dari obrolan ini aktif kembali.</string>
-    <string name="no_notification_from_this_chat_whatever_your">Tidak ada pemberitahuan dari obrolan ini, apa pun pengaturan umum aplikasi Anda.</string>
-    <string name="removes_this_chat_and_its_messages_from">Menghapus obrolan ini dan pesannya dari perangkat ini.</string>
     <string name="shared_a_kachat_profile">Membagikan profil KaChat</string>
     <string name="chess_game">♟️ Permainan catur - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Permainan catur</string>
@@ -1150,10 +1128,6 @@
     <string name="adding_of">Menambahkan %1$d dari %2$d</string>
     <string name="adding_member">Menambahkan anggota</string>
     <string name="each_member_re_keys_the_group_on">Setiap anggota memperbarui kunci grup secara on-chain, jadi ini bisa memakan waktu semenit. Biarkan aplikasi tetap terbuka.</string>
-    <string name="clears_the_unread_badge_on_this_group">Menghapus lencana belum dibaca di grup ini.</string>
-    <string name="notifications_from_this_group_resume_including_menti">Pemberitahuan dari grup ini aktif kembali, termasuk sebutan.</string>
-    <string name="no_notification_from_this_group_mentions_included">Tidak ada pemberitahuan dari grup ini, termasuk sebutan.</string>
-    <string name="removes_this_group_and_its_messages_from">Menghapus grup ini dan pesannya dari perangkat ini.</string>
     <string name="you_reacted_to_a_message">Anda bereaksi terhadap sebuah pesan</string>
     <string name="restored_messages_from_chats">Memulihkan %1$d pesan dari %2$d obrolan.</string>
     <string name="please_try_again">Silakan coba lagi</string>
@@ -1602,6 +1576,5 @@
     <string name="history_to_address">Ke %1$s</string>
     <string name="history_change_to_address">Kembalian %1$s ke %2$s</string>
     <string name="cycle_hint_next_page">Beralih ke halaman berikutnya</string>
-    <string name="cycle_hint_next_feed">Beralih ke feed berikutnya</string>
     <string name="gif">GIF</string>
 </resources>

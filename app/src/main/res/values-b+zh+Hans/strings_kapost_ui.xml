@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">还没有书签</string>
     <string name="kpui_bookmarks_empty">点按任意帖子上的书签图标，即可保存到这里。</string>
     <string name="kpui_show_1_new_post">显示 1 条新帖子</string>
-    <string name="kpui_menu">菜单</string>
-    <string name="kpui_close_menu">关闭菜单</string>
     <string name="kpui_add_another_post">再添加一条帖子</string>
     <string name="kpui_be_first_to_post_in">成为第一个在 #%1$s 发帖的人。</string>
     <string name="kpui_couldnt_load_feed">无法加载动态</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">搜索更早的帖子</string>
     <string name="kpui_searched_recent">已搜索最近的 %1$d 条帖子。更早的帖子尚未读取。</string>
     <string name="kpui_share_post">分享帖子</string>
-    <string name="kpui_share_room_subtitle">发送一个在 K 中打开它的链接，以及供没有安装它的人使用的网页链接。</string>
     <string name="kpui_show_n_new_posts">显示 %1$d 条新帖子</string>
     <string name="kpui_shows_message_in">以%1$s显示这条消息。</string>
     <string name="kpui_tip_in_fiat">以 %1$s 打赏，切换到 KAS</string>

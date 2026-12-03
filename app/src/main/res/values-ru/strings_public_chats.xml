@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">Кодирование…</string>
     <string name="pc_room_voice_receiving">Получение… %1$d из %2$d</string>
     <string name="pc_room_voice_recording">Запись...</string>
-    <string name="pc_rooms53_day_one">%1$d дн.</string>
-    <string name="pc_rooms53_days">%1$d дн.</string>
     <string name="pc_rooms54_failed_to_edit">Не удалось изменить: %1$s</string>
     <string name="pc_rooms54_failed_to_send">Не удалось отправить: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">Не удалось отправить голосовое сообщение: %1$s</string>

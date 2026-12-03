@@ -39,7 +39,6 @@
     <string name="kpui_latest">Latest</string>
     <string name="kpui_oldest_held">Oldest held</string>
     <string name="kpui_share_this_room">Share this room</string>
-    <string name="kpui_share_room_subtitle">Sends a link that opens it in K, and a web link for anyone without it.</string>
     <string name="kpui_hidden_users">Hidden users</string>
     <string name="kpui_hidden_per_room_subtitle">Per room: someone hidden here still shows in every other room.</string>
     <string name="kpui_indexer_for_room">Indexer for this room</string>
@@ -226,6 +225,4 @@
     <string name="kpui_bookmarks_empty">Tap the bookmark on any post to save it here.</string>
     <string name="kpui_show_1_new_post">Show 1 new post</string>
     <string name="kpui_show_n_new_posts">Show %1$d new posts</string>
-    <string name="kpui_menu">Menu</string>
-    <string name="kpui_close_menu">Close menu</string>
 </resources>

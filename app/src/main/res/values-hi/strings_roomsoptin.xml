@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">अन्य भाषाएँ</string>
     <string name="roomsoptin_create_title">आपका बनाया रूम कैसे काम करता है</string>
     <string name="roomsoptin_create_point_name">जो भी वही नाम लिखता है, वह उसी रूम में जुड़ता है। इसका न कोई मालिक है, न कोई निमंत्रण।</string>
-    <string name="roomsoptin_create_point_history">कोई इंडेक्सर इसका इतिहास नहीं रखता। रूम खुला रहने पर K इसे कैस्पा नेटवर्क से पढ़ता है, और आपके फ़ोन पर 3 दिन तक रखता है।</string>
+    <string name="roomsoptin_create_point_history">कोई इंडेक्सर इसका इतिहास नहीं रखता। रूम खुला रहने पर K इसे कैस्पा नेटवर्क से पढ़ता है, और आपके फ़ोन पर रखता है।</string>
     <string name="roomsoptin_create_point_bell">K बंद होने पर कोई सूचना नहीं। घंटी चालू होने पर K केवल खुला रहने पर सूचित करता है।</string>
     <string name="roomsoptin_create_point_public">वहाँ कही गई हर बात सार्वजनिक है: कोई भी उसे कैस्पा नेटवर्क पर पढ़ सकता है।</string>
     <string name="roomsoptin_create_room">रूम बनाएँ</string>

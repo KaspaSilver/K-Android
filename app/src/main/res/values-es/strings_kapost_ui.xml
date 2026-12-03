@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">Aún no hay marcadores</string>
     <string name="kpui_bookmarks_empty">Toca el marcador de cualquier publicación para guardarla aquí.</string>
     <string name="kpui_show_1_new_post">Mostrar 1 publicación nueva</string>
-    <string name="kpui_menu">Menu</string>
-    <string name="kpui_close_menu">Cerrar menú</string>
     <string name="kpui_add_another_post">Añadir otra publicación</string>
     <string name="kpui_be_first_to_post_in">Sé el primero en publicar en #%1$s.</string>
     <string name="kpui_couldnt_load_feed">No se pudo cargar el feed</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">Buscar publicaciones más antiguas</string>
     <string name="kpui_searched_recent">Se buscó en las %1$d publicaciones más recientes. Las más antiguas aún no se han leído.</string>
     <string name="kpui_share_post">Compartir publicación</string>
-    <string name="kpui_share_room_subtitle">Envía un enlace que la abre en K, y un enlace web para quien no lo tenga.</string>
     <string name="kpui_show_n_new_posts">Mostrar %1$d publicaciones nuevas</string>
     <string name="kpui_shows_message_in">Muestra este mensaje en %1$s.</string>
     <string name="kpui_tip_in_fiat">Propina en %1$s, cambiar a KAS</string>

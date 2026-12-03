@@ -339,6 +339,23 @@ class CardBuyTracker @Inject constructor(
             if (value) pollSoon() else if (old) ensurePolling()
         }
 
+    /** Until when a Stripe page open over K keeps the order followed, ms since 1970 (iOS e99cde40). */
+    private var stripePageUntilMs = 0L
+
+    /** Stripe's page opened in a browser tab over K: K counts as off screen and its buy page is
+     *  paused, so K itself asks Trestly whether the order is paid, for [STRIPE_PAGE_MAX_MS] at most. */
+    fun stripePageOpened() {
+        stripePageUntilMs = System.currentTimeMillis() + STRIPE_PAGE_MAX_MS
+        ensurePolling()
+    }
+
+    /** Back in K, or paid. */
+    fun stripePageClosed() {
+        if (stripePageUntilMs == 0L) return
+        stripePageUntilMs = 0L
+        pollSoon()
+    }
+
     /** The one poll loop ([PollLoopSlot]). */
     private val loop = PollLoopSlot()
     /** The running loop's own wakeup: each run gets a new one, so a stopped loop's timer or a
@@ -491,6 +508,7 @@ class CardBuyTracker @Inject constructor(
      *  when it signs in again). */
     fun signedOut() {
         stopLoop()
+        stripePageUntilMs = 0L
         account = null
         _buy.value = null
     }
@@ -522,8 +540,9 @@ class CardBuyTracker @Inject constructor(
                 val current = _buy.value ?: return
                 if (!current.isFollowed()) return
                 // asks Trestly only while K is in front (iOS 5d9bb760, audit 2026-12-01 L27): off
-                // screen the turn is skipped and the loop waits for the next one
-                if (notificationHelper.isAppInForeground) poll(current)
+                // screen the turn is skipped and the loop waits for the next one, unless Stripe's page
+                // is what covers K
+                if (mayPoll(notificationHelper.isAppInForeground, stripePageUntilMs, System.currentTimeMillis())) poll(current)
                 if (!loop.isCurrent(token)) return
                 val after = _buy.value ?: return
                 if (!after.isFollowed()) return
@@ -535,14 +554,16 @@ class CardBuyTracker @Inject constructor(
     }
 
     /** 8 s while Buy Kaspa is open, else to the next foreground beat; [pollSoon] cuts it short.
-     *  Never while K is off screen. */
+     *  Never while K is off screen, unless Stripe's page is what covers it. */
     private suspend fun waitForNext(wake: Channel<Unit>) {
         val open = screenOpen
         // a wake from before this wait (the poll that just ran covered it) doesn't count
         wake.tryReceive()
         coroutineScope {
             val timer = launch {
-                notificationHelper.appForegroundFlow.first { it }
+                if (!mayPoll(notificationHelper.isAppInForeground, stripePageUntilMs, System.currentTimeMillis())) {
+                    notificationHelper.appForegroundFlow.first { it }
+                }
                 if (open) delay(OPEN_INTERVAL_MS) else ForegroundBeat.sleepUntilNextBeat(1_500L)
                 wake.trySend(Unit)
             }
@@ -687,6 +708,13 @@ class CardBuyTracker @Inject constructor(
         /** iOS `CardBuyTracker.storagePrefix`, then the account's address, lowercased. */
         const val STORAGE_PREFIX = "kachat_card_buy_v1_"
         private const val OPEN_INTERVAL_MS = 8_000L
+        /** How long a Stripe page left open keeps K asking while off screen. */
+        private const val STRIPE_PAGE_MAX_MS = 20 * 60_000L
+
+        /** K asks Trestly while it's in front, or while Stripe's page is open over it. */
+        internal fun mayPoll(inForeground: Boolean, stripePageUntilMs: Long, nowMs: Long): Boolean =
+            inForeground || nowMs < stripePageUntilMs
+
         private const val MAX_BODY_BYTES = 256_000
         private val gson = Gson()
 

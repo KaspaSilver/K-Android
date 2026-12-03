@@ -21,7 +21,6 @@
     <string name="import_action">Import</string>
     <string name="import_csv">Import CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">24h change not available yet</string>
     <string name="kp_about_amount">about %1$s</string>
     <string name="kp_add_61cc5">Add</string>
     <string name="kp_add_kaspa_address_5dd6b">Add Kaspa Address</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">Notes (optional)</string>
     <string name="paste_from_clipboard">Paste from Clipboard</string>
     <string name="paste_kpub">Paste kpub</string>
-    <string name="pf_actions_add">Add</string>
-    <string name="pf_actions_import_export">Import &amp; Export</string>
     <string name="pf_add_kaspa_address_sub">Track an address\'s balance as part of this portfolio.</string>
     <string name="pf_add_transaction_sub">Record a buy or a sell by hand.</string>
     <string name="pf_export_csv_sub">Write this portfolio\'s transactions out to a file.</string>

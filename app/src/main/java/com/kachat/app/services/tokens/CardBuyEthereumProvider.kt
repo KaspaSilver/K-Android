@@ -79,6 +79,27 @@ class CardBuyEthereumProvider(
     /** The permit waiting for Approve or Decline, shown as the Approve the Bridge sheet. */
     val pending: StateFlow<PermitRequest?> = _pending.asStateFlow()
 
+    private val _stripePage = MutableStateFlow<StripePaymentPage?>(null)
+    /** Stripe's own page for the order just made, open in a browser tab over K (iOS e99cde40). Null
+     *  once that tab is closed. */
+    val stripePage: StateFlow<StripePaymentPage?> = _stripePage.asStateFlow()
+
+    private val _lastStripePage = MutableStateFlow<StripePaymentPage?>(null)
+    /** The last one, so it can be opened again until the order is paid. */
+    val lastStripePage: StateFlow<StripePaymentPage?> = _lastStripePage.asStateFlow()
+
+    /** Open Stripe's Payment Page: the last one again. */
+    fun reopenStripePage() { _stripePage.value = _lastStripePage.value }
+
+    /** Its tab was closed. */
+    fun stripePageClosed() { _stripePage.value = null }
+
+    /** Paid, or no browser opens it: nothing more to offer. */
+    fun forgetStripePage() {
+        _stripePage.value = null
+        _lastStripePage.value = null
+    }
+
     private var closed = false
     private var declinedAt: Long? = null
     private var running = 0
@@ -87,6 +108,7 @@ class CardBuyEthereumProvider(
     /** The page closed: a sheet still up is declined, and nothing more is signed for it. */
     fun close() {
         closed = true
+        forgetStripePage()
         val request = _pending.value
         _pending.value = null
         request?.respond(false)
@@ -188,6 +210,28 @@ class CardBuyEthereumProvider(
                     return result;
                   };
                 }
+                // Stripe's own page for the order (iOS e99cde40): a web view has no Google Pay, so K opens
+                // the order's hosted Stripe page, which the page's `purchase` answer carries as
+                // `stripePage`, in a browser tab. The answer itself isn't changed.
+                const pageFetch = window.fetch;
+                if (typeof pageFetch === 'function') {
+                  window.fetch = function (input, init) {
+                    const result = pageFetch.apply(this, arguments);
+                    try {
+                      const raw = typeof input === 'string' ? input : (input && input.url) || String(input);
+                      const target = new URL(raw, location.href);
+                      if (target.origin === location.origin && target.pathname.endsWith('/buy-api/purchase')) {
+                        result.then((response) => response.clone().json()).then((answer) => {
+                          if (answer && typeof answer.stripePage === 'string' && answer.stripePage.length <= 2048 &&
+                              typeof answer.session === 'string' && /^[A-Za-z0-9_-]{6,200}$/.test(answer.session)) {
+                            send('k_stripePage', { url: answer.stripePage, session: answer.session }).catch(() => {});
+                          }
+                        }).catch(() => {});
+                      }
+                    } catch (e) {}
+                    return result;
+                  };
+                }
                 const setItem = Storage.prototype.setItem;
                 Storage.prototype.setItem = function (key, value) {
                   const result = setItem.apply(this, arguments);
@@ -283,6 +327,21 @@ class CardBuyEthereumProvider(
             if (session != null && SESSION_PATTERN.matches(session)) {
                 val paid = report.get("paid")?.let { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && it.asBoolean } == true
                 tracker.follow(session, target, paid, kusdtOnly)
+            }
+            null
+        }
+        "k_stripePage" -> {
+            val report = params?.takeIf { it.isJsonObject }?.asJsonObject
+            fun text(name: String): String? =
+                report?.get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+            val session = text("session")?.takeIf { SESSION_PATTERN.matches(it) }
+            val page = if (closed || session == null) null else text("url")?.let { StripePaymentPage.parse(it, session) }
+            if (page != null) {
+                // The page under the tab is paused, so it may not get to save the order: K follows it
+                // from here (the page's own report of the same session then changes nothing).
+                tracker.follow(page.session, target, paid = false, kusdtOnly = kusdtOnly)
+                _lastStripePage.value = page
+                _stripePage.value = page
             }
             null
         }

@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">搜索公共聊天</string>
-    <string name="r55_page_cycle_hint">在你的聊天和公共聊天之间切换</string>
     <string name="r55_delete_one_public_chat">删除 1 个公共聊天？</string>
     <string name="r55_delete_n_public_chats">删除 %1$d 个公共聊天？</string>
     <string name="r55_delete_for_everyone">为所有人删除</string>

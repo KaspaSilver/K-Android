@@ -21,7 +21,6 @@
     <string name="import_action">Impor</string>
     <string name="import_csv">Impor CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">Perubahan 24 jam belum tersedia</string>
     <string name="kp_about_amount">sekitar %1$s</string>
     <string name="kp_add_61cc5">Tambah</string>
     <string name="kp_add_kaspa_address_5dd6b">Tambah Alamat Kaspa</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">Catatan (opsional)</string>
     <string name="paste_from_clipboard">Tempel dari Papan Klip</string>
     <string name="paste_kpub">Tempel kpub</string>
-    <string name="pf_actions_add">Tambah</string>
-    <string name="pf_actions_import_export">Impor &amp; Ekspor</string>
     <string name="pf_add_kaspa_address_sub">Lacak saldo sebuah alamat sebagai bagian dari portofolio ini.</string>
     <string name="pf_add_transaction_sub">Catat pembelian atau penjualan secara manual.</string>
     <string name="pf_export_csv_sub">Tulis transaksi portofolio ini ke sebuah file.</string>

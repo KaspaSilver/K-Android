@@ -176,10 +176,8 @@
     <string name="chat_history">Cronologia chat</string>
     <string name="clear_connection_pool">Svuota pool di connessioni</string>
     <string name="connected_node">Nodo connesso</string>
-    <string name="connection">Connessione</string>
     <string name="copy_message">Copia messaggio</string>
     <string name="created">Creato</string>
-    <string name="customization">Personalizzazione</string>
     <string name="diagnostics">Diagnostica</string>
     <string name="email">Email</string>
     <string name="explorer">Explorer</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">Primario</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">Fissato in cima</string>
     <string name="chats_unpinned">Sbloccato</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Invia Kaspa</string>
     <string name="spending_address_unlocking">L\'indirizzo di spesa si sta sbloccando: torna indietro e riprova.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">Fissa in cima</string>
     <string name="chats_circle_unpin">Sblocca</string>
-    <string name="chats_circle_unpin_hint">Torna al suo posto in base all\'attività più recente.</string>
-    <string name="chats_circle_pin_hint">Resta per primo nella fila sopra le tue chat.</string>
-    <string name="chats_circle_hold_for_options">Tieni premuto per le opzioni</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">Questo indirizzo non è più in questo wallet.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">Rimuovere le foto dei contatti?</string>
     <string name="ab_photos_frees">Libera %1$s. Gli indirizzi salvati mantengono il nome e mostrano invece l\'avatar scelto dal proprietario.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">Salva questo indirizzo con un nome che riconosci.</string>
-    <string name="ab_row_edit_subtitle">Modifica o rimuovi questo indirizzo salvato.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">Aggiungi (%1$d)</string>
     <string name="ab_add_members">Aggiungi membri</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">Chiedi qualsiasi cosa su Kaspa.</string>
     <string name="bots_coming_soon">Prossimamente.</string>
     <string name="bots_mainnet_only">I bot funzionano solo sulla mainnet.</string>
-    <string name="bot_sheet_clears_unread">Rimuove il badge non letto da questa chat.</string>
-    <string name="bot_sheet_notifications_resume">Le notifiche di questo bot riprendono.</string>
-    <string name="bot_sheet_no_notification">Nessuna notifica da questo bot.</string>
-    <string name="bot_sheet_delete_keeps_circle">Elimina i messaggi di questa chat da questo dispositivo. Il bot resta nella fila.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">Richiedi pagamento</string>
     <string name="pr_chatting_footer">Il pagamento arriva nella tua chat con chi paga, con la nota.</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">%1$d di %2$d visibili</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">Seleziona gruppo</string>
-    <string name="pin_to_top_row">Fissa nella riga in alto</string>
-    <string name="chats_pin_top_hint">Lo sposta nella riga sopra le tue chat.</string>
-    <string name="chats_unpin_top_hint">Lo riporta nell\'elenco delle chat.</string>
     <string name="groups_pin_top_hint">Lo sposta nella riga sopra le tue chat.</string>
-    <string name="groups_unpin_top_hint">Lo riporta nelle tue chat.</string>
     <string name="pinned_to_top_row">Fissato nella riga in alto</string>
     <string name="nc_uploading">Caricamento su Nextcloud…</string>
     <string name="nc_upload_failed_sends_on_chain">Caricamento non riuscito. Inviata sulla chain.</string>
@@ -915,7 +898,7 @@
     <string name="keep_your_passphrase_apart">Tieni la passphrase separata</string>
     <string name="store_it_away_from_your_12_or">Conservala lontano dalle tue 12 o 24 parole. Servono entrambe e, se perdi una delle due, perdi l\'account.</string>
     <string name="you_can_see_it_again">Puoi rivederle</string>
-    <string name="your_12_or_24_words_stay_available">Le tue 12 o 24 parole restano disponibili in Impostazioni &gt; Esegui backup dell\'account.</string>
+    <string name="your_12_or_24_words_stay_available">Le tue 12 o 24 parole restano disponibili in Impostazioni &gt; Account.</string>
     <string name="start_backup">Avvia backup</string>
     <string name="show_my_12_or_24_words">Mostra le mie 12 o 24 parole</string>
     <string name="next_words">Parole successive</string>
@@ -1033,7 +1016,6 @@
     <string name="tap_to_reveal_private_key">Tocca per mostrare la chiave privata</string>
     <string name="could_not_load_transactions">Impossibile caricare le transazioni.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">Chiave privata (hex) copiata. Gli appunti verranno cancellati in 30s.</string>
-    <string name="cache">Cache</string>
     <string name="failed_to_export_diagnostics">Esportazione diagnostica fallita.</string>
     <string name="node_network">Rete dei nodi</string>
     <string name="blocked">Bloccato</string>
@@ -1121,10 +1103,6 @@
     <string name="unsilence">Riattiva notifiche</string>
     <string name="silence">Silenzia</string>
     <string name="pin">Fissa</string>
-    <string name="puts_the_unread_badge_back_so_you">Rimette il badge non letto, così la ritrovi più tardi.</string>
-    <string name="notifications_from_this_chat_resume">Le notifiche di questa chat riprendono.</string>
-    <string name="no_notification_from_this_chat_whatever_your">Nessuna notifica da questa chat, qualunque sia l\'impostazione generale dell\'app.</string>
-    <string name="removes_this_chat_and_its_messages_from">Rimuove questa chat e i suoi messaggi da questo dispositivo.</string>
     <string name="shared_a_kachat_profile">Ha condiviso un profilo KaChat</string>
     <string name="chess_game">♟️ Partita a scacchi - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Partita a scacchi</string>
@@ -1153,10 +1131,6 @@
     <string name="adding_of">Aggiunta di %1$d su %2$d</string>
     <string name="adding_member">Aggiunta del membro</string>
     <string name="each_member_re_keys_the_group_on">Ogni membro rigenera le chiavi del gruppo on-chain, quindi può volerci un minuto. Lascia l\'app aperta.</string>
-    <string name="clears_the_unread_badge_on_this_group">Rimuove il badge non letto da questo gruppo.</string>
-    <string name="notifications_from_this_group_resume_including_menti">Le notifiche di questo gruppo riprendono, menzioni incluse.</string>
-    <string name="no_notification_from_this_group_mentions_included">Nessuna notifica da questo gruppo, menzioni incluse.</string>
-    <string name="removes_this_group_and_its_messages_from">Rimuove questo gruppo e i suoi messaggi da questo dispositivo.</string>
     <string name="you_reacted_to_a_message">Hai reagito a un messaggio</string>
     <string name="restored_messages_from_chats">Ripristinati %1$d messaggi da %2$d chat.</string>
     <string name="please_try_again">Riprova</string>
@@ -1605,6 +1579,5 @@
     <string name="history_to_address">A %1$s</string>
     <string name="history_change_to_address">Resto %1$s a %2$s</string>
     <string name="cycle_hint_next_page">Passa alla pagina successiva</string>
-    <string name="cycle_hint_next_feed">Passa al feed successivo</string>
     <string name="gif">GIF</string>
 </resources>

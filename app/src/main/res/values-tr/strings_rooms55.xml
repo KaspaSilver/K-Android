@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">Herkese açık sohbetlerde ara</string>
-    <string name="r55_page_cycle_hint">Sohbetlerinle herkese açık sohbetler arasında geçiş yapar</string>
     <string name="r55_delete_one_public_chat">1 herkese açık sohbet silinsin mi?</string>
     <string name="r55_delete_n_public_chats">%1$d herkese açık sohbet silinsin mi?</string>
     <string name="r55_delete_for_everyone">Herkesten Sil</string>

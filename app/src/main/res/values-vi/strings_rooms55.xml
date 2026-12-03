@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">Tìm trò chuyện công khai</string>
-    <string name="r55_page_cycle_hint">Chuyển giữa cuộc trò chuyện của bạn và trò chuyện công khai</string>
     <string name="r55_delete_one_public_chat">Xóa 1 trò chuyện công khai?</string>
     <string name="r55_delete_n_public_chats">Xóa %1$d trò chuyện công khai?</string>
     <string name="r55_delete_for_everyone">Xóa với mọi người</string>

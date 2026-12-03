@@ -7,11 +7,7 @@
     <string name="c54_who_row_footer">Chi può iniziare una chat con te. Le persone con cui chatti già non sono interessate.</string>
     <string name="c54_who_anyone_footer">Chiunque può inviarti un primo messaggio. Resta in Richieste di messaggi finché non lo accetti.</string>
     <string name="c54_who_usernames_footer">Solo le persone con un nome utente (un nome .kachat) possono raggiungere le tue Richieste di messaggi. I primi messaggi di chiunque altro vengono nascosti e non generano notifiche; scegli Chiunque per vederli di nuovo. Le persone con cui chatti già non sono interessate.</string>
-    <string name="c54_room_clears_unread">Rimuove il badge dei non letti da questa chat pubblica.</string>
-    <string name="c54_room_no_notifications">Nessuna notifica da questa chat pubblica.</string>
-    <string name="c54_room_notifications_resume">Le notifiche da questa chat pubblica riprendono.</string>
-    <string name="c54_room_delete_subtitle">Rimuove questa chat pubblica dalle tue chat.</string>
-    <string name="c54_tip_subtitle">Dai una mancia a questo contatto, come impostato in Impostazioni &gt; Personalizzazione &gt; Mance.</string>
+    <string name="c54_tip_subtitle">Dai una mancia a questo contatto, come impostato in Impostazioni &gt; Chat e post &gt; Mance.</string>
     <string name="c54_send_tip">Invia mancia</string>
     <string name="c54_send_deferred">In attesa della conferma delle tue monete. Verrà inviato da solo tra un momento, quindi non inviarlo di nuovo.</string>
     <string name="c54_failed_start_recording">Impossibile avviare la registrazione: %1$s</string>

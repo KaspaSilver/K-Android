@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">エンコード中…</string>
     <string name="pc_room_voice_receiving">受信中… %2$d件中%1$d件</string>
     <string name="pc_room_voice_recording">録音中...</string>
-    <string name="pc_rooms53_day_one">%1$d日</string>
-    <string name="pc_rooms53_days">%1$d日</string>
     <string name="pc_rooms54_failed_to_edit">編集に失敗しました: %1$s</string>
     <string name="pc_rooms54_failed_to_send">送信に失敗しました: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">ボイスメッセージの送信に失敗しました: %1$s</string>

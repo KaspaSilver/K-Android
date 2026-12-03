@@ -21,7 +21,6 @@
     <string name="import_action">ייבוא</string>
     <string name="import_csv">ייבא CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">שינוי של 24 שעות עדיין לא זמין</string>
     <string name="kp_about_amount">בערך %1$s</string>
     <string name="kp_add_61cc5">הוסף</string>
     <string name="kp_add_kaspa_address_5dd6b">הוספת כתובת Kaspa</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">הערות (אופציונלי)</string>
     <string name="paste_from_clipboard">הדבק מהלוח</string>
     <string name="paste_kpub">הדבק kpub</string>
-    <string name="pf_actions_add">הוסף</string>
-    <string name="pf_actions_import_export">ייבוא וייצוא</string>
     <string name="pf_add_kaspa_address_sub">עקבו אחר היתרה של כתובת כחלק מתיק ההשקעות הזה.</string>
     <string name="pf_add_transaction_sub">רשמו קנייה או מכירה באופן ידני.</string>
     <string name="pf_export_csv_sub">כתבו את העסקאות של תיק ההשקעות הזה לקובץ.</string>

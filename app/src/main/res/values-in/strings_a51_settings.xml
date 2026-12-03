@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS a512e744: the names of the seven Settings pages, and Donate to K. -->
+<resources>
+    <string name="a51settings_account">Akun</string>
+    <string name="a51settings_chats_and_posts">Chat &amp; Postingan</string>
+    <string name="a51settings_help_and_about">Bantuan &amp; Tentang</string>
+    <string name="a51settings_theme">Tema</string>
+    <string name="a51settings_cache_and_photos">Cache &amp; Foto</string>
+    <string name="a51settings_advanced">Lanjutan</string>
+    <string name="a51settings_donate">Donasi ke K</string>
+</resources>

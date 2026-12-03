@@ -2,7 +2,6 @@ package com.kachat.app.services
 
 import android.util.Log
 import com.kachat.app.models.BroadcastMessageEntity
-import com.kachat.app.models.BroadcastRetention
 import com.kachat.app.models.FeaturedBroadcastChannels
 import com.kachat.app.repository.BroadcastRepository
 import com.kachat.app.services.database.KaChatDatabase
@@ -58,8 +57,7 @@ private fun String.hexToBytesOrNull(): ByteArray? {
  * the always-listen set or is currently being live-viewed, so toggling one channel's speaker icon
  * doesn't silently start caching every other joined channel's messages too.
  *
- * Builds a rolling local cache of wanted channels' messages, retained per channel for up to
- * BroadcastRetention.MAX_MILLIS (user configurable per channel via the settings icon) — there is
+ * Builds a local cache of wanted channels' messages, kept for good (iOS a512e744) — there is
  * no way to retroactively query the blockchain for past broadcasts (no indexer supports it, and a
  * node's block-added subscription only pushes forward from the moment of subscription), so
  * history only exists for whatever window a given channel was actually wanted (always-listen or
@@ -802,46 +800,13 @@ class BroadcastScanningService @Inject constructor(
         }
     }
 
-    /** Retention, also from an open room (iOS prunes on open, after each indexer merge and every
-     *  few minutes): on mobile data an indexer room streams no blocks, so the block path above
-     *  never ran it and old rows stayed. [force] skips the interval gate. */
-    suspend fun pruneIfDue(force: Boolean = false) {
-        if (force) lastPruneAt = 0L
-        pruneIfDueGated()
-    }
-
     private suspend fun pruneIfDueGated() {
-        // Pruning on every single block would hammer the DB — Kaspa blocks arrive fast. Gate it
-        // instead to roughly half the shortest retention any joined channel is currently
-        // configured for (floor/ceiling below) — a fixed hourly gate would silently ignore a
-        // channel someone deliberately set to a much shorter retention (e.g. to verify pruning
-        // actually works) until the next hourly sweep finally caught up.
+        // Hourly, not on every block: they arrive fast. Only the machinery rooms are pruned; a
+        // room people read keeps its messages for good (iOS a512e744).
         val now = System.currentTimeMillis()
-        val retentions = database.broadcastDao().getChannelRetentions()
-        val pruneInterval = retentions.minOfOrNull { it.retentionMillis / 2 }
-            ?.coerceIn(MIN_PRUNE_INTERVAL_MILLIS, MAX_PRUNE_INTERVAL_MILLIS)
-            ?: MAX_PRUNE_INTERVAL_MILLIS
-        if (now - lastPruneAt > pruneInterval) {
+        if (now - lastPruneAt > PRUNE_INTERVAL_MILLIS) {
             lastPruneAt = now
-            // Every room the indexer tracks - the curated ones and any added on the indexer
-            // (iOS 21c480d) - keeps its full window.
-            val fullWindowChannels = FeaturedBroadcastChannels.indexerTrackedNames()
-            retentions.forEach { retention ->
-                // Indexer-tracked rooms keep the indexer's FULL 30-day window regardless
-                // of the stored per-channel value (their retention gear is hidden in the UI) —
-                // the 3-day cap was pruning history the backfill had just fetched.
-                // The chess arena is served by the indexer too and read back on every open
-                // (ChessTournamentService), so the 3-hour default would delete the history a
-                // backfill had just fetched - and with it the tournaments people are in.
-                val effective = if (retention.channelName in fullWindowChannels ||
-                    retention.channelName in FeaturedBroadcastChannels.SERVICE_CHANNELS
-                ) {
-                    BroadcastRetention.INDEXER_MILLIS
-                } else {
-                    retention.retentionMillis
-                }
-                database.broadcastDao().deleteOlderThan(retention.channelName, now - effective)
-            }
+            broadcastRepository.pruneExpiredMessages()
         }
     }
 
@@ -872,10 +837,7 @@ class BroadcastScanningService @Inject constructor(
         /** The cached-row sender re-check waits for startup to settle, then for the REST client. */
         private const val REVERIFY_START_DELAY_MS = 10_000L
         private const val REVERIFY_REST_WAIT_MS = 60_000L
-        // Floor: never sweep more often than this even if every channel is set to a tiny retention.
-        private const val MIN_PRUNE_INTERVAL_MILLIS = 5_000L
-        // Ceiling: never wait longer than this between sweeps, matching the old fixed cadence for
-        // channels at (or near) the 3-day default.
-        private const val MAX_PRUNE_INTERVAL_MILLIS = 60L * 60 * 1000
+        /** How often the machinery rooms are pruned while blocks stream. */
+        private const val PRUNE_INTERVAL_MILLIS = 60L * 60 * 1000
     }
 }

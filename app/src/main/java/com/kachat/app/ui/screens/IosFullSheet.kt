@@ -68,6 +68,8 @@ fun IosFullSheet(
     /** iOS's List or Form as the sheet's content (coin control): the grouped light palette
      *  rather than the white plain-content one - see [com.kachat.app.ui.theme.IosSheetColors]. */
     grouped: Boolean = false,
+    /** A QR screen: [qrScreenBackground] to the sheet's edges (iOS 709ab132). */
+    qrScreen: Boolean = false,
     content: @Composable (close: () -> Unit) -> Unit,
 ) {
     val latestSwipe by rememberUpdatedState(swipeToDismiss)
@@ -94,7 +96,7 @@ fun IosFullSheet(
             windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
             onDismissRequest = { latestDismissed() },
             sheetState = sheetState,
-            containerColor = LocalAppColors.current.background,
+            containerColor = if (qrScreen) qrScreenBackground() else LocalAppColors.current.background,
             dragHandle = null,
             properties = ModalBottomSheetProperties(securePolicy = androidx.compose.ui.window.SecureFlagPolicy.Inherit, isFocusable = true, shouldDismissOnBackPress = false),
         ) {

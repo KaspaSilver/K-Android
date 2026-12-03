@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">חפש צ\'אטים ציבוריים</string>
-    <string name="r55_page_cycle_hint">עובר בין הצ\'אטים שלך לצ\'אטים ציבוריים</string>
     <string name="r55_delete_one_public_chat">למחוק צ\'אט ציבורי אחד?</string>
     <string name="r55_delete_n_public_chats">למחוק %1$d צ\'אטים ציבוריים?</string>
     <string name="r55_delete_for_everyone">מחיקה אצל כולם</string>

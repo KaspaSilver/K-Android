@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Transact, Assets, the price card; Cold Storage's video (iOS a512e744) -->
+<resources>
+    <string name="a51wallet_transact">거래</string>
+    <string name="a51wallet_assets">자산</string>
+    <string name="a51wallet_kaspa_price">Kaspa 가격</string>
+    <string name="a51wallet_buy_with_debit_card">직불카드로 구매</string>
+    <string name="a51wallet_what_is_kassigner">KasSigner란?</string>
+</resources>

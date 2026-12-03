@@ -176,10 +176,8 @@
     <string name="chat_history">聊天记录</string>
     <string name="clear_connection_pool">清除连接池</string>
     <string name="connected_node">已连接节点</string>
-    <string name="connection">连接</string>
     <string name="copy_message">复制消息</string>
     <string name="created">创建时间</string>
-    <string name="customization">自定义</string>
     <string name="diagnostics">诊断</string>
     <string name="email">邮箱</string>
     <string name="explorer">浏览器</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">主节点</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">已置顶</string>
     <string name="chats_unpinned">已取消置顶</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">发送 Kaspa</string>
     <string name="spending_address_unlocking">支出地址正在解锁，请返回后重试。</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">置顶</string>
     <string name="chats_circle_unpin">取消置顶</string>
-    <string name="chats_circle_unpin_hint">按最近活动回到原来的位置。</string>
-    <string name="chats_circle_pin_hint">在聊天上方的一行中保持在最前。</string>
-    <string name="chats_circle_hold_for_options">长按查看选项</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">此地址已不在这个钱包中。</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">移除联系人照片？</string>
     <string name="ab_photos_frees">将释放 %1$s。已保存的地址保留名称，改为显示其所有者设置的头像。</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">用你认得出的名字保存这个地址。</string>
-    <string name="ab_row_edit_subtitle">编辑或移除这个已保存的地址。</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">添加（%1$d）</string>
     <string name="ab_add_members">添加成员</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">任何关于 Kaspa 的问题都可以问。</string>
     <string name="bots_coming_soon">即将推出。</string>
     <string name="bots_mainnet_only">机器人仅在主网运行。</string>
-    <string name="bot_sheet_clears_unread">清除此聊天的未读标记。</string>
-    <string name="bot_sheet_notifications_resume">恢复此机器人的通知。</string>
-    <string name="bot_sheet_no_notification">不接收此机器人的通知。</string>
-    <string name="bot_sheet_delete_keeps_circle">从此设备删除此聊天的消息。机器人仍保留在该行中。</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">请求付款</string>
     <string name="pr_chatting_footer">付款会附带备注，出现在你与付款人的聊天中。</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">显示 %1$d / %2$d</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">选择群组</string>
-    <string name="pin_to_top_row">固定到顶部一行</string>
-    <string name="chats_pin_top_hint">将它移到聊天列表上方的一行。</string>
-    <string name="chats_unpin_top_hint">将它移回聊天列表。</string>
     <string name="groups_pin_top_hint">将它移到聊天列表上方的一行。</string>
-    <string name="groups_unpin_top_hint">将它移回聊天列表。</string>
     <string name="pinned_to_top_row">已固定到顶部一行</string>
     <string name="nc_uploading">正在上传到 Nextcloud…</string>
     <string name="nc_upload_failed_sends_on_chain">上传失败。将通过链上发送。</string>
@@ -916,7 +899,7 @@
     <string name="keep_your_passphrase_apart">密码短语要分开保管</string>
     <string name="store_it_away_from_your_12_or">请与你的 12 或 24 个单词分开保存。两者缺一不可，丢了任何一个都会丢掉账户。</string>
     <string name="you_can_see_it_again">你可以再次查看</string>
-    <string name="your_12_or_24_words_stay_available">你的 12 或 24 个单词仍可在“设置 &gt; 备份账户”中查看。</string>
+    <string name="your_12_or_24_words_stay_available">你的 12 或 24 个单词仍可在“设置 &gt; 账户”中查看。</string>
     <string name="start_backup">开始备份</string>
     <string name="show_my_12_or_24_words">显示我的 12 或 24 个单词</string>
     <string name="next_words">下一组单词</string>
@@ -1034,7 +1017,6 @@
     <string name="tap_to_reveal_private_key">轻点显示私钥</string>
     <string name="could_not_load_transactions">无法加载交易。</string>
     <string name="private_key_hex_copied_clipboard_will_clear">私钥 Hex 已复制。剪贴板将在 30 秒后清除。</string>
-    <string name="cache">缓存</string>
     <string name="failed_to_export_diagnostics">导出诊断失败。</string>
     <string name="node_network">节点网络</string>
     <string name="blocked">已屏蔽</string>
@@ -1119,10 +1101,6 @@
     <string name="unsilence">取消静音</string>
     <string name="silence">静音</string>
     <string name="pin">置顶</string>
-    <string name="puts_the_unread_badge_back_so_you">恢复未读标记，方便你之后再次看到。</string>
-    <string name="notifications_from_this_chat_resume">恢复此聊天的通知。</string>
-    <string name="no_notification_from_this_chat_whatever_your">无论应用的整体设置如何，此聊天都不会发送通知。</string>
-    <string name="removes_this_chat_and_its_messages_from">从此设备移除此聊天及其消息。</string>
     <string name="shared_a_kachat_profile">分享了一个 KaChat 资料</string>
     <string name="chess_game">♟️ 国际象棋对局 - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ 国际象棋对局</string>
@@ -1151,10 +1129,6 @@
     <string name="adding_of">正在添加第 %1$d 位，共 %2$d 位</string>
     <string name="adding_member">正在添加成员</string>
     <string name="each_member_re_keys_the_group_on">每位成员都要在链上为群组更新密钥，可能需要一分钟左右。请保持应用打开。</string>
-    <string name="clears_the_unread_badge_on_this_group">清除此群组的未读标记。</string>
-    <string name="notifications_from_this_group_resume_including_menti">恢复此群组的通知，包括提及。</string>
-    <string name="no_notification_from_this_group_mentions_included">此群组不会发送通知，提及也一样。</string>
-    <string name="removes_this_group_and_its_messages_from">从此设备移除此群组及其消息。</string>
     <string name="you_reacted_to_a_message">你回应了一条消息</string>
     <string name="restored_messages_from_chats">已从 %2$d 个聊天恢复 %1$d 条消息。</string>
     <string name="please_try_again">请重试</string>
@@ -1603,6 +1577,5 @@
     <string name="history_to_address">至 %1$s</string>
     <string name="history_change_to_address">找零 %1$s 至 %2$s</string>
     <string name="cycle_hint_next_page">切换到下一页</string>
-    <string name="cycle_hint_next_feed">切换到下一个动态</string>
     <string name="gif">GIF</string>
 </resources>

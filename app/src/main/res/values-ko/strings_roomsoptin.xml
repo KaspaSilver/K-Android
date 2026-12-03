@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">다른 언어</string>
     <string name="roomsoptin_create_title">직접 만든 방의 작동 방식</string>
     <string name="roomsoptin_create_point_name">같은 이름을 입력한 사람은 같은 방에 들어옵니다. 주인도 초대도 없습니다.</string>
-    <string name="roomsoptin_create_point_history">기록을 보관하는 인덱서가 없습니다. 방이 열려 있는 동안 K가 Kaspa 네트워크에서 읽고, 휴대폰에 최대 3일까지 보관합니다.</string>
+    <string name="roomsoptin_create_point_history">기록을 보관하는 인덱서가 없습니다. 방이 열려 있는 동안 K가 Kaspa 네트워크에서 읽고, 휴대폰에 보관합니다.</string>
     <string name="roomsoptin_create_point_bell">K가 닫혀 있으면 알림이 없습니다. 벨을 켜면 K가 열려 있을 때만 알립니다.</string>
     <string name="roomsoptin_create_point_public">그곳에서 한 말은 모두 공개됩니다. 누구나 Kaspa 네트워크에서 읽을 수 있습니다.</string>
     <string name="roomsoptin_create_room">방 만들기</string>

@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">Noch keine Lesezeichen</string>
     <string name="kpui_bookmarks_empty">Tippe bei einem Beitrag auf das Lesezeichen, um ihn hier zu speichern.</string>
     <string name="kpui_show_1_new_post">1 neuen Beitrag anzeigen</string>
-    <string name="kpui_menu">Menü</string>
-    <string name="kpui_close_menu">Menü schließen</string>
     <string name="kpui_add_another_post">Weiteren Beitrag hinzufügen</string>
     <string name="kpui_be_first_to_post_in">Schreib als Erste:r in #%1$s.</string>
     <string name="kpui_couldnt_load_feed">Feed konnte nicht geladen werden</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">Ältere Beiträge durchsuchen</string>
     <string name="kpui_searched_recent">Die neuesten %1$d Beiträge wurden durchsucht. Ältere wurden noch nicht gelesen.</string>
     <string name="kpui_share_post">Beitrag teilen</string>
-    <string name="kpui_share_room_subtitle">Sendet einen Link, der ihn in K öffnet, plus einen Web-Link für alle ohne die App.</string>
     <string name="kpui_show_n_new_posts">%1$d neue Beiträge anzeigen</string>
     <string name="kpui_shows_message_in">Zeigt diese Nachricht auf %1$s.</string>
     <string name="kpui_tip_in_fiat">Trinkgeld in %1$s, zu KAS wechseln</string>

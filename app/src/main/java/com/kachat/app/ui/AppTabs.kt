@@ -81,7 +81,22 @@ enum class AppTab(
     // KAS, in the in-app browser. Its own card, no longer one of the Websites. iOS "play.rectangle.fill".
     KASSHI("kasshi", "kasshi", R.string.kasshi, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay);
 
+    /** Where a screen lives: its dock tab, else Kaspa Hub (iOS a512e744 `home`). */
+    val home: AppTab get() = INSIDE_TABS[this] ?: HUB
+
+    /** The page a screen inside a dock tab is pushed as there; null for any other tab. */
+    val insideRoute: String?
+        get() = when (this) {
+            PORTFOLIO -> "wallet_portfolio"
+            COLD_STORAGE -> "wallet_cold_storage"
+            ADDRESS_BOOK -> CONTACTS_ROUTE
+            else -> null
+        }
+
     companion object {
+        /** Contacts, pushed from Chats' top left. */
+        const val CONTACTS_ROUTE = "chats_contacts"
+
         /** The most tabs the dock shows (iOS `AppTab.maxDockItems`). */
         const val MAX_DOCK_ITEMS = 5
 
@@ -92,6 +107,11 @@ enum class AppTab(
         /** The dock, always, in this order (iOS `AppTab.defaultDock`; no Customize Dock since
          *  iOS 518fdc8c). */
         val DEFAULT_DOCK: List<AppTab> = listOf(HUB, WALLET, CHATS, PROFILE, SETTINGS)
+
+        /** Screens reached from inside a dock tab (iOS a512e744 `insideTabs`, owner 2026-12-02), so
+         *  neither in the dock nor in Kaspa Hub: Portfolio and Cold Storage on Wallet, Contacts on
+         *  Chats. A link to one (`kachat.app/hub/portfolio`) opens it there. */
+        val INSIDE_TABS: Map<AppTab, AppTab> = mapOf(PORTFOLIO to WALLET, COLD_STORAGE to WALLET, ADDRESS_BOOK to CHATS)
 
         fun fromKey(key: String): AppTab? = entries.firstOrNull { it.key == key }
         fun fromRoute(route: String?): AppTab? = route?.let { r -> entries.firstOrNull { it.route == r } }
@@ -120,14 +140,14 @@ object DockLayout {
     /** Kaspa Hub's grid, in order: every other tab. */
     val hub: StateFlow<List<AppTab>> = _hub.asStateFlow()
 
-    /** Sections switched off in Settings > Customization > Kaspa Hub (iOS 09c9e601
+    /** Sections switched off in Settings > Appearance > Kaspa Hub (iOS 09c9e601
      *  `DockLayout.hidden`, owner 2026-11-28), comma-separated keys: left out of the menu. Posts
      *  off is the whole feature off ([KaPostsFeature]). */
     private const val HIDDEN_KEY = "kachat_hub_hidden_sections"
-    /** The menu's order as set in Settings > Customization > Kaspa Hub (iOS `kachat_hub_order_v1`).
+    /** The menu's order as set in Settings > Appearance > Kaspa Hub (iOS `kachat_hub_order_v1`).
      *  Absent until someone reorders: alphabetical by the name shown, as before. */
     private const val ORDER_KEY = "kachat_hub_order_v1"
-    /** Settings > Customization > Show Profile Badge (iOS `AppTabBadge.profileBadgeKey`). */
+    /** Settings > Appearance > Show Profile Badge (iOS `AppTabBadge.profileBadgeKey`). */
     private const val PROFILE_BADGE_KEY = "kachat_dock_profile_badge_shown"
 
     private val _hidden = MutableStateFlow<Set<AppTab>>(emptySet())
@@ -166,7 +186,7 @@ object DockLayout {
      *  Hub tap opens it, no menu. None: no Kaspa Hub on the dock. */
     fun visibleHub(): List<AppTab> = visible(_hub.value, _hidden.value)
 
-    /** Settings > Customization > Kaspa Hub's Save: the menu's new order (iOS `setHubOrder`). */
+    /** Settings > Appearance > Kaspa Hub's Save: the menu's new order (iOS `setHubOrder`). */
     fun setHubOrder(order: List<AppTab>) {
         if (order.toSet() != _hub.value.toSet() || order == _order.value) return
         _order.value = order
@@ -174,7 +194,7 @@ object DockLayout {
     }
 
     /**
-     * Settings > Customization > Kaspa Hub's Save: every section's switch at once, so the dock
+     * Settings > Appearance > Kaspa Hub's Save: every section's switch at once, so the dock
      * changes only then (iOS 09c9e601 `setHidden`, owner 2026-11-28). A section switched off
      * while it's open closes (audit 2026-11-28 M1); the Hub drops its kept copy as it next draws.
      */
@@ -188,7 +208,7 @@ object DockLayout {
         KaPostsFeature.noteHidden(updated)
     }
 
-    /** Settings > Customization > Show Profile Badge. */
+    /** Settings > Appearance > Show Profile Badge. */
     fun setProfileBadgeShown(shown: Boolean) {
         if (shown == _profileBadgeShown.value) return
         _profileBadgeShown.value = shown
@@ -224,8 +244,8 @@ object DockLayout {
 
     /**
      * A stored arrangement made whole: the pinned tabs in the dock, no tab twice, at most five in
-     * the dock, and every tab not in the dock in the Hub (a feature added in an update lands at
-     * the end of the Hub).
+     * the dock, and every tab neither in the dock nor inside one of its tabs in the Hub (a feature
+     * added in an update lands at the end of the Hub).
      */
     private fun normalized(dock: List<AppTab>, hub: List<AppTab>): Pair<List<AppTab>, List<AppTab>> {
         val seen = mutableSetOf<AppTab>()
@@ -243,9 +263,9 @@ object DockLayout {
             if (drop < 0) break
             seen.remove(newDock.removeAt(drop))
         }
-        val inDock = newDock.toSet()
-        val newHub = hub.filter { it !in inDock && seen.add(it) }.toMutableList()
-        for (tab in AppTab.entries) if (tab !in inDock && tab !in newHub) newHub.add(tab)
+        val elsewhere = newDock.toSet() + AppTab.INSIDE_TABS.keys
+        val newHub = hub.filter { it !in elsewhere && seen.add(it) }.toMutableList()
+        for (tab in AppTab.entries) if (tab !in elsewhere && tab !in newHub) newHub.add(tab)
         return newDock to newHub
     }
 }
@@ -330,7 +350,7 @@ object HubRouter {
 }
 
 /**
- * Posts as a feature (iOS 09c9e601 `KaPostsFeature`, owner 2026-11-28): Settings > Customization >
+ * Posts as a feature (iOS 09c9e601 `KaPostsFeature`, owner 2026-11-28): Settings > Appearance >
  * Kaspa Hub turning Posts off turns the feature off. Gone from the Hub and from Profile (its posts,
  * follows, compose), and none of its notifications: no poll, no push (the registration leaves out
  * the KaPost key and sends every kind off, audit 2026-11-28 M3), no bell rows or counts, and its

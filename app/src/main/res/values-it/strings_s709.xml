@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats' Bots page, User Info's Show QR, Share this room (iOS 709ab132) -->
+<resources>
+    <string name="s709_bots">Bot</string>
+    <string name="s709_search_bots">Cerca bot</string>
+    <string name="s709_show_qr">Mostra QR</string>
+    <string name="s709_share_room_subtitle">Condividere copia un invito con un link a questa stanza, pronto da incollare in una chat o in un post.</string>
+</resources>

@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">Bahasa Lain</string>
     <string name="roomsoptin_create_title">Cara Kerja Ruang yang Anda Buat</string>
     <string name="roomsoptin_create_point_name">Siapa pun yang mengetik nama yang sama masuk ke ruang yang sama. Tidak ada pemilik dan tidak ada undangan.</string>
-    <string name="roomsoptin_create_point_history">Tidak ada indexer yang menyimpan riwayatnya. K membacanya dari jaringan Kaspa saat ruang terbuka, dan menyimpan hingga 3 hari di ponsel Anda.</string>
+    <string name="roomsoptin_create_point_history">Tidak ada indexer yang menyimpan riwayatnya. K membacanya dari jaringan Kaspa saat ruang terbuka, dan menyimpannya di ponsel Anda.</string>
     <string name="roomsoptin_create_point_bell">Tidak ada notifikasi saat K tertutup. Dengan lonceng aktif, K memberi tahu Anda hanya saat terbuka.</string>
     <string name="roomsoptin_create_point_public">Semua yang dikatakan di sana bersifat publik: siapa pun bisa membacanya di jaringan Kaspa.</string>
     <string name="roomsoptin_create_room">Buat Ruang</string>

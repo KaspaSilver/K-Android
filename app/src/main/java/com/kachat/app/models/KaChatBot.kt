@@ -32,7 +32,7 @@ data class KaChatBot(
         }
 
     companion object {
-        /** Every bot, in the order the circles row on Chats shows them (iOS 82ab31d, 7dd508a;
+        /** Every bot, in the order Chats shows the ones never written to (iOS 82ab31d, 7dd508a;
          *  the mainnet addresses from 64ce0c7). */
         val all: List<KaChatBot> = listOf(
             KaChatBot(
@@ -72,11 +72,11 @@ data class KaChatBot(
             return all.firstOrNull { it.address.lowercase() == key }
         }
 
-        /** True for a bot's address. Bot chats never sit in the chat list: every bot is always a
-         *  circle in the row above it, beside the group chats (iOS d54ea87). */
+        /** True for a bot's address. A bot is its own row in Chats, always there: it can be
+         *  pinned but not deleted (iOS db9dc228, owner 2026-12-02). */
         fun isBot(address: String): Boolean = address.lowercase() in addresses
 
-        /** The bots the circles row shows: the ones that can be messaged on this network. */
+        /** The bots Chats shows: the ones that can be messaged on this network. */
         val available: List<KaChatBot> get() = all.filter { it.unavailableReasonRes == null }
     }
 }

@@ -5,27 +5,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.Description
-import com.kachat.app.ui.theme.iosGlass
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
@@ -34,13 +27,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +36,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.kachat.app.R
 import com.kachat.app.services.tokens.WalletToken
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.FloatingActionMenu
+import com.kachat.app.ui.screens.portfolio.PortfolioRoutes
+import com.kachat.app.ui.screens.portfolio.WalletPriceCard
+import com.kachat.app.ui.screens.portfolio.walletPortfolioValueText
 import com.kachat.app.ui.screens.tokens.BuyKaspaScreen
 import com.kachat.app.ui.screens.tokens.BuyKaspaStatus
 import com.kachat.app.ui.screens.tokens.DebitCardBuy
@@ -55,20 +48,19 @@ import com.kachat.app.ui.screens.tokens.SendAssetChooser
 import com.kachat.app.ui.screens.tokens.SwapCover
 import com.kachat.app.ui.screens.tokens.SwapScreen
 import com.kachat.app.ui.screens.tokens.SwapStart
-import com.kachat.app.ui.screens.tokens.TokenManageScreen
-import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.KaspaNetwork
 import com.kachat.app.util.KaspaUnit
-import com.kachat.app.util.formatFiatAmount
 import com.kachat.app.viewmodels.ChatViewModel
+import com.kachat.app.viewmodels.ColdStorageViewModel
 import com.kachat.app.viewmodels.KasPriceViewModel
+import com.kachat.app.viewmodels.PortfolioViewModel
 import com.kachat.app.viewmodels.TokenViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
-/** What Wallet's Send and Receive buttons and its Request Payment card open (iOS bfe9f022
+/** What Transact's Send, Receive and Request Payment open (iOS bfe9f022
  *  `WalletView.WalletAction`). RECEIVE_CHOICE: Receive's sheet, the QR at once with Fresh Address
  *  and Chatting Address a switch apart (iOS 5d9bb760 `ReceiveSwitcherSheet`, owner 2026-12-01). */
 private enum class WalletAction { SEND, RECEIVE_CHOICE, REQUEST }
@@ -95,13 +87,12 @@ private val SwapStartSaver = androidx.compose.runtime.saveable.Saver<SwapStart?,
 
 /**
  * The Wallet tab (iOS 5b7c772c `WalletView`, laid out as KaPay's Wallet tab): everything this
- * account holds and what you can do with it. The balance list up top (iOS 09c9e601: a row per
- * asset, Kaspa and kUSDT); Send, Receive, Swap and Buy under it (iOS 5d9bb760); Backup Hygiene
- * when due; then Request Payment, Your Usernames and Buy/Sell History as cards (the Chatting
- * Address card is gone since iOS 09c9e601: Receive offers it).
- * Manage Addresses opens from the list's Kaspa row, Manage kUSDT from its kUSDT row. Own-address
- * receipts that name no one address land here (MainShell), and a "Received kUSDT" notification
- * opens Manage kUSDT ([WalletViewModel.pendingTokenRoute]).
+ * account holds and what you can do with it. Since iOS a512e744 (owner 2026-12-02): Kaspa's price
+ * chart up top, then Assets ([WalletAssetsScreen] lists Kaspa, opening Manage Addresses, and kUSDT,
+ * opening Manage kUSDT); Backup Hygiene when due; then Portfolio, Cold Storage, Your Usernames and
+ * Buy/Sell History as squares, two across. Send, Receive, Request Payment, Swap and Buy rise out of
+ * the Transact pill at the bottom center. Own-address receipts that name no one address land here
+ * (MainShell), and a "Received kUSDT" notification opens Manage kUSDT ([WalletViewModel.pendingTokenRoute]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,6 +102,10 @@ fun WalletScreen(
     chatViewModel: ChatViewModel = hiltViewModel(),
     priceViewModel: KasPriceViewModel = hiltViewModel(),
     tokenViewModel: TokenViewModel = hiltViewModel(),
+    /** The price card's and the Portfolio square's; the charts and Portfolio pushed from here share it. */
+    portfolioViewModel: PortfolioViewModel = hiltViewModel(),
+    /** The Cold Storage square's count; Cold Storage pushed from here shares it. */
+    coldStorageViewModel: ColdStorageViewModel = hiltViewModel(),
 ) {
     val address by viewModel.address.collectAsState()
     val chattingSompi by viewModel.balanceSompi.collectAsState()
@@ -123,7 +118,7 @@ fun WalletScreen(
     var action by remember { mutableStateOf<WalletAction?>(null) }
     /** Wallet's Notifications card, tapped: the list, pushed (iOS 5b7c772c `isPushed`). */
     var showNotifications by remember { mutableStateOf(false) }
-    /** A token's row of the balance list, tapped: Manage kUSDT (`TokenManageView`), pushed. */
+    /** A token a notification named: Manage kUSDT (`TokenManageView`), pushed. */
     var openToken by remember { mutableStateOf<WalletToken?>(null) }
     /** Buy/Sell History (iOS 824a30bb `swapCover`): the swap screens, full screen, opening where
      *  this says. An item, not a flag beside a separate start. FORM isn't kept past a recreated
@@ -182,10 +177,12 @@ fun WalletScreen(
 
     // Pull to refresh (iOS 5b7c772c `scanAndRefresh`, audit #18): the balances are read first and
     // the spinner ends there; then every address is scanned for what it holds (Kaspa's Discover
-    // and kUSDT's, side by side), shown under the balance card, and the balances read again.
+    // and kUSDT's, side by side), shown under the Assets row, and the balances read again.
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
+            // Kaspa's price and its line, on their own (iOS a512e744)
+            portfolioViewModel.refreshPrice()
             viewModel.refreshBalanceAndAwait()
             viewModel.refreshSpendingBalanceAndAwait()
             pullRefreshState.endRefresh()
@@ -202,7 +199,12 @@ fun WalletScreen(
         }
     }
 
-    // The Your Usernames card's count: the account's .kachat names (in grace included, lapsed
+    // What the Assets row is worth keeps to the price card's price, and is fetched again when it's old.
+    val cardPrice by portfolioViewModel.currentPriceUsd.collectAsState()
+    LaunchedEffect(cardPrice) { priceViewModel.refreshIfStale() }
+    val coldAccounts by coldStorageViewModel.accounts.collectAsState()
+
+    // The Your Usernames square's count: the account's .kachat names (in grace included, lapsed
     // not; 0 where the registry isn't launched) - iOS 518fdc8c `YourDomainsCard`.
     val kachatRevision by viewModel.kachatRegistryRevision.collectAsState()
     var kachatOwnedCount by remember(address) { mutableIntStateOf(0) }
@@ -222,6 +224,7 @@ fun WalletScreen(
 
     val haptic = com.kachat.app.util.rememberHaptics()
     val dockInset = LocalDockInset.current
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // The page runs on under the dock; its scroll ends with room to clear it.
@@ -247,24 +250,21 @@ fun WalletScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
-                        .padding(top = 8.dp, bottom = 16.dp + dockInset),
+                        // room to scroll the last square clear of Transact
+                        .padding(top = 8.dp, bottom = 88.dp + dockInset),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     // One of your .kachat names expired and is in grace: renew it in time (at the
                     // top of the Wallet tab, as KaPay has it; iOS 428a797b). Draws nothing otherwise.
                     KachatExpiredNamesBanner(walletAddress = current)
-                    // What the account holds, one row per asset (iOS 09c9e601 `balanceList`, owner
-                    // 2026-11-28: a list, so kUSDT is easy to find, in place of cards swiped
-                    // between): Kaspa with its total (chatting and spending), opening Manage
-                    // Addresses, then each token with its total, opening its screen.
-                    WalletBalanceList(
-                        chattingSompi = knownChattingSompi,
-                        spendingSompi = spendingTotalSompi,
-                        tokens = tokens,
+                    // Kaspa's price (iOS a512e744, owner 2026-12-02)
+                    WalletPriceCard(portfolioViewModel) { navController.navigate(PortfolioRoutes.PRICE_CHART) }
+                    // One row for everything held (iOS a512e744; a row per asset here before).
+                    WalletAssetsRow(
+                        kaspaSompi = walletKaspaTotal(knownChattingSompi, spendingTotalSompi),
                         priceViewModel = priceViewModel,
                         tokenViewModel = tokenViewModel,
-                        onKaspa = { navController.navigate("manage_addresses") },
-                        onToken = { openToken = it },
+                        onOpen = { navController.navigate(WalletRoutes.ASSETS) },
                     )
                     AnimatedVisibility(visible = isScanningAddresses, enter = fadeIn(), exit = fadeOut()) {
                         Row(
@@ -280,19 +280,6 @@ fun WalletScreen(
                             )
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        WalletActionButton(stringResource(R.string.wallet_send), Icons.Filled.ArrowUpward, Modifier.weight(1f)) { action = WalletAction.SEND }
-                        WalletActionButton(stringResource(R.string.wallet_receive), Icons.Filled.ArrowDownward, Modifier.weight(1f)) { action = WalletAction.RECEIVE_CHOICE }
-                        // Swap (kUSDT or other cryptos, either way round), then Buy on its right (by
-                        // debit card: Kaspa or kUSDT) (iOS 5d9bb760, owner 2026-12-01: they replaced
-                        // Buy and Sell; SF Symbols "arrow.left.arrow.right" / "plus")
-                        WalletActionButton(stringResource(R.string.wallet_swap), Icons.Filled.SwapHoriz, Modifier.weight(1f)) { showSwapStart = true }
-                        WalletActionButton(stringResource(R.string.buysell_buy), Icons.Filled.Add, Modifier.weight(1f)) { showBuyStart = true }
-                    }
                     if (remember(current, backupConfirmedAt, backupPendingAddresses) { viewModel.accountBackupStatus.isHygieneDue(current) }) {
                         BackupHygieneCard { navController.navigate("backup_hygiene") }
                     }
@@ -304,40 +291,81 @@ fun WalletScreen(
                             refreshBalance = { viewModel.refreshBalanceAndAwait() },
                         )
                     }
-                    // the Chatting Address card is gone (iOS 09c9e601): Receive offers it
-                    // Request moved off the button row into the list (iOS 824a30bb, "doc.text")
-                    WalletLinkCard(
-                        label = stringResource(R.string.pr_request_payment),
-                        icon = Icons.Outlined.Description,
-                        onClick = { action = WalletAction.REQUEST },
-                    )
-                    // Your Usernames (iOS 518fdc8c YourDomainsCard), as KaPay's Wallet tab has it.
-                    WalletLinkCard(
-                        label = stringResource(R.string.names54_your_usernames),
-                        icon = Icons.Filled.AlternateEmail,
-                        onClick = { navController.navigate("kns_domains") },
-                        trailing = {
-                            // one of them expired and is in grace (iOS b49a021d, owner 2026-11-27)
-                            if (expiredNames.isNotEmpty()) {
-                                KachatExpiredCountPill(expiredNames.size)
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            WalletCardCount("$domainsCount")
-                        },
-                    )
-                    // iOS 824a30bb, "clock.arrow.circlepath"; with its count, as Your Usernames
-                    // shows its names (iOS 5d9bb760, owner 2026-12-01)
-                    WalletLinkCard(
-                        label = stringResource(R.string.buysell_history),
-                        icon = Icons.Filled.History,
-                        onClick = { swapStart = SwapStart.HISTORY },
-                        trailing = { WalletCardCount("${swapService.history.size}") },
-                    )
+                    // Portfolio, Cold Storage, Your Usernames and Buy/Sell History as squares, two
+                    // across (iOS a512e744 `squares`; full-width rows before). Portfolio and Cold
+                    // Storage left Kaspa Hub for here.
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            WalletSquare(
+                                title = stringResource(R.string.portfolio),
+                                icon = Icons.Outlined.PieChart,
+                                detail = walletPortfolioValueText(portfolioViewModel),
+                                onClick = { navController.navigate(WalletRoutes.PORTFOLIO) },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            WalletSquare(
+                                title = stringResource(R.string.cold_storage),
+                                icon = com.kachat.app.ui.theme.IosSymbols.LockShield,
+                                detail = "${coldAccounts.size}",
+                                onClick = { navController.navigate(WalletRoutes.COLD_STORAGE) },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            // Your Usernames (iOS 518fdc8c YourDomainsCard), as KaPay's Wallet tab has it.
+                            WalletSquare(
+                                title = stringResource(R.string.names54_your_usernames),
+                                icon = Icons.Filled.AlternateEmail,
+                                detail = "$domainsCount",
+                                onClick = { navController.navigate("kns_domains") },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                // one of them expired and is in grace (iOS b49a021d, owner 2026-11-27)
+                                badge = if (expiredNames.isNotEmpty()) {
+                                    { KachatExpiredCountPill(expiredNames.size) }
+                                } else null,
+                            )
+                            WalletSquare(
+                                title = stringResource(R.string.buysell_history),
+                                icon = Icons.Filled.History,
+                                detail = "${swapService.history.size}",
+                                onClick = { swapStart = SwapStart.HISTORY },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
                     // Notifications are behind Profile's bell since iOS 148a5331, with KaPost's.
                 }
             }
             PullToRefreshContainer(state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter))
         }
+    }
+
+    // Send, Receive, Request Payment, Swap and Buy, out of one pill at the bottom center (iOS
+    // a512e744 `actionsMenu`, owner 2026-12-02; a row of four round buttons and a Request Payment
+    // card before). Swap is kUSDT or other cryptos, either way round; Buy is by debit card, Kaspa or
+    // kUSDT.
+    if (address != null) {
+        FloatingActionMenu(
+            label = stringResource(R.string.actions),
+            items = listOf(
+                FloatingActionItem(stringResource(R.string.wallet_send), Icons.Filled.ArrowUpward) { action = WalletAction.SEND },
+                FloatingActionItem(stringResource(R.string.wallet_receive), Icons.Filled.ArrowDownward) { action = WalletAction.RECEIVE_CHOICE },
+                FloatingActionItem(stringResource(R.string.pr_request_payment), Icons.Outlined.Description) { action = WalletAction.REQUEST },
+                FloatingActionItem(stringResource(R.string.wallet_swap), Icons.Filled.SwapHoriz) { showSwapStart = true },
+                FloatingActionItem(stringResource(R.string.a51wallet_buy_with_debit_card), Icons.Filled.CreditCard) { showBuyStart = true },
+            ),
+            icon = Icons.Filled.SwapVert,
+            width = 264.dp,
+            bottomInset = dockInset,
+            pillTitle = stringResource(R.string.a51wallet_transact),
+        )
+    }
     }
 
     // Pushed as iOS's NavigationLink pushes it: over the whole screen, the dock left in place.
@@ -349,16 +377,8 @@ fun WalletScreen(
             onBack = { showNotifications = false },
         )
     }
-    // Manage kUSDT, pushed from its row of the balance list. Kept while it slides away.
-    var shownToken by remember { mutableStateOf<WalletToken?>(null) }
-    if (openToken != null) shownToken = openToken
-    PushedQrPage(visible = openToken != null, white = false, onBack = { openToken = null }) {
-        shownToken?.let { token ->
-            CompositionLocalProvider(LocalDockInset provides 0.dp) {
-                TokenManageScreen(token = token, onBack = { openToken = null }, walletViewModel = viewModel)
-            }
-        }
-    }
+    // Manage kUSDT, from a notification.
+    TokenManagePage(token = openToken, walletViewModel = viewModel, onBack = { openToken = null })
     SwapCover(start = swapStart, onDismiss = { swapStart = null })
     // Buy and Swap: a full-height sheet whose choice goes on in the same sheet, as Send's (iOS
     // 5d9bb760, owner 2026-12-01)
@@ -487,9 +507,9 @@ private fun ReceiveSwitcherSheet(
         delay(RECEIVE_REVEAL_AFTER_MS)
         revealFresh()
     }
-    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
+    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true, qrScreen = true) { close ->
         BackHandler(onBack = close)
-        Column(Modifier.fillMaxSize().background(LocalAppColors.current.background)) {
+        Column(Modifier.fillMaxSize().background(qrScreenBackground())) {
             SendStepHeader(stringResource(R.string.wallet_receive))
             // two buttons, Fresh Address on the left (owner, 2026-12-01), as Send's From step;
             // none without spending keys (D1)
@@ -536,7 +556,7 @@ private fun ReceiveSwitcherSheet(
                     }
                 }
             }
-            SheetPinnedCapsuleButton(stringResource(R.string.done), onClick = close)
+            SheetPinnedCapsuleButton(stringResource(R.string.done), onClick = close, onQrScreen = true)
         }
     }
 }
@@ -678,124 +698,3 @@ private fun BuyStartSheet(onDismiss: () -> Unit) {
 internal fun walletKaspaTotal(chattingSompi: Long?, spendingSompi: Long?): Long? =
     if (chattingSompi != null && spendingSompi != null) chattingSompi + spendingSompi else null
 
-/**
- * What the account holds, one row per asset (iOS 09c9e601 `WalletView.balanceList`): Kaspa with
- * its total, then each token, on one glass card, the rows split by a divider inset past the logo.
- */
-@Composable
-private fun WalletBalanceList(
-    chattingSompi: Long?,
-    spendingSompi: Long?,
-    tokens: List<WalletToken>,
-    priceViewModel: KasPriceViewModel,
-    tokenViewModel: TokenViewModel,
-    onKaspa: () -> Unit,
-    onToken: (WalletToken) -> Unit,
-) {
-    val colors = LocalAppColors.current
-    val total = walletKaspaTotal(chattingSompi, spendingSompi)
-    Column(Modifier.fillMaxWidth().iosGlass(18.dp)) {
-        WalletBalanceRow(
-            icon = {
-                Icon(
-                    androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
-                    contentDescription = null,
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(36.dp),
-                )
-            },
-            name = stringResource(R.string.kaspa),
-            amount = total?.let { KaspaUnit.groupedAmount(it) } ?: "--",
-            // What it's worth in your currency (testnet coins aren't worth anything), two
-            // decimals as Manage Addresses' cards show it (iOS 01f71184, release audit).
-            value = total?.let { kaspaFiatText(it, priceViewModel) },
-            onClick = onKaspa,
-        )
-        // the token rows read the kUSDT balances themselves (iOS `WalletTokenRows`)
-        val holdingsMap by tokenViewModel.holdingsFlow.collectAsState()
-        LaunchedEffect(Unit) { tokenViewModel.refreshIfStale() }
-        tokens.forEach { token ->
-            HorizontalDivider(color = colors.divider, thickness = 0.5.dp, modifier = Modifier.padding(start = 66.dp))
-            val units = remember(holdingsMap, token) { tokenViewModel.balance(token) }
-            WalletBalanceRow(
-                icon = { com.kachat.app.ui.screens.tokens.TokenIcon(token, size = 36.dp) },
-                name = token.symbol,
-                amount = units?.let { com.kachat.app.services.tokens.TokenAmount.amount(it, token) } ?: "--",
-                value = units?.let { com.kachat.app.services.tokens.TokenAmount.dollars(it, token) },
-                onClick = { onToken(token) },
-            )
-        }
-    }
-}
-
-/** One row of the balance list (iOS 09c9e601 `WalletBalanceRow`): the asset's logo and name, its
- *  total and what it's worth, a chevron, and a tap to its screen. */
-@Composable
-private fun WalletBalanceRow(
-    icon: @Composable () -> Unit,
-    name: String,
-    amount: String,
-    value: String?,
-    onClick: () -> Unit,
-) {
-    val colors = LocalAppColors.current
-    val haptic = com.kachat.app.util.rememberHaptics()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        icon()
-        Text(name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Column(
-            modifier = Modifier.weight(1f).padding(start = 8.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            KachatFitText(
-                amount,
-                color = colors.textPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                minScale = 0.6f,
-            )
-            if (value != null) {
-                Text(value, color = colors.textSecondary, fontSize = 15.sp, maxLines = 1, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
-            }
-        }
-        CardChevron()
-    }
-}
-
-/** One of Send, Receive, Buy and Sell (iOS `actionButton`): a 60 accent circle with a black symbol
- *  over its subheadline title. */
-@Composable
-private fun WalletActionButton(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val haptic = com.kachat.app.util.rememberHaptics()
-    Column(
-        modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                onClick()
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(60.dp).clip(CircleShape).background(KaspaTeal),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(26.dp))
-        }
-        Text(title, color = LocalAppColors.current.textPrimary, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 1)
-    }
-}

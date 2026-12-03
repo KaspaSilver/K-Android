@@ -29,7 +29,7 @@ import com.kachat.app.util.tr
 
 /**
  * The floating + with no portfolio (every one deleted, iOS 5213b7a2, owner 2026-12-01): name one
- * first, then the + sheet opens on it. iOS's `createFirstPortfolioSheet`: Cancel, "Create a
+ * first, then the +'s choices open on it. iOS's `createFirstPortfolioSheet`: Cancel, "Create a
  * Portfolio", Create (semibold, off while the name is blank), the name field and its footer.
  */
 @OptIn(ExperimentalMaterial3Api::class)

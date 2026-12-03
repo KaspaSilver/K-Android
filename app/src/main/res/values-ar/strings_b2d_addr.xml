@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">صامت</string>
     <string name="b2d_addr_receive_notify_on">إشعارات الاستلام مفعّلة</string>
     <string name="b2d_addr_receive_notify_off">إشعارات الاستلام متوقفة</string>
-    <string name="b2d_addr_stops_chatting">يتوقف التنبيه عند إرسال Kaspa إلى هذا العنوان خارج محادثة. يبقى ظاهرًا في الإشعارات.</string>
-    <string name="b2d_addr_stops_spending">يتوقف التنبيه عند وصول Kaspa إلى هذا العنوان. يبقى ظاهرًا في الإشعارات.</string>
+    <string name="b2d_addr_stops_chatting">يتوقف التنبيه عند إرسال Kaspa إلى هذا العنوان خارج محادثة. ولا يظهر في الإشعارات أيضًا.</string>
+    <string name="b2d_addr_stops_spending">يتوقف التنبيه عند وصول Kaspa إلى هذا العنوان. ولا يظهر في الإشعارات أيضًا.</string>
     <string name="b2d_addr_notifies_you">ينبّهك عند وصول Kaspa إلى هذا العنوان.</string>
     <string name="b2d_addr_app_wide_off">إشعارات الاستلام متوقفة في الإعدادات &gt; الإشعارات &gt; المحفظة، لذا لا ينبّه هذا العنوان الآن.</string>
 </resources>

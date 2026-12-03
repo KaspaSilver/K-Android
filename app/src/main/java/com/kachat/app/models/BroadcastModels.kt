@@ -3,15 +3,16 @@ package com.kachat.app.models
 import androidx.room.Entity
 import androidx.room.Index
 
-/** Per-channel local message retention — how long a broadcast room's cached messages stick around before being pruned. */
+/** Room messages are kept for good, until the room is deleted or the indexer no longer has them
+ *  (iOS a512e744, owner 2026-12-02); only the machinery rooms are pruned by age. */
 object BroadcastRetention {
-    val MAX_MILLIS = 3L * 24 * 60 * 60 * 1000L
-    val DEFAULT_MILLIS = 3L * 60 * 60 * 1000L
+    /** How much history a room loads by itself when it's opened, and how long the machinery rooms
+     *  (chess arena, bots, arcade) are kept. Older messages load on "Load earlier messages" (iOS
+     *  a512e744 `backfillWindowMillis`). */
+    const val BACKFILL_WINDOW_MILLIS = 30L * 24 * 60 * 60 * 1000L
 
-    /** Retention for the FEATURED indexer-backed rooms (#kaspa / #report-bugs): the KaChat
-     *  indexer holds 30 days and the room should always show all of it — the 3-day cap
-     *  silently pruned days 4-30 locally even after a full backfill (matches iOS/desktop). */
-    val INDEXER_MILLIS = 30L * 24 * 60 * 60 * 1000L
+    /** Saved with each room by the table's schema; no longer used. */
+    const val DEFAULT_MILLIS = 3L * 60 * 60 * 1000L
 }
 
 /** Curated rooms shown in the Broadcasts "Popular" tab — recommended channels baked into the app, not derived from any usage/activity data. */
@@ -39,8 +40,8 @@ object FeaturedBroadcastChannels {
     /**
      * Curated per-language rooms, listed straight in Public Chats under the two in [NAMES] (KaPosts
      * lists every default room; the customize button switches off the unwanted ones, iOS KaPosts
-     * 865c9ab). Curated and indexer-tracked exactly like [NAMES] (30-day retention, indexer
-     * history, no retention gear, push-eligible). They are joined like [NAMES] but with
+     * 865c9ab). Curated and indexer-tracked exactly like [NAMES] (indexer history,
+     * push-eligible). They are joined like [NAMES] but with
      * notifications OFF, which is what keeps them cheap: the background scan and the push
      * registration only cover rooms whose bell is on. Ordered alphabetically by display name,
      * Latin scripts first.
@@ -112,10 +113,10 @@ object FeaturedBroadcastChannels {
 
     /**
      * Whether the indexer keeps this room's history: the curated rooms, and any other room the
-     * indexer tracks - one the operator adds on the indexer (it then keeps 30 days of it) needs no
+     * indexer tracks - one the operator adds on the indexer (it then keeps its history) needs no
      * app update. EVERYTHING that follows from "the indexer serves this room's history" keys off
-     * this - 30-day retention, the indexer backfill, the metered block-stream skip, the "even when
-     * the app is closed" wording, "Kept for 30 days" in Room Info. See
+     * this - the indexer backfill, the metered block-stream skip, the "even when the app is
+     * closed" wording. See
      * [com.kachat.app.services.IndexerTrackedRooms] for how the app learns the extra rooms
      * (iOS `PublicChatService.isIndexerTracked`, 21c480d).
      */
@@ -171,16 +172,14 @@ data class BroadcastChannelEntity(
     // scanned never has new messages to notify about) — enabling this always turns alwaysListen
     // on too, and turning alwaysListen off always turns this off too (see BroadcastRepository).
     val notifyEnabled: Boolean = false,
-    // Per-channel override of how long this room's cached messages stick around, set via the
-    // settings icon next to a channel — capped at BroadcastRetention.MAX_MILLIS (see
-    // BroadcastRepository.setRetentionMillis).
+    // No longer used: room messages are kept for good (iOS a512e744). Stays for the schema.
     val retentionMillis: Long = BroadcastRetention.DEFAULT_MILLIS
 )
 
 /**
  * A single broadcast message seen while scanning was enabled — stored for *every* channel the
  * device has observed, not just joined ones, so joining a channel later immediately surfaces
- * whatever was captured during the rolling retention window. Deliberately not scoped per wallet
+ * whatever was captured. Deliberately not scoped per wallet
  * address: it's a raw capture of public chain data, the same regardless of which local account is
  * active.
  */

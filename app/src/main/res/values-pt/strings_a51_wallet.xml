@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallet: Transact, Assets, the price card; Cold Storage's video (iOS a512e744) -->
+<resources>
+    <string name="a51wallet_transact">Transação</string>
+    <string name="a51wallet_assets">Ativos</string>
+    <string name="a51wallet_kaspa_price">Preço da Kaspa</string>
+    <string name="a51wallet_buy_with_debit_card">Comprar com cartão de débito</string>
+    <string name="a51wallet_what_is_kassigner">O que é o KasSigner?</string>
+</resources>

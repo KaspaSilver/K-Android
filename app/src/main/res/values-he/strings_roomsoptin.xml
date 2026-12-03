@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">שפות אחרות</string>
     <string name="roomsoptin_create_title">איך עובד חדר שאתה יוצר</string>
     <string name="roomsoptin_create_point_name">כל מי שמקליד אותו שם נכנס לאותו חדר. אין לו בעלים ואין הזמנה.</string>
-    <string name="roomsoptin_create_point_history">שום אינדקסר לא שומר את ההיסטוריה שלו. K קורא אותה מרשת Kaspa כשהחדר פתוח, ושומר עד 3 ימים בטלפון שלך.</string>
+    <string name="roomsoptin_create_point_history">שום אינדקסר לא שומר את ההיסטוריה שלו. K קורא אותה מרשת Kaspa כשהחדר פתוח, ושומר אותה בטלפון שלך.</string>
     <string name="roomsoptin_create_point_bell">אין התראות כש-K סגור. עם הפעמון דולק, K מתריע רק כשהוא פתוח.</string>
     <string name="roomsoptin_create_point_public">כל מה שנאמר שם ציבורי: כל אחד יכול לקרוא אותו ברשת Kaspa.</string>
     <string name="roomsoptin_create_room">יצירת חדר</string>

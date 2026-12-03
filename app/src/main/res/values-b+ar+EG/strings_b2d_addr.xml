@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">صامت</string>
     <string name="b2d_addr_receive_notify_on">إشعارات الاستلام شغّالة</string>
     <string name="b2d_addr_receive_notify_off">إشعارات الاستلام مقفولة</string>
-    <string name="b2d_addr_stops_chatting">مش هينبّهك لما حد يبعت Kaspa للعنوان ده برّه شات. هيفضل ظاهر في الإشعارات.</string>
-    <string name="b2d_addr_stops_spending">مش هينبّهك لما توصل Kaspa للعنوان ده. هيفضل ظاهر في الإشعارات.</string>
+    <string name="b2d_addr_stops_chatting">مش هينبّهك لما حد يبعت Kaspa للعنوان ده برّه شات. ومش هيظهر في الإشعارات كمان.</string>
+    <string name="b2d_addr_stops_spending">مش هينبّهك لما توصل Kaspa للعنوان ده. ومش هيظهر في الإشعارات كمان.</string>
     <string name="b2d_addr_notifies_you">بينبّهك لما توصل Kaspa للعنوان ده.</string>
     <string name="b2d_addr_app_wide_off">إشعارات الاستلام مقفولة في الإعدادات &gt; الإشعارات &gt; المحفظة، فالعنوان ده مش بينبّه دلوقتي.</string>
 </resources>

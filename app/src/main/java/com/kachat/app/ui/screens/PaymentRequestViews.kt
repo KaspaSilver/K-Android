@@ -696,12 +696,12 @@ fun CreatePaymentRequestSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PaymentRequestQrSheet(request: PaymentRequest, onDismissed: () -> Unit) {
-    IosFullSheet(onDismissed = onDismissed, swipeToDismiss = true) { close ->
+    IosFullSheet(onDismissed = onDismissed, swipeToDismiss = true, qrScreen = true) { close ->
         BackHandler(onBack = close)
         val colors = LocalAppColors.current
         val payload = request.shareUrlString
         Scaffold(
-            containerColor = colors.background,
+            containerColor = qrScreenBackground(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 SheetNavBar(

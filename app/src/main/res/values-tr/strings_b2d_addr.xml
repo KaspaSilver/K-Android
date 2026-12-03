@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">Sessiz</string>
     <string name="b2d_addr_receive_notify_on">Alım bildirimleri açık</string>
     <string name="b2d_addr_receive_notify_off">Alım bildirimleri kapalı</string>
-    <string name="b2d_addr_stops_chatting">Bu adrese sohbet dışında Kaspa gönderildiğinde artık bildirmez. Yine de Bildirimler\'de listelenir.</string>
-    <string name="b2d_addr_stops_spending">Bu adrese Kaspa geldiğinde artık bildirmez. Yine de Bildirimler\'de listelenir.</string>
+    <string name="b2d_addr_stops_chatting">Bu adrese sohbet dışında Kaspa gönderildiğinde artık bildirmez. Bildirimler\'de de listelenmez.</string>
+    <string name="b2d_addr_stops_spending">Bu adrese Kaspa geldiğinde artık bildirmez. Bildirimler\'de de listelenmez.</string>
     <string name="b2d_addr_notifies_you">Bu adrese Kaspa geldiğinde sana bildirir.</string>
     <string name="b2d_addr_app_wide_off">Alım bildirimleri Ayarlar &gt; Bildirimler &gt; Cüzdan bölümünde kapalı, bu yüzden bu adres şu an bildirmiyor.</string>
 </resources>

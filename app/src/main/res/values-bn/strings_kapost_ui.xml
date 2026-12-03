@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">এখনো কোনো বুকমার্ক নেই</string>
     <string name="kpui_bookmarks_empty">যেকোনো পোস্টে বুকমার্কে ট্যাপ করুন, সেটি এখানে সংরক্ষণ করতে।</string>
     <string name="kpui_show_1_new_post">1টি নতুন পোস্ট দেখান</string>
-    <string name="kpui_menu">মেনু</string>
-    <string name="kpui_close_menu">মেনু বন্ধ করুন</string>
     <string name="kpui_add_another_post">আরেকটি পোস্ট যোগ করুন</string>
     <string name="kpui_be_first_to_post_in">#%1$s-এ প্রথম পোস্ট করুন।</string>
     <string name="kpui_couldnt_load_feed">ফিড লোড করা যায়নি</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">পুরোনো পোস্টে খুঁজুন</string>
     <string name="kpui_searched_recent">সাম্প্রতিক %1$dটি পোস্টে খোঁজা হয়েছে। পুরোনোগুলো এখনও পড়া হয়নি।</string>
     <string name="kpui_share_post">পোস্ট শেয়ার করুন</string>
-    <string name="kpui_share_room_subtitle">একটি লিংক পাঠায় যা এটি K-এ খোলে, আর যাদের অ্যাপ নেই তাদের জন্য একটি ওয়েব লিংক।</string>
     <string name="kpui_show_n_new_posts">%1$dটি নতুন পোস্ট দেখান</string>
     <string name="kpui_shows_message_in">এই বার্তাটি %1$s-এ দেখায়।</string>
     <string name="kpui_tip_in_fiat">%1$s-এ টিপ, KAS-এ বদলান</string>

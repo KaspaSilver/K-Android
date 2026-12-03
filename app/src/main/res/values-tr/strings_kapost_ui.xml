@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">Henüz yer imi yok</string>
     <string name="kpui_bookmarks_empty">Buraya kaydetmek için herhangi bir gönderideki yer imine dokun.</string>
     <string name="kpui_show_1_new_post">1 yeni gönderiyi göster</string>
-    <string name="kpui_menu">Menu</string>
-    <string name="kpui_close_menu">Menüyü kapat</string>
     <string name="kpui_add_another_post">Başka bir gönderi ekle</string>
     <string name="kpui_be_first_to_post_in">#%1$s kanalında ilk paylaşan sen ol.</string>
     <string name="kpui_couldnt_load_feed">Akış yüklenemedi</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">Daha eski gönderilerde ara</string>
     <string name="kpui_searched_recent">En son %1$d gönderide arandı. Daha eskileri henüz okunmadı.</string>
     <string name="kpui_share_post">Gönderiyi Paylaş</string>
-    <string name="kpui_share_room_subtitle">Onu K\'ta açan bir bağlantı ve uygulamaya sahip olmayanlar için bir web bağlantısı gönderir.</string>
     <string name="kpui_show_n_new_posts">%1$d yeni gönderiyi göster</string>
     <string name="kpui_shows_message_in">Bu mesajı %1$s olarak gösterir.</string>
     <string name="kpui_tip_in_fiat">%1$s ile bahşiş, KAS\'a geç</string>

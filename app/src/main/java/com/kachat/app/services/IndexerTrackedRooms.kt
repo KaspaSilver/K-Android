@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 /**
  * The rooms an indexer tracks beyond the curated ones, so a room the operator adds on the indexer
- * gets everything a default room gets - its 30 days of history kept on the phone, remote push,
+ * gets everything a default room gets - its history, remote push,
  * the cellular savings - with no app update (iOS 21c480d, `IndexerTrackedRooms`). Learned two ways:
  *  - **Reported**: the app-wide indexer's `GET /broadcast-channels` (replaced on every answer).
  *  - **Served**: a room whose `/get-broadcasts` on the app-wide indexer returned rows - an indexer

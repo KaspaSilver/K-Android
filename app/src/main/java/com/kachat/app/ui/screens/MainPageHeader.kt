@@ -393,6 +393,10 @@ fun SheetNavBar(
     }
 }
 
+/** The window of the sheet ([IosFullSheet]) a screen drawn as an [IosSheetPage] is already up in. A
+ *  window opened from that screen is another one, and keeps its own frame. */
+val LocalInSheet = androidx.compose.runtime.staticCompositionLocalOf<android.view.View?> { null }
+
 /**
  * A full-height iOS sheet: it starts 10 below the status bar with iOS's rounded top corners
  * ([com.kachat.app.ui.theme.IosSheetShape]) and draws in the sheet palette ([grouped] for a List
@@ -401,12 +405,19 @@ fun SheetNavBar(
  * Inside a full-screen Dialog (an overlay) the real screen behind shows through the dialog's own
  * dim, set to iOS's; as a navigation destination there is nothing behind to show, so the frame
  * paints the page background dimmed instead.
+ *
+ * Already in a sheet of its own ([LocalInSheet]: User Info over the bell, iOS 948c57ec): that sheet
+ * is the frame, and only the content draws.
  */
 @Composable
 fun IosSheetPage(
     grouped: Boolean = true,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
+    if (LocalInSheet.current === androidx.compose.ui.platform.LocalView.current) {
+        Column(Modifier.fillMaxSize().background(LocalAppColors.current.background), content = content)
+        return
+    }
     val base = LocalAppColors.current
     val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
     if (dialogWindow != null) {

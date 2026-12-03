@@ -195,10 +195,8 @@
     <string name="chat_history">تاریخچه گفتگو</string>
     <string name="clear_connection_pool">پاک کردن مجموعه اتصالات</string>
     <string name="connected_node">گره متصل</string>
-    <string name="connection">اتصال</string>
     <string name="copy_message">کپی پیام</string>
     <string name="created">ایجاد شده</string>
-    <string name="customization">شخصی‌سازی</string>
     <string name="diagnostics">تشخیص‌ها</string>
     <string name="email">ایمیل</string>
     <string name="explorer">کاوشگر</string>
@@ -454,17 +452,12 @@
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">به ابتدا سنجاق شد</string>
     <string name="chats_unpinned">سنجاق برداشته شد</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">ارسال کاسپا</string>
     <string name="spending_address_unlocking">آدرس خرج در حال باز شدن است — برگردید و دوباره امتحان کنید.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">سنجاق به ابتدا</string>
     <string name="chats_circle_unpin">برداشتن سنجاق</string>
-    <string name="chats_circle_unpin_hint">بر اساس آخرین فعالیت به جای خود برمی‌گردد.</string>
-    <string name="chats_circle_pin_hint">در ردیف بالای گفتگوهایتان اول می‌ماند.</string>
-    <string name="chats_circle_hold_for_options">برای گزینه‌ها نگه دارید</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">این آدرس دیگر در این کیف پول نیست.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -619,8 +612,6 @@
     <string name="ab_photos_remove_question">عکس‌های مخاطبان حذف شود؟</string>
     <string name="ab_photos_frees">%1$s آزاد می‌شود. نشانی‌های ذخیره‌شده نامشان را نگه می‌دارند و به جای آن آواتاری را نشان می‌دهند که صاحبشان گذاشته است.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">این نشانی را با نامی که می‌شناسید ذخیره کنید.</string>
-    <string name="ab_row_edit_subtitle">این نشانی ذخیره‌شده را ویرایش یا حذف کنید.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">افزودن (%1$d)</string>
     <string name="ab_add_members">افزودن اعضا</string>
@@ -688,10 +679,6 @@
     <string name="bot_kaspa_answers_summary">هر سؤالی درباره Kaspa بپرسید.</string>
     <string name="bots_coming_soon">به‌زودی.</string>
     <string name="bots_mainnet_only">ربات‌ها فقط روی شبکه اصلی کار می‌کنند.</string>
-    <string name="bot_sheet_clears_unread">نشان خوانده‌نشده این گفتگو را پاک می‌کند.</string>
-    <string name="bot_sheet_notifications_resume">اعلان‌های این ربات دوباره می‌آیند.</string>
-    <string name="bot_sheet_no_notification">هیچ اعلانی از این ربات نمی‌آید.</string>
-    <string name="bot_sheet_delete_keeps_circle">پیام‌های این گفتگو را از این دستگاه حذف می‌کند. ربات در ردیف می‌ماند.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">درخواست پرداخت</string>
     <string name="pr_chatting_footer">پرداخت با یادداشت در گفتگوی شما با پرداخت‌کننده ثبت می‌شود.</string>
@@ -794,11 +781,7 @@
     <string name="addresses_shown_count">%1$d از %2$d نمایش داده شده</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">انتخاب گروه</string>
-    <string name="pin_to_top_row">سنجاق در ردیف بالا</string>
-    <string name="chats_pin_top_hint">آن را به ردیف بالای گفتگوهایتان می‌برد.</string>
-    <string name="chats_unpin_top_hint">آن را به فهرست گفتگوهایتان برمی‌گرداند.</string>
     <string name="groups_pin_top_hint">آن را به ردیف بالای گفتگوهایتان می‌برد.</string>
-    <string name="groups_unpin_top_hint">آن را به گفتگوهای شما برمی‌گرداند.</string>
     <string name="pinned_to_top_row">در ردیف بالا سنجاق شد</string>
     <string name="nc_uploading">در حال بارگذاری در Nextcloud…</string>
     <string name="nc_upload_failed_sends_on_chain">بارگذاری ناموفق بود. روی زنجیره ارسال می‌شود.</string>
@@ -924,7 +907,7 @@
     <string name="keep_your_passphrase_apart">عبارت عبور را جدا نگه دارید</string>
     <string name="store_it_away_from_your_12_or">آن را جدا از ۱۲ یا ۲۴ کلمه خود نگه دارید. به هر دو نیاز دارید و از دست دادن هر کدام یعنی از دست دادن حساب.</string>
     <string name="you_can_see_it_again">می‌توانید دوباره ببینید</string>
-    <string name="your_12_or_24_words_stay_available">۱۲ یا ۲۴ کلمه شما در تنظیمات &gt; پشتیبان‌گیری از حساب در دسترس می‌ماند.</string>
+    <string name="your_12_or_24_words_stay_available">۱۲ یا ۲۴ کلمه شما در تنظیمات &gt; حساب در دسترس می‌ماند.</string>
     <string name="start_backup">شروع پشتیبان‌گیری</string>
     <string name="show_my_12_or_24_words">نمایش ۱۲ یا ۲۴ کلمه من</string>
     <string name="next_words">کلمات بعدی</string>
@@ -1042,7 +1025,6 @@
     <string name="tap_to_reveal_private_key">برای نمایش کلید خصوصی ضربه بزنید</string>
     <string name="could_not_load_transactions">تراکنش‌ها بارگذاری نشدند.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">کلید خصوصی (hex) کپی شد. حافظه در ۳۰ ثانیه پاک می‌شود.</string>
-    <string name="cache">حافظه پنهان</string>
     <string name="failed_to_export_diagnostics">خروجی تشخیص‌ها ناموفق بود.</string>
     <string name="node_network">شبکه گره‌ها</string>
     <string name="blocked">مسدود</string>
@@ -1128,10 +1110,6 @@
     <string name="unsilence">لغو بی‌صدا</string>
     <string name="silence">بی‌صدا</string>
     <string name="pin">سنجاق</string>
-    <string name="puts_the_unread_badge_back_so_you">نشان خوانده‌نشده را برمی‌گرداند تا دوباره به آن برسید.</string>
-    <string name="notifications_from_this_chat_resume">اعلان‌های این گفتگو از سر گرفته می‌شوند.</string>
-    <string name="no_notification_from_this_chat_whatever_your">هیچ اعلانی از این گفتگو نمی‌آید، فارغ از تنظیم کلی برنامه.</string>
-    <string name="removes_this_chat_and_its_messages_from">این گفتگو و پیام‌هایش را از این دستگاه حذف می‌کند.</string>
     <string name="shared_a_kachat_profile">یک نمایه KaChat به اشتراک گذاشت</string>
     <string name="chess_game">♟️ بازی شطرنج - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ بازی شطرنج</string>
@@ -1160,10 +1138,6 @@
     <string name="adding_of">در حال افزودن %1$d از %2$d</string>
     <string name="adding_member">در حال افزودن عضو</string>
     <string name="each_member_re_keys_the_group_on">هر عضو کلیدهای گروه را روی زنجیره تازه می‌کند، پس این کار ممکن است یک دقیقه طول بکشد. برنامه را باز نگه دارید.</string>
-    <string name="clears_the_unread_badge_on_this_group">نشان خوانده‌نشده این گروه را پاک می‌کند.</string>
-    <string name="notifications_from_this_group_resume_including_menti">اعلان‌های این گروه، از جمله اشاره‌ها، از سر گرفته می‌شوند.</string>
-    <string name="no_notification_from_this_group_mentions_included">هیچ اعلانی از این گروه نمی‌آید، حتی برای اشاره‌ها.</string>
-    <string name="removes_this_group_and_its_messages_from">این گروه و پیام‌هایش را از این دستگاه حذف می‌کند.</string>
     <string name="you_reacted_to_a_message">به یک پیام واکنش نشان دادید</string>
     <string name="restored_messages_from_chats">%1$d پیام از %2$d گفتگو بازیابی شد.</string>
     <string name="please_try_again">لطفاً دوباره تلاش کنید</string>
@@ -1610,6 +1584,5 @@
     <string name="history_to_address">به %1$s</string>
     <string name="history_change_to_address">باقیمانده %1$s به %2$s</string>
     <string name="cycle_hint_next_page">به صفحه‌ی بعد می‌رود</string>
-    <string name="cycle_hint_next_feed">به فید بعدی می‌رود</string>
     <string name="gif">GIF</string>
 </resources>

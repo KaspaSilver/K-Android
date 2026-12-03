@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats as one filtered list, the shared action button (iOS db9dc228) -->
+<resources>
+    <string name="db9_all">Tout</string>
+    <string name="db9_choose_what_to_show">Choisir ce qui s\'affiche</string>
+    <string name="db9_add_room_hint">Rejoignez une discussion publique ou créez la vôtre.</string>
+    <string name="db9_pin_limit">Vous pouvez en épingler 8 au maximum. Désépinglez-en une d\'abord.</string>
+</resources>

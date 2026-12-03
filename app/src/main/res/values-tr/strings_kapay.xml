@@ -21,7 +21,6 @@
     <string name="import_action">İçe Aktar</string>
     <string name="import_csv">CSV Ice Aktar</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">24 saatlik değişim henüz kullanılamıyor</string>
     <string name="kp_about_amount">yaklaşık %1$s</string>
     <string name="kp_add_61cc5">Ekle</string>
     <string name="kp_add_kaspa_address_5dd6b">Kaspa Adresi Ekle</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">Notlar (istege bagli)</string>
     <string name="paste_from_clipboard">Panodan Yapıştır</string>
     <string name="paste_kpub">kpub Yapistir</string>
-    <string name="pf_actions_add">Ekle</string>
-    <string name="pf_actions_import_export">İçe ve Dışa Aktar</string>
     <string name="pf_add_kaspa_address_sub">Bir adresin bakiyesini bu portföyün parçası olarak takip et.</string>
     <string name="pf_add_transaction_sub">Bir alım veya satımı elle kaydet.</string>
     <string name="pf_export_csv_sub">Bu portföyün işlemlerini bir dosyaya yaz.</string>

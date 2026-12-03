@@ -5114,26 +5114,21 @@ fun KachatExpiredNamesBanner(walletAddress: String?, vm: KachatExpiredNamesViewM
     }
 }
 
-/** Your Usernames' red warning while names of yours are in grace (iOS b49a021d `YourDomainsCard`):
- *  "1 Expired" / "2 Expired" with a warning sign, white on red. */
+/** Your Usernames' red warning while names of yours are in grace (iOS a512e744 `expiredBadge`):
+ *  "1 Expired" / "2 Expired", white on red, on Wallet's square. */
 @Composable
 fun KachatExpiredCountPill(count: Int) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(LocalAppColors.current.danger)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
-        // iOS "exclamationmark.triangle.fill"
-        Icon(Icons.Default.Warning, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-        Text(
+        KachatFitText(
             if (count == 1) stringResource(R.string.expn_one_expired) else stringResource(R.string.expn_count_expired, count),
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
         )
     }
 }

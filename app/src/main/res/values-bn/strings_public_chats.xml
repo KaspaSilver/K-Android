@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">এনকোডিং…</string>
     <string name="pc_room_voice_receiving">গ্রহণ করা হচ্ছে… %2$d-এর মধ্যে %1$d</string>
     <string name="pc_room_voice_recording">রেকর্ডিং...</string>
-    <string name="pc_rooms53_day_one">%1$d দিন</string>
-    <string name="pc_rooms53_days">%1$d দিন</string>
     <string name="pc_rooms54_failed_to_edit">এডিট ব্যর্থ হয়েছে: %1$s</string>
     <string name="pc_rooms54_failed_to_send">পাঠানো ব্যর্থ হয়েছে: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">ভয়েস বার্তা পাঠানো ব্যর্থ হয়েছে: %1$s</string>

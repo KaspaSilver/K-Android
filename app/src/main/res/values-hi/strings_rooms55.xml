@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">सार्वजनिक चैट खोजें</string>
-    <string name="r55_page_cycle_hint">आपकी चैट और सार्वजनिक चैट के बीच बदलता है</string>
     <string name="r55_delete_one_public_chat">1 सार्वजनिक चैट हटाएं?</string>
     <string name="r55_delete_n_public_chats">%1$d सार्वजनिक चैट हटाएं?</string>
     <string name="r55_delete_for_everyone">सभी के लिए हटाएं</string>

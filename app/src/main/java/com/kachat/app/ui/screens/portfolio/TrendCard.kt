@@ -1,0 +1,256 @@
+package com.kachat.app.ui.screens.portfolio
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kachat.app.R
+import com.kachat.app.ui.screens.CardChevron
+import com.kachat.app.ui.screens.KachatFitText
+import com.kachat.app.ui.theme.IosActivityIndicator
+import com.kachat.app.ui.theme.KaspaTeal
+import com.kachat.app.ui.theme.LocalAppColors
+import com.kachat.app.ui.theme.iosGlass
+import com.kachat.app.util.IosHaptic
+import com.kachat.app.util.rememberHaptics
+import com.kachat.app.viewmodels.PortfolioViewModel
+import java.util.Locale
+
+/**
+ * A chart's card: what it is and its figure, the move over the range its chart is on, and the line
+ * itself, the whole width. Tap it for the full chart. Wallet's Kaspa price and Portfolio's Value
+ * (iOS a512e744 `TrendCard`, owner 2026-12-02).
+ */
+@Composable
+internal fun TrendCard(
+    /** 36 across. */
+    icon: @Composable () -> Unit,
+    title: String,
+    value: String,
+    changePercent: Double?,
+    rangeLabel: String,
+    points: List<Pair<Long, Double>>,
+    /** In the line's place while there's too little to draw; null: a spinner. */
+    placeholder: String? = null,
+    onTap: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val haptic = rememberHaptics()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .iosGlass(18.dp)
+            .clickable {
+                haptic(IosHaptic.IMPACT_LIGHT)
+                onTap()
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            icon()
+            Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                KachatFitText(
+                    value,
+                    color = colors.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    minScale = 0.6f,
+                )
+                if (changePercent != null) {
+                    val up = changePercent >= 0
+                    val tint = if (up) colors.success else colors.danger
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            if (up) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            "${String.format(Locale.US, "%.2f", kotlin.math.abs(changePercent))}%",
+                            color = tint,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Text(
+                            rangeLabel,
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            CardChevron()
+        }
+        Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+            when {
+                points.size >= 2 -> TrendLine(points)
+                placeholder != null -> Text(
+                    placeholder,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                )
+                else -> IosActivityIndicator()
+            }
+        }
+    }
+}
+
+/** The card's line, drawn once as a path: no axes or scrubbing, those are the full chart's (iOS
+ *  a512e744 `TrendLine`). */
+@Composable
+private fun TrendLine(points: List<Pair<Long, Double>>) {
+    val accent = KaspaTeal
+    Spacer(
+        Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val placed = trendLineOffsets(points, size.width, size.height, inset = 2.dp.toPx())
+                val line = Path()
+                placed.forEachIndexed { index, at -> if (index == 0) line.moveTo(at.x, at.y) else line.lineTo(at.x, at.y) }
+                val area = Path().apply {
+                    addPath(line)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                val fill = Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), accent.copy(alpha = 0.02f)))
+                val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                onDrawBehind {
+                    drawPath(area, fill)
+                    drawPath(line, accent, style = stroke)
+                }
+            },
+    )
+}
+
+/** Where each of [points] sits in a [width] by [height] card, time across and value up, [inset] clear
+ *  of the top and bottom. A value that never moved is a line through the middle, not along the
+ *  bottom. Pure. */
+internal fun trendLineOffsets(points: List<Pair<Long, Double>>, width: Float, height: Float, inset: Float): List<Offset> {
+    if (points.isEmpty()) return emptyList()
+    val low = points.minOf { it.second }
+    val span = points.maxOf { it.second } - low
+    val start = points.first().first
+    val duration = (points.last().first - start).coerceAtLeast(1L).toDouble()
+    val room = (height - inset * 2).coerceAtLeast(1f)
+    return points.map { (time, value) ->
+        val down = if (span > 0.0) 1.0 - (value - low) / span else 0.5
+        Offset((width * ((time - start) / duration)).toFloat(), (inset + room * down).toFloat())
+    }
+}
+
+/** Kaspa's price at the top of the Wallet tab (iOS a512e744 `WalletPriceCard`, owner 2026-12-02; it
+ *  was one of Portfolio's two squares). [viewModel] is the one the chart it opens reads. */
+@Composable
+internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) {
+    val price by viewModel.currentPriceUsd.collectAsState()
+    val change24h by viewModel.priceChange24h.collectAsState()
+    val history by viewModel.priceHistory.collectAsState()
+    val rangeDays by viewModel.priceRangeDays.collectAsState()
+    val currencyCode by viewModel.currency.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshChartIfStale() }
+    TrendCard(
+        icon = {
+            Image(
+                painter = painterResource(R.drawable.ic_kaspa_logo),
+                contentDescription = null,
+                modifier = Modifier.size(36.dp).clip(CircleShape),
+            )
+        },
+        title = stringResource(R.string.a51wallet_kaspa_price),
+        value = price?.let { formatUsdPrice(it, currencyCode) } ?: "—",
+        changePercent = PortfolioViewModel.computeRangeChange(history)?.second ?: change24h,
+        rangeLabel = if (history.size >= 2) rangeLabelFor(rangeDays, viewModel.yearToDateDays()) else "24h",
+        points = history,
+        onTap = onOpen,
+    )
+}
+
+/** The portfolio's value over time, the whole width (iOS a512e744 `valueCard`); dots while the eye
+ *  hides amounts. */
+@Composable
+internal fun PortfolioValueCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) {
+    val history by viewModel.valueHistory.collectAsState()
+    val summary by viewModel.summary.collectAsState()
+    val hidden by viewModel.valuesHidden.collectAsState()
+    val rangeDays by viewModel.priceRangeDays.collectAsState()
+    val currencyCode by viewModel.currency.collectAsState()
+    TrendCard(
+        icon = {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(KaspaTeal.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) { UptrendChartGlyph(size = 19.dp, color = KaspaTeal) }
+        },
+        title = stringResource(R.string.kp_value_8dce1),
+        value = if (hidden) MASKED_AMOUNT else formatPortfolioFiat(summary.currentValue, currencyCode),
+        changePercent = PortfolioViewModel.computeRangeChange(history)?.second,
+        rangeLabel = rangeLabelFor(rangeDays, viewModel.yearToDateDays()),
+        points = history,
+        placeholder = stringResource(R.string.kp_not_enough_history_yet_check_back_7c2eb),
+        onTap = onOpen,
+    )
+}
+
+/** What every portfolio is worth together, on Wallet's Portfolio square (iOS a512e744
+ *  `WalletPortfolioValueText`): dots while the eye hides amounts, null with no portfolio or no price. */
+@Composable
+internal fun walletPortfolioValueText(viewModel: PortfolioViewModel): String? {
+    val total by viewModel.totalValue.collectAsState()
+    val hidden by viewModel.valuesHidden.collectAsState()
+    val currencyCode by viewModel.currency.collectAsState()
+    return total?.let { if (hidden) MASKED_AMOUNT else formatPortfolioFiat(it, currencyCode) }
+}

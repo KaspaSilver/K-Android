@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">Mengenkode…</string>
     <string name="pc_room_voice_receiving">Menerima… %1$d dari %2$d</string>
     <string name="pc_room_voice_recording">Merekam...</string>
-    <string name="pc_rooms53_day_one">%1$d hari</string>
-    <string name="pc_rooms53_days">%1$d hari</string>
     <string name="pc_rooms54_failed_to_edit">Gagal menyunting: %1$s</string>
     <string name="pc_rooms54_failed_to_send">Gagal mengirim: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">Gagal mengirim pesan suara: %1$s</string>

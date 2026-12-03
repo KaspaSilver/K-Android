@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">Ancora nessun segnalibro</string>
     <string name="kpui_bookmarks_empty">Tocca il segnalibro su un post per salvarlo qui.</string>
     <string name="kpui_show_1_new_post">Mostra 1 nuovo post</string>
-    <string name="kpui_menu">Menu</string>
-    <string name="kpui_close_menu">Chiudi menu</string>
     <string name="kpui_add_another_post">Aggiungi un altro post</string>
     <string name="kpui_be_first_to_post_in">Sii il primo a scrivere in #%1$s.</string>
     <string name="kpui_couldnt_load_feed">Impossibile caricare il feed</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">Cerca post più vecchi</string>
     <string name="kpui_searched_recent">Cercato nei %1$d post più recenti. Quelli più vecchi non sono ancora stati letti.</string>
     <string name="kpui_share_post">Condividi post</string>
-    <string name="kpui_share_room_subtitle">Invia un link che la apre in K, più un link web per chi non ha l\'app.</string>
     <string name="kpui_show_n_new_posts">Mostra %1$d nuovi post</string>
     <string name="kpui_shows_message_in">Mostra questo messaggio in %1$s.</string>
     <string name="kpui_tip_in_fiat">Mancia in %1$s, passa a KAS</string>

@@ -260,6 +260,8 @@ fun GroupChatThreadScreen(
     settingsViewModel: com.kachat.app.viewmodels.SettingsViewModel = hiltViewModel(),
     connectionViewModel: com.kachat.app.viewmodels.ConnectionViewModel = hiltViewModel()
 ) {
+    // Opened with the Chats filter hiding it (a notification): the filter goes back to All (iOS db9dc228).
+    LaunchedEffect(Unit) { ChatsFilterRoute.openedBot = false }
     val myAddress by walletViewModel.address.collectAsState()
     // Zero-balance funding gate — same behavior as the 1:1 chat thread (confirmed 0 KAS only,
     // on-entry refresh + 10s re-poll while gated); see ZeroBalanceFundingUi.kt.

@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">Codificando...</string>
     <string name="pc_room_voice_receiving">Recibiendo… %1$d de %2$d</string>
     <string name="pc_room_voice_recording">Grabación...</string>
-    <string name="pc_rooms53_day_one">%1$d día</string>
-    <string name="pc_rooms53_days">%1$d días</string>
     <string name="pc_rooms54_failed_to_edit">No se pudo editar: %1$s</string>
     <string name="pc_rooms54_failed_to_send">No se pudo enviar: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">No se pudo enviar el mensaje de voz: %1$s</string>

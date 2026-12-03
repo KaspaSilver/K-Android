@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">مفيش علامات مرجعية لسه</string>
     <string name="kpui_bookmarks_empty">اضغط على العلامة المرجعية في أي منشور علشان تحفظه هنا.</string>
     <string name="kpui_show_1_new_post">عرض منشور جديد واحد</string>
-    <string name="kpui_menu">القائمة</string>
-    <string name="kpui_close_menu">قفل القايمة</string>
     <string name="kpui_add_another_post">ضيف بوست تاني</string>
     <string name="kpui_be_first_to_post_in">خليك أول واحد ينشر في #%1$s.</string>
     <string name="kpui_couldnt_load_feed">مقدرناش نحمّل الفيد</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">دوّر في البوستات الأقدم</string>
     <string name="kpui_searched_recent">دوّرنا في أحدث %1$d بوستات. القديمة لسه ماتقرتش.</string>
     <string name="kpui_share_post">شارك البوست</string>
-    <string name="kpui_share_room_subtitle">بيبعت رابط بيفتحها في K، ورابط ويب لأي حد معندوش التطبيق.</string>
     <string name="kpui_show_n_new_posts">اعرض %1$d بوستات جديدة</string>
     <string name="kpui_shows_message_in">بيعرض الرسالة دي بـ%1$s.</string>
     <string name="kpui_tip_in_fiat">البقشيش بـ %1$s، حوّل لـ KAS</string>

@@ -550,8 +550,6 @@ class BroadcastViewModel @Inject constructor(
             if (!FeaturedBroadcastChannels.isIndexerTracked(channelName)) {
                 broadcastRepository.settlePendingSendsFromBeforeThisRun(channelName)
             }
-            runCatching { broadcastScanningService.pruneIfDue(force = true) }
-            var lastRoomPruneAt = System.currentTimeMillis()
             while (true) {
                 // The room stays composed (and this loop alive) while the app is in the
                 // background, but there is nobody to show a fresh row to - skip the network work
@@ -562,17 +560,6 @@ class BroadcastViewModel @Inject constructor(
                     // on time; uncaught, it ended the room's poll until it was reopened.
                     try {
                         broadcastRepository.backfillFromIndexer(channelName)
-                        val now = System.currentTimeMillis()
-                        if (now - lastRoomPruneAt >= ROOM_PRUNE_INTERVAL_MS) {
-                            // Every five minutes while the room is open and the app in front, so a
-                            // message goes soon after it expires (iOS PublicChatChannelView's
-                            // pruneNowAndRefresh task).
-                            lastRoomPruneAt = now
-                            runCatching { broadcastScanningService.pruneIfDue(force = true) }
-                        } else {
-                            // gated by its own interval: a few minutes at most between runs
-                            runCatching { broadcastScanningService.pruneIfDue() }
-                        }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -602,11 +589,6 @@ class BroadcastViewModel @Inject constructor(
     /** Per-channel opt-in to a system notification for new messages — toggled via the bell icon next to a channel. */
     fun setNotifyEnabled(channelName: String, notifyEnabled: Boolean) {
         viewModelScope.launch { broadcastRepository.setNotifyEnabled(channelName, notifyEnabled) }
-    }
-
-    /** Per-channel local message retention override — set via the settings icon next to a channel, capped at 3 days. */
-    fun setRetentionMillis(channelName: String, retentionMillis: Long) {
-        viewModelScope.launch { broadcastRepository.setRetentionMillis(channelName, retentionMillis) }
     }
 
     /** Joins a room a share link asked for (the room screen's join request). The name is checked
@@ -855,25 +837,63 @@ class BroadcastViewModel @Inject constructor(
     // Room window — "Load earlier messages"
     // ------------------------------------------------------------------
     //
-    // A curated room holds thirty days of history and the thread screen read all of it, on open
-    // and again on every change (iOS 02a4f58). It reads the newest ROOM_WINDOW_SIZE now, and the
-    // control at the top of the room adds another window's worth. Per channel, and deliberately
+    // A room keeps its history for good and the thread screen read all of it, on open and again
+    // on every change (iOS 02a4f58). It reads the newest ROOM_WINDOW_SIZE now, and the control at
+    // the top of the room adds another window's worth, paged in from the indexer first when the
+    // phone doesn't hold that much (iOS a512e744). Per channel, and deliberately
     // NOT persisted: reopening a room starts from the newest again, as iOS does.
     private val roomWindows = MutableStateFlow<Map<String, Int>>(emptyMap())
 
+    /** How many of [channelName]'s newest rows its screen reads; its reactions and edits too. */
+    private fun roomWindowSize(channelName: String): Flow<Int> =
+        roomWindows.map { it[channelName] ?: BroadcastRepository.ROOM_WINDOW_SIZE }.distinctUntilChanged()
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun getMessageWindow(channelName: String): Flow<BroadcastRepository.RoomWindow> =
-        roomWindows
-            .map { it[channelName] ?: BroadcastRepository.ROOM_WINDOW_SIZE }
-            .distinctUntilChanged()
+        roomWindowSize(channelName)
             .flatMapLatest { limit ->
-                // The widened window's first answer is what "Loading…" waits for.
-                broadcastRepository.getMessageWindow(channelName, limit)
-                    .onEach {
-                        lastRoomWindows[channelName] = it
-                        loadingEarlier.value = loadingEarlier.value - channelName
-                    }
+                // More to load: in the store behind the window, or on the indexer (iOS a512e744
+                // `hasOlderMessages`).
+                combine(
+                    broadcastRepository.getMessageWindow(channelName, limit),
+                    broadcastRepository.hasOlderHistory(channelName),
+                ) { window, older -> if (older && !window.hasMore) window.copy(hasMore = true) else window }
+                    .map { window -> settleEarlierLoad(channelName, limit, window) }
+                    .onEach { lastRoomWindows[channelName] = it }
             }
+
+    /** One tap on "Load earlier messages": the window it widens to, and what was shown then. */
+    private class EarlierLoad(val wanted: Int, val oldestShown: Long?, val countBefore: Int) {
+        /** The indexer didn't answer. */
+        @Volatile var failed = false
+    }
+
+    private val earlierLoads = java.util.concurrent.ConcurrentHashMap<String, EarlierLoad>()
+
+    /**
+     * While older history is still being paged in, the pages landing in a window that isn't full
+     * stay out of sight, so the list doesn't move under the reader until it is done (iOS
+     * `mergeIndexerRows(reload: false)`). The widened window's first answer ends "Loading…", and
+     * says so when the indexer didn't answer and nothing was added.
+     */
+    private fun settleEarlierLoad(channelName: String, limit: Int, window: BroadcastRepository.RoomWindow): BroadcastRepository.RoomWindow {
+        val load = earlierLoads[channelName]
+        if (load != null && limit < load.wanted) {
+            val oldest = load.oldestShown ?: return window
+            return window.copy(messages = window.messages.filter { it.blockTimestamp >= oldest }, hasMore = true)
+        }
+        if (load != null) {
+            earlierLoads.remove(channelName)
+            if (load.failed && window.messages.size <= load.countBefore) {
+                com.kachat.app.ui.screens.IosToasts.show(
+                    com.kachat.app.util.tr(com.kachat.app.R.string.kpui_couldnt_load_more),
+                    durationMs = com.kachat.app.ui.screens.IosToastDuration.LONG,
+                )
+            }
+        }
+        loadingEarlier.value = loadingEarlier.value - channelName
+        return window
+    }
 
     /** Rooms whose "Load earlier messages" is still being read (iOS `isLoadingOlder`). */
     private val loadingEarlier = MutableStateFlow<Set<String>>(emptySet())
@@ -885,14 +905,36 @@ class BroadcastViewModel @Inject constructor(
      *  so it is never behind the window the screen has. */
     fun isLoadingEarlierNow(channelName: String): Boolean = channelName in loadingEarlier.value
 
-    /** Widens [channelName]'s window by another [BroadcastRepository.ROOM_WINDOW_SIZE]. A tap
-     *  while the last one is still loading does nothing, as on iOS. */
+    /** Widens [channelName]'s window by another [BroadcastRepository.ROOM_WINDOW_SIZE], paging
+     *  older history in from the indexer first when the phone doesn't hold that much (iOS a512e744
+     *  `loadOlderMessages`). A tap while the last one is still loading does nothing, as on iOS. */
     fun loadEarlier(channelName: String) {
         if (channelName in loadingEarlier.value) return
+        val shown = lastRoomWindows[channelName]?.messages.orEmpty()
+        val load = EarlierLoad(
+            wanted = (roomWindows.value[channelName] ?: BroadcastRepository.ROOM_WINDOW_SIZE) + BroadcastRepository.ROOM_WINDOW_SIZE,
+            oldestShown = shown.firstOrNull()?.blockTimestamp,
+            countBefore = shown.size,
+        )
+        earlierLoads[channelName] = load
         loadingEarlier.value = loadingEarlier.value + channelName
-        roomWindows.value = roomWindows.value.toMutableMap().apply {
-            this[channelName] = (this[channelName] ?: BroadcastRepository.ROOM_WINDOW_SIZE) +
-                BroadcastRepository.ROOM_WINDOW_SIZE
+        viewModelScope.launch {
+            load.failed = try {
+                !broadcastRepository.loadOlderHistory(channelName, load.wanted)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("BroadcastViewModel", "Loading older history failed for $channelName", e)
+                true
+            }
+            if (earlierLoads[channelName] !== load) return@launch
+            // Closed meanwhile: its window is given back ([resetRoomWindow]).
+            if (acquiredRoom != channelName) {
+                earlierLoads.remove(channelName)
+                loadingEarlier.value = loadingEarlier.value - channelName
+                return@launch
+            }
+            roomWindows.value = roomWindows.value + (channelName to load.wanted)
         }
     }
 
@@ -907,9 +949,10 @@ class BroadcastViewModel @Inject constructor(
             delay(ROOM_WINDOW_TRIM_DELAY_MS)
             roomWindowTrims.remove(channelName)
             lastRoomWindows.remove(channelName)
+            earlierLoads.remove(channelName)
+            loadingEarlier.value = loadingEarlier.value - channelName
             if (channelName !in roomWindows.value) return@launch
             roomWindows.value = roomWindows.value - channelName
-            loadingEarlier.value = loadingEarlier.value - channelName
         }
     }
 
@@ -1020,7 +1063,9 @@ class BroadcastViewModel @Inject constructor(
 
     /** The newest edit per message in [channelName], keyed by the edited message's txId - see
      *  [BroadcastRepository.getEdits]. */
-    fun getEdits(channelName: String) = broadcastRepository.getEdits(channelName)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun getEdits(channelName: String): Flow<Map<String, BroadcastRepository.BroadcastEdit>> =
+        roomWindowSize(channelName).flatMapLatest { broadcastRepository.getEdits(channelName, it) }
 
     /**
      * Edits one of this wallet's own text messages in a room: sent as an edit envelope exactly
@@ -1461,7 +1506,9 @@ class BroadcastViewModel @Inject constructor(
     // -------------------------------------------------------------------------
 
     /** Reactions in [channelName], aggregated one-per-(target, reactor) — group by `targetTxId` at the call site, same as group chat's screen does. */
-    fun getReactions(channelName: String) = broadcastRepository.getReactions(channelName)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun getReactions(channelName: String): Flow<List<ReactionEntity>> =
+        roomWindowSize(channelName).flatMapLatest { broadcastRepository.getReactions(channelName, it) }
 
     /**
      * Reacts to [targetTxId] with [emoji] ("add"), or removes this wallet's existing reaction on
@@ -1511,9 +1558,6 @@ class BroadcastViewModel @Inject constructor(
         /** What a send that may have landed says (iOS 953b255 `SendOutcomeUnknownError`). */
         private const val SEND_OUTCOME_UNKNOWN_MESSAGE =
             "This may have gone through, but the network didn't confirm it. Check your balance before sending again."
-
-        /** How often an open room prunes expired rows (iOS PublicChatChannelView: 300 s). */
-        private const val ROOM_PRUNE_INTERVAL_MS = 5L * 60 * 1000
 
         /** How long a closed room keeps its widened window and rows (iOS d089011f: 120 s). */
         private const val ROOM_WINDOW_TRIM_DELAY_MS = 120_000L

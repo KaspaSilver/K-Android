@@ -7,11 +7,7 @@
     <string name="c54_who_row_footer">من يمكنه بدء محادثة معك. لا يتأثر الأشخاص الذين تتحدث معهم بالفعل.</string>
     <string name="c54_who_anyone_footer">يمكن لأي شخص أن يرسل إليك رسالة أولى. تنتظر في طلبات الرسائل حتى تقبلها.</string>
     <string name="c54_who_usernames_footer">لا يصل إلى طلبات الرسائل لديك إلا من لديهم اسم مستخدم (اسم .kachat). تُخفى الرسائل الأولى من أي شخص آخر ولا تصلك إشعارات بها؛ اختر \"أي شخص\" لرؤيتها مجددًا. لا يتأثر الأشخاص الذين تتحدث معهم بالفعل.</string>
-    <string name="c54_room_clears_unread">يزيل شارة غير المقروء من هذه المحادثة العامة.</string>
-    <string name="c54_room_no_notifications">لا إشعارات من هذه المحادثة العامة.</string>
-    <string name="c54_room_notifications_resume">تُستأنف الإشعارات من هذه المحادثة العامة.</string>
-    <string name="c54_room_delete_subtitle">يزيل هذه المحادثة العامة من محادثاتك.</string>
-    <string name="c54_tip_subtitle">قدّم إكرامية لجهة الاتصال هذه، كما هو محدد في الإعدادات &gt; التخصيص &gt; الإكراميات.</string>
+    <string name="c54_tip_subtitle">قدّم إكرامية لجهة الاتصال هذه، كما هو محدد في الإعدادات &gt; المحادثات والمنشورات &gt; الإكراميات.</string>
     <string name="c54_send_tip">إرسال إكرامية</string>
     <string name="c54_send_deferred">بانتظار تأكيد عملاتك. ستُرسل تلقائيًا بعد لحظات، فلا ترسلها مرة أخرى.</string>
     <string name="c54_failed_start_recording">تعذّر بدء التسجيل: %1$s</string>

@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">एन्कोडिंग…</string>
     <string name="pc_room_voice_receiving">प्राप्त हो रहा है… %2$d में से %1$d</string>
     <string name="pc_room_voice_recording">रिकॉर्डिंग...</string>
-    <string name="pc_rooms53_day_one">%1$d दिन</string>
-    <string name="pc_rooms53_days">%1$d दिन</string>
     <string name="pc_rooms54_failed_to_edit">संपादन विफल: %1$s</string>
     <string name="pc_rooms54_failed_to_send">भेजना विफल: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">वॉइस मैसेज भेजना विफल: %1$s</string>

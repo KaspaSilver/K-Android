@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">Другие языки</string>
     <string name="roomsoptin_create_title">Как работает созданная вами комната</string>
     <string name="roomsoptin_create_point_name">Любой, кто введёт то же имя, попадёт в ту же комнату. У неё нет владельца и приглашений.</string>
-    <string name="roomsoptin_create_point_history">Её историю не хранит ни один индексатор. K читает её из сети Kaspa, пока комната открыта, и хранит до 3 дней на телефоне.</string>
+    <string name="roomsoptin_create_point_history">Её историю не хранит ни один индексатор. K читает её из сети Kaspa, пока комната открыта, и хранит на телефоне.</string>
     <string name="roomsoptin_create_point_bell">Пока K закрыт, уведомлений нет. С включённым колокольчиком K уведомляет только пока открыт.</string>
     <string name="roomsoptin_create_point_public">Всё сказанное там публично: любой может прочитать это в сети Kaspa.</string>
     <string name="roomsoptin_create_room">Создать комнату</string>

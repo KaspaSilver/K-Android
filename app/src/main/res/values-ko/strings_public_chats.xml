@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">인코딩 중…</string>
     <string name="pc_room_voice_receiving">수신 중… %2$d개 중 %1$d개</string>
     <string name="pc_room_voice_recording">녹음...</string>
-    <string name="pc_rooms53_day_one">%1$d일</string>
-    <string name="pc_rooms53_days">%1$d일</string>
     <string name="pc_rooms54_failed_to_edit">편집하지 못했습니다: %1$s</string>
     <string name="pc_rooms54_failed_to_send">보내지 못했습니다: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">음성 메시지를 보내지 못했습니다: %1$s</string>

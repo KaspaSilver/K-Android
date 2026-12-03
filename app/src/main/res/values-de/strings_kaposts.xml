@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">Trinkgeld nicht gesendet: Deine Adresse unter „Trinkgeld von“ kann gerade nicht gelesen werden.</string>
     <string name="feed54_tip_minimum_footer">Das kleinste Trinkgeld, das das Netzwerk annimmt, ist %1$s.</string>
     <string name="feed54_tip_no_price">Trinkgeld nicht gesendet: Es gibt keinen aktuellen KAS-Kurs, um %1$s in KAS umzurechnen.</string>
-    <string name="feed54_tip_too_small">Trinkgeld nicht gesendet: Das kleinste Trinkgeld, das das Netzwerk annimmt, ist %1$s. Ändere dein Standard-Trinkgeld unter Einstellungen &gt; Anpassung &gt; Trinkgeld.</string>
+    <string name="feed54_tip_too_small">Trinkgeld nicht gesendet: Das kleinste Trinkgeld, das das Netzwerk annimmt, ist %1$s. Ändere dein Standard-Trinkgeld unter Einstellungen &gt; Chats &amp; Posts &gt; Trinkgeld.</string>
     <string name="feed54_tipped">%1$s Trinkgeld an %2$s gesendet</string>
     <string name="feed54_tipped_privately">%1$s Trinkgeld privat an %2$s gesendet</string>
     <string name="feed54_unfollow_posted">Entfolgen im Netzwerk gepostet</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">Likes</string>
     <string name="kaposts_no_tips_yet">Noch keine Trinkgelder.</string>
     <string name="kaposts_not_on_testnet">Beiträge sind im Testnet noch nicht verfügbar</string>
-    <string name="kaposts_not_on_testnet_sub">Für das Testnet gibt es keinen Beiträge-Indexer. Schalte Testnet unter Einstellungen &gt; Verbindungseinstellungen aus, um im Mainnet zu lesen und zu posten.</string>
+    <string name="kaposts_not_on_testnet_sub">Für das Testnet gibt es keinen Beiträge-Indexer. Schalte Testnet unter Einstellungen &gt; Erweitert aus, um im Mainnet zu lesen und zu posten.</string>
     <string name="kaposts_poll_days_left">noch %1$d T.</string>
     <string name="kaposts_poll_final_results">%1$s · Endergebnis</string>
     <string name="kaposts_poll_hours_left">noch %1$d Std.</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">Trinkgeld fragt jedes Mal, ob Kaspa oder kUSDT gesendet wird.</string>
     <string name="kp5_tip_in_kusdt_footer">Trinkgeld sendet kUSDT an die Chat-Adresse des Empfängers. kUSDT-Trinkgelder werden nicht bei einem Beitrag gezählt.</string>
     <string name="kp5_tip_not_counted">Wird nicht beim Beitrag gezählt</string>
-    <string name="kp5_tip_set_in_settings">Lege unter Einstellungen &gt; Anpassung &gt; Trinkgeld fest, was Trinkgeld sendet.</string>
+    <string name="kp5_tip_set_in_settings">Lege unter Einstellungen &gt; Chats &amp; Posts &gt; Trinkgeld fest, was Trinkgeld sendet.</string>
     <string name="kp5_tip_title">Trinkgeld</string>
     <string name="kp5_tip_what_in">Worin gibst du Trinkgeld?</string>
     <string name="l53_already_in_your_language">Bereits in deiner Sprache</string>

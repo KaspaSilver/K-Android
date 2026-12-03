@@ -7,19 +7,22 @@ import com.kachat.app.repository.KaPostsTipAsset
 import com.kachat.app.repository.KasPriceRepository
 import com.kachat.app.services.WalletManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * KaPost's own settings (Settings > KaPost: Tip In, the instant tip, Tips From, cool down, which
- * activity notifies) and the few wallet reads its tip needs. KaPost kept these on its
+ * Posts' own settings (Settings > Chats & Posts: Tip In, the instant tip, Tips From, cool down, who's
+ * muted or blocked; Settings > Notifications: which activity notifies) and the few wallet reads its tip needs. KaPost kept these on its
  * SettingsViewModel and WalletViewModel; here they are KaPost's own, so KaChat's stay as they are.
  */
 @HiltViewModel
@@ -53,6 +56,22 @@ class KaPostsSettingsViewModel @Inject constructor(
         settings.kaPostsTipAsset, settings.kaPostsDefaultTipSompi, settings.kaPostsDefaultTipFiat,
     ) { asset, sompi, fiat -> KaPostsTipAsset.inUse(asset, sompi, fiat) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, KaPostsTipAsset.ASK)
+
+    /** How many accounts are muted and blocked in Posts, for Settings > Chats & Posts' two rows (iOS
+     *  a512e744 `PostsSettingsSections`): read here so the page doesn't start a whole Posts view model. */
+    val kaPostsMutedCount: StateFlow<Int> = moderationCount(settings::kapostsMuted)
+    val kaPostsBlockedCount: StateFlow<Int> = moderationCount(settings::kapostsBlocked)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun moderationCount(read: (String) -> Flow<Set<String>>): StateFlow<Int> =
+        walletManager.activeAddressFlow
+            .flatMapLatest { address ->
+                if (address == null) flowOf(0) else {
+                    settings.migrateLegacyKapostsModeration(address, singleAccount = walletManager.getAllAccounts().size <= 1)
+                    read(address).map { it.size }
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     suspend fun loadKaPostsTipAssetInUse(): KaPostsTipAsset = KaPostsTipAsset.inUse(
         settings.kaPostsTipAsset.first(),

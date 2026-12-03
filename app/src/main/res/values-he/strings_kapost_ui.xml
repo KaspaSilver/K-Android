@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">עדיין אין סימניות</string>
     <string name="kpui_bookmarks_empty">הקש על הסימנייה בכל פוסט כדי לשמור אותו כאן.</string>
     <string name="kpui_show_1_new_post">הצג פוסט חדש אחד</string>
-    <string name="kpui_menu">תפריט</string>
-    <string name="kpui_close_menu">סגור תפריט</string>
     <string name="kpui_add_another_post">הוסף פוסט נוסף</string>
     <string name="kpui_be_first_to_post_in">היה הראשון לפרסם ב-#%1$s.</string>
     <string name="kpui_couldnt_load_feed">לא ניתן היה לטעון את הפיד</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">חפש בפוסטים ישנים יותר</string>
     <string name="kpui_searched_recent">חיפשנו ב־%1$d הפוסטים האחרונים. ישנים יותר עדיין לא נקראו.</string>
     <string name="kpui_share_post">שתף פוסט</string>
-    <string name="kpui_share_room_subtitle">שולח קישור שפותח אותו ב-K, וקישור אינטרנט למי שאין לו את האפליקציה.</string>
     <string name="kpui_show_n_new_posts">הצג %1$d פוסטים חדשים</string>
     <string name="kpui_shows_message_in">מציג את ההודעה הזו ב%1$s.</string>
     <string name="kpui_tip_in_fiat">טיפ ב-%1$s, מעבר ל-KAS</string>

@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">انعام ارسال نشد: آدرس «انعام از» شما اکنون خوانده نمی‌شود.</string>
     <string name="feed54_tip_minimum_footer">کوچک‌ترین انعامی که شبکه می‌پذیرد %1$s است.</string>
     <string name="feed54_tip_no_price">انعام ارسال نشد: قیمت اخیری از KAS برای تبدیل %1$s به KAS وجود ندارد.</string>
-    <string name="feed54_tip_too_small">انعام ارسال نشد: کوچک‌ترین انعامی که شبکه می‌پذیرد %1$s است. انعام پیش‌فرض خود را در تنظیمات &gt; شخصی‌سازی &gt; انعام‌دهی تغییر دهید.</string>
+    <string name="feed54_tip_too_small">انعام ارسال نشد: کوچک‌ترین انعامی که شبکه می‌پذیرد %1$s است. انعام پیش‌فرض خود را در تنظیمات &gt; گفتگوها و پست‌ها &gt; انعام‌دهی تغییر دهید.</string>
     <string name="feed54_tipped">%1$s انعام به %2$s داده شد</string>
     <string name="feed54_tipped_privately">%1$s انعام به‌صورت خصوصی به %2$s داده شد</string>
     <string name="feed54_unfollow_posted">لغو دنبال کردن در شبکه ثبت شد</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">پسندها</string>
     <string name="kaposts_no_tips_yet">هنوز انعامی نیست.</string>
     <string name="kaposts_not_on_testnet">پست‌ها هنوز در تست‌نت در دسترس نیستند</string>
-    <string name="kaposts_not_on_testnet_sub">برای شبکه آزمایشی هیچ ایندکسر پست‌ها وجود ندارد. برای خواندن و ارسال در شبکه اصلی، شبکه آزمایشی را در تنظیمات &gt; تنظیمات اتصال خاموش کنید.</string>
+    <string name="kaposts_not_on_testnet_sub">برای شبکه آزمایشی هیچ ایندکسر پست‌ها وجود ندارد. برای خواندن و ارسال در شبکه اصلی، شبکه آزمایشی را در تنظیمات &gt; پیشرفته خاموش کنید.</string>
     <string name="kaposts_poll_days_left">%1$d روز مانده</string>
     <string name="kaposts_poll_final_results">%1$s · نتایج نهایی</string>
     <string name="kaposts_poll_hours_left">%1$d ساعت مانده</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">انعام هر بار می‌پرسد Kaspa بفرستد یا kUSDT.</string>
     <string name="kp5_tip_in_kusdt_footer">انعام، kUSDT را به آدرس گفتگوی او می‌فرستد. انعام‌های kUSDT روی پست شمرده نمی‌شوند.</string>
     <string name="kp5_tip_not_counted">روی پست شمرده نمی‌شود</string>
-    <string name="kp5_tip_set_in_settings">آنچه انعام می‌فرستد را در تنظیمات &gt; شخصی‌سازی &gt; انعام‌دهی انتخاب کنید.</string>
+    <string name="kp5_tip_set_in_settings">آنچه انعام می‌فرستد را در تنظیمات &gt; گفتگوها و پست‌ها &gt; انعام‌دهی انتخاب کنید.</string>
     <string name="kp5_tip_title">انعام</string>
     <string name="kp5_tip_what_in">با چه چیزی انعام می‌دهید؟</string>
     <string name="l53_already_in_your_language">از قبل به زبان شماست</string>

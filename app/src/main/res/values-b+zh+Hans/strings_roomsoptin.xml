@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">其他语言</string>
     <string name="roomsoptin_create_title">你创建的房间如何运作</string>
     <string name="roomsoptin_create_point_name">输入相同名称的人都会进入同一个房间。它没有所有者，也无需邀请。</string>
-    <string name="roomsoptin_create_point_history">没有索引器保存它的历史。房间打开时 K 从 Kaspa 网络读取，并在手机上最多保留 3 天。</string>
+    <string name="roomsoptin_create_point_history">没有索引器保存它的历史。房间打开时 K 从 Kaspa 网络读取，并保留在手机上。</string>
     <string name="roomsoptin_create_point_bell">K 关闭时不会通知。打开铃铛后，K 仅在打开时通知你。</string>
     <string name="roomsoptin_create_point_public">在那里说的一切都是公开的：任何人都能在 Kaspa 网络上读到。</string>
     <string name="roomsoptin_create_room">创建房间</string>

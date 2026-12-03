@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">Autres langues</string>
     <string name="roomsoptin_create_title">Comment fonctionne un salon que vous créez</string>
     <string name="roomsoptin_create_point_name">Quiconque tape le même nom rejoint le même salon. Il n\'a ni propriétaire ni invitation.</string>
-    <string name="roomsoptin_create_point_history">Aucun indexeur ne garde son historique. K le lit sur le réseau Kaspa pendant que le salon est ouvert, et en garde jusqu\'à 3 jours sur votre téléphone.</string>
+    <string name="roomsoptin_create_point_history">Aucun indexeur ne garde son historique. K le lit sur le réseau Kaspa pendant que le salon est ouvert, et le garde sur votre téléphone.</string>
     <string name="roomsoptin_create_point_bell">Pas de notifications quand K est fermé. Avec sa cloche activée, K vous notifie seulement quand il est ouvert.</string>
     <string name="roomsoptin_create_point_public">Tout ce qui s\'y dit est public : n\'importe qui peut le lire sur le réseau Kaspa.</string>
     <string name="roomsoptin_create_room">Créer le salon</string>

@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">Stumm</string>
     <string name="b2d_addr_receive_notify_on">Empfangsbenachrichtigungen an</string>
     <string name="b2d_addr_receive_notify_off">Empfangsbenachrichtigungen aus</string>
-    <string name="b2d_addr_stops_chatting">Keine Benachrichtigung mehr, wenn Kaspa außerhalb eines Chats an diese Adresse gesendet wird. Es steht weiterhin in den Benachrichtigungen.</string>
-    <string name="b2d_addr_stops_spending">Keine Benachrichtigung mehr, wenn Kaspa auf dieser Adresse eingeht. Es steht weiterhin in den Benachrichtigungen.</string>
+    <string name="b2d_addr_stops_chatting">Keine Benachrichtigung mehr, wenn Kaspa außerhalb eines Chats an diese Adresse gesendet wird. Es steht auch nicht in den Benachrichtigungen.</string>
+    <string name="b2d_addr_stops_spending">Keine Benachrichtigung mehr, wenn Kaspa auf dieser Adresse eingeht. Es steht auch nicht in den Benachrichtigungen.</string>
     <string name="b2d_addr_notifies_you">Benachrichtigt dich, wenn Kaspa auf dieser Adresse eingeht.</string>
     <string name="b2d_addr_app_wide_off">Empfangsbenachrichtigungen sind unter Einstellungen &gt; Benachrichtigungen &gt; Wallet aus, daher benachrichtigt diese Adresse gerade nicht.</string>
 </resources>

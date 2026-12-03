@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS a512e744: room messages are kept for good -->
+<resources>
+    <string name="a51rooms_forever">Pour toujours</string>
+</resources>

@@ -1,0 +1,64 @@
+package com.kachat.app.repository
+
+import com.kachat.app.models.FeaturedBroadcastChannels
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** iOS a512e744: room messages are kept for good, and older ones page in from the indexer. */
+class RoomHistoryTest {
+    @Test
+    fun `the next page asks from the oldest millisecond again, unless it made no progress`() {
+        assertEquals(501L, RoomHistory.nextBefore(pageOldest = 500L, before = 1_000L))
+        // a page that is all one millisecond steps past it
+        assertEquals(500L, RoomHistory.nextBefore(pageOldest = 500L, before = 501L))
+        assertNull(RoomHistory.nextBefore(pageOldest = null, before = 501L))
+    }
+
+    @Test
+    fun `pages until the window is full with no gap behind the indexer's edge`() {
+        // fewer rows than wanted
+        assertTrue(RoomHistory.needsPage(oldestInWindow = null, before = 1_000L))
+        // enough rows, but some are older than the edge: a gap between
+        assertTrue(RoomHistory.needsPage(oldestInWindow = 200L, before = 1_000L))
+        assertFalse(RoomHistory.needsPage(oldestInWindow = 1_000L, before = 1_000L))
+        assertFalse(RoomHistory.needsPage(oldestInWindow = 5_000L, before = 1_000L))
+    }
+
+    @Test
+    fun `the edge only moves back, until the room's first message`() {
+        val cursors = RoomHistory.Cursors()
+        assertNull(cursors.before("kaspa"))
+        cursors.note("kaspa", hasMore = true, oldest = 1_000L)
+        assertEquals(1_000L, cursors.before("Kaspa"))
+        // a backfill repeated over a recent gap stops far above it: the edge stays
+        cursors.note("kaspa", hasMore = true, oldest = 9_000L)
+        assertEquals(1_000L, cursors.before("kaspa"))
+        cursors.note("kaspa", hasMore = true, oldest = 400L)
+        assertEquals(400L, cursors.before("kaspa"))
+        cursors.note("kaspa", hasMore = false, oldest = 100L)
+        assertNull(cursors.before("kaspa"))
+        // the start was reached: a later repeat doesn't open it again
+        cursors.note("kaspa", hasMore = true, oldest = 9_000L)
+        assertNull(cursors.before("kaspa"))
+        // deleted and joined again: it pages in from nothing
+        cursors.forget("kaspa")
+        cursors.note("kaspa", hasMore = true, oldest = 9_000L)
+        assertEquals(9_000L, cursors.before("kaspa"))
+        cursors.clear()
+        assertTrue(cursors.cursors.value.isEmpty())
+    }
+
+    @Test
+    fun `only the machinery rooms are pruned, and they never page older history`() {
+        assertTrue(FeaturedBroadcastChannels.SERVICE_CHANNELS.all { it in RoomHistory.PRUNED_ROOMS })
+        assertTrue(FeaturedBroadcastChannels.HIDDEN_INDEXER_ROOMS.all { it in RoomHistory.PRUNED_ROOMS })
+        assertTrue(FeaturedBroadcastChannels.BUILT_IN_CURATED_NAMES.none { it in RoomHistory.PRUNED_ROOMS })
+        val cursors = RoomHistory.Cursors()
+        val arena = FeaturedBroadcastChannels.SERVICE_CHANNELS.first()
+        cursors.note(arena, hasMore = true, oldest = 1_000L)
+        assertNull(cursors.before(arena))
+    }
+}

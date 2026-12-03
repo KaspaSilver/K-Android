@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">Cerca chat pubbliche</string>
-    <string name="r55_page_cycle_hint">Passa dalle tue chat alle chat pubbliche</string>
     <string name="r55_delete_one_public_chat">Eliminare 1 chat pubblica?</string>
     <string name="r55_delete_n_public_chats">Eliminare %1$d chat pubbliche?</string>
     <string name="r55_delete_for_everyone">Elimina per tutti</string>

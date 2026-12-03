@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Buy with Debit Card: Stripe's own page (iOS e99cde40) -->
+<resources>
+    <string name="e99_open_stripe_page">Open Stripe\'s Payment Page</string>
+</resources>

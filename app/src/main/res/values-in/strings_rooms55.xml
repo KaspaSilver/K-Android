@@ -2,7 +2,6 @@
 <!-- Public chats as the KaChat tab's second page, indexer-listed rooms (iOS 961fc05a). -->
 <resources>
     <string name="r55_search_public_chats">Cari obrolan publik</string>
-    <string name="r55_page_cycle_hint">Beralih antara obrolan Anda dan obrolan publik</string>
     <string name="r55_delete_one_public_chat">Hapus 1 obrolan publik?</string>
     <string name="r55_delete_n_public_chats">Hapus %1$d obrolan publik?</string>
     <string name="r55_delete_for_everyone">Hapus untuk Semua</string>

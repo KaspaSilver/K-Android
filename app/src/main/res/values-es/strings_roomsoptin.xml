@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">Otros idiomas</string>
     <string name="roomsoptin_create_title">Cómo funciona una sala que creas</string>
     <string name="roomsoptin_create_point_name">Quien escriba el mismo nombre entra en la misma sala. No tiene dueño ni invitación.</string>
-    <string name="roomsoptin_create_point_history">Ningún indexador guarda su historial. K lo lee de la red Kaspa mientras la sala está abierta y guarda hasta 3 días en tu teléfono.</string>
+    <string name="roomsoptin_create_point_history">Ningún indexador guarda su historial. K lo lee de la red Kaspa mientras la sala está abierta y lo guarda en tu teléfono.</string>
     <string name="roomsoptin_create_point_bell">Sin notificaciones con K cerrado. Con la campana activada, K te avisa solo mientras está abierto.</string>
     <string name="roomsoptin_create_point_public">Todo lo que se dice allí es público: cualquiera puede leerlo en la red Kaspa.</string>
     <string name="roomsoptin_create_room">Crear sala</string>

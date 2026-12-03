@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS a512e744: the names of the seven Settings pages, and Donate to K. -->
+<resources>
+    <string name="a51settings_account">Account</string>
+    <string name="a51settings_chats_and_posts">Chats &amp; Posts</string>
+    <string name="a51settings_help_and_about">Help &amp; About</string>
+    <string name="a51settings_theme">Theme</string>
+    <string name="a51settings_cache_and_photos">Cache &amp; Photos</string>
+    <string name="a51settings_advanced">Advanced</string>
+    <string name="a51settings_donate">Donate to K</string>
+</resources>

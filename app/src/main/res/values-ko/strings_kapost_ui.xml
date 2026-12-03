@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">아직 북마크가 없습니다</string>
     <string name="kpui_bookmarks_empty">게시물의 북마크를 탭하면 여기에 저장됩니다.</string>
     <string name="kpui_show_1_new_post">새 게시물 1개 보기</string>
-    <string name="kpui_menu">메뉴</string>
-    <string name="kpui_close_menu">메뉴 닫기</string>
     <string name="kpui_add_another_post">게시물 하나 더 추가</string>
     <string name="kpui_be_first_to_post_in">#%1$s에 처음으로 글을 올려 보세요.</string>
     <string name="kpui_couldnt_load_feed">피드를 불러올 수 없습니다</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">이전 게시물 검색</string>
     <string name="kpui_searched_recent">최근 게시물 %1$d개를 검색했습니다. 이전 게시물은 아직 읽지 않았습니다.</string>
     <string name="kpui_share_post">게시물 공유</string>
-    <string name="kpui_share_room_subtitle">K에서 여는 링크와, K가 없는 사람을 위한 웹 링크를 보냅니다.</string>
     <string name="kpui_show_n_new_posts">새 게시물 %1$d개 보기</string>
     <string name="kpui_shows_message_in">이 메시지를 %1$s(으)로 표시합니다.</string>
     <string name="kpui_tip_in_fiat">%1$s로 팁, KAS로 전환</string>

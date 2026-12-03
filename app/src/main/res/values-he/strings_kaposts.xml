@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">הטיפ לא נשלח: אי אפשר לקרוא כרגע את כתובת „טיפים מ־”.</string>
     <string name="feed54_tip_minimum_footer">הטיפ הקטן ביותר שהרשת מקבלת הוא %1$s.</string>
     <string name="feed54_tip_no_price">הטיפ לא נשלח: אין מחיר KAS עדכני כדי להמיר %1$s ל-KAS.</string>
-    <string name="feed54_tip_too_small">הטיפ לא נשלח: הטיפ הקטן ביותר שהרשת מקבלת הוא %1$s. שנו את טיפ ברירת המחדל בהגדרות &gt; התאמה אישית &gt; מתן טיפים.</string>
+    <string name="feed54_tip_too_small">הטיפ לא נשלח: הטיפ הקטן ביותר שהרשת מקבלת הוא %1$s. שנו את טיפ ברירת המחדל בהגדרות &gt; צ\'אטים ופוסטים &gt; מתן טיפים.</string>
     <string name="feed54_tipped">נשלח טיפ של %1$s אל %2$s</string>
     <string name="feed54_tipped_privately">נשלח טיפ פרטי של %1$s אל %2$s</string>
     <string name="feed54_unfollow_posted">ביטול המעקב פורסם ברשת</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">לייקים</string>
     <string name="kaposts_no_tips_yet">עדיין אין טיפים.</string>
     <string name="kaposts_not_on_testnet">פוסטים עדיין לא זמינים ב-Testnet</string>
-    <string name="kaposts_not_on_testnet_sub">אין אינדקסר פוסטים לרשת הבדיקה. כבה את רשת הבדיקה בהגדרות &gt; הגדרות חיבור כדי לקרוא ולפרסם ברשת הראשית.</string>
+    <string name="kaposts_not_on_testnet_sub">אין אינדקסר פוסטים לרשת הבדיקה. כבה את רשת הבדיקה בהגדרות &gt; מתקדם כדי לקרוא ולפרסם ברשת הראשית.</string>
     <string name="kaposts_poll_days_left">נותרו %1$d ימ׳</string>
     <string name="kaposts_poll_final_results">%1$s · תוצאות סופיות</string>
     <string name="kaposts_poll_hours_left">נותרו %1$d שע׳</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">טיפ שואל בכל פעם אם לשלוח Kaspa או kUSDT.</string>
     <string name="kp5_tip_in_kusdt_footer">טיפ שולח kUSDT לכתובת הצ\'אט שלהם. טיפים ב־kUSDT לא נספרים בפוסט.</string>
     <string name="kp5_tip_not_counted">לא נספר בפוסט</string>
-    <string name="kp5_tip_set_in_settings">בחרו מה טיפ שולח בהגדרות &gt; התאמה אישית &gt; מתן טיפים.</string>
+    <string name="kp5_tip_set_in_settings">בחרו מה טיפ שולח בהגדרות &gt; צ\'אטים ופוסטים &gt; מתן טיפים.</string>
     <string name="kp5_tip_title">טיפ</string>
     <string name="kp5_tip_what_in">במה אתם נותנים טיפ?</string>
     <string name="l53_already_in_your_language">כבר בשפה שלך</string>

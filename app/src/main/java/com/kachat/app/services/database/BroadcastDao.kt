@@ -56,19 +56,6 @@ interface BroadcastDao {
     @Query("UPDATE broadcast_channels SET notifyEnabled = 0 WHERE channelName = :channelName AND walletAddress = :walletAddress")
     suspend fun disableNotify(channelName: String, walletAddress: String)
 
-    /** Per-channel override of local message retention, set via the settings icon next to a channel — see BroadcastRepository.setRetentionMillis for the 3-day cap enforcement. */
-    @Query("UPDATE broadcast_channels SET retentionMillis = :retentionMillis WHERE channelName = :channelName AND walletAddress = :walletAddress")
-    suspend fun setRetentionMillis(channelName: String, walletAddress: String, retentionMillis: Long)
-
-    /**
-     * One row per distinct channel name with the *longest* retention any local account has asked
-     * for it — messages aren't scoped per wallet, so if two accounts on this device joined the
-     * same channel with different retention settings, pruning must honor whichever is longer
-     * rather than deleting data a different account still wants to keep.
-     */
-    @Query("SELECT channelName, MAX(retentionMillis) AS retentionMillis FROM broadcast_channels GROUP BY channelName")
-    suspend fun getChannelRetentions(): List<ChannelRetention>
-
     /**
      * Drives both whether background scanning should run at all (non-empty) and which channels'
      * messages actually get cached while it's running - see BroadcastScanningService.
@@ -97,6 +84,11 @@ interface BroadcastDao {
     @Query("SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network ORDER BY blockTimestamp DESC LIMIT :limit")
     fun getLatestMessagesForChannel(channelName: String, network: String, limit: Int): Flow<List<BroadcastMessageEntity>>
 
+    /** The chain time of a room's ([offset] + 1)th newest row, or null when it holds fewer: the
+     *  oldest row a window of that many reaches (iOS a512e744 `loadOlderMessages`). */
+    @Query("SELECT blockTimestamp FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :offset")
+    suspend fun nthNewestBlockTimestamp(channelName: String, network: String, offset: Int): Long?
+
     /**
      * The Chats list's room summary (BroadcastRepository.roomSummary), in four small reads instead
      * of the room's newest 200 rows parsed on every write. A row whose content has none of the
@@ -124,13 +116,15 @@ interface BroadcastDao {
 
     /** The edit rows its own sender may have written for one message (its txid in the content),
      *  newest first: the Chats list previews a room's last message with its newest edit before
-     *  the room is ever opened (iOS 961fc05a, audit 2026-11-25 C10). The caller parses them. */
+     *  the room is ever opened (iOS 961fc05a, audit 2026-11-25 C10). The caller parses them.
+     *  [sinceMillis]: an edit is never older than its message, so a room kept for good isn't read
+     *  whole for it. */
     @Query(
         "SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress = :senderAddress " +
-            "AND deliveryStatus != 'failed' AND content LIKE '%\"edit\"%' AND content LIKE '%' || :targetTxId || '%' " +
+            "AND blockTimestamp >= :sinceMillis AND deliveryStatus != 'failed' AND content LIKE '%\"edit\"%' AND content LIKE '%' || :targetTxId || '%' " +
             "ORDER BY blockTimestamp DESC LIMIT 8"
     )
-    fun summaryEditsOf(channelName: String, senderAddress: String, targetTxId: String): Flow<List<BroadcastMessageEntity>>
+    fun summaryEditsOf(channelName: String, senderAddress: String, targetTxId: String, sinceMillis: Long): Flow<List<BroadcastMessageEntity>>
 
     /** Other people's plain messages newer than the read marker: the unread count, in SQL. */
     @Query(
@@ -157,13 +151,25 @@ interface BroadcastDao {
 
     /** Only a room's rows that can be reactions: the JSON type marker, filtered in SQL so the
      *  room's other rows are never read or parsed (iOS keeps reactions apart and loads them on
-     *  change, PublicChatService `loadReactions`). The caller still parses each row. */
-    @Query("SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network AND content LIKE '%\"reaction\"%' ORDER BY blockTimestamp ASC")
-    fun getReactionRowsForChannel(channelName: String, network: String): Flow<List<BroadcastMessageEntity>>
+     *  change, PublicChatService `loadReactions`). The caller still parses each row. Only as far
+     *  back as the room's newest [window] rows: a reaction is never older than its message, and
+     *  a room kept for good (iOS a512e744) would otherwise be read whole on every change. */
+    @Query(
+        "SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network " +
+            "AND blockTimestamp >= IFNULL((SELECT blockTimestamp FROM broadcast_messages WHERE channelName = :channelName " +
+            "AND senderAddress LIKE :network ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :window), 0) " +
+            "AND content LIKE '%\"reaction\"%' ORDER BY blockTimestamp ASC"
+    )
+    fun getReactionRowsForChannel(channelName: String, network: String, window: Int): Flow<List<BroadcastMessageEntity>>
 
     /** Only a room's rows that can be edits - see [getReactionRowsForChannel] (iOS `loadEdits`). */
-    @Query("SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network AND content LIKE '%\"edit\"%' ORDER BY blockTimestamp ASC")
-    fun getEditRowsForChannel(channelName: String, network: String): Flow<List<BroadcastMessageEntity>>
+    @Query(
+        "SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network " +
+            "AND blockTimestamp >= IFNULL((SELECT blockTimestamp FROM broadcast_messages WHERE channelName = :channelName " +
+            "AND senderAddress LIKE :network ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :window), 0) " +
+            "AND content LIKE '%\"edit\"%' ORDER BY blockTimestamp ASC"
+    )
+    fun getEditRowsForChannel(channelName: String, network: String, window: Int): Flow<List<BroadcastMessageEntity>>
 
     /** The rows with these ids - the messages a room's edits name. Keep [ids] under SQLite's
      *  999-variable limit. */
@@ -243,12 +249,13 @@ interface BroadcastDao {
     @Query("SELECT id FROM broadcast_messages WHERE channelName = :channelName AND senderAddress = :senderAddress AND content = :content AND deliveryStatus = 'sent' AND blockTimestamp >= :sinceMillis ORDER BY blockTimestamp ASC")
     suspend fun deliveredCopyIds(channelName: String, senderAddress: String, content: String, sinceMillis: Long): List<String>
 
-    /** The room's rolling retention. Never a send of ours still queued or failed: it stays until
+    /** The machinery rooms' 30 days (BroadcastRepository.pruneExpiredMessages); a room people read
+     *  is never pruned by age (iOS a512e744). Never a send of ours still queued or failed: it stays until
      *  it is sent or deleted, or its Retry would find nothing and drop it (audit L4). */
     @Query("DELETE FROM broadcast_messages WHERE channelName = :channelName AND blockTimestamp < :cutoffMillis AND deliveryStatus NOT IN ('pending', 'failed')")
     suspend fun deleteOlderThan(channelName: String, cutoffMillis: Long)
 
-    /** Wipes every cached message for a channel — used when leaving, since the user is explicitly warned that leaving deletes them (unlike the normal per-channel rolling retention, which is passive). */
+    /** Wipes every cached message for a channel — used when leaving, since the user is explicitly warned that leaving deletes them. */
     @Query("DELETE FROM broadcast_messages WHERE channelName = :channelName")
     suspend fun deleteMessagesForChannel(channelName: String)
 
@@ -268,8 +275,6 @@ interface BroadcastDao {
     @Query("SELECT * FROM broadcast_hidden_senders WHERE walletAddress = :walletAddress")
     fun getHiddenSenders(walletAddress: String): Flow<List<HiddenBroadcastSenderEntity>>
 }
-
-data class ChannelRetention(val channelName: String, val retentionMillis: Long)
 
 /** One delivered room row's id, chain time and sender ([BroadcastDao.deliveredInSpan]). */
 data class BroadcastSpanRow(val id: String, val blockTimestamp: Long, val senderAddress: String)

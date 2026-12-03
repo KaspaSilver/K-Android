@@ -21,7 +21,6 @@
     <string name="import_action">가져오기</string>
     <string name="import_csv">CSV 가져오기</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">24시간 변동을 아직 확인할 수 없음</string>
     <string name="kp_about_amount">약 %1$s</string>
     <string name="kp_add_61cc5">추가</string>
     <string name="kp_add_kaspa_address_5dd6b">Kaspa 주소 추가</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">메모 (선택 사항)</string>
     <string name="paste_from_clipboard">클립보드에서 붙여넣기</string>
     <string name="paste_kpub">kpub 붙여넣기</string>
-    <string name="pf_actions_add">추가</string>
-    <string name="pf_actions_import_export">가져오기 및 내보내기</string>
     <string name="pf_add_kaspa_address_sub">주소의 잔액을 이 포트폴리오의 일부로 추적합니다.</string>
     <string name="pf_add_transaction_sub">구매 또는 판매를 직접 기록합니다.</string>
     <string name="pf_export_csv_sub">이 포트폴리오의 거래를 파일로 내보냅니다.</string>

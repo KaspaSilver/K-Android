@@ -21,7 +21,6 @@
     <string name="import_action">Importar</string>
     <string name="import_csv">Importar CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">Cambio de 24 h aún no disponible</string>
     <string name="kp_about_amount">unos %1$s</string>
     <string name="kp_add_61cc5">Agregar</string>
     <string name="kp_add_kaspa_address_5dd6b">Agregar dirección de Kaspa</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">Notas (opcional)</string>
     <string name="paste_from_clipboard">Pegar desde portapapeles</string>
     <string name="paste_kpub">Pegar kpub</string>
-    <string name="pf_actions_add">Agregar</string>
-    <string name="pf_actions_import_export">Importar y exportar</string>
     <string name="pf_add_kaspa_address_sub">Sigue el saldo de una dirección como parte de este portafolio.</string>
     <string name="pf_add_transaction_sub">Registra una compra o una venta a mano.</string>
     <string name="pf_export_csv_sub">Guarda las transacciones de este portafolio en un archivo.</string>

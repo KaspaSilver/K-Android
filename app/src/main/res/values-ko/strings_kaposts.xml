@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">팁을 보내지 못했습니다: 지금은 팁 보내는 주소를 읽을 수 없습니다.</string>
     <string name="feed54_tip_minimum_footer">네트워크가 받는 가장 작은 팁은 %1$s입니다.</string>
     <string name="feed54_tip_no_price">팁을 보내지 못했습니다. %1$s 금액을 KAS로 환산할 최근 KAS 시세가 없습니다.</string>
-    <string name="feed54_tip_too_small">팁을 보내지 못했습니다: 네트워크가 받는 가장 작은 팁은 %1$s입니다. 설정 &gt; 맞춤 설정 &gt; 팁에서 기본 팁을 바꾸세요.</string>
+    <string name="feed54_tip_too_small">팁을 보내지 못했습니다: 네트워크가 받는 가장 작은 팁은 %1$s입니다. 설정 &gt; 채팅 및 게시물 &gt; 팁에서 기본 팁을 바꾸세요.</string>
     <string name="feed54_tipped">%1$s 팁을 %2$s님에게 보냈습니다</string>
     <string name="feed54_tipped_privately">%1$s 팁을 %2$s님에게 비공개로 보냈습니다</string>
     <string name="feed54_unfollow_posted">언팔로우를 네트워크에 게시했습니다</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">좋아요</string>
     <string name="kaposts_no_tips_yet">아직 팁이 없습니다.</string>
     <string name="kaposts_not_on_testnet">게시물은 아직 테스트넷에서 사용할 수 없습니다</string>
-    <string name="kaposts_not_on_testnet_sub">테스트넷용 게시물 인덱서가 없습니다. 메인넷에서 읽고 게시하려면 설정 &gt; 연결 설정에서 테스트넷을 끄세요.</string>
+    <string name="kaposts_not_on_testnet_sub">테스트넷용 게시물 인덱서가 없습니다. 메인넷에서 읽고 게시하려면 설정 &gt; 고급에서 테스트넷을 끄세요.</string>
     <string name="kaposts_poll_days_left">%1$d일 남음</string>
     <string name="kaposts_poll_final_results">%1$s · 최종 결과</string>
     <string name="kaposts_poll_hours_left">%1$d시간 남음</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">팁을 누를 때마다 Kaspa와 kUSDT 중 무엇을 보낼지 묻습니다.</string>
     <string name="kp5_tip_in_kusdt_footer">팁은 상대의 채팅 주소로 kUSDT를 보냅니다. kUSDT 팁은 게시물에 집계되지 않습니다.</string>
     <string name="kp5_tip_not_counted">게시물에 집계되지 않음</string>
-    <string name="kp5_tip_set_in_settings">팁으로 보낼 것을 설정 &gt; 맞춤 설정 &gt; 팁에서 정하세요.</string>
+    <string name="kp5_tip_set_in_settings">팁으로 보낼 것을 설정 &gt; 채팅 및 게시물 &gt; 팁에서 정하세요.</string>
     <string name="kp5_tip_title">팁</string>
     <string name="kp5_tip_what_in">무엇으로 팁을 보낼까요?</string>
     <string name="l53_already_in_your_language">이미 사용자의 언어입니다</string>

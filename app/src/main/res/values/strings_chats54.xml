@@ -7,11 +7,7 @@
     <string name="c54_who_row_footer">Who can start a chat with you. People you already chat with aren\'t affected.</string>
     <string name="c54_who_anyone_footer">Anyone can send you a first message. It waits in Message Requests until you accept it.</string>
     <string name="c54_who_usernames_footer">Only people with a username (a .kachat name) can reach your Message Requests. First messages from anyone else are hidden and don\'t notify you; choose Anyone to see them again. People you already chat with aren\'t affected.</string>
-    <string name="c54_room_clears_unread">Clears the unread badge on this public chat.</string>
-    <string name="c54_room_no_notifications">No notifications from this public chat.</string>
-    <string name="c54_room_notifications_resume">Notifications from this public chat resume.</string>
-    <string name="c54_room_delete_subtitle">Removes this public chat from your chats.</string>
-    <string name="c54_tip_subtitle">Tip this contact, as set in Settings &gt; Customization &gt; Tipping.</string>
+    <string name="c54_tip_subtitle">Tip this contact, as set in Settings &gt; Chats &amp; Posts &gt; Tipping.</string>
     <string name="c54_send_tip">Send Tip</string>
     <string name="c54_send_deferred">Waiting for your coins to confirm. It sends on its own in a moment, so don\'t send it again.</string>
     <string name="c54_failed_start_recording">Failed to start recording: %1$s</string>

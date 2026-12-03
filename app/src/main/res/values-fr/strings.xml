@@ -176,10 +176,8 @@
     <string name="chat_history">Historique des discussions</string>
     <string name="clear_connection_pool">Vider le pool de connexions</string>
     <string name="connected_node">Nœud connecté</string>
-    <string name="connection">Connexion</string>
     <string name="copy_message">Copier le message</string>
     <string name="created">Date de création</string>
-    <string name="customization">Personnalisation</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="email">E-mail</string>
     <string name="explorer">Explorateur</string>
@@ -206,7 +204,7 @@
     <string name="reply">Repondre</string>
     <string name="retry_send">Renvoyer</string>
     <string name="save_photo">Enregistrer la photo</string>
-    <string name="security">Securite</string>
+    <string name="security">Sécurité</string>
     <string name="send_handshake">Envoyer une demande de communication</string>
     <string name="handshake_sent">Demande de communication envoyée</string>
     <string name="show_fee_estimate">Afficher l\'estimation des frais</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">Primaire</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">Épinglé en tête</string>
     <string name="chats_unpinned">Désépinglé</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Envoyer du Kaspa</string>
     <string name="spending_address_unlocking">L\'adresse de dépense se déverrouille — revenez en arrière et réessayez.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">Épingler en tête</string>
     <string name="chats_circle_unpin">Désépingler</string>
-    <string name="chats_circle_unpin_hint">Reprend sa place selon l\'activité la plus récente.</string>
-    <string name="chats_circle_pin_hint">Reste en premier dans la rangée au-dessus de vos discussions.</string>
-    <string name="chats_circle_hold_for_options">Maintenir pour les options</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">Cette adresse ne fait plus partie de ce portefeuille.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">Supprimer les photos des contacts ?</string>
     <string name="ab_photos_frees">Libère %1$s. Les adresses enregistrées gardent leur nom et affichent à la place l\'avatar choisi par leur propriétaire.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">Enregistrez cette adresse sous un nom que vous reconnaîtrez.</string>
-    <string name="ab_row_edit_subtitle">Modifiez ou retirez cette adresse enregistrée.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">Ajouter (%1$d)</string>
     <string name="ab_add_members">Ajouter des membres</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">Posez n’importe quelle question sur Kaspa.</string>
     <string name="bots_coming_soon">Bientôt disponible.</string>
     <string name="bots_mainnet_only">Les bots fonctionnent uniquement sur le mainnet.</string>
-    <string name="bot_sheet_clears_unread">Retire le badge non lu de cette discussion.</string>
-    <string name="bot_sheet_notifications_resume">Les notifications de ce bot reprennent.</string>
-    <string name="bot_sheet_no_notification">Aucune notification de ce bot.</string>
-    <string name="bot_sheet_delete_keeps_circle">Supprime les messages de cette discussion sur cet appareil. Le bot reste dans la rangée.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">Demander un paiement</string>
     <string name="pr_chatting_footer">Le paiement arrive dans votre discussion avec la personne qui paie, avec la note.</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">%1$d sur %2$d affichées</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">Selectionner le groupe</string>
-    <string name="pin_to_top_row">Épingler en haut</string>
-    <string name="chats_pin_top_hint">Le place dans la rangée au-dessus de vos discussions.</string>
-    <string name="chats_unpin_top_hint">Le remet dans votre liste de discussions.</string>
     <string name="groups_pin_top_hint">Le place dans la rangée au-dessus de vos discussions.</string>
-    <string name="groups_unpin_top_hint">Le replace dans vos discussions.</string>
     <string name="pinned_to_top_row">Épinglé dans la rangée du haut</string>
     <string name="nc_uploading">Envoi vers Nextcloud…</string>
     <string name="nc_upload_failed_sends_on_chain">Échec de l\'envoi. Envoyée sur la chaîne.</string>
@@ -916,7 +899,7 @@
     <string name="keep_your_passphrase_apart">Gardez votre phrase secrète séparée</string>
     <string name="store_it_away_from_your_12_or">Gardez-la à l\'écart de vos 12 ou 24 mots. Il vous faut les deux, et perdre l\'un des deux fait perdre le compte.</string>
     <string name="you_can_see_it_again">Vous pouvez la revoir</string>
-    <string name="your_12_or_24_words_stay_available">Vos 12 ou 24 mots restent disponibles dans Réglages &gt; Sauvegarder le compte.</string>
+    <string name="your_12_or_24_words_stay_available">Vos 12 ou 24 mots restent disponibles dans Réglages &gt; Compte.</string>
     <string name="start_backup">Commencer la sauvegarde</string>
     <string name="show_my_12_or_24_words">Afficher mes 12 ou 24 mots</string>
     <string name="next_words">Mots suivants</string>
@@ -1034,7 +1017,6 @@
     <string name="tap_to_reveal_private_key">Touchez pour révéler la clé privée</string>
     <string name="could_not_load_transactions">Impossible de charger les transactions.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">Clé privée (hex) copiée. Le presse-papiers sera effacé dans 30s.</string>
-    <string name="cache">Cache</string>
     <string name="failed_to_export_diagnostics">Échec de l\'export des diagnostics.</string>
     <string name="node_network">Réseau de nœuds</string>
     <string name="blocked">Bloqué</string>
@@ -1121,10 +1103,6 @@
     <string name="unsilence">Retirer la sourdine</string>
     <string name="silence">Mettre en sourdine</string>
     <string name="pin">Épingler</string>
-    <string name="puts_the_unread_badge_back_so_you">Remet le badge non lu pour que vous y reveniez plus tard.</string>
-    <string name="notifications_from_this_chat_resume">Les notifications de cette discussion reprennent.</string>
-    <string name="no_notification_from_this_chat_whatever_your">Aucune notification de cette discussion, quel que soit le réglage de l\'application.</string>
-    <string name="removes_this_chat_and_its_messages_from">Supprime cette discussion et ses messages de cet appareil.</string>
     <string name="shared_a_kachat_profile">A partagé un profil KaChat</string>
     <string name="chess_game">♟️ Partie d\'échecs - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Partie d\'échecs</string>
@@ -1153,10 +1131,6 @@
     <string name="adding_of">Ajout de %1$d sur %2$d</string>
     <string name="adding_member">Ajout du membre</string>
     <string name="each_member_re_keys_the_group_on">Chaque membre renouvelle les clés du groupe sur la chaîne, cela peut donc prendre une minute. Laissez l\'application ouverte.</string>
-    <string name="clears_the_unread_badge_on_this_group">Retire le badge non lu de ce groupe.</string>
-    <string name="notifications_from_this_group_resume_including_menti">Les notifications de ce groupe reprennent, y compris les mentions.</string>
-    <string name="no_notification_from_this_group_mentions_included">Aucune notification de ce groupe, mentions comprises.</string>
-    <string name="removes_this_group_and_its_messages_from">Supprime ce groupe et ses messages de cet appareil.</string>
     <string name="you_reacted_to_a_message">Vous avez réagi à un message</string>
     <string name="restored_messages_from_chats">%1$d messages restaurés depuis %2$d discussions.</string>
     <string name="please_try_again">Veuillez réessayer</string>
@@ -1607,6 +1581,5 @@
     <string name="history_to_address">Vers %1$s</string>
     <string name="history_change_to_address">Monnaie %1$s vers %2$s</string>
     <string name="cycle_hint_next_page">Passe à la page suivante</string>
-    <string name="cycle_hint_next_feed">Passe au fil suivant</string>
     <string name="gif">GIF</string>
 </resources>

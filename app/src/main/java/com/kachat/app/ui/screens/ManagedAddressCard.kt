@@ -579,7 +579,7 @@ object ReceiveSwitchRules {
     fun title(on: Boolean): Int = if (on) R.string.kpui_turn_off_notifications else R.string.kpui_turn_on_notifications
 
     /**
-     * The row's explanation. Only the ping: the receive still goes in Profile's bell. When the
+     * The row's explanation. Off keeps the address out of Profile's bell too (iOS e99cde40). When the
      * address's own switch is on but it doesn't ring ([ringsNow] false: notifications, Address
      * Activity or the spending switch off), it says the app-wide switch is why.
      */

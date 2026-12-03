@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">שקטה</string>
     <string name="b2d_addr_receive_notify_on">התראות קבלה פועלות</string>
     <string name="b2d_addr_receive_notify_off">התראות קבלה כבויות</string>
-    <string name="b2d_addr_stops_chatting">מפסיקה להתריע כשנשלח Kaspa לכתובת הזו מחוץ לצ\'אט. זה עדיין מופיע בהתראות.</string>
-    <string name="b2d_addr_stops_spending">מפסיקה להתריע כשמגיע Kaspa לכתובת הזו. זה עדיין מופיע בהתראות.</string>
+    <string name="b2d_addr_stops_chatting">מפסיקה להתריע כשנשלח Kaspa לכתובת הזו מחוץ לצ\'אט. זה גם לא מופיע בהתראות.</string>
+    <string name="b2d_addr_stops_spending">מפסיקה להתריע כשמגיע Kaspa לכתובת הזו. זה גם לא מופיע בהתראות.</string>
     <string name="b2d_addr_notifies_you">מתריעה לך כשמגיע Kaspa לכתובת הזו.</string>
     <string name="b2d_addr_app_wide_off">התראות הקבלה כבויות בהגדרות &gt; התראות &gt; ארנק, ולכן הכתובת הזו לא מתריעה כרגע.</string>
 </resources>

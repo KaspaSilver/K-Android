@@ -18,9 +18,6 @@ object IndexerAbsence {
      *  to catch up. */
     const val CATCH_UP_MS = 90_000L
 
-    /** Never the oldest day of the retention window (retention's edge). */
-    const val OLDEST_SKIPPED_MS = 86_400_000L
-
     /** Your own messages go once this old: sends still on their way to the indexer stay. */
     const val OWN_MESSAGE_GRACE_MS = 300_000L
 
@@ -29,14 +26,14 @@ object IndexerAbsence {
      * - the newest page ([before] null): from its oldest row (a minute in) up to 90 seconds ago,
      *   so the newest message goes too once deleted;
      * - an older page: between its oldest row and [before] (exclusive), a minute inside both;
-     * - never below the page's oldest row (an indexer holding less than this phone says nothing
-     *   about older messages), never the oldest day of [retentionMs].
+     * - never below the page's oldest row: an indexer holding less than this phone (rebuilt, newly
+     *   tracking the room, or no longer holding its oldest) says nothing about older messages,
+     *   which stay (iOS a512e744: no retention edge any more).
      */
-    fun span(oldest: Long, before: Long?, now: Long, retentionMs: Long): LongRange? {
+    fun span(oldest: Long, before: Long?, now: Long): LongRange? {
         var upper = before?.let { it - 1 - EDGE_MARGIN_MS } ?: (now - CATCH_UP_MS)
         upper = minOf(upper, now - CATCH_UP_MS)
-        var lower = oldest + EDGE_MARGIN_MS
-        lower = maxOf(lower, now - retentionMs + OLDEST_SKIPPED_MS)
+        val lower = oldest + EDGE_MARGIN_MS
         return if (lower <= upper) lower..upper else null
     }
 

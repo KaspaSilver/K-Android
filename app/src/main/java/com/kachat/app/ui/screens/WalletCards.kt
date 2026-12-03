@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,10 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +43,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.R
@@ -57,42 +63,62 @@ internal fun CardChevron() {
 }
 
 /**
- * A card in Wallet's list (iOS 5b7c772c `WalletView.chattingAddressSection`, `notificationsSection`,
- * `YourDomainsCard`, as KaPay's Wallet tab has them): a Label - the outline symbol and the body
- * title - then [trailing] (a count) and the chevron, padded 16, on the glass card (18, hairline,
- * soft shadow).
+ * One of Wallet's squares (iOS a512e744 `WalletSquare`, owner 2026-12-02; full-width rows before): the
+ * icon at the top, the name at the bottom and a figure under it, what it's worth or how many it holds
+ * ([detail], null: its line is kept, so the names stay level). [badge] sits at the top right. Two in a
+ * Row of `height(IntrinsicSize.Min)` with `weight(1f).fillMaxHeight()` are as tall as each other.
  */
 @Composable
-fun WalletLinkCard(
-    label: String,
+fun WalletSquare(
+    title: String,
     icon: ImageVector,
+    detail: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit = {},
+    badge: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
-    Row(
+    val haptic = com.kachat.app.util.rememberHaptics()
+    Column(
         modifier = modifier
-            .fillMaxWidth()
+            .heightIn(min = 144.dp)
             .iosGlass(18.dp)
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable {
+                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                onClick()
+            }
+            .padding(14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = colors.textPrimary, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f))
-        trailing()
-        Spacer(Modifier.width(8.dp))
-        CardChevron()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(KaspaTeal.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+            }
+            Box(Modifier.weight(1f).padding(start = 6.dp), contentAlignment = Alignment.TopEnd) { badge?.invoke() }
+        }
+        Spacer(Modifier.height(14.dp).weight(1f))
+        var titleScale by remember(title) { mutableFloatStateOf(1f) }
+        Text(
+            title,
+            color = colors.textPrimary,
+            fontSize = 17.sp * titleScale,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 22.sp * titleScale,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            // two lines at four fifths at the least (iOS `minimumScaleFactor(0.8)`)
+            onTextLayout = { if (it.hasVisualOverflow && titleScale > 0.85f) titleScale -= 0.1f },
+        )
+        Spacer(Modifier.height(2.dp))
+        KachatFitText(
+            detail ?: " ",
+            color = colors.textSecondary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Normal,
+        )
     }
-}
-
-/** Your Domains' count and Notifications' unread count: the number in secondary (iOS
- *  `.foregroundColor(.secondary)`). */
-@Composable
-fun WalletCardCount(value: String) {
-    Text(value, color = LocalAppColors.current.textSecondary, fontSize = 17.sp, maxLines = 1)
 }
 
 /**
@@ -153,9 +179,10 @@ fun ConnectionCardCaption(text: String) {
 }
 
 /**
- * Share Profile (iOS 5b7c772c `ShareProfileSheet`): your Chatting Address's QR on white, the
- * address, and Copy Share Link, which puts your profile link (the one User Info > Share sends: it
- * previews with your name and avatar) on the clipboard and says so.
+ * Share Profile: K's QR screen with your picture and username (iOS 709ab132 `ShareProfileSheet`,
+ * owner 2026-12-02), as a Posts profile's QR and User Info's Show QR: tap anywhere to copy your
+ * Chatting Address. Copy Share Link is pinned at the bottom: it puts your profile link (the one User
+ * Info > Share sends: it previews with your name and avatar) on the clipboard and says so.
  */
 @Composable
 fun ShareProfileSheet(address: String, shareUrl: String, onDismiss: () -> Unit) {
@@ -164,7 +191,7 @@ fun ShareProfileSheet(address: String, shareUrl: String, onDismiss: () -> Unit) 
     val context = LocalContext.current
     val haptic = com.kachat.app.util.rememberHaptics()
     QrPageSheet(onDismiss = onDismiss, white = false) {
-        Column(Modifier.fillMaxSize().background(colors.background)) {
+        Column(Modifier.fillMaxSize().background(qrScreenBackground())) {
             Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp)) {
                 Text(
                     stringResource(R.string.profile_share_profile),
@@ -175,64 +202,32 @@ fun ShareProfileSheet(address: String, shareUrl: String, onDismiss: () -> Unit) 
                 )
                 SheetBarButton(stringResource(R.string.done), onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd))
             }
-            Column(
+            AddressReceiveView(
+                title = com.kachat.app.models.addressDisplayName(address),
+                address = address,
+                addressLabel = stringResource(R.string.chatting_address),
+                notes = listOf(ReceiveNotes.kaspaAndKusdt()),
+                modifier = Modifier.weight(1f),
+                icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = address) },
+            )
+            Row(
                 modifier = Modifier
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
                     .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                    .height(52.dp)
+                    .clip(CircleShape)
+                    .background(KaspaTeal)
+                    .clickable {
+                        clipboard.setText(AnnotatedString(shareUrl))
+                        haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                        IosToasts.show(context.getString(R.string.share_link_copied))
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White)
-                        .padding(16.dp)
-                        .size(240.dp),
-                ) {
-                    Image(
-                        painter = rememberQrBitmapPainter(address),
-                        contentDescription = stringResource(R.string.qr_code),
-                        modifier = Modifier.size(240.dp),
-                    )
-                }
-                Text(
-                    stringResource(R.string.chatting_address),
-                    color = colors.textSecondary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                SelectionContainer {
-                    Text(
-                        address,
-                        color = colors.textPrimary,
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .padding(top = 6.dp)
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .clip(CircleShape)
-                        .background(KaspaTeal)
-                        .clickable {
-                            clipboard.setText(AnnotatedString(shareUrl))
-                            haptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                            IosToasts.show(context.getString(R.string.share_link_copied))
-                        },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Link, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.copy_share_link), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                }
+                Icon(Icons.Filled.Link, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.copy_share_link), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

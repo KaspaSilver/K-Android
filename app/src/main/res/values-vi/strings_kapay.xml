@@ -21,7 +21,6 @@
     <string name="import_action">Nhập</string>
     <string name="import_csv">Nhập CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">Chưa có thay đổi 24 giờ</string>
     <string name="kp_about_amount">khoảng %1$s</string>
     <string name="kp_add_61cc5">Thêm</string>
     <string name="kp_add_kaspa_address_5dd6b">Thêm địa chỉ Kaspa</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">Ghi chú (tùy chọn)</string>
     <string name="paste_from_clipboard">Dán từ bộ nhớ tạm</string>
     <string name="paste_kpub">Dán kpub</string>
-    <string name="pf_actions_add">Thêm</string>
-    <string name="pf_actions_import_export">Nhập và xuất</string>
     <string name="pf_add_kaspa_address_sub">Theo dõi số dư của một địa chỉ như một phần của danh mục đầu tư này.</string>
     <string name="pf_add_transaction_sub">Ghi lại một giao dịch mua hoặc bán thủ công.</string>
     <string name="pf_export_csv_sub">Ghi các giao dịch của danh mục đầu tư này ra một tệp.</string>

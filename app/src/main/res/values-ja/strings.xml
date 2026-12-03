@@ -176,10 +176,8 @@
     <string name="chat_history">チャット履歴</string>
     <string name="clear_connection_pool">接続プールをクリア</string>
     <string name="connected_node">接続済みノード</string>
-    <string name="connection">接続</string>
     <string name="copy_message">メッセージをコピー</string>
     <string name="created">作成日</string>
-    <string name="customization">カスタマイズ</string>
     <string name="diagnostics">診断</string>
     <string name="email">メール</string>
     <string name="explorer">エクスプローラー</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">プライマリ</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">先頭に固定しました</string>
     <string name="chats_unpinned">固定を解除しました</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Kaspaを送信</string>
     <string name="spending_address_unlocking">支払い用アドレスのロックを解除しています。戻ってもう一度お試しください。</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">先頭に固定</string>
     <string name="chats_circle_unpin">固定を解除</string>
-    <string name="chats_circle_unpin_hint">最新のアクティビティ順の位置に戻ります。</string>
-    <string name="chats_circle_pin_hint">チャットの上の列で先頭に表示されます。</string>
-    <string name="chats_circle_hold_for_options">長押しでオプション</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">このアドレスはもうこのウォレットにありません。</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">連絡先の写真を削除しますか？</string>
     <string name="ab_photos_frees">%1$s が空きます。保存したアドレスの名前はそのままで、代わりに持ち主が設定したアバターが表示されます。</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">このアドレスを分かりやすい名前で保存します。</string>
-    <string name="ab_row_edit_subtitle">保存したこのアドレスを編集または削除します。</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">追加（%1$d）</string>
     <string name="ab_add_members">メンバーを追加</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">Kaspa について何でも聞いてください。</string>
     <string name="bots_coming_soon">近日公開。</string>
     <string name="bots_mainnet_only">ボットはメインネットでのみ動作します。</string>
-    <string name="bot_sheet_clears_unread">このチャットの未読バッジを消します。</string>
-    <string name="bot_sheet_notifications_resume">このボットからの通知を再開します。</string>
-    <string name="bot_sheet_no_notification">このボットからの通知はありません。</string>
-    <string name="bot_sheet_delete_keeps_circle">このチャットのメッセージをこのデバイスから削除します。ボットは列に残ります。</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">支払いをリクエスト</string>
     <string name="pr_chatting_footer">支払いはメモ付きで、支払った人とのチャットに届きます。</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">%2$d件中%1$d件を表示</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">グループを選択</string>
-    <string name="pin_to_top_row">上の列に固定</string>
-    <string name="chats_pin_top_hint">チャットの上の列に移動します。</string>
-    <string name="chats_unpin_top_hint">チャット一覧に戻します。</string>
     <string name="groups_pin_top_hint">チャットの上の列に移動します。</string>
-    <string name="groups_unpin_top_hint">チャット一覧に戻します。</string>
     <string name="pinned_to_top_row">上の列に固定しました</string>
     <string name="nc_uploading">Nextcloud にアップロード中…</string>
     <string name="nc_upload_failed_sends_on_chain">アップロードに失敗しました。チェーンで送信します。</string>
@@ -916,7 +899,7 @@
     <string name="keep_your_passphrase_apart">パスフレーズは別に保管</string>
     <string name="store_it_away_from_your_12_or">12語または24語とは別の場所に保管してください。両方が必要で、どちらか一方を失うとアカウントを失います。</string>
     <string name="you_can_see_it_again">もう一度見られます</string>
-    <string name="your_12_or_24_words_stay_available">12語または24語は、設定 &gt; アカウントをバックアップ でいつでも確認できます。</string>
+    <string name="your_12_or_24_words_stay_available">12語または24語は、設定 &gt; アカウント でいつでも確認できます。</string>
     <string name="start_backup">バックアップを開始</string>
     <string name="show_my_12_or_24_words">12語または24語を表示</string>
     <string name="next_words">次の単語</string>
@@ -1034,7 +1017,6 @@
     <string name="tap_to_reveal_private_key">タップして秘密鍵を表示</string>
     <string name="could_not_load_transactions">トランザクションを読み込めませんでした。</string>
     <string name="private_key_hex_copied_clipboard_will_clear">秘密鍵Hexをコピーしました。クリップボードは30秒後にクリアされます。</string>
-    <string name="cache">キャッシュ</string>
     <string name="failed_to_export_diagnostics">診断のエクスポートに失敗しました。</string>
     <string name="node_network">ノードネットワーク</string>
     <string name="blocked">ブロック中</string>
@@ -1119,10 +1101,6 @@
     <string name="unsilence">通知をオン</string>
     <string name="silence">通知をオフ</string>
     <string name="pin">固定</string>
-    <string name="puts_the_unread_badge_back_so_you">未読バッジを戻し、あとでまた気づけるようにします。</string>
-    <string name="notifications_from_this_chat_resume">このチャットの通知を再開します。</string>
-    <string name="no_notification_from_this_chat_whatever_your">アプリ全体の設定にかかわらず、このチャットの通知は届きません。</string>
-    <string name="removes_this_chat_and_its_messages_from">このチャットとそのメッセージをこのデバイスから削除します。</string>
     <string name="shared_a_kachat_profile">KaChatプロフィールを共有しました</string>
     <string name="chess_game">♟️ チェス - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ チェス</string>
@@ -1151,10 +1129,6 @@
     <string name="adding_of">%2$d人中%1$d人目を追加中</string>
     <string name="adding_member">メンバーを追加中</string>
     <string name="each_member_re_keys_the_group_on">メンバーごとにオンチェーンでグループの鍵を更新するため、1分ほどかかることがあります。アプリは開いたままにしてください。</string>
-    <string name="clears_the_unread_badge_on_this_group">このグループの未読バッジを消します。</string>
-    <string name="notifications_from_this_group_resume_including_menti">メンションを含め、このグループの通知を再開します。</string>
-    <string name="no_notification_from_this_group_mentions_included">メンションを含め、このグループの通知は届きません。</string>
-    <string name="removes_this_group_and_its_messages_from">このグループとそのメッセージをこのデバイスから削除します。</string>
     <string name="you_reacted_to_a_message">メッセージにリアクションしました</string>
     <string name="restored_messages_from_chats">%2$d件のチャットから%1$d件のメッセージを復元しました。</string>
     <string name="please_try_again">もう一度お試しください</string>
@@ -1603,6 +1577,5 @@
     <string name="history_to_address">%1$s へ</string>
     <string name="history_change_to_address">おつり %1$s → %2$s</string>
     <string name="cycle_hint_next_page">次のページに切り替えます</string>
-    <string name="cycle_hint_next_feed">次のフィードに切り替えます</string>
     <string name="gif">GIF</string>
 </resources>

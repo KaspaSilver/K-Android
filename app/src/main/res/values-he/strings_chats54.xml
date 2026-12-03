@@ -7,11 +7,7 @@
     <string name="c54_who_row_footer">מי יכול להתחיל איתכם צ\'אט. אנשים שאתם כבר מתכתבים איתם לא מושפעים.</string>
     <string name="c54_who_anyone_footer">כל אחד יכול לשלוח לכם הודעה ראשונה. היא ממתינה בבקשות הודעה עד שתאשרו אותה.</string>
     <string name="c54_who_usernames_footer">רק אנשים עם שם משתמש (שם ‎.kachat) יכולים להגיע לבקשות ההודעה שלכם. הודעות ראשונות מכל השאר מוסתרות ולא שולחות לכם התראות; בחרו \"כולם\" כדי לראות אותן שוב. אנשים שאתם כבר מתכתבים איתם לא מושפעים.</string>
-    <string name="c54_room_clears_unread">מנקה את תג הלא נקראו של הצ\'אט הציבורי הזה.</string>
-    <string name="c54_room_no_notifications">אין התראות מהצ\'אט הציבורי הזה.</string>
-    <string name="c54_room_notifications_resume">ההתראות מהצ\'אט הציבורי הזה חוזרות.</string>
-    <string name="c54_room_delete_subtitle">מסיר את הצ\'אט הציבורי הזה מהצ\'אטים שלך.</string>
-    <string name="c54_tip_subtitle">תנו טיפ לאיש הקשר הזה, לפי מה שנקבע בהגדרות &gt; התאמה אישית &gt; מתן טיפים.</string>
+    <string name="c54_tip_subtitle">תנו טיפ לאיש הקשר הזה, לפי מה שנקבע בהגדרות &gt; צ\'אטים ופוסטים &gt; מתן טיפים.</string>
     <string name="c54_send_tip">שלח טיפ</string>
     <string name="c54_send_deferred">ממתין לאישור המטבעות שלך. זה יישלח מעצמו בעוד רגע, אז אל תשלח שוב.</string>
     <string name="c54_failed_start_recording">התחלת ההקלטה נכשלה: %1$s</string>

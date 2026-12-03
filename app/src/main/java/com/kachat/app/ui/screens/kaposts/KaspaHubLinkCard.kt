@@ -212,7 +212,8 @@ fun KaspaHubLinkCard(tab: AppTab, modifier: Modifier = Modifier, interactive: Bo
     }
 
     Row(
-        modifier = gestures.padding(14.dp),
+        // the composer's preview has its remove button in the top right corner (iOS 709ab132)
+        modifier = gestures.padding(14.dp).padding(end = if (interactive) 0.dp else 22.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -227,7 +228,8 @@ fun KaspaHubLinkCard(tab: AppTab, modifier: Modifier = Modifier, interactive: Bo
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                stringResource(R.string.shell_kaspa_hub).uppercase(),
+                // where the card lives: Kaspa Hub, Wallet or Chats (iOS a512e744 `tab.home`)
+                stringResource(tab.home.labelRes).uppercase(),
                 color = KaspaTeal,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,

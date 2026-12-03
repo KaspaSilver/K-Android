@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats' Bots page, User Info's Show QR, Share this room (iOS 709ab132) -->
+<resources>
+    <string name="s709_bots">机器人</string>
+    <string name="s709_search_bots">搜索机器人</string>
+    <string name="s709_show_qr">显示二维码</string>
+    <string name="s709_share_room_subtitle">分享会复制一份包含此房间链接的邀请，可粘贴到聊天或帖子中。</string>
+</resources>

@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">チップを送れませんでした: チップの送金元アドレスを今は読み取れません。</string>
     <string name="feed54_tip_minimum_footer">ネットワークが受け付ける最小のチップは %1$s です。</string>
     <string name="feed54_tip_no_price">チップを送れませんでした：%1$s を KAS に換算できる最近の KAS 価格がありません。</string>
-    <string name="feed54_tip_too_small">チップを送れませんでした: ネットワークが受け付ける最小のチップは %1$s です。設定 &gt; カスタマイズ &gt; チップ でデフォルトのチップを変更してください。</string>
+    <string name="feed54_tip_too_small">チップを送れませんでした: ネットワークが受け付ける最小のチップは %1$s です。設定 &gt; チャットと投稿 &gt; チップ でデフォルトのチップを変更してください。</string>
     <string name="feed54_tipped">%1$s を %2$s にチップしました</string>
     <string name="feed54_tipped_privately">%1$s を %2$s に非公開でチップしました</string>
     <string name="feed54_unfollow_posted">フォロー解除をネットワークに投稿しました</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">いいね</string>
     <string name="kaposts_no_tips_yet">まだチップはありません。</string>
     <string name="kaposts_not_on_testnet">投稿はまだテストネットでは利用できません</string>
-    <string name="kaposts_not_on_testnet_sub">テストネット用の投稿インデクサーはありません。メインネットで閲覧・投稿するには、設定 &gt; 接続設定 でテストネットをオフにしてください。</string>
+    <string name="kaposts_not_on_testnet_sub">テストネット用の投稿インデクサーはありません。メインネットで閲覧・投稿するには、設定 &gt; 詳細設定 でテストネットをオフにしてください。</string>
     <string name="kaposts_poll_days_left">残り%1$d日</string>
     <string name="kaposts_poll_final_results">%1$s · 最終結果</string>
     <string name="kaposts_poll_hours_left">残り%1$d時間</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">チップを押すたびに Kaspa か kUSDT かを確認します。</string>
     <string name="kp5_tip_in_kusdt_footer">チップは相手のチャットアドレスに kUSDT を送ります。kUSDT のチップは投稿には数えられません。</string>
     <string name="kp5_tip_not_counted">投稿には数えられません</string>
-    <string name="kp5_tip_set_in_settings">チップで送るものは 設定 &gt; カスタマイズ &gt; チップ で選べます。</string>
+    <string name="kp5_tip_set_in_settings">チップで送るものは 設定 &gt; チャットと投稿 &gt; チップ で選べます。</string>
     <string name="kp5_tip_title">チップ</string>
     <string name="kp5_tip_what_in">何でチップを送りますか?</string>
     <string name="l53_already_in_your_language">すでにあなたの言語です</string>

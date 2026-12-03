@@ -7,11 +7,7 @@
     <string name="c54_who_row_footer">Ai có thể bắt đầu trò chuyện với bạn. Không ảnh hưởng đến những người bạn đang trò chuyện.</string>
     <string name="c54_who_anyone_footer">Mọi người đều có thể gửi cho bạn tin nhắn đầu tiên. Tin nhắn sẽ chờ trong Yêu cầu nhắn tin cho đến khi bạn chấp nhận.</string>
     <string name="c54_who_usernames_footer">Chỉ những người có tên người dùng (tên .kachat) mới đến được Yêu cầu nhắn tin của bạn. Tin nhắn đầu tiên từ người khác sẽ bị ẩn và không gửi thông báo cho bạn; chọn Mọi người để xem lại. Không ảnh hưởng đến những người bạn đang trò chuyện.</string>
-    <string name="c54_room_clears_unread">Xóa huy hiệu chưa đọc của cuộc trò chuyện công khai này.</string>
-    <string name="c54_room_no_notifications">Không có thông báo từ cuộc trò chuyện công khai này.</string>
-    <string name="c54_room_notifications_resume">Thông báo từ cuộc trò chuyện công khai này sẽ tiếp tục.</string>
-    <string name="c54_room_delete_subtitle">Xóa cuộc trò chuyện công khai này khỏi danh sách trò chuyện của bạn.</string>
-    <string name="c54_tip_subtitle">Tip cho liên hệ này, theo thiết lập trong Cài đặt &gt; Tùy chỉnh &gt; Tip.</string>
+    <string name="c54_tip_subtitle">Tip cho liên hệ này, theo thiết lập trong Cài đặt &gt; Trò chuyện &amp; Bài viết &gt; Tip.</string>
     <string name="c54_send_tip">Gửi tiền tip</string>
     <string name="c54_send_deferred">Đang chờ xác nhận coin của bạn. Giao dịch sẽ tự gửi trong giây lát, vì vậy đừng gửi lại.</string>
     <string name="c54_failed_start_recording">Không thể bắt đầu ghi âm: %1$s</string>

@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">टिप नहीं भेजी गई: आपका टिप्स फ़्रॉम पता अभी पढ़ा नहीं जा सकता।</string>
     <string name="feed54_tip_minimum_footer">नेटवर्क जो सबसे छोटी टिप लेता है वह %1$s है।</string>
     <string name="feed54_tip_no_price">टिप नहीं भेजी गई: %1$s को KAS में बदलने के लिए KAS की हाल की कीमत उपलब्ध नहीं है।</string>
-    <string name="feed54_tip_too_small">टिप नहीं भेजी गई: नेटवर्क जो सबसे छोटी टिप लेता है वह %1$s है। सेटिंग्स &gt; कस्टमाइज़ेशन &gt; टिपिंग में अपनी डिफ़ॉल्ट टिप बदलें।</string>
+    <string name="feed54_tip_too_small">टिप नहीं भेजी गई: नेटवर्क जो सबसे छोटी टिप लेता है वह %1$s है। सेटिंग्स &gt; चैट और पोस्ट &gt; टिपिंग में अपनी डिफ़ॉल्ट टिप बदलें।</string>
     <string name="feed54_tipped">%1$s की टिप %2$s को दी गई</string>
     <string name="feed54_tipped_privately">%1$s की टिप निजी तौर पर %2$s को दी गई</string>
     <string name="feed54_unfollow_posted">अनफ़ॉलो नेटवर्क पर पोस्ट हो गया</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">लाइक</string>
     <string name="kaposts_no_tips_yet">अभी कोई टिप नहीं।</string>
     <string name="kaposts_not_on_testnet">टेस्टनेट पर पोस्ट अभी उपलब्ध नहीं हैं</string>
-    <string name="kaposts_not_on_testnet_sub">टेस्टनेट के लिए पोस्ट का कोई इंडेक्सर नहीं है। मेननेट पर पढ़ने और पोस्ट करने के लिए सेटिंग्स &gt; कनेक्शन सेटिंग्स में टेस्टनेट बंद करें।</string>
+    <string name="kaposts_not_on_testnet_sub">टेस्टनेट के लिए पोस्ट का कोई इंडेक्सर नहीं है। मेननेट पर पढ़ने और पोस्ट करने के लिए सेटिंग्स &gt; उन्नत में टेस्टनेट बंद करें।</string>
     <string name="kaposts_poll_days_left">%1$d दिन बाकी</string>
     <string name="kaposts_poll_final_results">%1$s · अंतिम परिणाम</string>
     <string name="kaposts_poll_hours_left">%1$d घंटे बाकी</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">टिप हर बार पूछती है कि Kaspa भेजें या kUSDT।</string>
     <string name="kp5_tip_in_kusdt_footer">टिप उनके चैट पते पर kUSDT भेजती है। kUSDT टिप पोस्ट पर गिनी नहीं जातीं।</string>
     <string name="kp5_tip_not_counted">पोस्ट पर गिनी नहीं जाती</string>
-    <string name="kp5_tip_set_in_settings">टिप क्या भेजे, यह सेटिंग्स &gt; कस्टमाइज़ेशन &gt; टिपिंग में चुनें।</string>
+    <string name="kp5_tip_set_in_settings">टिप क्या भेजे, यह सेटिंग्स &gt; चैट और पोस्ट &gt; टिपिंग में चुनें।</string>
     <string name="kp5_tip_title">टिप</string>
     <string name="kp5_tip_what_in">आप किसमें टिप दे रहे हैं?</string>
     <string name="l53_already_in_your_language">पहले से आपकी भाषा में है</string>

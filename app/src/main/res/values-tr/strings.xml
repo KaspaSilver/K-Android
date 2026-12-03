@@ -176,10 +176,8 @@
     <string name="chat_history">Sohbet Geçmişi</string>
     <string name="clear_connection_pool">Bağlantı Havuzunu Temizle</string>
     <string name="connected_node">Bağlı Düğüm</string>
-    <string name="connection">Bağlantı</string>
     <string name="copy_message">Mesajı Kopyala</string>
     <string name="created">Oluşturuldu</string>
-    <string name="customization">Kisisellestirme</string>
     <string name="diagnostics">Tanılama</string>
     <string name="email">E-posta</string>
     <string name="explorer">Kesif Motoru</string>
@@ -206,7 +204,7 @@
     <string name="reply">Yanitla</string>
     <string name="retry_send">Tekrar Gönder</string>
     <string name="save_photo">Fotografi Kaydet</string>
-    <string name="security">Guvenlik</string>
+    <string name="security">Güvenlik</string>
     <string name="send_handshake">Iletisim Istegi Gonder</string>
     <string name="handshake_sent">İletişim isteği gönderildi</string>
     <string name="show_fee_estimate">Ucret Tahminini Goster</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">Birincil</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">Başa sabitlendi</string>
     <string name="chats_unpinned">Sabitleme kaldırıldı</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Kaspa Gonder</string>
     <string name="spending_address_unlocking">Harcama adresinin kilidi açılıyor — geri dönüp tekrar dene.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">Başa sabitle</string>
     <string name="chats_circle_unpin">Sabitlemeyi kaldır</string>
-    <string name="chats_circle_unpin_hint">Son etkinliğe göre yerine döner.</string>
-    <string name="chats_circle_pin_hint">Sohbetlerinin üstündeki sırada ilk kalır.</string>
-    <string name="chats_circle_hold_for_options">Seçenekler için basılı tut</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">Bu adres artık bu cüzdanda değil.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">Kişi fotoğrafları kaldırılsın mı?</string>
     <string name="ab_photos_frees">%1$s boşaltır. Kayıtlı adresler adlarını korur ve onun yerine sahibinin ayarladığı avatarı gösterir.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">Bu adresi tanıyacağın bir adla kaydet.</string>
-    <string name="ab_row_edit_subtitle">Kayıtlı bu adresi düzenle veya kaldır.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">Ekle (%1$d)</string>
     <string name="ab_add_members">Üye Ekle</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">Kaspa ile ilgili her şeyi sorun.</string>
     <string name="bots_coming_soon">Çok yakında.</string>
     <string name="bots_mainnet_only">Botlar yalnızca ana ağda çalışır.</string>
-    <string name="bot_sheet_clears_unread">Bu sohbetteki okunmamış rozetini kaldırır.</string>
-    <string name="bot_sheet_notifications_resume">Bu bottan bildirimler yeniden gelir.</string>
-    <string name="bot_sheet_no_notification">Bu bottan bildirim gelmez.</string>
-    <string name="bot_sheet_delete_keeps_circle">Bu sohbetin mesajlarını bu cihazdan siler. Bot sırada kalır.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">Ödeme İste</string>
     <string name="pr_chatting_footer">Ödeme, notla birlikte ödeyen kişiyle sohbetinize düşer.</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">%2$d adresten %1$d tanesi gösteriliyor</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">Grup sec</string>
-    <string name="pin_to_top_row">Üst Sıraya Sabitle</string>
-    <string name="chats_pin_top_hint">Sohbetlerinin üstündeki sıraya taşır.</string>
-    <string name="chats_unpin_top_hint">Sohbet listene geri taşır.</string>
     <string name="groups_pin_top_hint">Sohbetlerinin üstündeki sıraya taşır.</string>
-    <string name="groups_unpin_top_hint">Sohbetlerine geri taşır.</string>
     <string name="pinned_to_top_row">Üst sıraya sabitlendi</string>
     <string name="nc_uploading">Nextcloud\'a yükleniyor…</string>
     <string name="nc_upload_failed_sends_on_chain">Yükleme başarısız. Zincir üzerinden gönderilecek.</string>
@@ -916,7 +899,7 @@
     <string name="keep_your_passphrase_apart">Parola ifadeni ayrı tut</string>
     <string name="store_it_away_from_your_12_or">Bunu 12 veya 24 kelimenden ayrı sakla. İkisine de ihtiyacın var; birini kaybedersen hesabı kaybedersin.</string>
     <string name="you_can_see_it_again">Tekrar görebilirsin</string>
-    <string name="your_12_or_24_words_stay_available">12 veya 24 kelimen Ayarlar &gt; Hesabı Yedekle altında erişilebilir kalır.</string>
+    <string name="your_12_or_24_words_stay_available">12 veya 24 kelimen Ayarlar &gt; Hesap altında erişilebilir kalır.</string>
     <string name="start_backup">Yedeklemeyi Başlat</string>
     <string name="show_my_12_or_24_words">12 veya 24 Kelimemi Göster</string>
     <string name="next_words">Sonraki Kelimeler</string>
@@ -1034,7 +1017,6 @@
     <string name="tap_to_reveal_private_key">Özel anahtarı göstermek için dokun</string>
     <string name="could_not_load_transactions">İşlemler yüklenemedi.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">Özel anahtar hex kopyalandı. Pano 30 saniye içinde temizlenecek.</string>
-    <string name="cache">Önbellek</string>
     <string name="failed_to_export_diagnostics">Tanılama dışa aktarılamadı.</string>
     <string name="node_network">Düğüm Ağı</string>
     <string name="blocked">Engellendi</string>
@@ -1121,10 +1103,6 @@
     <string name="unsilence">Sesi aç</string>
     <string name="silence">Sessize al</string>
     <string name="pin">Sabitle</string>
-    <string name="puts_the_unread_badge_back_so_you">Okunmadı işaretini geri koyar, böylece yeniden karşına çıkar.</string>
-    <string name="notifications_from_this_chat_resume">Bu sohbetten bildirimler yeniden başlar.</string>
-    <string name="no_notification_from_this_chat_whatever_your">Uygulama genelindeki ayarın ne olursa olsun bu sohbetten bildirim gelmez.</string>
-    <string name="removes_this_chat_and_its_messages_from">Bu sohbeti ve mesajlarını bu cihazdan kaldırır.</string>
     <string name="shared_a_kachat_profile">Bir KaChat profili paylaştı</string>
     <string name="chess_game">♟️ Satranç oyunu - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ Satranç oyunu</string>
@@ -1153,10 +1131,6 @@
     <string name="adding_of">%2$d üyeden %1$d. ekleniyor</string>
     <string name="adding_member">Üye ekleniyor</string>
     <string name="each_member_re_keys_the_group_on">Her üye grubun anahtarını zincir üzerinde yeniler, bu yüzden bir dakika sürebilir. Uygulamayı açık bırak.</string>
-    <string name="clears_the_unread_badge_on_this_group">Bu gruptaki okunmadı işaretini temizler.</string>
-    <string name="notifications_from_this_group_resume_including_menti">Bu gruptan bildirimler, bahsetmeler dahil yeniden başlar.</string>
-    <string name="no_notification_from_this_group_mentions_included">Bu gruptan, bahsetmeler dahil hiç bildirim gelmez.</string>
-    <string name="removes_this_group_and_its_messages_from">Bu grubu ve mesajlarını bu cihazdan kaldırır.</string>
     <string name="you_reacted_to_a_message">Bir mesaja tepki verdin</string>
     <string name="restored_messages_from_chats">%2$d sohbetten %1$d mesaj geri yüklendi.</string>
     <string name="please_try_again">Lütfen tekrar dene</string>
@@ -1605,6 +1579,5 @@
     <string name="history_to_address">%1$s adresine</string>
     <string name="history_change_to_address">Para üstü %1$s → %2$s</string>
     <string name="cycle_hint_next_page">Sonraki sayfaya geçer</string>
-    <string name="cycle_hint_next_feed">Sonraki akışa geçer</string>
     <string name="gif">GIF</string>
 </resources>

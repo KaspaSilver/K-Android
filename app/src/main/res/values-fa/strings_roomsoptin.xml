@@ -6,7 +6,7 @@
     <string name="roomsoptin_other_languages">زبان‌های دیگر</string>
     <string name="roomsoptin_create_title">اتاقی که می‌سازید چطور کار می‌کند</string>
     <string name="roomsoptin_create_point_name">هر کس همان نام را بنویسد وارد همان اتاق می‌شود. مالک و دعوت‌نامه ندارد.</string>
-    <string name="roomsoptin_create_point_history">هیچ ایندکسری تاریخچه‌اش را نگه نمی‌دارد. K وقتی اتاق باز است آن را از شبکه کسپا می‌خواند و تا ۳ روز روی گوشی شما نگه می‌دارد.</string>
+    <string name="roomsoptin_create_point_history">هیچ ایندکسری تاریخچه‌اش را نگه نمی‌دارد. K وقتی اتاق باز است آن را از شبکه کسپا می‌خواند و روی گوشی شما نگه می‌دارد.</string>
     <string name="roomsoptin_create_point_bell">وقتی K بسته است اعلانی نیست. با زنگ روشن، K فقط وقتی باز است اعلان می‌دهد.</string>
     <string name="roomsoptin_create_point_public">هر چه آنجا گفته شود عمومی است: هر کسی می‌تواند آن را در شبکه کسپا بخواند.</string>
     <string name="roomsoptin_create_room">ساخت اتاق</string>

@@ -478,23 +478,22 @@ class ChatViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /**
-     * Every bot that can be messaged on this network, always, as a circle in the row above the
-     * chat list beside the group chats - with its chat when there is one (iOS d54ea87
-     * `botCircles`). There is no Kaspa Hub page for them any more; bot chats are never rows in
-     * the list itself.
+     * Every bot that can be messaged on this network, always, with its chat when there is one
+     * (iOS 709ab132 `botEntries`): the bots' rows in the Chats list (one list since iOS db9dc228). A
+     * bot is its own row, never one of the chats.
      */
-    val botCircles: StateFlow<List<BotCircle>> = conversations.map { all ->
+    val botEntries: StateFlow<List<BotEntry>> = conversations.map { all ->
         com.kachat.app.models.KaChatBot.available.map { bot ->
             val key = bot.address.lowercase()
-            BotCircle(bot, all.firstOrNull { it.contact.id.lowercase() == key })
+            BotEntry(bot, all.firstOrNull { it.contact.id.lowercase() == key })
         }
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000),
-        com.kachat.app.models.KaChatBot.available.map { BotCircle(it, null) },
+        com.kachat.app.models.KaChatBot.available.map { BotEntry(it, null) },
     )
 
-    /** One bot in the Chats circles row, with its chat when there is one (iOS `BotCircle`). */
-    data class BotCircle(val bot: com.kachat.app.models.KaChatBot, val conversation: Conversation?)
+    /** One bot in the Chats list, with its chat when there is one (iOS `BotEntry`). */
+    data class BotEntry(val bot: com.kachat.app.models.KaChatBot, val conversation: Conversation?)
 
     /** Opens (or starts) the chat with [bot] - accepted, named [name] - then [onReady] with its
      *  address, for the caller to navigate to (iOS `KaChatBot.startChat`). */

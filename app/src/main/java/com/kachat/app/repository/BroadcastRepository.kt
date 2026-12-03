@@ -236,6 +236,7 @@ class BroadcastRepository @Inject constructor(
         deepBackfilledChannels.remove(channelName)
         deepBackfillResume.remove(channelName)
         deepBackfillFloor.remove(channelName)
+        olderHistory.forget(channelName)
         indexerNewestSeen.remove(channelName)
         deepUnverifiedRetries.remove(channelName)
         failedBackfillResumes.remove(channelName)
@@ -247,11 +248,7 @@ class BroadcastRepository @Inject constructor(
     suspend fun joinDefaultChannel(name: String) {
         val address = try { walletManager.getAddress() } catch (_: Exception) { return }
         database.broadcastDao().joinChannel(
-            BroadcastChannelEntity(
-                channelName = name,
-                walletAddress = address,
-                retentionMillis = BroadcastRetention.MAX_MILLIS,
-            )
+            BroadcastChannelEntity(channelName = name, walletAddress = address)
         )
     }
 
@@ -285,13 +282,15 @@ class BroadcastRepository @Inject constructor(
         }
     }
 
-    /** Per-channel override of local message retention, set via the settings icon next to a channel — clamped to [1 second, BroadcastRetention.MAX_MILLIS] so the UI's 3-day cap can't be bypassed by a bad input. */
-    suspend fun setRetentionMillis(channelName: String, retentionMillis: Long) {
-        // Rooms the indexer tracks have a FIXED 30-day retention (the indexer serves 30 days of
-        // history and the prune keeps all of it) - no per-room override.
-        if (FeaturedBroadcastChannels.isIndexerTracked(channelName)) return
-        val clamped = retentionMillis.coerceIn(1_000L, BroadcastRetention.MAX_MILLIS)
-        database.broadcastDao().setRetentionMillis(channelName, walletManager.getAddress(), clamped)
+    /**
+     * Prunes the machinery rooms (the chess arena and the like) to their 30 days: every phone must
+     * hold the same chess rooms, and they are whatever this window holds. Rooms people read are
+     * never pruned: their messages are kept for good, like posts (iOS a512e744
+     * `pruneExpiredMessages`, owner 2026-12-02).
+     */
+    suspend fun pruneExpiredMessages() {
+        val cutoff = System.currentTimeMillis() - BroadcastRetention.BACKFILL_WINDOW_MILLIS
+        for (room in RoomHistory.PRUNED_ROOMS) database.broadcastDao().deleteOlderThan(room, cutoff)
     }
 
     /** The active account's always-listen channel names — non-empty drives whether background scanning runs at all, and membership decides which channels' messages actually get cached while it's running. */
@@ -367,7 +366,7 @@ class BroadcastRepository @Inject constructor(
                 // Its newest edit, read with it, so a room never opened still previews the edit.
                 val lastWithEdit = lastMessage.distinctUntilChanged().flatMapLatest { last ->
                     if (last == null || !com.kachat.app.util.MessageEdit.isEditable(last.content)) flowOf(last to null)
-                    else dao.summaryEditsOf(channelName, last.senderAddress, last.id).map { rows -> last to newestEditText(rows, last.id) }
+                    else dao.summaryEditsOf(channelName, last.senderAddress, last.id, sinceMillis = last.blockTimestamp - SETTLE_DELIVERED_WINDOW_MS).map { rows -> last to newestEditText(rows, last.id) }
                 }
                 combine(lastWithEdit, unread) { (last, edit), count -> RoomSummary(lastMessage = last, unreadCount = count, lastEditText = edit) }
             }
@@ -431,7 +430,7 @@ class BroadcastRepository @Inject constructor(
         getMessageWindow(channelName, limit = null).map { it.messages }
 
     /**
-     * The room read as a window. A curated room keeps thirty days of history, and the screen used
+     * The room read as a window. A room keeps its history for good, and the screen used
      * to load every row of it on open and again on every change (iOS 02a4f58). [limit] null reads
      * the whole room, which is what the summary paths and the chess arena's reducer need.
      *
@@ -490,10 +489,11 @@ class BroadcastRepository @Inject constructor(
      * `reactions` table — walletAddress is left blank) purely so the existing ReactionPill UI is
      * reused as-is; `reactionTxId` carries the reaction message row's own id for [retryReactionMessage].
      */
-    fun getReactions(channelName: String): Flow<List<ReactionEntity>> {
+    fun getReactions(channelName: String, window: Int = ROOM_WINDOW_SIZE): Flow<List<ReactionEntity>> {
         // Only rows carrying the reaction marker are read (iOS `loadReactions` reads its own
         // store on change): the whole room, parsed, on every insert into any room was the cost.
-        val rows = database.broadcastDao().getReactionRowsForChannel(channelName, networkSenderPattern()).distinctUntilChanged()
+        // [window]: the newest rows the screen shows, see [getMessageWindow].
+        val rows = database.broadcastDao().getReactionRowsForChannel(channelName, networkSenderPattern(), window).distinctUntilChanged()
         return combine(rows, getHiddenSenders(), walletManager.activeAddressFlow) { messages, hidden, me ->
             val hiddenHere = hiddenAddressesIn(channelName, hidden)
             val newestPerReactor = LinkedHashMap<Pair<String, String>, Pair<BroadcastMessageEntity, com.kachat.app.util.MessageReactionContent>>()
@@ -533,12 +533,12 @@ class BroadcastRepository @Inject constructor(
      * newest by block time wins. Keyed by the target's txId, ready for the screen to apply as it
      * draws each bubble.
      */
-    fun getEdits(channelName: String): Flow<Map<String, BroadcastEdit>> {
+    fun getEdits(channelName: String, window: Int = ROOM_WINDOW_SIZE): Flow<Map<String, BroadcastEdit>> {
         // Only rows carrying the edit marker are read (iOS `loadEdits`), then just the messages
         // they name. Room re-runs the query on any change to the table, so a target arriving
         // after its edit still lands - which is why these rows are not deduplicated (the result
         // is, below).
-        val rows = database.broadcastDao().getEditRowsForChannel(channelName, networkSenderPattern())
+        val rows = database.broadcastDao().getEditRowsForChannel(channelName, networkSenderPattern(), window)
         return combine(rows, getHiddenSenders(), walletManager.activeAddressFlow) { editRows, hidden, me ->
             val hiddenHere = hiddenAddressesIn(channelName, hidden)
             val edits = editRows.mapNotNull { row ->
@@ -804,7 +804,7 @@ class BroadcastRepository @Inject constructor(
     // indexer, so history sent while the app was closed appears on room open. Merge is
     // dedupe-by-txId via the DAO's REPLACE insert; hidden-sender filtering happens at read.
 
-    /** Channels whose full 30-day history was already paged in this process — the deep backfill
+    /** Channels whose last 30 days were already paged in this process — the deep backfill
      *  runs once per room per launch; the 8s poll then only needs the newest page. */
     private val deepBackfilledChannels: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
@@ -818,6 +818,15 @@ class BroadcastRepository @Inject constructor(
     /** Oldest a room's next backfill needs to reach after an outage (ms): the indexer gets the
      *  last word on that stretch, without paging its whole 30 days again (iOS ee5ec98). */
     private val deepBackfillFloor = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Where the indexer's history older than what this phone paged in starts, for "Load earlier
+     *  messages" ([loadOlderHistory], iOS a512e744 `olderHistoryCursor`, `historyStartReached`).
+     *  Kept across accounts like [deepBackfilledChannels]: the room table is shared. */
+    private val olderHistory = RoomHistory.Cursors()
+
+    /** Pages of older history read whose senders couldn't all be verified yet: the room's cursor
+     *  and how often it was tried (see [loadOlderHistory]). */
+    private val olderUnverifiedTries = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
 
     /** The newest block time the indexer has shown for each room this session. A steady poll
      *  whose whole page is newer than this has a gap behind it (iOS ee5ec98). */
@@ -1069,6 +1078,7 @@ class BroadcastRepository @Inject constructor(
         synchronized(arenaLock) {
             deepBackfilledChannels.clear()
             deepBackfillResume.clear()
+            olderHistory.clear()
             failedBackfillResumes.clear()
             deepUnverifiedRetries.clear()
             indexerCoveredUntil.clear()
@@ -1411,7 +1421,7 @@ class BroadcastRepository @Inject constructor(
 
     /** Fetches history for [channelName] and merges it into the local cache. The FIRST call per
      *  channel per launch pages backwards (`before` = oldest blockTime seen) through the
-     *  indexer's whole 30-day window — a single newest page (200 rows) meant busy rooms never
+     *  last 30 days (older history loads on demand, [loadOlderHistory]) — a single newest page (200 rows) meant busy rooms never
      *  loaded anywhere near what the indexer holds. Later calls fetch just the newest page.
      *  Returns the number of rows fetched, or -1 when the indexer is unreachable (callers treat
      *  that as "no backfill", nothing user-facing breaks). */
@@ -1832,7 +1842,7 @@ class BroadcastRepository @Inject constructor(
         if (!FeaturedBroadcastChannels.isIndexerTracked(channel) || !isAppWideIndexer(base)) return
         val oldest = page.mapNotNull { it.blockTime }.minOrNull() ?: return
         val now = System.currentTimeMillis()
-        val span = IndexerAbsence.span(oldest, before, now, BroadcastRetention.INDEXER_MILLIS) ?: return
+        val span = IndexerAbsence.span(oldest, before, now) ?: return
         val onPage = page.mapNotNull { it.txId?.lowercase() }.toSet()
         val held = database.broadcastDao().deliveredInSpan(channel, networkSenderPattern(), span.first, span.last)
         if (!isCurrentWallet(turn)) return
@@ -2104,7 +2114,7 @@ class BroadcastRepository @Inject constructor(
         }
         var interrupted = false
         if (channelName !in deepBackfilledChannels) {
-            val cutoff = System.currentTimeMillis() - BroadcastRetention.INDEXER_MILLIS
+            val cutoff = System.currentTimeMillis() - BroadcastRetention.BACKFILL_WINDOW_MILLIS
             // Picking up an interrupted pager: everything newer than the recorded cursor is
             // already in the store from the attempt that recorded it.
             val resume = deepBackfillResume[channelName]
@@ -2117,7 +2127,7 @@ class BroadcastRepository @Inject constructor(
             var pagedSome = false
             while (hasMore && pagesLeft > 0) {
                 val before = oldest ?: break
-                if (before <= floor) break // older pages are pruned anyway, or already right
+                if (before <= floor) break // older pages load on demand, or are already right
                 pagesLeft -= 1
                 val page = try {
                     indexerPage(api, channelName, 200, before, isBackfill = true)
@@ -2135,7 +2145,10 @@ class BroadcastRepository @Inject constructor(
                 pagedSome = true
                 if (!stillWanted()) return -1
                 val messages = page.messages.orEmpty()
-                if (messages.isEmpty()) break
+                if (messages.isEmpty()) {
+                    hasMore = false
+                    break
+                }
                 merge(messages)
                 if (!stillWanted()) return -1
                 if (!isArena) dropRowsTheIndexerNoLongerHas(messages, before = before, base = base, channelName = channelName, turn = turn)
@@ -2147,7 +2160,7 @@ class BroadcastRepository @Inject constructor(
                 // that is all that millisecond made no progress, and steps past it instead
                 // (iOS 369794e).
                 val pageOldest = messages.mapNotNull { it.blockTime }.minOrNull()
-                oldest = if (pageOldest != null && pageOldest + 1 < before) pageOldest + 1 else pageOldest
+                oldest = RoomHistory.nextBefore(pageOldest, before)
                 if (coveredFrom != null) coveredFrom = if (hasMore) (pageOldest ?: before) else 0L
                 val next = oldest
                 if (hasMore && next != null) deepBackfillResume[channelName] = next to pagesLeft
@@ -2170,6 +2183,7 @@ class BroadcastRepository @Inject constructor(
             // Marked done only once the pager actually finishes; a paused one keeps its resume
             // cursor and the next poll continues from there.
             if (!interrupted) {
+                olderHistory.note(channelName, hasMore = hasMore, oldest = oldest)
                 deepBackfillResume.remove(channelName)
                 failedBackfillResumes.remove(channelName)
                 // Rows whose sender could not be verified yet (the REST API had no answer) were
@@ -2186,7 +2200,7 @@ class BroadcastRepository @Inject constructor(
                     deepUnverifiedRetries.remove(channelName)
                     // The whole history is in, so a send that did land has its copy to match
                     // (iOS e5a9b11).
-                    if (!isArena) settlePendingSendsFromBeforeThisRun(channelName)
+                    if (isArena) pruneExpiredMessages() else settlePendingSendsFromBeforeThisRun(channelName)
                 }
             }
         }
@@ -2196,6 +2210,61 @@ class BroadcastRepository @Inject constructor(
         if (unverified > 0) coveredFrom = null
         if (!recentUnknown) noteArenaAnswered(channelName, askedAt, coveredFrom)
         return if (interrupted) -1 else fetched
+    }
+
+    /** Whether the indexer has history of [channelName] older than what was paged in (iOS a512e744
+     *  `hasOlderMessages`). */
+    fun hasOlderHistory(channelName: String): Flow<Boolean> {
+        val channel = MessageProtocol.normalizeChannelName(channelName)
+        return olderHistory.cursors.map { channel in it }.distinctUntilChanged()
+    }
+
+    /**
+     * Pages older history in from the indexer until the room's newest [wanted] rows hold no gap,
+     * at most [RoomHistory.PAGES_PER_LOAD] pages (iOS a512e744 `loadOlderMessages`): from the
+     * indexer's edge, not from the oldest row held, so a phone that was away for months gets the
+     * gap behind its old rows filled. Nothing is read while the phone holds that much already, and
+     * nothing is removed here. False when the indexer (or the sender check) didn't answer.
+     */
+    suspend fun loadOlderHistory(channelName: String, wanted: Int): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val channel = MessageProtocol.normalizeChannelName(channelName)
+        val turn = currentWalletTurn()
+        for (step in 0 until RoomHistory.PAGES_PER_LOAD) {
+            val before = olderHistory.before(channel) ?: break
+            val api = indexerApi(channel) ?: break
+            val oldestInWindow = database.broadcastDao().nthNewestBlockTimestamp(channel, networkSenderPattern(), wanted - 1)
+            if (!isCurrentWallet(turn) || !RoomHistory.needsPage(oldestInWindow, before)) break
+            val page = try {
+                indexerPage(api, channel, 200, before, isBackfill = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isCurrentWallet(turn)) break
+                android.util.Log.w("BroadcastRepository", "Older history for $channel failed at before=$before", e)
+                return@withContext false
+            }
+            if (!isCurrentWallet(turn)) break
+            val rows = page.messages.orEmpty()
+            if (rows.isNotEmpty() && isAppWideIndexer(indexerBaseUrl(channel))) {
+                com.kachat.app.services.IndexerTrackedRooms.markServed(channel)
+            }
+            val admitted = admitIndexerRows(channel, rows, stillWanted = { isCurrentWallet(turn) })
+            if (!isCurrentWallet(turn)) break
+            // Rows whose sender couldn't be verified yet (the REST API had no answer) were left
+            // out: the same page again on the next tap, a few times before passing over them, as
+            // the backfill does (XP-012).
+            if (admitted.unknown > 0) {
+                val tries = olderUnverifiedTries[channel]?.takeIf { it.first == before }?.second ?: 0
+                if (tries < DEEP_UNVERIFIED_RETRIES) {
+                    olderUnverifiedTries[channel] = before to (tries + 1)
+                    return@withContext false
+                }
+            }
+            olderUnverifiedTries.remove(channel)
+            val pageOldest = rows.mapNotNull { it.blockTime }.minOrNull()
+            olderHistory.note(channel, hasMore = page.hasMore == true, oldest = RoomHistory.nextBefore(pageOldest, before))
+        }
+        true
     }
 
     // MARK: - Own service-room rows on this phone's clock (iOS 8d5f925, 4922804, da59726)

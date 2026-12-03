@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">Закладок пока нет</string>
     <string name="kpui_bookmarks_empty">Нажмите на закладку у любого поста, чтобы сохранить его здесь.</string>
     <string name="kpui_show_1_new_post">Показать 1 новый пост</string>
-    <string name="kpui_menu">Меню</string>
-    <string name="kpui_close_menu">Закрыть меню</string>
     <string name="kpui_add_another_post">Добавить ещё пост</string>
     <string name="kpui_be_first_to_post_in">Напишите в #%1$s первым.</string>
     <string name="kpui_couldnt_load_feed">Не удалось загрузить ленту</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">Искать в более старых постах</string>
     <string name="kpui_searched_recent">Просмотрены последние посты: %1$d. Более старые ещё не прочитаны.</string>
     <string name="kpui_share_post">Поделиться постом</string>
-    <string name="kpui_share_room_subtitle">Отправляет ссылку, которая открывает её в K, и веб-ссылку для тех, у кого его нет.</string>
     <string name="kpui_show_n_new_posts">Показать новые посты: %1$d</string>
     <string name="kpui_shows_message_in">Показывает это сообщение на языке: %1$s.</string>
     <string name="kpui_tip_in_fiat">Чаевые в %1$s, переключить на KAS</string>

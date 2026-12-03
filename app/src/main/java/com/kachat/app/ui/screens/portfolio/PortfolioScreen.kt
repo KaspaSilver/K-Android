@@ -140,6 +140,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.kachat.app.R
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.FloatingActionMenu
 import com.kachat.app.models.PortfolioTransactionEntity
 import com.kachat.app.repository.isPricePending
 import com.kachat.app.ui.theme.KaspaTeal
@@ -277,11 +279,10 @@ fun PortfolioScreen(
     // second instance re-running its init (balance refresh, push registration) for this tab.
     walletViewModel: com.kachat.app.viewmodels.WalletViewModel,
     viewModel: PortfolioViewModel = hiltViewModel(),
+    /** Pushed from the Wallet tab: a back button (iOS a512e744 `PortfolioView(embedded:)`). */
+    onBack: (() -> Unit)? = null,
 ) {
     com.kachat.app.util.AppText.init(androidx.compose.ui.platform.LocalContext.current)
-    val currentPriceUsd by viewModel.currentPriceUsd.collectAsState()
-    val priceChange24h by viewModel.priceChange24h.collectAsState()
-    val summary by viewModel.summary.collectAsState()
     val currencyCode by viewModel.currency.collectAsState()
     val portfolios by viewModel.portfolios.collectAsState()
     val activePortfolioId by viewModel.activePortfolioId.collectAsState()
@@ -320,12 +321,13 @@ fun PortfolioScreen(
 
     val valuesHidden by viewModel.valuesHidden.collectAsState()
 
-    // The floating +'s half sheet: every way to add to, import into or export this portfolio
-    // (iOS wallet 59593af). Up here with the ledger's Select state, since the + hides while
-    // rows are being selected.
-    var showActions by remember { mutableStateOf(false) }
+    // The floating +'s choices (iOS db9dc228 `actionItems`), filled in by the ledger below, which owns
+    // what they open; [actionsRequest] raises them from here. Up here with the ledger's Select state,
+    // since the + hides while rows are being selected.
+    val actionItems = remember { mutableStateOf<List<FloatingActionItem>>(emptyList()) }
+    var actionsRequest by remember { mutableStateOf(0) }
     // The + with no portfolio (every one deleted, iOS 5213b7a2, owner 2026-12-01): name one first,
-    // then the actions sheet opens on it.
+    // then the choices open on it.
     val hasNoPortfolios by viewModel.hasNoPortfolios.collectAsState()
     var showCreateFirst by remember { mutableStateOf(false) }
     var firstPortfolioName by remember { mutableStateOf("") }
@@ -334,33 +336,15 @@ fun PortfolioScreen(
     val haptic = com.kachat.app.util.rememberHaptics()
 
     val dockInset = LocalDockInset.current
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // The page runs on under the dock; its scroll ends with room to clear it.
         contentWindowInsets = WindowInsets(0),
-        // The floating glass + in the bottom-right corner, above the dock - the Addresses tab's
-        // button (iOS wallet 59593af `actionsButton`). Gone while selecting rows.
-        floatingActionButton = {
-            if (!selectingState.value) {
-                com.kachat.app.ui.theme.IosGlassFab(
-                    modifier = Modifier.padding(bottom = dockInset),
-                    onClick = {
-                        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                        if (hasNoPortfolios) {
-                            firstPortfolioName = com.kachat.app.services.PortfolioManager.defaultName(1)
-                            showCreateFirst = true
-                        } else {
-                            showActions = true
-                        }
-                    },
-                    icon = Icons.Default.Add,
-                    contentDescription = stringResource(R.string.ab_actions_a11y),
-                )
-            }
-        },
         topBar = {
             MainPageHeader(
                 title = stringResource(R.string.portfolio),
+                onBack = onBack,
                 // No backup strip (iOS 518fdc8c: on Profile only) and no connection dot.
                 actions = {
                     // One tap turns every amount on this screen into dots - for reading the
@@ -422,23 +406,14 @@ fun PortfolioScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            // The picker's own 8 of bottom padding + 36 + 5 = 49 to the squares.
+                            // The picker's own 8 of bottom padding + 36 + 5 = 49 to the Value card.
                             .padding(start = 28.dp, end = 28.dp, top = 41.dp),
                         verticalArrangement = Arrangement.spacedBy(46.dp)
                     ) {
-                        // Two tappable squares (KAS price | portfolio value) - each opens its own
-                        // full-screen chart destination. The inline summary/price/value cards were
-                        // replaced by these squares (matches iOS/desktop).
-                        PortfolioLauncherSquares(
-                            currentPriceUsd = currentPriceUsd,
-                            priceChange24h = priceChange24h,
-                            summary = summary,
-                            valueChange24hPercent = activePortfolioId
-                                ?.let { cardSummaries[it]?.todayChangePercent },
-                            currencyCode = currencyCode,
-                            onOpenPrice = { navController.navigate(PortfolioRoutes.PRICE_CHART) },
-                            onOpenValue = { navController.navigate(PortfolioRoutes.VALUE_CHART) }
-                        )
+                        // The portfolio's value over time, the whole width; it opens the full
+                        // chart. Kaspa's price moved to the Wallet tab (iOS a512e744, owner
+                        // 2026-12-02).
+                        PortfolioValueCard(viewModel) { navController.navigate(PortfolioRoutes.VALUE_CHART) }
                         // The network hashrate card left for the Explorer's Hashrate chart (iOS
                         // 961fc05a, owner 2026-11-25).
                         // Realized P&L for the year and the network fees paid (iOS 61eff0f).
@@ -454,8 +429,7 @@ fun PortfolioScreen(
                     // The Transactions section: its header 5 + 36 under the Fees card.
                     PortfolioTransactionsContent(
                         viewModel = viewModel,
-                        showActions = showActions,
-                        onShowActionsChange = { showActions = it },
+                        actionItems = actionItems,
                         selectingState = selectingState,
                         modifier = Modifier
                             .padding(top = 41.dp)
@@ -472,7 +446,30 @@ fun PortfolioScreen(
       }
     }
 
-    // No portfolio yet: name one, then the + sheet opens on it (iOS 5213b7a2).
+    // The floating + in the bottom-right corner, above the dock: every way to add to, import into or
+    // export this portfolio rises out of it (iOS db9dc228, owner 2026-12-02; a full sheet before).
+    // Gone while selecting rows.
+    if (!selectingState.value) {
+        FloatingActionMenu(
+            label = stringResource(R.string.ab_actions_a11y),
+            width = 272.dp,
+            bottomInset = dockInset,
+            items = actionItems.value,
+            openRequest = actionsRequest,
+            interceptTap = {
+                // no portfolio yet: name one first, then the choices open on it
+                if (!hasNoPortfolios) false
+                else {
+                    firstPortfolioName = com.kachat.app.services.PortfolioManager.defaultName(1)
+                    showCreateFirst = true
+                    true
+                }
+            },
+        )
+    }
+    }
+
+    // No portfolio yet: name one, then the +'s choices open on it (iOS 5213b7a2, db9dc228).
     if (showCreateFirst) {
         CreateFirstPortfolioSheet(
             name = firstPortfolioName,
@@ -483,10 +480,10 @@ fun PortfolioScreen(
                 viewModel.createPortfolio(name) { made ->
                     if (made == null) return@createPortfolio
                     haptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                    // one sheet at a time: the + sheet once this one has gone down
+                    // the choices, once this sheet has gone down
                     createFirstScope.launch {
                         kotlinx.coroutines.delay(350)
-                        showActions = true
+                        actionsRequest += 1
                     }
                 }
             },
@@ -504,9 +501,8 @@ fun PortfolioScreen(
 @Composable
 private fun PortfolioTransactionsContent(
     viewModel: PortfolioViewModel,
-    /** The floating +'s actions sheet is up (PortfolioScreen owns the + itself). */
-    showActions: Boolean,
-    onShowActionsChange: (Boolean) -> Unit,
+    /** The floating +'s choices, for PortfolioScreen's button: what they open is here. */
+    actionItems: androidx.compose.runtime.MutableState<List<FloatingActionItem>>,
     /** Select mode, shared with PortfolioScreen so the + steps aside while rows are picked. */
     selectingState: androidx.compose.runtime.MutableState<Boolean>,
     showTitle: Boolean = true,
@@ -731,126 +727,88 @@ private fun PortfolioTransactionsContent(
         }
     }
 
-    // The floating +'s half sheet (iOS wallet 59593af `actionsSheet`): adding to this portfolio,
-    // then importing and exporting it. A sheet rather than a popup menu so each row can say what
-    // it does - "Add Kaspa Address" reads as a contact until you learn otherwise. Expanded from
-    // the start, so every option shows without dragging the sheet up.
-    if (showActions) {
-        val close = { onShowActionsChange(false) }
-        ActionSheetContainer(
-            title = stringResource(R.string.portfolio),
-            subtitle = null,
-            onDismiss = close,
-        ) {
-            PortfolioActionsSectionTitle(stringResource(R.string.pf_actions_add))
-            ActionSheetRow(
-                icon = Icons.Default.Edit,
-                title = stringResource(R.string.add_transaction),
-                subtitle = stringResource(R.string.pf_add_transaction_sub),
-            ) {
-                close()
+    // The floating +'s choices (iOS db9dc228 `actionItems`): adding to this portfolio, then importing
+    // and exporting it.
+    val exportCsvToNextcloud: () -> Unit = {
+        // Same CSV as Export CSV, uploaded into the K folder.
+        viewModel.exportCsv(
+            onReady = { uri ->
+                nextcloudScope.launch {
+                    val (message, failed) = try {
+                        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        } ?: throw java.io.IOException("Couldn't write the CSV file")
+                        val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.endsWith(".csv") }
+                            ?: "${com.kachat.app.repository.PortfolioRepository.DEFAULT_EXPORT_NAME}.csv"
+                        // keepSpaces: the portfolio's name stays readable in Nextcloud (iOS 87b2a0b).
+                        val path = viewModel.nextcloud.uploadToKaChatFolder(bytes, name, "text/csv", keepSpaces = true)
+                        context.getString(R.string.pnc_saved_to, path) to false
+                    } catch (e: Exception) {
+                        context.getString(R.string.pnc_export_failed, com.kachat.app.util.UserFacingError.message(e, "Please try again")) to true
+                    }
+                    if (failed) IosToasts.error(message) else IosToasts.show(message)
+                }
+            },
+            onUnavailable = { message -> IosToasts.error(message) }
+        )
+    }
+    val exportCsv: () -> Unit = {
+        viewModel.exportCsv(
+            onReady = { uri ->
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/csv"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    // clipData carries the URI grant to targets that read the stream off
+                    // the ClipData rather than the extra.
+                    clipData = ClipData.newRawUri("Portfolio CSV", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                // No share target installed at all throws rather than showing an empty
+                // chooser; say so instead of crashing the tab.
+                try {
+                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.shell54_export_csv)))
+                } catch (e: ActivityNotFoundException) {
+                    IosToasts.error(tr(R.string.rel5_no_app_share_csv))
+                }
+            },
+            onUnavailable = { message -> IosToasts.error(message) }
+        )
+    }
+    val chattingAddress = viewModel.chattingAddress
+    val nextcloudConnected = viewModel.nextcloud.isConnected
+    // made again when what they say or offer changes, not on every redraw
+    val language = androidx.compose.ui.platform.LocalConfiguration.current.locales
+    val items = remember(chattingAddress, nextcloudConnected, language, viewModel) {
+        buildList {
+            add(FloatingActionItem(context.getString(R.string.add_transaction), Icons.Default.Edit, context.getString(R.string.pf_add_transaction_sub)) {
                 showAddDialog = true
-            }
-            ActionSheetRow(
-                icon = Icons.Default.SwapHoriz,
-                title = stringResource(R.string.add_kaspa_address),
-                subtitle = stringResource(R.string.pf_add_kaspa_address_sub),
-            ) {
-                close()
+            })
+            add(FloatingActionItem(context.getString(R.string.add_kaspa_address), Icons.Default.SwapHoriz, context.getString(R.string.pf_add_kaspa_address_sub)) {
                 addAddressPreset = null
                 showAddAddressDialog = true
-            }
+            })
             // One tap for the address the wallet itself spends from: its buys and sells, and
             // every network fee it paid for the Fees Spent card.
-            viewModel.chattingAddress?.let { chattingAddress ->
-                ActionSheetRow(
-                    icon = Icons.Default.Forum,
-                    title = stringResource(R.string.portfolio_add_chatting_address),
-                    subtitle = stringResource(R.string.portfolio_add_chatting_address_sub),
-                ) {
-                    close()
+            if (chattingAddress != null) {
+                add(FloatingActionItem(context.getString(R.string.portfolio_add_chatting_address), Icons.Default.Forum, context.getString(R.string.portfolio_add_chatting_address_sub)) {
                     addAddressPreset = chattingAddress
                     showAddAddressDialog = true
-                }
+                })
             }
-
-            PortfolioActionsSectionTitle(stringResource(R.string.pf_actions_import_export), topPadding = 8.dp)
-            ActionSheetRow(
-                icon = Icons.Default.FileDownload,
-                title = stringResource(R.string.import_csv),
-                subtitle = stringResource(R.string.pf_import_csv_sub),
-            ) {
-                close()
+            add(FloatingActionItem(context.getString(R.string.import_csv), Icons.Default.FileDownload, context.getString(R.string.pf_import_csv_sub), startsGroup = true) {
                 importCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
-            }
-            ActionSheetRow(
-                icon = Icons.Default.FileUpload,
-                title = stringResource(R.string.export_csv),
-                subtitle = stringResource(R.string.pf_export_csv_sub),
-            ) {
-                close()
-                viewModel.exportCsv(
-                    onReady = { uri ->
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/csv"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            // clipData carries the URI grant to targets that read the stream off
-                            // the ClipData rather than the extra.
-                            clipData = ClipData.newRawUri("Portfolio CSV", uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        // No share target installed at all throws rather than showing an empty
-                        // chooser; say so instead of crashing the tab.
-                        try {
-                            context.startActivity(Intent.createChooser(intent, context.getString(R.string.shell54_export_csv)))
-                        } catch (e: ActivityNotFoundException) {
-                            IosToasts.error(tr(R.string.rel5_no_app_share_csv))
-                        }
-                    },
-                    onUnavailable = { message -> IosToasts.error(message) }
-                )
-            }
+            })
+            add(FloatingActionItem(context.getString(R.string.export_csv), Icons.Default.FileUpload, context.getString(R.string.pf_export_csv_sub)) { exportCsv() })
             // Import from / Export to Nextcloud - while an account is connected (iOS aa5d783).
-            if (viewModel.nextcloud.isConnected) {
-                ActionSheetRow(
-                    icon = Icons.Default.CloudDownload,
-                    title = stringResource(R.string.pnc_import),
-                    subtitle = stringResource(R.string.pnc_import_sub),
-                ) {
-                    close()
+            if (nextcloudConnected) {
+                add(FloatingActionItem(context.getString(R.string.pnc_import), Icons.Default.CloudDownload, context.getString(R.string.pnc_import_sub)) {
                     showNextcloudImporter = true
-                }
-                ActionSheetRow(
-                    icon = Icons.Default.CloudUpload,
-                    title = stringResource(R.string.pnc_export),
-                    subtitle = stringResource(R.string.pnc_export_sub_k),
-                ) {
-                    close()
-                    // Same CSV as Export CSV, uploaded into the K folder.
-                    viewModel.exportCsv(
-                        onReady = { uri ->
-                            nextcloudScope.launch {
-                                val (message, failed) = try {
-                                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                                    } ?: throw java.io.IOException("Couldn't write the CSV file")
-                                    val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.endsWith(".csv") }
-                                        ?: "${com.kachat.app.repository.PortfolioRepository.DEFAULT_EXPORT_NAME}.csv"
-                                    // keepSpaces: the portfolio's name stays readable in Nextcloud (iOS 87b2a0b).
-                                    val path = viewModel.nextcloud.uploadToKaChatFolder(bytes, name, "text/csv", keepSpaces = true)
-                                    context.getString(R.string.pnc_saved_to, path) to false
-                                } catch (e: Exception) {
-                                    context.getString(R.string.pnc_export_failed, com.kachat.app.util.UserFacingError.message(e, "Please try again")) to true
-                                }
-                                if (failed) IosToasts.error(message) else IosToasts.show(message)
-                            }
-                        },
-                        onUnavailable = { message -> IosToasts.error(message) }
-                    )
-                }
+                })
+                add(FloatingActionItem(context.getString(R.string.pnc_export), Icons.Default.CloudUpload, context.getString(R.string.pnc_export_sub_k)) { exportCsvToNextcloud() })
             }
         }
     }
+    LaunchedEffect(items) { actionItems.value = items }
 
     // Hold a transaction: move it to another portfolio. The row itself sits on top so it's clear
     // what is moving; a portfolio that already holds the same on-chain transaction is offered but
@@ -989,19 +947,6 @@ private fun PortfolioTransactionsContent(
             resolveKns = { input -> viewModel.resolveEverywhere(input) }
         )
     }
-}
-
-/** A caption over a group of the actions sheet's rows - iOS's `actionsSectionTitle`: caption
- *  semibold, secondary, uppercase, 4 in from the rows' leading edge. */
-@Composable
-private fun PortfolioActionsSectionTitle(title: String, topPadding: androidx.compose.ui.unit.Dp = 0.dp) {
-    Text(
-        title.uppercase(),
-        color = LocalAppColors.current.textSecondary,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = topPadding),
-    )
 }
 
 /** The toast after a CSV import: how many rows, and into which portfolio (iOS wallet 59593af
@@ -1209,158 +1154,12 @@ private fun AddressEntryDialog(
     }
 }
 
-// MARK: two launcher squares (KAS price | portfolio value)
-
-@Composable
-private fun PortfolioLauncherSquares(
-    currentPriceUsd: Double?,
-    priceChange24h: Double?,
-    summary: PortfolioSummary,
-    /** Last 24 hours for the active portfolio; null until there is a sample that old. */
-    valueChange24hPercent: Double?,
-    currencyCode: String,
-    onOpenPrice: () -> Unit,
-    onOpenValue: () -> Unit
-) {
-    // iOS launcherSquares: HStack(spacing: 10).
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        LauncherSquare(
-            modifier = Modifier.weight(1f),
-            onClick = onOpenPrice,
-            title = "Kaspa",
-            value = currentPriceUsd?.let { formatUsdPrice(it, currencyCode) } ?: "—",
-            changePercent = priceChange24h,
-            headerIcon = {
-                // The KaspaLogo asset: the mark in its filled accent circle, 26pt.
-                Image(
-                    painter = painterResource(R.drawable.ic_kaspa_logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(26.dp).clip(CircleShape)
-                )
-            }
-        )
-        LauncherSquare(
-            modifier = Modifier.weight(1f),
-            onClick = onOpenValue,
-            title = tr(R.string.kp_value_8dce1),
-            value = money(summary.currentValue, currencyCode),
-            // The last 24 hours, not all-time P&L. A number that only ever grows over the life of
-            // the portfolio says nothing about today, and it sat beside the Kaspa square's 24h
-            // figure reading as though the two were comparable.
-            changePercent = valueChange24hPercent,
-            emptyChangeLabel = tr(R.string.kp_24h_change_not_available_yet_d9a7b),
-            headerIcon = {
-                // chart.line.uptrend.xyaxis in subheadline, secondary.
-                UptrendChartGlyph(size = 19.dp, color = LocalAppColors.current.textSecondary)
-            }
-        )
-    }
-}
-
-/**
- * iOS priceSquare / valueSquare: VStack(alignment: .leading, spacing: 8) in a 128pt-tall frame,
- * padded 14 (156 in all) on the 18pt glass card - the header row (HStack(spacing: 8): icon, the
- * subheadline-semibold secondary title, a caption chevron), then the value at the bottom (22
- * bold), then the 24h badge.
- */
-@Composable
-private fun LauncherSquare(
-    modifier: Modifier,
-    onClick: () -> Unit,
-    title: String,
-    value: String,
-    changePercent: Double?,
-    headerIcon: @Composable () -> Unit,
-    /** Shown in place of the badge when there is no change to report. A fresh portfolio has no
-     *  24h move, and 0.00% would be a claim rather than an absence. */
-    emptyChangeLabel: String? = null,
-) {
-    Column(
-        modifier = modifier
-            .height(156.dp)
-            .iosGlass(18.dp)
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            headerIcon()
-            Text(
-                title,
-                color = LocalAppColors.current.textSecondary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                maxLines = 1,
-                modifier = Modifier.weight(1f)
-            )
-            PortfolioChevron()
-        }
-        Spacer(Modifier.weight(1f))
-        Text(
-            value,
-            color = LocalAppColors.current.textPrimary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 22.sp,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (changePercent != null) {
-            PortfolioChangeBadge(changePercent)
-        } else if (emptyChangeLabel != null) {
-            Text(
-                emptyChangeLabel,
-                color = LocalAppColors.current.textSecondary,
-                fontSize = 11.sp,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-/** iOS changeBadge: arrow.up / arrow.down (caption2) and the percentage (footnote semibold), 2
- *  apart, green or red. */
-@Composable
-private fun PortfolioChangeBadge(percent: Double) {
-    val positive = percent >= 0
-    val color = if (positive) LocalAppColors.current.success else LocalAppColors.current.danger
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        Icon(
-            if (positive) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(15.dp)
-        )
-        Text(
-            "${String.format(Locale.US, "%.2f", kotlin.math.abs(percent))}%",
-            color = color,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp
-        )
-    }
-}
-
-/** SF Symbols' chevron.right at caption size (~11pt tall, thin), in secondary grey. */
-@Composable
-private fun PortfolioChevron() {
-    val color = LocalAppColors.current.textSecondary
-    Canvas(modifier = Modifier.size(width = 6.dp, height = 11.dp)) {
-        val inset = 1.6.dp.toPx() / 2f
-        val path = Path().apply {
-            moveTo(inset, inset)
-            lineTo(size.width - inset, size.height / 2f)
-            lineTo(inset, size.height - inset)
-        }
-        drawPath(path, color = color, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-}
-
 /**
  * SF Symbols' chart.line.uptrend.xyaxis, drawn: an L of axes with a line zig-zagging up to an
  * arrowhead at the top right. Material has no glyph with both the axes and the rising line.
  */
 @Composable
-private fun UptrendChartGlyph(size: Dp, color: Color) {
+internal fun UptrendChartGlyph(size: Dp, color: Color) {
     Canvas(modifier = Modifier.size(size)) {
         val u = this.size.minDimension / 24f
         val w = 1.7f * u
@@ -1710,7 +1509,7 @@ private fun PortfolioBigChart(
 }
 
 /** How to name the selected range beside the change figure (iOS `priceRangeLabel`). */
-private fun rangeLabelFor(days: Int, ytdDays: Int): String = when {
+internal fun rangeLabelFor(days: Int, ytdDays: Int): String = when {
     days == ytdDays -> "YTD"
     days == com.kachat.app.repository.PortfolioRepository.ALL_TIME_DAYS -> "All"
     days == 1 -> "24h"
@@ -1848,7 +1647,7 @@ private fun MarketStatsCard(marketCap: Double?, rank: Int?, currencyCode: String
 private val LocalPortfolioValuesHidden = compositionLocalOf { false }
 
 /** What the eye shows instead of a number. */
-private const val MASKED_AMOUNT = "••••••"
+internal const val MASKED_AMOUNT = "••••••"
 
 /** iOS chartMoney: an amount in whatever the chart counts in, masked by the eye. */
 private fun chartMoneyText(

@@ -405,70 +405,40 @@ internal object InAppBrowserRules {
 }
 
 /**
- * Help hub - Settings > Help since iOS 148a5331 (it was Profile > Help), matching iOS's
- * ProfileHelpView: the Welcome Guide, replayable here, then the .kachat Names and kUSDT guides.
+ * Settings > Help & About, the guides (iOS a512e744 `HelpGuidesSection`; a page of its own before): the
+ * Welcome Guide, replayable here, then the .kachat Names and kUSDT guides.
  */
-@androidx.compose.material3.ExperimentalMaterial3Api
 @Composable
-fun HelpScreen(
-    onBack: () -> Unit,
+fun HelpGuidesSection(
     onWelcomeGuide: () -> Unit,
     /** KaPay's .kachat Names Guide (iOS 148a5331 `KachatSetupGuideView`), full screen. */
-    onKachatNamesGuide: (() -> Unit)? = null,
+    onKachatNamesGuide: () -> Unit,
     /** KaPay's kUSDT Guide (iOS 148a5331 `TokenGuideView`), pushed. */
-    onKusdtGuide: (() -> Unit)? = null,
+    onKusdtGuide: () -> Unit,
 ) {
-    val colors = LocalAppColors.current
-    androidx.compose.material3.Scaffold(
-        containerColor = colors.background,
-        // A large title, pushed inside the Profile tab (iOS ProfileHelpView,
-        // `.navigationBarTitleDisplayMode(.large)`): the dock stays, like KaChat Bots.
-        topBar = { MainPageHeader(title = androidx.compose.ui.res.stringResource(com.kachat.app.R.string.help), onBack = onBack, showStatus = false) },
-        // Runs on under the dock, as iOS's content runs on under its tab bar.
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp, bottom = LocalDockInset.current),
-        ) {
-            androidx.compose.material3.Surface(
-                color = colors.surface,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column {
-                    HelpRow(
-                        androidx.compose.material.icons.Icons.Default.AutoAwesome,
-                        androidx.compose.ui.res.stringResource(com.kachat.app.R.string.welcome_guide),
-                        androidx.compose.ui.res.stringResource(com.kachat.app.R.string.kg_welcome_body),
-                        onWelcomeGuide,
-                    )
-                    // KaPay's two guides (iOS 148a5331, all-in-one), beside the Welcome Guide.
-                    if (onKachatNamesGuide != null) {
-                        androidx.compose.material3.HorizontalDivider(color = colors.divider, thickness = 0.5.dp, modifier = Modifier.padding(start = 60.dp))
-                        HelpRow(
-                            // iOS person.text.rectangle
-                            androidx.compose.material.icons.Icons.Outlined.Badge,
-                            androidx.compose.ui.res.stringResource(com.kachat.app.R.string.kg_names_help_title),
-                            androidx.compose.ui.res.stringResource(com.kachat.app.R.string.kg_names_help_body),
-                            onKachatNamesGuide,
-                        )
-                    }
-                    if (onKusdtGuide != null) {
-                        androidx.compose.material3.HorizontalDivider(color = colors.divider, thickness = 0.5.dp, modifier = Modifier.padding(start = 60.dp))
-                        HelpRow(
-                            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.icon,
-                            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.title(),
-                            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.subtitle(),
-                            onKusdtGuide,
-                        )
-                    }
-                }
-            }
-        }
+    SettingsFormSection(title = stringResource(R.string.help)) {
+        HelpRow(
+            Icons.Default.AutoAwesome,
+            stringResource(R.string.welcome_guide),
+            stringResource(R.string.kg_welcome_body),
+            onWelcomeGuide,
+        )
+        // KaPay's two guides (iOS 148a5331, all-in-one), beside the Welcome Guide.
+        SettingsDivider(inset = 60.dp)
+        HelpRow(
+            // iOS person.text.rectangle
+            Icons.Outlined.Badge,
+            stringResource(R.string.kg_names_help_title),
+            stringResource(R.string.kg_names_help_body),
+            onKachatNamesGuide,
+        )
+        SettingsDivider(inset = 60.dp)
+        HelpRow(
+            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.icon,
+            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.title(),
+            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.subtitle(),
+            onKusdtGuide,
+        )
     }
 }
 

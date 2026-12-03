@@ -15,13 +15,13 @@ object PublicChatLink {
     fun webUrl(channel: String): String = "https://$WEB_HOST/broadcast/$channel"
 
     /**
-     * The share sheet's text for a room invite (iOS `publicChatRoomShareText`): one human line and
+     * What sharing a room copies (iOS `publicChatRoomShareText`): one human line and
      * the kachat.app link, never a bare kachat:// line. Through the same gate an incoming link goes
      * through, so a share never emits a link this app would refuse (a stray "#" is stripped).
      */
     fun shareText(channel: String): String {
         val normalized = normalizeAndValidateChannel(channel) ?: MessageProtocol.normalizeChannelName(channel)
-        return "Join #$normalized on KaChat.\n\n${webUrl(normalized)}"
+        return "Join #$normalized on K.\n\n${webUrl(normalized)}"
     }
 
     /**

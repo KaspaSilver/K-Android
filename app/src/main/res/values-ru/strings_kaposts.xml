@@ -14,7 +14,7 @@
     <string name="feed54_tip_from_unreadable">Чаевые не отправлены: адрес «Чаевые с» сейчас не читается.</string>
     <string name="feed54_tip_minimum_footer">Сеть принимает чаевые не меньше %1$s.</string>
     <string name="feed54_tip_no_price">Чаевые не отправлены: нет свежего курса KAS, чтобы перевести %1$s в KAS.</string>
-    <string name="feed54_tip_too_small">Чаевые не отправлены: сеть принимает чаевые не меньше %1$s. Измените чаевые по умолчанию в Настройки &gt; Персонализация &gt; Чаевые.</string>
+    <string name="feed54_tip_too_small">Чаевые не отправлены: сеть принимает чаевые не меньше %1$s. Измените чаевые по умолчанию в Настройки &gt; Чаты и посты &gt; Чаевые.</string>
     <string name="feed54_tipped">Отправлены чаевые %1$s для %2$s</string>
     <string name="feed54_tipped_privately">Отправлены приватные чаевые %1$s для %2$s</string>
     <string name="feed54_unfollow_posted">Отписка опубликована в сети</string>
@@ -41,7 +41,7 @@
     <string name="kaposts_likes">Лайки</string>
     <string name="kaposts_no_tips_yet">Чаевых пока нет.</string>
     <string name="kaposts_not_on_testnet">Посты пока недоступны в тестнете</string>
-    <string name="kaposts_not_on_testnet_sub">Для тестовой сети нет индексатора постов. Выключите тестовую сеть в Настройки &gt; Настройки подключения, чтобы читать и публиковать в основной сети.</string>
+    <string name="kaposts_not_on_testnet_sub">Для тестовой сети нет индексатора постов. Выключите тестовую сеть в Настройки &gt; Дополнительно, чтобы читать и публиковать в основной сети.</string>
     <string name="kaposts_poll_days_left">осталось %1$d дн.</string>
     <string name="kaposts_poll_final_results">%1$s · Итоговые результаты</string>
     <string name="kaposts_poll_hours_left">осталось %1$d ч</string>
@@ -83,7 +83,7 @@
     <string name="kp5_tip_in_ask_footer">«Чаевые» каждый раз спрашивает, отправить Kaspa или kUSDT.</string>
     <string name="kp5_tip_in_kusdt_footer">«Чаевые» отправляет kUSDT на адрес для чата получателя. Чаевые в kUSDT не учитываются в посте.</string>
     <string name="kp5_tip_not_counted">Не учитываются в посте</string>
-    <string name="kp5_tip_set_in_settings">Выберите, что отправляет «Чаевые», в Настройки &gt; Персонализация &gt; Чаевые.</string>
+    <string name="kp5_tip_set_in_settings">Выберите, что отправляет «Чаевые», в Настройки &gt; Чаты и посты &gt; Чаевые.</string>
     <string name="kp5_tip_title">Чаевые</string>
     <string name="kp5_tip_what_in">В чём вы даёте чаевые?</string>
     <string name="l53_already_in_your_language">Уже на вашем языке</string>

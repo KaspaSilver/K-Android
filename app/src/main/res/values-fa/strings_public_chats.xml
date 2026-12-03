@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">در حال رمزگذاری…</string>
     <string name="pc_room_voice_receiving">در حال دریافت… %1$d از %2$d</string>
     <string name="pc_room_voice_recording">در حال ضبط ...</string>
-    <string name="pc_rooms53_day_one">%1$d روز</string>
-    <string name="pc_rooms53_days">%1$d روز</string>
     <string name="pc_rooms54_failed_to_edit">ویرایش ناموفق بود: %1$s</string>
     <string name="pc_rooms54_failed_to_send">ارسال ناموفق بود: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">ارسال پیام صوتی ناموفق بود: %1$s</string>

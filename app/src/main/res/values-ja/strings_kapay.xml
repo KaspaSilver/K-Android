@@ -21,7 +21,6 @@
     <string name="import_action">インポート</string>
     <string name="import_csv">CSVをインポート</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">24時間の変動はまだ利用できません</string>
     <string name="kp_about_amount">約%1$s</string>
     <string name="kp_add_61cc5">追加</string>
     <string name="kp_add_kaspa_address_5dd6b">Kaspaアドレスを追加</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">メモ (任意)</string>
     <string name="paste_from_clipboard">クリップボードから貼り付け</string>
     <string name="paste_kpub">kpubを貼り付け</string>
-    <string name="pf_actions_add">追加</string>
-    <string name="pf_actions_import_export">インポートとエクスポート</string>
     <string name="pf_add_kaspa_address_sub">アドレスの残高をこのポートフォリオの一部として追跡します。</string>
     <string name="pf_add_transaction_sub">購入または売却を手動で記録します。</string>
     <string name="pf_export_csv_sub">このポートフォリオの取引をファイルに書き出します。</string>

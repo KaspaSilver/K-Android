@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats as one filtered list, the shared action button (iOS db9dc228) -->
+<resources>
+    <string name="db9_all">Tümü</string>
+    <string name="db9_choose_what_to_show">Neyin gösterileceğini seç</string>
+    <string name="db9_add_room_hint">Herkese açık bir sohbete katıl veya kendininkini oluştur.</string>
+    <string name="db9_pin_limit">En fazla 8 tane sabitleyebilirsin. Önce birini kaldır.</string>
+</resources>

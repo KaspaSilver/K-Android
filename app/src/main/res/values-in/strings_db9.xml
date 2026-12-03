@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats as one filtered list, the shared action button (iOS db9dc228) -->
+<resources>
+    <string name="db9_all">Semua</string>
+    <string name="db9_choose_what_to_show">Pilih yang ditampilkan</string>
+    <string name="db9_add_room_hint">Bergabung ke obrolan publik, atau buat sendiri.</string>
+    <string name="db9_pin_limit">Anda bisa menyematkan hingga 8. Lepas satu dulu.</string>
+</resources>

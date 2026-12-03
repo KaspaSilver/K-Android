@@ -66,7 +66,9 @@ import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SaveAlt
-import androidx.compose.material.icons.outlined.CellTower
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.MiscellaneousServices
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -76,12 +78,9 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.MonetizationOn
-import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.ui.draw.drawBehind
@@ -209,6 +208,8 @@ fun ChatThreadScreen(
     val isPrivateChat = contactId.lowercase() in chatRequestState.privateChats
     // A bot only takes text and Kaspa: + offers only Send Kaspa (iOS d1844582).
     val isBotChat = com.kachat.app.models.KaChatBot.isBot(contactId)
+    // Opened with the Chats filter hiding it (a notification): the filter goes back to All (iOS db9dc228).
+    LaunchedEffect(isBotChat) { ChatsFilterRoute.openedBot = isBotChat }
     // The thread answered at least once, so an existing bot chat never flashes the prompt below
     // on the way in (iOS hasPerformedInitialSetup).
     var botThreadLoaded by remember(contactId) { mutableStateOf(false) }
@@ -5242,7 +5243,22 @@ fun ManageAddressesHiddenScreen(
                     }
                 }
                 qrAddress?.let { address ->
-                    QrCodeOverlay(value = address, onDismiss = { qrAddress = null })
+                    // the shared receive screen, as Manage Addresses' rows (iOS 709ab132: one look
+                    // for every QR)
+                    val entry = addresses.firstOrNull { it.address == address }
+                    val quantum = entry?.isQuantum == true
+                    QrPageSheet(onDismiss = { qrAddress = null }, white = false) {
+                        AddressReceivePage(dismiss = QrPageDismiss.CLOSE, onDismiss = { qrAddress = null }) {
+                            AddressReceiveView(
+                                title = stringResource(R.string.receive_kaspa),
+                                address = address,
+                                addressLabel = entry?.displayLabel,
+                                privacyNote = if (quantum) ReceiveNotes.quantumAddress() else ReceiveNotes.spendingAddress(),
+                                notes = if (quantum) listOf(ReceiveNotes.kaspaOnly(), ReceiveNotes.noKusdtOnQuantum()) else listOf(ReceiveNotes.kaspaAndKusdt()),
+                                icon = { KaspaLogoIcon() },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -5814,6 +5830,8 @@ fun SpendingAddressSendFlow(
     /** Pre-fills the recipient (Address Book > Send KAS, iOS `WithdrawKaspaView(prefillAddress:)`);
      *  it stays editable. */
     prefillAddress: String? = null,
+    /** What the pre-filled address is called, when nothing else names it (Donate to K, iOS a512e744). */
+    prefillName: String? = null,
     /** Someone's payment request (a tapped or pasted link, iOS c6851d6 `WithdrawKaspaView
      *  (paymentRequest:)`): its address is locked in, its amount and memo filled in. A request
      *  pasted into the recipient field does the same (not in Compound). */
@@ -6355,6 +6373,7 @@ fun SpendingAddressSendFlow(
         com.kachat.app.services.AddressBookManager.shared?.entry(trimmedRecipient)?.customName
     }
     val recipientName = knsResolvedDomain ?: savedRecipientName
+        ?: prefillName?.takeIf { trimmedRecipient == prefillAddress }
     val sourceName = if (isCompoundMode) stringResource(R.string.send_this_address) else sendSourceTitle(source)
     val feeText = totalFeeSompi?.let { "${KaspaUnit.plain(it)} ${KaspaUnit.symbol}" }
     val openFeeEditor: () -> Unit = {
@@ -8937,8 +8956,8 @@ fun SettingsScreen(
     settingsViewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    /** Settings > KaPost (iOS 148a5331 `KaPostsSettingsView(embedded: true)`). */
-    var showKaPostSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    /** Donate to K's Send Kaspa is up (iOS a512e744). */
+    var showDonate by remember { mutableStateOf(false) }
     val balance by walletViewModel.fullBalance.collectAsState()
     val dotColorHex by connectionViewModel.dotColorHex.collectAsState()
     val biometricSeedPhraseEnabled by walletViewModel.biometricSeedPhraseEnabled.collectAsState()
@@ -9083,11 +9102,8 @@ fun SettingsScreen(
             // A Form's first header sits 4 under the inline bar.
             if (sectionKey != null) Spacer(Modifier.height(4.dp))
             if (sectionKey == null) {
-                if (showKaPostSettings) {
-                    KaPostsSettingsScreen(onBack = { showKaPostSettings = false })
-                }
-                // Flat hub list (iOS d1844582): no section titles, alphabetical down to the wipe
-                // row, in one card. Delete Account stays apart below.
+                // Seven, most used first (iOS a512e744, owner 2026-12-02; fourteen in alphabetical
+                // order before). An option goes in one of these, not in a row of its own here.
                 Spacer(Modifier.height(8.dp))
                 Surface(
                     color = LocalAppColors.current.surface,
@@ -9095,126 +9111,55 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column {
-                    SettingsNavigationItem(stringResource(R.string.about), Icons.Outlined.Info, onClick = { navController.navigate("settings_section/about") })
+                    SettingsNavigationItem(stringResource(R.string.a51settings_account), Icons.Outlined.AccountCircle, onClick = { navController.navigate("settings_section/account") })
                     SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.account_name), Icons.Outlined.Edit, onClick = { navController.navigate("settings_section/account_name") })
-                    SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.settings_back_up_account), Icons.Outlined.Key, onClick = { navController.navigate("settings_section/back_up_account") })
-                    SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.chats), Icons.Outlined.Forum, onClick = { navController.navigate("settings_section/chats") })
-                    SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.connection), Icons.Outlined.CellTower, onClick = { navController.navigate("settings_section/connection") })
-                    SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.customization), Icons.Outlined.Brush, onClick = { navController.navigate("settings_section/customization") })
-                    SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.diagnostics), Icons.Outlined.MonitorHeart, onClick = { navController.navigate("settings_section/diagnostics") })
-                    SettingsDivider(inset = IosRowTextInset)
-                    // Help, moved from the old Profile screen.
-                    SettingsNavigationItem(stringResource(R.string.help), Icons.AutoMirrored.Outlined.HelpOutline, onClick = { navController.navigate("help") })
-                    SettingsDivider(inset = IosRowTextInset)
-                    // Chats / Wallet subpages (4.0, matches iOS).
                     SettingsNavigationItem(stringResource(R.string.notifications), Icons.Outlined.NotificationsActive, onClick = { navController.navigate("settings_section/notifications") })
                     SettingsDivider(inset = IosRowTextInset)
-                    // KaPost's own settings (tips, cool down), here since iOS 148a5331 rather than in
-                    // the feed's menu. Under its name, Posts, in the alphabetical list (iOS 01f71184,
-                    // release audit).
-                    // gone with Posts switched off (Customization > Kaspa Hub, iOS 09c9e601)
-                    val settingsPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
-                    if (settingsPostsOn) {
-                        SettingsNavigationItem(stringResource(R.string.tab_posts), com.kachat.app.ui.AppTab.KAPOSTS.hubIcon, onClick = { showKaPostSettings = true })
-                        SettingsDivider(inset = IosRowTextInset)
-                    }
-                    SettingsNavigationItem(stringResource(R.string.security), com.kachat.app.ui.theme.IosSymbols.LockShield, onClick = { navController.navigate("settings_section/security") })
+                    SettingsNavigationItem(settingsSectionTitle("chats"), Icons.Outlined.Forum, onClick = { navController.navigate("settings_section/chats") })
+                    SettingsDivider(inset = IosRowTextInset)
+                    SettingsNavigationItem(stringResource(R.string.appearance), Icons.Outlined.Brush, onClick = { navController.navigate("settings_section/appearance") })
                     SettingsDivider(inset = IosRowTextInset)
                     SettingsNavigationItem(stringResource(R.string.storage), Icons.Outlined.Storage, onClick = { navController.navigate("settings_section/storage") })
                     SettingsDivider(inset = IosRowTextInset)
-                    // Tapping only opens the half sheet that asks; nothing is wiped until a choice
-                    // there (iOS 76aec44f, which also retired Danger Zone).
-                    val resyncPhase by chatViewModel.restoreCoordinator.phase.collectAsState()
-                    val resyncInFlight = resyncPhase is com.kachat.app.services.BackupRestoreCoordinator.Phase.Running
-                    SettingsActionItem(
-                        stringResource(R.string.wipe_resync_incoming),
-                        Icons.Default.Sync,
-                        if (resyncInFlight) KaspaTeal.copy(alpha = 0.4f) else KaspaTeal,
-                        labelColor = if (resyncInFlight) LocalAppColors.current.textPrimary.copy(alpha = 0.4f) else LocalAppColors.current.textPrimary,
+                    SettingsNavigationItem(stringResource(R.string.a51settings_advanced), Icons.Outlined.MiscellaneousServices, onClick = { navController.navigate("settings_section/advanced") })
+                    SettingsDivider(inset = IosRowTextInset)
+                    SettingsNavigationItem(stringResource(R.string.a51settings_help_and_about), Icons.AutoMirrored.Outlined.HelpOutline, onClick = { navController.navigate("settings_section/help") })
+                    }
+                }
+                // Donate to K, on its own under the list (iOS a512e744, owner 2026-12-02): Send Kaspa
+                // with the address filled in, so it opens on From. Mainnet only: testnet coins aren't
+                // worth giving.
+                val donateFrom by walletViewModel.address.collectAsState()
+                if (donateFrom != null && com.kachat.app.util.KaspaNetwork.launch == com.kachat.app.util.KaspaNetwork.Type.MAINNET) {
+                    val donateHaptic = com.kachat.app.util.rememberHaptics()
+                    Surface(
+                        color = LocalAppColors.current.surface,
+                        shape = RoundedCornerShape(26.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (!resyncInFlight) showResyncScopeDialog = true
-                    }
-                    }
-                }
-                // Settings' last row (Log Out moved to Profile, iOS d1844582): its own section at
-                // the very bottom, apart from the category rows, so it is easy to find and hard to
-                // hit by accident.
-                var showDeleteAccount by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                // The seed phrase or backup steps opened over the Delete warning, which they close
-                // back to (iOS shows them as a sheet over it).
-                var returnToDeleteAccount by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                LaunchedEffect(Unit) {
-                    if (returnToDeleteAccount) {
-                        returnToDeleteAccount = false
-                        showDeleteAccount = true
-                    }
-                }
-                Surface(
-                    color = LocalAppColors.current.surface,
-                    shape = RoundedCornerShape(26.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
                         SettingsActionItem(
-                            stringResource(R.string.delete_account),
-                            Icons.Outlined.Delete,
-                            LocalAppColors.current.danger,
-                        ) { showDeleteAccount = true }
-                    }
-                }
-                if (showDeleteAccount) {
-                    val backupPendingAddresses by walletViewModel.accountBackupStatus.pendingAddresses.collectAsState()
-                    val activeAddress by walletViewModel.address.collectAsState()
-                    fun openOverWarning(route: String) {
-                        unlockAccountBackup(context, biometricSeedPhraseEnabled) {
-                            showDeleteAccount = false
-                            returnToDeleteAccount = true
-                            navController.navigate(route)
+                            stringResource(R.string.a51settings_donate),
+                            Icons.Default.Favorite,
+                            KaspaTeal,
+                            labelColor = LocalAppColors.current.textPrimary,
+                        ) {
+                            donateHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                            showDonate = true
                         }
                     }
-                    DeleteAccountSheet(
-                        confirmSubtitle = stringResource(R.string.removes_this_account_and_its_data_from),
-                        notBackedUp = activeAddress != null && activeAddress in backupPendingAddresses,
-                        onViewSeedPhrase = { openOverWarning("seed_phrase") },
-                        onBackUp = { openOverWarning("account_backup") },
-                        // Deleting asks the device's lock first (iOS d1844582).
-                        onConfirm = {
-                            context.authenticateWithDeviceCredential(
-                                title = context.getString(R.string.confirm_deleting_account),
-                                onSuccess = { walletViewModel.deleteCurrentAccount() },
-                            )
-                        },
-                        onDismiss = { showDeleteAccount = false },
-                    )
                 }
             }
 
-            if (sectionKey == "about") {
-                AccountAboutPage(
-                    viewModel = walletViewModel,
-                    onOpenLicenses = { navController.navigate("open_source_licenses") },
-                    onOpenTerms = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.TERMS_OF_USE) },
-                )
-            }
-
-            if (sectionKey == "account_name") {
-                AccountNamePage(viewModel = walletViewModel)
-            }
-
-            if (sectionKey == "back_up_account") {
-                // iOS backUpAccountPage: Complete Your Backup while it's owed, then the words,
-                // straight in behind the biometric gate when enabled, and the card backup.
+            if (sectionKey == "account") {
+                // Who this account is and what protects it (iOS a512e744 `accountPage`): its name, its
+                // backup (Complete Your Backup while it's owed, the words behind the biometric gate
+                // when enabled, and the card), the biometric switches, and Delete Account.
+                AccountNameSection(viewModel = walletViewModel)
                 val accountAddress by walletViewModel.address.collectAsState()
                 val backupPendingAddresses by walletViewModel.accountBackupStatus.pendingAddresses.collectAsState()
                 val backupOwed = accountAddress != null && accountAddress in backupPendingAddresses
                 if (backupOwed) {
-                    SettingsFormSection(title = null, first = true) {
+                    SettingsFormSection(title = null) {
                         SettingsActionItem(
                             stringResource(R.string.settings_complete_your_backup),
                             Icons.Filled.GppMaybe,
@@ -9225,7 +9170,7 @@ fun SettingsScreen(
                         }
                     }
                 }
-                SettingsFormSection(title = null, first = !backupOwed) {
+                SettingsFormSection(title = stringResource(R.string.settings_back_up_account)) {
                     SettingsActionItem(stringResource(R.string.view_seed_phrase), Icons.Outlined.Key, KaspaTeal, labelColor = LocalAppColors.current.textPrimary) {
                         if (biometricSeedPhraseEnabled) {
                             context.authenticateWithDeviceCredential(
@@ -9246,15 +9191,74 @@ fun SettingsScreen(
                         }
                     }
                 }
+                SettingsFormSection(title = stringResource(R.string.security)) {
+                    // Shared with the accounts screen's App Settings (see AppSettingsScreen.kt) -
+                    // every row is app-wide, so both entry points render the exact same items.
+                    SecuritySettingsItems(walletViewModel = walletViewModel)
+                }
+                // Last on Account, apart from the rest. Never blocked by a missing backup, only
+                // warned about.
+                var showDeleteAccount by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                // The seed phrase or backup steps opened over the Delete warning, which they close
+                // back to (iOS shows them as a sheet over it).
+                var returnToDeleteAccount by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    if (returnToDeleteAccount) {
+                        returnToDeleteAccount = false
+                        showDeleteAccount = true
+                    }
+                }
+                SettingsFormSection(title = null) {
+                    SettingsActionItem(
+                        stringResource(R.string.delete_account),
+                        Icons.Outlined.Delete,
+                        LocalAppColors.current.danger,
+                    ) { showDeleteAccount = true }
+                }
+                if (showDeleteAccount) {
+                    fun openOverWarning(route: String) {
+                        unlockAccountBackup(context, biometricSeedPhraseEnabled) {
+                            showDeleteAccount = false
+                            returnToDeleteAccount = true
+                            navController.navigate(route)
+                        }
+                    }
+                    DeleteAccountSheet(
+                        confirmSubtitle = stringResource(R.string.removes_this_account_and_its_data_from),
+                        notBackedUp = backupOwed,
+                        onViewSeedPhrase = { openOverWarning("seed_phrase") },
+                        onBackUp = { openOverWarning("account_backup") },
+                        // Deleting asks the device's lock first (iOS d1844582).
+                        onConfirm = {
+                            context.authenticateWithDeviceCredential(
+                                title = context.getString(R.string.confirm_deleting_account),
+                                onSuccess = { walletViewModel.deleteCurrentAccount() },
+                            )
+                        },
+                        onDismiss = { showDeleteAccount = false },
+                    )
+                }
             }
 
-            if (sectionKey == "customization") {
-                // iOS customizationPage: one section - the three pickers and Show Fee Estimate (no
-                // ending switch since iOS 522fd9f4: names are always bare).
-                SettingsFormSection(
-                    title = stringResource(R.string.customization),
-                ) {
-                    // Appearance / Language / Currency are shared with the accounts screen's App
+            if (sectionKey == "help") {
+                // Help & About (iOS a512e744 `HelpAndAboutPage`): the guides, then About.
+                HelpGuidesSection(
+                    onWelcomeGuide = { navController.navigate("welcome_guide") },
+                    onKachatNamesGuide = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KACHAT_NAMES_GUIDE) },
+                    onKusdtGuide = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.TOKEN_GUIDE) },
+                )
+                AboutSection(
+                    viewModel = walletViewModel,
+                    onOpenLicenses = { navController.navigate("open_source_licenses") },
+                    onOpenTerms = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.TERMS_OF_USE) },
+                )
+            }
+
+            if (sectionKey == "appearance") {
+                // iOS customizationPage: one section - the three pickers, Show Fee Estimate and Show
+                // Profile Badge (no ending switch since iOS 522fd9f4: names are always bare).
+                SettingsFormSection(title = null, first = true) {
+                    // Theme / Language / Currency are shared with the accounts screen's App
                     // Settings (iOS AppWideCustomizationPickers); the fee estimate belongs to this
                     // account's Settings only.
                     AppWideCustomizationPickers(walletViewModel)
@@ -9277,38 +9281,21 @@ fun SettingsScreen(
                 SettingsFormSection(title = null, footer = stringResource(R.string.hub09c_choose_footer)) {
                     KaspaHubSettingsRow(onClick = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KASPA_HUB) })
                 }
-                // What Tip sends, the same in KaPost and in a 1:1 chat's + (owner's call, iOS
-                // 518fdc8c: moved here from Settings > KaPost). No Customize Dock: the dock is
-                // fixed (owner's call, iOS 518fdc8c).
-                var showTippingSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                SettingsFormSection(title = null, footer = stringResource(R.string.shell54_tipping_footer)) {
-                    SettingsNavigationItem(stringResource(R.string.kpui_tipping), Icons.Outlined.CardGiftcard, onClick = { showTippingSettings = true })
-                }
-                if (showTippingSettings) {
-                    KaPostsTippingSettingsScreen(onBack = { showTippingSettings = false })
-                }
             }
 
-            if (sectionKey == "security") {
-                SettingsFormSection(title = stringResource(R.string.security)) {
-                    // Shared with the accounts screen's App Settings (see AppSettingsScreen.kt) -
-                    // every row is app-wide, so both entry points render the exact same items.
-                    SecuritySettingsItems(walletViewModel = walletViewModel)
-                }
-            }
-
-            if (sectionKey == "connection") {
-                ConnectionHubSections(
+            if (sectionKey == "advanced") {
+                AdvancedSettingsSections(
                     explorerName = kaspaExplorer.displayName,
                     onOpenConnectionSettings = { navController.navigate("connection_settings") },
                     onOpenExplorer = { navController.navigate("kaspa_explorer_settings") },
+                    onOpenDiagnostics = { navController.navigate("settings_section/diagnostics") },
                 )
             }
 
             if (sectionKey == "notifications") {
                 // The master switch, at the top of the page it governs (iOS NotificationsHubPage):
                 // push carries wallet activity and group mentions too, so it sits above the
-                // per-feature pages rather than inside one of them. No header, as on iOS.
+                // per-feature sections rather than inside one of them. No header, as on iOS.
                 SettingsFormSection(title = null, first = true) {
                     Row(
                         modifier = Modifier
@@ -9364,31 +9351,20 @@ fun SettingsScreen(
                     )
                 }
 
-                // One page per feature, in iOS's order and symbols (bubbles, banknote).
-                SettingsFormSection(title = stringResource(R.string.notifications)) {
-                    SettingsNavigationItem(stringResource(R.string.chats), Icons.Outlined.Forum, onClick = {
-                        navController.navigate("notification_settings")
-                    })
-                    SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.notifications_wallet), Icons.Outlined.Payments, onClick = {
-                        navController.navigate("wallet_notification_settings")
-                    })
-                    // KaPost's kinds (iOS 148a5331); Public Chats rooms keep their own bells. Gone
-                    // with Posts switched off (iOS 09c9e601).
-                    val notificationsPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
-                    if (notificationsPostsOn) {
-                        SettingsDivider(inset = IosRowTextInset)
-                        SettingsNavigationItem(stringResource(R.string.tab_posts), com.kachat.app.ui.AppTab.KAPOSTS.hubIcon, onClick = {
-                            navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KAPOSTS_NOTIFICATIONS)
-                        })
-                    }
-                }
+                // All on this page (iOS a512e744, owner 2026-12-02; a page each for Chats, Wallet and
+                // Posts before). Chats, groups and public chats are switched on their own screens.
+                SoundNotificationSection(settingsViewModel)
+                WalletNotificationSection(settingsViewModel)
+                // Posts' kinds (iOS 148a5331); public chats keep their own bells, in each room. Gone
+                // with Posts switched off (iOS 09c9e601).
+                val notificationsPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+                if (notificationsPostsOn) PostsNotificationSection()
             }
 
             if (sectionKey == "chats") {
                 // Who Can Message You? first, in its own card (iOS 2026-11-23 `WhoCanMessageRow`).
                 WhoCanMessageSettingsSection(onOpen = { navController.navigate(WhoCanMessageRoutes.SETTINGS) })
-                SettingsFormSection(title = stringResource(R.string.chats)) {
+                SettingsFormSection(title = null) {
                     val quickReactionEmojis by settingsViewModel.quickReactionEmojis.collectAsState()
                     // Higher quality photos is gone: Send asks a quality for each on-chain photo
                     // (iOS 7c5c22e3). The emojis in iOS's caption, in the label colour.
@@ -9401,11 +9377,24 @@ fun SettingsScreen(
                         onClick = { navController.navigate("quick_reaction_settings") }
                     )
                 }
+                // What Tip sends, the same in Posts and in a 1:1 chat's + (owner's call, iOS 518fdc8c;
+                // here from Customization, iOS a512e744).
+                var showTippingSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                SettingsFormSection(title = null, footer = stringResource(R.string.shell54_tipping_footer)) {
+                    SettingsNavigationItem(stringResource(R.string.kpui_tipping), Icons.Outlined.CardGiftcard, onClick = { showTippingSettings = true })
+                }
+                if (showTippingSettings) {
+                    KaPostsTippingSettingsScreen(onBack = { showTippingSettings = false })
+                }
+                // The cool down, Muted and Blocked; gone with Posts switched off (Appearance > Kaspa
+                // Hub), and Posts from the page's name with them (iOS a512e744 `postsOn`).
+                val chatsPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+                if (chatsPostsOn) PostsSettingsSections()
             }
 
             if (sectionKey == "storage") {
-                // Storage hub (iOS storagePage): on-device settings first, then Address Book
-                // Photos, Cache, Chat History and the one cloud provider.
+                // Storage hub (iOS storagePage): on-device settings first, then Cache & Photos, Chat
+                // History, the one cloud provider, and the wipe-and-resync.
                 val localStorageSizeBytes by chatViewModel.localStorageSizeBytes.collectAsState()
                 LaunchedEffect(Unit) { chatViewModel.refreshLocalStorageSize() }
                 SettingsFormSection(title = stringResource(R.string.on_this_device)) {
@@ -9427,74 +9416,9 @@ fun SettingsScreen(
                     )
                 }
 
-                // Your own data, not cache: photos you assigned in the Address Book (iOS cda0d99).
-                // Kept apart from Cache, whose "clear" must never delete anything you'd miss.
-                run {
-                    val addressBook = com.kachat.app.services.AddressBookManager.shared
-                    var addressBookPhotoBytes by remember { mutableStateOf<Long?>(null) }
-                    var confirmRemoveAddressBookPhotos by remember { mutableStateOf(false) }
-                    val photoVersion = addressBook?.photoVersion ?: 0
-                    LaunchedEffect(photoVersion) {
-                        addressBookPhotoBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            addressBook?.photosBytesOnDevice() ?: 0L
-                        }
-                    }
-                    SettingsFormSection(title = null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(ContactsIcon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text(stringResource(R.string.ab_photos_title), color = LocalAppColors.current.textPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            val bytes = addressBookPhotoBytes
-                            if (bytes != null) {
-                                Text(
-                                    com.kachat.app.util.IosByteCount.format(context, bytes),
-                                    color = LocalAppColors.current.textSecondary,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")
-                                )
-                            } else {
-                                com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(16.dp), color = LocalAppColors.current.textSecondary, strokeWidth = 2.dp)
-                            }
-                        }
-                        if ((addressBookPhotoBytes ?: 0L) > 0L) {
-                            SettingsDivider(inset = IosRowTextInset)
-                            Text(
-                                stringResource(R.string.ab_photos_remove),
-                                color = LocalAppColors.current.danger,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { confirmRemoveAddressBookPhotos = true }
-                                    .heightIn(min = 52.dp)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                            )
-                        }
-                    }
-                    if (confirmRemoveAddressBookPhotos) {
-                        ConfirmActionSheet(
-                            title = stringResource(R.string.ab_photos_remove_question),
-                            confirmTitle = stringResource(R.string.remove),
-                            confirmSubtitle = stringResource(
-                                R.string.ab_photos_frees,
-                                com.kachat.app.util.IosByteCount.format(context, addressBookPhotoBytes ?: 0L)
-                            ),
-                            confirmIcon = Icons.Default.Delete,
-                            onConfirm = { addressBook?.removeAllPhotos() },
-                            onDismiss = { confirmRemoveAddressBookPhotos = false },
-                        )
-                    }
-                }
-
-                // Kept apart from the rest of Storage on purpose: message retention and cloud sync
-                // decide what happens to things you would miss, and this decides what happens to
-                // things you would not.
+                // The cache and the photos you gave your contacts, on a page of their own (iOS a512e744).
                 SettingsFormSection(title = null) {
-                    SettingsNavigationItem(stringResource(R.string.cache), Icons.Outlined.Delete, onClick = {
+                    SettingsNavigationItem(stringResource(R.string.a51settings_cache_and_photos), Icons.Outlined.PhotoLibrary, onClick = {
                         navController.navigate("cache_settings")
                     })
                 }
@@ -9564,6 +9488,21 @@ fun SettingsScreen(
                         navController.navigate("storage_nextcloud")
                     })
                 }
+
+                // For when messages are missing. Tapping only opens the half sheet that asks; nothing
+                // is wiped until a choice there (iOS 76aec44f; here from Settings, iOS a512e744).
+                val resyncPhase by chatViewModel.restoreCoordinator.phase.collectAsState()
+                val resyncInFlight = resyncPhase is com.kachat.app.services.BackupRestoreCoordinator.Phase.Running
+                SettingsFormSection(title = null) {
+                    SettingsActionItem(
+                        stringResource(R.string.wipe_resync_incoming),
+                        Icons.Default.Sync,
+                        if (resyncInFlight) KaspaTeal.copy(alpha = 0.4f) else KaspaTeal,
+                        labelColor = if (resyncInFlight) LocalAppColors.current.textPrimary.copy(alpha = 0.4f) else LocalAppColors.current.textPrimary,
+                    ) {
+                        if (!resyncInFlight) showResyncScopeDialog = true
+                    }
+                }
             }
 
             if (sectionKey == "diagnostics") {
@@ -9577,10 +9516,27 @@ fun SettingsScreen(
         }
     }
 
-    // Wipe-and-resync overlays, over the whole settings Scaffold: its half sheet, the scoped-resync
+    // Donate to K's Send Kaspa (iOS a512e744 `donateSection`).
+    if (showDonate) {
+        val donateFromAddress by walletViewModel.address.collectAsState()
+        val donateBalanceSompi by walletViewModel.balanceSompi.collectAsState()
+        IosFullSheet(onDismissed = { showDonate = false }, swipeToDismiss = false) { close ->
+            SpendingAddressSendFlow(
+                fromAddress = donateFromAddress.orEmpty(),
+                balanceSompi = donateBalanceSompi,
+                title = stringResource(R.string.chats_send_kaspa),
+                viewModel = walletViewModel,
+                onDone = close,
+                prefillAddress = DonateToK.ADDRESS,
+                prefillName = DonateToK.NAME,
+            )
+        }
+    }
+
+    // Wipe-and-resync overlays, over the whole Storage page: its half sheet, the scoped-resync
     // chat picker, and the same blocking progress modal the storage pages use for restores (the
     // coordinator owns the job in its own scope; the overlay is un-leavable while it runs).
-    if (sectionKey == null) {
+    if (sectionKey == "storage") {
         // A half sheet, like every other chooser in the app - and a destructive action is exactly
         // where the consequence deserves a line of its own beside it. Three outcomes rather than a
         // yes/no, so this builds its own rows instead of reusing ConfirmActionSheet.
@@ -9641,57 +9597,76 @@ fun SettingsScreen(
 
 }
 
-/** A Settings category page's inline title - iOS's `.navigationTitle` of each page. */
+/** A Settings category page's inline title - iOS's `.navigationTitle` of each page. "Chats & Posts"
+ *  is "Chats" with Posts switched off (iOS a512e744 `chatsPageTitle`). */
 @Composable
 private fun settingsSectionTitle(sectionKey: String): String = when (sectionKey) {
-    "customization" -> stringResource(R.string.customization)
-    "security" -> stringResource(R.string.security)
-    "connection" -> stringResource(R.string.connection)
+    "account" -> stringResource(R.string.a51settings_account)
     "notifications" -> stringResource(R.string.notifications)
-    "chats" -> stringResource(R.string.chats)
+    "chats" -> {
+        val postsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+        stringResource(if (postsOn) R.string.a51settings_chats_and_posts else R.string.chats)
+    }
+    "appearance" -> stringResource(R.string.appearance)
     "storage" -> stringResource(R.string.storage)
-    "about" -> stringResource(R.string.about)
-    "account_name" -> stringResource(R.string.account_name)
-    "back_up_account" -> stringResource(R.string.settings_back_up_account)
+    "advanced" -> stringResource(R.string.a51settings_advanced)
     "diagnostics" -> stringResource(R.string.diagnostics)
+    "help" -> stringResource(R.string.a51settings_help_and_about)
     else -> ""
 }
 
-/** Settings > Account Name (iOS d1844582 `AccountNamePage`): your own label for this account, on
- *  this device. Saved when you leave the screen. */
+/** Where Donate to K sends (iOS a512e744 `donationAddress`). */
+internal object DonateToK {
+    /** @kdigitalfreedom's address. Written here, not looked up from the username: a name can lapse or
+     *  be sold, and a donation must never follow it to someone else. */
+    const val ADDRESS = "kaspa:qqu4esq4aw8n06dscadan6mx0y98w09wzpts6curehp4pwz0vdtc2wv0cxzsy"
+    const val NAME = "kdigitalfreedom"
+}
+
+/** Settings > Account, the name (iOS a512e744 `AccountNameSection`): your own label for this account,
+ *  on this device. Saved with Done and when you leave the screen. */
 @Composable
-private fun AccountNamePage(viewModel: WalletViewModel) {
+private fun AccountNameSection(viewModel: WalletViewModel) {
+    // The account the page opened on: Delete Account closes it too, and its name must not land on
+    // another one.
+    val account = remember { viewModel.address.value }
     var name by remember { mutableStateOf(viewModel.accountName.value.orEmpty()) }
-    DisposableEffect(Unit) {
-        onDispose {
-            val trimmed = name.trim()
-            if (trimmed.isNotEmpty() && trimmed != viewModel.accountName.value) {
-                viewModel.address.value?.let { viewModel.renameAccount(it, trimmed) }
-            }
-        }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    fun save() {
+        val trimmed = name.trim()
+        if (account == null || account != viewModel.address.value) return
+        if (trimmed.isNotEmpty() && trimmed != viewModel.accountName.value) viewModel.renameAccount(account, trimmed)
     }
-    SettingsFormSection(title = null, first = true) {
+    DisposableEffect(Unit) {
+        onDispose { save() }
+    }
+    SettingsFormSection(title = stringResource(R.string.account_name)) {
         com.kachat.app.ui.theme.IosPlainTextField(
             value = name,
             onValueChange = { name = it },
             placeholder = stringResource(R.string.settings_account_name_placeholder),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             textStyle = MaterialTheme.typography.bodyLarge,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
+                save()
+                focusManager.clearFocus()
+            }),
         )
     }
 }
 
-/** Settings > About (iOS d1844582 `AccountAboutPage`): this account's created date, then the app's
- *  version, links and licenses. */
+/** Settings > Help & About, the About section (iOS a512e744 `AboutSection`): this account's created
+ *  date, then the app's version, links and licenses. */
 @Composable
-private fun AccountAboutPage(viewModel: WalletViewModel, onOpenLicenses: () -> Unit, onOpenTerms: () -> Unit = {}) {
+private fun AboutSection(viewModel: WalletViewModel, onOpenLicenses: () -> Unit, onOpenTerms: () -> Unit = {}) {
     val address by viewModel.address.collectAsState()
     val context = LocalContext.current
     fun open(url: String) {
         // No browser or mail app available: nothing to do.
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
-    SettingsFormSection(title = null, first = true) {
+    SettingsFormSection(title = stringResource(R.string.about)) {
         // When the account was actually created or imported on this device (see
         // WalletManager.accountAddedAt); an account that predates the stamp shows nothing rather
         // than a made-up date.
@@ -10069,8 +10044,8 @@ fun <T> SettingsPickerItem(
 }
 
 /**
- * iOS's `AppWideCustomizationPickers`: Appearance, Language and Currency as menu Pickers, shared by
- * Settings > Customization and the accounts screen's App Settings (one source of truth).
+ * iOS's `AppWideCustomizationPickers`: Theme, Language and Currency as menu Pickers, shared by
+ * Settings > Appearance and the accounts screen's App Settings (one source of truth).
  */
 @Composable
 fun AppWideCustomizationPickers(walletViewModel: WalletViewModel) {
@@ -10079,7 +10054,7 @@ fun AppWideCustomizationPickers(walletViewModel: WalletViewModel) {
     var language by remember { mutableStateOf(currentAppLanguage()) }
 
     SettingsPickerItem(
-        label = stringResource(R.string.appearance),
+        label = stringResource(R.string.a51settings_theme),
         options = com.kachat.app.models.AppAppearance.entries,
         selected = appearance,
         optionLabel = {
@@ -10136,7 +10111,7 @@ private fun ProfileChevron(height: Dp, stroke: Dp) {
 }
 
 /**
- * One row of Settings > About (iOS d1844582 `AccountAboutPage`): the body label, then the value in
+ * One row of Settings > Help & About's About section (iOS `AboutSection`): the body label, then the value in
  * secondary grey or, for a row with no value, the caption-semibold chevron. Padded 16 all round.
  */
 @Composable
@@ -10275,27 +10250,42 @@ fun SettingsDivider(inset: androidx.compose.ui.unit.Dp = 16.dp) {
 }
 
 /**
- * Settings > Connection (iOS `ConnectionHubPage`, 0c1af03; 010167f): the Testnet switch first -
- * with the restart note while the running network differs, and no footer - then Connection
- * Settings, then Kaspa Explorer in its own section. Shared by the in-account
- * Settings page and the accounts screen's App Settings.
+ * Settings > Advanced (iOS a512e744 `AdvancedSettingsPage`): Connection Settings, Kaspa Explorer and
+ * Diagnostics, then the Testnet switch - with the restart note while the running network differs,
+ * and no footer - in its own section. Shared by the in-account Settings page and the accounts
+ * screen's App Settings.
  */
 @Composable
-fun ConnectionHubSections(
+fun AdvancedSettingsSections(
     explorerName: String,
     onOpenConnectionSettings: () -> Unit,
     onOpenExplorer: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     connectionViewModel: com.kachat.app.viewmodels.ConnectionViewModel = hiltViewModel(),
 ) {
     val selected by com.kachat.app.util.KaspaNetwork.selected.collectAsState()
     val isTestnet = selected == com.kachat.app.util.KaspaNetwork.Type.TESTNET
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val colors = LocalAppColors.current
-    SettingsFormSection(title = stringResource(R.string.connection)) {
-        // Mainnet <-> testnet, first in the section (no footer). The choice applies at the next
-        // launch, all at once (iOS e6f664f): until then the running app stays on its network.
-        // Each network keeps its own connection settings, so Connection Settings below shows
-        // the chosen network's values - the ones the app uses after the restart.
+    SettingsFormSection(title = null, first = true) {
+        SettingsNavigationItem(stringResource(R.string.connection_settings), Icons.Default.Language, onClick = onOpenConnectionSettings)
+        SettingsDivider(inset = IosRowTextInset)
+        // the explorer's name in iOS's caption
+        SettingsNavigationItem(
+            stringResource(R.string.kaspa_explorer),
+            Icons.Default.Explore,
+            explorerName,
+            valueFontSize = 12.sp,
+            onClick = onOpenExplorer,
+        )
+        SettingsDivider(inset = IosRowTextInset)
+        SettingsNavigationItem(stringResource(R.string.diagnostics), Icons.Outlined.MonitorHeart, onClick = onOpenDiagnostics)
+    }
+    SettingsFormSection(title = null) {
+        // Mainnet <-> testnet (no footer). The choice applies at the next launch, all at once (iOS
+        // e6f664f): until then the running app stays on its network. Each network keeps its own
+        // connection settings, so Connection Settings above shows the chosen network's values - the
+        // ones the app uses after the restart.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -10335,18 +10325,6 @@ fun ConnectionHubSections(
                 )
             }
         }
-        SettingsDivider(inset = IosRowTextInset)
-        SettingsNavigationItem(stringResource(R.string.connection_settings), Icons.Default.Language, onClick = onOpenConnectionSettings)
-    }
-    // Its own section, no header; the explorer's name in iOS's caption.
-    SettingsFormSection(title = null) {
-        SettingsNavigationItem(
-            stringResource(R.string.kaspa_explorer),
-            Icons.Default.Explore,
-            explorerName,
-            valueFontSize = 12.sp,
-            onClick = onOpenExplorer,
-        )
     }
 }
 
@@ -10364,7 +10342,7 @@ fun SettingsFooter(text: String) {
 
 /**
  * The Security section's rows: the three biometric toggles. They are app-wide, so the same items
- * render both in the in-account Settings > Security page and in the accounts screen's App
+ * render both on the in-account Settings > Account page and in the accounts screen's App
  * Settings sheet (see AppSettingsScreen.kt), one source of truth. Caller supplies the enclosing
  * [SettingsSection].
  */
@@ -10411,7 +10389,7 @@ fun SecuritySettingsItems(walletViewModel: WalletViewModel) {
 }
 
 /**
- * Settings > Diagnostics as iOS's DiagnosticsSettingsPage: the export button (its explanation in
+ * Settings > Advanced > Diagnostics as iOS's DiagnosticsSettingsPage: the export button (its explanation in
  * the row, under the title) in a "Diagnostics" section, then Verbose API Logging in a section of
  * its own with its footer. The export gathers app/device/settings/node-pool info and is
  * account-tolerant (see DiagnosticsExportService's no-active-account fallbacks), so the same
@@ -11010,79 +10988,71 @@ private fun ConnectionActionRow(label: String, color: Color, busy: Boolean, enab
     }
 }
 
-/**
- * Settings > Notifications > Chats, iOS's NotificationsSettingsView: Sound & Vibration. The master switch (and the permission it needs) is on the
- * Notifications page above this one; the push diagnostics are in the diagnostics export.
- */
+/** Settings > Notifications, the sound and vibration of every notification (iOS a512e744
+ *  `SoundNotificationSection`). The push diagnostics are in the diagnostics export. */
 @Composable
-fun NotificationSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+private fun SoundNotificationSection(viewModel: SettingsViewModel) {
     val soundEnabled by viewModel.notificationSoundEnabled.collectAsState()
     val vibrationEnabled by viewModel.notificationVibrationEnabled.collectAsState()
-
-    // "Chats" since 4.0: this page is the Chats subpage of the top-level Notifications hub
-    // (Settings > Notifications > Chats), matching iOS.
-    SettingsFormPage(title = stringResource(R.string.chats), onBack = onBack) {
-        SettingsFormSection(title = stringResource(R.string.sound_vibration)) {
-            SettingsSwitchItem(stringResource(R.string.play_sound), soundEnabled) {
-                viewModel.setNotificationSoundEnabled(it)
-            }
-            SettingsDivider()
-            SettingsSwitchItem(stringResource(R.string.vibration), vibrationEnabled) {
-                viewModel.setNotificationVibrationEnabled(it)
-            }
+    SettingsFormSection(title = stringResource(R.string.sound_vibration)) {
+        SettingsSwitchItem(stringResource(R.string.play_sound), soundEnabled) {
+            viewModel.setNotificationSoundEnabled(it)
+        }
+        SettingsDivider()
+        SettingsSwitchItem(stringResource(R.string.vibration), vibrationEnabled) {
+            viewModel.setNotificationVibrationEnabled(it)
         }
     }
 }
 
 /**
- * Settings > Notifications > Wallet — the Address Activity toggle (default ON), which gates
+ * Settings > Notifications, the Wallet section (iOS a512e744 `WalletNotificationSection`): the
+ * Address Activity toggle (default ON), which gates
  * [com.kachat.app.services.AddressActivityNotifier]'s local notifications for external receipts
  * on any spending or cold storage address, and this account's switch for its spending addresses'
- * receives (moved here from Manage Addresses, iOS 5b7c772c). Mirrors iOS's
- * WalletNotificationSettingsView.
+ * receives (moved here from Manage Addresses, iOS 5b7c772c).
  */
 @Composable
-fun WalletNotificationSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+private fun WalletNotificationSection(viewModel: SettingsViewModel) {
     val addressActivityEnabled by viewModel.addressActivityNotificationsEnabled.collectAsState()
     val spendingNotify by viewModel.spendingReceiveNotifications.collectAsState()
-    SettingsFormPage(title = stringResource(R.string.notifications_wallet), onBack = onBack) {
-        SettingsFormSection(title = null) {
-            SettingsSwitchItem(stringResource(R.string.address_activity), addressActivityEnabled) {
-                viewModel.setAddressActivityNotificationsEnabled(it)
-            }
-            // This account's own switch: the spending addresses' receives, not every address the
-            // wallet watches. Off while Address Activity is off.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .alpha(if (addressActivityEnabled) 1f else 0.5f),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        stringResource(R.string.notify_on_receive),
-                        color = LocalAppColors.current.textPrimary,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        stringResource(R.string.when_a_spending_address_receives_kaspa_from),
-                        color = LocalAppColors.current.textSecondary,
-                        fontSize = 12.sp,
-                    )
-                }
-                com.kachat.app.ui.theme.IosSwitch(
-                    checked = spendingNotify,
-                    onCheckedChange = { viewModel.setSpendingReceiveNotifications(it) },
-                    enabled = addressActivityEnabled,
+    SettingsFormSection(title = stringResource(R.string.notifications_wallet)) {
+        SettingsSwitchItem(stringResource(R.string.address_activity), addressActivityEnabled) {
+            viewModel.setAddressActivityNotificationsEnabled(it)
+        }
+        SettingsDivider()
+        // This account's own switch: the spending addresses' receives, not every address the
+        // wallet watches. Off while Address Activity is off.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .alpha(if (addressActivityEnabled) 1f else 0.5f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.notify_on_receive),
+                    color = LocalAppColors.current.textPrimary,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    stringResource(R.string.when_a_spending_address_receives_kaspa_from),
+                    color = LocalAppColors.current.textSecondary,
+                    fontSize = 12.sp,
                 )
             }
+            com.kachat.app.ui.theme.IosSwitch(
+                checked = spendingNotify,
+                onCheckedChange = { viewModel.setSpendingReceiveNotifications(it) },
+                enabled = addressActivityEnabled,
+            )
         }
     }
 }
 
-/** Settings > Chats > Quick Reactions - replace any of the 6 emojis shown in the double-tap
+/** Settings > Chats & Posts > Quick Reactions - replace any of the 6 emojis shown in the double-tap
  *  [QuickReactionBar]. iOS's QuickReactionEmojisSettingsView: the six as 44 tiles in one card,
  *  then Reset to Default as a red button in its own card. A tap opens
  *  the emoji picker for that slot. */
@@ -11142,7 +11112,7 @@ fun QuickReactionSettingsScreen(onBack: () -> Unit, settingsViewModel: SettingsV
     }
 }
 
-/** Settings > Connection > Kaspa Explorer, iOS's KaspaExplorerSettingsView: the explorers under an
+/** Settings > Advanced > Kaspa Explorer, iOS's KaspaExplorerSettingsView: the explorers under an
  *  "Explorer" header, a checkmark on the chosen one, and iOS's footer under the card. */
 @Composable
 fun KaspaExplorerSettingsScreen(onBack: () -> Unit, chatViewModel: ChatViewModel = hiltViewModel()) {
@@ -11883,7 +11853,7 @@ fun QrPageSheet(onDismiss: () -> Unit, white: Boolean, content: @Composable () -
             windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
             onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = if (white) Color.White else LocalAppColors.current.background,
+            containerColor = if (white) Color.White else qrScreenBackground(),
             dragHandle = null,
         ) {
             // The sheet runs down behind the navigation bar, as iOS's does behind the home indicator;
@@ -11953,131 +11923,6 @@ fun PushedQrPage(visible: Boolean, white: Boolean, onBack: () -> Unit, content: 
             // Laid out above the dock, as iOS's page is inside its safe area; the colour runs on under it.
             Box(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = LocalDockInset.current)) { content() }
         }
-    }
-}
-
-/** Full-bleed QR overlay over the current screen's content area — matches iOS's push-navigated
- *  QR screens (full-screen white, dismissed via a back arrow/system back, never by a stray tap).
- *  Tapping anywhere on the overlay content copies the address — the whole screen is the copy
- *  target, so there's no dedicated copy button, just the quiet hint under the address. [message],
- *  if given, renders as a caption below the code (e.g. funding guidance). */
-@Composable
-fun QrCodeOverlay(
-    value: String,
-    onDismiss: () -> Unit,
-    message: String? = null,
-    borderColor: Color = KaspaTeal,
-    borderWidth: Dp = 2.dp,
-    /**
-     * How many lines the value text may take. Two suits an address; a kpub is roughly twice as
-     * long and would be silently truncated, which is worse than wrapping when someone is
-     * comparing one by eye. 0 shows no value text at all (a kpub's QR, iOS 2026-11-22).
-     */
-    valueMaxLines: Int = 2,
-    /** "Done" top right instead of "Close" top left - the Chats New sheet's QR pages, which iOS
-     *  shows in a sheet of their own with a Done button (e6400d6). */
-    dismissAsDone: Boolean = false,
-    /** The toast a tap shows, when [value] isn't an address - "kpub copied to clipboard." for
-     *  a kpub (iOS ColdStorageView's kpub QR). Null: the standard address toast. */
-    copiedToast: String? = null,
-    /** Copied as the app's other sensitive values are (marked sensitive, cleared after 30 s): a
-     *  kpub (iOS 428a797b `ColdStorageClipboard.copyKpub`). */
-    sensitiveCopy: Boolean = false,
-) {
-    val clipboardManager = LocalClipboardManager.current
-    val context = LocalContext.current
-    val qrCopyHaptic = com.kachat.app.util.rememberHaptics()
-
-    // Its own window, not a Box drawn into the current screen: as inline content, the app's
-    // floating dock stayed on top of the code, which is both wrong to look at and something a
-    // camera can read the edge of. A Dialog is above everything, and it takes system back.
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-    ForceFullScreenDialogWindow()
-    // Full-screen white, not the app's own themed background — a bright, high-contrast quiet
-    // zone around the code is what actually gets a reliable scan on another device's camera,
-    // regardless of whether KaChat itself is in light or dark mode.
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            // The entire overlay is the copy target (no ripple — the whole screen flashing on
-            // tap would look broken). The back arrow below still consumes its own taps, so
-            // dismissal stays on the arrow / system back only.
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                if (sensitiveCopy) com.kachat.app.util.copyPrivateKeyWithAutoWipe(context, value, label = "kpub")
-                else clipboardManager.setText(AnnotatedString(value))
-                // iOS: every one of these full-screen QR copies plays the success haptic.
-                qrCopyHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                if (copiedToast != null) IosToasts.show(copiedToast)
-                else com.kachat.app.util.showAddressCopiedToast(context, value, haptic = false)
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        // "Close", not a back arrow: this is a modal you dismiss, not somewhere you navigated
-        // to. Same word, same corner as iOS's toolbar button on every one of these.
-        SheetBarButton(
-            stringResource(if (dismissAsDone) R.string.done else R.string.close),
-            onClick = onDismiss,
-            modifier = Modifier
-                .align(if (dismissAsDone) Alignment.TopEnd else Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val qrPainter = rememberQrBitmapPainter(value)
-            Box(
-                modifier = Modifier
-                    .size(280.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.White)
-                    .border(borderWidth, borderColor, RoundedCornerShape(20.dp))
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = qrPainter,
-                    contentDescription = stringResource(R.string.qr_code),
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-            // valueMaxLines 0: no value text, only the code (a kpub, iOS 2026-11-22).
-            if (valueMaxLines > 0) {
-                Text(
-                    text = value,
-                    color = Color.Black,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.Center,
-                    maxLines = valueMaxLines,
-                    modifier = Modifier
-                        .widthIn(max = 280.dp)
-                        .padding(horizontal = 16.dp)
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-            Text(
-                text = stringResource(R.string.tap_anywhere_to_copy),
-                color = Color(0xFF9A9AA0),
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (message != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = message,
-                    color = Color(0xFF6B6B70),
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .widthIn(max = 280.dp)
-                        .padding(horizontal = 16.dp)
-                )
-            }
-        }
-    }
     }
 }
 
@@ -12908,6 +12753,9 @@ fun ChatInfoScreen(
     /** The follow lists and their Follow buttons (iOS 2251f15c: `KaPostsFollowListView`, follows
      *  through `KaPostsView.toggleFollow`). */
     kaPostsViewModel: com.kachat.app.viewmodels.KaPostsViewModel = hiltViewModel(),
+    /** Up over another sheet (the bell): closes that one, and this with it, when a row leaves for
+     *  another tab (iOS 948c57ec `closeHost`). Null: this screen closes itself. */
+    closeHost: (() -> Unit)? = null,
 ) {
     val conversationFlow = remember(contactId) { chatViewModel.conversationFlow(contactId) }
     val conversation by conversationFlow.collectAsState(initial = chatViewModel.getConversation(contactId))
@@ -12980,6 +12828,14 @@ fun ChatInfoScreen(
     val kachatAvatar = kachatSocialEntries?.let { kachatSocial?.cached(kachatProfile?.avatar, it) }?.avatar
     val kachatBanner = kachatSocialEntries?.let { kachatSocial?.cached(kachatProfile?.banner, it) }?.banner
     val kachatBio = kachatSocialEntries?.let { kachatSocial?.cached(kachatProfile?.bio, it) }?.bio
+    // Who they are, for the header and Show QR.
+    val headerDisplayName = if (isSelf) {
+        // Your own chatting address is who you are on chain - your .kachat name, else the
+        // short address - never your alias or its Address Book name (iOS displayName(for:)).
+        kachatLabel?.let(com.kachat.app.models.KachatNameLabel::display) ?: com.kachat.app.models.addressDisplayName(contactId)
+    } else {
+        conversation?.contact?.displayName ?: com.kachat.app.models.addressDisplayName(contactId)
+    }
     // The address's active .kachat names, its primary (label) first.
     val kachatNames = run {
         val names = com.kachat.app.services.kachatnames.KachatNamesRegistry.cachedIdentityOf(contactId)?.names.orEmpty()
@@ -13113,7 +12969,8 @@ fun ChatInfoScreen(
                     onClick = onBack,
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
-            } else {
+            } else if (contactName.trim() != shownContactName.trim()) {
+                // only with something to save (iOS 948c57ec `hasChanges`, owner 2026-12-02)
                 SheetBarButton(
                     text = stringResource(R.string.save),
                     onClick = {
@@ -13164,13 +13021,6 @@ fun ChatInfoScreen(
             // lists, the bio, then Add as Contact and Share. The old big Share Profile button and
             // the Add to Contacts row are gone.
             val shareContext = LocalContext.current
-            val headerDisplayName = if (isSelf) {
-                // Your own chatting address is who you are on chain - your .kachat name, else the
-                // short address - never your alias or its Address Book name (iOS displayName(for:)).
-                kachatLabel?.let(com.kachat.app.models.KachatNameLabel::display) ?: com.kachat.app.models.addressDisplayName(contactId)
-            } else {
-                conversation?.contact?.displayName ?: com.kachat.app.models.addressDisplayName(contactId)
-            }
             UserInfoProfileHeader(
                 contactId = contactId,
                 isSelf = isSelf,
@@ -13188,7 +13038,7 @@ fun ChatInfoScreen(
                 onOpenFollowList = { followListKind = it },
                 // Their KaPost profile (posts and replies); yours is the Profile tab.
                 onSeeAllPosts = {
-                    onBack()
+                    if (closeHost != null) closeHost() else onBack()
                     KaPostsDeepLink.openProfile(contactId, myAddress)
                 },
                 savedContact = addressBookEntry != null,
@@ -13207,9 +13057,45 @@ fun ChatInfoScreen(
                 },
             )
 
+            // Copy Address, Show QR and View in Explorer, each its own row (iOS 709ab132
+            // `addressRows`, owner 2026-12-02). [dividerAfter]: more rows follow them.
+            val addressRows: @Composable (dividerAfter: Boolean) -> Unit = { dividerAfter ->
+                InfoSectionCard(
+                    title = stringResource(R.string.copy_address),
+                    icon = Icons.Default.ContentCopy,
+                    // it acts right here: no chevron
+                    trailing = {},
+                ) {
+                    clipboardManager.setText(AnnotatedString(contactId))
+                    // Plays iOS's Haptics.success() too.
+                    showAddressCopiedToast(context, contactId)
+                }
+                InfoSectionCard(
+                    title = stringResource(R.string.s709_show_qr),
+                    icon = Icons.Default.QrCode,
+                ) { infoSheet = "address" }
+                InfoSectionCard(
+                    title = stringResource(R.string.view_in_explorer),
+                    icon = Icons.Default.Explore,
+                    showDivider = dividerAfter,
+                ) {
+                    val url = kaspaExplorer.addressUrl(contactId)
+                    // K's own Explorer is a tab: the bell under this screen goes too, or its page
+                    // would open behind them
+                    if (closeHost != null && com.kachat.app.services.explorer.ExplorerDeepLink.openIfLink(url)) closeHost()
+                    else runCatching { uriHandler.openUri(url) }
+                }
+            }
+
             Spacer(Modifier.height(35.dp))
             if (isBot) {
-                ContactAddressSection(contactId, onOpenExplorer = { uriHandler.openUri(kaspaExplorer.addressUrl(contactId)) })
+                // A bot's screen has only these (iOS 709ab132).
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(LocalAppColors.current.surface)
+                ) { addressRows(false) }
             } else {
                 // One grouped list, the way Settings lists things - each row opens a half sheet;
                 // none of them navigates away. A Form section like the card above: full width
@@ -13233,11 +13119,7 @@ fun ChatInfoScreen(
                     }
 
                     // Your own User Info ends on its address or its names.
-                    InfoSectionCard(
-                        title = stringResource(R.string.address),
-                        icon = Icons.Default.QrCode,
-                        showDivider = true,
-                    ) { infoSheet = "address" }
+                    addressRows(true)
 
                     // The address's .kachat names (its identity): "Usernames" (iOS 2251f15c).
                     InfoSectionCard(
@@ -13347,18 +13229,19 @@ fun ChatInfoScreen(
     // screen builds above - AliasRow and the reveal state among them.
 
             if (infoSheet == "address") {
-                // iOS addressSheet: a Form holding addressSection, under the inline title "Address".
-                ActionSheetContainer(
-                    title = stringResource(R.string.address),
-                    subtitle = null,
-                    grouped = true,
-                    onDismiss = { infoSheet = null },
-                ) {
-                    ContactAddressSection(contactId, onOpenExplorer = {
-                        // K's own Explorer (iOS bfb902b7): the sheet closes, or its page would open behind it.
-                        val url = kaspaExplorer.addressUrl(contactId)
-                        if (com.kachat.app.services.explorer.ExplorerDeepLink.openIfLink(url)) infoSheet = null else uriHandler.openUri(url)
-                    })
+                // Show QR: the QR screen everything else in K uses, as on their Posts profile (iOS
+                // 709ab132 `addressSheet`, owner 2026-12-02). Tap anywhere to copy.
+                QrPageSheet(onDismiss = { infoSheet = null }, white = false) {
+                    AddressReceivePage(dismiss = QrPageDismiss.DONE, onDismiss = { infoSheet = null }) {
+                        AddressReceiveView(
+                            title = headerDisplayName,
+                            address = contactId,
+                            addressLabel = stringResource(R.string.chatting_address),
+                            privacyNote = if (isSelf) ReceiveNotes.chattingAddress() else null,
+                            notes = listOf(ReceiveNotes.kaspaAndKusdt()),
+                            icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = contactId) },
+                        )
+                    }
                 }
             }
 
@@ -13630,62 +13513,6 @@ fun InfoStatItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text(label, color = LocalAppColors.current.textSecondary, fontSize = 12.sp)
-    }
-}
-
-/**
- * iOS's addressSection: the QR code and full address, tap to copy, with View in Explorer on its
- * header. On the page for a bot, in the Address sheet for anyone else.
- */
-@Composable
-private fun ContactAddressSection(contactId: String, onOpenExplorer: () -> Unit) {
-    val clipboardManager = LocalClipboardManager.current
-    val context = LocalContext.current
-    SettingsSection(
-        title = stringResource(R.string.address),
-        headerAction = {
-            Text(
-                stringResource(R.string.view_in_explorer),
-                color = KaspaTeal,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .padding(end = 16.dp, bottom = 8.dp)
-                    .clickable(onClick = onOpenExplorer),
-            )
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    clipboardManager.setText(AnnotatedString(contactId))
-                    // Plays iOS's Haptics.success() too.
-                    showAddressCopiedToast(context, contactId)
-                }
-                .padding(horizontal = 16.dp, vertical = 19.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val qrPainter = rememberQrBitmapPainter(contactId)
-            Box(
-                modifier = Modifier
-                    .size(204.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White)
-                    .border(2.dp, KaspaTeal, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(qrPainter, stringResource(R.string.qr_code), modifier = Modifier.fillMaxSize())
-            }
-            Text(
-                contactId,
-                color = LocalAppColors.current.textSecondary,
-                fontSize = 12.sp,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats as one filtered list, the shared action button (iOS db9dc228) -->
+<resources>
+    <string name="db9_all">Tutto</string>
+    <string name="db9_choose_what_to_show">Scegli cosa mostrare</string>
+    <string name="db9_add_room_hint">Unisciti a una chat pubblica o creane una tua.</string>
+    <string name="db9_pin_limit">Puoi fissarne fino a 8. Prima rimuovine uno.</string>
+</resources>

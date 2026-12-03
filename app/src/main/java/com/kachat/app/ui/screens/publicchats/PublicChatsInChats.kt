@@ -67,7 +67,7 @@ import com.kachat.app.viewmodels.BroadcastViewModel
 /**
  * Public Chats in the Chats list (iOS 148a5331 `ChatListView`, rooms moved in from their own tab
  * on 2026-11-21; the list's second page since iOS 961fc05a): the room rows, their swipes, the leave
- * confirmation, the page button, and the New sheet's New Public Chat page. The Chats screen only
+ * confirmation, and the New sheet's New Public Chat page. The Chats screen only
  * places them.
  */
 object PublicChatRoutes {
@@ -101,14 +101,7 @@ object PublicChatRoutes {
     }
 }
 
-/**
- * The Chats list's two pages, switched by the cycle button beside the KaChat title (iOS 961fc05a
- * `ListPage`, owner 2026-11-25): your chats and groups (with the bots and Message Requests), or the
- * public rooms.
- */
-internal enum class ChatsListPage { CHATS, PUBLIC_CHATS }
-
-/** The rooms picked in Select mode on the Public Chats page, by name (iOS `selectedRoomNames`). */
+/** The rooms picked in Select mode, by name (iOS `selectedRoomNames`). */
 internal fun selectedRoomNames(selectedEntryIds: Set<String>): List<String> =
     selectedEntryIds.mapNotNull { if (it.startsWith("r:")) it.removePrefix("r:") else null }.sorted()
 
@@ -151,6 +144,8 @@ internal fun PublicRoomChatsRow(
     /** Pinned up into the circles row (iOS 2026-11-23 `roomPins`); only the search lists it here. */
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    /** Around the row's content, inside its swipe: the hold that lifts it with its menu (iOS a512e744). */
+    holdable: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
@@ -223,7 +218,7 @@ internal fun PublicRoomChatsRow(
                     },
                 ),
             ) {
-                PublicChatRow(
+                holdable { PublicChatRow(
                     channelName = name,
                     notifyOff = muted,
                     preview = preview,
@@ -233,7 +228,7 @@ internal fun PublicRoomChatsRow(
                     unread = unread,
                     onClick = { if (isSelectionMode) onToggleSelection() else onOpen() },
                     onLongClick = null,
-                )
+                ) }
             }
             // From the text's start (16 + 50 + 12) to 16 short of the edge, as the chat rows.
             HorizontalDivider(
@@ -320,7 +315,7 @@ internal fun LeavePublicRoomSheet(
 internal fun PublicRoomHandoffEffect(
     navController: NavController,
     broadcastViewModel: BroadcastViewModel,
-    /** The list switches to its Public Chats page (iOS 961fc05a: a room link or push does). */
+    /** The list makes sure its filter shows the public chats (iOS db9dc228: a room link or push does). */
     onHandoff: () -> Unit = {},
 ) {
     val pending by BroadcastDeepLink.pendingChannel.collectAsState()
@@ -340,48 +335,6 @@ internal fun PublicRoomHandoffEffect(
                 PublicChatLinkRouter.askToJoinRoom(context, name)
             },
         )
-    }
-}
-
-/**
- * Chats or Public Chats, beside the KaChat title (iOS 961fc05a `pageCycleButton`): a tap fades to
- * the other page. Its red count is the public chats' unread on either page (rooms with their bell
- * on); the dock's KaChat badge counts the chats and groups (owner, 2026-11-25).
- */
-@Composable
-internal fun ChatsPageCycleButton(
-    page: ChatsListPage,
-    roomUnread: Int,
-    onSelect: (ChatsListPage) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // "Private Chats" (iOS 35b112ce); the page's large title stays "Chats"
-    val chatsTitle = stringResource(R.string.chats_private_chats)
-    val publicTitle = stringResource(R.string.pc_broadcasts)
-    androidx.compose.foundation.layout.Box(modifier) {
-        com.kachat.app.ui.components.CycleCapsuleButton(
-            options = ChatsListPage.entries,
-            selection = page,
-            onSelect = onSelect,
-            title = { if (it == ChatsListPage.CHATS) chatsTitle else publicTitle },
-            hint = stringResource(R.string.r55_page_cycle_hint),
-        )
-        if (roomUnread > 0) {
-            Text(
-                if (roomUnread > 99) "99+" else roomUnread.toString(),
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 6.dp, y = (-7).dp)
-                    .background(Color.Red, RoundedCornerShape(percent = 50))
-                    .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-        }
     }
 }
 

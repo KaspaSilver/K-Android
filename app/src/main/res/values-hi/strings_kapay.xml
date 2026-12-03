@@ -21,7 +21,6 @@
     <string name="import_action">आयात करें</string>
     <string name="import_csv">CSV आयात करें</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">24 घंटे का बदलाव अभी उपलब्ध नहीं है</string>
     <string name="kp_about_amount">लगभग %1$s</string>
     <string name="kp_add_61cc5">जोड़ें</string>
     <string name="kp_add_kaspa_address_5dd6b">Kaspa पता जोड़ें</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">नोट्स (वैकल्पिक)</string>
     <string name="paste_from_clipboard">क्लिपबोर्ड से पेस्ट करें</string>
     <string name="paste_kpub">kpub पेस्ट करें</string>
-    <string name="pf_actions_add">जोड़ें</string>
-    <string name="pf_actions_import_export">इंपोर्ट और एक्सपोर्ट</string>
     <string name="pf_add_kaspa_address_sub">इस पोर्टफोलियो के हिस्से के रूप में किसी पते का बैलेंस ट्रैक करें।</string>
     <string name="pf_add_transaction_sub">किसी खरीद या बिक्री को हाथ से दर्ज करें।</string>
     <string name="pf_export_csv_sub">इस पोर्टफोलियो के लेन-देन एक फ़ाइल में लिखें।</string>

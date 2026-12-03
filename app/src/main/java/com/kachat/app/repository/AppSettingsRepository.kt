@@ -398,8 +398,8 @@ class AppSettingsRepository @Inject constructor(
         selectedConnection.map { (p, _) -> resolveSavedNodeAddresses(p) }.distinctUntilChanged()
 
     /**
-     * The group chats and bot chats pinned to the front of the Chats circles row, newest pin
-     * first - ids "g:<groupId>" / "b:<address>", saved per wallet like iOS's
+     * The chats and bots pinned into the Chats tab's circle rows, newest pin first - ids
+     * "c:<address>" / "b:<address>" (iOS 948c57ec), saved per wallet like iOS's
      * `kachat_chat_circle_pins_<address>` (a062577). Order matters, so it is one newline-joined
      * string rather than a string set; neither a group id nor an address can hold a newline. A
      * pin left from a public room ("r:<room>") matches no circle and is simply never shown.

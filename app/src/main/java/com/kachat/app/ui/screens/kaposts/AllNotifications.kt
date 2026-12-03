@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -161,7 +162,7 @@ fun AllNotificationsBell(onClick: () -> Unit, viewModel: AllNotificationsViewMod
  * group), in a
  * sheet with a large "Notifications" title and Done - no tabs, no settings gear, no back arrow
  * (owner's calls). Opening it is seeing it: both unseen counts clear. A KaPost row closes the
- * sheet, then its post opens on the KaPost tab, and a follow's profile over Profile (iOS 2251f15c); a wallet
+ * sheet, then its post opens on the KaPost tab, and a follower's User Info over the bell itself (iOS 948c57ec); a wallet
  * row opens what the Wallet's own list opened.
  */
 @Composable
@@ -171,12 +172,10 @@ fun AllNotificationsSheet(
     viewModel: KaPostsViewModel = hiltViewModel(),
     walletViewModel: WalletViewModel = hiltViewModel(),
     allViewModel: AllNotificationsViewModel = hiltViewModel(),
-    /** A follower's profile, opened right where the bell is (Profile), sliding in over it,
-     *  instead of switching to the Posts feed first (iOS 2251f15c `onOpenProfile`, owner
-     *  2026-11-26). Null: the KaPost tab opens it. */
-    onOpenProfile: ((String) -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
+    /** The follower whose User Info is up over the bell. */
+    var followerInfo by remember { mutableStateOf<String?>(null) }
     val walletEntries by allViewModel.walletCenter.entries.collectAsState()
     LaunchedEffect(Unit) {
         viewModel.markNotificationsSeen()
@@ -258,17 +257,13 @@ fun AllNotificationsSheet(
                             KaPostsDeepLink.pendingPostTxId.value = txId
                         }
                     },
-                    // A follow has no post: the follower's KaPost profile, over Profile itself when
-                    // the bell is Profile's (iOS 2251f15c), otherwise on the KaPost tab; yours is
-                    // the Profile tab.
+                    // A follow has no post: the follower's User Info, up over the bell (iOS
+                    // 948c57ec, owner 2026-12-02): nothing closes first. Yours is the Profile tab.
                     onOpenProfile = { address ->
-                        closeThen {
-                            val open = onOpenProfile
-                            if (open != null && !KaPostsDeepLink.isOwnAddress(address, viewModel.myAddress())) {
-                                open(address)
-                            } else {
-                                KaPostsDeepLink.openProfile(address, viewModel.myAddress())
-                            }
+                        if (KaPostsDeepLink.isOwnAddress(address, viewModel.myAddress())) {
+                            closeThen { KaPostsDeepLink.openProfile(address, viewModel.myAddress()) }
+                        } else {
+                            followerInfo = address
                         }
                     },
                     bottomInset = 0.dp,
@@ -278,6 +273,21 @@ fun AllNotificationsSheet(
                     },
                     onDeleteWalletEntry = { entry -> allViewModel.walletCenter.remove(entry.id) },
                 )
+            }
+        }
+        // Closing it is back to the list; Open Chat, See All Posts and the Explorer leave for
+        // another tab, so the bell goes with it. Nobody is added just by looking.
+        followerInfo?.let { address ->
+            IosFullSheet(onDismissed = { followerInfo = null }, swipeToDismiss = true, grouped = true) { closeInfo ->
+                androidx.activity.compose.BackHandler { closeInfo() }
+                androidx.compose.runtime.CompositionLocalProvider(LocalInSheet provides androidx.compose.ui.platform.LocalView.current) {
+                    ChatInfoScreen(
+                        contactId = address,
+                        onBack = closeInfo,
+                        onOpenChat = { id -> followerInfo = null; closeThen { navController.navigate("chat/$id") } },
+                        closeHost = { followerInfo = null; close() },
+                    )
+                }
             }
         }
     }

@@ -21,7 +21,6 @@
     <string name="import_action">Импорт</string>
     <string name="import_csv">Импорт CSV</string>
     <string name="kas_2">KAS</string>
-    <string name="kp_24h_change_not_available_yet_d9a7b">Изменение за 24 ч пока недоступно</string>
     <string name="kp_about_amount">около %1$s</string>
     <string name="kp_add_61cc5">Добавить</string>
     <string name="kp_add_kaspa_address_5dd6b">Добавить адрес Kaspa</string>
@@ -207,8 +206,6 @@
     <string name="notes_optional">Заметки (необязательно)</string>
     <string name="paste_from_clipboard">Вставить из буфера обмена</string>
     <string name="paste_kpub">Вставить kpub</string>
-    <string name="pf_actions_add">Добавить</string>
-    <string name="pf_actions_import_export">Импорт и экспорт</string>
     <string name="pf_add_kaspa_address_sub">Отслеживайте баланс адреса как часть этого портфеля.</string>
     <string name="pf_add_transaction_sub">Запишите покупку или продажу вручную.</string>
     <string name="pf_export_csv_sub">Запишите транзакции этого портфеля в файл.</string>

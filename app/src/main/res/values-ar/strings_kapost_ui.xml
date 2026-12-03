@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">لا توجد علامات مرجعية بعد</string>
     <string name="kpui_bookmarks_empty">اضغط على العلامة المرجعية في أي منشور لحفظه هنا.</string>
     <string name="kpui_show_1_new_post">عرض منشور جديد واحد</string>
-    <string name="kpui_menu">القائمة</string>
-    <string name="kpui_close_menu">إغلاق القائمة</string>
     <string name="kpui_add_another_post">أضف منشورًا آخر</string>
     <string name="kpui_be_first_to_post_in">كن أول من ينشر في #%1$s.</string>
     <string name="kpui_couldnt_load_feed">تعذّر تحميل الموجز</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">ابحث في المنشورات الأقدم</string>
     <string name="kpui_searched_recent">تم البحث في أحدث %1$d منشورات. لم تُقرأ المنشورات الأقدم بعد.</string>
     <string name="kpui_share_post">مشاركة المنشور</string>
-    <string name="kpui_share_room_subtitle">يرسل رابطًا يفتحها في K، ورابط ويب لمن لا يملكه.</string>
     <string name="kpui_show_n_new_posts">عرض %1$d منشورات جديدة</string>
     <string name="kpui_shows_message_in">يعرض هذه الرسالة بـ%1$s.</string>
     <string name="kpui_tip_in_fiat">البقشيش بـ %1$s، التبديل إلى KAS</string>

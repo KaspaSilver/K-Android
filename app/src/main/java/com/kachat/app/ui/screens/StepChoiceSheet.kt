@@ -63,16 +63,16 @@ fun StepChoiceSheet(
 /**
  * The capsule pinned at a sheet's bottom on the bar (iOS `.safeAreaInset(edge: .bottom)` with a
  * 56-high `.regularMaterial` capsule and an accent hairline): [StepChoiceSheet]'s Cancel, Wallet's
- * Receive sheet's Done (iOS 5d9bb760).
+ * Receive sheet's Done (iOS 5d9bb760), which has no bar of its own: [onQrScreen] (iOS 709ab132).
  */
 @Composable
-fun SheetPinnedCapsuleButton(title: String, onClick: () -> Unit) {
+fun SheetPinnedCapsuleButton(title: String, onClick: () -> Unit, onQrScreen: Boolean = false) {
     val colors = LocalAppColors.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
             // iOS's .bar: a shade apart from the sheet behind it
-            .background(if (colors.isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.03f))
+            .background(if (onQrScreen) Color.Transparent else if (colors.isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.03f))
             .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         Box(

@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">Silent</string>
     <string name="b2d_addr_receive_notify_on">Receive notifications on</string>
     <string name="b2d_addr_receive_notify_off">Receive notifications off</string>
-    <string name="b2d_addr_stops_chatting">Stops the notification when Kaspa is sent to this address outside a chat. It\'s still listed in Notifications.</string>
-    <string name="b2d_addr_stops_spending">Stops the notification when Kaspa arrives on this address. It\'s still listed in Notifications.</string>
+    <string name="b2d_addr_stops_chatting">Stops the notification when Kaspa is sent to this address outside a chat. It isn\'t listed in Notifications either.</string>
+    <string name="b2d_addr_stops_spending">Stops the notification when Kaspa arrives on this address. It isn\'t listed in Notifications either.</string>
     <string name="b2d_addr_notifies_you">Notifies you when Kaspa arrives on this address.</string>
     <string name="b2d_addr_app_wide_off">Received notifications are off in Settings &gt; Notifications &gt; Wallet, so this address doesn\'t notify now.</string>
 </resources>

@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">Đang mã hóa…</string>
     <string name="pc_room_voice_receiving">Đang nhận… %1$d/%2$d</string>
     <string name="pc_room_voice_recording">Đang ghi...</string>
-    <string name="pc_rooms53_day_one">%1$d ngày</string>
-    <string name="pc_rooms53_days">%1$d ngày</string>
     <string name="pc_rooms54_failed_to_edit">Chỉnh sửa thất bại: %1$s</string>
     <string name="pc_rooms54_failed_to_send">Gửi thất bại: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">Gửi tin nhắn thoại thất bại: %1$s</string>

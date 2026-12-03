@@ -205,10 +205,8 @@
     <string name="chat_history">Chat History</string>
     <string name="clear_connection_pool">Clear Connection Pool</string>
     <string name="connected_node">Connected Node</string>
-    <string name="connection">Connection</string>
     <string name="copy_message">Copy Message</string>
     <string name="created">Created</string>
-    <string name="customization">Customization</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="email">Email</string>
     <string name="explorer">Explorer</string>
@@ -506,17 +504,12 @@
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">Pinned to the front</string>
     <string name="chats_unpinned">Unpinned</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Send Kaspa</string>
     <string name="spending_address_unlocking">Spending address is unlocking — go back and try again.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">Pin to Front</string>
     <string name="chats_circle_unpin">Unpin</string>
-    <string name="chats_circle_unpin_hint">Goes back to its place by latest activity.</string>
-    <string name="chats_circle_pin_hint">Keeps it first in the row above your chats.</string>
-    <string name="chats_circle_hold_for_options">Hold for options</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">This address isn\'t in this wallet any more.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -687,8 +680,6 @@
     <string name="ab_photos_remove_question">Remove Contact Photos?</string>
     <string name="ab_photos_frees">Frees %1$s. Saved addresses keep their names; they show the avatar their owner set instead.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">Save this address with a name you\'ll recognize.</string>
-    <string name="ab_row_edit_subtitle">Edit or remove this saved address.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">Add (%1$d)</string>
     <string name="ab_add_members">Add Members</string>
@@ -756,11 +747,7 @@
     <string name="bot_kaspa_answers_summary">Ask anything related to Kaspa.</string>
     <string name="bots_coming_soon">Coming soon.</string>
     <string name="bots_mainnet_only">Bots run on mainnet only.</string>
-    <string name="bot_sheet_clears_unread">Clears the unread badge on this chat.</string>
-    <string name="bot_sheet_notifications_resume">Notifications from this bot resume.</string>
-    <string name="bot_sheet_no_notification">No notification from this bot.</string>
     <!-- English for now, as on iOS (d54ea87). -->
-    <string name="bot_sheet_delete_keeps_circle">Deletes this chat\'s messages from this device. The bot stays in the row.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">Request Payment</string>
     <string name="pr_chatting_footer">The payment lands in your chat with whoever pays, with the memo.</string>
@@ -909,11 +896,7 @@
     <string name="addresses_shown_count">%1$d of %2$d shown</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">Select group</string>
-    <string name="pin_to_top_row">Pin to Top Row</string>
-    <string name="chats_pin_top_hint">Moves it into the row above your chats.</string>
-    <string name="chats_unpin_top_hint">Moves it back into your chats list.</string>
     <string name="groups_pin_top_hint">Moves it into the row above your chats.</string>
-    <string name="groups_unpin_top_hint">Moves it back into your chats.</string>
     <string name="pinned_to_top_row">Pinned to the top row</string>
     <string name="nc_uploading">Uploading to Nextcloud…</string>
     <string name="nc_upload_failed_sends_on_chain">Upload failed. Sends on chain.</string>
@@ -1008,7 +991,7 @@
     <string name="keep_your_passphrase_apart">Keep your passphrase apart</string>
     <string name="store_it_away_from_your_12_or">Store it away from your 12 or 24 words. You need both, and losing either one loses the account.</string>
     <string name="you_can_see_it_again">You can see it again</string>
-    <string name="your_12_or_24_words_stay_available">Your 12 or 24 words stay available in Settings &gt; Back Up Account.</string>
+    <string name="your_12_or_24_words_stay_available">Your 12 or 24 words stay available in Settings &gt; Account.</string>
     <string name="start_backup">Start Backup</string>
     <string name="show_my_12_or_24_words">Show My 12 or 24 Words</string>
     <string name="next_words">Next Words</string>
@@ -1050,10 +1033,6 @@
     <string name="unsilence">Unsilence</string>
     <string name="silence">Silence</string>
     <string name="pin">Pin</string>
-    <string name="puts_the_unread_badge_back_so_you">Puts the unread badge back so you come across it again.</string>
-    <string name="notifications_from_this_chat_resume">Notifications from this chat resume.</string>
-    <string name="no_notification_from_this_chat_whatever_your">No notification from this chat, whatever your app-wide setting says.</string>
-    <string name="removes_this_chat_and_its_messages_from">Removes this chat and its messages from this device.</string>
     <string name="this_permanently_deletes_every_message_in_each">This permanently deletes every message in each selected chat from this device. This cannot be undone.</string>
     <string name="delete_group_2">Delete Group?</string>
     <string name="this_removes_this_group_and_its_messages">This removes this group and its messages from this device. This cannot be undone, and other members keep their copies.</string>
@@ -1112,10 +1091,6 @@
     <string name="everyone_in_your_contacts_is_already_in">Everyone in your contacts is already in this group.</string>
     <string name="new_members_can_read_messages_from_the">New members can read messages from the moment they\'re added, not earlier history.</string>
     <string name="add_members">Add members</string>
-    <string name="clears_the_unread_badge_on_this_group">Clears the unread badge on this group.</string>
-    <string name="notifications_from_this_group_resume_including_menti">Notifications from this group resume, including mentions.</string>
-    <string name="no_notification_from_this_group_mentions_included">No notification from this group, mentions included.</string>
-    <string name="removes_this_group_and_its_messages_from">Removes this group and its messages from this device.</string>
     <string name="you_reacted_to_a_message">You reacted to a message</string>
     <string name="reacted_to_your_message_2">%1$s reacted to your message</string>
     <string name="reacted_to_a_message">%1$s reacted to a message</string>
@@ -1237,7 +1212,6 @@
     <string name="removes_it_from_this_list_re_enable">Removes it from this list. Re-enable it in Address Visibility.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">Private key hex copied. Clipboard will clear in 30s.</string>
     <string name="calculating">Calculating...</string>
-    <string name="cache">Cache</string>
     <string name="export_failed">Export failed</string>
     <string name="import_complete">Import complete</string>
     <string name="import_failed">Import failed</string>
@@ -1644,5 +1618,4 @@
     <string name="history_to_address">To %1$s</string>
     <string name="history_change_to_address">Change %1$s to %2$s</string>
     <string name="cycle_hint_next_page">Switches to the next page</string>
-    <string name="cycle_hint_next_feed">Switches to the next feed</string>
 </resources>

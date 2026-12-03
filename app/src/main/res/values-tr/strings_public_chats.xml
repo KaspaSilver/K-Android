@@ -13,8 +13,6 @@
     <string name="pc_room_voice_encoding">Kodlanıyor…</string>
     <string name="pc_room_voice_receiving">Alınıyor… %2$d parçadan %1$d</string>
     <string name="pc_room_voice_recording">Kayıt...</string>
-    <string name="pc_rooms53_day_one">%1$d gün</string>
-    <string name="pc_rooms53_days">%1$d gün</string>
     <string name="pc_rooms54_failed_to_edit">Düzenlenemedi: %1$s</string>
     <string name="pc_rooms54_failed_to_send">Gönderilemedi: %1$s</string>
     <string name="pc_rooms54_failed_to_send_voice">Sesli mesaj gönderilemedi: %1$s</string>

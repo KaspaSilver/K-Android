@@ -86,6 +86,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Newspaper
@@ -374,6 +375,14 @@ private fun KaPostsViewModel.FeedTab.label(): String = when (this) {
     KaPostsViewModel.FeedTab.POPULAR -> stringResource(R.string.l53_feed_tab_popular)
 }
 
+/** The feed's icon in the title's menu (iOS db9dc228 `FeedTab.icon`). */
+private val KaPostsViewModel.FeedTab.pickerIcon: ImageVector
+    get() = when (this) {
+        KaPostsViewModel.FeedTab.FOLLOWING -> Icons.Outlined.People
+        KaPostsViewModel.FeedTab.FEED -> Icons.Outlined.Newspaper
+        KaPostsViewModel.FeedTab.POPULAR -> Icons.Outlined.LocalFireDepartment
+    }
+
 // MARK: - Endless scrolling
 //
 // Every list in KaPosts pages the same way: a trigger that fires as the reader NEARS the end (not
@@ -524,6 +533,9 @@ private data class KaPostTextParts(
     /** A Kaspa Hub card's link (`kachat.app/hub/<slug>`, iOS 961fc05a): drawn as a card
      *  ([KaspaHubLinkCard]) under the text, and left out of the text itself. */
     val hubLink: KaChatLinkMatch?,
+    /** A public chat room's link (`kachat.app/broadcast/<room>`, iOS 709ab132): drawn as a card
+     *  ([PublicRoomLinkCard]) under the text, and left out of the text itself. */
+    val roomLink: KaChatLinkMatch?,
     val botChallengeLink: KaPlayBotChallenge.Match?,
     /** An arcade score challenge (`kachatarcade://`, iOS 518fdc8c): drawn as a card
      *  (KaPostArcadeChallengeCard) under the text, and left out of the text itself. */
@@ -550,6 +562,8 @@ private fun kaPostTextParts(displayedText: String, posterHasKachatName: Boolean)
         val paymentRequestLink = internalLink?.takeIf { it.ref is KaChatLinkRef.PaymentRequest }
         // A Kaspa Hub card's link: drawn as a card with Open (iOS 961fc05a `hubLink`).
         val hubLink = internalLink?.takeIf { it.ref is KaChatLinkRef.HubSection }
+        // A public room's link: drawn as a card with Join or Open (iOS 709ab132 `roomLink`).
+        val roomLink = internalLink?.takeIf { it.ref is KaChatLinkRef.PublicChatRoom }
         // A KaPlay bot challenge link in the post: drawn as a card (KaPostBotChallengeCard) under the
         // text, and left out of the text itself (iOS 9e22075).
         val botChallengeLink = KaPlayBotChallenge.match(displayedText)
@@ -571,14 +585,16 @@ private fun kaPostTextParts(displayedText: String, posterHasKachatName: Boolean)
         var text = displayedText
         paymentRequestLink?.let { text = text.replace(it.raw, "") }
         hubLink?.let { text = text.replace(it.raw, "") }
+        // Only this one: the same text can also be the start of a longer room's link.
+        roomLink?.let { text = text.replaceFirst(it.raw, "") }
         botChallengeLink?.let { text = text.replace(it.matchedText, "") }
         arcadeChallengeLink?.let { text = text.replace(it.matchedText, "") }
         // Only this one: the same text can also be the start of a longer link to another page.
         siteLink?.let { text = text.replaceFirst(it.matchedText, "") }
         // the previewed link: its card stands in for it
         webLink?.let { text = text.replaceFirst(it.matchedText, "") }
-        val bodyText = if (paymentRequestLink != null || hubLink != null || botChallengeLink != null || arcadeChallengeLink != null || siteLink != null || webLink != null) text.trim() else displayedText
-        KaPostTextParts(paymentRequestLink, hubLink, botChallengeLink, arcadeChallengeLink, siteLink, webLink, bodyText).also { kaPostTextPartsCache.put(key, it) }
+        val bodyText = if (paymentRequestLink != null || hubLink != null || roomLink != null || botChallengeLink != null || arcadeChallengeLink != null || siteLink != null || webLink != null) text.trim() else displayedText
+        KaPostTextParts(paymentRequestLink, hubLink, roomLink, botChallengeLink, arcadeChallengeLink, siteLink, webLink, bodyText).also { kaPostTextPartsCache.put(key, it) }
     }
     // Its card's fetch, redirects and image are then held to the allow-lists (iOS); marked on
     // every use, as the marked set keeps only the newest links.
@@ -1042,9 +1058,7 @@ private fun KaPostsFeedScreen(
             tipAt(price)
         }
     }
-    var moderationKind by remember { mutableStateOf<Boolean?>(null) } // true = blocked
     var showBookmarks by remember { mutableStateOf(false) }
-    var showKaPostsSettings by remember { mutableStateOf(false) }
     var showDrafts by remember { mutableStateOf(false) }
     var showScheduled by remember { mutableStateOf(false) }
     var editingDraft by remember { mutableStateOf<KaPostSavedDraft?>(null) }
@@ -1273,8 +1287,6 @@ private fun KaPostsFeedScreen(
             showSearch = false
             followListKind = null
             engagementTarget = null
-            moderationKind = null
-            showKaPostsSettings = false
             showBookmarks = false
             showDrafts = false
             showScheduled = false
@@ -1286,69 +1298,15 @@ private fun KaPostsFeedScreen(
     val repostHandler: (KaPostDraft) -> Unit = { post -> viewModel.scheduleRepost(post) }
 
     val dockInset = LocalDockInset.current
+    /** The Posts title's menu of feeds, drawn over the whole screen (iOS a512e744 `TitleMenuOverlay`). */
+    val feedMenu = remember { com.kachat.app.ui.components.TitleMenu() }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = colors.background,
         // As its own tab the feed runs on under the dock (LocalDockInset) and pads its own end;
         // inside the Hub the shell lays it out above the dock and the inset is 0. The status bar
         // stays the Scaffold's to clear: the feed's header has no padding of its own for it.
         contentWindowInsets = WindowInsets.statusBars,
-        floatingActionButton = fab@{
-            // On your profile too (the dock's Profile tab, owner's call, iOS 148a5331): post from there.
-            if (rootMode != KaPostsRootMode.FEED && rootMode != KaPostsRootMode.MY_PROFILE) return@fab
-            // Posts switched off: Profile keeps only who you are, no compose (iOS 09c9e601)
-            if (rootMode == KaPostsRootMode.MY_PROFILE && !com.kachat.app.ui.KaPostsFeature.enabled.collectAsState().value) return@fab
-            // iOS createPostButton: a 56pt circle in the material fill with an outlined
-            // square.and.pencil in accent (22pt semibold, so drawn a size up from the icon row's),
-            // not a filled accent button - the chat list's create-chat button shape.
-            //
-            // iOS sits it 16pt above the tab bar: lifted by the dock the feed runs under, or with
-            // the dock hidden (a thread is open) by the system bar alone.
-            val dockHidden by walletViewModel.hideBottomBar.collectAsState()
-            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(bottom = if (dockHidden) navBarBottom else dockInset),
-            ) {
-                // Back to the top of the feed (iOS 5d731967 `backToTopButton`, owner 2026-11-27):
-                // the chat's jump-to-newest button turned up, above the compose button, once the
-                // feed's top has scrolled away.
-                if (rootMode == KaPostsRootMode.FEED) {
-                    val feedState = feedListStates[KaPostsFeedTabs.indexOf(selectedFeed).coerceAtLeast(0)]
-                    val awayFromTop by remember(feedState) { derivedStateOf { feedAwayFromTop(feedState.firstVisibleItemIndex) } }
-                    val backToTopScope = rememberCoroutineScope()
-                    val backToTopHaptic = com.kachat.app.util.rememberHaptics()
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = awayFromTop,
-                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.8f),
-                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.8f),
-                    ) {
-                        val backToTopLabel = stringResource(R.string.kpui_back_to_top)
-                        Box(
-                            modifier = Modifier
-                                .padding(bottom = 12.dp)
-                                .size(40.dp)
-                                .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
-                                .clip(CircleShape)
-                                .background(colors.surface.copy(alpha = 0.92f))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                .clickable {
-                                    backToTopHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                                    backToTopScope.launch { feedState.animateScrollToItem(0) }
-                                }
-                                .semantics { contentDescription = backToTopLabel },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(24.dp))
-                        }
-                    }
-                }
-                com.kachat.app.ui.theme.IosGlassFab(
-                    onClick = { if (fundingGate.active) showFundingGate = true else showComposer = true },
-                    icon = SquareAndPencilLarge,
-                    contentDescription = stringResource(R.string.kpui_new_post),
-                )
-            }
-        },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (rootMode == KaPostsRootMode.MY_PROFILE) {
@@ -1402,9 +1360,8 @@ private fun KaPostsFeedScreen(
                 }
             } else Column(modifier = Modifier.fillMaxSize()) {
                 // Top chrome mirrors iOS's KaPostsPageView navigation bar: centered balance +
-                // clickable connection dot trailing (ConnectionStatusIndicator / BalanceToolbarLabel
-                // toolbar items), then the bold left-aligned large title, then the hamburger
-                // inline with the three feed tabs (KaPostsView.feedTabBar).
+                // Search trailing (iOS db9dc228: no menu up here; Bookmarks, Drafts and Scheduled are in
+                // the action button, Muted and Blocked in Settings > Chats & Posts), then the large title.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1414,49 +1371,33 @@ private fun KaPostsFeedScreen(
                     // Settings and on the dock's Settings icon); the bar keeps its 44 height.
                     Spacer(Modifier.size(44.dp).align(Alignment.CenterStart))
                     BalanceTopBarLabel(modifier = Modifier.align(Alignment.Center))
+                    val searchHaptic = com.kachat.app.util.rememberHaptics()
+                    ToolbarGlassGroup(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
+                        ToolbarIconButton(
+                            Icons.Outlined.Search,
+                            contentDescription = stringResource(R.string.kpui_search),
+                            onClick = {
+                                searchHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                showSearch = true
+                            },
+                        )
+                    }
                 }
                 // No backup strip here: it's on Profile only (iOS 518fdc8c, owner 2026-11-23).
-                // The hamburger before the title, which is fixed chrome above the feed so a
-                // pull-to-refresh moves nothing but the feed (iOS KaPosts feedMenuButton), and the
-                // feed button after it (iOS `feedCycleButton`).
-                Row(
+                // The title is the way to the other feeds (iOS db9dc228 `feedPickerTitle`, owner
+                // 2026-12-02; a cycle button beside it before): tap it and pick Following, Feed or
+                // Popular. The tab beside it says which one you're in. Fixed chrome above the feed, so
+                // a pull-to-refresh moves nothing but the feed.
+                com.kachat.app.ui.components.TitlePicker(
+                    title = stringResource(R.string.tab_posts),
+                    options = KaPostsFeedTabs,
+                    selection = selectedFeed,
+                    onSelect = { viewModel.selectFeed(it) },
+                    name = { it.label() },
+                    icon = { it.pickerIcon },
+                    menu = feedMenu,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    KaPostsFeedMenuButton(
-                        onSelect = { item ->
-                            when (item) {
-                                KaPostsFeedMenuItem.SEARCH -> showSearch = true
-                                KaPostsFeedMenuItem.DRAFTS -> {
-                                    drafts = KaPostDraftStore.load(draftContext, viewModel.myAddress().orEmpty())
-                                    showDrafts = true
-                                }
-                                KaPostsFeedMenuItem.BOOKMARKS -> showBookmarks = true
-                                KaPostsFeedMenuItem.MUTED -> moderationKind = false
-                                KaPostsFeedMenuItem.BLOCKED -> moderationKind = true
-                                // The overlay's own LaunchedEffect sends and refreshes (iOS `.task`).
-                                KaPostsFeedMenuItem.SCHEDULED -> showScheduled = true
-                            }
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.tab_posts),
-                        color = colors.textPrimary,
-                        fontSize = LargeTitleSize,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
-                    // One button for the three feeds (owner's call, iOS 518fdc8c: it replaced the
-                    // Following / Feed / Popular tabs): each tap fades to the next.
-                    CycleCapsuleButton(
-                        options = KaPostsFeedTabs,
-                        selection = selectedFeed,
-                        onSelect = { viewModel.selectFeed(it) },
-                        title = { it.label() },
-                        hint = stringResource(R.string.cycle_hint_next_feed),
-                    )
-                }
+                )
                 HorizontalDivider(color = colors.surfaceVariant)
                 // The indexer is what lists posts: while it's away the feed says why it isn't
                 // complete (iOS ee5ec98 `indexerDownNotice`).
@@ -1730,6 +1671,78 @@ private fun KaPostsFeedScreen(
         }
     }
 
+    // The action button (iOS db9dc228 `createPostButton`, owner 2026-12-02): New Post, Bookmarks, Drafts
+    // and Scheduled. On your profile too (the dock's Profile tab, owner's call, iOS 148a5331); with Posts
+    // switched off Profile keeps only who you are, no compose (iOS 09c9e601).
+    val postsFeatureOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+    if (rootMode == KaPostsRootMode.FEED || (rootMode == KaPostsRootMode.MY_PROFILE && postsFeatureOn)) {
+        // 16 above the dock the feed runs under, or with the dock hidden (a thread is open) above the
+        // system bar alone.
+        val dockHidden by walletViewModel.hideBottomBar.collectAsState()
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val actionInset = if (dockHidden) navBarBottom else dockInset
+        // Back to the top of the feed (iOS 5d731967 `backToTopButton`, owner 2026-11-27): the chat's
+        // jump-to-newest button turned up, above the action button, once the feed's top has scrolled
+        // away.
+        if (rootMode == KaPostsRootMode.FEED) {
+            val feedState = feedListStates[KaPostsFeedTabs.indexOf(selectedFeed).coerceAtLeast(0)]
+            val awayFromTop by remember(feedState) { derivedStateOf { feedAwayFromTop(feedState.firstVisibleItemIndex) } }
+            val backToTopScope = rememberCoroutineScope()
+            val backToTopHaptic = com.kachat.app.util.rememberHaptics()
+            Box(
+                // over the action button's middle: its 20 margin, 8 in (56 to 40), its 16 and 56, and 12 between
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = actionInset + 84.dp),
+            ) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = awayFromTop,
+                    enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.8f),
+                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.8f),
+                ) {
+                    val backToTopLabel = stringResource(R.string.kpui_back_to_top)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
+                            .clip(CircleShape)
+                            .background(colors.surface.copy(alpha = 0.92f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .clickable {
+                                backToTopHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                backToTopScope.launch { feedState.animateScrollToItem(0) }
+                            }
+                            .semantics { contentDescription = backToTopLabel },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(24.dp))
+                    }
+                }
+            }
+        }
+        com.kachat.app.ui.components.FloatingActionMenu(
+            label = stringResource(R.string.kpui_new_post),
+            icon = SquareAndPencilLarge,
+            bottomInset = actionInset,
+            items = listOf(
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.kpui_new_post), Icons.Default.Add) {
+                    if (fundingGate.active) showFundingGate = true else showComposer = true
+                },
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.kpui_bookmarks), Icons.Outlined.BookmarkBorder) {
+                    showBookmarks = true
+                },
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.kpui_drafts), SquareAndPencil) {
+                    drafts = KaPostDraftStore.load(draftContext, viewModel.myAddress().orEmpty())
+                    showDrafts = true
+                },
+                // The overlay's own LaunchedEffect sends and refreshes (iOS `.task`).
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.kpui_scheduled), Icons.Outlined.Schedule) {
+                    showScheduled = true
+                },
+            ),
+        )
+    }
+    com.kachat.app.ui.components.TitleMenuOverlay(feedMenu)
+    }
+
     // Also conditioned on the gate itself so the dialog vanishes reactively the moment the
     // chatting balance confirms as funded (funds land while it's open).
     // ...but not under its own Buy Kaspa flow, which would close with it (iOS 824a30bb)
@@ -1874,7 +1887,7 @@ private fun KaPostsFeedScreen(
     }
 
     if (showDrafts) {
-        KaPostsOverlayScaffold(title = stringResource(R.string.kpui_drafts), onClose = { showDrafts = false }) {
+        KaPostsOverlayScaffold(title = stringResource(R.string.kpui_drafts), onClose = { showDrafts = false }, largeTitle = true) {
             if (drafts.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 40.dp),
@@ -2143,27 +2156,11 @@ private fun KaPostsFeedScreen(
         )
     }
 
-    moderationKind?.let { blocked ->
-        KaPostsModerationOverlay(
-            blocked = blocked,
-            viewModel = viewModel,
-            onClose = { moderationKind = null },
-        )
-    }
-
-    if (showKaPostsSettings) {
-        KaPostsSettingsOverlay(onClose = { showKaPostsSettings = false })
-    }
     if (showAllNotifications) {
         // a sheet, so it has no back arrow (owner's call, iOS 148a5331)
         AllNotificationsSheet(
             navController = navController,
             onDismiss = { showAllNotifications = false },
-            // a follower opens over Profile itself, not on the Posts feed (iOS 2251f15c)
-            onOpenProfile = { address ->
-                threadStack = emptyList()
-                viewModel.openPosterProfile(address, null)
-            },
         )
     }
 
@@ -2309,7 +2306,7 @@ private fun KaPostsScheduledOverlay(viewModel: KaPostsViewModel, onClose: () -> 
         }
     }
     val is24HourClock = com.kachat.app.util.is24HourClock()
-    KaPostsOverlayScaffold(title = stringResource(R.string.kpui_scheduled), onClose = onClose) {
+    KaPostsOverlayScaffold(title = stringResource(R.string.kpui_scheduled), onClose = onClose, largeTitle = true) {
         val alertText = cancelError?.let { stringResource(it) } ?: editMessage
         alertText?.let { message ->
             com.kachat.app.ui.theme.IosAlertDialog(
@@ -3222,6 +3219,11 @@ fun KaPostCell(
         (textParts.hubLink?.ref as? KaChatLinkRef.HubSection)?.let { link ->
             Spacer(modifier = Modifier.height(10.dp))
             KaspaHubLinkCard(tab = link.tab)
+        }
+        // A public chat room's link: a card with Join or Open, not the link's text (iOS 709ab132).
+        (textParts.roomLink?.ref as? KaChatLinkRef.PublicChatRoom)?.let { link ->
+            Spacer(modifier = Modifier.height(10.dp))
+            PublicRoomLinkCard(channel = link.channel)
         }
         // A KaPlay bot challenge: a card with a Challenge button, not the link's text.
         botChallengeLink?.let { link ->
@@ -4572,16 +4574,21 @@ fun KaPostComposerDialog(
             attachedChallenge?.let { link ->
                 KaPostComposerChallengeCard(link, onRemove = { attachedChallenge = null })
             }
-            // A Kaspa Hub card's link in the text: the card the post will show, with an x that
-            // takes the link out (iOS 961fc05a). Drawn without Open, so a tap can't leave the
-            // post being written (audit 2026-11-25 L1).
-            val composerHubLink = remember(text.text) {
-                KaChatLink.findFirst(text.text)?.takeIf { it.ref is KaChatLinkRef.HubSection }
+            // A Kaspa Hub card's link in the text, or a public room's (iOS 709ab132): the card the
+            // post will show, with an x that takes the link out (iOS 961fc05a). Nothing on it
+            // opens, so a tap can't leave the post being written (audit 2026-11-25 L1).
+            val composerCardLink = remember(text.text) {
+                KaChatLink.findFirst(text.text)
+                    ?.takeIf { it.ref is KaChatLinkRef.HubSection || it.ref is KaChatLinkRef.PublicChatRoom }
             }
-            composerHubLink?.let { match ->
+            composerCardLink?.let { match ->
                 val removeLabel = stringResource(R.string.remove)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp)) {
-                    KaspaHubLinkCard(tab = (match.ref as KaChatLinkRef.HubSection).tab, interactive = false)
+                    when (val ref = match.ref) {
+                        is KaChatLinkRef.HubSection -> KaspaHubLinkCard(tab = ref.tab, interactive = false)
+                        is KaChatLinkRef.PublicChatRoom -> PublicRoomLinkCard(channel = ref.channel, interactive = false)
+                        else -> {}
+                    }
                     Box(
                         Modifier
                             .align(Alignment.TopEnd)
@@ -6182,7 +6189,6 @@ private fun KaPostsPosterAddressQrSheet(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .background(colors.surface)
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
                     Row(
@@ -8052,45 +8058,47 @@ internal fun kaPostTipSompi(fiat: Double, price: Double): Long? {
 /** "0.2 KAS" (iOS `instantTipMinimumText`). */
 internal fun kaPostInstantTipMinimumText(): String = "${KaspaUnit.plain(KAPOST_INSTANT_TIP_MINIMUM_SOMPI)} ${KaspaUnit.symbol}"
 
-/** Which page of KaPost's settings (iOS 518fdc8c `KaPostsSettingsView.Part`). */
-enum class KaPostsSettingsPart {
-    /** Settings > KaPost: the cool down. */
-    KAPOST,
-    /** Settings > Customization > Tipping: what Tip sends, on a post and in a 1:1 chat's +. */
-    TIPPING,
+/**
+ * Settings > Chats & Posts, the Posts sections (iOS a512e744 `PostsSettingsSections`; Settings > Posts
+ * before): the cool down (the 5-second Undo window every action waits out, or none), and who's muted
+ * or blocked.
+ */
+@Composable
+fun PostsSettingsSections(settingsViewModel: com.kachat.app.viewmodels.KaPostsSettingsViewModel = hiltViewModel()) {
+    val cooldownEnabled by settingsViewModel.kaPostsCooldownEnabled.collectAsState()
+    SettingsFormSection(
+        title = stringResource(R.string.tab_posts),
+        footer = if (cooldownEnabled) stringResource(R.string.kpui_cooldown_on) else stringResource(R.string.kpui_cooldown_off),
+    ) {
+        SettingsSwitchItem(stringResource(R.string.kpui_cool_down), cooldownEnabled) { enabled ->
+            settingsViewModel.setKaPostsCooldownEnabled(enabled)
+        }
+    }
+    // From Posts' own menu, which is gone (iOS db9dc228, owner 2026-12-02).
+    val mutedCount by settingsViewModel.kaPostsMutedCount.collectAsState()
+    val blockedCount by settingsViewModel.kaPostsBlockedCount.collectAsState()
+    var moderationBlocked by remember { mutableStateOf<Boolean?>(null) }
+    SettingsFormSection(title = null) {
+        KaPostsModerationLink(Icons.Outlined.VolumeOff, stringResource(R.string.kpui_muted), mutedCount) { moderationBlocked = false }
+        SettingsDivider(inset = IosRowTextInset)
+        KaPostsModerationLink(Icons.Outlined.PanTool, stringResource(R.string.blocked), blockedCount) { moderationBlocked = true }
+    }
+    moderationBlocked?.let { blocked ->
+        // the Posts view model only once a list opens: it starts a feed's work
+        KaPostsModerationOverlay(blocked = blocked, viewModel = hiltViewModel(), onClose = { moderationBlocked = null })
+    }
 }
 
 /**
- * Settings > KaPost (iOS 148a5331 `KaPostsSettingsView(embedded: true)`): KaPost's own settings -
- * the cool down (Tipping moved to Settings > Customization > Tipping, iOS 518fdc8c) - titled
- * "KaPost" with a back chevron. The feed's menu no longer lists it (owner's call, 2026-11-21).
+ * Settings > Chats & Posts > Tipping (iOS `KaPostsSettingsView`): Tip In, the instant tip and Tips From,
+ * shared by Posts' Tip and a 1:1 chat's Tip, titled "Tipping" with a back chevron. The default tip is
+ * the amount a tap on Tip sends at once, with no amount screen in between. It is set in KAS or, with
+ * the unit tapped, in the app's currency (USD unless changed in Settings): then each tip sends that
+ * much worth of KAS at the price of the moment.
  */
 @Composable
-fun KaPostsSettingsScreen(onBack: () -> Unit) = KaPostsSettingsOverlay(onClose = onBack, embedded = true)
-
-/**
- * Settings > Customization > Tipping (iOS 518fdc8c `KaPostsSettingsView(part: .tipping)`): Tip In,
- * the instant tip and Tips From, shared by KaPost's Tip and a 1:1 chat's Tip. Titled "Tipping"
- * with a back chevron.
- */
-@Composable
-fun KaPostsTippingSettingsScreen(onBack: () -> Unit) =
-    KaPostsSettingsOverlay(onClose = onBack, embedded = true, part = KaPostsSettingsPart.TIPPING)
-
-/**
- * KaPosts' own settings, behind the gear in the feed's icon row: the cool down before post (the
- * 5-second Undo window every action waits out, or none), and the default tip - the amount a tap
- * on Tip sends at once, with no amount screen in between. The tip is set in KAS or, with the unit
- * tapped, in the app's currency (USD unless changed in Settings): then each tip sends that much
- * worth of KAS at the price of the moment. Mirrors iOS's KaPostsSettingsView (KaPosts 4c0d5a8).
- */
-@Composable
-fun KaPostsSettingsOverlay(
-    onClose: () -> Unit,
-    /** Settings > Posts: with a back chevron (both are titled "Posts" since iOS d88891ea). */
-    embedded: Boolean = false,
-    /** The cool down (Settings > KaPost) or Tipping (Settings > Customization > Tipping). */
-    part: KaPostsSettingsPart = KaPostsSettingsPart.KAPOST,
+fun KaPostsTippingSettingsScreen(
+    onBack: () -> Unit,
     settingsViewModel: com.kachat.app.viewmodels.KaPostsSettingsViewModel = hiltViewModel(),
     portfolioViewModel: com.kachat.app.viewmodels.KasPriceViewModel = hiltViewModel(),
     walletViewModel: WalletViewModel = hiltViewModel(),
@@ -8099,7 +8107,6 @@ fun KaPostsSettingsOverlay(
     val haptic = com.kachat.app.util.rememberHaptics()
     val defaultTipSompi by settingsViewModel.kaPostsDefaultTipSompi.collectAsState()
     val defaultTipFiat by settingsViewModel.kaPostsDefaultTipFiat.collectAsState()
-    val cooldownEnabled by settingsViewModel.kaPostsCooldownEnabled.collectAsState()
     // Tip In (iOS f954738): Kaspa, kUSDT, or Ask Each Time. Only Kaspa has the instant tip, and
     // Tips From shows unless it's kUSDT.
     // Read once as the page opens and then changed only by the picker, as iOS's @State: turning
@@ -8259,12 +8266,7 @@ fun KaPostsSettingsOverlay(
         if (!editingTip) commitTip()
     }
 
-    val pageTitle = when {
-        part == KaPostsSettingsPart.TIPPING -> stringResource(R.string.kpui_tipping)
-        // "Posts" either way, no longer "KaPost Settings" (iOS d88891ea)
-        else -> stringResource(R.string.tab_posts)
-    }
-    KaPostsOverlayScaffold(title = pageTitle, onClose = onClose, backBar = embedded) {
+    KaPostsOverlayScaffold(title = stringResource(R.string.kpui_tipping), onClose = onBack, backBar = true) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -8273,18 +8275,7 @@ fun KaPostsSettingsOverlay(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Spacer(Modifier.height(4.dp))
-            if (part == KaPostsSettingsPart.KAPOST) Column {
-                SettingsSection(title = null) {
-                    SettingsSwitchItem(stringResource(R.string.kpui_cool_down), cooldownEnabled) { enabled ->
-                        settingsViewModel.setKaPostsCooldownEnabled(enabled)
-                    }
-                }
-                SettingsFormFooter(
-                    if (cooldownEnabled) stringResource(R.string.kpui_cooldown_on)
-                    else stringResource(R.string.kpui_cooldown_off)
-                )
-            }
-            if (part == KaPostsSettingsPart.TIPPING) Column {
+            Column {
                 SettingsSection(title = stringResource(R.string.kpui_tipping)) {
                     val tipAssetLabels = mapOf(
                         com.kachat.app.repository.KaPostsTipAsset.ASK to stringResource(R.string.kp5_tip_in_ask),
@@ -8487,8 +8478,6 @@ fun KaPostsSettingsOverlay(
                     SettingsFormFooter("$amountFooter ${stringResource(R.string.kpui_up_to_10_kas)}")
                 }
             }
-            // Which pings reach you is Settings > Notifications > KaPost, behind the cog on the
-            // Notifications tab (iOS KaPosts 865c9ab).
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -8558,6 +8547,30 @@ private fun kasAmountText(sompi: Long): String =
 
 // MARK: - Muted/Blocked + Bookmarks overlays
 
+/** Settings > Chats & Posts' Muted or Blocked row: how many there are, and the way to the list (iOS
+ *  db9dc228 `moderationLink`). */
+@Composable
+private fun KaPostsModerationLink(icon: ImageVector, title: String, count: Int, onClick: () -> Unit) {
+    val colors = LocalAppColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        // lined up with the page's other rows ([SettingsNavigationItem])
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+        Text(title, color = colors.textPrimary, fontSize = 17.sp, modifier = Modifier.weight(1f))
+        Text(count.toString(), color = colors.textSecondary, fontSize = 17.sp, style = TextStyle(fontFeatureSettings = "tnum"))
+        IosDisclosureChevron()
+    }
+}
+
+/** The accounts muted or blocked in Posts, each with its way back (Settings > Chats & Posts, iOS db9dc228
+ *  `KaPostsModerationList`). */
 @Composable
 fun KaPostsModerationOverlay(
     blocked: Boolean,
@@ -8571,7 +8584,7 @@ fun KaPostsModerationOverlay(
         (if (blocked) blockedSet else mutedSet).sorted()
     }
 
-    KaPostsOverlayScaffold(title = if (blocked) stringResource(R.string.blocked) else stringResource(R.string.kpui_muted), onClose = onClose) {
+    KaPostsOverlayScaffold(title = if (blocked) stringResource(R.string.blocked) else stringResource(R.string.kpui_muted), onClose = onClose, backBar = true) {
         if (addresses.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 40.dp),
@@ -8667,7 +8680,7 @@ fun KaPostsBookmarksOverlay(
     // Bookmarked posts no list has loaded are fetched by id as the screen opens.
     LaunchedEffect(bookmarksRevision) { viewModel.loadMissingBookmarks() }
 
-    KaPostsOverlayScaffold(title = stringResource(R.string.kpui_bookmarks), onClose = onClose) {
+    KaPostsOverlayScaffold(title = stringResource(R.string.kpui_bookmarks), onClose = onClose, largeTitle = true) {
         Box(modifier = Modifier.fillMaxSize()) {
         if (bookmarks.isEmpty() && loadingBookmarks) {
             CircularProgressIndicator(color = KaspaTeal, modifier = Modifier.align(Alignment.Center))
@@ -8904,6 +8917,9 @@ private fun KaPostsOverlayScaffold(
     /** A page pushed inside a settings screen: [title] inline with the back chevron, as iOS's
      *  pushed page under a NavigationStack (Tips From, iOS 071e901). */
     backBar: Boolean = false,
+    /** [title] large under the balance, a line below it: Bookmarks, Drafts and Scheduled (iOS db9dc228
+     *  `savedScreen`). */
+    largeTitle: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -8937,6 +8953,7 @@ private fun KaPostsOverlayScaffold(
                         )
                     } else {
                         KaPostsOverlayStatusBar()
+                        if (largeTitle) KaPostsFixedTitle(title)
                     }
                     // Clear of the dock copy below.
                     Box(modifier = Modifier.weight(1f).padding(bottom = dockPad)) { content() }
@@ -9188,202 +9205,6 @@ private fun squareAndPencil(viewport: Float): ImageVector =
         )
         clearGroup()
     }.build()
-
-/** One KaPosts destination in the header's icon row - see the row's own comment. */
-
-/** What the feed's hamburger lists. Profile and Settings are dock tabs in KaPosts, so they are
- *  not repeated here (iOS KaPosts `SideMenuItem.feedMenu`). */
-private enum class KaPostsFeedMenuItem(val title: Int, val icon: ImageVector) {
-    SEARCH(R.string.kpui_search, Icons.Outlined.Search),
-    DRAFTS(R.string.kpui_drafts, SquareAndPencil),
-    BOOKMARKS(R.string.kpui_bookmarks, Icons.Outlined.BookmarkBorder),
-    MUTED(R.string.kpui_muted, Icons.Outlined.VolumeOff),
-    BLOCKED(R.string.blocked, Icons.Outlined.PanTool),
-    SCHEDULED(R.string.kpui_scheduled, Icons.Outlined.Schedule),
-}
-
-/**
- * The hamburger beside the KaPosts title. It slides out a card over nearly the whole screen with
- * Search, Drafts, Bookmarks, Muted, Blocked and Scheduled ([KaPostsFeedDrawer]). Unseen
- * notifications are the Notifications tab's badge in the dock (iOS KaPosts 865c9ab).
- */
-@Composable
-private fun KaPostsFeedMenuButton(onSelect: (KaPostsFeedMenuItem) -> Unit) {
-    val colors = LocalAppColors.current
-    val haptic = com.kachat.app.util.rememberHaptics()
-    var open by remember { mutableStateOf(false) }
-    val menuLabel = stringResource(R.string.kpui_menu)
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .clickable {
-                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                open = true
-            }
-            .semantics { contentDescription = menuLabel },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Filled.Menu, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(26.dp))
-    }
-    if (open) {
-        KaPostsFeedDrawer(
-            onSelect = onSelect,
-            onClose = { open = false },
-        )
-    }
-}
-
-/**
- * The feed's hamburger menu: a glass card that slides out from the left at the top of the
- * screen, only as tall as its rows (iOS b49a021d, owner 2026-11-27), with the feed dimmed around
- * it. Tap outside it, tap the close button or drag the card back to the left to close it (iOS
- * KaPosts `KaPostsFeedDrawer`).
- *
- * A Dialog window, so it sits above the dock. Picking a row closes the card and then opens the
- * item's screen, once the card has slid away.
- */
-@Composable
-private fun KaPostsFeedDrawer(
-    onSelect: (KaPostsFeedMenuItem) -> Unit,
-    onClose: () -> Unit,
-) {
-    val colors = LocalAppColors.current
-    val haptic = com.kachat.app.util.rememberHaptics()
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    // 0 = hidden off the left edge, 1 = fully out.
-    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
-    var dragPx by remember { mutableStateOf(0f) }
-    var closing by remember { mutableStateOf(false) }
-    var picked by remember { mutableStateOf<KaPostsFeedMenuItem?>(null) }
-
-    fun close() {
-        if (closing) return
-        closing = true
-        scope.launch {
-            shown.animateTo(0f, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutLinearInEasing))
-            onClose()
-            picked?.let(onSelect)
-        }
-    }
-    LaunchedEffect(Unit) {
-        shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 500f))
-    }
-
-    Dialog(
-        onDismissRequest = { close() },
-        properties = KaPostsFullScreenDialogProperties,
-    ) {
-        ForceFullScreenDialogWindow()
-        // The card draws its own dim over the feed: no window dim behind it.
-        val view = LocalView.current
-        LaunchedEffect(Unit) {
-            (view.parent as? DialogWindowProvider)?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        }
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val closeMenuLabel = stringResource(R.string.kpui_close_menu)
-            // A glass card from the top, only as tall as its rows (owner, 2026-11-27: "top to
-            // halfway down the screen enough to fit everything"), with the feed showing around it.
-            val panelWidth = minOf(maxWidth * 0.74f, 340.dp)
-            val panelPx = with(density) { panelWidth.toPx() }
-            val offsetPx = -(panelPx + with(density) { 32.dp.toPx() }) * (1f - shown.value) + dragPx.coerceAtMost(0f)
-            val progress = (shown.value * (1f + dragPx.coerceAtMost(0f) / panelPx)).coerceIn(0f, 1f)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.3f * progress))
-                    .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null,
-                    ) { close() }
-                    .semantics { contentDescription = closeMenuLabel },
-            )
-            val cardShape = RoundedCornerShape(26.dp)
-            Column(
-                modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
-                    .padding(start = 12.dp, top = 6.dp)
-                    .offset { androidx.compose.ui.unit.IntOffset(offsetPx.roundToInt(), 0) }
-                    .width(panelWidth)
-                    .shadow(18.dp, cardShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
-                    .clip(cardShape)
-                    .background(com.kachat.app.ui.screens.toolbarGlassFill().copy(alpha = 0.94f).compositeOver(colors.background))
-                    .border(0.8.dp, com.kachat.app.ui.screens.toolbarGlassEdge(), cardShape)
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (-dragPx > panelPx / 3) {
-                                    close()
-                                } else {
-                                    scope.launch {
-                                        androidx.compose.animation.core.animate(dragPx, 0f) { value, _ -> dragPx = value }
-                                    }
-                                }
-                            },
-                            onDragCancel = { dragPx = 0f },
-                        ) { change, amount ->
-                            if (closing) return@detectHorizontalDragGestures
-                            change.consume()
-                            dragPx = (dragPx + amount).coerceAtMost(0f)
-                        }
-                    }
-                    .padding(bottom = 10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.tab_posts),
-                        color = colors.textPrimary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(colors.textPrimary.copy(alpha = 0.1f))
-                            .clickable {
-                                haptic(com.kachat.app.util.IosHaptic.SELECTION)
-                                close()
-                            }
-                            .semantics { contentDescription = closeMenuLabel },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
-                    }
-                }
-                KaPostsFeedMenuItem.entries.forEach { item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                            .clickable {
-                                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                                picked = item
-                                close()
-                            }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        // As the Kaspa Hub menu draws its rows: the icon in a tinted circle, then the name.
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(KaspaTeal.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(item.icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
-                        }
-                        Text(stringResource(item.title), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
-    }
-}
 
 /**
  * A profile bio that always shows up to three lines, with a More button when there is more.

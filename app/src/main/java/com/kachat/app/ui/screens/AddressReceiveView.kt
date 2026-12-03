@@ -114,6 +114,15 @@ fun KaspaLogoIcon(size: Dp = 34.dp) {
     )
 }
 
+/** Every full-screen QR's background in dark mode (iOS 709ab132 `QRScreenStyle.background`, owner
+ *  2026-12-02): a very dark green. */
+internal val QrScreenDarkBackground = Color(0xFF151913)
+
+/** [QrScreenDarkBackground] in dark mode; light mode keeps the screen's own. For every full-screen
+ *  QR, its bar and edges too. */
+@Composable
+fun qrScreenBackground(): Color = LocalAppColors.current.let { if (it.isDark) QrScreenDarkBackground else it.background }
+
 /**
  * [AddressReceiveView] lays out on one screen, no scrolling (iOS 5d9bb760 `\.receiveFitsScreen`,
  * owner 2026-12-01: Wallet's Receive sheet): no title row (the sheet's header and buttons say
@@ -299,7 +308,7 @@ private fun ReceiveQrCard(address: String, side: Dp, padding: Dp) {
 
 /**
  * [AddressReceiveView] with the bar the screen that shows it adds: Back, Close or Done
- * ([dismiss]), on the app's background. For a pushed page ([PushedQrPage] with `white = false`)
+ * ([dismiss]), on [qrScreenBackground]. For a pushed page ([PushedQrPage] with `white = false`)
  * or a sheet ([QrPageSheet] with `white = false`).
  */
 @Composable
@@ -310,10 +319,10 @@ fun AddressReceivePage(
 ) {
     // Wallet's Receive sheet has its own header and Done (iOS 5d9bb760): no bar here
     if (LocalReceiveFitsScreen.current) {
-        Box(Modifier.fillMaxSize().background(LocalAppColors.current.background)) { content() }
+        Box(Modifier.fillMaxSize().background(qrScreenBackground())) { content() }
         return
     }
-    Column(Modifier.fillMaxSize().background(LocalAppColors.current.background)) {
+    Column(Modifier.fillMaxSize().background(qrScreenBackground())) {
         Box(
             Modifier
                 .fillMaxWidth()

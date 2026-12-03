@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">Silencieux</string>
     <string name="b2d_addr_receive_notify_on">Notifications de réception activées</string>
     <string name="b2d_addr_receive_notify_off">Notifications de réception désactivées</string>
-    <string name="b2d_addr_stops_chatting">Ne vous prévient plus quand des Kaspa sont envoyés à cette adresse hors d\'une discussion. Ils restent listés dans les Notifications.</string>
-    <string name="b2d_addr_stops_spending">Ne vous prévient plus quand des Kaspa arrivent sur cette adresse. Ils restent listés dans les Notifications.</string>
+    <string name="b2d_addr_stops_chatting">Ne vous prévient plus quand des Kaspa sont envoyés à cette adresse hors d\'une discussion. Ils ne sont pas non plus listés dans les Notifications.</string>
+    <string name="b2d_addr_stops_spending">Ne vous prévient plus quand des Kaspa arrivent sur cette adresse. Ils ne sont pas non plus listés dans les Notifications.</string>
     <string name="b2d_addr_notifies_you">Vous prévient quand des Kaspa arrivent sur cette adresse.</string>
     <string name="b2d_addr_app_wide_off">Les notifications de réception sont désactivées dans Réglages &gt; Notifications &gt; Portefeuille, cette adresse ne notifie donc pas pour l\'instant.</string>
 </resources>

@@ -6,6 +6,8 @@ import com.kachat.app.services.publicchats.PublicChatLink
 import com.kachat.app.util.findFragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,6 +37,13 @@ object PublicChatLinkRouter {
             runCatching { deps(context).broadcastRepository().isJoined(channel) }.getOrDefault(false)
         }
     }
+
+    /** [isListed], live: a room link's card says Join, then Open once the room is in the list (iOS
+     *  709ab132 `PublicRoomLinkCard.isJoined`). */
+    fun listedFlow(context: Context, channel: String): kotlinx.coroutines.flow.Flow<Boolean> =
+        deps(context).broadcastRepository().getJoinedChannels()
+            .map { rooms -> rooms.any { it.channelName == channel } }
+            .distinctUntilChanged()
 
     /**
      * A room link (a tapped card, a system link). Re-validated here, the last gate before a name

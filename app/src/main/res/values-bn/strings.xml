@@ -176,10 +176,8 @@
     <string name="chat_history">চ্যাট ইতিহাস</string>
     <string name="clear_connection_pool">কানেকশন পুল মুছুন</string>
     <string name="connected_node">সংযুক্ত নোড</string>
-    <string name="connection">সংযোগ</string>
     <string name="copy_message">বার্তা কপি করুন</string>
     <string name="created">তৈরি হয়েছে</string>
-    <string name="customization">কাস্টমাইজেশন</string>
     <string name="diagnostics">ডায়াগনস্টিকস</string>
     <string name="email">ইমেইল</string>
     <string name="explorer">এক্সপ্লোরার</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">প্রাথমিক</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">সামনে পিন করা হয়েছে</string>
     <string name="chats_unpinned">পিন সরানো হয়েছে</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">কাস্পা পাঠান</string>
     <string name="spending_address_unlocking">খরচের ঠিকানাটি আনলক হচ্ছে — ফিরে গিয়ে আবার চেষ্টা করুন।</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">সামনে পিন করুন</string>
     <string name="chats_circle_unpin">পিন সরান</string>
-    <string name="chats_circle_unpin_hint">সাম্প্রতিক কার্যকলাপ অনুযায়ী নিজের জায়গায় ফিরে যায়।</string>
-    <string name="chats_circle_pin_hint">আপনার চ্যাটগুলোর উপরের সারিতে প্রথমে থাকে।</string>
-    <string name="chats_circle_hold_for_options">অপশনের জন্য চেপে ধরুন</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">এই ঠিকানাটি আর এই ওয়ালেটে নেই।</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">পরিচিতির ছবি সরাবেন?</string>
     <string name="ab_photos_frees">%1$s খালি হবে। সংরক্ষিত ঠিকানাগুলোর নাম থাকবে; বদলে মালিকের সেট করা অবতার দেখাবে।</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">এই ঠিকানাটি চেনা নামে সংরক্ষণ করুন।</string>
-    <string name="ab_row_edit_subtitle">এই সংরক্ষিত ঠিকানাটি সম্পাদনা করুন বা সরান।</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">যোগ করুন (%1$d)</string>
     <string name="ab_add_members">সদস্য যোগ করুন</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">Kaspa নিয়ে যেকোনো প্রশ্ন করুন।</string>
     <string name="bots_coming_soon">শীঘ্রই আসছে।</string>
     <string name="bots_mainnet_only">বট শুধু মেইননেটে চলে।</string>
-    <string name="bot_sheet_clears_unread">এই চ্যাটের অপঠিত ব্যাজ মুছে দেয়।</string>
-    <string name="bot_sheet_notifications_resume">এই বটের বিজ্ঞপ্তি আবার চালু হয়।</string>
-    <string name="bot_sheet_no_notification">এই বট থেকে কোনো বিজ্ঞপ্তি নয়।</string>
-    <string name="bot_sheet_delete_keeps_circle">এই চ্যাটের বার্তাগুলো এই ডিভাইস থেকে মুছে দেয়। বটটি সারিতে থাকে।</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">পেমেন্ট অনুরোধ</string>
     <string name="pr_chatting_footer">পেমেন্টটি যে দেবে তার সাথে আপনার চ্যাটে আসবে, মেমোসহ।</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">%2$d-এর মধ্যে %1$d দেখানো হচ্ছে</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">গ্রুপ নির্বাচন করুন</string>
-    <string name="pin_to_top_row">উপরের সারিতে পিন করুন</string>
-    <string name="chats_pin_top_hint">এটি আপনার চ্যাটগুলোর উপরের সারিতে নিয়ে যায়।</string>
-    <string name="chats_unpin_top_hint">এটি আবার আপনার চ্যাট তালিকায় ফিরিয়ে আনে।</string>
     <string name="groups_pin_top_hint">এটি আপনার চ্যাটগুলোর উপরের সারিতে নিয়ে যায়।</string>
-    <string name="groups_unpin_top_hint">এটিকে আবার আপনার চ্যাটে ফিরিয়ে নেয়।</string>
     <string name="pinned_to_top_row">উপরের সারিতে পিন করা হয়েছে</string>
     <string name="nc_uploading">Nextcloud-এ আপলোড হচ্ছে…</string>
     <string name="nc_upload_failed_sends_on_chain">আপলোড ব্যর্থ। চেইনে পাঠানো হবে।</string>
@@ -916,7 +899,7 @@
     <string name="keep_your_passphrase_apart">আপনার পাসফ্রেজ আলাদা রাখুন</string>
     <string name="store_it_away_from_your_12_or">এটি আপনার ১২ বা ২৪টি শব্দ থেকে আলাদা জায়গায় রাখুন। দুটোই লাগে, আর একটি হারালে অ্যাকাউন্ট হারিয়ে যায়।</string>
     <string name="you_can_see_it_again">আপনি এটি আবার দেখতে পারবেন</string>
-    <string name="your_12_or_24_words_stay_available">আপনার ১২ বা ২৪টি শব্দ সেটিংস &gt; অ্যাকাউন্ট ব্যাকআপ করুন-এ পাওয়া যাবে।</string>
+    <string name="your_12_or_24_words_stay_available">আপনার ১২ বা ২৪টি শব্দ সেটিংস &gt; অ্যাকাউন্ট-এ পাওয়া যাবে।</string>
     <string name="start_backup">ব্যাকআপ শুরু করুন</string>
     <string name="show_my_12_or_24_words">আমার ১২ বা ২৪টি শব্দ দেখান</string>
     <string name="next_words">পরের শব্দগুলো</string>
@@ -1034,7 +1017,6 @@
     <string name="tap_to_reveal_private_key">প্রাইভেট কী দেখতে ট্যাপ করুন</string>
     <string name="could_not_load_transactions">লেনদেন লোড করা যায়নি।</string>
     <string name="private_key_hex_copied_clipboard_will_clear">প্রাইভেট কী hex কপি করা হয়েছে। ক্লিপবোর্ড 30 সেকেন্ডে মুছে যাবে।</string>
-    <string name="cache">ক্যাশ</string>
     <string name="failed_to_export_diagnostics">ডায়াগনস্টিকস রপ্তানি করতে ব্যর্থ।</string>
     <string name="node_network">নোড নেটওয়ার্ক</string>
     <string name="blocked">ব্লক করা</string>
@@ -1119,10 +1101,6 @@
     <string name="unsilence">নীরবতা সরান</string>
     <string name="silence">নীরব করুন</string>
     <string name="pin">পিন করুন</string>
-    <string name="puts_the_unread_badge_back_so_you">অপঠিত ব্যাজ ফিরিয়ে আনে, যাতে এটি আবার আপনার চোখে পড়ে।</string>
-    <string name="notifications_from_this_chat_resume">এই চ্যাটের নোটিফিকেশন আবার চালু হবে।</string>
-    <string name="no_notification_from_this_chat_whatever_your">এই চ্যাট থেকে কোনো নোটিফিকেশন নয়, অ্যাপের সাধারণ সেটিং যাই হোক।</string>
-    <string name="removes_this_chat_and_its_messages_from">এই চ্যাট ও এর বার্তাগুলো এই ডিভাইস থেকে সরিয়ে দেয়।</string>
     <string name="shared_a_kachat_profile">একটি KaChat প্রোফাইল শেয়ার করেছেন</string>
     <string name="chess_game">♟️ দাবা খেলা - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ দাবা খেলা</string>
@@ -1151,10 +1129,6 @@
     <string name="adding_of">%2$dজনের মধ্যে %1$dজনকে যোগ করা হচ্ছে</string>
     <string name="adding_member">সদস্য যোগ করা হচ্ছে</string>
     <string name="each_member_re_keys_the_group_on">প্রতিটি সদস্য অন-চেইনে গ্রুপের কী নতুন করে, তাই এতে এক মিনিট লাগতে পারে। অ্যাপটি খোলা রাখুন।</string>
-    <string name="clears_the_unread_badge_on_this_group">এই গ্রুপের অপঠিত ব্যাজ সরিয়ে দেয়।</string>
-    <string name="notifications_from_this_group_resume_including_menti">এই গ্রুপের নোটিফিকেশন আবার চালু হবে, মেনশনসহ।</string>
-    <string name="no_notification_from_this_group_mentions_included">এই গ্রুপ থেকে কোনো নোটিফিকেশন নয়, মেনশনেরও নয়।</string>
-    <string name="removes_this_group_and_its_messages_from">এই গ্রুপ ও এর বার্তাগুলো এই ডিভাইস থেকে সরিয়ে দেয়।</string>
     <string name="you_reacted_to_a_message">আপনি একটি বার্তায় প্রতিক্রিয়া জানিয়েছেন</string>
     <string name="restored_messages_from_chats">%2$dটি চ্যাট থেকে %1$dটি বার্তা পুনরুদ্ধার হয়েছে।</string>
     <string name="please_try_again">অনুগ্রহ করে আবার চেষ্টা করুন</string>
@@ -1605,6 +1579,5 @@
     <string name="history_to_address">%1$s-এ</string>
     <string name="history_change_to_address">বাকি %1$s গেছে %2$s-এ</string>
     <string name="cycle_hint_next_page">পরের পাতায় যায়</string>
-    <string name="cycle_hint_next_feed">পরের ফিডে যায়</string>
     <string name="gif">GIF</string>
 </resources>

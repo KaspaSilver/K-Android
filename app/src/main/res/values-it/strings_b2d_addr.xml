@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">Silenziosa</string>
     <string name="b2d_addr_receive_notify_on">Notifiche di ricezione attive</string>
     <string name="b2d_addr_receive_notify_off">Notifiche di ricezione disattivate</string>
-    <string name="b2d_addr_stops_chatting">Non ti avvisa più quando vengono inviati Kaspa a questo indirizzo fuori da una chat. Resta comunque nelle Notifiche.</string>
-    <string name="b2d_addr_stops_spending">Non ti avvisa più quando arrivano Kaspa su questo indirizzo. Resta comunque nelle Notifiche.</string>
+    <string name="b2d_addr_stops_chatting">Non ti avvisa più quando vengono inviati Kaspa a questo indirizzo fuori da una chat. Non compare nemmeno nelle Notifiche.</string>
+    <string name="b2d_addr_stops_spending">Non ti avvisa più quando arrivano Kaspa su questo indirizzo. Non compare nemmeno nelle Notifiche.</string>
     <string name="b2d_addr_notifies_you">Ti avvisa quando arrivano Kaspa su questo indirizzo.</string>
     <string name="b2d_addr_app_wide_off">Le notifiche di ricezione sono disattivate in Impostazioni &gt; Notifiche &gt; Wallet, quindi ora questo indirizzo non ti avvisa.</string>
 </resources>

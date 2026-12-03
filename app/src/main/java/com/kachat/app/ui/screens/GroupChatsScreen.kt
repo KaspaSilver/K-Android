@@ -35,76 +35,8 @@ import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.MessageReply
 import com.kachat.app.viewmodels.ChatViewModel
 
-// A group's row in the Chats list and a pinned group's half sheet (iOS GroupChatRow,
-// ChatListView.groupActionSheet). Groups share that list since iOS d1844582: see ChatsScreen.
-
-/** A pinned group's long-press half sheet (iOS d1844582 `groupActionSheet(for:)`): read state, pin,
- *  notifications and delete, as square tiles. */
-@Composable
-internal fun GroupChatActionSheet(
-    groupId: String,
-    isPinned: Boolean,
-    groupConversations: List<GroupConversation>,
-    chatViewModel: ChatViewModel,
-    onDismiss: () -> Unit,
-    onTogglePin: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val silentGroups by chatViewModel.groupSilent.collectAsState()
-    val convo = groupConversations.firstOrNull { it.group.groupId == groupId } ?: return
-    val isSilent = groupId in silentGroups
-    TileActionSheet(title = convo.group.name, onDismiss = onDismiss, height = ActionSheetTileMetrics.sheetHeight(tiles = 4)) {
-        if (convo.unreadCount > 0) {
-            ActionSheetRow(
-                icon = Icons.Outlined.MarkEmailRead,
-                title = stringResource(R.string.mark_as_read),
-                subtitle = stringResource(R.string.clears_the_unread_badge_on_this_group),
-            ) {
-                onDismiss()
-                chatViewModel.markGroupsAsRead(listOf(groupId))
-            }
-        } else {
-            ActionSheetRow(
-                icon = Icons.Outlined.MarkEmailUnread,
-                title = stringResource(R.string.mark_as_unread),
-                subtitle = stringResource(R.string.puts_the_unread_badge_back_so_you),
-            ) {
-                onDismiss()
-                chatViewModel.markGroupsAsUnread(listOf(groupId))
-            }
-        }
-        ActionSheetRow(
-            icon = if (isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-            title = stringResource(if (isPinned) R.string.chats_circle_unpin else R.string.pin_to_top_row),
-            subtitle = stringResource(if (isPinned) R.string.groups_unpin_top_hint else R.string.groups_pin_top_hint),
-        ) {
-            onDismiss()
-            onTogglePin()
-        }
-        ActionSheetRow(
-            icon = if (isSilent) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
-            title = if (isSilent) stringResource(R.string.unsilence) else stringResource(R.string.silence),
-            subtitle = if (isSilent) {
-                stringResource(R.string.notifications_from_this_group_resume_including_menti)
-            } else {
-                stringResource(R.string.no_notification_from_this_group_mentions_included)
-            },
-        ) {
-            onDismiss()
-            chatViewModel.setGroupSilent(groupId, !isSilent)
-        }
-        ActionSheetRow(
-            icon = Icons.Outlined.Delete,
-            title = stringResource(R.string.delete),
-            subtitle = stringResource(R.string.removes_this_group_and_its_messages_from),
-            tint = LocalAppColors.current.danger,
-        ) {
-            onDismiss()
-            // After the sheet: the alert can't present while it is going down.
-            onDelete()
-        }
-    }
-}
+// A group's row in the Chats list (iOS GroupChatRow). Groups share that list since iOS d1844582: see
+// ChatsScreen.
 
 /**
  * One group in the Chats list (iOS `GroupChatRow`): photo, name, the latest message (or reaction)

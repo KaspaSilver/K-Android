@@ -156,8 +156,6 @@
     <string name="kpui_no_bookmarks">Chưa có dấu trang</string>
     <string name="kpui_bookmarks_empty">Nhấn vào dấu trang trên bất kỳ bài đăng nào để lưu vào đây.</string>
     <string name="kpui_show_1_new_post">Hiện 1 bài đăng mới</string>
-    <string name="kpui_menu">Menu</string>
-    <string name="kpui_close_menu">Đóng menu</string>
     <string name="kpui_add_another_post">Thêm bài khác</string>
     <string name="kpui_be_first_to_post_in">Hãy là người đầu tiên đăng trong #%1$s.</string>
     <string name="kpui_couldnt_load_feed">Không thể tải bảng tin</string>
@@ -221,7 +219,6 @@
     <string name="kpui_search_older_posts">Tìm trong các bài cũ hơn</string>
     <string name="kpui_searched_recent">Đã tìm trong %1$d bài gần nhất. Các bài cũ hơn chưa được đọc.</string>
     <string name="kpui_share_post">Chia sẻ bài đăng</string>
-    <string name="kpui_share_room_subtitle">Gửi một liên kết mở nó trong K, và một liên kết web cho ai chưa có ứng dụng.</string>
     <string name="kpui_show_n_new_posts">Hiện %1$d bài mới</string>
     <string name="kpui_shows_message_in">Hiển thị tin nhắn này bằng %1$s.</string>
     <string name="kpui_tip_in_fiat">Tip bằng %1$s, chuyển sang KAS</string>

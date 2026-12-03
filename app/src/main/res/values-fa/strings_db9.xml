@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chats as one filtered list, the shared action button (iOS db9dc228) -->
+<resources>
+    <string name="db9_all">همه</string>
+    <string name="db9_choose_what_to_show">انتخاب کنید چه چیزی نمایش داده شود</string>
+    <string name="db9_add_room_hint">به یک گفتگوی عمومی بپیوندید یا خودتان بسازید.</string>
+    <string name="db9_pin_limit">حداکثر ۸ مورد را می‌توانید سنجاق کنید. ابتدا یکی را بردارید.</string>
+</resources>

@@ -9,7 +9,7 @@ package com.kachat.app.services.publicchats
  */
 object RoomLateUnread {
     /** How far before the marker a newly arrived row still counts as late rather than history
-     *  paged in (a room's 30 days load on joining and as you scroll up). */
+     *  paged in (a room's last 30 days load on joining and as you scroll up). */
     const val WINDOW_MS = 10 * 60 * 1000L
     const val CAP_PER_ROOM = 200
 

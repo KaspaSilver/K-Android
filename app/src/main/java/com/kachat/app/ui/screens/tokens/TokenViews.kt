@@ -231,7 +231,7 @@ fun TokenReceiveSheet(
         ReceiveNote(ReceiveNote.Kind.ALLOWED, stringResource(R.string.token_receive_only, token.symbol)),
         ReceiveNote(ReceiveNote.Kind.WARNING, stringResource(R.string.token_receive_no_usdt_warning)),
     )
-    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
+    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true, qrScreen = true) { close ->
         AddressReceivePage(dismiss = QrPageDismiss.DONE, onDismiss = close) {
             AddressReceiveView(
                 title = stringResource(R.string.token_receive_title, token.symbol),

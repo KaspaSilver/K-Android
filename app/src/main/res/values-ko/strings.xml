@@ -176,10 +176,8 @@
     <string name="chat_history">채팅 기록</string>
     <string name="clear_connection_pool">연결 풀 초기화</string>
     <string name="connected_node">연결된 노드</string>
-    <string name="connection">연결</string>
     <string name="copy_message">메시지 복사</string>
     <string name="created">생성일</string>
-    <string name="customization">사용자 지정</string>
     <string name="diagnostics">진단</string>
     <string name="email">이메일</string>
     <string name="explorer">탐색기</string>
@@ -446,17 +444,12 @@
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">기본</string>
     <!-- Chats circles row (iOS a062577) -->
-    <string name="chats_pinned_to_front">맨 앞에 고정됨</string>
     <string name="chats_unpinned">고정 해제됨</string>
     <!-- Chats New sheet Send Kaspa (iOS f81e8d6) -->
     <string name="chats_send_kaspa">Kaspa 보내기</string>
     <string name="spending_address_unlocking">지출 주소 잠금을 해제하는 중입니다. 뒤로 가서 다시 시도하세요.</string>
     <!-- Chats circle half sheet (iOS f90a70a) -->
-    <string name="chats_circle_pin_to_front">맨 앞에 고정</string>
     <string name="chats_circle_unpin">고정 해제</string>
-    <string name="chats_circle_unpin_hint">최근 활동 순서의 원래 자리로 돌아갑니다.</string>
-    <string name="chats_circle_pin_hint">채팅 위 줄의 맨 앞에 유지됩니다.</string>
-    <string name="chats_circle_hold_for_options">길게 눌러 옵션 보기</string>
     <!-- iOS 13046ad: Received notification opens the address's history -->
     <string name="own_address_not_in_wallet">이 주소는 더 이상 이 지갑에 없습니다.</string>
     <!-- iOS d36fc42: Edit KaChat Profile saves on mainnet -->
@@ -611,8 +604,6 @@
     <string name="ab_photos_remove_question">연락처 사진을 삭제할까요?</string>
     <string name="ab_photos_frees">%1$s 확보됩니다. 저장한 주소의 이름은 유지되고, 대신 주인이 설정한 아바타가 표시됩니다.</string>
     <!-- Chats: long-press Address Book tile (iOS 98f3728) -->
-    <string name="ab_row_add_subtitle">이 주소를 알아보기 쉬운 이름으로 저장합니다.</string>
-    <string name="ab_row_edit_subtitle">저장한 이 주소를 편집하거나 제거합니다.</string>
     <!-- New Chat / New Group: Address Book (iOS 1be4f6e) -->
     <string name="ab_add_count">추가 (%1$d)</string>
     <string name="ab_add_members">멤버 추가</string>
@@ -680,10 +671,6 @@
     <string name="bot_kaspa_answers_summary">Kaspa에 관한 무엇이든 물어보세요.</string>
     <string name="bots_coming_soon">곧 제공됩니다.</string>
     <string name="bots_mainnet_only">봇은 메인넷에서만 작동합니다.</string>
-    <string name="bot_sheet_clears_unread">이 채팅의 읽지 않음 배지를 지웁니다.</string>
-    <string name="bot_sheet_notifications_resume">이 봇의 알림이 다시 옵니다.</string>
-    <string name="bot_sheet_no_notification">이 봇의 알림을 받지 않습니다.</string>
-    <string name="bot_sheet_delete_keeps_circle">이 기기에서 이 채팅의 메시지를 삭제합니다. 봇은 줄에 그대로 남습니다.</string>
     <!-- Payment requests (iOS c6851d6, 7c71a98, 1fe8388, 6594936) -->
     <string name="pr_request_payment">결제 요청</string>
     <string name="pr_chatting_footer">결제는 메모와 함께 결제한 사람과의 채팅에 도착합니다.</string>
@@ -786,11 +773,7 @@
     <string name="addresses_shown_count">%2$d개 중 %1$d개 표시</string>
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="select_group">그룹 선택</string>
-    <string name="pin_to_top_row">위쪽 줄에 고정</string>
-    <string name="chats_pin_top_hint">채팅 위의 줄로 옮깁니다.</string>
-    <string name="chats_unpin_top_hint">채팅 목록으로 되돌립니다.</string>
     <string name="groups_pin_top_hint">채팅 위의 줄로 옮깁니다.</string>
-    <string name="groups_unpin_top_hint">채팅 목록으로 되돌립니다.</string>
     <string name="pinned_to_top_row">위쪽 줄에 고정됨</string>
     <string name="nc_uploading">Nextcloud에 업로드 중…</string>
     <string name="nc_upload_failed_sends_on_chain">업로드 실패. 체인으로 보냅니다.</string>
@@ -916,7 +899,7 @@
     <string name="keep_your_passphrase_apart">패스프레이즈는 따로 보관하세요</string>
     <string name="store_it_away_from_your_12_or">12개 또는 24개 단어와 따로 보관하세요. 둘 다 필요하며, 하나라도 잃으면 계정을 잃습니다.</string>
     <string name="you_can_see_it_again">다시 볼 수 있습니다</string>
-    <string name="your_12_or_24_words_stay_available">12개 또는 24개 단어는 설정 &gt; 계정 백업에서 계속 볼 수 있습니다.</string>
+    <string name="your_12_or_24_words_stay_available">12개 또는 24개 단어는 설정 &gt; 계정에서 계속 볼 수 있습니다.</string>
     <string name="start_backup">백업 시작</string>
     <string name="show_my_12_or_24_words">12개 또는 24개 단어 보기</string>
     <string name="next_words">다음 단어</string>
@@ -1034,7 +1017,6 @@
     <string name="tap_to_reveal_private_key">탭하여 개인 키 보기</string>
     <string name="could_not_load_transactions">거래를 불러올 수 없습니다.</string>
     <string name="private_key_hex_copied_clipboard_will_clear">개인 키 Hex가 복사되었습니다. 클립보드는 30초 후 지워집니다.</string>
-    <string name="cache">캐시</string>
     <string name="failed_to_export_diagnostics">진단 내보내기에 실패했습니다.</string>
     <string name="node_network">노드 네트워크</string>
     <string name="blocked">차단됨</string>
@@ -1119,10 +1101,6 @@
     <string name="unsilence">알림 켜기</string>
     <string name="silence">알림 끄기</string>
     <string name="pin">고정</string>
-    <string name="puts_the_unread_badge_back_so_you">읽지 않음 배지를 다시 표시해 나중에 다시 확인할 수 있게 합니다.</string>
-    <string name="notifications_from_this_chat_resume">이 채팅의 알림을 다시 받습니다.</string>
-    <string name="no_notification_from_this_chat_whatever_your">앱 전체 설정과 관계없이 이 채팅의 알림은 오지 않습니다.</string>
-    <string name="removes_this_chat_and_its_messages_from">이 채팅과 메시지를 이 기기에서 삭제합니다.</string>
     <string name="shared_a_kachat_profile">KaChat 프로필을 공유했습니다</string>
     <string name="chess_game">♟️ 체스 게임 - %1$s | %2$s</string>
     <string name="chess_game_2">♟️ 체스 게임</string>
@@ -1151,10 +1129,6 @@
     <string name="adding_of">%2$d명 중 %1$d번째 추가 중</string>
     <string name="adding_member">멤버 추가 중</string>
     <string name="each_member_re_keys_the_group_on">멤버마다 온체인에서 그룹 키를 갱신하므로 1분 정도 걸릴 수 있습니다. 앱을 열어 두세요.</string>
-    <string name="clears_the_unread_badge_on_this_group">이 그룹의 읽지 않음 배지를 지웁니다.</string>
-    <string name="notifications_from_this_group_resume_including_menti">멘션을 포함해 이 그룹의 알림을 다시 받습니다.</string>
-    <string name="no_notification_from_this_group_mentions_included">멘션을 포함해 이 그룹의 알림은 오지 않습니다.</string>
-    <string name="removes_this_group_and_its_messages_from">이 그룹과 메시지를 이 기기에서 삭제합니다.</string>
     <string name="you_reacted_to_a_message">메시지에 반응했습니다</string>
     <string name="restored_messages_from_chats">채팅 %2$d개에서 메시지 %1$d개를 복원했습니다.</string>
     <string name="please_try_again">다시 시도해 주세요</string>
@@ -1603,6 +1577,5 @@
     <string name="history_to_address">%1$s(으)로</string>
     <string name="history_change_to_address">잔돈 %1$s → %2$s</string>
     <string name="cycle_hint_next_page">다음 페이지로 바꿉니다</string>
-    <string name="cycle_hint_next_feed">다음 피드로 전환합니다</string>
     <string name="gif">GIF</string>
 </resources>

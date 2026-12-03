@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -80,6 +81,8 @@ import com.kachat.app.services.tokens.CardBuyEthereumProvider
 import com.kachat.app.services.tokens.CardBuyTracker
 import com.kachat.app.services.tokens.EthereumAccount
 import com.kachat.app.services.tokens.PermitRequest
+import com.kachat.app.services.tokens.StripePaymentPage
+import com.kachat.app.services.tokens.StripePaymentTab
 import com.kachat.app.services.tokens.trestlyTargetIsThisAccount
 import com.kachat.app.services.tokens.TokenAmount
 import com.kachat.app.services.tokens.TokenWallet
@@ -631,6 +634,42 @@ internal fun CardBuyBrowserScreen(
         lastStage = stage
     }
 
+    // Stripe's own page for the order (iOS e99cde40), in a browser tab over K, where Google Pay works.
+    val stripePage by ethereum.stripePage.collectAsState()
+    val lastStripePage by ethereum.lastStripePage.collectAsState()
+    LaunchedEffect(stripePage) {
+        val page = stripePage ?: return@LaunchedEffect
+        // with no browser, Stripe's window in the page still takes a card
+        if (StripePaymentTab.open(context, page)) tracker.stripePageOpened() else ethereum.forgetStripePage()
+    }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, ethereum) {
+        // K is in front again: the tab was closed
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                ethereum.stripePageClosed()
+                tracker.stripePageClosed()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            tracker.stripePageClosed()
+        }
+    }
+    // Paid: nothing is left to do on Stripe's page. Collected here and not through `followed`, as
+    // nothing recomposes while the tab covers K.
+    LaunchedEffect(ethereum, tracker) {
+        tracker.buy.collect { buy ->
+            if (StripePaymentPage.isPaid(ethereum.lastStripePage.value, buy, target.address)) {
+                val open = ethereum.stripePage.value != null
+                ethereum.forgetStripePage()
+                tracker.stripePageClosed()
+                if (open) StripePaymentTab.close(context)
+            }
+        }
+    }
+
     // the keyboard moves the page once ([trestlyKeyboardPadding]): the order's bar rides above it
     Column(Modifier.fillMaxSize().background(colors.background).trestlyKeyboardPadding()) {
         Row(
@@ -733,6 +772,15 @@ internal fun CardBuyBrowserScreen(
             )
         }
 
+        // back from Stripe's page before the order was paid: open it again
+        AnimatedVisibility(
+            visible = followed == null && lastStripePage != null && stripePage == null,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            StripePageBar(onOpen = { ethereum.reopenStripePage() })
+        }
+
         AnimatedVisibility(
             visible = followed != null,
             enter = slideInVertically { it } + fadeIn(),
@@ -773,6 +821,44 @@ internal fun CardBuyBrowserScreen(
                     dismiss()
                 }
             }
+        }
+    }
+}
+
+/** Google Pay is only on Stripe's own page, so it can be opened again (iOS e99cde40 `stripePageBar`). */
+@Composable
+private fun StripePageBar(onOpen: () -> Unit) {
+    val colors = LocalAppColors.current
+    val haptic = rememberHaptics()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.surface)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(KaspaTeal)
+                .clickable(role = Role.Button) {
+                    haptic(IosHaptic.IMPACT_LIGHT)
+                    onOpen()
+                }
+                .padding(horizontal = 16.dp),
+        ) {
+            Icon(Icons.Filled.CreditCard, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+            Text(
+                stringResource(R.string.e99_open_stripe_page),
+                color = Color.Black,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

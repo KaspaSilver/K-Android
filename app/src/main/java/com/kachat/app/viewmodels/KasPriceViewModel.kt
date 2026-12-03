@@ -36,9 +36,28 @@ class KasPriceViewModel @Inject constructor(
     private var retryJob: Job? = null
     private var retryBackoffMillis = INITIAL_RETRY_BACKOFF_MILLIS
 
+    /** The currency last loaded; null until the setting is read. Above the init block, which sets it. */
+    private var loadedCurrency: String? = null
+
     init {
         viewModelScope.launch {
-            settings.currency.distinctUntilChanged().collect { refresh(it) }
+            settings.currency.distinctUntilChanged().collect {
+                loadedCurrency = it
+                refresh(it)
+            }
+        }
+    }
+
+    /** The Wallet tab on screen, or its price card's price changed (iOS `KasPriceModel.refreshIfStale`):
+     *  the price saved last (the card's fetch saves it too), fetched again when it's over five
+     *  minutes old. */
+    fun refreshIfStale() {
+        val code = loadedCurrency ?: return
+        val saved = repository.readPersisted(code)
+        if (saved != null && System.currentTimeMillis() - saved.fetchedAtMillis < WALLET_STALE_MILLIS) {
+            _currentPrice.value = saved.price
+        } else {
+            refresh(code)
         }
     }
 
@@ -68,6 +87,7 @@ class KasPriceViewModel @Inject constructor(
     }
 
     private companion object {
+        const val WALLET_STALE_MILLIS = 5 * 60 * 1000L
         const val INITIAL_RETRY_BACKOFF_MILLIS = 5_000L
         const val MAX_RETRY_BACKOFF_MILLIS = 120_000L
     }

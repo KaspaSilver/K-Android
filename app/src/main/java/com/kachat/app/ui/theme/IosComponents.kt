@@ -236,6 +236,7 @@ fun IosPlainTextField(
     modifier: Modifier = Modifier,
     textStyle: androidx.compose.ui.text.TextStyle = LocalTextStyle.current,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
 ) {
     val app = LocalAppColors.current
     androidx.compose.foundation.text.BasicTextField(
@@ -244,6 +245,7 @@ fun IosPlainTextField(
         modifier = modifier,
         textStyle = textStyle.copy(color = app.textPrimary),
         keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         singleLine = true,
         cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
         decorationBox = { field ->

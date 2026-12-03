@@ -5,8 +5,8 @@
     <string name="b2d_addr_silent">शांत</string>
     <string name="b2d_addr_receive_notify_on">प्राप्ति सूचनाएँ चालू</string>
     <string name="b2d_addr_receive_notify_off">प्राप्ति सूचनाएँ बंद</string>
-    <string name="b2d_addr_stops_chatting">चैट के बाहर इस पते पर Kaspa भेजे जाने पर अब सूचना नहीं देगा। यह फिर भी सूचनाओं में दिखेगा।</string>
-    <string name="b2d_addr_stops_spending">इस पते पर Kaspa आने पर अब सूचना नहीं देगा। यह फिर भी सूचनाओं में दिखेगा।</string>
+    <string name="b2d_addr_stops_chatting">चैट के बाहर इस पते पर Kaspa भेजे जाने पर अब सूचना नहीं देगा। यह सूचनाओं में भी नहीं दिखेगा।</string>
+    <string name="b2d_addr_stops_spending">इस पते पर Kaspa आने पर अब सूचना नहीं देगा। यह सूचनाओं में भी नहीं दिखेगा।</string>
     <string name="b2d_addr_notifies_you">इस पते पर Kaspa आने पर आपको सूचित करता है।</string>
     <string name="b2d_addr_app_wide_off">सेटिंग्स &gt; सूचनाएं &gt; वॉलेट में प्राप्ति सूचनाएँ बंद हैं, इसलिए यह पता अभी सूचना नहीं देता।</string>
 </resources>
