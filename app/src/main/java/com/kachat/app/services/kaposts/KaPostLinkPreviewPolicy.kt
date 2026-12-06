@@ -30,7 +30,7 @@ object KaPostLinkPreviewPolicy {
         "coindesk.com", "cointelegraph.com", "decrypt.co", "theblock.co",
         "coingecko.com", "coinmarketcap.com",
         // Kaspa and KaChat
-        "kaspa.org", "kas.fyi", "kaspa.stream", "kachat.app",
+        "kaspa.org", "kas.fyi", "kaspa.stream", "kachat.app", "kdigitalfreedom.app",
     )
 
     /**

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">これはマルチシグ用の鍵です。この鍵で作ったアカウントに送った Kaspa は使えなくなります。KasSigner で kpub as QR を選んでください。</string>
+</resources>

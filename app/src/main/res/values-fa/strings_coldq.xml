@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">یک آدرس KCC-3 را از صفحهٔ آدرس KasSigner اسکن کنید.</string>
     <string name="coldq_stop_watching">توقف نظارت</string>
     <string name="coldq_stop_watching_subtitle">این آدرس کوانتومی را از حساب حذف می‌کند. برای افزودن دوباره، آن را دوباره اسکن کنید.</string>
-    <string name="coldq_address_header">آدرس مقاوم در برابر کوانتوم</string>
-    <string name="coldq_address_footer">در KasSigner، آدرس KCC-3 مورد نظرتان را باز کنید و کد QR آن را اسکن کنید. کلیدش تا وقتی از این آدرس خرج نشود روی دستگاه می‌ماند.</string>
     <string name="coldq_number_header">شمارهٔ آدرس در KasSigner</string>
     <string name="coldq_add_title">افزودن آدرس کوانتومی</string>
     <string name="coldq_number_not_whole">شمارهٔ آدرس باید یک عدد صحیح باشد.</string>
     <string name="coldq_needs_v11">به KasSigner نسخهٔ 1.1 یا جدیدتر نیاز دارد که آدرس‌های مقاوم در برابر کوانتوم (KCC-3) را امضا می‌کند.</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner اسکریپت کلید این آدرس مقاوم در برابر کوانتوم را برنگرداند، پس منتشر نمی‌شود. بررسی کنید دستگاه KasSigner نسخهٔ 1.1 یا جدیدتر را اجرا می‌کند و این آدرس را دارد.</string>
     <string name="coldq_error_unexpected_covenant">تراکنش امضاشده شرایط قراردادی اضافه می‌کند که این ارسال هرگز نخواسته بود، پس منتشر نمی‌شود.</string>
     <string name="coldq_label_receive">آدرس کوانتومی</string>

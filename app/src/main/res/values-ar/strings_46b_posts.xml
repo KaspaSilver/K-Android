@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">تم إلغاء هذا المنشور على الخادم، لذلك لن يتم نشره.</string>
     <string name="posts46_changes_in_drafts">تم حفظ تغييراتك في المسودات.</string>
     <string name="posts46_changes_in_account_drafts">تم حفظ تغييراتك في مسودات ذلك الحساب.</string>
-    <string name="posts46_turn_off_title">إيقاف المنشورات؟</string>
-    <string name="posts46_turn_off_button">إيقاف المنشورات</string>
-    <string name="posts46_turn_off_one">سيتم إلغاء منشور مجدول واحد. سيُحفظ نصه في المسودات.</string>
-    <string name="posts46_turn_off_many">سيتم إلغاء %1$d من المنشورات المجدولة. ستُحفظ نصوصها في المسودات.</string>
 </resources>

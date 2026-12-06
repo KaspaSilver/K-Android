@@ -21,21 +21,18 @@ class PortfolioPreferences @Inject constructor(
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _chartPair = MutableStateFlow(readChartPair())
-    /** Which pair the portfolio charts flip to on a tap of the price: null means no comparison,
-     *  never chosen means bitcoin (iOS 39adefe). */
-    val chartPair: StateFlow<ChartPair?> = _chartPair.asStateFlow()
+    /** What the charts were last compared against, bitcoin to start with (iOS 7e0a520b: there is
+     *  no "none" any more; an old build's empty pick reads as bitcoin). */
+    val chartPair: StateFlow<ChartPair> = _chartPair.asStateFlow()
 
     private val _portfolioValuesHidden = MutableStateFlow(prefs.getBoolean(KEY_VALUES_HIDDEN, false))
     /** Portfolio's eye button: every amount on that screen reads as dots. */
     val portfolioValuesHidden: StateFlow<Boolean> = _portfolioValuesHidden.asStateFlow()
 
-    private fun readChartPair(): ChartPair? {
-        val raw = prefs.getString(KEY_CHART_PAIR, null) ?: return ChartPair.BITCOIN
-        return ChartPair.fromId(raw)
-    }
+    private fun readChartPair(): ChartPair = ChartPair.fromId(prefs.getString(KEY_CHART_PAIR, null)) ?: ChartPair.BITCOIN
 
-    fun setChartPair(value: ChartPair?) {
-        prefs.edit().putString(KEY_CHART_PAIR, value?.id ?: "").apply()
+    fun setChartPair(value: ChartPair) {
+        prefs.edit().putString(KEY_CHART_PAIR, value.id).apply()
         _chartPair.value = value
     }
 

@@ -3,6 +3,7 @@ package com.kachat.app.util
 import android.content.Context
 import com.google.gson.JsonParser
 import com.kachat.app.R
+import com.kachat.app.services.covenants.KaspaGiftLink
 
 /**
  * The words [dmNotificationText] uses that come from string resources. [ENGLISH] is what tests use.
@@ -29,6 +30,9 @@ data class DmNotificationLabels(
     val removedReaction: (emoji: String) -> String = { "Removed their $it reaction" },
     /** "Sent you kUSDT": a dollar payment in a chat (iOS "Sent you %@", 2026-11-22). */
     val sentYouToken: (symbol: String) -> String = { "Sent you $it" },
+    /** "🎁 Sent you a Kaspa gift" for a message holding a gift link, else null: its text is what
+     *  opens the gift (iOS 7d1617b9 `formatNotificationBody`). */
+    val gift: (text: String) -> String? = { if (KaspaGiftLink.isIn(it)) "🎁 Sent you a Kaspa gift" else null },
 ) {
     companion object {
         val ENGLISH = DmNotificationLabels(sentVideo = "Sent a video", sentFile = "Sent a file", newMessage = "New message")
@@ -49,6 +53,7 @@ data class DmNotificationLabels(
             chessLostOnTime = context.getString(R.string.chess_notif_lost_on_time),
             chessResigned = context.getString(R.string.chess_notif_resigned),
             sentYouToken = { symbol -> context.getString(R.string.push_sent_you_token, symbol) },
+            gift = { text -> KaspaGiftLink.preview(context, text, sentYou = true) },
             reacted = { emoji -> context.getString(R.string.rel_bell_reacted_to_your_message, emoji) },
             removedReaction = { emoji -> context.getString(R.string.rel_bell_removed_reaction, emoji) },
         )
@@ -88,6 +93,8 @@ fun dmNotificationText(plaintext: String, labels: DmNotificationLabels = DmNotif
     // A reply says its own words, or "Sent a photo" when it is one, never what it quotes (iOS
     // MessageReplyCodec.unwrappedText in formatNotificationBody, NotificationService.unwrapReplyText).
     MessageReply.parseOrNull(plaintext)?.let { reply -> return dmNotificationText(reply.text, labels) }
+    // A gift link is a card in the chat, and whoever reads it can take the gift: never in a banner.
+    labels.gift(plaintext)?.let { return it }
     if (VoiceMessage.parseOrNull(plaintext) != null) return labels.sentVoice
     if (ImageMessage.parseOrNull(plaintext) != null) return labels.sentPhoto
     // What happened in the game, as iOS says it (formatNotificationBody / the extension's
@@ -116,10 +123,12 @@ fun dmNotificationText(plaintext: String, labels: DmNotificationLabels = DmNotif
     return plaintext
 }
 
-/** A message holding a payment request link, in either of its forms (kachat:// and kachat.app). */
+/** A message holding a payment request link, in any of its forms (kachat://, share.kdigitalfreedom.app
+ *  and kachat.app, which older versions wrote). */
 internal fun holdsPaymentRequestLink(text: String): Boolean {
     val lowered = text.lowercase()
-    return (lowered.contains("kachat://pay/") || lowered.contains("kachat.app/pay/")) && lowered.contains("amount=")
+    return (lowered.contains("kachat://pay/") || lowered.contains("share.kdigitalfreedom.app/pay/") ||
+        lowered.contains("kachat.app/pay/")) && lowered.contains("amount=")
 }
 
 /**

@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">谁可以与你发起聊天。不影响已经在和你聊天的人。</string>
     <string name="c54_who_anyone_footer">任何人都可以给你发送第一条消息。消息会在消息请求中等待，直到你接受。</string>
     <string name="c54_who_usernames_footer">只有拥有用户名（.kachat 名称）的人才能进入你的消息请求。其他人的第一条消息会被隐藏，也不会通知你；选择“任何人”即可重新看到。不影响已经在和你聊天的人。</string>
-    <string name="c54_tip_subtitle">按 设置 &gt; 聊天与帖子 &gt; 打赏 中的设定打赏此联系人。</string>
-    <string name="c54_send_tip">发送打赏</string>
-    <string name="c54_send_deferred">正在等待你的币确认。稍后会自动发送，请不要再次发送。</string>
     <string name="c54_failed_start_recording">无法开始录音：%1$s</string>
     <string name="c54_failed_encode_audio">无法编码音频：%1$s</string>
     <string name="c54_failed_prepare_audio">无法准备音频：%1$s</string>

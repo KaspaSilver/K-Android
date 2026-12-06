@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">Kaspa 礼物</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">送了你一份 Kaspa 礼物</string>
+    <string name="covcorebb_your_gift_came_back">你的礼物退回来了</string>
+    <string name="covcorebb_nobody_opened_your_gift">没有人打开你的礼物链接，%1$s 重新归你。</string>
+    <string name="covcorebb_gift_gone">这份礼物已不在了，可能已被打开或退回。</string>
+    <string name="covcorebb_sign_in_again">请重新登录后再操作。</string>
+    <string name="covcorebb_send_at_least">至少发送 %1$s。</string>
+    <string name="covcorebb_leave_at_least">至少留下 %1$s，或全部发送。</string>
+    <string name="covcorebb_more_than_rule_holds">超过了这条规则下的金额。</string>
+    <string name="covcorebb_one_send_can_carry">一笔转账最多能从这里带走 %1$s。剩下的之后再发。</string>
+    <string name="covcorebb_already_left_or_back">它已经发出，或已经回来。</string>
+    <string name="covcorebb_your_send_left">你的转账已发出</string>
+    <string name="covcorebb_on_its_way_to">%1$s 正在发往 %2$s。</string>
+    <string name="covcorebb_your_send_can_leave">你的转账现在可以发出</string>
+    <string name="covcorebb_open_k_for_a_moment">打开 K 片刻，%1$s 就会发给 %2$s。</string>
+    <string name="covcorebb_a_send_was_started">有一笔转账已发起</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s 正等待发给 %2$s，而且不是在这部手机上发起的。不是你？到 钱包 > Covenants 取消。</string>
+</resources>

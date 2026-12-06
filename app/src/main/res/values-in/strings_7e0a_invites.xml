@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">Belum ada undangan yang siap.</string>
+    <string name="inv7e_pot_too_low">Dana bersama sedang terlalu sedikit. Undangan Anda tetap tersimpan.</string>
+    <string name="inv7e_network_busy">Jaringan sedang sibuk. Undangan Anda aman. Coba lagi sebentar lagi.</string>
+    <string name="inv7e_invite_gone">Undangan ini sudah tidak ada. Mungkin sudah dibuka atau kembali ke dana.</string>
+    <string name="inv7e_own_invite">Ini undangan Anda sendiri. Kirim ke orang baru.</string>
+    <string name="inv7e_opened_one">Sebuah undangan sudah dibuka di ponsel ini. Undangan untuk orang baru.</string>
+    <string name="inv7e_your_invite_was_opened">Undangan Anda dibuka</string>
+    <string name="inv7e_someone_new_is_on_k">Ada orang baru di K berkat Anda.</string>
+    <string name="inv7e_invite_to_k">Undangan ke K</string>
+    <string name="inv7e_sent_you_an_invite">Mengirimi Anda undangan</string>
+    <string name="inv7e_invite_link">Tautan Undangan</string>
+    <string name="inv7e_for_someone_new">Untuk orang baru. Yang pertama membukanya mendapatkannya.</string>
+    <string name="inv7e_invites">Undangan</string>
+    <string name="inv7e_history_invite_added">Ditambahkan ke Dana Undangan</string>
+    <string name="inv7e_history_invite_opened">Undangan Dibuka</string>
+    <string name="inv7e_not_new">Undangan untuk orang baru. Anda sudah punya nama pengguna.</string>
+</resources>

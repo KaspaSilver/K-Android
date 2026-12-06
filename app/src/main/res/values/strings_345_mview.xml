@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The KasSigner multisig screens in Cold Storage (iOS 345a03c3 MultisigViews.swift). English only until
+     the owner settles the design. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- The card on the Cold Storage list, the list itself -->
+    <string name="mview345_multisig_wallet">Multisig Wallet</string>
+    <string name="mview345_waiting_for_signatures">Waiting for Signatures</string>
+    <string name="mview345_keys">Keys</string>
+    <string name="mview345_tap_to_open">Tap to Open</string>
+    <string name="mview345_added">%1$s added.</string>
+    <string name="mview345_remove_title">Remove Multisig Wallet?</string>
+    <string name="mview345_remove_message">K stops watching it and drops any transaction waiting for signatures. The Kaspa stays with its cosigners. To add it again you need its descriptor, so copy that from Keys first.</string>
+    <string name="mview345_couldnt_use">Couldn\'t Use That</string>
+    <!-- Creating or importing one -->
+    <string name="mview345_multisig">Multisig</string>
+    <string name="mview345_add_multisig">Add Multisig</string>
+    <string name="mview345_how_many_sign">How many have to sign?</string>
+    <string name="mview345_signatures_to_send">Signatures to Send</string>
+    <string name="mview345_less">Less</string>
+    <string name="mview345_needs_v11">Every KasSigner needs v1.1 or later, with its own seed words, backed up.</string>
+    <string name="mview345_scan_key">Scan Key</string>
+    <string name="mview345_paste_key">Paste Key</string>
+    <string name="mview345_which_is_yours">Which key is yours?</string>
+    <string name="mview345_check_address">Check the Address</string>
+    <string name="mview345_addresses_match">The Addresses Match</string>
+    <string name="mview345_cosigner_receive_0">Cosigner %1$d, Receive #0</string>
+    <string name="mview345_is_multisig_key">Is This the Multisig Key?</string>
+    <string name="mview345_is_multisig_key_message">KasSigner has two keys that look the same. It must come from Seeds, Export, Watch-Only, kpub Multisig QR. The other one, kpub as QR, would make a wallet nobody can ever spend from.</string>
+    <string name="mview345_yes_multisig_key">Yes, kpub Multisig QR</string>
+    <!-- Keys -->
+    <string name="mview345_whole_wallet_code">The whole wallet in one code. Scan it with a KasSigner, so it can check your change, or with another phone\'s K to watch this wallet there.</string>
+    <string name="mview345_keep_with_words">Keep it with your seed words: without it they can\'t find this wallet. It can\'t spend, but whoever has it sees every address.</string>
+    <string name="mview345_signers">Signers</string>
+    <string name="mview345_set_as_yours">Set as Yours</string>
+    <!-- The wallet -->
+    <string name="mview345_change_number">Change #%1$d</string>
+    <string name="mview345_already_sent_or_spent">Already sent, or its Kaspa was spent</string>
+    <string name="mview345_signed_ready">Signed, ready to send</string>
+    <string name="mview345_receive_note">A multisig address: %1$d of its %2$d KasSigners have to sign to spend from it.</string>
+    <!-- Sending -->
+    <string name="mview345_send_from_multisig">Send from Multisig</string>
+    <string name="mview345_max_failed">Couldn\'t work out the most you can send. Check your connection and try again.</string>
+    <string name="mview345_uses_waiting">This uses Kaspa from a transaction still waiting for signatures. Once one of the two is sent, the other can\'t be.</string>
+    <string name="mview345_moving_inside">Moving inside this wallet</string>
+    <string name="mview345_amount">Amount</string>
+    <string name="mview345_change_back">Change, back to this wallet</string>
+    <string name="mview345_high_fee">That\'s a very high fee. Check with whoever made this before you sign.</string>
+    <!-- Collecting signatures -->
+    <string name="mview345_paste_reply">Paste Reply</string>
+    <string name="mview345_can_leave">You can leave this screen: the transaction waits in the wallet until it has every signature.</string>
+    <string name="mview345_signed">Signed</string>
+    <string name="mview345_not_signed">Not Signed Yet</string>
+    <string name="mview345_signed_by_all">Nothing can change now: this is the transaction the KasSigners signed.</string>
+    <string name="mview345_delete_title">Delete This Transaction?</string>
+    <string name="mview345_delete_message">It\'s removed from this phone. A cosigner who has a copy with enough signatures could still send it.</string>
+</resources>

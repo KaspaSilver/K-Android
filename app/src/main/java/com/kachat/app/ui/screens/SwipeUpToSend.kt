@@ -136,6 +136,15 @@ fun SwipeUpToSendScreen(
     releaseLabel: String? = null,
     doneLabel: String? = null,
     failedFallback: String? = null,
+    /** A covenant's send, which waits first (iOS bbb15042 `SwipeUpLabels.hold`): the title while it goes
+     *  out, with "for" before the recipient. Null keeps "Sending" and "to". */
+    workingLabel: String? = null,
+    recipientLine: Int = R.string.payment_to_name,
+    /** What the screen adds under the transaction once it went out (iOS `outcome`). */
+    outcome: (@Composable () -> Unit)? = null,
+    /** It went out and the screen goes on to a step of its own, with no Sent in between (a Kaspa Gift's
+     *  QR code, iOS bbb15042): never "Failed" for the want of [sent]. */
+    goesOn: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -172,6 +181,7 @@ fun SwipeUpToSendScreen(
     val latestActive by rememberUpdatedState(active)
     val latestBusy by rememberUpdatedState(isBusy)
     val latestAction by rememberUpdatedState(action)
+    val latestGoesOn by rememberUpdatedState(goesOn)
 
     fun settle(to: Float) {
         scope.launch { animate(lift, to, animationSpec = spring(dampingRatio = 0.86f, stiffness = 180f)) { v, _ -> lift = v } }
@@ -180,7 +190,7 @@ fun SwipeUpToSendScreen(
     /** The send ended without a transaction: "Failed" with the error, once the DAG has had its
      *  moment. */
     fun showFailure() {
-        if (phase != SwipePhase.SENDING || confirmed || failed) return
+        if (phase != SwipePhase.SENDING || confirmed || failed || latestGoesOn) return
         failed = true
         haptic(IosHaptic.ERROR)
     }
@@ -323,6 +333,9 @@ fun SwipeUpToSendScreen(
                 outcomeUnknown = outcomeUnknown,
                 releaseLabel = releaseLabel,
                 doneLabel = doneLabel,
+                workingLabel = workingLabel,
+                recipientLine = recipientLine,
+                outcome = outcome,
                 modifier = Modifier
                     .fillMaxSize()
                     .offset { IntOffset(0, max(0f, heightPx - lift).roundToInt()) },
@@ -400,6 +413,9 @@ private fun SendProgressScreen(
     onTryAgain: () -> Unit,
     releaseLabel: String?,
     doneLabel: String?,
+    workingLabel: String?,
+    recipientLine: Int,
+    outcome: (@Composable () -> Unit)?,
     modifier: Modifier,
 ) {
     val colors = LocalAppColors.current
@@ -452,6 +468,7 @@ private fun SendProgressScreen(
             Text(
                 when {
                     done && doneLabel != null -> doneLabel
+                    isSending && workingLabel != null && !done && failure == null -> workingLabel
                     armed && releaseLabel != null && !done && failure == null && !isSending -> releaseLabel
                     else -> stringResource(
                         when {
@@ -473,7 +490,7 @@ private fun SendProgressScreen(
             }
             (sent?.recipient ?: recipient)?.takeIf { it.isNotEmpty() }?.let { to ->
                 MiddleEllipsisText(
-                    stringResource(R.string.payment_to_name, to),
+                    stringResource(recipientLine, to),
                     color = colors.textSecondary,
                     fontSize = 15.sp,
                     textAlign = TextAlign.Center,
@@ -541,6 +558,16 @@ private fun SendProgressScreen(
                     MiddleEllipsisText(sent.txId, color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                 }
             }
+        }
+
+        if (done && outcome != null) {
+            Column(
+                Modifier
+                    .padding(top = 20.dp)
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+            ) { outcome() }
         }
 
         Spacer(Modifier.weight(1f))

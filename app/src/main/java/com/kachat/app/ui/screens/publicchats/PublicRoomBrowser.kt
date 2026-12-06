@@ -60,11 +60,11 @@ import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.viewmodels.BroadcastViewModel
 
-/** The pages Add Room pushes (iOS 824a30bb `PublicRoomBrowserView.Page`). */
+/** The pages Add Public Chat pushes (iOS 824a30bb `PublicRoomBrowserView.Page`). */
 private enum class AddRoomPage { LANGUAGES, CREATE_INFO, CREATE_NAME }
 
 /**
- * The rooms Add Room lists (iOS 824a30bb `PublicRoomBrowserView.rooms`): the featured rooms, then
+ * The rooms Add Public Chat lists (iOS 824a30bb `PublicRoomBrowserView.rooms`): the featured rooms, then
  * the rooms the indexer lists, so the list grows with it. Pure, for tests.
  */
 internal fun addRoomBrowserRooms(featured: List<String>, indexerRooms: List<String>): List<String> {
@@ -74,8 +74,8 @@ internal fun addRoomBrowserRooms(featured: List<String>, indexerRooms: List<Stri
 }
 
 /**
- * Add Room (iOS 824a30bb `PublicRoomBrowserView`, owner 2026-11-26): the Public Chats page's + and
- * its empty page's Add Room. Public Chats starts empty, so this is how a room gets there: every
+ * Add Public Chat (iOS 824a30bb `PublicRoomBrowserView`, owner 2026-11-26): the Public Chats page's + and
+ * its empty page's Add Public Chat. Public Chats starts empty, so this is how a room gets there: every
  * room the indexer keeps, each with Join (Open once it's in the list); the language rooms behind
  * Other Languages; and Create at the top right, which first says how a room nobody indexes works
  * ([PublicRoomCreateInfoPage]), then takes its name ([PublicRoomNamePage]).

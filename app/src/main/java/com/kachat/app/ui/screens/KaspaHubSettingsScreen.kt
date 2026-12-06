@@ -107,10 +107,9 @@ internal object HubSectionsDraft {
 /**
  * Settings > Customization > Kaspa Hub (iOS 09c9e601 `KaspaHubSettingsView`, owner 2026-11-28): a
  * switch per section, in the menu's order; hold a row and drag to reorder. Off, it leaves the
- * menu; one left on, Kaspa Hub opens it with no menu; none, Kaspa Hub leaves the dock. Posts off
- * turns the feature off, its notifications too ([com.kachat.app.ui.KaPostsFeature]). Nothing
- * changes (the dock included) until Save, top right, which applies all and closes the page; Back
- * leaves without saving.
+ * menu; one left on, Kaspa Hub opens it with no menu; none, Kaspa Hub leaves the dock. Posts' own
+ * switch is in Settings > Chats & Posts since iOS 1de489f0. Nothing changes (the dock included) until
+ * Save, top right, which applies all and closes the page; Back leaves without saving.
  */
 @Composable
 fun KaspaHubSettingsScreen(onBack: () -> Unit) {
@@ -124,10 +123,6 @@ fun KaspaHubSettingsScreen(onBack: () -> Unit) {
     val draftOrder = draftOrderKeys?.mapNotNull { AppTab.fromKey(it) }
     val sections = draftOrder ?: savedOrder
     val hidden = draftHidden ?: savedHidden
-    val context = androidx.compose.ui.platform.LocalContext.current
-    // Save would turn Posts off with posts still scheduled: how many, asked first (iOS 46bde0ad,
-    // audit 2026-12-01-2 M6).
-    var scheduledToCancel by remember { mutableStateOf<Int?>(null) }
     val save = {
         draftOrder?.let { DockLayout.setHubOrder(it) }
         draftHidden?.let { DockLayout.setHidden(it) }
@@ -142,52 +137,13 @@ fun KaspaHubSettingsScreen(onBack: () -> Unit) {
             SheetBarButton(
                 stringResource(R.string.save),
                 emphasized = true,
-                onClick = {
-                    // Turning Posts off cancels this account's scheduled posts (their words go to
-                    // Drafts): asked first. Other saved accounts' are cancelled when they next
-                    // sign in (iOS 46bde0ad, audit 2026-12-01-2 M6).
-                    val turnsPostsOff = draftHidden?.let { AppTab.KAPOSTS in it && AppTab.KAPOSTS !in savedHidden } == true
-                    val count = if (turnsPostsOff) {
-                        runCatching {
-                            dagger.hilt.android.EntryPointAccessors
-                                .fromApplication(context.applicationContext, com.kachat.app.services.KaPostsScheduledStoreDeps::class.java)
-                                .kaPostsScheduledStore()
-                                .scheduledCountForCurrentAccount()
-                        }.getOrDefault(0)
-                    } else 0
-                    if (count > 0) scheduledToCancel = count else save()
-                },
+                onClick = save,
             )
         },
     ) {
-        scheduledToCancel?.let { count ->
-            com.kachat.app.ui.theme.IosAlertDialog(
-                onDismissRequest = { scheduledToCancel = null },
-                title = { Text(stringResource(R.string.posts46_turn_off_title)) },
-                text = {
-                    Text(
-                        if (count == 1) stringResource(R.string.posts46_turn_off_one)
-                        else stringResource(R.string.posts46_turn_off_many, count)
-                    )
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        scheduledToCancel = null
-                        save()
-                    }) {
-                        Text(stringResource(R.string.posts46_turn_off_button), color = colors.danger)
-                    }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { scheduledToCancel = null }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
-            )
-        }
         SettingsFormSection(
             title = stringResource(R.string.hub09c_reorder_header),
-            footer = stringResource(R.string.hub09c_sections_footer),
+            footer = stringResource(R.string.dock12_hub_sections_footer),
         ) {
             // The row being dragged and how far from its slot, in px (hold and drag to reorder).
             var dragging by remember { mutableStateOf<AppTab?>(null) }

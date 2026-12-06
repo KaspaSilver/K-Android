@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">Noch keine Einladung bereit.</string>
+    <string name="inv7e_pot_too_low">Der gemeinsame Topf ist gerade zu leer. Deine Einladungen bleiben gespeichert.</string>
+    <string name="inv7e_network_busy">Das Netzwerk ist ausgelastet. Deine Einladungen sind sicher. Versuch es gleich noch einmal.</string>
+    <string name="inv7e_invite_gone">Diese Einladung gibt es nicht mehr. Sie wurde vielleicht geöffnet oder ist zurückgegangen.</string>
+    <string name="inv7e_own_invite">Das ist deine eigene Einladung. Schick sie an jemanden Neuen.</string>
+    <string name="inv7e_opened_one">Auf diesem Telefon wurde schon eine Einladung geöffnet. Sie sind für Neue.</string>
+    <string name="inv7e_your_invite_was_opened">Deine Einladung wurde geöffnet</string>
+    <string name="inv7e_someone_new_is_on_k">Dank dir ist jemand Neues bei K.</string>
+    <string name="inv7e_invite_to_k">Einladung zu K</string>
+    <string name="inv7e_sent_you_an_invite">Hat dir eine Einladung geschickt</string>
+    <string name="inv7e_invite_link">Einladungslink</string>
+    <string name="inv7e_for_someone_new">Für einen Neuen. Wer zuerst öffnet, bekommt sie.</string>
+    <string name="inv7e_invites">Einladungen</string>
+    <string name="inv7e_history_invite_added">In den Einladungstopf eingezahlt</string>
+    <string name="inv7e_history_invite_opened">Einladung geöffnet</string>
+    <string name="inv7e_not_new">Einladungen sind für Neue. Du hast schon einen Benutzernamen.</string>
+</resources>

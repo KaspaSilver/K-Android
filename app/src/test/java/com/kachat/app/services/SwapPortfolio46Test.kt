@@ -1,23 +1,17 @@
 package com.kachat.app.services
 
 import com.kachat.app.models.SwapTransaction
-import com.kachat.app.ui.screens.tokens.SellFromChoice
-import com.kachat.app.ui.screens.tokens.sellFromDefaultPick
-import com.kachat.app.ui.screens.tokens.sellFromHasValidPick
-import com.kachat.app.ui.screens.tokens.sellFromIsShort
 import com.kachat.app.ui.screens.tokens.swapAmountText
 import com.kachat.app.ui.screens.tokens.swapFormHasPayoutAddress
-import com.kachat.app.services.tokens.TrestlyTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
 /** iOS 46bde0ad: swaps and Portfolio both ways (audit 2026-12-01-2 M11, 2026-12-01-3 W2), a
- *  finished swap's actual amounts (W5), the sale's address step (L6), the payout address (M1) and
- *  amounts as people read them (L39). */
+ *  finished swap's actual amounts (W5), the payout address (M1) and amounts as people read them
+ *  (L39). */
 class SwapPortfolio46Test {
 
     private fun changeNow(id: String, kasSendTxId: String? = null) = SwapTransaction(
@@ -81,21 +75,6 @@ class SwapPortfolio46Test {
         assertEquals("4.2", none.toAmount)
         // no change: equal, so nothing is written
         assertEquals(swap, SwapService.withChangeNowStatus(swap, "new", null, null))
-    }
-
-    @Test
-    fun `a sale's address must hold the Kaspa being sold`() {
-        val rich = SellFromChoice(TrestlyTarget("#1", "kaspa:a1", 1), 500_000_000L)
-        val poor = SellFromChoice(TrestlyTarget("#2", "kaspa:a2", 2), 100_000_000L)
-        val choices = listOf(poor, rich)
-        assertTrue(sellFromIsShort(poor, 200_000_000L))
-        assertFalse(sellFromIsShort(poor, null))
-        assertFalse(sellFromHasValidPick(choices, poor.target, 200_000_000L))
-        assertTrue(sellFromHasValidPick(choices, rich.target, 200_000_000L))
-        // the default pick passes over an address that can't cover it
-        assertEquals("kaspa:a1", sellFromDefaultPick(true, choices, null, pickedByPerson = false, saleSompi = 200_000_000L)?.address)
-        // the person's own pick stays theirs, its row saying why
-        assertNull(sellFromDefaultPick(true, choices, poor.target, pickedByPerson = true, saleSompi = 200_000_000L))
     }
 
     @Test

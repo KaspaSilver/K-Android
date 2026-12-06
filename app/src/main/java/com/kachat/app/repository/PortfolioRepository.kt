@@ -68,6 +68,8 @@ class PortfolioRepository @Inject constructor(
     private val ledgerStore: com.kachat.app.services.PortfolioLedgerStore,
     // The app currency, for a price backfill no screen started (after a restore).
     private val settings: AppSettingsRepository,
+    // A Cold Storage address's account: change to its other addresses isn't a sale (iOS f5def5c8).
+    private val coldStorageManager: com.kachat.app.services.ColdStorageManager,
 ) {
     /** The swap keys a Kaspa transaction may already be in a portfolio under, from the signed-in
      *  account's saved Buy/Sell History (iOS `SwapService.portfolioKeys(forKaspaTxId:)`, audit
@@ -143,6 +145,7 @@ class PortfolioRepository @Inject constructor(
                 // Rows and fees from before entries carried their currency get the app's now,
                 // once (iOS e0ecf6ec setCurrentWallet -> stampLegacyCurrencies).
                 ledgerStore.stampLegacyCurrencies(address, settings.currency.first())
+                ledgerStore.fillTransactionIdNotesOnce(address)
                 database.portfolioDao().getTransactions(address, portfolioId)
             }
         }
@@ -209,6 +212,10 @@ class PortfolioRepository @Inject constructor(
         /** The editor shows a row in its own currency, so the amount saved is in it too; null
          *  keeps the row's (else the app's). iOS e0ecf6ec. */
         currency: String? = null,
+        /** Where the row came from, for one that has no source yet (a CSV row naming it, iOS
+         *  f5def5c8); a row's own source always stays. */
+        sourceAddress: String? = null,
+        sourceTxId: String? = null,
     ) {
         val existingRow = database.portfolioDao().getAllTransactionsForWallet(walletManager.getAddress()).first()
             .firstOrNull { it.id == id }
@@ -223,12 +230,14 @@ class PortfolioRepository @Inject constructor(
                 amountSompi = amountSompi,
                 fiatValue = fiatValue,
                 timestampMillis = timestampMillis,
-                notes = notes,
+                // a price typed while it was loading is the price: the marker goes, so the backfill
+                // leaves it alone, and the transaction ID before it stays (iOS bbb15042)
+                notes = if (fiatValue > 0 && isPricePending(notes)) settledNote(notes) else notes,
                 // Kept through an edit: they are how a re-import of the address recognises this
                 // row. Dropping them made the next import add the same transaction a second time -
                 // as a sell again, undoing a sell the user had just marked a transfer (iOS 7423330).
-                sourceAddress = existingRow?.sourceAddress,
-                sourceTxId = existingRow?.sourceTxId,
+                sourceAddress = existingRow?.sourceAddress ?: sourceAddress,
+                sourceTxId = existingRow?.sourceTxId ?: sourceTxId,
                 fiatCurrency = currency ?: existingRow?.fiatCurrency ?: settings.currency.first(),
             )
         )
@@ -648,6 +657,22 @@ class PortfolioRepository @Inject constructor(
         priceHistoryPrefs.edit().putString(historicalPriceCacheKey(dayStartMillis, currency), price.toString()).apply()
     }
 
+    /** The first day any source had a price for, per currency: learnt from the all-time series. A
+     *  day before it isn't asked for again for a week: a row from then otherwise sent a request on
+     *  every backfill pass, each visit, for good. A week, not for good, in case that series came
+     *  back short (a Gate page that failed). iOS f5def5c8 `firstPricedDay`. */
+    private fun firstPricedDayKey(currency: String) = "kachat_daily_price_first_day_$currency"
+
+    private fun firstPricedDay(currency: String): Long? {
+        val stored = priceHistoryPrefs.getString(firstPricedDayKey(currency), null) ?: return null
+        val (day, learntAt) = stored.split('|').mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 }?.let { it[0] to it[1] } ?: return null
+        return day.takeIf { System.currentTimeMillis() - learntAt < FIRST_PRICED_DAY_LIFETIME_MILLIS }
+    }
+
+    private fun storeFirstPricedDay(dayStartMillis: Long, currency: String) {
+        priceHistoryPrefs.edit().putString(firstPricedDayKey(currency), "$dayStartMillis|${System.currentTimeMillis()}").apply()
+    }
+
     /** [persistHistoricalPrice] for a whole fetched range in one write, today skipped. */
     private fun persistHistoricalPrices(pricesByDay: Map<Long, Double>, currency: String) {
         val today = utcDayStartMillis(System.currentTimeMillis())
@@ -756,6 +781,8 @@ class PortfolioRepository @Inject constructor(
             // Started by every wallet load, at launch too: a failing pass is logged and the
             // rows keep waiting for the next start, never taking the app down with it.
             try {
+                // before any pass: rows imported before their note held the transaction ID
+                ledgerStore.fillTransactionIdNotesOnce(walletAddress)
                 for (delayMillis in PRICE_BACKFILL_PASS_DELAYS_MILLIS) {
                     if (delayMillis > 0) delay(delayMillis)
                     if (!isActive || !isActiveWallet(walletAddress) || !hasPendingPriceRows(walletAddress)) break
@@ -806,7 +833,7 @@ class PortfolioRepository @Inject constructor(
      *
      * Never all-or-nothing: every row is inserted IMMEDIATELY — priced from the persistent
      * per-day cache when the day is already known, otherwise with fiatValue 0.0 and
-     * [PRICE_UNAVAILABLE_NOTE] — so the ledger (and the portfolio's KAS balance) appears the
+     * its note flagging it ([importedNote]) — so the ledger (and the portfolio's KAS balance) appears the
      * moment the on-chain history lands, and the remaining days' prices backfill in the
      * background ([startPriceBackfillIfNeeded]). A day whose price never arrives (persistent
      * offline, CoinGecko has no data) simply keeps its flagging note for the user to price
@@ -824,7 +851,9 @@ class PortfolioRepository @Inject constructor(
 
         val walletRows = database.portfolioDao().getAllTransactionsForWallet(walletAddress).first()
         val existingTxIds = walletRows
-            .filter { it.sourceAddress == trimmed }
+            // this portfolio's: another one holding it already doesn't keep it out of here (iOS
+            // 7d1617b9, audit 2026-12-04 M20)
+            .filter { it.portfolioId == portfolioId && it.sourceAddress == trimmed }
             .mapNotNull { it.sourceTxId }
             .toMutableSet()
         // A swap added from Buy/Sell History is in the portfolio under its swap key, not its Kaspa
@@ -834,9 +863,26 @@ class PortfolioRepository @Inject constructor(
         val activeKeys = walletRows.filter { it.portfolioId == portfolioId }.mapNotNull { it.sourceTxId }.toSet()
         existingTxIds += com.kachat.app.services.SwapService.kaspaTxIdsHeldAsSwaps(context, walletAddress, activeKeys)
         val existingFeeTxIds = loadFees(walletAddress).filter { it.portfolioId == portfolioId }.map { it.txId }.toSet()
+        // Every address of the account, so change to one of them isn't recorded as a sale: the
+        // spending addresses (hidden and quantum too), the chatting address and, for a Cold
+        // Storage address, its account's (iOS f5def5c8).
+        val lowered = trimmed.lowercase()
+        val ownAddresses = withContext(Dispatchers.Default) {
+            HashSet(walletManager.ownAddressSetLowercased()).apply {
+                addAll(runCatching { coldStorageManager.accountAddresses(trimmed) }.getOrDefault(emptySet()))
+                remove(lowered)
+            }
+        }
+        // Those this portfolio already follows: Kaspa moved in from them is a transfer here.
+        val trackedOwnSources = (
+            walletRows.filter { it.portfolioId == portfolioId }.mapNotNull { it.sourceAddress?.lowercase() } +
+                loadFees(walletAddress).filter { it.portfolioId == portfolioId }.map { it.sourceAddress.lowercase() }
+            ).toSet().intersect(ownAddresses)
 
         onProgress(tr(R.string.portfolio46_fetching_transactions))
-        val historyResult = coldStorageAddressDiscovery.getFullTransactionHistoryPaginated(trimmed)
+        val historyResult = coldStorageAddressDiscovery.getFullTransactionHistoryPaginated(trimmed) { count ->
+            onProgress(tr(R.string.swapbb_fetching_transactions_n, count))
+        }
         val history = historyResult.transactions
         // The history read can outlast a sign-out or account switch: its rows are the account
         // that started it, so nothing is saved once another is open (iOS 428a797b, audit #13).
@@ -844,12 +890,32 @@ class PortfolioRepository @Inject constructor(
             throw PortfolioAddressImportError.NoActivePortfolio
         }
 
-        data class Candidate(val txId: String, val sent: Boolean, val amountSompi: Long, val dayStartMillis: Long, val timestampMillis: Long)
+        data class Candidate(val txId: String, val type: String, val amountSompi: Long, val dayStartMillis: Long, val timestampMillis: Long)
 
+        // Transactions this address sent whose every input is one of the account's own addresses:
+        // what reached another of them is a move, not new money (iOS f5def5c8 `ownMoveTxIds`).
+        val ownMoveTxIds = history.filter { tx ->
+            tx.inputAddresses.isNotEmpty() && lowered in tx.inputAddresses &&
+                tx.inputAddresses.all { it == lowered || it in ownAddresses }
+        }.map { it.txId }.toSet()
         val candidates = history.mapNotNull { tx ->
             val blockTime = tx.blockTimeMillis ?: return@mapNotNull null
             if (existingTxIds.contains(tx.txId)) return@mapNotNull null
-            Candidate(tx.txId, tx.sent, tx.amountSompi, utcDayStartMillis(blockTime), blockTime)
+            // change to the account's own addresses is neither the payment nor a sale (iOS f5def5c8)
+            val (sent, amountSompi) = importDirection(tx.inputAddresses, tx.outputs, lowered, ownAddresses) ?: return@mapNotNull null
+            // nothing in or out (a message to yourself), or more Kaspa than there is (a server's
+            // nonsense): not a ledger row (iOS 7d1617b9, audit 2026-12-04 L19)
+            if (amountSompi <= 0 || !com.kachat.app.util.UtxoMath.isValidAmount(amountSompi)) return@mapNotNull null
+            // Arriving only from the account's own addresses, one of which this portfolio already
+            // follows: that address's row left it out as change, and its cost is already in here.
+            // Recorded, but as a transfer, so it isn't counted twice (iOS f5def5c8).
+            val allInputsOwn = tx.inputAddresses.isNotEmpty() && tx.inputAddresses.all { it == lowered || it in ownAddresses }
+            val type = when {
+                sent -> "sell"
+                allInputsOwn && tx.inputAddresses.any { it in trackedOwnSources } -> "transfer"
+                else -> "buy"
+            }
+            Candidate(tx.txId, type, amountSompi, utcDayStartMillis(blockTime), blockTime)
         }
         // Fees on their own terms: a message to yourself has no buy or sell in it but it still
         // paid a fee. Only a transaction this address sent (one of its coins is an input), and
@@ -858,7 +924,8 @@ class PortfolioRepository @Inject constructor(
         val feeCandidates = history.mapNotNull { tx ->
             val blockTime = tx.blockTimeMillis ?: return@mapNotNull null
             if (!tx.sent || existingFeeTxIds.contains(tx.txId)) return@mapNotNull null
-            val fee = tx.feeSompi?.takeIf { it > 0 } ?: return@mapNotNull null
+            // no fee is anywhere near the supply: nonsense (L19)
+            val fee = tx.feeSompi?.takeIf { it > 0 && com.kachat.app.util.UtxoMath.isValidAmount(it) } ?: return@mapNotNull null
             val cachedPrice = readPersistedHistoricalPrice(utcDayStartMillis(blockTime), currency)
             PortfolioFeeRecord(
                 txId = tx.txId,
@@ -896,11 +963,11 @@ class PortfolioRepository @Inject constructor(
                     id = id,
                     walletAddress = walletAddress,
                     portfolioId = portfolioId,
-                    type = if (candidate.sent) "sell" else "buy",
+                    type = candidate.type,
                     amountSompi = candidate.amountSompi,
                     fiatValue = amountKas * (cachedPrice ?: 0.0),
                     timestampMillis = candidate.timestampMillis,
-                    notes = if (cachedPrice == null) PRICE_UNAVAILABLE_NOTE else null,
+                    notes = importedNote(candidate.txId, pricePending = cachedPrice == null),
                     sourceAddress = trimmed,
                     sourceTxId = candidate.txId,
                     fiatCurrency = currency,
@@ -908,6 +975,20 @@ class PortfolioRepository @Inject constructor(
             )
             importedCount++
             if (cachedPrice == null) pendingPriceCount++
+        }
+        // This address moved Kaspa to another of the account's addresses this portfolio already
+        // follows, imported first as a buy: that buy is a transfer now, since this address's own
+        // buys already count that Kaspa and its row leaves the move out. Not for a transaction
+        // this address already had a row for: an older import recorded its change as a sale,
+        // which that buy still balances (iOS f5def5c8).
+        val ownMoves = ownMoveTxIds - existingTxIds
+        if (ownMoves.isNotEmpty()) {
+            val retyped = walletRows.filter { row ->
+                val source = row.sourceAddress?.lowercase()
+                row.portfolioId == portfolioId && row.type == "buy" && row.sourceTxId?.let { it in ownMoves } == true &&
+                    source != null && source != lowered && source in ownAddresses
+            }.map { it.copy(type = "transfer") }
+            if (retyped.isNotEmpty()) ledgerStore.saveTransactions(retyped)
         }
         ledgerStore.saveTransactions(importedRows)
 
@@ -940,7 +1021,9 @@ class PortfolioRepository @Inject constructor(
             pendingFees.map { utcDayStartMillis(it.timestampMillis) }).toSet()
 
         val prices = resolveDailyPrices(days, currency).toMutableMap()
-        val missing = days.sortedDescending().filter { prices[it] == null }
+        // A day past CoinGecko's keyless year is refused there every time: only the batched
+        // all-time series above can price it, so it isn't asked for (or slept on) one by one (iOS f5def5c8).
+        val missing = days.sortedDescending().filter { prices[it] == null && !isOutsideKeylessWindow(it) }
         for (day in missing.take(MAX_FALLBACK_DAYS_PER_PASS)) {
             if (!currentCoroutineContext().isActive || !isActiveWallet(walletAddress)) break
             resolveDailyPriceSingle(day, currency)?.let { prices[day] = it }
@@ -955,7 +1038,7 @@ class PortfolioRepository @Inject constructor(
                 if (!isPricePending(row.notes)) return@mapNotNull null
                 val price = prices[utcDayStartMillis(row.timestampMillis)] ?: return@mapNotNull null
                 // Priced in today's app currency, whatever the row was stamped with at import.
-                row.copy(fiatValue = row.amountSompi / 100_000_000.0 * price, notes = null, fiatCurrency = currency)
+                row.copy(fiatValue = row.amountSompi / 100_000_000.0 * price, notes = settledNote(row.notes), fiatCurrency = currency)
             }
         )
         updateFees(walletAddress) { fees ->
@@ -969,25 +1052,36 @@ class PortfolioRepository @Inject constructor(
     /**
      * Historical prices for a set of UTC days (iOS `PortfolioAddressImporter.resolveDailyPrices`):
      * the persistent day cache first, then ONE market_chart range request ([getPriceHistory])
-     * reaching back to the oldest uncached day, at most 365 days (the keyless tier's limit). The
-     * last sample of each UTC day is that day's price; the whole fetched range joins the cache, so
-     * later passes and imports price those days without a request. Days it can't cover (older
-     * than a year, or the request failed) are left out for the per-day fallback.
+     * reaching back to the oldest uncached day within the keyless tier's 365 days, the all-time
+     * series once a day is older than that (iOS f5def5c8). Each UTC day's first sample is that
+     * day's price; the whole fetched range joins the cache, so later passes and imports price
+     * those days without a request. Days it can't cover (before any price, or the request failed)
+     * are left out for the per-day fallback.
      */
     private suspend fun resolveDailyPrices(days: Collection<Long>, currency: String): Map<Long, Double> {
         val unique = days.toSortedSet()
         if (unique.isEmpty()) return emptyMap()
         val resolved = mutableMapOf<Long, Double>()
         for (day in unique) readPersistedHistoricalPrice(day, currency)?.let { resolved[day] = it }
-        val missing = unique.filter { it !in resolved }
+        // a day before any price there is stays unpriced, with no request (iOS f5def5c8)
+        val firstKnown = firstPricedDay(currency)
+        val missing = unique.filter { it !in resolved && (firstKnown == null || it >= firstKnown) }
         val oldestMissing = missing.firstOrNull() ?: return resolved
 
         val daysBack = maxOf(1, ceil((System.currentTimeMillis() - oldestMissing) / 86_400_000.0).toInt() + 1)
-        val points = getPriceHistory(minOf(daysBack, 365), currency)
+        // Past the keyless year, the all-time series: CoinGecko's year over Gate.io's daily
+        // candles since the listing. A 365-day range never reached those days, so they stayed
+        // "Price loading" for good and every pass asked again (iOS f5def5c8).
+        val reachesPastWindow = daysBack > KEYLESS_WINDOW_DAYS
+        val points = getPriceHistory(if (reachesPastWindow) ALL_TIME_DAYS else daysBack, currency)
         if (points.isEmpty()) return resolved
 
-        val byDay = HashMap<Long, Double>()
-        for ((timestampMillis, price) in points) byDay[utcDayStartMillis(timestampMillis)] = price
+        val byDay = dailyPricesFirstOfDay(points, utcDayStartMillis(System.currentTimeMillis()), ::utcDayStartMillis)
+        // only a series that reached past CoinGecko's year (Gate's part came back) says where
+        // prices begin
+        if (reachesPastWindow) {
+            byDay.keys.minOrNull()?.takeIf { isOutsideKeylessWindow(it) }?.let { storeFirstPricedDay(it, currency) }
+        }
         persistHistoricalPrices(byDay, currency)
         for (day in missing) byDay[day]?.let { resolved[day] = it }
         return resolved
@@ -1000,6 +1094,11 @@ class PortfolioRepository @Inject constructor(
      * [PRICE_REQUEST_SPACING_MILLIS] later if that failed. A price found joins the cache.
      */
     private suspend fun resolveDailyPriceSingle(dayStartMillis: Long, currency: String): Double? {
+        readPersistedHistoricalPrice(dayStartMillis, currency)?.let { return it }
+        // CoinGecko's keyless tier refuses a day past its year (error 10012) every time: asking
+        // only burnt the rate limit. Those days come from the all-time series in
+        // [resolveDailyPrices], or not at all (iOS f5def5c8).
+        if (isOutsideKeylessWindow(dayStartMillis)) return null
         getHistoricalPrice(dayStartMillis, currency)?.let { return it }
         delay(PRICE_REQUEST_SPACING_MILLIS)
         return getHistoricalPrice(dayStartMillis, currency)
@@ -1130,6 +1229,12 @@ class PortfolioRepository @Inject constructor(
         // else what the header names ("Total value (USD)"), else the app's (iOS e0ecf6ec).
         val currencyColumnIndex = headerFields.indexOfFirst { it.trim().equals(currencyColumn, ignoreCase = true) }.takeIf { it >= 0 }
         val fileCurrency = com.kachat.app.services.PortfolioCurrencies.csvHeaderCurrency(headerFields) ?: settings.currency.first()
+        // Where an imported row came from, when the file says (exports from here, iOS f5def5c8).
+        fun column(name: String): Int? = headerFields.indexOfFirst { it.trim().equals(name, ignoreCase = true) }.takeIf { it >= 0 }
+        val sourceAddressIndex = column(sourceAddressColumn)
+        val sourceTxIdIndex = column(sourceTxIdColumn)
+        fun field(fields: List<String>, index: Int?): String? =
+            index?.let { fields.getOrNull(it) }?.trim()?.takeIf { it.isNotEmpty() }
         fun rowCurrency(fields: List<String>): String =
             currencyColumnIndex?.let { fields.getOrNull(it) }?.let { com.kachat.app.services.PortfolioCurrencies.knownCode(it) }
                 ?: fileCurrency
@@ -1151,14 +1256,21 @@ class PortfolioRepository @Inject constructor(
         val existing = database.portfolioDao().getAllTransactionsForWallet(walletAddress).first()
         // A row in the file replaces a row this portfolio already had at that time - on the second,
         // since the export writes whole seconds and rows from an address import or Add to Portfolio
-        // carry milliseconds. Only rows from before this import, each at most once: two rows of the
-        // same second in the file are two transactions (iOS 1652437). Each holds (id, timestamp).
-        val rowsBySecond = HashMap<String, MutableMap<Long, MutableList<Pair<String, Long>>>>()
+        // carry milliseconds - of the same type and amount: another transaction in the same second
+        // (an on-chain row) is left alone, and keeps its source. A row naming its source
+        // transaction replaces the row from that address and transaction instead. Only rows from
+        // before this import, each at most once: two rows of the same second in the file are two
+        // transactions (iOS 1652437, f5def5c8).
+        val rowsBySecond = HashMap<String, MutableMap<Long, MutableList<PortfolioTransactionEntity>>>()
+        val rowBySource = HashMap<String, MutableMap<String, PortfolioTransactionEntity>>()
+        fun sourceKey(address: String?, txId: String) = "${(address ?: "").lowercase()}|$txId"
         for (tx in existing) {
             rowsBySecond.getOrPut(tx.portfolioId) { HashMap() }
                 .getOrPut(Math.floorDiv(tx.timestampMillis, 1000L)) { mutableListOf() }
-                .add(tx.id to tx.timestampMillis)
+                .add(tx)
+            tx.sourceTxId?.let { rowBySource.getOrPut(tx.portfolioId) { HashMap() }[sourceKey(tx.sourceAddress, it)] = tx }
         }
+        val replaced = HashSet<String>()
 
         var imported = 0
         val targets = mutableListOf<String>()
@@ -1202,10 +1314,20 @@ class PortfolioRepository @Inject constructor(
             val portfolioId = target(fields)
             if (portfolioId !in targets) targets.add(portfolioId)
 
-            val match = rowsBySecond[portfolioId]?.get(Math.floorDiv(timestampMillis, 1000L))?.removeFirstOrNull()
+            val fileSourceAddress = field(fields, sourceAddressIndex)
+            val fileSourceTxId = field(fields, sourceTxIdIndex)
+            val match = fileSourceTxId?.let { rowBySource[portfolioId]?.get(sourceKey(fileSourceAddress, it)) }
+                ?.takeIf { it.id !in replaced }
+                ?: rowsBySecond[portfolioId]?.get(Math.floorDiv(timestampMillis, 1000L))?.firstOrNull { row ->
+                    row.id !in replaced && row.type == type && row.amountSompi == amountSompi
+                }
             if (match != null) {
+                replaced += match.id
                 // the row keeps its own time (and source), to the millisecond
-                updateTransaction(match.first, type, amountSompi, fiatValue, match.second, notes, currency = currency)
+                updateTransaction(
+                    match.id, type, amountSompi, fiatValue, match.timestampMillis, notes, currency = currency,
+                    sourceAddress = fileSourceAddress, sourceTxId = fileSourceTxId,
+                )
             } else {
                 val newId = UUID.randomUUID().toString()
                 ledgerStore.saveTransaction(
@@ -1218,6 +1340,8 @@ class PortfolioRepository @Inject constructor(
                         fiatValue = fiatValue,
                         timestampMillis = timestampMillis,
                         notes = notes,
+                        sourceAddress = fileSourceAddress,
+                        sourceTxId = fileSourceTxId,
                         fiatCurrency = currency,
                     )
                 )
@@ -1287,6 +1411,47 @@ class PortfolioRepository @Inject constructor(
         /** The last column of an export from here: each row's currency code ("EUR"). Read by
          *  name (iOS e0ecf6ec). */
         private const val currencyColumn = "Currency"
+        /** After it, where an imported row came from: the address and its transaction. Read by
+         *  name, and optional: without them a restored file's rows lost their source, and Add
+         *  Kaspa Address then imported every one of those transactions a second time (iOS f5def5c8). */
+        internal const val sourceAddressColumn = "Source Address"
+        internal const val sourceTxIdColumn = "Source Transaction"
+
+        /**
+         * A transaction's direction for a ledger row (iOS f5def5c8
+         * `PortfolioAddressImporter.direction`), with the account's own addresses counted as change:
+         * an output to one of [ownAddresses] (lowercased) is neither the payment nor a sale. A send
+         * whose only other outputs went to them is a move, and null. Without this, a send that paid
+         * its change to a fresh address (a quantum source, or one it emptied) recorded that change,
+         * usually the smallest output, as the sale: 990 KAS sent, a sell of 9.99. [inputAddresses]
+         * and [outputs]' addresses lowercased, [address] too. (sent, amount), or null; null too on
+         * a sum past Long's range.
+         */
+        internal fun importDirection(
+            inputAddresses: List<String>,
+            outputs: List<Pair<String, Long>>,
+            address: String,
+            ownAddresses: Set<String>,
+        ): Pair<Boolean, Long>? {
+            val self = address.lowercase()
+            val weAreSender = self in inputAddresses
+            var totalToUs = 0L
+            var totalToOthers = 0L
+            var recipientAmount: Long? = null
+            for ((to, amount) in outputs) {
+                if (to.isEmpty()) continue
+                when {
+                    to == self -> totalToUs = runCatching { Math.addExact(totalToUs, amount) }.getOrNull() ?: return null
+                    to in ownAddresses -> continue
+                    else -> {
+                        totalToOthers = runCatching { Math.addExact(totalToOthers, amount) }.getOrNull() ?: return null
+                        recipientAmount = minOf(recipientAmount ?: amount, amount)
+                    }
+                }
+            }
+            if (weAreSender) return if (totalToOthers > 0) true to (recipientAmount ?: totalToOthers) else null
+            return if (totalToUs > 0) false to totalToUs else null
+        }
 
         /**
          * The export's text. The header names the rows' currency when they share one (it always said
@@ -1302,14 +1467,16 @@ class PortfolioRepository @Inject constructor(
         ): String = buildString {
             val rows = transactions.sortedBy { it.timestampMillis }
             val headerCode = com.kachat.app.services.PortfolioCurrencies.csvExportHeaderCode(rows, appCurrencyCode)
-            append("Date (UTC+0:00),Token,Type,Price ($headerCode),Amount,Total value ($headerCode),Fee,Fee Currency,Notes,$portfolioColumn,$currencyColumn\n")
+            append("Date (UTC+0:00),Token,Type,Price ($headerCode),Amount,Total value ($headerCode),Fee,Fee Currency,Notes,$portfolioColumn,$currencyColumn,$sourceAddressColumn,$sourceTxIdColumn\n")
             rows.forEach { tx ->
                 val kas = tx.amountSompi / 100_000_000.0
                 val price = if (kas != 0.0) tx.fiatValue / kas else 0.0
                 val date = dateFormat.format(Date(tx.timestampMillis))
                 val notes = (tx.notes ?: "").replace("\"", "\"\"")
                 val code = (tx.fiatCurrency ?: appCurrencyCode).uppercase()
-                append("\"$date\",\"$trackedToken\",\"${tx.type}\",\"$price\",\"$kas\",\"${tx.fiatValue}\",\"0.00\",\"$code\",\"$notes\",\"$quotedName\",\"$code\"\n")
+                val sourceAddress = (tx.sourceAddress ?: "").replace("\"", "\"\"")
+                val sourceTxId = (tx.sourceTxId ?: "").replace("\"", "\"\"")
+                append("\"$date\",\"$trackedToken\",\"${tx.type}\",\"$price\",\"$kas\",\"${tx.fiatValue}\",\"0.00\",\"$code\",\"$notes\",\"$quotedName\",\"$code\",\"$sourceAddress\",\"$sourceTxId\"\n")
             }
         }
 
@@ -1434,6 +1601,36 @@ class PortfolioRepository @Inject constructor(
 
         /** Days one backfill pass prices through the per-day fallback (iOS `missing.prefix(30)`). */
         const val MAX_FALLBACK_DAYS_PER_PASS = 30
+
+        /** CoinGecko's keyless tier serves at most the last 365 days, by range or by day (iOS f5def5c8). */
+        const val KEYLESS_WINDOW_DAYS = 365
+
+        /** How long a learnt first priced day holds (iOS `firstPricedDayLifetime`). */
+        private const val FIRST_PRICED_DAY_LIFETIME_MILLIS = 7 * 86_400_000L
+
+        /** A day CoinGecko's keyless `/history` refuses: older than its year (iOS f5def5c8). */
+        fun isOutsideKeylessWindow(dayStartMillis: Long, nowMillis: Long = System.currentTimeMillis()): Boolean =
+            nowMillis - dayStartMillis > (KEYLESS_WINDOW_DAYS - 1) * 86_400_000L
+
+        /**
+         * One price per UTC day from a series (iOS f5def5c8): its first, which is the day's 00:00
+         * UTC price, as daily ranges and `/coins/kaspa/history` give it. Hourly ranges (90 days or
+         * fewer) used to keep the last, 23:00, so the same day priced differently by how far back
+         * the import reached. Today ([todayStart]) keeps its latest: it's still moving and never
+         * cached.
+         */
+        internal fun dailyPricesFirstOfDay(
+            points: List<Pair<Long, Double>>,
+            todayStart: Long,
+            dayOf: (Long) -> Long,
+        ): Map<Long, Double> {
+            val byDay = HashMap<Long, Double>()
+            for ((timestampMillis, price) in points) {
+                val day = dayOf(timestampMillis)
+                if (day == todayStart || day !in byDay) byDay[day] = price
+            }
+            return byDay
+        }
     }
 }
 
@@ -1472,16 +1669,45 @@ fun addressImportToastMessage(result: AddressImportResult, feesCounted: (Int) ->
     return message
 }
 
-/** Marks a [PortfolioTransactionEntity.notes] value as "auto-imported but couldn't be priced" — checked by [com.kachat.app.ui.screens.PortfolioScreen]'s transaction row to show a warning icon flagging rows that still need the user to fill in a price. */
+/** Android's earlier price-pending marker (iOS `legacyPriceUnavailableNote`), still recognised so rows
+ *  imported by an older build keep their warning icon and get priced. */
 const val PRICE_UNAVAILABLE_NOTE = "Price unavailable — set manually"
 
-/** iOS's current price-pending marker (`PortfolioAddressImporter.priceUnavailableNote`); a row
- *  restored from an iOS device's backup can carry it. */
-const val IOS_PRICE_LOADING_NOTE = "Price loading, will fill in automatically"
+/** Marks a [PortfolioTransactionEntity.notes] value as "imported but not yet priced" (iOS
+ *  `PortfolioAddressImporter.priceUnavailableNote`): recognised by [isPricePending] for the row's
+ *  warning icon and by the price backfill, which fills the price in and takes the marker off. */
+const val PRICE_LOADING_NOTE = "Price loading, will fill in automatically"
 
-/** True when [notes] marks a row whose price is still pending, either marker (iOS
- *  `PortfolioAddressImporter.isPricePending`). */
-fun isPricePending(notes: String?): Boolean = notes == PRICE_UNAVAILABLE_NOTE || notes == IOS_PRICE_LOADING_NOTE
+/** True when [notes] marks a row whose price is still pending, either marker, alone or after the
+ *  row's transaction ID (iOS `PortfolioAddressImporter.isPricePending`, bbb15042). */
+fun isPricePending(notes: String?): Boolean =
+    notes != null && (notes.endsWith(PRICE_LOADING_NOTE) || notes.endsWith(PRICE_UNAVAILABLE_NOTE))
+
+/** An imported row's note is its transaction ID (iOS bbb15042 `PortfolioAddressImporter.note`,
+ *  owner 2026-12-04), followed by the marker while its price is still loading. */
+fun importedNote(txId: String, pricePending: Boolean): String =
+    if (pricePending) "$txId · $PRICE_LOADING_NOTE" else txId
+
+/** [notes] once the price is in: the marker gone, what came before it kept; null when nothing is
+ *  left (iOS bbb15042 `settledNote`). */
+fun settledNote(notes: String?): String? {
+    val text = (notes ?: return null)
+        .removeSuffix(PRICE_LOADING_NOTE)
+        .removeSuffix(PRICE_UNAVAILABLE_NOTE)
+        .trim { it == '·' || it.isWhitespace() }
+    return text.ifEmpty { null }
+}
+
+/** [row], imported from an address before its note held the transaction ID, with it: only where the
+ *  note is empty or still the price marker. Null when there's nothing to fill in (iOS bbb15042
+ *  `fillTransactionIdNotesOnce`). */
+fun withTransactionIdNote(row: PortfolioTransactionEntity): PortfolioTransactionEntity? {
+    val txId = row.sourceTxId ?: return null
+    if (row.sourceAddress == null || txId.length != 64) return null
+    if (!txId.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+    if (settledNote(row.notes) != null) return null
+    return row.copy(notes = importedNote(txId, pricePending = isPricePending(row.notes)))
+}
 
 /** Each message in the app's language, read when shown (iOS 46bde0ad, audit 2026-12-01-2 M9);
  *  English if the text can't be read. */

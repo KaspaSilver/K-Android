@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">Если вы хотите, чтобы сообщения сохранялись и были видны всем, кто зайдёт, нужно запустить собственный индексатор и попросить пользователей добавить его в комнату.</string>
     <string name="kpui_record_voice_message">Записать голосовое сообщение</string>
     <string name="kpui_hide_sender_room_subtitle">Перестаньте видеть их сообщения в этой комнате. Отменить можно в разделе О комнате.</string>
-    <string name="kpui_blocked_undo_toast">Заблокировано. Отменить можно в меню Ленты, в разделе Заблокированные.</string>
+    <string name="kpui_blocked_undo_toast">Заблокирован. Отменить можно в Настройки &gt; Чаты и посты &gt; Заблокированные.</string>
     <string name="kpui_message_copied">Сообщение скопировано.</string>
     <string name="kpui_opens_in_browser">Открывает её в браузере.</string>
     <string name="kpui_play">Играть</string>

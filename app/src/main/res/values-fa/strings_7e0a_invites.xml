@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">هنوز هیچ دعوتی آماده نیست.</string>
+    <string name="inv7e_pot_too_low">صندوق مشترک الان خیلی کم است. دعوت‌های شما ذخیره می‌مانند.</string>
+    <string name="inv7e_network_busy">شبکه شلوغ است. دعوت‌های شما در امان‌اند. کمی بعد دوباره امتحان کنید.</string>
+    <string name="inv7e_invite_gone">این دعوت دیگر وجود ندارد. شاید باز شده یا به صندوق برگشته باشد.</string>
+    <string name="inv7e_own_invite">این دعوت خودتان است. آن را برای یک تازه‌وارد بفرستید.</string>
+    <string name="inv7e_opened_one">روی این گوشی قبلاً یک دعوت باز شده است. دعوت‌ها برای تازه‌واردهاست.</string>
+    <string name="inv7e_your_invite_was_opened">دعوت شما باز شد</string>
+    <string name="inv7e_someone_new_is_on_k">به‌خاطر شما یک نفر تازه در K است.</string>
+    <string name="inv7e_invite_to_k">دعوت به K</string>
+    <string name="inv7e_sent_you_an_invite">برای شما یک دعوت فرستاد</string>
+    <string name="inv7e_invite_link">لینک دعوت</string>
+    <string name="inv7e_for_someone_new">برای یک تازه‌وارد. اولین کسی که باز کند آن را می‌گیرد.</string>
+    <string name="inv7e_invites">دعوت‌ها</string>
+    <string name="inv7e_history_invite_added">به صندوق دعوت‌ها اضافه شد</string>
+    <string name="inv7e_history_invite_opened">دعوت باز شد</string>
+    <string name="inv7e_not_new">دعوت‌ها برای تازه‌واردهاست. شما از قبل نام کاربری دارید.</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">لا توجد دعوة جاهزة بعد.</string>
+    <string name="inv7e_pot_too_low">الصندوق المشترك منخفض جدًا الآن. دعواتك تبقى محفوظة.</string>
+    <string name="inv7e_network_busy">الشبكة مشغولة. دعواتك بأمان. حاول مرة أخرى بعد قليل.</string>
+    <string name="inv7e_invite_gone">هذه الدعوة لم تعد موجودة. ربما فُتحت أو عادت إلى الصندوق.</string>
+    <string name="inv7e_own_invite">هذه دعوتك أنت. أرسلها إلى شخص جديد.</string>
+    <string name="inv7e_opened_one">فُتحت دعوة بالفعل على هذا الهاتف. الدعوات للأشخاص الجدد.</string>
+    <string name="inv7e_your_invite_was_opened">فُتحت دعوتك</string>
+    <string name="inv7e_someone_new_is_on_k">شخص جديد على K بفضلك.</string>
+    <string name="inv7e_invite_to_k">دعوة إلى K</string>
+    <string name="inv7e_sent_you_an_invite">أرسل إليك دعوة</string>
+    <string name="inv7e_invite_link">رابط الدعوة</string>
+    <string name="inv7e_for_someone_new">لشخص جديد. أول من يفتحها يحصل عليها.</string>
+    <string name="inv7e_invites">الدعوات</string>
+    <string name="inv7e_history_invite_added">أُضيف إلى صندوق الدعوات</string>
+    <string name="inv7e_history_invite_opened">فُتحت الدعوة</string>
+    <string name="inv7e_not_new">الدعوات للأشخاص الجدد. لديك اسم مستخدم بالفعل.</string>
+</resources>

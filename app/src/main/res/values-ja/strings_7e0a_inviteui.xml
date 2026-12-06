@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">あなたの招待</string>
+    <string name="invui7e_couldnt_make">招待を作成できませんでした</string>
+    <string name="invui7e_shared_pot">共有プール</string>
+    <string name="invui7e_pot_note">招待はすべてここから出ます。誰でも追加できますが、ネットワークは招待以外を引き出させません:ユーザー名ごとに週に1つ、最大5つまで保存。30日間誰も開けなかった招待はプールに戻ります。ユーザー名の更新、出品、移動をすると、そのカウントはやり直しになります。</string>
+    <string name="invui7e_invites_ready">招待の準備完了</string>
+    <string name="invui7e_each_gives">それぞれ、共有プールから新しい人に最初の%1$sを贈ります。</string>
+    <string name="invui7e_own_a_username">ユーザー名を持っていると作れます:週に1つ、最大5つまで保存。</string>
+    <string name="invui7e_next_one_comes">次は%1$sに届きます。</string>
+    <string name="invui7e_add_to_the_pot">プールに追加</string>
+    <string name="invui7e_making">作成中…</string>
+    <string name="invui7e_invite_someone">誰かを招待</string>
+    <string name="invui7e_keep_note">準備できた招待:%1$s。このユーザー名の更新、出品、移動をするとカウントがやり直しになるので、先に取っておいてください。</string>
+    <string name="invui7e_keeping">保存中…</string>
+    <string name="invui7e_keep_them">取っておく</string>
+    <string name="invui7e_invite">招待</string>
+    <string name="invui7e_going_back">開けられていません。プールに戻ります。</string>
+    <string name="invui7e_not_opened_yet">まだ開けられていません。%1$sにプールに戻ります。</string>
+    <string name="invui7e_back_in_the_pot">プールに戻りました</string>
+    <string name="invui7e_for_someone_new">新しい人へ%1$s</string>
+    <string name="invui7e_qr_note">Kをまだ使っていない人にリンクを送るか、スキャンしてもらってください。最初に開けた人がKaspaを受け取るので、公開の場には投稿しないでください。</string>
+    <string name="invui7e_cancel_this_invite">この招待をキャンセル</string>
+    <string name="invui7e_cancel_this_invite_q">この招待をキャンセルしますか?</string>
+    <string name="invui7e_cancel_note">リンクとQRコードは使えなくなり、Kaspaはあなたではなく共有プールに戻ります。</string>
+    <string name="invui7e_say_hi">あいさつする</string>
+    <string name="invui7e_still_on_its_way">この招待はまだ届く途中です。少しお待ちください。</string>
+    <string name="invui7e_invited_you_by">%1$sさんがKに招待しました。最初の%2$sつきです。</string>
+    <string name="invui7e_invited_you">Kに招待されました。最初の%1$sつきです。</string>
+    <string name="invui7e_its_yours">あなたのものです。チャットアドレスに入り、最初のメッセージの支払いに使えます。</string>
+    <string name="invui7e_already_opened">この招待はすでに開けられています。</string>
+    <string name="invui7e_went_back">この招待は期限内に開けられなかったため、プールに戻りました。</string>
+    <string name="invui7e_onboarding_banner">Kに招待されました。最初のKaspaつきです。開くにはアカウントを作成してください。</string>
+    <string name="invui7e_becomes_invites">新しい人への招待になります。誰も取り戻せません。あなたも同じです。</string>
+</resources>

@@ -150,16 +150,17 @@ class PortfolioCurrencyE0eTest {
         val oneCurrency = PortfolioRepository.buildCsv(listOf(tx(currency = "eur")), "P", "usd", utc)
         val lines = oneCurrency.trim().lines()
         assertEquals(
-            "Date (UTC+0:00),Token,Type,Price (EUR),Amount,Total value (EUR),Fee,Fee Currency,Notes,Portfolio,Currency",
+            "Date (UTC+0:00),Token,Type,Price (EUR),Amount,Total value (EUR),Fee,Fee Currency,Notes,Portfolio,Currency,Source Address,Source Transaction",
             lines[0]
         )
-        assertTrue(lines[1].endsWith("\"0.00\",\"EUR\",\"\",\"P\",\"EUR\""))
+        // no source: two empty columns after Currency (iOS f5def5c8)
+        assertTrue(lines[1].endsWith("\"0.00\",\"EUR\",\"\",\"P\",\"EUR\",\"\",\"\""))
 
         val mixed = PortfolioRepository.buildCsv(
             listOf(tx(currency = "eur"), tx(id = "b", currency = null, time = 1000)), "P", "gbp", utc
         ).trim().lines()
         assertTrue(mixed[0].contains("Price (GBP)"))
-        assertTrue(mixed[1].endsWith("\"EUR\""))
-        assertTrue(mixed[2].endsWith("\"GBP\"")) // unstamped: the app's
+        assertTrue(mixed[1].endsWith("\"EUR\",\"\",\"\""))
+        assertTrue(mixed[2].endsWith("\"GBP\",\"\",\"\"")) // unstamped: the app's
     }
 }

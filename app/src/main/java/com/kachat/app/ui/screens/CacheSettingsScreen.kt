@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.AccountBox
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
@@ -55,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.services.CacheManager
 import com.kachat.app.ui.theme.KaspaTeal
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelQuestion
 import com.kachat.app.ui.theme.LocalAppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -185,28 +189,45 @@ fun CacheSettingsScreen(
         }
     }
 
-    pendingClear?.let { category ->
-        ConfirmActionSheet(
-            title = stringResource(R.string.clear_category_title, stringResource(category.title)),
-            confirmTitle = stringResource(R.string.clear),
-            confirmSubtitle = stringResource(R.string.cache_freed_detail, CacheManager.formatted(sizes[category] ?: 0L), stringResource(category.detail)),
-            confirmIcon = Icons.Outlined.Delete,
-            onConfirm = { scope.launch { cacheManager.clear(category); refresh() } },
-            onDismiss = { pendingClear = null },
-        )
-    }
+    // Each asks in the app's panel (iOS 4b37172c; a half sheet before): what goes, then the choice; a
+    // tap outside is Cancel.
+    val clearing = pendingClear
+    PanelQuestion(
+        question = clearing?.let { category ->
+            PanelMenu.Question(
+                stringResource(R.string.clear_category_title, stringResource(category.title)),
+                stringResource(R.string.cache_freed_detail, CacheManager.formatted(sizes[category] ?: 0L), stringResource(category.detail)),
+            )
+        },
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.clear), Icons.Outlined.Delete, isDestructive = true) {
+                if (clearing != null) scope.launch { cacheManager.clear(clearing); refresh() }
+            },
+            cacheCancelChoice(),
+        ),
+        onDone = { pendingClear = null },
+    )
 
-    if (showClearAll) {
-        ConfirmActionSheet(
-            title = stringResource(R.string.clear_all_cache_title),
-            confirmTitle = stringResource(R.string.notification_center_clear_all),
-            confirmSubtitle = stringResource(R.string.cache_frees_your_messages_are_not_touched, CacheManager.formatted(total)),
-            confirmIcon = Icons.Outlined.Delete,
-            onConfirm = { scope.launch { cacheManager.clearAll(); refresh() } },
-            onDismiss = { showClearAll = false },
-        )
-    }
+    PanelQuestion(
+        question = if (showClearAll) PanelMenu.Question(
+            stringResource(R.string.clear_all_cache_title),
+            stringResource(R.string.cache_frees_your_messages_are_not_touched, CacheManager.formatted(total)),
+        ) else null,
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.notification_center_clear_all), Icons.Outlined.Delete, isDestructive = true) {
+                scope.launch { cacheManager.clearAll(); refresh() }
+            },
+            cacheCancelChoice(),
+        ),
+        onDone = { showClearAll = false },
+    )
 }
+
+/** Cancel, last in each of this page's questions (iOS 4b37172c `cancelChoice`). */
+@Composable
+private fun cacheCancelChoice() = FloatingActionItem(
+    stringResource(R.string.cancel), Icons.Default.Close, hint = stringResource(R.string.leave_everything_as_it_is),
+)
 
 /** Your own data, not cache: photos you assigned in Contacts (iOS cda0d99; here from Storage, iOS
  *  a512e744). Their own section, with their own button: clearing the cache never touches them. */
@@ -254,14 +275,17 @@ private fun ContactPhotosSection() {
             )
         }
     }
-    if (confirmRemove) {
-        ConfirmActionSheet(
-            title = stringResource(R.string.ab_photos_remove_question),
-            confirmTitle = stringResource(R.string.remove),
-            confirmSubtitle = stringResource(R.string.ab_photos_frees, com.kachat.app.util.IosByteCount.format(context, photoBytes ?: 0L)),
-            confirmIcon = Icons.Outlined.Delete,
-            onConfirm = { addressBook?.removeAllPhotos() },
-            onDismiss = { confirmRemove = false },
-        )
-    }
+    PanelQuestion(
+        question = if (confirmRemove) PanelMenu.Question(
+            stringResource(R.string.ab_photos_remove_question),
+            stringResource(R.string.ab_photos_frees, com.kachat.app.util.IosByteCount.format(context, photoBytes ?: 0L)),
+        ) else null,
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.remove), Icons.Outlined.Delete, isDestructive = true) {
+                addressBook?.removeAllPhotos()
+            },
+            cacheCancelChoice(),
+        ),
+        onDone = { confirmRemove = false },
+    )
 }

@@ -125,6 +125,28 @@ class PortfolioLedgerStore @Inject constructor(
         noteChanged()
     }
 
+    private fun txIdNotesKey(walletAddress: String) = "txid_notes_" + walletAddress.replace(":", "_")
+
+    /**
+     * [walletAddress]'s rows imported from an address before their note held the transaction ID get
+     * it, once (iOS bbb15042 `fillTransactionIdNotesOnce`, owner 2026-12-04): a note deleted after
+     * that stays deleted.
+     */
+    suspend fun fillTransactionIdNotesOnce(walletAddress: String) = writeMutex.withLock {
+        if (walletAddress.isEmpty() || runCatching { listPrefs.getBoolean(txIdNotesKey(walletAddress), false) }.getOrDefault(false)) return@withLock
+        val dao = database.portfolioDao()
+        val now = System.currentTimeMillis()
+        val filled = dao.getAllTransactionsForWalletOnce(walletAddress)
+            .mapNotNull { com.kachat.app.repository.withTransactionIdNote(it)?.copy(updatedAtMillis = now) }
+        if (filled.isNotEmpty()) {
+            dao.insertAll(filled)
+            noteChanged()
+        }
+        runCatching { listPrefs.edit().putBoolean(txIdNotesKey(walletAddress), true).apply() }
+            .onFailure { Log.w(TAG, "Transaction ID notes mark not saved", it) }
+        Unit
+    }
+
     /** Deletes [ids] of [walletAddress]'s ledger. */
     suspend fun deleteTransactions(walletAddress: String, ids: Collection<String>) = writeMutex.withLock {
         if (ids.isEmpty()) return@withLock
@@ -195,7 +217,7 @@ class PortfolioLedgerStore @Inject constructor(
         }
         synchronized(feeLock) { feePrefs.edit().remove(feesKey(walletAddress)).apply() }
         // iOS removes the list's key: the same seed imported again gets its "Portfolio 1" (5213b7a2)
-        runCatching { listPrefs.edit().remove(savedListKey(walletAddress)).apply() }
+        runCatching { listPrefs.edit().remove(savedListKey(walletAddress)).remove(txIdNotesKey(walletAddress)).apply() }
         _feeVersion.value = _feeVersion.value + 1
     }
 

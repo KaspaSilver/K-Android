@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- KasSigner multisig by copy and paste, with its guided setup (iOS e36493c5, 7d1617b9 MultisigViews.swift,
+     MultisigText). English only until the owner settles the design, but for the first. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="msigbb_multisig_kpub">That\'s a multisig key. Kaspa sent to an account made with it couldn\'t be spent. On KasSigner, choose kpub as QR.</string>
+    <!-- MultisigText: what the Copy buttons copy -->
+    <string name="msigbb_text_key">Multisig key</string>
+    <string name="msigbb_text_wallet">Multisig wallet</string>
+    <string name="msigbb_text_transaction">Multisig transaction</string>
+    <string name="msigbb_invite">I\'m setting up a %1$d of %2$d multisig wallet and need your KasSigner\'s key. In K, open Wallet &gt; Cold Storage &gt; Multisig Wallet &gt; Someone Else Is Making It. Scan your key, tap Copy My Key and paste it here. I\'ll send you the finished wallet once I have every key.</string>
+    <!-- Setup: which way -->
+    <string name="msigbb_where_are_keys">Where are the keys?</string>
+    <string name="msigbb_continue_new_wallet">Continue Your New Wallet</string>
+    <string name="msigbb_continue_new_wallet_note">%1$d of %2$d, with %3$d of its %4$d keys added.</string>
+    <string name="msigbb_one_kassigner_several_seeds">One KasSigner, Several Seeds</string>
+    <string name="msigbb_one_kassigner_several_seeds_note">They\'re all yours, on one device. You make the wallet there and K scans it.</string>
+    <string name="msigbb_several_kassigners">Several KasSigners</string>
+    <string name="msigbb_several_kassigners_note">Yours, or other people\'s too. You collect every key here, then give everyone the finished wallet.</string>
+    <string name="msigbb_someone_else">Someone Else Is Making It</string>
+    <string name="msigbb_someone_else_note">You give them your key. They send back the finished wallet.</string>
+    <string name="msigbb_already_made">It\'s Already Made</string>
+    <string name="msigbb_already_made_note">Bring back a wallet you have the descriptor of.</string>
+    <string name="msigbb_start_over_title">Start Over?</string>
+    <string name="msigbb_start_over_note">You already have a wallet waiting for keys. Starting a new one removes the keys collected for it.</string>
+    <string name="msigbb_start_over">Start Over</string>
+    <string name="msigbb_keep_them">Keep Them</string>
+    <!-- Setup: one KasSigner -->
+    <string name="msigbb_one_kassigner">One KasSigner</string>
+    <string name="msigbb_scan_descriptor">Scan Descriptor</string>
+    <string name="msigbb_paste_descriptor">Paste Descriptor</string>
+    <string name="msigbb_make_on_kassigner">Make the wallet on your KasSigner</string>
+    <string name="msigbb_device_step_1">Put every seed on it: on Seeds, tap + for each. A wallet of 3 keys needs 3 different seeds.</string>
+    <string name="msigbb_device_step_2">Open Tools, Multisig, Create Multisig. Set the signatures and the keys, then tap Next.</string>
+    <string name="msigbb_device_step_3">For each key, tap Use Loaded Seed and pick a seed you haven\'t used yet.</string>
+    <string name="msigbb_device_step_4">Open Multisig Descriptor, tap Show QR, then Wallet. Scan that code here.</string>
+    <string name="msigbb_device_sign_note">To send, you sign with one seed, pick the next seed on the same KasSigner, and sign again.</string>
+    <string name="msigbb_device_words_note">Keep each seed\'s words in a different place. Anyone who finds enough of them can take the Kaspa.</string>
+    <string name="msigbb_needs_v11">KasSigner needs v1.1 or later.</string>
+    <!-- Setup: someone else is making it -->
+    <string name="msigbb_paste_wallet">Paste Wallet</string>
+    <string name="msigbb_scan_wallet">Scan Wallet</string>
+    <string name="msigbb_give_key_then_wallet">Give them your key, then add the wallet</string>
+    <string name="msigbb_join_step_1">On your KasSigner, open Seeds, Export, Watch-Only, kpub Multisig QR. Scan it with Scan My Key.</string>
+    <string name="msigbb_join_step_2">Tap Copy My Key and paste it in your chat or group with them.</string>
+    <string name="msigbb_join_step_3">When they have every key, they send back the finished wallet. Copy their message, come back here and tap Paste Wallet.</string>
+    <string name="msigbb_your_key">Your Key</string>
+    <string name="msigbb_copy_my_key">Copy My Key</string>
+    <string name="msigbb_scan_another">Scan Another</string>
+    <string name="msigbb_scan_my_key">Scan My Key</string>
+    <string name="msigbb_public_key_note">It\'s a public key: it shows addresses but can\'t spend.</string>
+    <!-- Setup: already made -->
+    <string name="msigbb_add_descriptor">Add its descriptor</string>
+    <string name="msigbb_descriptor_is">The descriptor is the whole wallet in one line, starting with multi_hd45. You\'ll find it:</string>
+    <string name="msigbb_descriptor_saved">Where you saved it when the wallet was made</string>
+    <string name="msigbb_descriptor_in_k">In K on any signer\'s phone: the wallet\'s Keys</string>
+    <string name="msigbb_descriptor_on_kassigner">On a KasSigner that has it loaded: Tools, Multisig, Multisig Descriptor, Show QR, Wallet</string>
+    <!-- Setup: several KasSigners -->
+    <string name="msigbb_keys_in_wallet">Keys in the Wallet</string>
+    <string name="msigbb_any_one">Any one of these keys can send. Losing one doesn\'t lose the Kaspa, but anyone who gets one can take it.</string>
+    <string name="msigbb_every_one">Every key has to sign. If one is lost, with its seed words, the Kaspa is lost too.</string>
+    <string name="msigbb_some_of">Any %1$d of the %2$d can send. You can lose %3$d and still reach your Kaspa, and one stolen key can\'t take it.</string>
+    <string name="msigbb_add_every_key">Add every key</string>
+    <string name="msigbb_keys_added">%1$d of %2$d keys added</string>
+    <string name="msigbb_key_n">Key %1$d</string>
+    <string name="msigbb_kassigner_here">A KasSigner You Have Here</string>
+    <string name="msigbb_kassigner_here_first">Scan your own first. On it, open Seeds, Export, Watch-Only, kpub Multisig QR.</string>
+    <string name="msigbb_kassigner_here_next">On it, open Seeds, Export, Watch-Only, kpub Multisig QR.</string>
+    <string name="msigbb_someone_elses">Someone Else\'s</string>
+    <string name="msigbb_someone_elses_note">Copy the instructions and paste them in your chat or group. Each person answers with their key: copy their message and paste it here.</string>
+    <string name="msigbb_copy_instructions">Copy Instructions</string>
+    <string name="msigbb_keys_are_kept">You can close this while you wait. The keys you\'ve added are kept.</string>
+    <string name="msigbb_not_every_key">Not every key in that text was added. Paste the missing ones one at a time.</string>
+    <string name="msigbb_whole_wallet_not_key">That\'s a whole wallet, not one key. To add it, go back and choose It\'s Already Made.</string>
+    <string name="msigbb_one_seeds_key">That\'s one seed\'s key, not the whole wallet. On KasSigner, open Multisig Descriptor instead.</string>
+    <string name="msigbb_one_key_not_wallet">That\'s one key, not the whole wallet. The wallet starts with multi_hd45.</string>
+    <!-- Setup: whose key is whose, the check, ready -->
+    <string name="msigbb_lacks_own_key">The key you copied isn\'t in this wallet. Ask whoever made it before anyone sends Kaspa to it.</string>
+    <string name="msigbb_which_is_yours_note">Each signer receives on their own addresses, so two people never hand out the same one. Pick none if you only want to watch it.</string>
+    <string name="msigbb_all_of_them">All of Them</string>
+    <string name="msigbb_kassigner_shows_address">Does your KasSigner show this address?</string>
+    <string name="msigbb_check_device_1">On your KasSigner, open Tools, Multisig, Multisig Address.</string>
+    <string name="msigbb_check_device_2">Use − and + to get to Cosigner %1$d. It must show exactly the address above.</string>
+    <string name="msigbb_check_step_1">Scan this code with your KasSigner from its Home screen, and tap Load.</string>
+    <string name="msigbb_check_step_2">Open Tools, Multisig, Multisig Address. Use − and + to get to Cosigner %1$d.</string>
+    <string name="msigbb_check_step_3">It must show exactly the address above. Check it on every KasSigner you have here.</string>
+    <string name="msigbb_dont_send_if_other">Don\'t send anything here if it shows another address.</string>
+    <string name="msigbb_wallet_ready">Your wallet is ready</string>
+    <string name="msigbb_give_to_others">Give It to the Others</string>
+    <string name="msigbb_give_to_others_note">Copy the wallet and paste it in your chat or group. Each person copies your message and adds it with Someone Else Is Making It, Paste Wallet.</string>
+    <string name="msigbb_back_it_up">Back It Up</string>
+    <string name="msigbb_back_it_up_note">Save the wallet with your seed words. The words alone can\'t find it: its addresses need every key.</string>
+    <string name="msigbb_copy_wallet">Copy Wallet</string>
+    <string name="msigbb_how_to_send">How to Send</string>
+    <string name="msigbb_how_to_send_note">Start in K, sign on KasSigner.</string>
+    <string name="msigbb_send_step_1">Tap Send on the address holding the Kaspa and make the transaction.</string>
+    <string name="msigbb_send_step_2">Scan its code with a KasSigner, sign, and scan the code it shows back.</string>
+    <string name="msigbb_send_step_2_mine">Scan its code with your KasSigner, sign, and scan the code it shows back.</string>
+    <string name="msigbb_send_step_3">For a signer somewhere else, copy the transaction and paste it in your chat. They sign it in their K and send it back.</string>
+    <string name="msigbb_send_step_3_mine">Pick the next seed on it and do that again, until K has enough signatures.</string>
+    <!-- Keys -->
+    <string name="msigbb_signers_note">Name each key, to see on the signing screen who has signed. The names stay on this phone.</string>
+    <string name="msigbb_all_keys_mine">All the Keys Are Mine</string>
+    <!-- The wallet -->
+    <string name="msigbb_new_address_note">Adds this wallet\'s next receive address.</string>
+    <string name="msigbb_paste_transaction">Paste Transaction</string>
+    <string name="msigbb_paste_transaction_note">Another signer sent you one to sign. Copy their message first.</string>
+    <string name="msigbb_scan_transaction">Scan Transaction</string>
+    <string name="msigbb_scan_transaction_note">Read it from another signer\'s phone.</string>
+    <string name="msigbb_send_from_all">Send from All Addresses</string>
+    <string name="msigbb_send_from_all_note">When no single address holds enough.</string>
+    <string name="msigbb_is_ready">%1$s is ready.</string>
+    <string name="msigbb_use_these_first">Use one of these addresses first. K, here and for the other signers, looks 20 addresses past the last one used, so Kaspa sent further ahead might not be found.</string>
+    <string name="msigbb_more_addresses_later">Addresses past these come up once some of these have been used.</string>
+    <!-- Collecting signatures -->
+    <string name="msigbb_sign_first">Scan this code with a KasSigner.</string>
+    <string name="msigbb_sign_next_seed">Pick the next seed on your KasSigner, then scan this code. It has the signatures so far.</string>
+    <string name="msigbb_sign_next_signer">Scan this code with the next KasSigner, or with the next seed on the same one. It has the signatures so far.</string>
+    <string name="msigbb_sign_check">Check the amount and the address on its screen, and sign.</string>
+    <string name="msigbb_sign_scan_back">Tap Scan Signed Transaction below and read the code it shows.</string>
+    <string name="msigbb_no_descriptor_note">If it says No Descriptor, it has forgotten the wallet. Scan the code in the wallet\'s Keys with it, tap Load, then scan this one.</string>
+    <string name="msigbb_signers_elsewhere">Signers Somewhere Else</string>
+    <string name="msigbb_signers_elsewhere_note">Copy the transaction and paste it in your chat or group. They copy your message, open this wallet in their K, tap +, Paste Transaction, and sign. Then they copy it again and send it back, and you paste it here.</string>
+    <string name="msigbb_copy_transaction">Copy Transaction</string>
+    <string name="msigbb_copy_with_signatures">Copy with Signatures</string>
+    <string name="msigbb_already_sent_note">Another signer has sent this transaction.</string>
+</resources>

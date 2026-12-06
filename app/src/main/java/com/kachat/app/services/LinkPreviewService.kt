@@ -79,12 +79,19 @@ object LinkPreviewService {
     /**
      * A preview fetch never reaches into the reader's own network (security audit L1): a public
      * name that resolves to a loopback, link-local, private (site-local) or IPv6 unique-local
-     * address is refused, as if it didn't resolve. Android only.
+     * address is refused, as if it didn't resolve. Android only. The person's own Nextcloud may be
+     * there ([ownNextcloudHost]).
      */
     private object PublicOnlyDns : okhttp3.Dns {
         override fun lookup(hostname: String): List<java.net.InetAddress> {
-            val answers = okhttp3.Dns.SYSTEM.lookup(hostname).filter { isPublicAddress(it) }
-            if (answers.isEmpty()) throw java.net.UnknownHostException("$hostname has no public address")
+            if (isOwnNextcloud(hostname)) return okhttp3.Dns.SYSTEM.lookup(hostname)
+            // every answer public, or none is used: a name that points anywhere into the person's
+            // own network is refused whole, as the iPhone's `allResolvedAddressesArePublic` does
+            // (iOS f5def5c8)
+            val answers = okhttp3.Dns.SYSTEM.lookup(hostname)
+            if (answers.isEmpty() || !answers.all { isPublicAddress(it) }) {
+                throw java.net.UnknownHostException("$hostname has no public address")
+            }
             return answers
         }
     }
@@ -94,9 +101,36 @@ object LinkPreviewService {
         if (address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress ||
             address.isAnyLocalAddress || address.isMulticastAddress
         ) return false
-        val bytes = address.address
-        // fc00::/7, IPv6 unique-local
-        if (bytes.size == 16 && (bytes[0].toInt() and 0xfe) == 0xfc) return false
+        return isPublicIp(address.address)
+    }
+
+    /** Audit 2026-12-05 L5: the raw-bytes rule behind [isPublicAddress], also refusing carrier-NAT
+     *  (100.64/10, Tailscale and phone VPNs), benchmarking (198.18/15), the IETF block (192.0.0/24,
+     *  iOS f5def5c8), 0/8 and 240/4, and IPv6
+     *  ::, ::1, fc00::/7, fe80::/10, fec0::/10, multicast, plus any IPv4 range above inside an
+     *  IPv4-mapped, IPv4-compatible or NAT64 (64:ff9b::/96) address. */
+    internal fun isPublicIp(bytes: ByteArray): Boolean {
+        fun u(i: Int) = bytes[i].toInt() and 0xff
+        if (bytes.size == 4) {
+            val a = u(0); val b = u(1)
+            return !(a == 0 || a == 10 || a == 127 || a >= 224 ||
+                (a == 100 && b in 64..127) || (a == 169 && b == 254) || (a == 172 && b in 16..31) ||
+                (a == 192 && b == 168) || (a == 192 && b == 0 && u(2) == 0) || (a == 198 && (b == 18 || b == 19)))
+        }
+        if (bytes.size != 16) return false
+        // ::/96 (unspecified, loopback and the deprecated IPv4-compatible form): never public (iOS f5def5c8)
+        if ((0 until 12).all { u(it) == 0 }) return false
+        val first10Zero = (0 until 10).all { u(it) == 0 }
+        // ::ffff:a.b.c.d (mapped), ::a.b.c.d (compatible; also :: and ::1), 64:ff9b::a.b.c.d (NAT64)
+        val embedsV4 = (first10Zero && u(10) == 0xff && u(11) == 0xff) ||
+            (first10Zero && u(10) == 0 && u(11) == 0) ||
+            (u(0) == 0x00 && u(1) == 0x64 && u(2) == 0xff && u(3) == 0x9b && (4 until 12).all { u(it) == 0 })
+        // :: and ::1 embed 0.0.0.0 / 0.0.0.1, refused as 0/8
+        if (embedsV4) return isPublicIp(bytes.copyOfRange(12, 16))
+        if ((u(0) and 0xfe) == 0xfc) return false // fc00::/7 unique-local
+        if (u(0) == 0xfe && (u(1) and 0xc0) == 0x80) return false // fe80::/10 link-local
+        if (u(0) == 0xfe && (u(1) and 0xc0) == 0xc0) return false // fec0::/10 site-local
+        if (u(0) == 0xff) return false // multicast
         return true
     }
 
@@ -105,12 +139,41 @@ object LinkPreviewService {
      * applies to a redirect elsewhere): not localhost, a `.local` name, a bare single-label name
      * or an IP literal. A preview's first fetch goes only there.
      */
-    fun isPublicHostUrl(url: String): Boolean {
-        val host = hostOf(url) ?: return false
+    fun isPublicHostUrl(url: String): Boolean = hostOf(url)?.let { isPublicHost(it) } ?: false
+
+    /** Not a machine on the person's own network: a link, or the picture a page names, can come from
+     *  anyone (iOS 345a03c3 `isPublicHost`). [host] is lowercase, an IPv6 literal without brackets. */
+    internal fun isPublicHost(host: String): Boolean {
         if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || !host.contains('.')) return false
-        // IP literals: IPv6 carries colons, IPv4 is digits and dots only
-        if (host.contains(':') || host.all { it.isDigit() || it == '.' }) return false
-        return true
+        return !isIpLiteral(host)
+    }
+
+    /** IP literals: IPv6 carries colons, IPv4 is digits and dots only. */
+    private fun isIpLiteral(host: String): Boolean = host.contains(':') || host.all { it.isDigit() || it == '.' }
+
+    /** The connected Nextcloud's host, set by [NextcloudService]; null with none. A link to the
+     *  person's own network is never opened by itself, but for their own Nextcloud there (iOS
+     *  345a03c3, audit 2026-12-03 L8). */
+    @Volatile
+    var ownNextcloudHost: () -> String? = { null }
+
+    private fun isOwnNextcloud(host: String): Boolean = ownNextcloudHost()?.equals(host, ignoreCase = true) == true
+
+    /**
+     * Whether a request may go to [host] at all: OkHttp never asks [PublicOnlyDns] about an IP
+     * literal, so one on a local network is refused here, whatever named it (a page's picture, a
+     * profile's; audit 2026-12-03 L8). Names are left to the DNS.
+     */
+    internal fun mayConnectTo(host: String): Boolean {
+        if (!isIpLiteral(host) || isOwnNextcloud(host)) return true
+        // a literal is parsed, never looked up
+        return runCatching { isPublicAddress(java.net.InetAddress.getByName(host)) }.getOrDefault(false)
+    }
+
+    /** A picture on another host than its page's: a public one only (iOS 345a03c3, audit 2026-12-03 L8). */
+    internal fun allowsPicture(imageUrl: String, pageUrl: String): Boolean {
+        val imageHost = imageUrl.toHttpUrlOrNull()?.host ?: return false
+        return imageHost == pageUrl.toHttpUrlOrNull()?.host || isPublicHost(imageHost)
     }
 
     // `null` value = "fetched, but no preview data found" - still worth caching so a bad/plain
@@ -122,8 +185,6 @@ object LinkPreviewService {
      *  stay stale for the whole process lifetime (iOS cacheTTL). */
     private val cacheStoredAt = HashMap<String, Long>()
     private val cacheLock = Any()
-
-    private val titleTagRegex = Regex("<title[^>]*>([^<]*)</title>", RegexOption.IGNORE_CASE)
 
     private val youTubeHosts = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be")
 
@@ -253,11 +314,7 @@ object LinkPreviewService {
         val scheme = to.substringBefore("://", missingDelimiterValue = "").lowercase()
         val oldHost = from?.let { hostOf(it) }
         if (oldHost != null && oldHost == host && (scheme == "https" || scheme == "http")) return true
-        if (scheme != "https") return false
-        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || !host.contains('.')) return false
-        // IP literals: IPv6 carries colons, IPv4 is digits and dots only
-        if (host.contains(':') || host.all { it.isDigit() || it == '.' }) return false
-        return true
+        return scheme == "https" && isPublicHost(host)
     }
 
     /** The lowercased host of [url], brackets of an IPv6 literal removed; null when it has none. */
@@ -283,11 +340,14 @@ object LinkPreviewService {
     private class RedirectRulesInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             var request = chain.request()
+            if (!mayConnectTo(request.url.host)) throw IOException("${request.url.host} is on a local network")
             var response = chain.proceed(request)
             repeat(MAX_REDIRECTS) {
                 if (response.code !in REDIRECT_CODES) return response
                 val next = response.header("Location")?.let { request.url.resolve(it) } ?: return response
                 if (!isAllowedRedirect(request.url.toString(), next.toString())) return response
+                // Audit 2026-12-05 L5: every hop's host too (a name is then held to PublicOnlyDns)
+                if (!mayConnectTo(next.host)) return response
                 // A KaPost card's fetch: every hop also held to its allow-list (iOS redirectPolicy).
                 request.tag(RedirectGate::class.java)?.let { gate -> if (!gate.allows(next.toString())) return response }
                 val builder = request.newBuilder().url(next)
@@ -366,6 +426,8 @@ object LinkPreviewService {
     }
 
     suspend fun fetchPreview(url: String): LinkPreviewData? {
+        // a gift's link opens it: never fetched or kept here, one K can't read included (iOS bbb15042)
+        if (com.kachat.app.ui.screens.KaChatLink.isGiftAddress(url)) return null
         // A KaPost link is cached apart from the same link in a chat, since it's fetched under
         // stricter rules (iOS `cacheKey(for:)`).
         val key = if (KaPostLinkPreviewPolicy.isMarkedForPreview(url)) "kapost|$url" else url
@@ -404,8 +466,9 @@ object LinkPreviewService {
     private fun fetchAndParse(url: String): LinkPreviewData? {
         val scheme = url.substringBefore("://", missingDelimiterValue = "").lowercase()
         if (scheme != "http" && scheme != "https") return null
-        // never an IP address, localhost or a local name: no fetch into the reader's own network (L1)
-        if (!isPublicHostUrl(url)) return null
+        // never an IP address, localhost or a local name: no fetch into the reader's own network (L1),
+        // but for their own Nextcloud there (iOS 345a03c3, audit 2026-12-03 L8)
+        if (!isPublicHostUrl(url) && !(hostOf(url)?.let { isOwnNextcloud(it) } ?: false)) return null
 
         // A KaPost card: the page must be on the allow-list, and so must every redirect (iOS).
         val kaPostLink = KaPostLinkPreviewPolicy.isMarkedForPreview(url)
@@ -677,17 +740,18 @@ object LinkPreviewService {
         return null
     }
 
-    private fun parseHtml(html: String, url: String): LinkPreviewData? {
-        val title = metaContent("og:title", html, useProperty = true) ?: titleTag(html)
-        val description = metaContent("og:description", html, useProperty = true) ?: metaContent("description", html, useProperty = false)
+    internal fun parseHtml(html: String, url: String): LinkPreviewData? {
+        val page = LinkPreviewPageHead(html)
+        val title = page.meta["og:title"] ?: page.title
+        val description = page.meta["og:description"] ?: page.meta["description"]
         // Entities decoded BEFORE the URL is used: an HTML attribute writes `&` as `&amp;`, and a
         // signed CDN link (Instagram's cdninstagram `...&oh=...&oe=...`) left as `&amp;oh=` loses
         // its signature - the CDN answers 403 and the card falls back to text only (iOS c97e78f:
         // raw 403, decoded 200).
-        val imageUrl = metaContent("og:image", html, useProperty = true)?.let { resolveUrl(it.decodeHtmlEntities(), url) }
+        val imageUrl = page.meta["og:image"]?.let { resolveUrl(it.decodeHtmlEntities(), url) }
             // https only: a file:, data: or plain http: image never loads (iOS d7c56280)
-            ?.takeIf { isHttps(it) }
-        val siteName = metaContent("og:site_name", html, useProperty = true) ?: runCatching { java.net.URI(url).host }.getOrNull()
+            ?.takeIf { isHttps(it) && allowsPicture(it, url) }
+        val siteName = page.meta["og:site_name"] ?: runCatching { java.net.URI(url).host }.getOrNull()
 
         if (title == null && description == null && imageUrl == null) return null
 
@@ -698,28 +762,6 @@ object LinkPreviewService {
             imageUrl = imageUrl,
             siteName = siteName
         )
-    }
-
-    /** Matches `<meta property="og:title" content="...">` in either attribute order, single or
-     *  double quotes - real-world OG tags aren't consistent about ordering/quoting. */
-    private fun metaContent(tagValue: String, html: String, useProperty: Boolean): String? {
-        val attribute = if (useProperty) "property" else "name"
-        val escaped = Regex.escape(tagValue)
-        val patterns = listOf(
-            """<meta[^>]+$attribute=["']$escaped["'][^>]+content=["']([^"']*)["']""",
-            """<meta[^>]+content=["']([^"']*)["'][^>]+$attribute=["']$escaped["']"""
-        )
-        for (pattern in patterns) {
-            val match = Regex(pattern, RegexOption.IGNORE_CASE).find(html)
-            val raw = match?.groupValues?.getOrNull(1)?.trim()
-            if (!raw.isNullOrEmpty()) return raw
-        }
-        return null
-    }
-
-    private fun titleTag(html: String): String? {
-        val raw = titleTagRegex.find(html)?.groupValues?.getOrNull(1)?.trim()
-        return raw?.takeIf { it.isNotEmpty() }
     }
 
     private fun isHttps(url: String): Boolean =

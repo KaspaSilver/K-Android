@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">זה מפתח multisig. לא ניתן יהיה להוציא Kaspa שנשלח לחשבון שנוצר איתו. ב-KasSigner בחרו kpub as QR.</string>
+</resources>

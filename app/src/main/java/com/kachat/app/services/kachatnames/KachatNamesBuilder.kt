@@ -30,7 +30,10 @@ enum class BudgetRole(val raw: String) {
     OFFER_ACCEPT("offer.accept"),
     OFFER_DECLINE("offer.decline"),
     OFFER_WITHDRAW("offer.withdraw"),
-    OFFER_REFUND("offer.refund");
+    OFFER_REFUND("offer.refund"),
+    /** K's invites ([com.kachat.app.services.invites.InviteContracts]): the shared pot, beside a username's transfer to its
+     *  own owner (iOS 7e0a520b) */
+    POT_INVITE("pot.invite");
 
     companion object {
         fun fromRaw(raw: String): BudgetRole? = entries.firstOrNull { it.raw == raw }
@@ -62,7 +65,9 @@ data class Budgets(val table: Map<BudgetRole, Int>) {
                 BudgetRole.NAME_EXTEND to 2, BudgetRole.NAME_RENEW to 2, BudgetRole.NAME_RELEASE to 10,
                 BudgetRole.NAME_RECLAIM to 0,
                 BudgetRole.OFFER_ACCEPT to 17, BudgetRole.OFFER_DECLINE to 10, BudgetRole.OFFER_WITHDRAW to 10,
-                BudgetRole.OFFER_REFUND to 0
+                BudgetRole.OFFER_REFUND to 0,
+                // measured 6 (contracts/invite_test.rs; iOS 7e0a520b)
+                BudgetRole.POT_INVITE to 7
             )
         )
 
@@ -666,6 +671,72 @@ class Builder(val manifest: Manifest) {
         )
         d.payload = Codec.namePayload("transfer", n.name)
         return finish(d, wallet, FeeMode.Funded(KachatNames.MAX_INPUTS), env)
+    }
+
+    /**
+     * Invites out of the shared pot (INVITES.md, iOS 7e0a520b): [name.transfer(its own owner), pot.invite] -> [the same
+     * name, the saved invites, the rest of the pot]. The pot pays the network, so an empty wallet can do it. [keeper] is
+     * the key the invites are saved for.
+     */
+    fun invite(
+        env: Env,
+        name: NameRecord,
+        pot: Utxo,
+        count: Int,
+        keeper: ByteArray,
+        contracts: com.kachat.app.services.invites.InviteContracts
+    ): Plan {
+        val n = name
+        val c = contracts
+        requireOwner(env, n)
+        checkLive(n.name, n.utxo, params.bond, registryId)
+        if (KachatNames.hex(registryId) != c.registryCovenantId || !pot.entry.script.contentEquals(c.potScript) || pot.entry.covenantId != null) {
+            throw Failure("the invite pot is another registry's")
+        }
+        if (count !in 1..com.kachat.app.services.invites.InviteContracts.MOST || n.fields.price != 0L) throw Failure("invites: nothing to take")
+        val earned = n.utxo.entry.blockDaaScore + count.toLong() * c.week
+        if (earned >= env.blockDaa) throw Failure("invites: too soon")
+        val taken = count.toLong() * com.kachat.app.services.invites.InviteContracts.AMOUNT
+        if (pot.entry.amount < taken + com.kachat.app.services.invites.InviteContracts.LEAST_POT_COIN +
+            com.kachat.app.services.invites.InviteContracts.MAX_INVITE_FEE
+        ) {
+            throw Failure("invites: that pot coin is too small")
+        }
+        val d = Draft(
+            op = "$count invite(s) with ${n.name}",
+            inputs = listOf(
+                nameInput(n, "transfer", listOf(Arg.Bytes(n.fields.owner), Arg.Signature), BudgetRole.NAME_TRANSFER, "name transfer (owner sig)"),
+                PlannedInput(
+                    utxo = pot,
+                    unlock = Unlock.Contract(
+                        c.pot, com.kachat.app.services.invites.InviteContracts.Tag.invite,
+                        listOf(Arg.Num(count.toLong()), Arg.Bytes(keeper), Arg.Num(0))
+                    ),
+                    role = BudgetRole.POT_INVITE, label = "invite pot"
+                )
+            ),
+            outputs = listOf(
+                PlannedOutput(nameOutput(n.fields), "name ${n.name}"),
+                PlannedOutput(TxOutput(value = taken, script = c.bookScript(keeper)), "saved invites"),
+                PlannedOutput(TxOutput(value = pot.entry.amount - taken, script = c.potScript), "the rest of the pot")
+            )
+        )
+        // the script only says "not before", and the network takes it from that moment on
+        d.lockTime = earned
+        d.payload = Codec.namePayload("transfer", n.name)
+        // the pot pays no more than this, however busy the network is (the transaction weighs about 11,000)
+        val capped = Env(
+            me = env.me, blockDaa = env.blockDaa, blockTimeMs = env.blockTimeMs, wallMs = env.wallMs,
+            feerate = minOf(env.feerate, 250.0), budgets = env.budgets
+        )
+        return finish(
+            d, emptyList(),
+            FeeMode.FromOutput(
+                index = 2, cap = com.kachat.app.services.invites.InviteContracts.MAX_INVITE_FEE,
+                floor = com.kachat.app.services.invites.InviteContracts.LEAST_POT_COIN
+            ),
+            capped
+        )
     }
 
     /** The owner lists at [price] sompi (0 = delist). */

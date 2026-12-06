@@ -35,6 +35,9 @@ class VoiceNoteComposer(
     private val path: VoiceNotePolicy.Path,
     private val state: MutableStateFlow<ChatViewModel.VoiceRecordingState>,
     private val onFailure: (String) -> Unit,
+    /** Says "Recording stopped" while a call has the microphone: groups and rooms (iOS f5def5c8 L11,
+     *  `VoiceNoteRecorder.isInterrupted`); 1:1 has its own recorder on iOS, which doesn't. */
+    private val showsInterruption: Boolean = false,
 ) {
     /** A note ready to send, handed over by [take]. */
     sealed class Ready {
@@ -82,7 +85,7 @@ class VoiceNoteComposer(
         tickerJob = scope.launch {
             while (isActive && status == ChatViewModel.VoiceRecordingStatus.RECORDING) {
                 val elapsed = System.currentTimeMillis() - startedAt
-                state.value = state.value.copy(elapsedMs = elapsed)
+                state.value = state.value.copy(elapsedMs = elapsed, interrupted = showsInterruption && recorder.isInterrupted)
                 // The length limit stops, never sends (iOS ca013fc8).
                 if (recorder.reachedLimit(elapsed)) {
                     stop()

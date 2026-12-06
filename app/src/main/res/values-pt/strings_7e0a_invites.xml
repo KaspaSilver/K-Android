@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">Nenhum convite está pronto ainda.</string>
+    <string name="inv7e_pot_too_low">O fundo comum está baixo demais agora. Seus convites continuam guardados.</string>
+    <string name="inv7e_network_busy">A rede está ocupada. Seus convites estão seguros. Tente de novo daqui a pouco.</string>
+    <string name="inv7e_invite_gone">Este convite não existe mais. Pode ter sido aberto ou ter voltado ao fundo.</string>
+    <string name="inv7e_own_invite">Este é o seu próprio convite. Envie para alguém novo.</string>
+    <string name="inv7e_opened_one">Um convite já foi aberto neste telefone. Eles são para quem é novo.</string>
+    <string name="inv7e_your_invite_was_opened">Seu convite foi aberto</string>
+    <string name="inv7e_someone_new_is_on_k">Alguém novo está no K por sua causa.</string>
+    <string name="inv7e_invite_to_k">Convite para o K</string>
+    <string name="inv7e_sent_you_an_invite">Enviou um convite para você</string>
+    <string name="inv7e_invite_link">Link de convite</string>
+    <string name="inv7e_for_someone_new">Para alguém novo. Quem abrir primeiro recebe.</string>
+    <string name="inv7e_invites">Convites</string>
+    <string name="inv7e_history_invite_added">Adicionado ao fundo de convites</string>
+    <string name="inv7e_history_invite_opened">Convite aberto</string>
+    <string name="inv7e_not_new">Os convites são para quem é novo. Você já tem um nome de usuário.</string>
+</resources>

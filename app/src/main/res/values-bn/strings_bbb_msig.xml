@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">এটি একটি multisig কী। এটি দিয়ে তৈরি অ্যাকাউন্টে পাঠানো Kaspa খরচ করা যাবে না। KasSigner-এ kpub as QR বেছে নিন।</string>
+</resources>

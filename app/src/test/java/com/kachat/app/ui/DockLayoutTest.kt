@@ -1,19 +1,16 @@
 package com.kachat.app.ui
 
-import android.app.UiModeManager
-import androidx.appcompat.app.AppCompatDelegate
-import com.kachat.app.models.AppAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The fixed dock (iOS 518fdc8c: no Customize Dock) and the window's night mode. */
+/** The fixed dock (iOS 518fdc8c: no Customize Dock). */
 class DockLayoutTest {
 
     @Test
-    fun `the dock is always Kaspa Hub, Wallet, KaChat, Profile, Settings`() {
+    fun `the dock is Kaspa Hub, Wallet, Chats, Posts, Profile`() {
         val (dock, _) = DockLayout.arrangement(emptyList())
-        assertEquals(listOf(AppTab.HUB, AppTab.WALLET, AppTab.CHATS, AppTab.PROFILE, AppTab.SETTINGS), dock)
+        assertEquals(listOf(AppTab.HUB, AppTab.WALLET, AppTab.CHATS, AppTab.KAPOSTS, AppTab.PROFILE), dock)
         // a Hub order saved before can't put anything into the dock
         val (dockAgain, _) = DockLayout.arrangement(listOf(AppTab.GAMES, AppTab.PORTFOLIO))
         assertEquals(AppTab.DEFAULT_DOCK, dockAgain)
@@ -31,9 +28,9 @@ class DockLayoutTest {
     }
 
     @Test
-    fun `Portfolio and Cold Storage live on Wallet, Contacts on Chats`() {
+    fun `Portfolio and Cold Storage live on Wallet, Contacts on Chats, Settings on Profile`() {
         val (dock, hub) = DockLayout.arrangement(emptyList())
-        assertEquals(setOf(AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.ADDRESS_BOOK), AppTab.INSIDE_TABS.keys)
+        assertEquals(setOf(AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.ADDRESS_BOOK, AppTab.SETTINGS), AppTab.INSIDE_TABS.keys)
         for ((tab, home) in AppTab.INSIDE_TABS) {
             assertTrue(tab !in dock && tab !in hub)
             assertEquals(home, tab.home)
@@ -42,6 +39,11 @@ class DockLayoutTest {
         }
         assertEquals(AppTab.HUB, AppTab.EXPLORER.home)
         assertEquals(null, AppTab.EXPLORER.insideRoute)
+        // a dock tab is its own home, and its link's card says K above the name
+        assertEquals(AppTab.KAPOSTS, AppTab.KAPOSTS.home)
+        assertEquals(com.kachat.app.R.string.app_name, AppTab.KAPOSTS.homeNameRes)
+        assertEquals(AppTab.WALLET.labelRes, AppTab.PORTFOLIO.homeNameRes)
+        assertEquals(AppTab.HUB.labelRes, AppTab.EXPLORER.homeNameRes)
     }
 
     @Test
@@ -52,12 +54,14 @@ class DockLayoutTest {
     }
 
     @Test
-    fun `the Appearance setting maps to the window's night mode`() {
-        assertEquals(UiModeManager.MODE_NIGHT_AUTO, WindowAppearance.uiModeNightMode(AppAppearance.SYSTEM))
-        assertEquals(UiModeManager.MODE_NIGHT_NO, WindowAppearance.uiModeNightMode(AppAppearance.LIGHT))
-        assertEquals(UiModeManager.MODE_NIGHT_YES, WindowAppearance.uiModeNightMode(AppAppearance.DARK))
-        assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, WindowAppearance.appCompatNightMode(AppAppearance.SYSTEM))
-        assertEquals(AppCompatDelegate.MODE_NIGHT_NO, WindowAppearance.appCompatNightMode(AppAppearance.LIGHT))
-        assertEquals(AppCompatDelegate.MODE_NIGHT_YES, WindowAppearance.appCompatNightMode(AppAppearance.DARK))
+    fun `a Posts switched off before is back on`() {
+        // Posts can't be turned off (iOS 345a03c3, owner 2026-12-03); the other sections keep theirs
+        assertEquals(emptySet<AppTab>(), DockLayout.hiddenSet("kaposts"))
+        val hidden = DockLayout.hiddenSet("games,kaposts")
+        assertEquals(setOf(AppTab.GAMES), hidden)
+        val (dock, hub) = DockLayout.arrangement(emptyList())
+        assertEquals(AppTab.DEFAULT_DOCK, DockLayout.dockFor(dock, hub, hidden))
+        assertTrue(KaPostsFeature.isEnabled)
+        assertTrue(KaPostsFeature.enabled.value)
     }
 }

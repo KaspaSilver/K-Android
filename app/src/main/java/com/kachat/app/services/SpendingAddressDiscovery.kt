@@ -138,6 +138,10 @@ class SpendingAddressDiscovery @Inject constructor(
     data class DiscoveryProgress(val checkingIndex: Int, val foundCount: Int)
 
     companion object {
+        /** What a Discover answers instead of a count when a balance read failed (iOS f5def5c8):
+         *  the screen says "Please check your network connection and try again.", never "nothing found". */
+        const val BALANCES_UNAVAILABLE = -2
+
         /** Swept whatever the gaps, so a run of empty addresses can never end the scan early. */
         const val DEEP_SCAN_FLOOR = 1000
         /** Hard stop, so the scan always terminates. */
@@ -161,7 +165,13 @@ class SpendingAddressDiscovery @Inject constructor(
 
         /** What the quantum sweep found: the funded slots (public index) and the highest slot
          *  (chain index, -1 = none) that ever saw activity, funded or not. */
-        internal data class QuantumSweep(val funded: List<Int>, val highestUsed: Int)
+        internal data class QuantumSweep(
+            val funded: List<Int>,
+            val highestUsed: Int,
+            /** A window's balances couldn't be read: it was left out entirely and the sweep stopped
+             *  there (iOS f5def5c8). */
+            val balancesUnavailable: Boolean = false,
+        )
 
         /**
          * The quantum chain's restore sweep (iOS da2c8e2 `discoverQuantumAddresses`, IOS-101 /
@@ -177,6 +187,11 @@ class SpendingAddressDiscovery @Inject constructor(
          * is still saved on this phone; it is asked before and after every window's derivation
          * and once more at the end, and only once the account has been REMOVED does the sweep
          * stop and return null, its caller writing nothing.
+         *
+         * A window whose [balances] can't be read is left out entirely (its slots neither hidden as
+         * empty nor the chain raised over them on a guess) and the sweep stops: unknown, not empty
+         * (iOS f5def5c8). Fresh slots are still probed before they're handed out, and the next
+         * Discover reads it again.
          */
         internal suspend fun sweepQuantumWindows(
             base: Int,
@@ -188,6 +203,7 @@ class SpendingAddressDiscovery @Inject constructor(
             var start = 0
             val funded = ArrayList<Int>()
             var highestUsed = -1
+            var balancesUnavailable = false
             while (start < QUANTUM_SCAN_LIMIT) {
                 if (!stillSaved()) return null
                 val indices = (base + start until base + start + QUANTUM_SCAN_FLOOR).toList()
@@ -197,20 +213,25 @@ class SpendingAddressDiscovery @Inject constructor(
                 if (ordered.isEmpty()) break
                 val seen = activity(ordered.map { it.second })
                 val touched = seen?.let { a -> ordered.filter { a.containsKey(it.second) } } ?: ordered
+                if (touched.isNotEmpty()) {
+                    val read = balances(touched.map { it.second })
+                    if (read == null) {
+                        // unknown, not empty: nothing from this window counts
+                        runCatching { Log.w("SpendingAddressDiscovery", "Quantum discovery: balances unavailable, stopping") }
+                        balancesUnavailable = true
+                        break
+                    }
+                    funded += touched.filter { (read[it.second] ?: 0L) > 0L }.map { it.first }
+                }
                 if (seen != null) {
                     touched.maxOfOrNull { it.first }?.let { highestUsed = maxOf(highestUsed, it - base) }
-                }
-                if (touched.isNotEmpty()) {
-                    balances(touched.map { it.second })?.let { read ->
-                        funded += touched.filter { (read[it.second] ?: 0L) > 0L }.map { it.first }
-                    }
                 }
                 if (seen == null || touched.isEmpty()) break
                 start += QUANTUM_SCAN_FLOOR
             }
             if (!stillSaved()) return null
             funded.maxOrNull()?.let { highestUsed = maxOf(highestUsed, it - base) }
-            return QuantumSweep(funded, highestUsed)
+            return QuantumSweep(funded, highestUsed, balancesUnavailable)
         }
 
         /**
@@ -233,9 +254,13 @@ class SpendingAddressDiscovery @Inject constructor(
             setHidden: (owner: String, index: Int, hidden: Boolean) -> Unit,
             raiseBound: (owner: String, quantumIndex: Int) -> Unit,
             onDropped: () -> Unit = {},
+            /** A window's balances couldn't be read (iOS f5def5c8): the screen says the scan didn't
+             *  finish rather than "nothing found". */
+            onBalancesUnavailable: () -> Unit = {},
         ): Int {
             if (!stillSaved()) return 0
             val sweep = sweepQuantumWindows(base, derive, activity, balances, stillSaved) ?: return 0.also { onDropped() }
+            if (sweep.balancesUnavailable) onBalancesUnavailable()
             if (sweep.highestUsed < 0 || !stillSaved()) return 0
             val matched = sweep.funded.toSet()
 
@@ -288,6 +313,10 @@ class SpendingAddressDiscovery @Inject constructor(
     suspend fun discoverFunded(
         account: WalletManager.SpendingSweepAccount,
         gapLimit: Int = 60,
+        /** A balance read failed (iOS f5def5c8): what it covered is left as it was (nothing
+         *  matched, so nothing hidden), the sweep stops there, and the screen says the scan didn't
+         *  finish rather than "nothing found". */
+        onBalancesUnavailable: (() -> Unit)? = null,
         onProgress: ((DiscoveryProgress) -> Unit)? = null,
     ): List<Int> {
         fun stillSaved() = walletManager.sweepAccountStillSaved(account)
@@ -317,10 +346,17 @@ class SpendingAddressDiscovery @Inject constructor(
         val activity = if (ordered.isEmpty()) emptyMap() else addressActivity.lastActivity(ordered.map { it.second })
         if (activity != null) {
             val touched = ordered.filter { activity.containsKey(it.second) }
-            val balances = if (touched.isEmpty()) emptyMap() else (fetchBalances(touched.map { it.second }) ?: emptyMap())
+            val read = if (touched.isEmpty()) emptyMap() else fetchBalances(touched.map { it.second })
+            // Not "nothing funded": with no matches the write-back hides nothing and raises
+            // nothing, so what is revealed stays as it was (iOS f5def5c8).
+            if (read == null) {
+                Log.w("SpendingAddressDiscovery", "Spending discovery: balances unavailable, stopping")
+                onBalancesUnavailable?.invoke()
+            }
+            val balances = read ?: emptyMap()
             onProgress?.invoke(DiscoveryProgress(checkingIndex = touched.lastOrNull()?.first ?: 0, foundCount = 0))
 
-            val knsCandidates = touched.filter { (i, address) ->
+            val knsCandidates = if (read == null) emptyList() else touched.filter { (i, address) ->
                 i < KNS_PROBE_DEPTH && (balances[address] ?: 0L) <= 0L
             }
             val domainOwners = if (knsCandidates.isEmpty()) emptySet() else coroutineScope {
@@ -359,7 +395,9 @@ class SpendingAddressDiscovery @Inject constructor(
 
                 val balances = fetchBalances(addresses.values.toList())
                 if (balances == null) {
+                    // Only batches read so far decide anything; this one and later are unknown.
                     Log.w("SpendingAddressDiscovery", "Balances unavailable at $index, stopping scan")
+                    onBalancesUnavailable?.invoke()
                     break
                 }
 
@@ -398,7 +436,10 @@ class SpendingAddressDiscovery @Inject constructor(
      * if another account is active by then ([runQuantumDiscovery]); dropped only if the account
      * was removed.
      */
-    suspend fun discoverQuantumAddresses(account: WalletManager.SpendingSweepAccount): Int =
+    suspend fun discoverQuantumAddresses(
+        account: WalletManager.SpendingSweepAccount,
+        onBalancesUnavailable: () -> Unit = {},
+    ): Int =
         runQuantumDiscovery(
             owner = account.owner,
             base = WalletManager.QUANTUM_INDEX_BASE,
@@ -410,13 +451,15 @@ class SpendingAddressDiscovery @Inject constructor(
             setHidden = walletManager::setSpendingAddressHidden,
             raiseBound = walletManager::ensureMaxQuantumAddressIndexAtLeast,
             onDropped = { Log.i("SpendingAddressDiscovery", "Quantum discovery dropped: its account was removed during the sweep") },
+            onBalancesUnavailable = onBalancesUnavailable,
         )
 
     /**
      * Balances for a whole batch in one request, falling back to a paced per-address sweep when
      * the endpoint is unavailable. Null
      * means "could not be read", which is not the same as "all empty" and must never be treated
-     * as such.
+     * as such. Any address the fallback couldn't read makes the whole answer null: a funded
+     * address read as absent was taken for empty (iOS f5def5c8, as iOS's one batched read).
      */
     private suspend fun fetchBalances(addresses: List<String>): Map<String, Long>? {
         if (addresses.isEmpty()) return emptyMap()
@@ -428,9 +471,10 @@ class SpendingAddressDiscovery @Inject constructor(
             val out = mutableMapOf<String, Long>()
             for (address in addresses) {
                 val balance = try { api.getBalance(address).balance } catch (e: Exception) { null }
-                if (balance != null) out[address] = balance
+                    ?: return null
+                out[address] = balance
             }
-            if (out.isEmpty()) null else out
+            out
         }
     }
 }

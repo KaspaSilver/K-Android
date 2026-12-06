@@ -1,21 +1,16 @@
 package com.kachat.app.ui.screens
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.outlined.Photo
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.kachat.app.R
-import com.kachat.app.ui.theme.KaspaTeal
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelQuestion
 import com.kachat.app.util.KaspaUnit
 import com.kachat.app.util.PhotoTier
 import java.text.NumberFormat
@@ -28,6 +23,7 @@ import java.text.NumberFormat
  * shows this.
  *
  * [isGif]: "GIF Quality" for an animated GIF, whose tiers are GIFs (iOS d7c56280 `title`).
+ * The app's panel, not a half sheet, Cancel last (iOS 5d533a44 `PhotoQualitySheet.choices`, owner 2026-12-05).
  */
 @Composable
 fun PhotoQualitySheet(
@@ -36,29 +32,29 @@ fun PhotoQualitySheet(
     onChoose: (PhotoTier) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ActionSheetContainer(title = stringResource(if (isGif) R.string.gif_quality else R.string.photo_quality), subtitle = null, onDismiss = onDismiss) {
-        for (tier in PhotoTier.values()) {
-            ActionSheetRow(
-                icon = when (tier) {
-                    PhotoTier.HIGH -> Icons.Filled.Photo
-                    PhotoTier.MEDIUM -> Icons.Outlined.Photo
-                    PhotoTier.LOW -> Icons.Filled.Image
-                },
-                title = stringResource(
-                    when (tier) {
-                        PhotoTier.HIGH -> R.string.photo_quality_high
-                        PhotoTier.MEDIUM -> R.string.photo_quality_medium
-                        PhotoTier.LOW -> R.string.photo_quality_low
-                    }
-                ),
-                subtitle = photoTierFeeLabel(fees[tier] ?: tier.budgetSompi),
-                onClick = { onChoose(tier) },
-            )
-        }
-        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text(stringResource(R.string.cancel), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
-        }
-    }
+    val choices = PhotoTier.values().map { tier ->
+        FloatingActionItem(
+            title = stringResource(
+                when (tier) {
+                    PhotoTier.HIGH -> R.string.photo_quality_high
+                    PhotoTier.MEDIUM -> R.string.photo_quality_medium
+                    PhotoTier.LOW -> R.string.photo_quality_low
+                }
+            ),
+            icon = when (tier) {
+                PhotoTier.HIGH -> Icons.Filled.Photo
+                PhotoTier.MEDIUM -> Icons.Outlined.Photo
+                PhotoTier.LOW -> Icons.Filled.Image
+            },
+            hint = photoTierFeeLabel(fees[tier] ?: tier.budgetSompi),
+            showsHint = true,
+        ) { onChoose(tier) }
+    } + FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close, startsGroup = true)
+    PanelQuestion(
+        question = PanelMenu.Question(stringResource(if (isGif) R.string.gif_quality else R.string.photo_quality), ""),
+        choices = choices,
+        onDone = onDismiss,
+    )
 }
 
 /**

@@ -163,7 +163,10 @@ data class KaPostDraft(
  * Mirrors iOS's `KaPostTip`.
  */
 @Immutable
-data class KaPostTip(val postId: String, val authorPubkey: String) {
+data class KaPostTip(
+    val postId: String,
+    val authorPubkey: String,
+) {
     companion object {
         /** The tip target of [post]; null only for something that isn't on the network yet. */
         fun of(post: KaPostDraft): KaPostTip? {

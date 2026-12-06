@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for K's invites (iOS 7e0a520b ExplorerModels.swift). English only, as the iPhone keeps the
+     Explorer's (strings_explorer.xml): every language falls back to these. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="ex_kind_invite_added">Added to the Invite Pot</string>
+    <string name="ex_kind_invite_made">Invite Made</string>
+    <string name="ex_kind_invite_opened">Invite Opened</string>
+    <string name="ex_kind_invite_returned">Invite Returned</string>
+    <string name="ex_kind_invites_added">Added to the Invite Pot</string>
+    <string name="ex_kind_invites_made">Invites Made</string>
+    <string name="ex_kind_invites_opened">Invites Opened</string>
+    <string name="ex_kind_invites_returned">Invites Returned</string>
+    <string name="ex_kind_invite_added_about">Kaspa in the shared pot K\'s invites come out of. Anyone can add to it; it can only ever become invites.</string>
+    <string name="ex_kind_invite_made_about">A username\'s owner took invites out of the shared pot, or put one behind a link for someone new.</string>
+    <string name="ex_kind_invite_opened_about">Someone new opened an invite, and has their first Kaspa.</string>
+    <string name="ex_kind_invite_returned_about">An invite nobody used went back into the shared pot.</string>
+</resources>

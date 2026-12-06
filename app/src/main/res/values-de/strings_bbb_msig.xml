@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">Das ist ein Multisig-Schlüssel. Kaspa, das an ein damit erstelltes Konto geht, könnte nicht ausgegeben werden. Wähle auf dem KasSigner kpub as QR.</string>
+</resources>

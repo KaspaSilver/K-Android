@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">Solo cambia el nombre. Las transacciones se quedan donde están.</string>
     <string name="kp_open_in_explorer">Abrir en el explorador</string>
     <string name="kp_open_trestly">Abrir Trestly</string>
-    <string name="kp_opens_address_on_explorer">Abre esta dirección en el explorador de bloques que elegiste.</string>
     <string name="kp_opens_transaction_on_explorer">Abre esta transacción en el explorador de bloques.</string>
     <string name="kp_pool_shares">Participaciones del pool</string>
     <string name="kp_portfolio_name_6d123">Nombre del portafolio</string>
     <string name="kp_portfolio_value_37958">Valor del portafolio</string>
-    <string name="kp_public_half_for_anyone">La mitad pública de esta dirección, para quien la pida.</string>
     <string name="kp_range_1d">1D</string>
     <string name="kp_range_1m">1M</string>
     <string name="kp_range_1w">1S</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">Usada</string>
     <string name="kp_value_8dce1">Valor</string>
     <string name="kp_value_over_time_9c398">Valor a lo largo del tiempo</string>
-    <string name="kp_view_public_key">Ver clave pública</string>
     <string name="kp_waiting_for_a_price_c88b2">Esperando un precio...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">Solo lectura. Esto no puede gastar, pero revela todas las direcciones de esta cuenta.</string>
     <string name="kp_which_address_should_trestly_use">¿Qué dirección debe usar Trestly?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">Lee transacciones desde un archivo.</string>
     <string name="pnc_import_sub">Elige un archivo CSV de tu Nextcloud.</string>
     <string name="portfolio">Portafolio</string>
-    <string name="portfolio_add_chatting_address">Añadir dirección de chat</string>
-    <string name="portfolio_add_chatting_address_sub">Las compras y ventas de tu dirección de chat, y cada comisión de red que ha pagado.</string>
     <string name="portfolio_fees_count_loading">Transacciones: %1$d. Algunos precios aún se están cargando.</string>
     <string name="portfolio_fees_count_priced">Transacciones: %1$d, al precio de cada día.</string>
     <string name="portfolio_fees_counted">. Comisiones de red contadas: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">Transacciones</string>
     <string name="kp_compound_utxos_description_kc">Combina todos los UTXOs de esta dirección en uno solo, para reducir el número de entradas que necesitará un envío futuro.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">Tus otras apps con las mismas palabras muestran los mismos kUSDT y pueden enviarlos. El intercambio se hace aquí.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">Para intercambiar KAS y kUSDT, o añadir al pool, toca Intercambiar stablecoins en la pestaña Billetera y elige kUSDT. La web de Trestly se abre dentro de K, conectada a la dirección que elijas.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Aquí aparecerán más stablecoins cuando K las añada.</string>
     <string name="kp_on_trestly_inside_kachat_kc">En Trestly, dentro de K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Muestra la siguiente dirección sin usar de esta cuenta.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">Seleccionado: %1$s (%2$d UTXO)</string>
     <string name="kp_something_went_wrong_kc">Algo salio mal</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">Esto solo lo elimina de la lista de vigilancia de K. No tiene ningun efecto en el dispositivo KasSigner ni en los fondos que contiene.</string>
-    <string name="kp_token_empty_state_swap_kc">Recíbelo en una dirección nueva o cómpralo con Intercambiar stablecoins en la pestaña Billetera.</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly pide a K:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">El código del pool de Trestly no pudo iniciarse en K.</string>
     <string name="kp_trestly_pool_note_kc">Creado y comprobado por el propio código de Trestly dentro de K. Si el pool se mueve antes y da menos, K te pregunta otra vez; nunca acepta menos del 99% de esta cotización.</string>

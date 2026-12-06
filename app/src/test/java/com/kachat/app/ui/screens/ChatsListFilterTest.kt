@@ -29,11 +29,20 @@ class ChatsListFilterTest {
 
     @Test
     fun `each filter shows its own kinds, and All everything`() {
-        fun shows(f: ChatsListFilter) = listOf(f.showsChats, f.showsRooms, f.showsBots)
-        assertEquals(listOf(true, true, true), shows(ChatsListFilter.ALL))
-        assertEquals(listOf(true, false, false), shows(ChatsListFilter.CHATS))
-        assertEquals(listOf(false, true, false), shows(ChatsListFilter.PUBLIC_CHATS))
-        assertEquals(listOf(false, false, true), shows(ChatsListFilter.BOTS))
+        fun shows(f: ChatsListFilter) = listOf(f.showsChats, f.showsGroups, f.showsRooms, f.showsBots)
+        assertEquals(listOf(true, true, true, true), shows(ChatsListFilter.ALL))
+        assertEquals(listOf(true, false, false, false), shows(ChatsListFilter.CHATS))
+        assertEquals(listOf(false, true, false, false), shows(ChatsListFilter.GROUPS))
+        assertEquals(listOf(false, false, true, false), shows(ChatsListFilter.PUBLIC_CHATS))
+        assertEquals(listOf(false, false, false, true), shows(ChatsListFilter.BOTS))
+    }
+
+    @Test
+    fun `message requests show above chats and above groups (iOS e36493c5)`() {
+        assertEquals(
+            listOf(ChatsListFilter.ALL, ChatsListFilter.CHATS, ChatsListFilter.GROUPS),
+            ChatsListFilter.entries.filter { it.showsMessageRequests },
+        )
     }
 
     @Test
@@ -77,6 +86,6 @@ class ChatsListFilterTest {
 
     @Test
     fun `a room invite says K`() {
-        assertEquals("Join #kaspa on K.\n\nhttps://kachat.app/broadcast/kaspa", PublicChatLink.shareText("#kaspa"))
+        assertEquals("Join #kaspa on K.\n\nhttps://share.kdigitalfreedom.app/broadcast/kaspa", PublicChatLink.shareText("#kaspa"))
     }
 }

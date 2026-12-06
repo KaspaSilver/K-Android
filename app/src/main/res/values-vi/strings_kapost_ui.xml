@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">Nếu bạn muốn tin nhắn được lưu lại và ai tham gia cũng xem được, bạn cần chạy bộ lập chỉ mục của riêng mình và nhờ người dùng thêm nó vào phòng.</string>
     <string name="kpui_record_voice_message">Ghi âm tin nhắn thoại</string>
     <string name="kpui_hide_sender_room_subtitle">Không xem tin nhắn của họ trong phòng này nữa. Hoàn tác trong Thông tin phòng.</string>
-    <string name="kpui_blocked_undo_toast">Đã chặn. Hoàn tác trong menu của Bảng tin, mục Đã chặn.</string>
+    <string name="kpui_blocked_undo_toast">Đã chặn. Hoàn tác trong Cài đặt &gt; Trò chuyện &amp; Bài viết &gt; Đã chặn.</string>
     <string name="kpui_message_copied">Đã sao chép tin nhắn.</string>
     <string name="kpui_opens_in_browser">Mở nó trong trình duyệt của bạn.</string>
     <string name="kpui_play">Chơi</string>

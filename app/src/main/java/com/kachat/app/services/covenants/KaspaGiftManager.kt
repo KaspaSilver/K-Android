@@ -1,0 +1,691 @@
+package com.kachat.app.services.covenants
+
+import android.content.Context
+import android.util.Log
+import com.kachat.app.R
+import com.kachat.app.services.AddressActivityNotifier
+import com.kachat.app.services.GlobalNotificationCenterStore
+import com.kachat.app.services.UtxoEntry
+import com.kachat.app.services.WalletManager
+import com.kachat.app.services.WalletService
+import com.kachat.app.util.AccountKey
+import com.kachat.app.util.KaspaAddress
+import com.kachat.app.util.KaspaTransactionId
+import com.kachat.app.util.KaspaUnit
+import com.kachat.app.util.StartupSafety
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The Kaspa Gifts this account gave, and opening the ones it's sent (iOS bbb15042 `KaspaGiftManager`).
+ *
+ * The flows follow the signed-in account by themselves. Plain functions are quick enough for a click; the suspend ones can
+ * be called from any dispatcher. [open] and [run] go on to their end whatever happens to the screen that asked.
+ */
+@Singleton
+class KaspaGiftManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val walletManager: WalletManager,
+    private val network: CovenantNetwork,
+    private val notificationCenter: dagger.Lazy<GlobalNotificationCenterStore>,
+    private val addressActivityNotifier: dagger.Lazy<AddressActivityNotifier>,
+    private val walletService: dagger.Lazy<WalletService>,
+    /** Opened notices (iOS d866f750 `GiftLinkWatch`). */
+    private val giftLinkWatch: dagger.Lazy<GiftLinkWatch>,
+) {
+    enum class Failure { GONE, SIGNED_OUT }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
+
+    /** Guards everything below. Never held over a suspension. */
+    private val lock = Any()
+
+    private val _states = MutableStateFlow<Map<String, KaspaGiftState>>(emptyMap())
+
+    /** What's known of each gift, by its address; one that isn't there is [KaspaGiftState.Unknown] ([state]). */
+    val states: StateFlow<Map<String, KaspaGiftState>> = _states.asStateFlow()
+
+    private val _busy = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Addresses being opened or taken back. */
+    val busy: StateFlow<Set<String>> = _busy.asStateFlow()
+
+    private val _given = MutableStateFlow<List<KaspaGiftGiven>>(emptyList())
+
+    /** Every gift given, ones whose Kaspa never left among them: [sent] is what to list. */
+    val given: StateFlow<List<KaspaGiftGiven>> = _given.asStateFlow()
+
+    private val _openedHere = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Opened by this account, on this phone, by address: whose a spent link was, when it's tapped again. */
+    val openedHere: StateFlow<Set<String>> = _openedHere.asStateFlow()
+
+    private val prefs by lazy { CovenantStore.prefs(context) }
+
+    private var account: String? = null
+    private var isLoaded = false
+
+    /** The signed-in account's data was just deleted: nothing of it is written back while it leaves. */
+    private var isDeleted = false
+
+    /** Remembered: screens ask as they're drawn. By the giver's address and the ending (audit 2026-12-05 M2). */
+    private val links = HashMap<Pair<String, Long>, KaspaGiftLink>()
+
+    /** What became of gifts that are over, by address: the chain's word, which nothing changes. */
+    private var over: Map<String, String> = emptyMap()
+
+    private class JustSent(val state: KaspaGiftState, val at: Long)
+
+    /** What this phone has just sent, until the chain shows it: the coins stay listed a few seconds, and someone opening
+     *  one at the very moment it goes back settles who got it. */
+    private val justSent = HashMap<String, JustSent>()
+    private var runningFor: String? = null
+
+    /** Until the next gift ends, while K is open. */
+    private var wake: Job? = null
+
+    init {
+        // Log Out, a switch and Delete Account: nothing of the account left stays in memory (iOS audit 2026-12-04 M23)
+        scope.launch { walletManager.signedInAddressFlow.collect { load() } }
+        // histories and the Explorer call a send to one by its name
+        scope.launch { _given.collect { given -> OwnCovenants.setGifts(given.mapTo(HashSet()) { it.address.lowercase() }) } }
+    }
+
+    // The account they belong to
+
+    private fun signedIn(): String? = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value
+
+    /** The account left, or was deleted: nothing of it stays to be written back. */
+    fun reset() {
+        synchronized(lock) {
+            account = null
+            isLoaded = false
+            clear()
+        }
+    }
+
+    private fun clear() {
+        wake?.cancel()
+        wake = null
+        links.clear()
+        justSent.clear()
+        over = emptyMap()
+        runningFor = null
+        _states.value = emptyMap()
+        _busy.value = emptySet()
+        _given.value = emptyList()
+        _openedHere.value = emptySet()
+    }
+
+    /** The signed-in account, its own read again after a switch. */
+    private fun load(): String? = synchronized(lock) {
+        val now = signedIn()
+        if (isLoaded && now == account) return@synchronized now
+        clear()
+        account = now
+        isLoaded = true
+        isDeleted = false
+        if (now == null) return@synchronized null
+        // Audit 2026-12-05 M2: the gifts of this account's earlier Chatting Addresses too, each still under its own address
+        val owners = givers(now)
+        _given.value = CovenantOwners.mergeGiven(owners.map { it to KaspaGiftStorage.decodeGiven(prefs.getString(CovenantStore.giftsGiven(it), null)) })
+        _openedHere.value = owners.flatMap { KaspaGiftStorage.decodeNames(prefs.getString(CovenantStore.giftsOpened(it), null)) }.toSet()
+        over = CovenantOwners.mergeTexts(owners.map { WaitingPeriodStorage.decodeTexts(prefs.getString(CovenantStore.giftsOver(it), null)) })
+        _states.value = over.mapValues { KaspaGiftState.fromSaved(it.value) }
+        now
+    }
+
+    private fun isStill(owner: String): Boolean = load() == owner
+
+    /** [owner], then the Chatting Addresses it had before (audit 2026-12-05 M2). */
+    private fun givers(owner: String): List<String> =
+        CovenantOwners.addresses(owner, runCatching { walletManager.previousChattingAddressesOnNetwork(owner) }.getOrDefault(emptyList()))
+
+    /** One of this account's Chatting Addresses, now or before. */
+    private fun isOwnGiver(address: String, owner: String): Boolean = givers(owner).any { it.equals(address, ignoreCase = true) }
+
+    /** Runs [block] on [owner]'s own, or not at all once another account is here. */
+    private inline fun <T : Any> ifStill(owner: String, block: () -> T): T? = synchronized(lock) { if (load() == owner) block() else null }
+
+    /** [now]: on disk before it returns (a gift is written down before its Kaspa moves). Called with the lock held. */
+    private fun save(now: Boolean = false) {
+        val owner = account ?: return
+        if (isDeleted) return
+        val editor = prefs.edit()
+            .putString(CovenantStore.giftsGiven(owner), KaspaGiftStorage.encodeGiven(_given.value))
+            .putString(CovenantStore.giftsOver(owner), WaitingPeriodStorage.encodeTexts(over))
+            .putString(CovenantStore.giftsOpened(owner), KaspaGiftStorage.encodeNames(_openedHere.value))
+        if (now) editor.commit() else editor.apply()
+        giftLinkWatch.get().changed()
+    }
+
+    /** Given and sent, not yet opened or back: the push service watches these ([GiftLinkWatch], iOS d866f750). Every
+     *  Chatting Address's gifts of this account's (audit 2026-12-05 M2). Newest first: the push registration keeps the
+     *  newest 100 (audit 2026-12-05-2 L10). */
+    val waitingAddresses: List<String>
+        get() = synchronized(lock) {
+            if (load() == null) return@synchronized emptyList()
+            _given.value.filter { (it.txId != null || it.isUnsure) && it.address !in over }
+                .sortedByDescending { it.createdAt }
+                .map { it.address.lowercase() }
+        }
+
+    /** Delete Account: everything saved of [walletAddress]. */
+    fun removeAllData(walletAddress: String) {
+        synchronized(lock) {
+            if (account.equals(walletAddress, ignoreCase = true)) {
+                clear()
+                isDeleted = true
+            }
+            prefs.edit().apply { CovenantStore.giftKeys(walletAddress).forEach { remove(it) } }.commit()
+        }
+    }
+
+    /** Called with the lock held. */
+    private fun update(address: String, now: Boolean = false, change: (KaspaGiftGiven) -> KaspaGiftGiven) {
+        if (_given.value.none { it.address == address }) return
+        _given.value = _given.value.map { if (it.address == address) change(it) else it }
+        save(now)
+    }
+
+    /** What's over stays over. Called with the lock held. */
+    private fun setState(address: String, state: KaspaGiftState) {
+        if (address !in over) _states.value = _states.value + (address to state)
+    }
+
+    // One's own links
+
+    /** The chatting address's key, as the scripts have it. */
+    private fun ownKey(owner: String): ByteArray? =
+        runCatching { KaspaAddress.decode(owner.lowercase()) }.getOrNull()?.takeIf { (version, key) -> version.toInt() == 0 && key.size == 32 }?.second
+
+    /** The link of a gift given, worked out from the words; null signed out. [address]: the gift's own, which says which of
+     *  this account's Chatting Addresses made it (audit 2026-12-05 M2). */
+    suspend fun ownLink(expiresAt: Long, address: String? = null): KaspaGiftLink? = withContext(Dispatchers.Default) {
+        val owner = load() ?: return@withContext null
+        link(expiresAt, owner, CovenantOwners.giverOf(_given.value, expiresAt, address, owner))
+    }
+
+    /** The words take a moment the first time: off the main thread. [giver]: the Chatting Address that made it. */
+    private fun link(expiresAt: Long, owner: String, giver: String = owner): KaspaGiftLink? {
+        val cacheKey = giver.lowercase() to expiresAt
+        synchronized(lock) { if (account == owner) links[cacheKey]?.let { return it } }
+        val root = CovenantKeys.root(walletManager, owner) ?: return null
+        val sender = ownKey(giver) ?: return null
+        var made = KaspaGiftLink.own(root, sender, expiresAt) ?: return null
+        // a testnet one given before testnet's links had their own (iOS f5def5c8, audit 2026-12-05 M1)
+        if (com.kachat.app.util.KaspaNetwork.isTestnet) {
+            val givenThen = synchronized(lock) {
+                if (account == owner) _given.value.filter { it.expiresAt == expiresAt }.map { it.address } else emptyList()
+            }
+            if (givenThen.isNotEmpty() && givenThen.none { it.equals(made.gift.address, ignoreCase = true) }) {
+                KaspaGiftLink.of(CovenantKeys.derive(root, KaspaGiftLink.secretName(expiresAt, testnet = false), 16), sender, expiresAt)
+                    ?.takeIf { older -> givenThen.any { it.equals(older.gift.address, ignoreCase = true) } }
+                    ?.let { made = it }
+            }
+        }
+        ifStill(owner) { links[cacheKey] = made }
+        return made
+    }
+
+    /**
+     * A gift to send, that can be opened until [untilMs] (rounded up, [KaspaGiftSlots]); null signed out.
+     * Make it again as the Review opens: its time counts from then.
+     */
+    suspend fun draft(untilMs: Long, excluding: Set<Long> = emptySet()): KaspaGiftDraft? = withContext(Dispatchers.Default) {
+        val owner = load() ?: return@withContext null
+        val expiresAt = KaspaGiftSlots.free(untilMs, _given.value.mapTo(HashSet()) { it.expiresAt } + excluding) ?: return@withContext null
+        val link = link(expiresAt, owner) ?: return@withContext null
+        if (isStill(owner)) KaspaGiftDraft(link, owner) else null
+    }
+
+    /**
+     * [first], or one for another slot when its address has any history (iOS f5def5c8, audit 2026-12-05 M1, L1): another
+     * phone of this account, or a reinstall, may have given one for the same moment. Right before the send; an address
+     * the network couldn't be asked about goes on as it is.
+     */
+    suspend fun withoutHistory(first: KaspaGiftDraft, untilMs: Long): KaspaGiftDraft {
+        var current = first
+        val skipped = HashSet<Long>()
+        repeat(4) {
+            if (walletService.get().spendingAddressUsedState(current.address, skipSessionCache = true) != true) return current
+            skipped += current.link.expiresAt
+            current = this.draft(untilMs, skipped) ?: return current
+        }
+        return current
+    }
+
+    /** When a gift given until [untilMs] would end; null with nothing free. */
+    fun freeExpiry(untilMs: Long): Long? = KaspaGiftSlots.free(untilMs, _given.value.mapTo(HashSet()) { it.expiresAt })
+
+    /**
+     * Once per account on this phone: gifts still waiting that only the words know of (iOS audit 2026-12-04 M1, L11).
+     * Notes bring them back too, with the ones that are over, but a note needs Kaspa on the Chatting Address.
+     */
+    private suspend fun discover(owner: String) {
+        // Audit 2026-12-05 M2: with each Chatting Address's key this account had, each once
+        for (giver in givers(owner)) {
+            discover(owner, giver)
+            if (!isStill(owner)) return
+        }
+    }
+
+    private suspend fun discover(owner: String, giver: String) {
+        if (prefs.getBoolean(CovenantStore.giftsLooked(giver), false)) return
+        val root = CovenantKeys.root(walletManager, owner) ?: return
+        val sender = ownKey(giver) ?: return
+        val now = System.currentTimeMillis()
+        val end = now + KaspaGift.LONGEST_MS + 2 * 86_400_000L
+        for (endings in KaspaGiftSlots.endings(KaspaGiftSlots.FIRST, end, now).chunked(1_000)) {
+            val all = HashMap<String, Long>()
+            for (some in endings.chunked(50)) {
+                coroutineContext.ensureActive()
+                all.putAll(KaspaGiftSlots.addresses(root, sender, some))
+            }
+            if (!isStill(owner)) return
+            val coins = try {
+                network.coins(all.keys.toList(), allowRestFallback = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // not looked at to the end: again the next time
+                Log.w(TAG, "Looking for gifts: ${e.message}")
+                return
+            }
+            for ((address, found) in coins.filter { isReal(it) }.groupBy { it.address.lowercase() }) {
+                val expiresAt = all[address] ?: continue
+                val coin = found.maxByOrNull { it.utxoEntry.amount } ?: continue
+                ifStill(owner) {
+                    if (_given.value.none { it.address == address }) {
+                        _given.value = _given.value + KaspaGiftGiven(
+                            address = address, expiresAt = expiresAt, amountSompi = ContractSpend.total(found),
+                            txId = coin.outpoint.transactionId.lowercase(), createdAt = System.currentTimeMillis(), giver = giver,
+                        )
+                        save()
+                    }
+                } ?: return
+            }
+        }
+        ifStill(owner) { if (!isDeleted) prefs.edit().putBoolean(CovenantStore.giftsLooked(giver), true).apply() }
+    }
+
+    // Giving
+
+    /**
+     * Right before the Kaspa leaves: whatever happens next, K knows where it went. Returns once it's on disk; throws
+     * [KaspaGiftException] when the account it was made for has left, and then nothing may be sent.
+     */
+    suspend fun willSend(draft: KaspaGiftDraft, amountSompi: Long) {
+        withContext(Dispatchers.IO) {
+            ifStill(draft.owner) {
+                _given.value = _given.value.filter { it.address != draft.address } + KaspaGiftGiven(
+                    address = draft.address, expiresAt = draft.link.expiresAt, amountSompi = amountSompi, createdAt = System.currentTimeMillis(),
+                    giver = draft.owner,
+                )
+                save(now = true)
+            }
+        } ?: throw KaspaGiftException(Failure.SIGNED_OUT)
+    }
+
+    /** It's on its way: the note goes after it. */
+    fun didSend(draft: KaspaGiftDraft, txId: String) {
+        ifStill(draft.owner) { update(draft.address) { it.copy(txId = txId.lowercase()) } } ?: return
+        lookSoon(draft.owner)
+    }
+
+    /** A send whose answer was lost: its address says whether it went. */
+    fun didLose(draft: KaspaGiftDraft) {
+        ifStill(draft.owner) { update(draft.address) { it.copy(isUnsure = true) } } ?: return
+        lookSoon(draft.owner)
+    }
+
+    /** Once, to one's own address. It waits for Kaspa on the Chatting Address: the gift doesn't need it to be opened. */
+    private suspend fun sendNote(address: String, owner: String) {
+        val item = _given.value.firstOrNull { it.address == address } ?: return
+        val txId = item.txId ?: return
+        if (item.isNoted || !isStill(owner)) return
+        val text = KaspaGiftNote(address = item.address, amountSompi = item.amountSompi, expiresAt = item.expiresAt, txId = txId).text
+        try {
+            // never the first-contact tag: it isn't a message, and it's to oneself
+            walletService.get().sendKasiaMessage(owner, text, firstContactTag = false, owner = owner)
+            ifStill(owner) { update(address) { it.copy(isNoted = true) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "A gift's note didn't go: ${e.message}")
+        }
+    }
+
+    /** One of ours read back on another phone, or after typing the words in: it can come back from here too. */
+    fun noteOwn(note: KaspaGiftNote, atMs: Long) {
+        scope.launch {
+            val owner = load() ?: return@launch
+            val address = note.address.lowercase()
+            if (_given.value.any { it.address == address }) return@launch
+            // only the day is used: the link is made again from it and the words, and has to be the one named; by any of this
+            // account's Chatting Addresses (audit 2026-12-05 M2)
+            val giver = givers(owner).firstOrNull { link(note.expiresAt, owner, it)?.gift?.address == address } ?: return@launch
+            ifStill(owner) {
+                if (_given.value.none { it.address == address }) {
+                    _given.value = _given.value + KaspaGiftGiven(
+                        address = address, expiresAt = note.expiresAt, amountSompi = note.amountSompi, txId = note.txId, createdAt = atMs, isNoted = true,
+                        giver = giver,
+                    )
+                    save()
+                }
+            }
+        }
+    }
+
+    // What became of one
+
+    fun state(address: String): KaspaGiftState = _states.value[address] ?: KaspaGiftState.Unknown
+
+    /** Called with the lock held. */
+    private fun recentlySent(address: String): KaspaGiftState? = justSent[address]?.takeIf { System.currentTimeMillis() - it.at < 90_000L }?.state
+
+    /** Asks the network. */
+    suspend fun refresh(gift: KaspaGift): KaspaGiftState = withContext(Dispatchers.Default) { refreshNow(gift) }
+
+    private suspend fun refreshNow(gift: KaspaGift): KaspaGiftState {
+        val owner = load() ?: return KaspaGiftState.Unknown
+        val address = gift.address
+        val known = state(address)
+        if (synchronized(lock) { address in over }) return known
+        val coins = try {
+            coins(address)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return known
+        }
+        // a speck sent to a gift that was opened isn't the gift waiting again (iOS f5def5c8, audit 2026-12-05 L2): less
+        // than it was, or than a gift's least, the history says
+        val held = ContractSpend.total(coins)
+        val least = synchronized(lock) { _given.value.firstOrNull { it.address == address }?.amountSompi?.div(2) } ?: 10_000_000L
+        if (coins.isNotEmpty() && (held >= least || synchronized(lock) { recentlySent(address) } != null)) {
+            val waiting = KaspaGiftState.Waiting(held)
+            return ifStill(owner) { recentlySent(address) ?: waiting.also { setState(address, it) } } ?: known
+        }
+        // nothing there: not landed yet, or already spent, by one of the two
+        val history = network.history(address, 1_000) ?: return known
+        if (!isStill(owner)) return known
+        val outcome = KaspaGiftHistory.outcome(gift, history, owner)
+        if (outcome == null) {
+            return ifStill(owner) {
+                if (recentlySent(address) == null && known == KaspaGiftState.Unknown) setState(address, KaspaGiftState.Empty)
+                state(address)
+            } ?: known
+        }
+        // one of ours paid to this account went home, whichever Chatting Address made it (audit 2026-12-05 M2)
+        val wentHome = outcome.wentHome || (outcome.isOurs && isOwnGiver(gift.senderAddress, owner))
+        val state = if (wentHome) KaspaGiftState.Returned(outcome.sompi) else KaspaGiftState.Opened(outcome.sompi)
+        val isOwnGift = ifStill(owner) {
+            // two people can open one at the same moment: whose it is, the chain says (iOS audit 2026-12-04 M7)
+            noteOpened(address, outcome.isOurs && !wentHome)
+            over = over + (address to (state.saved ?: ""))
+            _states.value = _states.value + (address to state)
+            save()
+            _given.value.any { it.address == address }
+        } ?: return known
+        val at = outcome.atMs ?: System.currentTimeMillis()
+        // someone else opened one this account gave (owner, 2026-12-05; iOS d866f750): who, in the bell and as a banner, unless
+        // its push (`gift_opened`) already said so (once: a gift already over never gets here)
+        if (!wentHome && !outcome.isOurs && isOwnGift) {
+            giftLinkWatch.get().announceOpened(GiftLinkWatch.GIFT, outcome.txId.orEmpty(), outcome.opener, outcome.sompi, at, owner = owner)
+        }
+        // its time ran out and it came home (owner, 2026-12-05; iOS e15d1503): in the bell, and as a banner while it's news,
+        // unless its push (`gift_opened`) already said so
+        if (outcome.entry == KaspaGift.Entry.TAKE_BACK && isOwnGift) {
+            giftLinkWatch.get().announceReturned(address, outcome.txId, outcome.sompi, at, owner)
+        }
+        return state
+    }
+
+    /** Called with the lock held. */
+    private fun noteOpened(address: String, isOurs: Boolean) {
+        if (isOurs == (address in _openedHere.value)) return
+        _openedHere.value = if (isOurs) (_openedHere.value + address).toList().takeLast(200).toSet() else _openedHere.value - address
+        save()
+    }
+
+    /** Without the specks anyone can send there to get in the way. */
+    private fun isReal(coin: UtxoEntry): Boolean = coin.utxoEntry.amount >= 1_000_000L && coin.utxoEntry.covenantId.isNullOrEmpty()
+
+    /** What's on a gift's address; the largest first, as many as one transaction carries easily. */
+    private suspend fun coins(address: String): List<UtxoEntry> =
+        network.coins(listOf(address)).filter { isReal(it) }.sortedByDescending { it.utxoEntry.amount }.take(20)
+
+    // Opening, and taking back
+
+    /**
+     * Its Kaspa to the Chatting Address, with the link's key. The network fee comes out of it, so an empty wallet can open
+     * one. For the one who made it, that's taking it back before its day. Throws [KaspaGiftException], or what the network
+     * said (`UserFacingError` words both): look again with [refresh] after one.
+     */
+    suspend fun open(link: KaspaGiftLink) {
+        scope.async { spend(link.gift, KaspaGift.Entry.OPEN, link.claimKey) }.await()
+    }
+
+    /** The spend's transaction id once it's out; null when there was nothing to do (iOS e15d1503). */
+    private suspend fun spend(gift: KaspaGift, entry: KaspaGift.Entry, linkKey: ByteArray? = null): String? {
+        val owner = load() ?: throw KaspaGiftException(Failure.SIGNED_OUT)
+        val address = gift.address
+        // taking back needs the key of the Chatting Address that made it, now or before (audit 2026-12-05 M2)
+        val key = linkKey ?: ownPrivateKey(owner, gift.senderAddress) ?: throw KaspaGiftException(Failure.SIGNED_OUT)
+        val isFree = ifStill(owner) {
+            if (address in _busy.value) false else {
+                _busy.value = _busy.value + address
+                true
+            }
+        } ?: throw KaspaGiftException(Failure.SIGNED_OUT)
+        if (!isFree) return null
+        var txId: String? = null
+        try {
+            val coins = coins(address)
+            if (!isStill(owner)) throw KaspaGiftException(Failure.SIGNED_OUT)
+            if (coins.isEmpty()) {
+                refreshNow(gift)
+                throw KaspaGiftException(Failure.GONE)
+            }
+            val transaction = gift.spend(entry, coins, to = owner, privateKey = key)
+            // known before the network says so: never "Received Kaspa" of its own
+            txId = KaspaTransactionId.compute(transaction)
+            addressActivityNotifier.get().markOwnTransaction(txId)
+            // an answer that was lost is thrown too: the gift's address says what happened, and a second try spends the
+            // same coins
+            network.submit(transaction)
+            val sompi = ContractSpend.total(coins)
+            val state = if (entry == KaspaGift.Entry.OPEN && !isOwnGiver(gift.senderAddress, owner)) KaspaGiftState.Opened(sompi) else KaspaGiftState.Returned(sompi)
+            ifStill(owner) {
+                justSent[address] = JustSent(state, System.currentTimeMillis())
+                if (state is KaspaGiftState.Opened) noteOpened(address, isOurs = true)
+                setState(address, state)
+            } ?: return txId
+        } finally {
+            synchronized(lock) { _busy.value = _busy.value - address }
+        }
+        addressActivityNotifier.get().noteOwnActivity(setOf(owner))
+        scope.launch { walletService.get().refreshBalance() }
+        // what the chain says of it, once it's there
+        scope.launch {
+            delay(95_000L)
+            if (isStill(owner)) refreshNow(gift)
+        }
+        return txId
+    }
+
+    /** [giver]'s key, when it's [owner] or one of its earlier Chatting Addresses (audit 2026-12-05 M2). */
+    private fun ownPrivateKey(owner: String, giver: String = owner): ByteArray? =
+        runCatching { walletManager.chattingPrivateKey(owner, giver) }.getOrNull()?.takeIf { AccountKey.belongsTo(it, giver) }
+
+    /**
+     * On opening K and coming back to it: notes still owed, sends whose outcome was lost, what became of the ones out
+     * there, and gifts nobody opened, which come home by themselves.
+     */
+    suspend fun run(): Unit = scope.async { runNow() }.await()
+
+    private suspend fun runNow() {
+        val owner = load() ?: return
+        synchronized(lock) {
+            if (account != owner || isDeleted || runningFor == owner) return
+            runningFor = owner
+        }
+        try {
+            discover(owner)
+            if (!isStill(owner)) return
+            for (item in _given.value) {
+                if (!isStill(owner)) return
+                if (synchronized(lock) { item.address in over }) continue
+                val gift = link(item.expiresAt, owner, item.giver ?: owner)?.gift ?: continue
+                if (gift.address != item.address) continue
+                if (item.txId == null) findLost(item, owner)
+                sendNote(item.address, owner)
+                if (!isStill(owner) || _given.value.none { it.address == item.address }) continue
+                val state = refreshNow(gift)
+                if (isExpired(item.expiresAt) && state is KaspaGiftState.Waiting && synchronized(lock) { recentlySent(item.address) } == null) takeBack(gift)
+            }
+            wakeForNext(owner)
+            giftLinkWatch.get().changed()
+        } finally {
+            synchronized(lock) { if (runningFor == owner) runningFor = null }
+        }
+    }
+
+    /** One given for a few minutes ends with K still open: it comes back then, not on the next opening (iOS ecf192bc). */
+    private fun wakeForNext(owner: String) {
+        ifStill(owner) {
+            wake?.cancel()
+            wake = null
+            val next = nextLook(_given.value, over.keys, System.currentTimeMillis()) ?: return@ifStill Unit
+            wake = scope.launch {
+                delay(next)
+                // not from inside the job it would cancel
+                scope.launch {
+                    try {
+                        if (isStill(owner)) runNow()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Looking again at a gift's end: ${e.message}")
+                    }
+                }
+            }
+            Unit
+        }
+    }
+
+    /** The moments after a send: the payment's own change can pay for the note only once it's in a block. */
+    private fun lookSoon(owner: String) {
+        scope.launch {
+            for (wait in listOf(3L, 12L, 30L, 60L, 120L)) {
+                delay(wait * 1_000L)
+                if (!isStill(owner)) return@launch
+                try {
+                    runNow()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Looking again after a send: ${e.message}")
+                }
+            }
+        }
+    }
+
+    /** A send with no answer, or K closed in the middle of it: kept if the Kaspa is there, dropped a day later if not. */
+    private suspend fun findLost(item: KaspaGiftGiven, owner: String) {
+        val coins = try {
+            coins(item.address)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        val coin = coins.firstOrNull()
+        ifStill(owner) {
+            if (coin != null) {
+                update(item.address) { it.copy(txId = coin.outpoint.transactionId.lowercase(), amountSompi = ContractSpend.total(coins)) }
+            } else if (System.currentTimeMillis() - item.createdAt > 86_400_000L) {
+                // two looks: one lagging node isn't the last word on someone's Kaspa
+                if (item.checks >= 1) {
+                    _given.value = _given.value.filter { it.address != item.address }
+                    save()
+                } else {
+                    update(item.address) { it.copy(checks = it.checks + 1) }
+                }
+            }
+        }
+    }
+
+    private suspend fun takeBack(gift: KaspaGift) {
+        try {
+            // nobody opened it in time, and it's home (owner, 2026-12-05; iOS e15d1503): said at once, keyed by its
+            // transaction, so the later read of the chain and its push don't say it again
+            val txId = spend(gift, KaspaGift.Entry.TAKE_BACK) ?: return
+            val owner = load() ?: return
+            val held = (state(gift.address) as? KaspaGiftState.Returned)?.amount ?: return
+            giftLinkWatch.get().announceReturned(gift.address, txId, held, System.currentTimeMillis(), owner)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Taking a gift back: ${e.message}")
+        }
+    }
+
+    companion object {
+        private const val TAG = "KaspaGifts"
+
+        /** The network's own clock runs a little behind. */
+        fun isExpired(expiresAt: Long, now: Long = System.currentTimeMillis()): Boolean = now > expiresAt + 180_000L
+
+        /** How long until the next gift ends and can come back, in milliseconds; null for none in the next half day. One the
+         *  network wouldn't give back yet (its clock runs behind) is tried again each minute for half an hour. */
+        internal fun nextLook(given: List<KaspaGiftGiven>, over: Set<String>, now: Long): Long? = given.mapNotNull { item ->
+            if (item.address in over || (item.txId == null && !item.isUnsure)) return@mapNotNull null
+            val left = item.expiresAt + 185_000L - now
+            when {
+                left > 0L -> left.takeIf { it < 43_200_000L }
+                left > -1_800_000L -> 60_000L
+                else -> null
+            }
+        }.minOrNull()
+
+        /** What Wallet's Gifts lists, the newest first: not one whose Kaspa never left. */
+        fun sent(given: List<KaspaGiftGiven>, states: Map<String, KaspaGiftState>): List<KaspaGiftGiven> =
+            given.filter { it.txId != null || it.isUnsure || states[it.address] is KaspaGiftState.Waiting }.sortedByDescending { it.createdAt }
+
+        /** Still on their addresses, waiting to be opened or to come back. */
+        fun lockedSompi(given: List<KaspaGiftGiven>, states: Map<String, KaspaGiftState>): Long = sent(given, states).fold(0L) { sum, item ->
+            when (val state = states[item.address] ?: KaspaGiftState.Unknown) {
+                is KaspaGiftState.Waiting -> ContractSpend.plus(sum, state.amount)
+                KaspaGiftState.Unknown, KaspaGiftState.Empty -> ContractSpend.plus(sum, item.amountSompi)
+                is KaspaGiftState.Opened, is KaspaGiftState.Returned -> sum
+            }
+        }
+    }
+}
+
+/** What stopped a gift from being opened or sent; [message] is the localized reason. */
+class KaspaGiftException(val failure: KaspaGiftManager.Failure) : IllegalStateException() {
+    override val message: String
+        get() = when (failure) {
+            KaspaGiftManager.Failure.GONE ->
+                covenantText(R.string.covcorebb_gift_gone, "This gift isn't there any more. It may have been opened or gone back.")
+            KaspaGiftManager.Failure.SIGNED_OUT -> covenantText(R.string.covcorebb_sign_in_again, "Sign in again to do this.")
+        }
+}

@@ -16,6 +16,9 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,9 +38,14 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.kachat.app.R
+import com.kachat.app.services.covenants.KaspaGiftManager
+import com.kachat.app.services.covenants.MoneyRulesRoute
 import com.kachat.app.services.tokens.WalletToken
 import com.kachat.app.ui.components.FloatingActionItem
 import com.kachat.app.ui.components.FloatingActionMenu
+import com.kachat.app.ui.screens.covenants.CovenantCapsule
+import com.kachat.app.ui.screens.covenants.KaspaGiftReceive
+import com.kachat.app.ui.screens.covenants.quietly
 import com.kachat.app.ui.screens.portfolio.PortfolioRoutes
 import com.kachat.app.ui.screens.portfolio.WalletPriceCard
 import com.kachat.app.ui.screens.portfolio.walletPortfolioValueText
@@ -54,11 +62,14 @@ import com.kachat.app.util.KaspaUnit
 import com.kachat.app.viewmodels.ChatViewModel
 import com.kachat.app.viewmodels.ColdStorageViewModel
 import com.kachat.app.viewmodels.KasPriceViewModel
+import com.kachat.app.viewmodels.KaspaGiftViewModel
 import com.kachat.app.viewmodels.PortfolioViewModel
 import com.kachat.app.viewmodels.TokenViewModel
+import com.kachat.app.viewmodels.WaitingPeriodViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /** What Transact's Send, Receive and Request Payment open (iOS bfe9f022
  *  `WalletView.WalletAction`). RECEIVE_CHOICE: Receive's sheet, the QR at once with Fresh Address
@@ -90,7 +101,7 @@ private val SwapStartSaver = androidx.compose.runtime.saveable.Saver<SwapStart?,
  * account holds and what you can do with it. Since iOS a512e744 (owner 2026-12-02): Kaspa's price
  * chart up top, then Assets ([WalletAssetsScreen] lists Kaspa, opening Manage Addresses, and kUSDT,
  * opening Manage kUSDT); Backup Hygiene when due; then Portfolio, Cold Storage, Your Usernames and
- * Buy/Sell History as squares, two across. Send, Receive, Request Payment, Swap and Buy rise out of
+ * Buy/Sell History, Kaspa Gifts and Covenants as squares, three across (iOS bbb15042). Send, Receive, Request Payment, Swap and Buy rise out of
  * the Transact pill at the bottom center. Own-address receipts that name no one address land here
  * (MainShell), and a "Received kUSDT" notification opens Manage kUSDT ([WalletViewModel.pendingTokenRoute]).
  */
@@ -106,6 +117,9 @@ fun WalletScreen(
     portfolioViewModel: PortfolioViewModel = hiltViewModel(),
     /** The Cold Storage square's count; Cold Storage pushed from here shares it. */
     coldStorageViewModel: ColdStorageViewModel = hiltViewModel(),
+    /** The Kaspa Gifts and Covenants squares' figures (iOS bbb15042). */
+    giftViewModel: KaspaGiftViewModel = hiltViewModel(),
+    waitingPeriodViewModel: WaitingPeriodViewModel = hiltViewModel(),
 ) {
     val address by viewModel.address.collectAsState()
     val chattingSompi by viewModel.balanceSompi.collectAsState()
@@ -175,6 +189,43 @@ fun WalletScreen(
         openToken = tokens.firstOrNull { it.id == id } ?: WalletToken.KUSDT
     }
 
+    // A covenant's notification, tapped (iOS bbb15042 `takeRulesRoute`): Covenants, once the tab is on
+    // screen and whatever was open on it has gone (audit 2026-12-04 L29). The shell has closed what was
+    // pushed here.
+    val pendingRules by MoneyRulesRoute.pending.collectAsState()
+    LaunchedEffect(pendingRules) {
+        if (!pendingRules) return@LaunchedEffect
+        delay(400L)
+        val wasPushed = showNotifications || openToken != null
+        showNotifications = false
+        openToken = null
+        if (wasPushed) delay(500L)
+        // nothing waits after this: taking the route ends this effect
+        if (MoneyRulesRoute.pending.compareAndSet(true, false)) {
+            navController.navigate(WalletRoutes.COVENANTS) { launchSingleTop = true }
+        }
+    }
+    // A gift or invite of yours opened (its notification or bell row): Kaspa Gifts; a gift request: Gift Requests (iOS
+    // b4ca4a7b `takeGiftsRoute`, `takeGiftRequestRoute`). The same way: the shell has closed what was pushed here, and what
+    // this screen shows itself makes room (audit 2026-12-05-2 L9 `clearPushed`).
+    val pendingGifts by com.kachat.app.services.covenants.GiftsRoute.pending.collectAsState()
+    val pendingGiftRequests by com.kachat.app.services.covenants.GiftRequestRoute.pending.collectAsState()
+    LaunchedEffect(pendingGifts, pendingGiftRequests) {
+        if (!pendingGifts && !pendingGiftRequests) return@LaunchedEffect
+        delay(400L)
+        val wasPushed = showNotifications || openToken != null
+        showNotifications = false
+        openToken = null
+        if (wasPushed) delay(500L)
+        // nothing waits after this: taking the route ends this effect
+        val route = when {
+            com.kachat.app.services.covenants.GiftRequestRoute.pending.compareAndSet(true, false) -> WalletRoutes.GIFT_REQUESTS
+            com.kachat.app.services.covenants.GiftsRoute.pending.compareAndSet(true, false) -> WalletRoutes.GIFTS
+            else -> null
+        }
+        if (route != null) navController.navigate(route) { launchSingleTop = true }
+    }
+
     // Pull to refresh (iOS 5b7c772c `scanAndRefresh`, audit #18): the balances are read first and
     // the spinner ends there; then every address is scanned for what it holds (Kaspa's Discover
     // and kUSDT's, side by side), shown under the Assets row, and the balances read again.
@@ -203,6 +254,9 @@ fun WalletScreen(
     val cardPrice by portfolioViewModel.currentPriceUsd.collectAsState()
     LaunchedEffect(cardPrice) { priceViewModel.refreshIfStale() }
     val coldAccounts by coldStorageViewModel.accounts.collectAsState()
+    // multisig wallets too, on mainnet (iOS 345a03c3)
+    val multisigWallets by hiltViewModel<com.kachat.app.viewmodels.MultisigViewModel>().manager.wallets.collectAsState()
+    val coldStorageCount = coldAccounts.size + if (com.kachat.app.services.MultisigManager.isAvailable) multisigWallets.size else 0
 
     // The Your Usernames square's count: the account's .kachat names (in grace included, lapsed
     // not; 0 where the registry isn't launched) - iOS 518fdc8c `YourDomainsCard`.
@@ -218,6 +272,22 @@ fun WalletScreen(
     val expiredNamesVm: KachatExpiredNamesViewModel = hiltViewModel()
     val expiredNames by expiredNamesVm.model.expired.collectAsState()
     val domainsCount = com.kachat.app.services.kachatnames.KachatExpiredNamesModel.usernamesCount(kachatOwnedCount, expiredNames.size)
+
+    // Under Kaspa Gifts: what's still waiting to be opened, else how many were given; under Covenants: what's
+    // under a rule, else how many there are (iOS bbb15042 `KaspaGiftsWaitingText`, `MoneyRulesText`).
+    val giftsGiven by giftViewModel.manager.given.collectAsState()
+    val giftStates by giftViewModel.manager.states.collectAsState()
+    val giftsText = remember(giftsGiven, giftStates) {
+        val locked = KaspaGiftManager.lockedSompi(giftsGiven, giftStates)
+        if (locked > 0L) "${KaspaUnit.plain(locked)} ${KaspaUnit.symbol}" else "${KaspaGiftManager.sent(giftsGiven, giftStates).size}"
+    }
+    val ruledSompi by waitingPeriodViewModel.manager.totalSompi.collectAsState()
+    val ruleWaits by waitingPeriodViewModel.manager.waits.collectAsState()
+    LaunchedEffect(address) {
+        if (address == null) return@LaunchedEffect
+        launch { quietly { giftViewModel.manager.run() } }
+        launch { quietly { waitingPeriodViewModel.manager.run() } }
+    }
 
     // Notifications (Kaspa and kUSDT received), for the Notifications page.
     val notifCenterVm: com.kachat.app.viewmodels.NotificationCenterViewModel = hiltViewModel()
@@ -291,13 +361,13 @@ fun WalletScreen(
                             refreshBalance = { viewModel.refreshBalanceAndAwait() },
                         )
                     }
-                    // Portfolio, Cold Storage, Your Usernames and Buy/Sell History as squares, two
-                    // across (iOS a512e744 `squares`; full-width rows before). Portfolio and Cold
-                    // Storage left Kaspa Hub for here.
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Portfolio, Cold Storage, Your Usernames, Buy/Sell History, Kaspa Gifts and Covenants as
+                    // squares, three across (iOS bbb15042 `squares`, owner 2026-12-03, so that all of Wallet
+                    // fits the screen; two across before). Portfolio and Cold Storage left Kaspa Hub for here.
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             WalletSquare(
                                 title = stringResource(R.string.portfolio),
@@ -309,15 +379,10 @@ fun WalletScreen(
                             WalletSquare(
                                 title = stringResource(R.string.cold_storage),
                                 icon = com.kachat.app.ui.theme.IosSymbols.LockShield,
-                                detail = "${coldAccounts.size}",
+                                detail = "$coldStorageCount",
                                 onClick = { navController.navigate(WalletRoutes.COLD_STORAGE) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
                             // Your Usernames (iOS 518fdc8c YourDomainsCard), as KaPay's Wallet tab has it.
                             WalletSquare(
                                 title = stringResource(R.string.names54_your_usernames),
@@ -330,11 +395,32 @@ fun WalletScreen(
                                     { KachatExpiredCountPill(expiredNames.size) }
                                 } else null,
                             )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             WalletSquare(
                                 title = stringResource(R.string.buysell_history),
                                 icon = Icons.Filled.History,
                                 detail = "${swapService.history.size}",
                                 onClick = { swapStart = SwapStart.HISTORY },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            WalletSquare(
+                                title = stringResource(R.string.covuibb_kaspa_gifts),
+                                icon = Icons.Outlined.CardGiftcard,
+                                detail = giftsText,
+                                onClick = { navController.navigate(WalletRoutes.GIFTS) },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            WalletSquare(
+                                title = stringResource(R.string.covuibb_covenants),
+                                icon = Icons.Filled.HourglassEmpty,
+                                detail = if (ruledSompi > 0L) "${KaspaUnit.plain(ruledSompi)} ${KaspaUnit.symbol}"
+                                    else if (com.kachat.app.services.covenants.WaitingPeriodManager.IS_COMING_SOON) stringResource(R.string.coming_soon)
+                                    else "${ruleWaits.size}",
+                                onClick = { navController.navigate(WalletRoutes.COVENANTS) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -456,6 +542,10 @@ private fun ReceiveSwitcherSheet(
     val latestOnWarmed by rememberUpdatedState(onWarmed)
     /** The account the sheet opened on: answers for another one are dropped. */
     val account = remember { chattingAddress }
+    /** Receive Kaspa Gift, tapped: the camera takes the sheet over (iOS bbb15042). */
+    var receivesGift by remember { mutableStateOf(false) }
+    /** A gift is being opened: the sheet stays. */
+    var opensGift by remember { mutableStateOf(false) }
 
     // Reveals the fresh address shown, once: watched for payments, off Manage Addresses until
     // something lands (resolveFreshReceiveAddress(revealing = true), the same rules as before).
@@ -502,14 +592,17 @@ private fun ReceiveSwitcherSheet(
         freshLabel = freshAddress?.let { viewModel.ownAddressLabel(it) }
     }
     // handed out once it has been on screen a moment; leaving it sooner reveals nothing (L9)
-    LaunchedEffect(page, freshAddress, offersFresh) {
-        if (page != ReceivePage.FRESH || !offersFresh || freshAddress == null || revealed) return@LaunchedEffect
+    LaunchedEffect(page, freshAddress, offersFresh, receivesGift) {
+        if (receivesGift || page != ReceivePage.FRESH || !offersFresh || freshAddress == null || revealed) return@LaunchedEffect
         delay(RECEIVE_REVEAL_AFTER_MS)
         revealFresh()
     }
-    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true, qrScreen = true) { close ->
+    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = !opensGift, qrScreen = true) { close ->
         BackHandler(onBack = close)
-        Column(Modifier.fillMaxSize().background(qrScreenBackground())) {
+        SendStepTransition(step = receivesGift, order = { if (it) 1 else 0 }, modifier = Modifier.fillMaxSize()) { gift ->
+        if (gift) {
+            KaspaGiftReceive(viewModel, onClose = close, onBusyChange = { opensGift = it })
+        } else Column(Modifier.fillMaxSize().background(qrScreenBackground())) {
             SendStepHeader(stringResource(R.string.wallet_receive))
             // two buttons, Fresh Address on the left (owner, 2026-12-01), as Send's From step;
             // none without spending keys (D1)
@@ -556,7 +649,14 @@ private fun ReceiveSwitcherSheet(
                     }
                 }
             }
+            Box(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
+                CovenantCapsule(
+                    stringResource(R.string.covuibb_receive_kaspa_gift), Icons.Filled.CardGiftcard, isFilled = false,
+                    modifier = Modifier.fillMaxWidth(), height = 50.dp,
+                ) { receivesGift = true }
+            }
             SheetPinnedCapsuleButton(stringResource(R.string.done), onClick = close, onQrScreen = true)
+        }
         }
     }
 }

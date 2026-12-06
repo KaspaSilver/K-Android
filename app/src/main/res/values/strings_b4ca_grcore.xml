@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">Your message is too long. Make it shorter and try again.</string>
+    <string name="grcoreb4_busy">Lots of people are asking right now. Try again in a minute.</string>
+    <string name="grcoreb4_own_link">This is your own gift request link.</string>
+    <string name="grcoreb4_already_asked">You\'ve already asked for a gift with this link.</string>
+    <string name="grcoreb4_phone_records">K couldn\'t read this phone\'s records. Unlock your phone and try again.</string>
+    <string name="grcoreb4_request_sent">Gift Request Sent</string>
+    <string name="grcoreb4_request_went_out">Your gift request went out. If they send you Kaspa, you\'ll get a notification.</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">Taken Out of a Request Pot</string>
+</resources>

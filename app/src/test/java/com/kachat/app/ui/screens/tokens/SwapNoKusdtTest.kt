@@ -38,16 +38,15 @@ class SwapNoKusdtTest {
 
     @Test
     fun noKusdtNoteSitsInTheChainWhereIosHasIt() {
-        assertEquals(SwapFormKasNote.NO_KUSDT, swapFormKasNote(true, false, null, null, lacksKusdt = true))
-        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(true, false, null, null, lacksKusdt = false))
+        assertEquals(SwapFormKasNote.NO_KUSDT, swapFormKasNote(true, false, null, lacksKusdt = true))
+        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(true, false, null, lacksKusdt = false))
         // the red notes before it still win
         val kept = SwapService.kasKeptForBuy
-        assertEquals(SwapFormKasNote.CANT_BUY, swapFormKasNote(true, true, kept, null, lacksKusdt = true))
-        // (a sale too big for its address is said on the address step now: iOS 46bde0ad L6)
-        assertEquals(SwapFormKasNote.NO_KUSDT, swapFormKasNote(false, true, 100L, 101L, lacksKusdt = true))
+        assertEquals(SwapFormKasNote.CANT_BUY, swapFormKasNote(true, true, kept, lacksKusdt = true))
+        assertEquals(SwapFormKasNote.NO_KUSDT, swapFormKasNote(false, true, 100L, lacksKusdt = true))
         // and it takes Max keeps…'s place
-        assertEquals(SwapFormKasNote.NO_KUSDT, swapFormKasNote(true, true, kept + 1, null, lacksKusdt = true))
-        assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, kept + 1, null, lacksKusdt = false))
+        assertEquals(SwapFormKasNote.NO_KUSDT, swapFormKasNote(true, true, kept + 1, lacksKusdt = true))
+        assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, kept + 1, lacksKusdt = false))
     }
 
     private val choices = kusdtDestinationChoices(

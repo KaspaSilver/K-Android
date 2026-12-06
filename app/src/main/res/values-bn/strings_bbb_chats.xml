@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chatsbb_group_chats">গ্রুপ চ্যাট</string>
+    <string name="chatsbb_search_group_chats">গ্রুপ চ্যাট খুঁজুন</string>
+    <string name="chatsbb_no_group_chats">এখনো কোনো গ্রুপ চ্যাট নেই</string>
+</resources>

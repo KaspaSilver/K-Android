@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap: From on a Kaspa sale; Import Address (iOS bbb15042) -->
+<resources>
+    <string name="swapbb_another_wallet">Ví khác</string>
+    <string name="swapbb_another_wallet_sub">Kaspa nằm trong một ví ngoài K. Bạn thanh toán từ đó tới một địa chỉ kèm mã QR.</string>
+    <string name="swapbb_most_can_send">Sau phí mạng, %1$s gửi được nhiều nhất là %2$s.</string>
+    <string name="swapbb_another_wallet_note">Khi hoán đổi, bạn nhận được địa chỉ và mã QR để thanh toán từ ví kia. Nếu ChangeNOW phải trả lại Kaspa, nó sẽ về địa chỉ trò chuyện của bạn.</string>
+    <string name="swapbb_send_at_least">Gửi ít nhất %1$s.</string>
+    <string name="swapbb_fetching_transactions_n">Đang tải giao dịch… (%1$d)</string>
+</resources>

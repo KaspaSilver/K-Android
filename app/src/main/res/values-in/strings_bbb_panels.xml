@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Address pages and cards (iOS e36493c5, bbb15042) -->
+    <string name="panelsbb_kind_message">Pesan K</string>
+    <string name="panelsbb_kind_post">Postingan</string>
+    <string name="panelsbb_kind_public_chat">Obrolan Publik</string>
+    <string name="panelsbb_kind_kusdt">Transfer kUSDT</string>
+    <string name="panelsbb_kind_swap">Penukaran</string>
+    <string name="panelsbb_kind_chess">Langkah Catur</string>
+    <string name="panelsbb_kind_arcade">Skor Arcade</string>
+    <string name="panelsbb_kind_mining">Hadiah Penambangan</string>
+    <string name="panelsbb_kind_gift_sent">Hadiah Kaspa Dikirim</string>
+    <string name="panelsbb_kind_gift_opened">Hadiah Kaspa Dibuka</string>
+    <string name="panelsbb_kind_gift_returned">Hadiah Kaspa Kembali</string>
+    <string name="panelsbb_name_this_address">Beri Nama Alamat Ini</string>
+    <string name="panelsbb_scan_kcc3_qr">Pindai QR alamat KCC-3 di KasSigner Anda</string>
+    <string name="panelsbb_kpub_as_qr">Kodenya harus dari kpub as QR di KasSigner Anda, bukan kpub Multisig QR.</string>
+</resources>

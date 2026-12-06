@@ -2,7 +2,6 @@
 <!-- Cold Storage account cards, in-place rename (iOS b49a021d) -->
 <resources>
     <string name="cold_hide_funded_refused">Kaspa가 있는 주소는 목록에 남습니다.</string>
-    <string name="cold_remove_account">계정 제거</string>
     <string name="cold_kpub_qr">kpub QR</string>
     <string name="cold_alerts_on">알림 켬</string>
     <string name="cold_alerts_off">알림 끔</string>

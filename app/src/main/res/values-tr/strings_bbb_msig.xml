@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">Bu bir multisig anahtarı. Bununla oluşturulan bir hesaba gönderilen Kaspa harcanamaz. KasSigner\'da kpub as QR\'ı seç.</string>
+</resources>

@@ -29,7 +29,19 @@ object BroadcastPushPreview {
         return text.startsWith("{") && text.replace(" ", "").contains("\"type\":\"edit\"")
     }
 
-    fun clean(body: String): String {
+    /** "🎁 Sent you a Kaspa gift" for a message holding a gift link, else null: its text is what
+     *  opens the gift, so it never reaches a banner (iOS 7d1617b9 `paymentRequestPreviewText`). */
+    fun giftPreview(text: String): String? {
+        if (!com.kachat.app.services.covenants.KaspaGiftLink.isIn(text)) return null
+        return runCatching { com.kachat.app.services.covenants.KaspaGiftLink.preview(AppText.context(), text, sentYou = true) }
+            .getOrNull() ?: "🎁 Sent you a Kaspa gift"
+    }
+
+    /** A gift link in what's shown, or anywhere in the body as it came, is never shown (iOS f5def5c8
+     *  `publicChatPreviewText`). */
+    fun clean(body: String): String = readable(body).let { giftPreview(it) ?: giftPreview(body) ?: it }
+
+    private fun readable(body: String): String {
         var text = body.trim()
 
         // The whole on-chain payload, prefix and room name included: keep what follows them.

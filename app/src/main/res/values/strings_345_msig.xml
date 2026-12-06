@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- KasSigner multisig below the screens (iOS 345a03c3). English only until the owner settles the design. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- MultisigGroup.GroupError -->
+    <string name="msig345_not_a_descriptor">That isn\'t a KasSigner multisig descriptor.</string>
+    <string name="msig345_bad_key">That isn\'t a multisig kpub from KasSigner.</string>
+    <string name="msig345_not_a_cosigner_key">That\'s a watch-only kpub, not a multisig one. A wallet made with it could never be spent. On KasSigner, choose kpub Multisig QR.</string>
+    <string name="msig345_repeated_key">That key is already in this wallet.</string>
+    <string name="msig345_key_count">A multisig wallet takes 2 to 5 keys.</string>
+    <string name="msig345_threshold">The signatures needed must be between 1 and the number of keys.</string>
+    <!-- MultisigTransaction.Failure -->
+    <string name="msig345_not_a_request">That isn\'t a multisig transaction K can read.</string>
+    <string name="msig345_other_wallet">That transaction doesn\'t spend from this multisig wallet.</string>
+    <string name="msig345_bad_signature">A signature in it is wrong, so it won\'t be used. Sign again on KasSigner.</string>
+    <string name="msig345_other_transaction">That\'s a different transaction from the one shown here, so it won\'t be used.</string>
+    <string name="msig345_nothing_new">There\'s no new signature in it. Sign with another cosigner\'s KasSigner.</string>
+    <string name="msig345_not_complete">It doesn\'t have enough signatures yet.</string>
+    <!-- MultisigManager.Failure -->
+    <string name="msig345_unreadable">Couldn\'t read this wallet\'s coins. Check your connection and try again.</string>
+    <string name="msig345_no_coins">This wallet has no Kaspa to send.</string>
+    <string name="msig345_too_many_coins">That amount needs more coins than KasSigner can sign at once. Send a smaller amount.</string>
+    <string name="msig345_coins_gone">This transaction\'s Kaspa isn\'t there any more. Another signer may have just sent it: check that it arrived before you make a new one.</string>
+    <string name="msig345_change_out_of_reach">Don\'t sign this one. It sends this wallet\'s own Kaspa to an address so far ahead that nobody\'s K would find it. Ask whoever made it to make a new one.</string>
+    <!-- names -->
+    <string name="msig345_your_kassigner">Your KasSigner</string>
+    <string name="msig345_cosigner_n">Cosigner %1$d</string>
+    <string name="msig345_multisig_n">Multisig %1$d</string>
+    <!-- the signing screen -->
+    <string name="msig345_already_sent">Already Sent</string>
+    <!-- MultisigText -->
+    <string name="msig345_signatures_progress">%1$d of %2$d signatures</string>
+</resources>

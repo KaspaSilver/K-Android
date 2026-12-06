@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Account > Switch Account, the kUSDT guide (iOS 345a03c3, audit 2026-12-03 M11, L18) -->
+    <string name="shell345_switch_account">アカウントを切り替え</string>
+    <string name="shell345_kusdt_guide_swapping">KASとkUSDTをスワップするには、ウォレットタブで「取引」、「スワップ」の順にタップしてください。プールに追加するには、kUSDTの管理画面で「Trestly を開く」をタップすると、選んだアドレスにつながった状態でTrestly自身のサイトがK内で開きます。</string>
+    <string name="shell345_token_empty">新しいアドレスで受け取るか、ウォレットタブで「取引」、「スワップ」の順にタップしてください。</string>
+</resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">Vos invitations</string>
+    <string name="invui7e_couldnt_make">Impossible de créer l\'invitation</string>
+    <string name="invui7e_shared_pot">Cagnotte commune</string>
+    <string name="invui7e_pot_note">Chaque invitation en sort. Tout le monde peut l\'alimenter, et le réseau n\'en laisse sortir que des invitations : une par semaine pour chaque nom d\'utilisateur, jusqu\'à 5 en réserve. Une invitation que personne n\'ouvre en 30 jours retourne à la cagnotte. Renouveler, mettre en vente ou déplacer un nom d\'utilisateur remet son compteur à zéro.</string>
+    <string name="invui7e_invites_ready">Invitations prêtes</string>
+    <string name="invui7e_each_gives">Chacune donne à un nouveau %1$s pour démarrer, pris dans la cagnotte commune.</string>
+    <string name="invui7e_own_a_username">Ayez un nom d\'utilisateur pour en créer : une par semaine, jusqu\'à 5 en réserve.</string>
+    <string name="invui7e_next_one_comes">La prochaine arrive %1$s.</string>
+    <string name="invui7e_add_to_the_pot">Ajouter à la cagnotte</string>
+    <string name="invui7e_making">Création…</string>
+    <string name="invui7e_invite_someone">Inviter quelqu\'un</string>
+    <string name="invui7e_keep_note">Invitations prêtes : %1$s. Renouveler, mettre en vente ou déplacer ce nom d\'utilisateur remet son compteur à zéro, alors gardez-les d\'abord.</string>
+    <string name="invui7e_keeping">Mise à l\'abri…</string>
+    <string name="invui7e_keep_them">Les garder</string>
+    <string name="invui7e_invite">Inviter</string>
+    <string name="invui7e_going_back">Non ouverte. Elle retourne à la cagnotte.</string>
+    <string name="invui7e_not_opened_yet">Pas encore ouverte. Retour à la cagnotte le %1$s.</string>
+    <string name="invui7e_back_in_the_pot">Retournée à la cagnotte</string>
+    <string name="invui7e_for_someone_new">%1$s pour un nouveau</string>
+    <string name="invui7e_qr_note">Envoyez le lien à quelqu\'un qui n\'est pas encore sur K, ou faites-le scanner. Le premier à l\'ouvrir reçoit les Kaspa, alors ne le publiez pas.</string>
+    <string name="invui7e_cancel_this_invite">Annuler cette invitation</string>
+    <string name="invui7e_cancel_this_invite_q">Annuler cette invitation ?</string>
+    <string name="invui7e_cancel_note">Son lien et son code QR ne fonctionnent plus, et les Kaspa retournent à la cagnotte commune, pas à vous.</string>
+    <string name="invui7e_say_hi">Dire bonjour</string>
+    <string name="invui7e_still_on_its_way">Cette invitation est encore en route. Patientez un instant.</string>
+    <string name="invui7e_invited_you_by">%1$s vous a invité sur K, avec %2$s pour démarrer.</string>
+    <string name="invui7e_invited_you">Vous êtes invité sur K, avec %1$s pour démarrer.</string>
+    <string name="invui7e_its_yours">C\'est à vous. C\'est sur votre adresse de discussion, et ça paie vos premiers messages.</string>
+    <string name="invui7e_already_opened">Cette invitation a déjà été ouverte.</string>
+    <string name="invui7e_went_back">Cette invitation n\'a pas été ouverte à temps, elle est donc retournée à la cagnotte.</string>
+    <string name="invui7e_onboarding_banner">Vous êtes invité sur K, avec un peu de Kaspa pour démarrer. Créez un compte pour l\'ouvrir.</string>
+    <string name="invui7e_becomes_invites">Cela devient des invitations pour de nouvelles personnes. Personne ne peut le retirer, vous non plus.</string>
+</resources>

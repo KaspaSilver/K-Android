@@ -72,6 +72,21 @@ data class KaChatBot(
             return all.firstOrNull { it.address.lowercase() == key }
         }
 
+        /** [address]'s bot name as a string resource, or null when it is no bot (iOS `BotNames`,
+         *  7e0a520b). */
+        @StringRes
+        fun nameRes(address: String): Int? = bot(address)?.nameRes
+
+        /**
+         * What [address] is called when it is a bot, else null: its own name, locked in (owner,
+         * iOS 7e0a520b `KaChatBot.name(for:)`). Read before any contact, Address Book or username
+         * name, in K and in its notifications.
+         */
+        fun name(address: String): String? {
+            val res = nameRes(address) ?: return null
+            return runCatching { com.kachat.app.util.tr(res) }.getOrNull()
+        }
+
         /** True for a bot's address. A bot is its own row in Chats, always there: it can be
          *  pinned but not deleted (iOS db9dc228, owner 2026-12-02). */
         fun isBot(address: String): Boolean = address.lowercase() in addresses

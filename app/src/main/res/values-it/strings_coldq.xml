@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">Scansiona un indirizzo KCC-3 dalla schermata degli indirizzi di KasSigner.</string>
     <string name="coldq_stop_watching">Smetti di monitorare</string>
     <string name="coldq_stop_watching_subtitle">Rimuove questo indirizzo quantistico dall\'account. Scansionalo di nuovo per aggiungerlo ancora.</string>
-    <string name="coldq_address_header">Indirizzo resistente ai quanti</string>
-    <string name="coldq_address_footer">Su KasSigner, apri l\'indirizzo KCC-3 che vuoi e scansiona il suo codice QR. La sua chiave resta sul dispositivo finché l\'indirizzo non spende.</string>
     <string name="coldq_number_header">Numero dell\'indirizzo su KasSigner</string>
     <string name="coldq_add_title">Aggiungi indirizzo quantistico</string>
     <string name="coldq_number_not_whole">Il numero dell\'indirizzo deve essere un numero intero.</string>
     <string name="coldq_needs_v11">Richiede KasSigner v1.1 o successivo, che firma gli indirizzi resistenti ai quanti (KCC-3).</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner non ha restituito lo script della chiave per questo indirizzo resistente ai quanti, quindi non verrà trasmessa. Verifica che il dispositivo usi KasSigner v1.1 o successivo e contenga questo indirizzo.</string>
     <string name="coldq_error_unexpected_covenant">La transazione firmata aggiunge condizioni di covenant che questo invio non ha mai chiesto, quindi non verrà trasmessa.</string>
     <string name="coldq_label_receive">Indirizzo quantistico</string>

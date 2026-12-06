@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">準備できた招待はまだありません。</string>
+    <string name="inv7e_pot_too_low">共有プールがいま足りません。招待は保存されたままです。</string>
+    <string name="inv7e_network_busy">ネットワークが混み合っています。招待は無事です。少し待ってからもう一度お試しください。</string>
+    <string name="inv7e_invite_gone">この招待はもうありません。開けられたか、プールに戻った可能性があります。</string>
+    <string name="inv7e_own_invite">これはあなた自身の招待です。新しい人に送ってください。</string>
+    <string name="inv7e_opened_one">この電話ではすでに招待が開けられています。招待は新しい人向けです。</string>
+    <string name="inv7e_your_invite_was_opened">あなたの招待が開けられました</string>
+    <string name="inv7e_someone_new_is_on_k">あなたのおかげで新しい人がKに来ました。</string>
+    <string name="inv7e_invite_to_k">Kへの招待</string>
+    <string name="inv7e_sent_you_an_invite">招待を送りました</string>
+    <string name="inv7e_invite_link">招待リンク</string>
+    <string name="inv7e_for_someone_new">新しい人向け。最初に開けた人がもらえます。</string>
+    <string name="inv7e_invites">招待</string>
+    <string name="inv7e_history_invite_added">招待プールに追加</string>
+    <string name="inv7e_history_invite_opened">招待が開かれました</string>
+    <string name="inv7e_not_new">招待は新しい人向けです。あなたはすでにユーザー名を持っています。</string>
+</resources>

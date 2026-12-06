@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">Undangan Anda</string>
+    <string name="invui7e_couldnt_make">Tidak Bisa Membuat Undangan</string>
+    <string name="invui7e_shared_pot">Dana Bersama</string>
+    <string name="invui7e_pot_note">Setiap undangan berasal dari sini. Siapa pun boleh menambah, dan jaringan tidak membiarkan apa pun keluar selain undangan: satu per minggu untuk setiap nama pengguna, maksimal 5 tersimpan. Undangan yang tidak dibuka siapa pun dalam 30 hari kembali ke dana. Memperpanjang, menjual, atau memindahkan nama pengguna mengulang hitungannya.</string>
+    <string name="invui7e_invites_ready">Undangan Siap</string>
+    <string name="invui7e_each_gives">Masing-masing memberi orang baru %1$s untuk memulai, dari dana bersama.</string>
+    <string name="invui7e_own_a_username">Miliki nama pengguna untuk membuatnya: satu per minggu, maksimal 5 tersimpan.</string>
+    <string name="invui7e_next_one_comes">Berikutnya datang %1$s.</string>
+    <string name="invui7e_add_to_the_pot">Tambah ke Dana</string>
+    <string name="invui7e_making">Membuat…</string>
+    <string name="invui7e_invite_someone">Undang Seseorang</string>
+    <string name="invui7e_keep_note">Undangan siap: %1$s. Memperpanjang, menjual, atau memindahkan nama pengguna ini mengulang hitungannya, jadi simpan dulu undangannya.</string>
+    <string name="invui7e_keeping">Menyimpan…</string>
+    <string name="invui7e_keep_them">Simpan</string>
+    <string name="invui7e_invite">Undang</string>
+    <string name="invui7e_going_back">Belum dibuka. Akan kembali ke dana.</string>
+    <string name="invui7e_not_opened_yet">Belum dibuka. Kembali ke dana pada %1$s.</string>
+    <string name="invui7e_back_in_the_pot">Kembali ke dana</string>
+    <string name="invui7e_for_someone_new">%1$s untuk orang baru</string>
+    <string name="invui7e_qr_note">Kirim tautan ke orang yang belum di K, atau biarkan mereka memindainya. Yang pertama membukanya mendapat Kaspa, jadi jangan dipublikasikan.</string>
+    <string name="invui7e_cancel_this_invite">Batalkan Undangan Ini</string>
+    <string name="invui7e_cancel_this_invite_q">Batalkan Undangan Ini?</string>
+    <string name="invui7e_cancel_note">Tautan dan kode QR-nya berhenti berfungsi, dan Kaspa kembali ke dana bersama, bukan ke Anda.</string>
+    <string name="invui7e_say_hi">Sapa</string>
+    <string name="invui7e_still_on_its_way">Undangan ini masih dalam perjalanan. Tunggu sebentar.</string>
+    <string name="invui7e_invited_you_by">%1$s mengundang Anda ke K, dengan %2$s untuk memulai.</string>
+    <string name="invui7e_invited_you">Anda diundang ke K, dengan %1$s untuk memulai.</string>
+    <string name="invui7e_its_yours">Ini milik Anda. Ada di Alamat Obrolan Anda dan membayar pesan pertama Anda.</string>
+    <string name="invui7e_already_opened">Undangan ini sudah dibuka.</string>
+    <string name="invui7e_went_back">Undangan ini tidak dibuka tepat waktu, jadi kembali ke dana.</string>
+    <string name="invui7e_onboarding_banner">Anda diundang ke K, dengan sedikit Kaspa untuk memulai. Buat akun untuk membukanya.</string>
+    <string name="invui7e_becomes_invites">Menjadi undangan untuk orang baru. Tidak ada yang bisa mengambilnya lagi, termasuk Anda.</string>
+</resources>

@@ -42,6 +42,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.kachat.app.repository.AppSettingsRepository
+import com.kachat.app.services.covenants.KaspaGiftLinkRouter
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.viewmodels.ConnectionViewModel
@@ -77,7 +79,35 @@ import com.kachat.app.util.showAddressCopiedToast
  * newcomer wouldn't know what it means, so K starts on the default node and the choice lives in
  * Settings > Connection Settings > Node). The last step shares the chatting address.
  */
-private enum class WelcomeGuideStep { WELCOME, LANGUAGE, CURRENCY, FEES, ADDRESS_EXPLAINER, SHARE_ADDRESS }
+private enum class WelcomeGuideStep {
+    WELCOME, LANGUAGE, CURRENCY,
+    /** A new account made from a gift or invite link (owner, 2026-12-05; iOS d866f750): the gift, to open, right after the
+     *  currency (so its worth shows in it) and before How K Uses Kaspa. Only with such a link. */
+    GIFT,
+    FEES, ADDRESS_EXPLAINER, SHARE_ADDRESS,
+}
+
+/**
+ * The gift or invite link a new account came in with, taken from [KaspaGiftLinkRouter] for the guide's own step (iOS
+ * d866f750 `giftLink`, `giftLeftUnopened`). Held for the process rather than the screen: picking a language recreates the
+ * Activity and starts the guide again. Memory only, as the router's.
+ */
+/**
+ * A new account's onboarding run is on its way, from the moment the shell sends for it until the guide is up (iOS e15d1503
+ * `WelcomeGuideView.isOnboardingRunPending`): read live by the gift link host, which could run first and take the link, and
+ * the guide then skipped its gift or invite step.
+ */
+object WelcomeGuideRun {
+    @Volatile
+    var isOnboardingRunPending: Boolean = false
+}
+
+private object WelcomeGuideGift {
+    var link by mutableStateOf<KaspaGiftLinkRouter.Link?>(null)
+
+    /** Left on the gift step without opening it: shown again once the guide is done, as any waiting link. */
+    var leftUnopened by mutableStateOf(false)
+}
 
 /**
  * First-run guided walkthrough shown automatically right after an account is added — whether
@@ -110,9 +140,53 @@ fun WelcomeGuideScreen(
         // Swallowed - onboarding runs must reach Finish.
     }
 
+    // The gift or invite link this new account came with: the guide shows it itself, so nothing pops up over the guide or
+    // after it (iOS d866f750 `takeGiftLink`; K Desktop needed a toast for that).
+    val giftLink = if (isOnboardingRun) WelcomeGuideGift.link else null
+    LaunchedEffect(isOnboardingRun) {
+        if (!isOnboardingRun) return@LaunchedEffect
+        // up: the guide takes the link from here (iOS e15d1503)
+        WelcomeGuideRun.isOnboardingRunPending = false
+        KaspaGiftLinkRouter.pending.collect { pending ->
+            if (pending == null || WelcomeGuideGift.link != null || step.ordinal > WelcomeGuideStep.CURRENCY.ordinal) return@collect
+            KaspaGiftLinkRouter.pending.value = null
+            WelcomeGuideGift.leftUnopened = false
+            WelcomeGuideGift.link = pending
+        }
+    }
+    // The steps this run shows: the gift's only with a link (iOS d866f750 `order`).
+    val order = WelcomeGuideStep.entries.filter { it != WelcomeGuideStep.GIFT || giftLink != null }
+
     // One step back. Null at Welcome so the shared button row renders Previous disabled there.
-    val goBack: (() -> Unit)? = if (step == WelcomeGuideStep.WELCOME) null else {
-        { step = WelcomeGuideStep.entries[step.ordinal - 1] }
+    val goBack: (() -> Unit)? = order.indexOf(step).let { at ->
+        if (at <= 0) null else {
+            { step = order[at - 1] }
+        }
+    }
+
+    val sayHiContext = LocalContext.current.applicationContext
+    // The guide's end: a gift left unopened on its step comes up again now, as a link waiting for the guide always did
+    // (iOS d866f750 `finishGuide`).
+    val finish: () -> Unit = {
+        val held = WelcomeGuideGift.link
+        if (isOnboardingRun && held != null) {
+            // unless another link came in during the guide, which keeps its place (iOS b4ca4a7b)
+            if (WelcomeGuideGift.leftUnopened) KaspaGiftLinkRouter.pending.compareAndSet(null, held)
+            WelcomeGuideGift.link = null
+            WelcomeGuideGift.leftUnopened = false
+        }
+        // an invite opened in the guide, whose Say Hi was tapped: their chat, now the guide is out of the way (iOS b4ca4a7b,
+        // audit 2026-12-05-2 M14)
+        val hi = com.kachat.app.services.covenants.InviteSayHi.pending
+        com.kachat.app.services.covenants.InviteSayHi.pending = null
+        onFinished()
+        if (hi != null) {
+            // after the guide has gone, whatever becomes of this screen (iOS: 0.9 s)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                { openChatInKaChat(sayHiContext, hi) },
+                900L,
+            )
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -155,8 +229,21 @@ fun WelcomeGuideScreen(
                 WelcomeGuideStep.CURRENCY -> WelcomeGuideCurrencyStep(
                     walletViewModel = walletViewModel,
                     onPrevious = goBack,
-                    onNext = { step = WelcomeGuideStep.FEES }
+                    onNext = { step = if (giftLink == null) WelcomeGuideStep.FEES else WelcomeGuideStep.GIFT }
                 )
+                // The gift's own screen (iOS d866f750): its buttons go on with the guide instead of closing it.
+                WelcomeGuideStep.GIFT -> giftLink?.let { link ->
+                    com.kachat.app.ui.screens.covenants.GiftOrInviteContent(
+                        link = link,
+                        walletViewModel = walletViewModel,
+                        onClose = {},
+                        onBusyChange = {},
+                        onDone = { leftUnopened ->
+                            WelcomeGuideGift.leftUnopened = leftUnopened
+                            step = WelcomeGuideStep.FEES
+                        },
+                    )
+                }
                 WelcomeGuideStep.FEES -> WelcomeGuideFeesStep(
                     // "Change Chatting Address" is offered ONLY on import onboarding runs: a
                     // freshly created wallet has nothing but index 0, and a Help replay must never
@@ -181,7 +268,7 @@ fun WelcomeGuideScreen(
                         // Reaching Finish is what completes an onboarding run — clear the
                         // persisted re-presentation marker (no-op on replays, which never set it).
                         walletViewModel.clearOnboardingWizardPending()
-                        onFinished()
+                        finish()
                     }
                 )
             }
@@ -495,7 +582,7 @@ private fun WelcomeGuideFeesStep(
 /**
  * Share Your Chatting Address, the guide's last step (iOS 824a30bb `shareAddressStep`): its QR,
  * the address, Share (the system share sheet) and Copy Share Link, as Profile's Share Profile has
- * them (the same kachat.app link), then Finish.
+ * them (the same link), then Finish.
  */
 @Composable
 private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> Unit)?, onNext: () -> Unit) {

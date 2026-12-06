@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dock with Posts, accounts on a hold of Profile, the message + panel (iOS 1de489f0) -->
+    <string name="dock12_hub_sections_footer">একটি বিভাগ চালু থাকলে Kaspa Hub সরাসরি সেটি খোলে। কোনোটি না থাকলে Kaspa Hub ডক থেকে সরে যায়।</string>
+    <string name="dock12_use_my_chatting_address">আমার চ্যাট ঠিকানা ব্যবহার করুন</string>
+    <string name="dock12_last_24_hours">গত ২৪ ঘণ্টা</string>
+</resources>

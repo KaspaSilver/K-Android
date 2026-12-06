@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Propina</string>
     <string name="kaposts_tips">Propinas</string>
     <string name="kaposts_tips_from">Propinas desde</string>
-    <string name="kaposts_tips_from_footnote">Las propinas desde tu Chatting Address cuentan en la publicación y apareces como quien dio propina. Desde otra dirección una propina es privada: el autor la recibe y la ve en vuestro chat, pero no cuenta en la publicación ni te nombra. Una propina en un chat también sale de aquí.</string>
+    <string name="kaposts_tips_from_footnote">Las propinas desde tu Chatting Address cuentan en la publicación y apareces como quien dio propina. Desde otra dirección una propina es privada: el autor la recibe y la ve en vuestro chat, pero no cuenta en la publicación ni te nombra.</string>
     <string name="kaposts_tips_from_not_available">No disponible</string>
     <string name="kaposts_who_tipped">Quién dio propina a esta publicación</string>
     <string name="kn53_kaplay_beat_in_move">Vence a %1$s en %2$d movimiento</string>

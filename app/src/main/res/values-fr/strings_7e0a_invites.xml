@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">Aucune invitation n\'est prête pour l\'instant.</string>
+    <string name="inv7e_pot_too_low">La cagnotte commune est trop basse pour le moment. Vos invitations restent enregistrées.</string>
+    <string name="inv7e_network_busy">Le réseau est occupé. Vos invitations sont en sécurité. Réessayez dans un instant.</string>
+    <string name="inv7e_invite_gone">Cette invitation n\'existe plus. Elle a peut-être été ouverte ou retournée à la cagnotte.</string>
+    <string name="inv7e_own_invite">C\'est votre propre invitation. Envoyez-la à quelqu\'un de nouveau.</string>
+    <string name="inv7e_opened_one">Une invitation a déjà été ouverte sur ce téléphone. Elles sont pour les nouveaux.</string>
+    <string name="inv7e_your_invite_was_opened">Votre invitation a été ouverte</string>
+    <string name="inv7e_someone_new_is_on_k">Quelqu\'un de nouveau est sur K grâce à vous.</string>
+    <string name="inv7e_invite_to_k">Invitation à K</string>
+    <string name="inv7e_sent_you_an_invite">Vous a envoyé une invitation</string>
+    <string name="inv7e_invite_link">Lien d\'invitation</string>
+    <string name="inv7e_for_someone_new">Pour un nouveau. Le premier à l\'ouvrir la reçoit.</string>
+    <string name="inv7e_invites">Invitations</string>
+    <string name="inv7e_history_invite_added">Ajouté à la cagnotte des invitations</string>
+    <string name="inv7e_history_invite_opened">Invitation ouverte</string>
+    <string name="inv7e_not_new">Les invitations sont pour les nouveaux. Vous avez déjà un nom d\'utilisateur.</string>
+</resources>

@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">此帖子已在服务器上取消，因此不会发出。</string>
     <string name="posts46_changes_in_drafts">你的更改已保存在草稿中。</string>
     <string name="posts46_changes_in_account_drafts">你的更改已保存在该账户的草稿中。</string>
-    <string name="posts46_turn_off_title">关闭帖子？</string>
-    <string name="posts46_turn_off_button">关闭帖子</string>
-    <string name="posts46_turn_off_one">1 条定时帖子将被取消。其文字会保留在草稿中。</string>
-    <string name="posts46_turn_off_many">%1$d 条定时帖子将被取消。其文字会保留在草稿中。</string>
 </resources>

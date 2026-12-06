@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dock with Posts, accounts on a hold of Profile, the message + panel (iOS 1de489f0) -->
+    <string name="dock12_hub_sections_footer">لو قسم واحد شغال، Kaspa Hub هيفتحه على طول. لو مفيش ولا قسم، Kaspa Hub هيختفي من الشريط.</string>
+    <string name="dock12_use_my_chatting_address">استخدم عنوان الدردشة بتاعي</string>
+    <string name="dock12_last_24_hours">آخر 24 ساعة</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">Kaspa 선물</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">Kaspa 선물을 보냈습니다</string>
+    <string name="covcorebb_your_gift_came_back">선물이 돌아왔습니다</string>
+    <string name="covcorebb_nobody_opened_your_gift">아무도 선물 링크를 열지 않아 %1$s이(가) 다시 내 것이 되었습니다.</string>
+    <string name="covcorebb_gift_gone">이 선물은 더 이상 없습니다. 열렸거나 돌아갔을 수 있습니다.</string>
+    <string name="covcorebb_sign_in_again">다시 로그인한 후 시도하세요.</string>
+    <string name="covcorebb_send_at_least">최소 %1$s 이상 보내세요.</string>
+    <string name="covcorebb_leave_at_least">최소 %1$s을(를) 남기거나 모두 보내세요.</string>
+    <string name="covcorebb_more_than_rule_holds">이 규칙에 있는 것보다 많습니다.</string>
+    <string name="covcorebb_one_send_can_carry">한 번에 여기서 %1$s까지 보낼 수 있습니다. 나머지는 그다음에 보내세요.</string>
+    <string name="covcorebb_already_left_or_back">이미 나갔거나 돌아왔습니다.</string>
+    <string name="covcorebb_your_send_left">송금이 나갔습니다</string>
+    <string name="covcorebb_on_its_way_to">%1$s이(가) %2$s에게 가는 중입니다.</string>
+    <string name="covcorebb_your_send_can_leave">이제 송금이 나갈 수 있습니다</string>
+    <string name="covcorebb_open_k_for_a_moment">K를 잠깐 열면 %1$s이(가) %2$s에게 갑니다.</string>
+    <string name="covcorebb_a_send_was_started">송금이 시작되었습니다</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s이(가) %2$s에게 가려고 대기 중이며, 이 휴대폰에서 시작한 것이 아닙니다. 내가 아닌가요? 지갑 > Covenants에서 취소하세요.</string>
+</resources>

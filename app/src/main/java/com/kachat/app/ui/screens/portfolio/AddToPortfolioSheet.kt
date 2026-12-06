@@ -208,7 +208,9 @@ fun AddToPortfolioSheet(
     // A swap paid in dollars carries its own price, used when the app counts in dollars too;
     // otherwise the day's price, as for any transaction (iOS 5d9bb760).
     var priceText by remember { mutableStateOf(PortfolioCandidateTransaction.presetPriceText(candidate, currencyCode).orEmpty()) }
-    var notes by remember { mutableStateOf(candidate.presetNotes.orEmpty()) }
+    // a swap's own note, else the transaction ID, as Import Address writes it (iOS bbb15042, owner
+    // 2026-12-04)
+    var notes by remember { mutableStateOf(candidate.presetNotes ?: candidate.txId) }
     var isLookingUpPrice by remember { mutableStateOf(false) }
     var alreadyAdded by remember { mutableStateOf(false) }
     // Set on the first Confirm tap, so a second tap before the sheet closes adds nothing (iOS 5848fb0).
@@ -362,12 +364,23 @@ fun AddToPortfolioSheet(
                                     if (isSaving) return@SheetBarButton
                                     val finalAmount = amount ?: return@SheetBarButton
                                     isSaving = true
+                                    // No price yet (the lookup still running, or it failed) and none
+                                    // typed: the row carries the import's "price loading" marker, so it
+                                    // reads as pending, not as bought for nothing, and the background
+                                    // backfill prices it by its date. A typed 0 is a price (iOS f5def5c8).
+                                    val typedNotes = notes.trim()
+                                    val priceMissing = type != "transfer" && total == null && priceText.trim().isEmpty()
+                                    val savedNotes = when {
+                                        !priceMissing -> typedNotes.ifEmpty { null }
+                                        typedNotes.isEmpty() -> com.kachat.app.repository.PRICE_LOADING_NOTE
+                                        else -> "$typedNotes · ${com.kachat.app.repository.PRICE_LOADING_NOTE}"
+                                    }
                                     viewModel.addTransaction(
                                         type = type,
                                         amountKas = finalAmount,
                                         fiatValue = total ?: 0.0,
                                         timestampMillis = timestamp,
-                                        notes = notes.trim().ifBlank { null },
+                                        notes = savedNotes,
                                         portfolioId = selectedId,
                                         sourceAddress = candidate.address.ifEmpty { null },
                                         sourceTxId = candidate.sourceTxId,

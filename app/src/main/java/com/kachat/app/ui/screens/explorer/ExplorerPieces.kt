@@ -19,6 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AlternateEmail
@@ -37,6 +44,7 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WavingHand
+import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -186,6 +194,18 @@ internal fun ExplorerTxKind.icon(): ImageVector = when (this) {
     ExplorerTxKind.KUSDT_SWAP -> Icons.Filled.Autorenew
     ExplorerTxKind.CHESS_MOVE -> Icons.Filled.GridOn
     ExplorerTxKind.ARCADE_STAMP -> Icons.Filled.SportsEsports
+    ExplorerTxKind.GIFT_SENT, ExplorerTxKind.GIFT_OPENED -> Icons.Filled.CardGiftcard
+    ExplorerTxKind.GIFT_RETURNED -> Icons.AutoMirrored.Filled.Undo
+    ExplorerTxKind.WAITING_ADDED, ExplorerTxKind.WAITING_HELD -> Icons.Filled.HourglassEmpty
+    ExplorerTxKind.WAITING_SENT -> Icons.Filled.HourglassBottom
+    ExplorerTxKind.WAITING_CANCELLED -> Icons.Filled.Close
+    // iOS 7e0a520b: plus, envelope.fill, arrow.uturn.backward
+    ExplorerTxKind.INVITE_ADDED -> Icons.Filled.Add
+    ExplorerTxKind.INVITE_MADE, ExplorerTxKind.INVITE_OPENED -> Icons.Filled.Email
+    ExplorerTxKind.INVITE_RETURNED -> Icons.AutoMirrored.Filled.Undo
+    // iOS b4ca4a7b: hand.raised.fill, arrow.uturn.backward
+    ExplorerTxKind.GIFT_REQUEST -> Icons.Filled.PanTool
+    ExplorerTxKind.GIFT_REQUEST_TAKEN_OUT -> Icons.AutoMirrored.Filled.Undo
     ExplorerTxKind.COINBASE -> Icons.Filled.Gavel
     ExplorerTxKind.OTHER -> ExplorerSymbols.CubeFill
 }
@@ -202,7 +222,17 @@ internal fun ExplorerKindBadge(kind: ExplorerTxKind, size: Dp) {
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(kind.icon(), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.5f))
+        if (kind == ExplorerTxKind.CHESS_MOVE) {
+            // chess' own icon, as in Arcade (iOS 345a03c3)
+            Icon(
+                com.kachat.app.ui.screens.chess.chessTabIconPainter(),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = com.kachat.app.ui.screens.chess.chessTabIconModifier(size * 0.44f),
+            )
+        } else {
+            Icon(kind.icon(), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.5f))
+        }
     }
 }
 

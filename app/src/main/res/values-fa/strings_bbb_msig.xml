@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">این یک کلید multisig است. کسپایی که به حساب ساخته‌شده با آن فرستاده شود قابل خرج نیست. در KasSigner گزینه kpub as QR را انتخاب کنید.</string>
+</resources>

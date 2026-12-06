@@ -217,12 +217,20 @@ class KaspadConnection internal constructor(
          *  `ExplorerBlockDetail.wanted`). */
         internal val fullBlockClients = java.util.concurrent.atomic.AtomicInteger(0)
 
+        /** The largest node answer taken over gRPC: 32 MB (iOS 7e0a520b
+         *  `maximumReceiveMessageLength`). */
+        internal const val GRPC_MAX_INBOUND_BYTES = 32 * 1024 * 1024
+
         private fun buildChannel(address: String, keepAliveSeconds: Long): ManagedChannel {
             val parsed = parseNodeAddress(address)
             val target = if (parsed != null) "${parsed.host}:${parsed.port}" else address
             val builder = ManagedChannelBuilder.forTarget(target)
             if (parsed?.secure == true) builder.useTransportSecurity() else builder.usePlaintext()
             return builder
+                // 4 MB by default: the coins of an address anyone can send to (the invite pot)
+                // could outgrow it, and an answer over the limit fails the call. As wRPC's
+                // (iOS 7e0a520b, audit 2026-12-04).
+                .maxInboundMessageSize(GRPC_MAX_INBOUND_BYTES)
                 // Connections (especially the trusted-node pin, which holds one connection open
                 // for its entire lifetime across ~30s idle gaps between probes) can go half-open
                 // - the OS drops the underlying socket (NAT/carrier idle timeout, Doze, network
@@ -706,7 +714,9 @@ class KaspadConnection internal constructor(
             gas = tx.gas
             tx.payload?.let { payload = it }
         }
-        return submitRpcTransaction(rpcTx, allowOrphan)
+        // Audit 2026-12-05 M1: the local id, which the node's answer must name.
+        val localTxId = runCatching { com.kachat.app.util.KaspaTransactionId.compute(tx) }.getOrNull()
+        return submitRpcTransaction(rpcTx, allowOrphan, expectedTxId = localTxId)
     }
 
     /**
@@ -715,7 +725,12 @@ class KaspadConnection internal constructor(
      * builders fill `computeBudget`, `covenant` and `storageMass` themselves
      * (`KachatNamesService.rpcTransaction`), which the v0 [RawTransaction] has no place for.
      */
-    suspend fun submitRpcTransaction(rpcTx: Rpc.RpcTransaction, allowOrphan: Boolean = false): String {
+    suspend fun submitRpcTransaction(
+        rpcTx: Rpc.RpcTransaction,
+        allowOrphan: Boolean = false,
+        /** The locally computed id; null takes the running submit's ([SubmitAnswers.expectedTxId]). */
+        expectedTxId: String? = null,
+    ): String {
         val response = call(
             timeoutMs = 15000,
             build = { id ->
@@ -738,7 +753,17 @@ class KaspadConnection internal constructor(
             currentCoroutineContext()[com.kachat.app.services.SubmitAnswers]?.note(address, verdict)
             throw IllegalStateException(response.error.message)
         }
-        return response.transactionId
+        // Audit 2026-12-05 M1: a success naming another id (or none) is not a success; this node
+        // is noted so its own mempool answer isn't taken as proof, and the caller gets the local id.
+        val answers = currentCoroutineContext()[com.kachat.app.services.SubmitAnswers]
+        val expected = expectedTxId?.takeIf { it.isNotEmpty() } ?: answers?.expectedTxId.orEmpty()
+        if (expected.isEmpty()) return response.transactionId
+        if (!com.kachat.app.services.SubmitConfirmation.answeredIdMatches(expected, response.transactionId)) {
+            answers?.noteMisanswer(address)
+            Log.w("KaspadConnection", "Submit to $address answered ${response.transactionId.take(12)} for ${expected.take(12)}: not counted as sent")
+            throw com.kachat.app.services.SubmitAnswerMismatchException(expected, response.transactionId)
+        }
+        return expected.lowercase()
     }
 
     /**

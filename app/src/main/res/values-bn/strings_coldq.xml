@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">KasSigner-এর ঠিকানা স্ক্রিন থেকে একটি KCC-3 ঠিকানা স্ক্যান করুন।</string>
     <string name="coldq_stop_watching">ওয়াচ করা বন্ধ করুন</string>
     <string name="coldq_stop_watching_subtitle">এই কোয়ান্টাম ঠিকানাটি অ্যাকাউন্ট থেকে সরায়। আবার যোগ করতে এটি আবার স্ক্যান করুন।</string>
-    <string name="coldq_address_header">কোয়ান্টাম-প্রতিরোধী ঠিকানা</string>
-    <string name="coldq_address_footer">KasSigner-এ আপনার পছন্দের KCC-3 ঠিকানাটি খুলুন এবং এর QR কোড স্ক্যান করুন। ঠিকানা থেকে খরচ না হওয়া পর্যন্ত এর চাবি ডিভাইসেই থাকে।</string>
     <string name="coldq_number_header">KasSigner-এ ঠিকানা নম্বর</string>
     <string name="coldq_add_title">কোয়ান্টাম ঠিকানা যোগ করুন</string>
     <string name="coldq_number_not_whole">ঠিকানা নম্বর অবশ্যই একটি পূর্ণসংখ্যা হতে হবে।</string>
     <string name="coldq_needs_v11">KasSigner v1.1 বা পরবর্তী সংস্করণ প্রয়োজন, যা কোয়ান্টাম-প্রতিরোধী (KCC-3) ঠিকানা সাইন করে।</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner এই কোয়ান্টাম-প্রতিরোধী ঠিকানার চাবির স্ক্রিপ্ট ফেরত দেয়নি, তাই এটি ব্রডকাস্ট করা হবে না। ডিভাইসে KasSigner v1.1 বা পরবর্তী সংস্করণ চলছে এবং এতে এই ঠিকানাটি আছে কিনা দেখুন।</string>
     <string name="coldq_error_unexpected_covenant">সাইন করা লেনদেনে এমন কভেন্যান্ট শর্ত যোগ হয়েছে যা এই পাঠানো চায়নি, তাই এটি ব্রডকাস্ট করা হবে না।</string>
     <string name="coldq_label_receive">কোয়ান্টাম ঠিকানা</string>

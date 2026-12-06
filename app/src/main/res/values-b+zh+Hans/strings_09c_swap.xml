@@ -3,7 +3,6 @@
 <resources>
     <string name="swap09c_where_selling_from">从哪里出售？</string>
     <string name="swap09c_which_pays_kusdt">用哪个地址支付 kUSDT？</string>
-    <string name="swap09c_kaspa_sent_from">您的 Kaspa 从此地址发出。</string>
     <string name="swap09c_kusdt_lands_same">您的 Kaspa 从此地址发出，kUSDT 也会到达同一地址。</string>
     <string name="swap09c_buy_kusdt_sub">用您某个地址上的 Kaspa 支付，kUSDT 会到达该地址。</string>
     <string name="swap09c_quantum_cant_use">此处不能使用抗量子地址。</string>
@@ -11,6 +10,5 @@
     <string name="swap09c_buy_needs_more">%1$s 有 %2$s。购买 kUSDT 需要此地址上有超过 %3$s，因此无法完成此次购买。</string>
     <string name="swap09c_row_needs_more">购买 kUSDT 需要超过 %1$s。</string>
     <string name="swap09c_sell_kusdt_pick_regular">要换成 kUSDT，请选择普通地址：kUSDT 不能存放在抗量子地址上。</string>
-    <string name="swap09c_less_than_sale">%1$s 只有 %2$s，少于这次出售的数量。</string>
     <string name="swap09c_not_this_account">此地址不属于你当前登录的账户。</string>
 </resources>

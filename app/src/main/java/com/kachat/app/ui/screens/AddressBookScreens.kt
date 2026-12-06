@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.AlternateEmail
@@ -99,6 +100,7 @@ import com.kachat.app.R
 import com.kachat.app.services.AddressBookEntry
 import com.kachat.app.services.AddressBookManager
 import com.kachat.app.services.NextcloudService
+import com.kachat.app.ui.components.FloatingActionItem
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.KaspaAddress
@@ -148,8 +150,6 @@ fun AddressBookScreen(
     val colors = LocalAppColors.current
     var search by rememberSaveable { mutableStateOf("") }
     val shown = remember(entries, search) { AddressBookManager.shared?.search(search) ?: emptyList() }
-    var showImportExport by remember { mutableStateOf(false) }
-    val haptic = com.kachat.app.util.rememberHaptics()
 
     Scaffold(
         containerColor = colors.background,
@@ -159,20 +159,6 @@ fun AddressBookScreen(
             // iOS's bar, with or without entries: the connection dot and the balance centred, and
             // "Contacts" large under it, as the other tabs show their titles (iOS wallet 1314382).
             MainPageHeader(title = stringResource(R.string.contacts), onBack = onBack, banner = headerBanner)
-        },
-        // Add and Import / Export live behind one floating glass + (like Chats'), not in the bar
-        // (iOS wallet 06b5e8a).
-        floatingActionButton = {
-            com.kachat.app.ui.theme.IosGlassFab(
-                // Above the dock the list runs under.
-                modifier = Modifier.padding(bottom = LocalDockInset.current),
-                onClick = {
-                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                    showImportExport = true
-                },
-                icon = Icons.Outlined.Add,
-                contentDescription = stringResource(R.string.ab_actions_a11y),
-            )
         },
     ) { padding ->
         if (entries.isEmpty()) {
@@ -245,11 +231,8 @@ fun AddressBookScreen(
     if (showAdd) {
         AddressBookEntryEditor(address = null, onDone = {}, onDismiss = { showAdd = false })
     }
-    AddressBookActions(
-        show = showImportExport,
-        onAdd = { showAdd = true },
-        onDismiss = { showImportExport = false },
-    )
+    // Add and Import / Export live behind one floating + (like Chats'), not in the bar.
+    AddressBookActions(onAdd = { showAdd = true })
 }
 
 /** Reaches the app's [NextcloudService] from the Address Book's composables. */
@@ -260,15 +243,13 @@ interface AddressBookDeps {
 }
 
 /**
- * What the Addresses + offers, as a half sheet (iOS wallet AddressBookView, 06b5e8a): Add
- * Address, Import File, Export File, and - with Nextcloud connected - Import from Nextcloud /
- * Export to Nextcloud (else a line saying where to connect it). The file is plain JSON, "KaChat Contacts
+ * Contacts' floating + (iOS 1de489f0 `FloatingActionMenu`; a half sheet before): Add Contact, Import
+ * File, Export File, and - with Nextcloud connected - Import from Nextcloud / Export to Nextcloud. The file is plain JSON, "KaChat Contacts
  * <time>.json" ([AddressBookManager.exportData]), so it moves both ways between iOS and Android.
  */
 @Composable
-private fun AddressBookActions(show: Boolean, onAdd: () -> Unit, onDismiss: () -> Unit) {
+private fun AddressBookActions(onAdd: () -> Unit) {
     val context = LocalContext.current
-    val colors = LocalAppColors.current
     val scope = rememberCoroutineScope()
     val nextcloud = remember {
         runCatching {
@@ -392,64 +373,26 @@ private fun AddressBookActions(show: Boolean, onAdd: () -> Unit, onDismiss: () -
         }
     }
 
-    if (show) {
-        ActionSheetContainer(
-            title = stringResource(R.string.contacts),
-            subtitle = null,
-            onDismiss = onDismiss,
-        ) {
-            ActionSheetRow(
-                icon = Icons.Outlined.Add,
-                title = stringResource(R.string.ab_add_address),
-                subtitle = stringResource(R.string.ab_add_address_sub),
-            ) {
-                onDismiss()
-                onAdd()
-            }
-            ActionSheetRow(
-                icon = Icons.Default.FileDownload,
-                title = stringResource(R.string.ab_import_file),
-                subtitle = stringResource(R.string.ab_import_file_sub),
-            ) {
-                onDismiss()
-                fileImporter.launch(arrayOf("application/json", "text/json", "text/plain", "application/octet-stream"))
-            }
-            ActionSheetRow(
-                icon = Icons.Default.FileUpload,
-                title = stringResource(R.string.ab_export_file),
-                subtitle = stringResource(R.string.ab_export_file_sub),
-            ) {
-                onDismiss()
-                exportToFile()
-            }
+    com.kachat.app.ui.components.FloatingActionMenu(
+        label = stringResource(R.string.ab_actions_a11y),
+        width = 272.dp,
+        // above the dock the list runs under
+        bottomInset = LocalDockInset.current,
+        items = buildList<FloatingActionItem> {
+            add(FloatingActionItem(stringResource(R.string.ab_add_address), Icons.Outlined.Add, stringResource(R.string.ab_add_address_sub)) { onAdd() })
+            add(
+                FloatingActionItem(
+                    stringResource(R.string.ab_import_file), Icons.Default.FileDownload,
+                    stringResource(R.string.ab_import_file_sub), startsGroup = true,
+                ) { fileImporter.launch(arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")) }
+            )
+            add(FloatingActionItem(stringResource(R.string.ab_export_file), Icons.Default.FileUpload, stringResource(R.string.ab_export_file_sub)) { exportToFile() })
             if (connected) {
-                ActionSheetRow(
-                    icon = Icons.Default.CloudDownload,
-                    title = stringResource(R.string.pnc_import),
-                    subtitle = stringResource(R.string.ab_nc_import_sub),
-                ) {
-                    onDismiss()
-                    showNextcloudImporter = true
-                }
-                ActionSheetRow(
-                    icon = Icons.Default.CloudUpload,
-                    title = stringResource(R.string.pnc_export),
-                    subtitle = stringResource(R.string.ab_nc_export_sub_k),
-                ) {
-                    onDismiss()
-                    exportToNextcloud()
-                }
-            } else {
-                Text(
-                    stringResource(R.string.ab_nc_connect_hint),
-                    color = colors.textSecondary,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                )
+                add(FloatingActionItem(stringResource(R.string.pnc_import), Icons.Default.CloudDownload, stringResource(R.string.ab_nc_import_sub)) { showNextcloudImporter = true })
+                add(FloatingActionItem(stringResource(R.string.pnc_export), Icons.Default.CloudUpload, stringResource(R.string.ab_nc_export_sub_k)) { exportToNextcloud() })
             }
-        }
-    }
+        },
+    )
 
     if (showNextcloudImporter && nextcloud != null) {
         NextcloudFileSelectDialog(
@@ -759,22 +702,21 @@ fun AddressBookEntryDetail(
             )
         }
     }
-    if (confirmDelete && entry != null) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.ab_delete_confirm, entry.customName ?: com.kachat.app.models.addressDisplayName(entry.address))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    AddressBookManager.shared?.remove(entry.address)
-                    onBack()
-                }) { Text(stringResource(R.string.delete), color = colors.danger, fontWeight = FontWeight.SemiBold) }
+    // the app's panel (audit 2026-12-05-2 L18; a system dialog before)
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (confirmDelete && entry != null) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.ab_delete_confirm, entry.customName ?: com.kachat.app.models.addressDisplayName(entry.address)),
+            "",
+        ) else null,
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
+                entry?.let { AddressBookManager.shared?.remove(it.address) }
+                onBack()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel), color = KaspaTeal) }
-            },
-        )
-    }
+            FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { confirmDelete = false },
+    )
 }
 
 enum class AddressBookEditResult { SAVED, REMOVED }

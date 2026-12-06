@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">Quét một địa chỉ KCC-3 từ màn hình địa chỉ của KasSigner.</string>
     <string name="coldq_stop_watching">Ngừng theo dõi</string>
     <string name="coldq_stop_watching_subtitle">Xóa địa chỉ lượng tử này khỏi tài khoản. Quét lại để thêm lại.</string>
-    <string name="coldq_address_header">Địa chỉ chống lượng tử</string>
-    <string name="coldq_address_footer">Trên KasSigner, mở địa chỉ KCC-3 bạn muốn và quét mã QR của nó. Khóa của nó ở lại trên thiết bị cho đến khi địa chỉ chi tiêu.</string>
     <string name="coldq_number_header">Số địa chỉ trên KasSigner</string>
     <string name="coldq_add_title">Thêm địa chỉ lượng tử</string>
     <string name="coldq_number_not_whole">Số địa chỉ phải là số nguyên.</string>
     <string name="coldq_needs_v11">Cần KasSigner v1.1 trở lên, phiên bản ký được địa chỉ chống lượng tử (KCC-3).</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner không trả về script khóa cho địa chỉ chống lượng tử này, nên giao dịch sẽ không được phát lên mạng. Hãy kiểm tra thiết bị đang chạy KasSigner v1.1 trở lên và có địa chỉ này.</string>
     <string name="coldq_error_unexpected_covenant">Giao dịch đã ký thêm các điều khoản covenant mà lần gửi này chưa từng yêu cầu, nên sẽ không được phát lên mạng.</string>
     <string name="coldq_label_receive">Địa chỉ lượng tử</string>

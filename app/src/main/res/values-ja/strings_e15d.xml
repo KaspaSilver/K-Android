@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="e15d_gift_returned_title">ギフトが戻ってきました</string>
+    <string name="e15d_still_checking">まだ確認しています。変わらない場合は、接続を確認してください。</string>
+</resources>

@@ -180,11 +180,11 @@ fun KaspaHubScreen(
 
 /**
  * The sections kept alive when left (iOS `KaspaHubView.keptAlive`). Each was checked for what it
- * does while on screen: KaPost's feed pages only while it shows ([KaPostsDock.onScreen]), KaPlay's
- * pages are the shell's own routes, and the rest load once and refresh on a pull.
+ * does while on screen: KaPlay's pages are the shell's own routes, and the rest load once and
+ * refresh on a pull. Posts is a dock tab of its own since iOS 1de489f0.
  */
 private val KEPT_ALIVE: Set<AppTab> = setOf(
-    AppTab.KAPOSTS, AppTab.GAMES, AppTab.KACHAT_NAMES, AppTab.EXPLORER,
+    AppTab.GAMES, AppTab.KACHAT_NAMES, AppTab.EXPLORER,
 )
 
 /**

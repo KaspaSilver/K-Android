@@ -87,7 +87,7 @@ fun TokenGuideScreen(onBack: () -> Unit) {
             TokenGuideCard(Icons.Outlined.Hexagon, tr(R.string.kp_kusdt_guide_kas_in_every_coin), tr(R.string.kp_kusdt_coin_holds_kas))
             TokenGuideCard(Icons.Outlined.ArrowCircleUp, tr(R.string.kp_kusdt_guide_sending), tr(R.string.kp_kusdt_guide_sending_detail))
             TokenGuideCard(Icons.AutoMirrored.Outlined.CallMerge, tr(R.string.kp_combine_coins_53994), tr(R.string.kp_kusdt_guide_combine_detail))
-            TokenGuideCard(Icons.Outlined.Sync, tr(R.string.kp_kusdt_guide_swapping), tr(R.string.kp_kusdt_guide_swapping_detail_kc))
+            TokenGuideCard(Icons.Outlined.Sync, tr(R.string.kp_kusdt_guide_swapping), tr(R.string.shell345_kusdt_guide_swapping))
             TokenGuideCard(Icons.Outlined.Apps, tr(R.string.kp_kusdt_guide_other_apps), tr(R.string.kp_kusdt_guide_other_apps_detail_kc))
             TokenGuideCard(Icons.Outlined.Schedule, tr(R.string.address_tab_history), tr(R.string.kp_kusdt_guide_history_detail))
             TokenGuideCard(Icons.Outlined.Warning, tr(R.string.kp_kusdt_guide_risks), tr(R.string.kp_kusdt_not_audited), tint = colors.warning)

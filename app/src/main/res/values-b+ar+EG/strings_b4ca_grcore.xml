@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">رسالتك طويلة قوي. اختصرها وجرّب تاني.</string>
+    <string name="grcoreb4_busy">ناس كتير بتطلب دلوقتي. جرّب تاني بعد دقيقة.</string>
+    <string name="grcoreb4_own_link">ده لينك طلب الهدية بتاعك.</string>
+    <string name="grcoreb4_already_asked">إنت طلبت هدية باللينك ده قبل كده.</string>
+    <string name="grcoreb4_phone_records">K مقدرش يقرأ سجلات التليفون ده. افتح قفل تليفونك وجرّب تاني.</string>
+    <string name="grcoreb4_request_sent">طلب الهدية اتبعت</string>
+    <string name="grcoreb4_request_went_out">طلب هديتك اتبعت. لو بعتولك Kaspa هيجيلك إشعار.</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">اتطلّع من صندوق طلبات</string>
+</resources>

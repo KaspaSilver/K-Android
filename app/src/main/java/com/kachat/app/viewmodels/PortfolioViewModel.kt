@@ -38,7 +38,8 @@ import javax.inject.Inject
  * today); callers should show a neutral/no-data state rather than a misleading number.
  */
 data class PortfolioCardData(
-    val currentValue: Double,
+    /** Null without a price: a dash, never $0.00 (iOS 345a03c3, audit 2026-12-03 M21). */
+    val currentValue: Double?,
     val todayChangeAmount: Double?,
     val todayChangePercent: Double?
 )
@@ -63,6 +64,9 @@ data class PortfolioSummary(
      *  percent and Avg. Buy Price would add two currencies together: shown as a dash instead.
      *  Holdings and Current Value don't depend on it (iOS e0ecf6ec, audit 2026-11-29). */
     val fiatCurrencyMismatch: Boolean = false,
+    /** Buys and sells whose price is still loading. They're in the holdings but not in Invested,
+     *  the proceeds or Avg. Buy Price, so Invested and P&L read "—" until they land (iOS f5def5c8). */
+    val pendingPriceCount: Int = 0,
 )
 
 @HiltViewModel
@@ -80,14 +84,15 @@ class PortfolioViewModel @Inject constructor(
 
     // MARK: - Charts against a pair (iOS 39adefe, c42e9a3)
     //
-    // Tapping the price (or the portfolio's value) flips the chart into the pair picked under the
-    // gear: bitcoin - or US dollars when the app already counts in bitcoin - VOO, gold or silver.
+    // Tapping the price (or the portfolio's value) flips the chart into the pair last picked in the
+    // panel beside it (iOS 7e0a520b; a gear and a sheet before): bitcoin - or US dollars when the
+    // app already counts in bitcoin - VOO, gold or silver.
     // The series is built in that unit for the selected range, so the percent is the move against
     // the pair across that range rather than a fiat figure re-labelled. Nothing else moves: the
     // cards, the stats and the converter stay in the app currency.
 
-    private val _chartPair = MutableStateFlow<com.kachat.app.services.ChartPair?>(com.kachat.app.services.ChartPair.BITCOIN)
-    val chartPair: StateFlow<com.kachat.app.services.ChartPair?> = _chartPair.asStateFlow()
+    private val _chartPair = MutableStateFlow(com.kachat.app.services.ChartPair.BITCOIN)
+    val chartPair: StateFlow<com.kachat.app.services.ChartPair> = _chartPair.asStateFlow()
 
     init {
         // Whatever was picked last time, from disk.
@@ -108,8 +113,8 @@ class PortfolioViewModel @Inject constructor(
     private var alternateJob: Job? = null
 
     /** What a flip shows, given the pick and the app currency: a currency code, or a pair. */
-    private fun alternateUnitCode(): String? {
-        val pair = _chartPair.value ?: return null
+    private fun alternateUnitCode(): String {
+        val pair = _chartPair.value
         return if (pair == com.kachat.app.services.ChartPair.BITCOIN) {
             if (currency.value == "btc") "usd" else "btc"
         } else {
@@ -118,21 +123,31 @@ class PortfolioViewModel @Inject constructor(
     }
 
     /** The unit the chart is counting in right now - the app currency unless it is flipped. */
-    fun chartUnitCode(): String = if (_chartFlipped.value) alternateUnitCode() ?: currency.value else currency.value
+    fun chartUnitCode(): String = if (_chartFlipped.value) alternateUnitCode() else currency.value
 
     fun flipChart() {
         if (_chartFlipped.value) {
             _chartFlipped.value = false
+            alternateJob?.cancel()
+            alternateJob = null
             return
         }
-        if (_chartPair.value == null) return
         _chartFlipped.value = true
         loadAlternateChart()
     }
 
-    /** The gear on a chart screen: which pair a tap flips to. One at a time, or none. */
-    fun setChartPair(pair: com.kachat.app.services.ChartPair?) {
-        if (pair == _chartPair.value) return
+    /** Picked in the panel (iOS 7e0a520b `showChart(in:)`): the chart in that pair, or null for
+     *  the app's own currency. */
+    fun showChart(pair: com.kachat.app.services.ChartPair?) {
+        if (pair == null) {
+            if (_chartFlipped.value) flipChart()
+            return
+        }
+        _chartFlipped.value = true
+        if (pair == _chartPair.value) {
+            loadAlternateChart()
+            return
+        }
         _chartPair.value = pair
         portfolioPreferences.setChartPair(pair)
         alternateJob?.cancel()
@@ -140,11 +155,7 @@ class PortfolioViewModel @Inject constructor(
         _alternatePrice.value = null
         _alternatePriceHistory.value = emptyList()
         alternateHistoryCache.clear()
-        if (pair == null) {
-            _chartFlipped.value = false
-        } else if (_chartFlipped.value) {
-            loadAlternateChart()
-        }
+        loadAlternateChart()
     }
 
     /**
@@ -153,7 +164,7 @@ class PortfolioViewModel @Inject constructor(
      * KAS/USD over the pair's own USD price, point by point.
      */
     private fun loadAlternateChart() {
-        val pair = _chartPair.value ?: return
+        val pair = _chartPair.value
         val days = _priceRangeDays.value
         val base = baseDaysFor(days)
         alternateHistoryCache[base]?.let { cached ->
@@ -163,7 +174,7 @@ class PortfolioViewModel @Inject constructor(
         alternateJob = viewModelScope.launch {
             val isBitcoinPair = pair == com.kachat.app.services.ChartPair.BITCOIN
             if (isBitcoinPair) {
-                val code = alternateUnitCode() ?: return@launch
+                val code = alternateUnitCode()
                 val history = if (alternateHistoryCache[base] == null) repository.getPriceHistory(base, code) else alternateHistoryCache[base].orEmpty()
                 val latest = repository.getCurrentPriceUsd(code)?.price
                 coroutineContext.ensureActive()
@@ -314,6 +325,8 @@ class PortfolioViewModel @Inject constructor(
     /** Holdings' USD value at each price-history point — not the price itself, see [computeValueHistory]. */
     val valueHistory: StateFlow<List<Pair<Long, Double>>> =
         combine(transactions, priceHistory, priceRangeDays) { txs, prices, range ->
+            // None with nothing bought yet: not a flat line of zeros (iOS 345a03c3, audit 2026-12-03 L19).
+            if (txs.isEmpty()) return@combine emptyList<Pair<Long, Double>>()
             val series = computeValueHistory(txs, prices)
             // All: from the first transaction to today. The price history reaches back to 2023,
             // and before anything was bought the value is a flat zero - not the portfolio's story
@@ -363,8 +376,10 @@ class PortfolioViewModel @Inject constructor(
     ) { portfolioList, allTransactions, price, sevenDayHistory ->
         portfolioList.associate { portfolio ->
             val scoped = allTransactions.filter { it.portfolioId == portfolio.id }
-            val currentValue = computeSummary(scoped, price ?: 0.0).currentValue
-            val todayChange = computeTodayChange(computeValueHistory(scoped, sevenDayHistory))
+            val currentValue = price?.let { computeSummary(scoped, it).currentValue }
+            // against the value shown now, at the live price (iOS e15d1503, owner 2026-12-05: the card and the Value
+            // chart disagreed)
+            val todayChange = computeTodayChange(computeValueHistory(scoped, sevenDayHistory), currentValue)
             portfolio.id to PortfolioCardData(currentValue, todayChange?.first, todayChange?.second)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -451,20 +466,23 @@ class PortfolioViewModel @Inject constructor(
     private var lastChartRefreshAt: Long? = null
 
     /**
-     * The Wallet tab's price card coming on screen (iOS a512e744 `refreshChartIfStale`): the price as
-     * above, and the line again when it's a quarter of an hour old (it's on the main screen now, not
-     * behind Portfolio). What's drawn stays until the new one lands.
+     * The Wallet tab's price card, or a Portfolio screen, coming on screen or back with the app (iOS
+     * a512e744 `refreshChartIfStale`): the price as above, and the line again when it's a quarter of
+     * an hour old; yesterday's stayed beside today's price (iOS 345a03c3, audit 2026-12-03 M20).
+     * What's drawn stays until the new one lands.
      */
     fun refreshChartIfStale() {
         val now = System.currentTimeMillis()
         val last = lastChartRefreshAt
-        // this view model's own first load (its init) counts as the first
-        if (last == null) {
+        // this view model's own first load (its init) counts as the first, but not one that failed:
+        // the card spun until its retry (iOS 345a03c3, audit 2026-12-03 L20)
+        val failed = _priceHistory.value.isEmpty() && priceHistoryJob?.isActive != true
+        if (last == null && !failed) {
             lastChartRefreshAt = now
             return
         }
         refreshSpotPriceIfStale()
-        if (!isChartStale(last, now)) return
+        if (!failed && last != null && !isChartStale(last, now)) return
         lastChartRefreshAt = now
         fetchPriceHistory(_priceRangeDays.value, force = true)
     }
@@ -866,7 +884,12 @@ class PortfolioViewModel @Inject constructor(
      */
     suspend fun importAddress(address: String, onProgress: (String) -> Unit): Result<AddressImportResult> {
         return try {
-            Result.success(repository.importAddress(address, currency.value, onProgress))
+            // off the main thread: a long history is thousands of rows (audit 2026-12-04 L18)
+            Result.success(
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    repository.importAddress(address, currency.value, onProgress)
+                }
+            )
         } catch (e: Exception) {
             Log.w("PortfolioViewModel", "Address import failed", e)
             Result.failure(e)
@@ -912,6 +935,14 @@ class PortfolioViewModel @Inject constructor(
 
         internal fun isChartStale(lastRefreshAt: Long, now: Long): Boolean = now - lastRefreshAt > CHART_STALE_MILLIS
 
+        /**
+         * The Wallet card's percentage: the live 24 h figure where that's the range, since the line
+         * can be a quarter of an hour behind it, else the line's own move (iOS 345a03c3, audit
+         * 2026-12-03 M20).
+         */
+        internal fun priceCardChange(rangeDays: Int, change24h: Double?, history: List<Pair<Long, Double>>): Double? =
+            (if (rangeDays == 1) change24h else null) ?: computeRangeChange(history)?.second ?: change24h
+
         /** What [portfolioIds]' holdings are worth together at [price]; null with no portfolio or no
          *  price. Rows of a portfolio that's gone don't count. */
         internal fun totalPortfolioValue(
@@ -920,8 +951,8 @@ class PortfolioViewModel @Inject constructor(
             price: Double?,
         ): Double? {
             if (portfolioIds.isEmpty() || price == null) return null
-            val byPortfolio = transactions.groupBy { it.portfolioId }
-            return portfolioIds.sumOf { computeSummary(byPortfolio[it].orEmpty(), price).currentValue }
+            // the same Kaspa in two portfolios counted once (iOS f5def5c8 `combinedCurrentValue`)
+            return computeSummary(combinedRows(transactions, portfolioIds), price).currentValue
         }
         /** 1.5s behind the launch burst, then a growing backoff - four tries before the card is
          *  left to the next refresh. Mirrors iOS. */
@@ -1007,16 +1038,25 @@ class PortfolioViewModel @Inject constructor(
             var totalInvested = 0.0
             var totalProceeds = 0.0
             var totalBoughtSompi = 0L
+            var pendingPriceCount = 0
             for (tx in transactions) {
+                // A row whose price is still loading holds 0 for its money: it's in the holdings,
+                // but not in what was paid or the average, and the figures built on them read "—"
+                // until it lands ([PortfolioSummary.pendingPriceCount]). Counted at 0, an import
+                // under CoinGecko's rate limit showed its whole value as profit (iOS f5def5c8).
+                val pending = tx.type != "transfer" && com.kachat.app.repository.isPricePending(tx.notes)
+                if (pending) pendingPriceCount++
                 when (tx.type) {
                     "buy" -> {
                         holdingsSompi = saturatingAdd(holdingsSompi, tx.amountSompi)
-                        totalInvested += tx.fiatValue
-                        totalBoughtSompi = saturatingAdd(totalBoughtSompi, tx.amountSompi)
+                        if (!pending) {
+                            totalInvested += tx.fiatValue
+                            totalBoughtSompi = saturatingAdd(totalBoughtSompi, tx.amountSompi)
+                        }
                     }
                     "sell" -> {
                         holdingsSompi = saturatingSubtract(holdingsSompi, tx.amountSompi)
-                        totalProceeds += tx.fiatValue
+                        if (!pending) totalProceeds += tx.fiatValue
                     }
                     // "transfer": your own KAS changing address - counted nowhere (iOS 7423330).
                 }
@@ -1038,7 +1078,28 @@ class PortfolioViewModel @Inject constructor(
                 fiatCurrencyMismatch = currencyCode?.let {
                     com.kachat.app.services.PortfolioCurrencies.hasFiatCurrencyMismatch(transactions, it)
                 } ?: false,
+                pendingPriceCount = pendingPriceCount,
             )
+        }
+
+        /**
+         * The rows the Wallet's Portfolio figure counts for [portfolioIds] together (iOS f5def5c8
+         * `combinedCurrentValue`): a row from the same address and transaction, of the same type,
+         * counts once however many portfolios hold it - one address imported into two portfolios
+         * is the same Kaspa, which the plain sum of each portfolio's value counted twice. Rows typed
+         * by hand always count.
+         */
+        internal fun combinedRows(
+            transactions: List<PortfolioTransactionEntity>,
+            portfolioIds: Collection<String>,
+        ): List<PortfolioTransactionEntity> {
+            val ids = portfolioIds.toSet()
+            val seen = HashSet<String>()
+            return transactions.filter { tx ->
+                if (tx.portfolioId !in ids) return@filter false
+                val txId = tx.sourceTxId ?: return@filter true
+                seen.add("${tx.type}|${(tx.sourceAddress ?: "").lowercase()}|$txId")
+            }
         }
 
         /**
@@ -1087,29 +1148,36 @@ class PortfolioViewModel @Inject constructor(
          * First-to-last change across a series, which for a range-scoped history IS that range's
          * move. Used by both full-chart headers so the figure beside the big number always
          * answers the range button the user just pressed, rather than always answering "24h".
+         * From nothing there is no percentage: "0.00%" with an up arrow said nothing had changed
+         * (iOS 345a03c3, audit 2026-12-03 L19).
          */
         internal fun computeRangeChange(series: List<Pair<Long, Double>>): Pair<Double, Double>? {
             if (series.size < 2) return null
             val first = series.first().second
-            val last = series.last().second
-            val amount = last - first
-            val percent = if (first == 0.0) 0.0 else (amount / first) * 100.0
-            return amount to percent
+            if (first <= 0.0) return null
+            val amount = series.last().second - first
+            return amount to (amount / first) * 100.0
         }
 
         /**
-         * Real today-only $ and % change (not all-time P&L) for the portfolio picker header's
-         * cards — the latest value-history sample minus whichever sample is closest to (but not
-         * after) 24h before it. `null` when no sample exists that far back yet (e.g. a portfolio
-         * created today), so callers can show a neutral/no-data state instead of a wrong number.
+         * The last 24 hours (iOS e15d1503): what it's worth now ([currentValue], at the live price;
+         * else the history's last sample) against the sample closest to (but not after) 24 hours
+         * before [now]. The one figure for the portfolio cards and the Value chart at 24 hours, so
+         * they agree. `null` when no sample exists that far back yet (e.g. a portfolio created
+         * today) or it was worth nothing then, so callers can show a neutral/no-data state instead
+         * of a wrong number.
          */
-        internal fun computeTodayChange(valueHistory: List<Pair<Long, Double>>): Pair<Double, Double>? {
-            val latest = valueHistory.lastOrNull() ?: return null
-            val dayAgoMillis = latest.first - 86_400_000L
+        internal fun computeTodayChange(
+            valueHistory: List<Pair<Long, Double>>,
+            currentValue: Double? = null,
+            now: Long = System.currentTimeMillis(),
+        ): Pair<Double, Double>? {
+            val latest = currentValue ?: valueHistory.lastOrNull()?.second ?: return null
+            val dayAgoMillis = now - 86_400_000L
             val basePoint = valueHistory.lastOrNull { it.first <= dayAgoMillis } ?: return null
-            val amount = latest.second - basePoint.second
-            val percent = if (basePoint.second == 0.0) 0.0 else (amount / basePoint.second) * 100.0
-            return amount to percent
+            if (basePoint.second <= 0.0) return null
+            val amount = latest - basePoint.second
+            return amount to (amount / basePoint.second) * 100.0
         }
     }
 }

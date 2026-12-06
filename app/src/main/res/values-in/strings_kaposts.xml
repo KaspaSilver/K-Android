@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Tip</string>
     <string name="kaposts_tips">Tip</string>
     <string name="kaposts_tips_from">Tip Dari</string>
-    <string name="kaposts_tips_from_footnote">Tip dari Chatting Address dihitung di postingan dan Anda tercantum sebagai pemberi tip. Dari alamat lain, tip bersifat privat: penulis menerimanya dan melihatnya di chat kalian, tapi tidak dihitung di postingan dan tidak menyebut Anda. Tip di chat juga dikirim dari sini.</string>
+    <string name="kaposts_tips_from_footnote">Tip dari Chatting Address dihitung di postingan dan Anda tercantum sebagai pemberi tip. Dari alamat lain, tip bersifat privat: penulis menerimanya dan melihatnya di chat kalian, tapi tidak dihitung di postingan dan tidak menyebut Anda.</string>
     <string name="kaposts_tips_from_not_available">Tidak tersedia</string>
     <string name="kaposts_who_tipped">Siapa yang memberi tip pada postingan ini</string>
     <string name="kn53_kaplay_beat_in_move">Kalahkan %1$s dalam %2$d langkah</string>

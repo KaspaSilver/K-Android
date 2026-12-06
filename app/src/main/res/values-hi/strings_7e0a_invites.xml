@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">अभी कोई आमंत्रण तैयार नहीं है।</string>
+    <string name="inv7e_pot_too_low">साझा कोष अभी बहुत कम है। आपके आमंत्रण सहेजे रहते हैं।</string>
+    <string name="inv7e_network_busy">नेटवर्क व्यस्त है। आपके आमंत्रण सुरक्षित हैं। थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="inv7e_invite_gone">यह आमंत्रण अब नहीं है। हो सकता है यह खोला गया हो या कोष में लौट गया हो।</string>
+    <string name="inv7e_own_invite">यह आपका अपना आमंत्रण है। इसे किसी नए व्यक्ति को भेजें।</string>
+    <string name="inv7e_opened_one">इस फ़ोन पर एक आमंत्रण पहले ही खोला जा चुका है। ये नए लोगों के लिए हैं।</string>
+    <string name="inv7e_your_invite_was_opened">आपका आमंत्रण खोला गया</string>
+    <string name="inv7e_someone_new_is_on_k">आपकी वजह से कोई नया व्यक्ति K पर है।</string>
+    <string name="inv7e_invite_to_k">K का आमंत्रण</string>
+    <string name="inv7e_sent_you_an_invite">आपको आमंत्रण भेजा</string>
+    <string name="inv7e_invite_link">आमंत्रण लिंक</string>
+    <string name="inv7e_for_someone_new">किसी नए व्यक्ति के लिए। जो सबसे पहले खोलेगा, उसे मिलेगा।</string>
+    <string name="inv7e_invites">आमंत्रण</string>
+    <string name="inv7e_history_invite_added">आमंत्रण कोष में जोड़ा गया</string>
+    <string name="inv7e_history_invite_opened">आमंत्रण खोला गया</string>
+    <string name="inv7e_not_new">आमंत्रण नए लोगों के लिए हैं। आपके पास पहले से एक यूज़रनेम है।</string>
+</resources>

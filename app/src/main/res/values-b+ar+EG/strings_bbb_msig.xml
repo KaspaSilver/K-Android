@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">ده مفتاح multisig. الكاسبا اللي تتبعت لحساب معمول بيه مش هتتصرف. على KasSigner، اختار kpub as QR.</string>
+</resources>

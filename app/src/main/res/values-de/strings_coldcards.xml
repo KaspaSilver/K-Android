@@ -2,7 +2,6 @@
 <!-- Cold Storage account cards, in-place rename (iOS b49a021d) -->
 <resources>
     <string name="cold_hide_funded_refused">Eine Adresse mit Kaspa bleibt in der Liste.</string>
-    <string name="cold_remove_account">Konto entfernen</string>
     <string name="cold_kpub_qr">kpub-QR</string>
     <string name="cold_alerts_on">Hinweise an</string>
     <string name="cold_alerts_off">Hinweise aus</string>

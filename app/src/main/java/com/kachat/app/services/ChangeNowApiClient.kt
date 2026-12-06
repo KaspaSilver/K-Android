@@ -42,6 +42,9 @@ data class ChangeNowTransaction(
      *  the status read. */
     val amountFrom: Double? = null,
     val amountTo: Double? = null,
+    /** Where a failed exchange is refunded, as ChangeNOW recorded it (checked against the one K
+     *  sent, iOS f5def5c8, audit 2026-12-05). Last so positional calls keep compiling. */
+    val refundAddress: String? = null,
 ) {
     companion object {
         private fun JsonObject.str(key: String): String? =
@@ -68,6 +71,7 @@ data class ChangeNowTransaction(
                 toNetwork = o.str("toNetwork"),
                 amountFrom = o.num("amountFrom"),
                 amountTo = o.num("amountTo"),
+                refundAddress = o.str("refundAddress"),
             )
         }
     }
@@ -77,7 +81,7 @@ data class ChangeNowTransaction(
 sealed class ChangeNowError(message: String) : Exception(message) {
     class InvalidUrl : ChangeNowError("Invalid ChangeNOW request URL.")
     class NoKey : ChangeNowError(tr(R.string.swap_changenow_unavailable))
-    class Http(val code: Int, body: String) :
+    class Http(val code: Int, val body: String) :
         ChangeNowError(if (body.isEmpty()) "ChangeNOW error ($code)." else "ChangeNOW error ($code): $body")
 }
 

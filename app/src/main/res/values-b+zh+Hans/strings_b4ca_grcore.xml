@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">你的留言太长了。请缩短后再试。</string>
+    <string name="grcoreb4_busy">现在申请的人很多。请一分钟后再试。</string>
+    <string name="grcoreb4_own_link">这是你自己的礼物申请链接。</string>
+    <string name="grcoreb4_already_asked">你已经通过此链接申请过礼物。</string>
+    <string name="grcoreb4_phone_records">K 无法读取这部手机的记录。请解锁手机后再试。</string>
+    <string name="grcoreb4_request_sent">礼物申请已发送</string>
+    <string name="grcoreb4_request_went_out">你的礼物申请已发出。如果对方给你发送 Kaspa，你会收到通知。</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">已从申请资金池取出</string>
+</resources>

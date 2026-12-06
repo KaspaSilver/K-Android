@@ -1,5 +1,6 @@
 package com.kachat.app.services.explorer
 
+import com.kachat.app.services.covenants.CovenantReader
 import android.util.Log
 import com.kachat.app.services.NodePoolManager
 import com.kachat.app.util.KaspaNetwork
@@ -47,6 +48,8 @@ data class ExplorerBlockDetail(
         val subnetwork: String,
         val payloadHex: String,
         val inputCount: Int,
+        /** Only the ones long enough to show a contract of K's ([CovenantReader]). */
+        val covenantScripts: List<String> = emptyList(),
         val outputs: List<Output>,
         val mass: Long,
     )
@@ -81,6 +84,7 @@ data class ExplorerBlockDetail(
                         subnetwork = tx.subnetworkId,
                         payloadHex = tx.payload,
                         inputCount = tx.inputsCount,
+                        covenantScripts = tx.inputsList.asSequence().map { it.signatureScript }.filter(CovenantReader::isLong).take(2).toList(),
                         outputs = tx.outputsList.map { out ->
                             Output(
                                 address = out.verboseData.scriptPublicKeyAddress,

@@ -35,6 +35,9 @@ class ColdStorageSendEngine @Inject constructor(
     private val walletServiceLazy: dagger.Lazy<WalletService>,
     /** Marks a quantum change address used once its send went out (Q3). */
     private val walletManagerLazy: dagger.Lazy<WalletManager>,
+    /** A multisig wallet's addresses are never a quantum send's change (iOS f5def5c8). Lazy: only
+     *  a quantum send asks. */
+    private val multisigManagerLazy: dagger.Lazy<MultisigManager>,
 ) {
     // Same reasoning as KaspaWalletEngine.sendMutex — one build-then-broadcast sequence at a time.
     private val mutex = Mutex()
@@ -383,9 +386,20 @@ class ColdStorageSendEngine @Inject constructor(
     suspend fun freshQuantumChangeAddress(fromAddress: String): String? {
         val (account, _) = coldStorageManager.quantumAddressRecord(fromAddress) ?: return null
         val source = fromAddress.trim().lowercase()
+        // Never an address the person hid: it was put out of sight, and change landing there would
+        // be too. Never one a multisig wallet watches: the unit can't spend it alone (iOS f5def5c8,
+        // audit 2026-12-05, from K Desktop's port). Hidden flags are filed by position.
+        val hidden = coldStorageManager.getHiddenIndices(account.id)
+        val multisig: Set<String> = if (!MultisigManager.isAvailable) emptySet() else runCatching {
+            multisigManagerLazy.get().currentWallets().flatMapTo(HashSet()) { wallet ->
+                wallet.places.mapNotNull { place -> runCatching { wallet.group.address(place) }.getOrNull()?.lowercase() }
+            }
+        }.getOrDefault(emptySet())
         val ranked = coldStorageManager.currentQuantumAddresses(account.id)
             .withIndex()
             .filter { it.value.address != source && it.value.address !in reservedQuantumChange }
+            .filter { ColdStorageManager.QUANTUM_INDEX_BASE + it.index !in hidden }
+            .filter { it.value.address.lowercase() !in multisig }
             .sortedWith(compareBy({ changeRank(it.value) }, { it.index }))
             .map { it.value.address }
         if (ranked.isEmpty()) return null
@@ -424,12 +438,9 @@ class ColdStorageSendEngine @Inject constructor(
         walletManagerLazy.get().markAddressUsed(address.trim().lowercase())
     }
 
-    /** 0: change chain #0-4 (the unit marks them CHANGE), 1: other change-chain, 2: the rest. */
-    private fun changeRank(entry: ColdStorageManager.ColdQuantumAddress): Int = when {
-        entry.unitMarksAsChange -> 0
-        entry.chain == ColdStorageManager.ColdQuantumAddress.CHAIN_CHANGE -> 1
-        else -> 2
-    }
+    /** 0: change chain #0-4 (the unit marks them CHANGE), 1: other change-chain, 2: the rest with
+     *  the unit's number known, 3: no number (nothing says it was read off the unit; iOS f5def5c8). */
+    private fun changeRank(entry: ColdStorageManager.ColdQuantumAddress): Int = quantumChangeRank(entry)
 
     /** Raw UTXOs at [fromAddress] for the coin-control picker — unlike
      *  [com.kachat.app.services.ColdStorageAddressDiscovery.getUtxos] (a simplified display
@@ -741,6 +752,13 @@ class ColdStorageSendEngine @Inject constructor(
     )
 
     internal companion object {
+        /** [changeRank], pure for tests (iOS f5def5c8 `changeRank`). */
+        fun quantumChangeRank(entry: ColdStorageManager.ColdQuantumAddress): Int = when {
+            entry.unitMarksAsChange -> 0
+            entry.chain == ColdStorageManager.ColdQuantumAddress.CHAIN_CHANGE -> if (entry.unitIndex == null) 3 else 1
+            else -> if (entry.unitIndex == null) 3 else 2
+        }
+
         /** The coins a quantum source's transaction takes: all of them up to the input cap, the
          *  largest first, a coin a "Not confirmed" send spent leading (as the automatic selector).
          *  The build, Max and Compound all price and spend exactly this set (audit 2026-11-25 T1). */

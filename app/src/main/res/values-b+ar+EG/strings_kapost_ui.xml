@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">لو عايز الرسايل تفضل ويشوفها أي حد ينضم، لازم تشغّل مفهرس خاص بيك وتخلّي المستخدمين يضيفوه للأوضة.</string>
     <string name="kpui_record_voice_message">تسجيل رسالة صوتية</string>
     <string name="kpui_hide_sender_room_subtitle">بطّل تشوف رسايلهم في الأوضة دي. تقدر تتراجع من معلومات الأوضة.</string>
-    <string name="kpui_blocked_undo_toast">اتحظر. تقدر تتراجع من قايمة الخلاصة، تحت المحظورين.</string>
+    <string name="kpui_blocked_undo_toast">اتحظر. تقدر ترجّعه من الإعدادات &gt; المحادثات والبوستات &gt; المحظورين.</string>
     <string name="kpui_message_copied">اتنسخت الرسالة.</string>
     <string name="kpui_opens_in_browser">بيفتحه في المتصفح بتاعك.</string>
     <string name="kpui_play">العب</string>

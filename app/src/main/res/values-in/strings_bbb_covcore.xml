@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">Hadiah Kaspa</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">Mengirimi Anda hadiah Kaspa</string>
+    <string name="covcorebb_your_gift_came_back">Hadiah Anda kembali</string>
+    <string name="covcorebb_nobody_opened_your_gift">Tidak ada yang membuka tautan hadiah Anda, jadi %1$s kembali menjadi milik Anda.</string>
+    <string name="covcorebb_gift_gone">Hadiah ini sudah tidak ada. Mungkin sudah dibuka atau kembali.</string>
+    <string name="covcorebb_sign_in_again">Masuk lagi untuk melakukan ini.</string>
+    <string name="covcorebb_send_at_least">Kirim minimal %1$s.</string>
+    <string name="covcorebb_leave_at_least">Sisakan minimal %1$s, atau kirim semuanya.</string>
+    <string name="covcorebb_more_than_rule_holds">Ini lebih dari isi aturan ini.</string>
+    <string name="covcorebb_one_send_can_carry">Satu kiriman bisa membawa %1$s dari sini. Kirim sisanya setelah itu.</string>
+    <string name="covcorebb_already_left_or_back">Sudah berangkat, atau sudah kembali.</string>
+    <string name="covcorebb_your_send_left">Kiriman Anda berangkat</string>
+    <string name="covcorebb_on_its_way_to">%1$s sedang menuju %2$s.</string>
+    <string name="covcorebb_your_send_can_leave">Kiriman Anda bisa berangkat</string>
+    <string name="covcorebb_open_k_for_a_moment">Buka K sebentar dan %1$s dikirim ke %2$s.</string>
+    <string name="covcorebb_a_send_was_started">Sebuah kiriman dimulai</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s menunggu dikirim ke %2$s, dan tidak dimulai di ponsel ini. Bukan Anda? Batalkan di Dompet > Covenants.</string>
+</resources>

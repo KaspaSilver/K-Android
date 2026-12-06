@@ -3,30 +3,22 @@ package com.kachat.app.ui
 import com.kachat.app.services.PushRegistrationManager
 import com.kachat.app.ui.screens.HubSectionsDraft
 import com.kachat.app.ui.screens.KaPostsDeepLink
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Settings > Customization > Kaspa Hub (iOS 09c9e601, owner 2026-11-28): sections switched on or
- * off and reordered, applied on Save; none on takes Kaspa Hub off the dock; Posts off turns the
- * feature off (audit 2026-11-28 M2, M3).
+ * off and reordered, applied on Save; none on takes Kaspa Hub off the dock.
  */
 class KaspaHubSectionsTest {
 
-    @After
-    fun restore() {
-        KaPostsFeature.noteHidden(emptySet())
-    }
-
     @Test
     fun `the hidden sections are saved as sorted keys and read back, unknown keys dropped`() {
-        val hidden = setOf(AppTab.KAPOSTS, AppTab.EXPLORER, AppTab.APPS)
+        val hidden = setOf(AppTab.KASSHI, AppTab.EXPLORER, AppTab.APPS)
         val raw = DockLayout.hiddenRaw(hidden)
-        assertEquals("apps,explorer,kaposts", raw)
+        assertEquals("apps,explorer,kasshi", raw)
         assertEquals(hidden, DockLayout.hiddenSet(raw))
         assertEquals(setOf(AppTab.GAMES), DockLayout.hiddenSet("games,leaderboard, ,kachatStats"))
         assertEquals(emptySet<AppTab>(), DockLayout.hiddenSet(""))
@@ -42,7 +34,7 @@ class KaspaHubSectionsTest {
     fun `with every section off Kaspa Hub leaves the dock, with one on it stays`() {
         val (_, hub) = DockLayout.arrangement(emptyList())
         val allOff = hub.toSet()
-        assertEquals(listOf(AppTab.WALLET, AppTab.CHATS, AppTab.PROFILE, AppTab.SETTINGS), DockLayout.dockFor(AppTab.DEFAULT_DOCK, hub, allOff))
+        assertEquals(listOf(AppTab.WALLET, AppTab.CHATS, AppTab.KAPOSTS, AppTab.PROFILE), DockLayout.dockFor(AppTab.DEFAULT_DOCK, hub, allOff))
         val oneOn = allOff - AppTab.GAMES
         assertEquals(AppTab.DEFAULT_DOCK, DockLayout.dockFor(AppTab.DEFAULT_DOCK, hub, oneOn))
         assertEquals(AppTab.DEFAULT_DOCK, DockLayout.dockFor(AppTab.DEFAULT_DOCK, hub, emptySet()))
@@ -86,22 +78,16 @@ class KaspaHubSectionsTest {
     }
 
     @Test
-    fun `Posts off turns the feature off and drops every Posts target left waiting`() {
+    fun `every Posts target left waiting is dropped at once`() {
         KaPostsDeepLink.pendingPostTxId.value = "a".repeat(64)
         KaPostsDeepLink.pendingProfileAddress.value = "kaspa:qtest"
         KaPostsDeepLink.pendingComposeText.value = "hello"
         KaPostsDeepLink.pendingOpenScheduled.value = true
-        KaPostsFeature.noteHidden(setOf(AppTab.GAMES))
-        assertTrue(KaPostsFeature.isEnabled)
         assertEquals("kaspa:qtest", KaPostsDeepLink.pendingProfileAddress.value)
-        KaPostsFeature.noteHidden(setOf(AppTab.GAMES, AppTab.KAPOSTS))
-        assertFalse(KaPostsFeature.isEnabled)
-        assertFalse(KaPostsFeature.enabled.value)
+        KaPostsFeature.clearPending()
         assertNull(KaPostsDeepLink.pendingPostTxId.value)
         assertNull(KaPostsDeepLink.pendingProfileAddress.value)
         assertNull(KaPostsDeepLink.pendingComposeText.value)
         assertFalse(KaPostsDeepLink.pendingOpenScheduled.value)
-        KaPostsFeature.noteHidden(emptySet())
-        assertTrue(KaPostsFeature.isEnabled)
     }
 }

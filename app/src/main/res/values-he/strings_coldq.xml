@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">סרקו כתובת KCC-3 ממסך הכתובת של KasSigner.</string>
     <string name="coldq_stop_watching">הפסקת מעקב</string>
     <string name="coldq_stop_watching_subtitle">מסיר את הכתובת הקוונטית הזו מהחשבון. סרקו אותה שוב כדי להוסיף אותה בחזרה.</string>
-    <string name="coldq_address_header">כתובת עמידה לקוונטים</string>
-    <string name="coldq_address_footer">ב-KasSigner, פתחו את כתובת ה-KCC-3 הרצויה וסרקו את קוד ה-QR שלה. המפתח שלה נשאר במכשיר עד שהכתובת מוציאה כספים.</string>
     <string name="coldq_number_header">מספר הכתובת ב-KasSigner</string>
     <string name="coldq_add_title">הוספת כתובת קוונטית</string>
     <string name="coldq_number_not_whole">מספר הכתובת חייב להיות מספר שלם.</string>
     <string name="coldq_needs_v11">נדרש KasSigner בגרסה 1.1 ומעלה, שחותם על כתובות עמידות לקוונטים (KCC-3).</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner לא החזיר את סקריפט המפתח של הכתובת העמידה לקוונטים הזו, ולכן היא לא תשודר. ודאו שהמכשיר מריץ KasSigner בגרסה 1.1 ומעלה ומחזיק את הכתובת הזו.</string>
     <string name="coldq_error_unexpected_covenant">העסקה החתומה מוסיפה תנאי חוזה שהשליחה הזו לא ביקשה, ולכן היא לא תשודר.</string>
     <string name="coldq_label_receive">כתובת קוונטית</string>

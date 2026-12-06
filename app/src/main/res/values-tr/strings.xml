@@ -76,7 +76,6 @@
     <string name="from">Gonderen</string>
     <string name="group_info">Grup Bilgisi</string>
     <string name="group_name_2">Grup adi</string>
-    <string name="hidden_addresses">Gizli Adresler</string>
     <string name="hidden_users">Gizli Kullanicilar</string>
     <string name="if_the_network_is_busy_a">Ag yogunsa, daha yuksek bir ucret isleminizin daha hizli onaylanmasina yardimci olabilir.</string>
     <string name="import_account">Hesabı İçe Aktar</string>
@@ -93,7 +92,6 @@
     <string name="next">Ileri</string>
     <string name="no_conversations_yet">Henüz konuşma yok</string>
     <string name="set_as_primary">Ana Ad Yap</string>
-    <string name="no_hidden_addresses">Gizli adres yok.</string>
     <string name="no_hidden_users_in_this_group">Bu grupta gizli kullanici yok.</string>
     <string name="no_messages_yet">Henüz mesaj yok</string>
     <string name="no_saved_addresses">Kayitli adres yok</string>
@@ -116,7 +114,6 @@
     <string name="remove">Kaldir</string>
     <string name="rename">Yeniden Adlandir</string>
     <string name="rename_account">Hesabi Yeniden Adlandir</string>
-    <string name="rename_address">Adresi Yeniden Adlandir</string>
     <string name="rename_group">Grubu Yeniden Adlandir</string>
     <string name="rename_utxo">UTXO\'yu Yeniden Adlandır</string>
     <string name="resign">Pes Et</string>
@@ -136,12 +133,9 @@
     <string name="sending">Gonderiliyor</string>
     <string name="sent">Gönderilmiş</string>
     <string name="show_more">Daha Fazla Goster</string>
-    <string name="show_qr_code">QR Kodu Goster</string>
     <string name="skip">Atla</string>
     <string name="start_a_new_chat_by_adding">Bir kişi ekleyerek yeni bir sohbet başlat</string>
     <string name="status">Durum</string>
-    <string name="tap_an_address_below_to_swap">Bir adresten takas yapmak icin asagida bir adrese dokunun</string>
-    <string name="tap_an_address_below_to_use">Kullanmak icin asagida bir adrese dokunun</string>
     <string name="tap_to_reveal_seed_phrase">12 veya 24 kelimeni göstermek için dokun</string>
     <string name="this_removes_the_group_and_its">Bu, grubu ve mesajlarini bu cihazdan kaldirir. Bu geri alinamaz ve diger uyelere bildirim gitmez.</string>
     <string name="to">Alici</string>
@@ -617,7 +611,6 @@
     <string name="ab_import_file_sub">Bir kişiler dışa aktarımından kişi ekle.</string>
     <string name="ab_export_file_sub">Kişilerini fotoğraflarıyla birlikte bir dosyaya kaydet.</string>
     <string name="ab_nc_import_sub">Nextcloud\'undan bir kişiler dışa aktarımı seç.</string>
-    <string name="ab_nc_connect_hint">Oraya da kaydedip başka bir cihazda içe aktarmak için Ayarlar &gt; Depolama\'da Nextcloud\'u bağla.</string>
     <string name="ab_couldnt_read_file">Bu dosya okunamadı.</string>
     <string name="ab_nothing_to_export">Henüz dışa aktarılacak bir şey yok. Önce bir kişi ekle.</string>
     <string name="ab_export_failed">Dışa aktarma başarısız. Dosya yazılamadı.</string>
@@ -690,8 +683,6 @@
     <string name="pr_your_request_tap_to_view">Ödeme isteğiniz. Görmek için dokunun.</string>
     <string name="pr_paid_to_your_chatting">Sohbet adresinize ödenir</string>
     <string name="pr_paid_to_your_spending">Harcama adresinize ödenir</string>
-    <string name="pr_ask_contact_hint">Bu kişiden ne için olduğuyla birlikte tam bir tutar isteyin.</string>
-    <string name="pr_send_request">Ödeme İsteği Gönder</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">Bu, bu sohbetteki tüm mesajları bu cihazdan kalıcı olarak siler. Bu geri alınamaz.</string>
@@ -753,8 +744,6 @@
     <string name="wipe_resync_incoming">Gelen mesajları sil ve yeniden senkronize et</string>
     <string name="appearance">Görünüm</string>
     <string name="appearance_system">Sistem</string>
-    <string name="appearance_light">Açık</string>
-    <string name="appearance_dark">Koyu</string>
     <string name="storage_local_used">Kullanılan yerel depolama: %1$s</string>
     <string name="quick_reactions">Hızlı Tepkiler</string>
     <string name="reset_to_default">Varsayılana Sıfırla</string>
@@ -764,7 +753,6 @@
     <string name="your_address">Adresiniz</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">Kuantum güvenli</string>
-    <string name="key_revealed_by_a_spend">Anahtar bir harcamayla açığa çıktı</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">Sonraki adres hazırlanamadı. Tekrar deneyin.</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1065,8 +1053,6 @@
     <string name="received_amount_kas">%1$s KAS alındı</string>
     <string name="delete_quoted_name">\"%1$s\" sil</string>
     <string name="my_account">Hesabım</string>
-    <string name="group_notif_reacted_emoji_yours">%1$s, mesajına %2$s tepkisi verdi</string>
-    <string name="group_notif_reacted_emoji_other">%1$s, bir mesaja %2$s tepkisi verdi</string>
     <string name="sent_amount_kas_memo">%1$s KAS gönderildi — %2$s</string>
     <string name="address_number">Adres #%1$d</string>
     <string name="current">Mevcut</string>
@@ -1164,7 +1150,6 @@
     <string name="hr_min">%1$d sa, %2$d dk</string>
     <string name="min">%1$d dk</string>
     <string name="could_not_check_addresses_try_again_when">Adresler kontrol edilemedi. Bağlandığında tekrar dene.</string>
-    <string name="hidden">Gizli (%1$d)</string>
     <string name="address_hidden_re_enable_it_in_address">Adres gizlendi. Adres Görünürlüğü\'nden yeniden etkinleştirebilirsin.</string>
     <string name="this_address_cant_be_hidden">Bu adres gizlenemez.</string>
     <string name="previous_page">Önceki sayfa</string>
@@ -1180,10 +1165,6 @@
     <string name="opens_this_address_on_your_chosen_block">Bu adresi seçtiğin blok gezgininde açar.</string>
     <string name="public_key_copied">Açık anahtar kopyalandı</string>
     <string name="private_key_copied_clipboard_will_clear_in">Özel anahtar kopyalandı. Pano 30 sn içinde temizlenecek.</string>
-    <string name="address_actions_2">Adres işlemleri</string>
-    <string name="gives_this_address_a_label_of_your">Bu adrese kendi seçtiğin bir etiket verir.</string>
-    <string name="puts_the_full_address_on_the_clipboard">Adresin tamamını panoya kopyalar.</string>
-    <string name="full_screen_for_scanning_with_another_device">Başka bir cihazla taramak için tam ekran.</string>
     <string name="hide_address">Adresi Gizle</string>
     <string name="removes_it_from_this_list_re_enable">Bu listeden kaldırır. Adres Görünürlüğü\'nden yeniden etkinleştirebilirsin.</string>
     <string name="calculating">Hesaplanıyor...</string>
@@ -1250,9 +1231,6 @@
     <string name="n_days_ago">%1$d gün önce</string>
     <string name="dm_notif_sent_voice">Bir ses mesajı gönderdi</string>
     <string name="dm_notif_sent_photo">Bir fotoğraf gönderdi</string>
-    <string name="group_notif_sent_voice">%1$s bir ses mesajı gönderdi</string>
-    <string name="group_notif_removed_reaction_emoji">%1$s, %2$s tepkisini kaldırdı</string>
-    <string name="group_notif_removed_reaction">%1$s tepkisini kaldırdı</string>
     <string name="nfc_err_unavailable">Bu telefon NFC kartlarını okuyamıyor.</string>
     <string name="nfc_err_nfc_off">NFC kapalı. Bu telefonun ayarlarından aç ve tekrar dene.</string>
     <string name="nfc_err_timed_out">Zamanında kart bulunamadı. Tekrar dene ve kartı telefonunun arkasına düz şekilde tut.</string>
@@ -1274,7 +1252,6 @@
     <string name="nfc_tap_prompt">Kartını telefonunun arkasına düz şekilde tut.</string>
     <string name="copy_link_subtitle">Adresi panoya kopyalar.</string>
     <string name="link_menu_title">Bağlantı</string>
-    <string name="shared_file_menu_title">Paylaşılan Dosya</string>
     <string name="message_action_select_subtitle">Aynı anda birkaç mesaj seç.</string>
     <string name="tap_to_load_preview">Önizlemeyi yüklemek için dokun</string>
     <string name="something_went_wrong">Bir şeyler ters gitti</string>
@@ -1344,7 +1321,6 @@
     <string name="couldnt_look_up_name_try_again">%1$s şu anda aranamadı. Birazdan tekrar deneyin.</string>
     <string name="this_is_the_public_half_of_this_address">Bu, bu adresin genel yarısıdır. Hiçbir şey harcayamaz.</string>
     <string name="address_number_is_ready">%1$d numaralı adres hazır.</string>
-    <string name="chess_menu_title">Satranc</string>
     <string name="invite_this_contact_to_a_game_on_chain">Bu kişiyi zincir üzerinde bir oyuna davet eder.</string>
     <string name="asks_to_open_an_encrypted_conversation">Şifreli bir sohbet açmak için izin ister.</string>
     <string name="handshake_sent_send_again">İletişim isteği gönderildi - tekrar gönder</string>
@@ -1366,7 +1342,6 @@
     <string name="cache_freed_detail">%1$s boşaltıldı. %2$s</string>
     <string name="clear_all_cache_title">Tüm önbellek temizlensin mi?</string>
     <string name="cache_frees_your_messages_are_not_touched">%1$s boşaltır. Mesajlarınıza, kişilerinize ve anahtarlarınıza dokunulmaz.</string>
-    <string name="kachat_link_menu_title">KaChat Bağlantısı</string>
     <string name="open_in_kachat">K\'te Aç</string>
     <string name="opens_it_right_here_in_the_app">Burada, uygulamanın içinde açar.</string>
     <string name="nextcloud_upload_failed_sending_on_chain">Nextcloud yüklemesi başarısız oldu; bunun yerine zincir üzerinden gönderiliyor</string>
@@ -1561,7 +1536,6 @@
     <string name="token_send_to_chatting_subtitle">Bu adresteki kUSDT’yı Sohbet Adresine taşır.</string>
     <string name="token_swipe_up_to_combine">Birleştirmek için yukarı kaydır</string>
     <string name="token_total_kas">Toplam KAS</string>
-    <string name="token_view_address_in_explorer_subtitle">Bu adres Kaspa gezgininde.</string>
     <string name="token_view_the_vault">Kasayı Görüntüle</string>
     <string name="token_visibility_derive_failed">Bu adresler şu anda türetilemedi. Bir sayfa geri git veya tekrar denemek için bu ekranı yeniden aç.</string>
     <string name="token_waiting_for_kas">KAS’ının gelmesi bekleniyor…</string>

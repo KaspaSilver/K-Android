@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">在 K 中用 交易 > 接收 > 领取 Kaspa 礼物 扫描，或发送链接：没有 K 也能用。谁先打开谁就得到 Kaspa。</string>
+    <string name="covuibb_no_gifts_yet">还没有礼物</string>
+    <string name="covuibb_no_gifts_note">用 发送 送一份。打开后或重新归你后，它仍会显示在这里。</string>
+    <string name="covuibb_waiting_to_be_opened">等待打开</string>
+    <string name="covuibb_kaspa_gifts">Kaspa 礼物</string>
+    <string name="covuibb_take_it_back">收回</string>
+    <string name="covuibb_take_back_title">收回这份礼物？</string>
+    <string name="covuibb_take_back_note">它的链接和二维码将失效，Kaspa 会回到你的聊天地址。</string>
+    <string name="covuibb_receive_kaspa_gift">领取 Kaspa 礼物</string>
+    <string name="covuibb_scan_gift_hint">扫描礼物的二维码，或粘贴链接</string>
+    <string name="covuibb_not_a_gift">这不是 Kaspa 礼物。</string>
+    <string name="covuibb_on_its_way">正在送达…</string>
+    <string name="covuibb_coming_back">未打开，正在退回给你。</string>
+    <string name="covuibb_not_opened_yet">尚未打开。%1$s 重新归你。</string>
+    <string name="covuibb_opened">已打开</string>
+    <string name="covuibb_yours_again">重新归你</string>
+    <string name="covuibb_opening">正在打开…</string>
+    <string name="covuibb_still_on_its_way">这份礼物还在路上，请稍等。</string>
+    <string name="covuibb_own_link">这是你自己的礼物链接，还没有人打开。</string>
+    <string name="covuibb_someone_sent_you">有人送了你一份 Kaspa 礼物。</string>
+    <string name="covuibb_its_yours">它是你的了，就在你的聊天地址里。</string>
+    <string name="covuibb_already_opened">这份礼物已经被打开了。</string>
+    <string name="covuibb_its_yours_again">它重新归你了。</string>
+    <string name="covuibb_not_opened_in_time">这份礼物没有及时打开，已经退回。</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">赠送 Kaspa</string>
+    <string name="covuibb_gift_kaspa_note">任何人都能打开的二维码或链接。没人打开就重新归你。</string>
+    <string name="covuibb_gift_needs_at_least">礼物至少需要 %1$s。</string>
+    <string name="covuibb_how_long_to_open">对方有多长时间打开？</string>
+    <string name="covuibb_choose_a_date">选择日期</string>
+    <string name="covuibb_gift_is_ready">你的礼物已准备好</string>
+    <string name="covuibb_not_opened_by">如果在 %1$s 前没有打开，它就重新归你。</string>
+    <string name="covuibb_find_it_again">你可以在 钱包 > Kaspa 礼物 中再次找到它。</string>
+    <string name="covuibb_whoever_opens_it_first">最先打开的人</string>
+    <string name="covuibb_youre_giving">你要赠送</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">为你的一部分 Kaspa 设定规则。由 Kaspa 网络自己执行，谁也绕不过去，包括你自己。</string>
+    <string name="covuibb_waiting_period">等待期</string>
+    <string name="covuibb_waiting_period_note">转账发出前会先等待，让你有时间取消。</string>
+    <string name="covuibb_wait_title">等待%1$s</string>
+    <string name="covuibb_on_hold">等待中</string>
+    <string name="covuibb_your_waiting_periods">你的等待期</string>
+    <string name="covuibb_set_up">设置等待期</string>
+    <string name="covuibb_cancel_this_send">取消这笔转账？</string>
+    <string name="covuibb_cancel_this_send_note">%1$s 会回到“%2$s”规则下，不会到达 %3$s。</string>
+    <string name="covuibb_cancel_the_send">取消转账</string>
+    <string name="covuibb_let_it_go_ahead">让它继续</string>
+    <string name="covuibb_that_didnt_work">没有成功</string>
+    <string name="covuibb_time_to_change">留出改变主意的时间</string>
+    <string name="covuibb_point_put">把一部分 Kaspa 放进等待期：10 分钟、一天，最长一周。</string>
+    <string name="covuibb_point_waits">从那里发出的每笔转账都要先等这么久，谁也跳不过。</string>
+    <string name="covuibb_point_cancel">地址错了，或者不是你操作的？在发出前取消，Kaspa 就会回来。</string>
+    <string name="covuibb_point_over">等待结束后，K 会在下次打开时把它发出。</string>
+    <string name="covuibb_protects_note">它能防止失误，也能防止别人使用你的手机。但防不了拿到你 12 或 24 个单词的人。</string>
+    <string name="covuibb_add_kaspa">添加 Kaspa</string>
+    <string name="covuibb_take_out">取出</string>
+    <string name="covuibb_wait_is_over">等待已结束，K 正在发送。</string>
+    <string name="covuibb_leaves_in">%1$s后发出</string>
+    <string name="covuibb_sent_to">已发送给 %1$s</string>
+    <string name="covuibb_cancelled_was_for">已取消，原本给 %1$s</string>
+    <string name="covuibb_how_long_to_wait">每笔转账要等多久？</string>
+    <string name="covuibb_wait_10_minutes">发现填错的地址或金额。</string>
+    <string name="covuibb_wait_1_hour">再检查一遍的时间。</string>
+    <string name="covuibb_wait_12_hours">睡一觉再决定。</string>
+    <string name="covuibb_wait_1_day">适合储蓄。</string>
+    <string name="covuibb_wait_3_days">适合你很少动用的 Kaspa。</string>
+    <string name="covuibb_wait_1_week">适合你打算放着不动的 Kaspa。</string>
+    <string name="covuibb_couldnt_reach">无法连接到网络。请稍后再试。</string>
+    <string name="covuibb_leaves">%1$s 发出</string>
+    <string name="covuibb_changed_your_mind">改变主意了？在那之前到 钱包 > Covenants 取消。之后 K 会在打开时把它发出，并提醒你。</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">至少添加 %1$s。</string>
+    <string name="covuibb_waits_first">它会先等%1$s。发出前你可以在 钱包 > Covenants 取消。</string>
+    <string name="covuibb_from_then_on">从那以后只能通过Covenants发送，而且总要先等待。对你也一样。</string>
+    <string name="covuibb_putting_on_hold">正在放入等待</string>
+</resources>

@@ -77,8 +77,12 @@ fun VoiceNoteComposerRow(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                val clock = "${voiceNoteClock(state.elapsedMs)} / ${voiceNoteClock(state.maxMs)}"
                 Text(
-                    text = stringResource(R.string.recording, "${voiceNoteClock(state.elapsedMs)} / ${voiceNoteClock(state.maxMs)}"),
+                    // after a call took the microphone: stopped where it got to, still there to stop and send
+                    // (iOS f5def5c8, audit 2026-12-05 L11)
+                    text = if (state.interrupted) "${stringResource(R.string.pc_rooms54_recording_stopped)} $clock"
+                    else stringResource(R.string.recording, clock),
                     color = LocalAppColors.current.textPrimary,
                     fontFamily = FontFamily.Default,
                     modifier = Modifier.weight(1f)

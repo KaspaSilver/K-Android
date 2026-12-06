@@ -3,6 +3,5 @@
 <resources>
     <string name="hub09c_show_profile_badge">הצגת תג בפרופיל</string>
     <string name="hub09c_choose_footer">בחר מה יוצג ב-Kaspa Hub.</string>
-    <string name="hub09c_sections_footer">כשרק מקטע אחד פעיל, Kaspa Hub פותח אותו מיד. בלי אף מקטע, Kaspa Hub יוצא מהסרגל. כיבוי הפוסטים מכבה את כל התכונה: היא יוצאת מהפרופיל וההתראות שלה נעצרות.</string>
     <string name="hub09c_reorder_header">החזק וגרור כדי לשנות את הסדר.</string>
 </resources>

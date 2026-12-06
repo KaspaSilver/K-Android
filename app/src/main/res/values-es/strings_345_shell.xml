@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Account > Switch Account, the kUSDT guide (iOS 345a03c3, audit 2026-12-03 M11, L18) -->
+    <string name="shell345_switch_account">Cambiar de cuenta</string>
+    <string name="shell345_kusdt_guide_swapping">Para intercambiar KAS y kUSDT, toca Transacción y luego Intercambiar en la pestaña Cartera. Para añadir al pool, toca Abrir Trestly donde gestionas tu kUSDT: la web de Trestly se abre dentro de K, conectada a la dirección que elijas.</string>
+    <string name="shell345_token_empty">Recíbelo en una dirección nueva, o toca Transacción y luego Intercambiar en la pestaña Cartera.</string>
+</resources>

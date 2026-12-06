@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">আপনার আমন্ত্রণ</string>
+    <string name="invui7e_couldnt_make">আমন্ত্রণ তৈরি করা যায়নি</string>
+    <string name="invui7e_shared_pot">যৌথ তহবিল</string>
+    <string name="invui7e_pot_note">প্রতিটি আমন্ত্রণ এখান থেকেই আসে। যে কেউ এতে যোগ করতে পারে, আর নেটওয়ার্ক আমন্ত্রণ ছাড়া কিছুই বের হতে দেয় না: প্রতিটি ইউজারনেমের জন্য সপ্তাহে একটি, সর্বোচ্চ ৫টি জমা থাকে। ৩০ দিনে কেউ না খুললে আমন্ত্রণ তহবিলে ফিরে যায়। ইউজারনেম নবায়ন, তালিকাভুক্ত বা স্থানান্তর করলে তার গণনা নতুন করে শুরু হয়।</string>
+    <string name="invui7e_invites_ready">আমন্ত্রণ তৈরি</string>
+    <string name="invui7e_each_gives">প্রতিটি আমন্ত্রণ নতুন কাউকে শুরুতে যৌথ তহবিল থেকে %1$s দেয়।</string>
+    <string name="invui7e_own_a_username">এগুলো তৈরি করতে ইউজারনেম লাগবে: সপ্তাহে একটি, সর্বোচ্চ ৫টি জমা থাকে।</string>
+    <string name="invui7e_next_one_comes">পরেরটি আসবে %1$s।</string>
+    <string name="invui7e_add_to_the_pot">তহবিলে যোগ করুন</string>
+    <string name="invui7e_making">তৈরি হচ্ছে…</string>
+    <string name="invui7e_invite_someone">কাউকে আমন্ত্রণ করুন</string>
+    <string name="invui7e_keep_note">তৈরি আমন্ত্রণ: %1$s। এই ইউজারনেম নবায়ন, তালিকাভুক্ত বা স্থানান্তর করলে তার গণনা নতুন করে শুরু হয়, তাই আগে এগুলো আলাদা করে রাখুন।</string>
+    <string name="invui7e_keeping">আলাদা রাখা হচ্ছে…</string>
+    <string name="invui7e_keep_them">আলাদা রাখুন</string>
+    <string name="invui7e_invite">আমন্ত্রণ করুন</string>
+    <string name="invui7e_going_back">খোলা হয়নি। তহবিলে ফিরে যাচ্ছে।</string>
+    <string name="invui7e_not_opened_yet">এখনও খোলা হয়নি। %1$s তারিখে তহবিলে ফিরে যাবে।</string>
+    <string name="invui7e_back_in_the_pot">তহবিলে ফিরেছে</string>
+    <string name="invui7e_for_someone_new">নতুন কারও জন্য %1$s</string>
+    <string name="invui7e_qr_note">লিংকটি এমন কাউকে পাঠান যে এখনও K-তে নেই, অথবা তাকে স্ক্যান করতে দিন। যে প্রথম খুলবে সে Kaspa পাবে, তাই প্রকাশ্যে পোস্ট করবেন না।</string>
+    <string name="invui7e_cancel_this_invite">এই আমন্ত্রণ বাতিল করুন</string>
+    <string name="invui7e_cancel_this_invite_q">এই আমন্ত্রণ বাতিল করবেন?</string>
+    <string name="invui7e_cancel_note">এর লিংক ও QR কোড কাজ করা বন্ধ করে দেবে, আর Kaspa আপনার কাছে নয়, যৌথ তহবিলে ফিরে যাবে।</string>
+    <string name="invui7e_say_hi">হাই বলুন</string>
+    <string name="invui7e_still_on_its_way">এই আমন্ত্রণ এখনও পথে আছে। একটু অপেক্ষা করুন।</string>
+    <string name="invui7e_invited_you_by">%1$s আপনাকে K-তে আমন্ত্রণ জানিয়েছে, শুরুতে %2$s সহ।</string>
+    <string name="invui7e_invited_you">আপনাকে K-তে আমন্ত্রণ জানানো হয়েছে, শুরুতে %1$s সহ।</string>
+    <string name="invui7e_its_yours">এটি আপনার। এটি আপনার চ্যাট ঠিকানায় আছে, এবং আপনার প্রথম বার্তাগুলোর খরচ দেবে।</string>
+    <string name="invui7e_already_opened">এই আমন্ত্রণ আগেই খোলা হয়েছে।</string>
+    <string name="invui7e_went_back">এই আমন্ত্রণ সময়মতো খোলা হয়নি, তাই তহবিলে ফিরে গেছে।</string>
+    <string name="invui7e_onboarding_banner">আপনাকে K-তে আমন্ত্রণ জানানো হয়েছে, শুরুতে কিছু Kaspa সহ। খুলতে একটি অ্যাকাউন্ট তৈরি করুন।</string>
+    <string name="invui7e_becomes_invites">এটি নতুনদের জন্য আমন্ত্রণ হয়ে যায়। কেউ আর বের করে নিতে পারে না, আপনিও না।</string>
+</resources>

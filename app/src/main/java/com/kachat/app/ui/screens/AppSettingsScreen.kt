@@ -23,7 +23,7 @@ import com.kachat.app.viewmodels.WalletViewModel
 /**
  * "App Settings" reached from the accounts screen's top-right gear (no active account) — Android
  * port of iOS's `AppSettingsView` (OnboardingView's gearshape sheet). Contains ONLY the app-wide
- * settings tier: Appearance (theme/language/currency), Security (the biometric toggles,
+ * settings tier: Appearance (language/currency), Security (the biometric toggles,
  * device-global) and Advanced (connection, explorer, Diagnostics, Testnet). Everything account-specific (chats,
  * contacts, storage, chat history, notifications, danger zone) is deliberately absent.
  *
@@ -59,7 +59,7 @@ fun AppSettingsHubScreen(
 }
 
 /**
- * App-wide Appearance page (iOS AppSettingsView's appCustomizationPage): the Theme /
+ * App-wide Appearance page (iOS AppSettingsView's appCustomizationPage): the
  * Language / Currency pickers alone - the in-account page's account-tier rows (Show Fee
  * Estimate, Show Profile Badge, Kaspa Hub) are not here. Language and Currency are menus in the row now, as on iOS, so
  * the two navigation callbacks are no longer used; they stay for the callers' sake.

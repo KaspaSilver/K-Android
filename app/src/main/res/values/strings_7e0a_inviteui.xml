@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">Your Invites</string>
+    <string name="invui7e_couldnt_make">Couldn\'t Make an Invite</string>
+    <string name="invui7e_shared_pot">Shared Pot</string>
+    <string name="invui7e_pot_note">Every invite comes out of it. Anyone can add to it, and the network lets nothing out of it but invites: one a week for each username, up to 5 saved. An invite nobody opens in 30 days goes back. Renewing, listing or moving a username starts its count over.</string>
+    <string name="invui7e_invites_ready">Invites Ready</string>
+    <string name="invui7e_each_gives">Each gives someone new %1$s to start with, out of the shared pot.</string>
+    <string name="invui7e_own_a_username">Own a username to make them: one a week, up to 5 saved.</string>
+    <string name="invui7e_next_one_comes">The next one comes %1$s.</string>
+    <string name="invui7e_add_to_the_pot">Add to the Pot</string>
+    <string name="invui7e_making">Making…</string>
+    <string name="invui7e_invite_someone">Invite Someone</string>
+    <string name="invui7e_keep_note">Invites ready: %1$s. Renewing, listing or moving this username starts its count over, so keep them first.</string>
+    <string name="invui7e_keeping">Keeping…</string>
+    <string name="invui7e_keep_them">Keep Them</string>
+    <string name="invui7e_invite">Invite</string>
+    <string name="invui7e_going_back">Not opened. It\'s going back to the pot.</string>
+    <string name="invui7e_not_opened_yet">Not opened yet. Back to the pot on %1$s.</string>
+    <string name="invui7e_back_in_the_pot">Back in the pot</string>
+    <string name="invui7e_for_someone_new">%1$s for someone new</string>
+    <string name="invui7e_qr_note">Send the link to someone who isn\'t on K yet, or let them scan it. The first to open it gets the Kaspa, so don\'t post it in public.</string>
+    <string name="invui7e_cancel_this_invite">Cancel This Invite</string>
+    <string name="invui7e_cancel_this_invite_q">Cancel This Invite?</string>
+    <string name="invui7e_cancel_note">Its link and QR code stop working, and the Kaspa goes back to the shared pot, not to you.</string>
+    <string name="invui7e_say_hi">Say Hi</string>
+    <string name="invui7e_still_on_its_way">This invite is still on its way. Give it a moment.</string>
+    <string name="invui7e_invited_you_by">%1$s invited you to K, with %2$s to start with.</string>
+    <string name="invui7e_invited_you">You\'re invited to K, with %1$s to start with.</string>
+    <string name="invui7e_its_yours">It\'s yours. It\'s on your Chatting Address, and pays for your first messages.</string>
+    <string name="invui7e_already_opened">This invite has already been opened.</string>
+    <string name="invui7e_went_back">This invite wasn\'t opened in time, so it went back.</string>
+    <string name="invui7e_onboarding_banner">You\'re invited to K, with some Kaspa to start with. Create an account to open it.</string>
+    <string name="invui7e_becomes_invites">It becomes invites for new people. Nobody can take it out again, and that goes for you too.</string>
+</resources>

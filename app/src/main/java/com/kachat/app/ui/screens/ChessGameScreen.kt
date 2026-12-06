@@ -29,11 +29,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
@@ -81,6 +84,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.kachat.app.models.MessageEntity
+import com.kachat.app.ui.components.flies
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelQuestion
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.ChessColor
@@ -400,7 +407,7 @@ fun ChessGameScreen(
         if (isReplayingMove) return
         isReplayingMove = true
         coroutineScope.launch {
-            chatViewModel.sendMessageAwait(contactId, body, onError = { resignError = it }, plain = true)
+            chatViewModel.sendMessageAwait(contactId, body, onError = { resignError = it })
             isReplayingMove = false
         }
     }
@@ -560,6 +567,7 @@ fun ChessGameScreen(
                     // over-the-board clock arrangement. Theirs shows their last *reported* time
                     // (never ticked speculatively while they think off-device).
                     ChessClockRow(
+                        label = com.kachat.app.util.ChessText.string("Them"),
                         remainingMs = opponentRemainingMs,
                         isSideToMove = summary.status.kind == ChessGameStatusKind.IN_PROGRESS &&
                             myColor != null && summary.board.sideToMove == myColor.opposite
@@ -583,7 +591,7 @@ fun ChessGameScreen(
                 }
                 if (isTimed) {
                     Spacer(Modifier.height(6.dp))
-                    LiveChessClockRow(startMs = myBankedRemainingMs ?: 0L, runningSince = clockRunSince, isSideToMove = isMyTurn)
+                    LiveChessClockRow(label = com.kachat.app.util.ChessText.string("You"), startMs = myBankedRemainingMs ?: 0L, runningSince = clockRunSince, isSideToMove = isMyTurn)
                 }
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider()
@@ -600,35 +608,29 @@ fun ChessGameScreen(
         }
     }
 
-    if (showResignConfirm) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showResignConfirm = false },
-            title = { Text(stringResource(R.string.resign_this_game)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showResignConfirm = false
-                    if (!isResigning) {
-                        isResigning = true
-                        // Leaves the board only once the resignation is out; a failed one keeps the
-                        // player here with the error (the game isn't over for the opponent).
-                        chatViewModel.resignChessGame(contactId, gameId) { sent, error ->
-                            isResigning = false
-                            if (sent) {
-                                resignSent = true
-                            } else {
-                                resignError = error ?: context.getString(R.string.something_went_wrong)
-                            }
+    // the app's panel (iOS 4b37172c; a dialog before): Resign, Cancel last
+    PanelQuestion(
+        question = if (showResignConfirm) PanelMenu.Question(stringResource(R.string.resign_this_game), "") else null,
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.resign), Icons.Outlined.Flag, isDestructive = true) {
+                if (!isResigning) {
+                    isResigning = true
+                    // Leaves the board only once the resignation is out; a failed one keeps the
+                    // player here with the error (the game isn't over for the opponent).
+                    chatViewModel.resignChessGame(contactId, gameId) { sent, error ->
+                        isResigning = false
+                        if (sent) {
+                            resignSent = true
+                        } else {
+                            resignError = error ?: context.getString(R.string.something_went_wrong)
                         }
                     }
-                }) {
-                    Text(stringResource(R.string.resign), color = LocalAppColors.current.danger)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showResignConfirm = false }) { Text(stringResource(R.string.cancel)) }
-            }
-        )
-    }
+            FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { showResignConfirm = false },
+    )
 
     resignError?.let { message ->
         com.kachat.app.ui.theme.IosAlertDialog(
@@ -641,31 +643,36 @@ fun ChessGameScreen(
         )
     }
 
+    // The piece a pawn on the last rank becomes, drawn as the pieces: kept a sheet on purpose, as the bot
+    // and tournament games (iOS b4ca4a7b `promotionPicker`, audit 2026-12-05-2 M12). Away from it: no move.
     val pendingMove = pendingPromotionMove
     if (pendingMove != null) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { pendingPromotionMove = null },
-            title = { Text(stringResource(R.string.promote_pawn_to)) },
-            text = {
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { pendingPromotionMove = null }) {
+            val colors = LocalAppColors.current
+            Column(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(colors.surface).padding(30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Text(stringResource(R.string.promote_pawn_to), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     for (type in listOf(ChessPieceType.QUEEN, ChessPieceType.ROOK, ChessPieceType.BISHOP, ChessPieceType.KNIGHT)) {
                         // named for TalkBack (iOS 46bde0ad, audit 2026-12-01-2 L40)
                         val pieceName = stringResource(com.kachat.app.util.ChessText.pieceNameRes(type))
                         ChessPieceGlyph(
                             piece = ChessPiece(type, myColor ?: ChessColor.WHITE),
-                            fontSize = 36.sp,
+                            fontSize = 40.sp,
                             modifier = Modifier
                                 .clickable {
                                     pendingPromotionMove = null
                                     send(pendingMove.copy(promotion = type))
                                 }
-                                .semantics(mergeDescendants = true) { contentDescription = pieceName }
+                                .semantics(mergeDescendants = true) { contentDescription = pieceName },
                         )
                     }
                 }
-            },
-            confirmButton = {}
-        )
+            }
+        }
     }
 }
 
@@ -732,7 +739,7 @@ private fun WinLossCounter(wins: Int, losses: Int) {
  *  emphasized (teal fill, bold, brighter text); under 20 seconds the chip tints red. Monospace
  *  digits so the display doesn't jitter as it ticks. */
 @Composable
-private fun LiveChessClockRow(startMs: Long, runningSince: Long?, isSideToMove: Boolean) {
+private fun LiveChessClockRow(label: String, startMs: Long, runningSince: Long?, isSideToMove: Boolean) {
     // Its own timeline, so the running clock redraws this chip and nothing else: once a second,
     // just after the shown second changes, and every tenth under 10 seconds, where the chip shows
     // tenths (iOS 961fc05a `ChessClockChip`).
@@ -751,11 +758,11 @@ private fun LiveChessClockRow(startMs: Long, runningSince: Long?, isSideToMove: 
         }
     }
     val remaining = if (runningSince == null) startMs else (startMs - (now - runningSince).coerceAtLeast(0L)).coerceAtLeast(0L)
-    ChessClockRow(remainingMs = remaining, isSideToMove = isSideToMove)
+    ChessClockRow(label = label, remainingMs = remaining, isSideToMove = isSideToMove)
 }
 
 @Composable
-private fun ChessClockRow(remainingMs: Long, isSideToMove: Boolean) {
+private fun ChessClockRow(label: String, remainingMs: Long, isSideToMove: Boolean) {
     val lowTime = remainingMs < 20_000L
     val containerColor = when {
         lowTime -> LocalAppColors.current.danger.copy(alpha = if (isSideToMove) 0.30f else 0.16f)
@@ -772,14 +779,22 @@ private fun ChessClockRow(remainingMs: Long, isSideToMove: Boolean) {
         horizontalArrangement = Arrangement.End
     ) {
         Surface(color = containerColor, shape = RoundedCornerShape(10.dp)) {
-            Text(
-                formatChessClock(remainingMs),
-                color = textColor,
-                fontSize = 16.sp,
-                fontWeight = if (isSideToMove) FontWeight.Bold else FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                // whose, in the app's language (iOS `ChessClockChip`, 345a03c3, audit 2026-12-03 L17)
+                Text(label, color = LocalAppColors.current.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Default.Timer, contentDescription = null, tint = textColor, modifier = Modifier.size(14.dp))
+                Text(
+                    formatChessClock(remainingMs),
+                    color = textColor,
+                    fontSize = 16.sp,
+                    fontWeight = if (isSideToMove) FontWeight.Bold else FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
         }
     }
 }
@@ -944,9 +959,19 @@ private fun CapturedGroup(pieces: List<ChessPieceType>, pieceColor: ChessColor, 
 @Composable
 private fun ChessChatHistory(messages: List<MessageEntity>, onRetry: (MessageEntity) -> Unit, modifier: Modifier = Modifier) {
     val listState: LazyListState = rememberLazyListState()
+    // someone's message that just came grows in (iOS fb6829bf `ChatArrivals`)
+    val arrivals = androidx.compose.runtime.remember { com.kachat.app.ui.components.ChatArrivals() }
+    arrivals.see(messages.takeLast(12).map { it.id to (it.direction != "sent") })
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+            val last = messages.last()
+            val lastRow = messages.size - 1
+            if (last.direction == "sent" && MessageEntity.isProvisionalId(last.id)) {
+                // your own rises in and the list goes with it; the plain scroll when it can't (iOS 7e0a520b)
+                com.kachat.app.ui.components.SendFlight.land(listState) { listState.animateScrollToItem(lastRow) }
+            } else {
+                listState.animateScrollToItem(lastRow)
+            }
         }
     }
     LazyColumn(
@@ -956,7 +981,13 @@ private fun ChessChatHistory(messages: List<MessageEntity>, onRetry: (MessageEnt
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items(messages, key = { it.id }) { message ->
-            ChessChatRow(message, onRetry = { onRetry(message) })
+            // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
+            com.kachat.app.ui.components.SentFlightRow(
+                id = message.id, time = message.blockTimestamp, isOutgoing = message.direction == "sent", body = message.plaintextBody,
+                arrivals = arrivals,
+            ) {
+                ChessChatRow(message, onRetry = { onRetry(message) })
+            }
         }
     }
 }
@@ -1009,6 +1040,8 @@ private fun ChessChatRow(message: MessageEntity, onRetry: () -> Unit) {
             modifier = Modifier
                 // Room for the other side, as iOS's Spacer(minLength: 40).
                 .widthIn(max = 280.dp)
+                // your own flies in as it's sent (iOS 7e0a520b `.flies()`)
+                .flies()
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (isSent) KaspaTeal else LocalAppColors.current.incomingBubble)
                 .combinedClickable(onClick = {}, onLongClick = { if (canRetry) retry() })
@@ -1036,6 +1069,8 @@ private fun chessChatPreviewText(message: MessageEntity, context: android.conten
     if (message.type == MessageProtocol.TYPE_PAY) return "💰 " + context.getString(R.string.payment)
     if (message.type == MessageProtocol.TYPE_HANDSHAKE) return "👋 " + com.kachat.app.util.ChessText.string("Handshake")
     val unwrapped = MessageReply.parseOrNull(message.plaintextBody)?.text ?: message.plaintextBody
+    // a gift link is what opens the gift: never shown in a list (iOS 7d1617b9, audit 2026-12-04 L10)
+    unwrapped?.let { MessageReply.giftPreview(it) }?.let { return it }
     if (VoiceMessage.parseOrNull(unwrapped) != null) return "🎤 " + context.getString(R.string.voice_message)
     if (ImageMessage.parseOrNull(unwrapped) != null) return "📷 " + context.getString(R.string.photo)
     return unwrapped ?: ""

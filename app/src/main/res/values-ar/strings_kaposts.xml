@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">إكرامية</string>
     <string name="kaposts_tips">الإكراميات</string>
     <string name="kaposts_tips_from">الإكرامية من</string>
-    <string name="kaposts_tips_from_footnote">الإكراميات من Chatting Address تُحسب على المنشور، وتظهر بين من قدّموا إكراميات. الإكرامية من عنوان آخر خاصة: يستلمها الكاتب ويراها في محادثتكما، لكنها لا تُحسب على المنشور ولا تذكر اسمك. والإكرامية في الدردشة تُرسل من هنا أيضًا.</string>
+    <string name="kaposts_tips_from_footnote">الإكراميات من Chatting Address تُحسب على المنشور، وتظهر بين من قدّموا إكراميات. الإكرامية من عنوان آخر خاصة: يستلمها الكاتب ويراها في محادثتكما، لكنها لا تُحسب على المنشور ولا تذكر اسمك.</string>
     <string name="kaposts_tips_from_not_available">غير متاح</string>
     <string name="kaposts_who_tipped">من أرسل إكرامية لهذا المنشور</string>
     <string name="kn53_kaplay_beat_in_move">تغلّب على %1$s في %2$d نقلة</string>

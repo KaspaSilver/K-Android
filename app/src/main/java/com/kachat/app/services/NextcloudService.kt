@@ -318,6 +318,8 @@ class NextcloudService @Inject constructor(
         // Load the current wallet's state synchronously (the settings screens may compose before
         // the collector's first dispatch), then follow every switch/logout/delete after that.
         setCurrentWallet(walletManager.activeAddressFlow.value, force = true)
+        // Links to it preview even when it's on the person's own network (iOS 345a03c3 L8).
+        LinkPreviewService.ownNextcloudHost = { _account.value?.server?.toHttpUrlOrNull()?.host }
         serviceScope.launch {
             walletManager.activeAddressFlow.collect { setCurrentWallet(it) }
         }

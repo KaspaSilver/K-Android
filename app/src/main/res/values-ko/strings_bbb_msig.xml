@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">멀티시그 키입니다. 이 키로 만든 계정으로 보낸 Kaspa는 사용할 수 없습니다. KasSigner에서 kpub as QR을 선택하세요.</string>
+</resources>

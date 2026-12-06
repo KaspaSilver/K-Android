@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap: From on a Kaspa sale; Import Address (iOS bbb15042) -->
+<resources>
+    <string name="swapbb_another_wallet">다른 지갑</string>
+    <string name="swapbb_another_wallet_sub">Kaspa가 K 밖의 지갑에 있습니다. 그 지갑에서 주소와 QR 코드로 결제합니다.</string>
+    <string name="swapbb_most_can_send">네트워크 수수료를 빼면 %1$s에서 보낼 수 있는 최대 금액은 %2$s입니다.</string>
+    <string name="swapbb_another_wallet_note">스왑하면 다른 지갑에서 결제할 주소와 QR 코드가 나옵니다. ChangeNOW가 Kaspa를 돌려보내야 하면 내 채팅 주소로 들어옵니다.</string>
+    <string name="swapbb_send_at_least">최소 %1$s 이상 보내세요.</string>
+    <string name="swapbb_fetching_transactions_n">거래를 가져오는 중… (%1$d)</string>
+</resources>

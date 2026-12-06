@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chatsbb_group_chats">Group Chats</string>
+    <string name="chatsbb_search_group_chats">Search group chats</string>
+    <string name="chatsbb_no_group_chats">No group chats yet</string>
+</resources>

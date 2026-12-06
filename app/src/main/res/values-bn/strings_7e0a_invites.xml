@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">এখনও কোনো আমন্ত্রণ তৈরি নেই।</string>
+    <string name="inv7e_pot_too_low">যৌথ তহবিল এখন খুব কম। আপনার আমন্ত্রণগুলো জমা থাকবে।</string>
+    <string name="inv7e_network_busy">নেটওয়ার্ক ব্যস্ত। আপনার আমন্ত্রণ নিরাপদ। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="inv7e_invite_gone">এই আমন্ত্রণ আর নেই। হয়তো খোলা হয়েছে বা তহবিলে ফিরে গেছে।</string>
+    <string name="inv7e_own_invite">এটি আপনার নিজের আমন্ত্রণ। নতুন কাউকে পাঠান।</string>
+    <string name="inv7e_opened_one">এই ফোনে একটি আমন্ত্রণ আগেই খোলা হয়েছে। এগুলো নতুনদের জন্য।</string>
+    <string name="inv7e_your_invite_was_opened">আপনার আমন্ত্রণ খোলা হয়েছে</string>
+    <string name="inv7e_someone_new_is_on_k">আপনার কারণে নতুন কেউ K-তে এসেছে।</string>
+    <string name="inv7e_invite_to_k">K-তে আমন্ত্রণ</string>
+    <string name="inv7e_sent_you_an_invite">আপনাকে একটি আমন্ত্রণ পাঠিয়েছে</string>
+    <string name="inv7e_invite_link">আমন্ত্রণ লিংক</string>
+    <string name="inv7e_for_someone_new">নতুন কারও জন্য। যে প্রথম খুলবে সে পাবে।</string>
+    <string name="inv7e_invites">আমন্ত্রণ</string>
+    <string name="inv7e_history_invite_added">আমন্ত্রণ তহবিলে যোগ হয়েছে</string>
+    <string name="inv7e_history_invite_opened">আমন্ত্রণ খোলা হয়েছে</string>
+    <string name="inv7e_not_new">আমন্ত্রণ নতুনদের জন্য। আপনার ইতিমধ্যে একটি ইউজারনেম আছে।</string>
+</resources>

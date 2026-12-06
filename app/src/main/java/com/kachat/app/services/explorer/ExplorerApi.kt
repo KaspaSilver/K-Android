@@ -8,6 +8,8 @@ import com.google.gson.JsonParser
 import com.kachat.app.models.KachatNameLabel
 import com.kachat.app.repository.PortfolioRepository
 import com.kachat.app.services.NameServicesClient
+import com.kachat.app.services.covenants.CovenantReader
+import com.kachat.app.services.covenants.OwnCovenants
 import com.kachat.app.services.kachatnames.KachatNamesRegistry
 import com.kachat.app.services.tokens.Kusdt
 import com.kachat.app.services.tokens.KusdtBalances
@@ -118,9 +120,23 @@ class ExplorerApi @Inject constructor(
             listOf("inputs" to "true", "outputs" to "true", "resolve_previous_outpoints" to "light"),
         )
         val blue = live.currentBlueScore()
-        return withContext(Dispatchers.Default) {
+        val read = withContext(Dispatchers.Default) {
             ExplorerParsing.indexedTransaction(tx, blue, network, full = true) ?: throw ExplorerFailure.BadAnswer()
         }
+        return fundedCovenant(read)?.let { read.copy(kind = it) } ?: read
+    }
+
+    /**
+     * A plain payment to a script's address may have gone into someone's gift or waiting period: that script is only seen
+     * once its Kaspa is spent, so the address is asked whether it was (iOS 77cb89a5). Null: not one, or nobody can tell yet.
+     */
+    private suspend fun fundedCovenant(tx: ExplorerTransaction): ExplorerTxKind? {
+        for (address in ExplorerParsing.scriptsPaid(tx).take(2)) {
+            val (page, _) = runCatchingNonCancel { addressPage(address, before = null, limit = FIRST_ADDRESS_PAGE) } ?: continue
+            val kind = page.firstOrNull { it.id == tx.id }?.kind
+            if (kind == ExplorerTxKind.GIFT_SENT || kind == ExplorerTxKind.WAITING_ADDED) return kind
+        }
+        return null
     }
 
     suspend fun block(hash: String): ExplorerBlock {
@@ -152,7 +168,7 @@ class ExplorerApi @Inject constructor(
         } ?: throw ExplorerFailure.BadAnswer()
         val blue = live.currentBlueScore()
         val txs = withContext(Dispatchers.Default) {
-            array.mapNotNull { (it as? JsonObject)?.let { o -> ExplorerParsing.indexedTransaction(o, blue, network) } }
+            ExplorerParsing.indexedPage(array.mapNotNull { it as? JsonObject }, blue, network)
         }
         val next = answer.nextPageBefore?.trim()?.toLongOrNull()
         return txs to (if (array.size() < limit) null else next)
@@ -205,7 +221,7 @@ class ExplorerApi @Inject constructor(
     }
 
     /**
-     * What a 64-character id is, with light calls (no inputs, no block transactions); the node's
+     * What a 64-character id is, with light calls (no block transactions); the node's
      * copy when kaspa.stream hasn't indexed it yet. Throws when kaspa.stream couldn't be asked and
      * nothing was found, so "not found" means not found (audit 2026-11-25 C11).
      */
@@ -213,10 +229,14 @@ class ExplorerApi @Inject constructor(
         val network = KaspaNetwork.launch
         var unreachable: Exception? = null
         try {
-            val tx = getObject("/transactions/$id", listOf("inputs" to "false", "outputs" to "true"))
-            val covenants = (tx.get("outputs") as? JsonArray).orEmptyObjects().mapNotNull { ExplorerParsing.string(it.get("covenant_id")) }
+            val tx = getObject("/transactions/$id", listOf("inputs" to "true", "outputs" to "true"))
+            val inputs = (tx.get("inputs") as? JsonArray).orEmptyObjects()
+            val outputs = (tx.get("outputs") as? JsonArray).orEmptyObjects()
+            val covenants = outputs.mapNotNull { ExplorerParsing.string(it.get("covenant_id")) }
             val kind = ExplorerParsing.classify(
                 ExplorerParsing.string(tx.get("payload")), ExplorerParsing.string(tx.get("subnetwork_id")), covenants, network,
+                signatureScripts = inputs.mapNotNull { ExplorerParsing.string(it.get("signature_script")) },
+                outputs = outputs.mapNotNull { ExplorerParsing.string(it.get("script_public_key_address")) },
             ).first
             return IdMatch.Transaction(kind)
         } catch (e: ExplorerFailure.NotFound) {
@@ -381,7 +401,8 @@ object ExplorerParsing {
      * touches: K's own protocols (`kchat:1:`, the older `ciph_msg:`, KaPost's legacy `k:1:`),
      * kUSDT and its pool, and mining rewards. Lists read only the payload's first bytes and leave
      * the text empty; [full] (a transaction's own page) decodes it all, KaPost's signature check
-     * included (audit 2026-11-25 E1).
+     * included (audit 2026-11-25 E1). [signatureScripts] and [outputs] (addresses) tell K's own covenants: gifts and
+     * waiting periods (iOS 77cb89a5).
      */
     fun classify(
         payloadHex: String?,
@@ -389,12 +410,15 @@ object ExplorerParsing {
         covenants: List<String>,
         network: KaspaNetwork.Type,
         full: Boolean = false,
+        signatureScripts: List<String> = emptyList(),
+        outputs: List<String> = emptyList(),
     ): Pair<ExplorerTxKind, String?> {
         if (subnetwork != null && subnetwork.startsWith("01")) return ExplorerTxKind.COINBASE to null
+        CovenantReader.kind(signatureScripts, outputs, payloadHex.orEmpty())?.let { return it to null }
         val (pool, token) = kusdtIds.getValue(network)
         if (covenants.any { it.lowercase() == pool }) return ExplorerTxKind.KUSDT_SWAP to null
         if (covenants.any { it.lowercase() == token }) return ExplorerTxKind.KUSDT_TRANSFER to null
-        if (payloadHex.isNullOrEmpty()) return ExplorerTxKind.PAYMENT to null
+        if (payloadHex.isNullOrEmpty()) return (OwnCovenants.kind(outputs) ?: ExplorerTxKind.PAYMENT) to null
         val text: String = if (full) {
             val bytes = hexBytes(payloadHex) ?: return ExplorerTxKind.PAYMENT to null
             // K's payloads start with plain text; anything else is some other app's
@@ -537,7 +561,10 @@ object ExplorerParsing {
         }
         val covenants = rawInputs.mapNotNull { string(it.get("covenant_id")) } + rawOutputs.mapNotNull { string(it.get("covenant_id")) }
         val payload = string(tx.get("payload"))
-        val (kind, decoded) = classify(payload, string(tx.get("subnetwork_id")), covenants, network, full)
+        val (kind, decoded) = classify(
+            payload, string(tx.get("subnetwork_id")), covenants, network, full,
+            signatureScripts = rawInputs.mapNotNull { string(it.get("signature_script")) }, outputs = outputs.map { it.address },
+        )
         // the fee is only known when every input's amount came back
         val resolved = rawInputs.isNotEmpty() && rawInputs.all { long(it.get("previous_outpoint_amount")) != null }
         val inSum = inputs.fold(0L) { s, io -> ExplorerMath.add(s, io.amount) }
@@ -567,6 +594,32 @@ object ExplorerParsing {
         )
     }
 
+    /** One page of an address's history. What went into a gift or a waiting period is known by the spend that shows its
+     *  script (iOS 77cb89a5). */
+    fun indexedPage(rows: List<JsonObject>, virtualBlueScore: Long?, network: KaspaNetwork.Type): List<ExplorerTransaction> {
+        val funded = HashMap<String, ExplorerTxKind?>()
+        for (input in rows.flatMap { (it.get("inputs") as? JsonArray).orEmptyObjects() }) {
+            val from = string(input.get("previous_outpoint_address")) ?: continue
+            if (funded[from] != null) continue
+            val script = string(input.get("signature_script"))?.takeIf(CovenantReader::isLong) ?: continue
+            funded[from] = CovenantReader.funding(script)
+        }
+        return rows.mapNotNull { raw ->
+            val tx = indexedTransaction(raw, virtualBlueScore, network) ?: return@mapNotNull null
+            if (tx.kind != ExplorerTxKind.PAYMENT) return@mapNotNull tx
+            tx.outputs.firstNotNullOfOrNull { funded[it.address] }?.let { tx.copy(kind = it) } ?: tx
+        }
+    }
+
+    /** The scripts' addresses a plain payment went to, change left out. */
+    fun scriptsPaid(tx: ExplorerTransaction): List<String> {
+        if (tx.kind != ExplorerTxKind.PAYMENT) return emptyList()
+        val from = tx.inputs.mapTo(HashSet()) { it.address }
+        return tx.outputs.map { it.address }.distinct().filter { address ->
+            address !in from && runCatching { KaspaAddress.decode(address) }.getOrNull()?.first?.toInt() == 0x08
+        }
+    }
+
     /** A block as the node shows it (`/blocks/{hash}`); null without its hash. */
     fun nodeBlock(block: JsonObject, network: KaspaNetwork.Type): ExplorerBlock? {
         val header = obj(block.get("header")) ?: JsonObject()
@@ -575,7 +628,11 @@ object ExplorerParsing {
         val time = long(header.get("timestamp")) ?: 0L
         val ids = strings(verbose.get("transactionIds"))
         val txs = (block.get("transactions") as? JsonArray).orEmptyObjects().mapIndexedNotNull { offset, tx ->
-            val (kind, decoded) = classify(string(tx.get("payload")), string(tx.get("subnetworkId")), emptyList(), network)
+            val (kind, decoded) = classify(
+                string(tx.get("payload")), string(tx.get("subnetworkId")), emptyList(), network,
+                signatureScripts = (tx.get("inputs") as? JsonArray).orEmptyObjects().mapNotNull { string(it.get("signatureScript")) },
+                outputs = (tx.get("outputs") as? JsonArray).orEmptyObjects().mapNotNull { string(obj(it.get("verboseData"))?.get("scriptPublicKeyAddress")) },
+            )
             val id = string(obj(tx.get("verboseData"))?.get("transactionId"))?.takeIf { it.isNotEmpty() } ?: ids.getOrNull(offset) ?: ""
             if (id.isEmpty()) return@mapIndexedNotNull null
             ExplorerTransaction(
@@ -615,7 +672,10 @@ object ExplorerParsing {
      *  kind (audit 2026-11-25 E1). */
     fun liveBlock(d: ExplorerBlockDetail, network: KaspaNetwork.Type): ExplorerBlock {
         val txs = d.transactions.map { tx ->
-            val (kind, decoded) = classify(tx.payloadHex, tx.subnetwork, tx.outputs.map { it.covenantId }.filter { it.isNotEmpty() }, network)
+            val (kind, decoded) = classify(
+                tx.payloadHex, tx.subnetwork, tx.outputs.map { it.covenantId }.filter { it.isNotEmpty() }, network,
+                signatureScripts = tx.covenantScripts, outputs = tx.outputs.map { it.address },
+            )
             ExplorerTransaction(
                 id = tx.id, kind = kind, time = d.timestamp, blockHash = d.hash, confirmations = 0,
                 fee = if (kind == ExplorerTxKind.COINBASE) 0L else null, mass = tx.mass,

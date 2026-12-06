@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift and invite opened notices (iOS d866f750). -->
+<resources>
+    <string name="giftd8_your_gift_was_opened">تم فتح هديتك</string>
+    <string name="giftd8_opened_your_gift">فتح %1$s هديتك: %2$s</string>
+    <string name="giftd8_someone_opened_your_gift">فتح أحدهم هديتك: %1$s</string>
+    <string name="giftd8_joined_k_with_your_invite">انضم %1$s إلى K بدعوتك.</string>
+</resources>

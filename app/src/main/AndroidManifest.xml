@@ -101,7 +101,7 @@
                 <data android:scheme="kachat" android:host="profile" />
             </intent-filter>
             <!-- Payment requests: kachat://pay/<address>?amount=...&memo=...[&chat=1]&by=...&sig=...
-                 (the kachat.app page's "Pay in KaChat") opens Send Kaspa filled in (iOS c6851d6).
+                 (the share site's "Pay in KaChat") opens Send Kaspa filled in (iOS c6851d6).
                  Every field, and the signature, is checked before anything routes. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -133,6 +133,22 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="kachat" android:host="hub" />
             </intent-filter>
+            <!-- Kaspa Gifts: kachat://gift/open#<code> (the share site's "Open My Gift"; iOS bbb15042).
+                 The code after the "#" is checked before anything opens, and never logged. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kachat" android:host="gift" />
+            </intent-filter>
+            <!-- Gift Requests: kachat://ask/<address> (someone's gift request link; iOS b4ca4a7b). The address is
+                 checked before anything opens. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kachat" android:host="ask" />
+            </intent-filter>
             <!-- K's own Explorer (iOS bfb902b7 ExplorerDeepLink): the K Explorer setting's
                  "View in Explorer" links, kachat://explorer-tx/<id> and
                  kachat://explorer-address/<address>, open that page in Kaspa Hub's Explorer. -->
@@ -158,7 +174,23 @@
                 <data android:scheme="kachatchess" />
                 <data android:scheme="kachatarcade" />
             </intent-filter>
-            <!-- Universal-link form. autoVerify needs /.well-known/assetlinks.json served at
+            <!-- Universal-link form on the host K writes since 2026-12-04 (iOS bbb15042). A filter of its
+                 own, so verifying one host never waits on the other's. autoVerify needs
+                 /.well-known/assetlinks.json on each. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="share.kdigitalfreedom.app" android:pathPrefix="/u/" />
+                <data android:scheme="https" android:host="share.kdigitalfreedom.app" android:pathPrefix="/pay/" />
+                <data android:scheme="https" android:host="share.kdigitalfreedom.app" android:pathPrefix="/post/" />
+                <data android:scheme="https" android:host="share.kdigitalfreedom.app" android:pathPrefix="/broadcast/" />
+                <data android:scheme="https" android:host="share.kdigitalfreedom.app" android:pathPrefix="/hub/" />
+                <data android:scheme="https" android:host="share.kdigitalfreedom.app" android:pathPrefix="/gift/" />
+                <!-- Gift request links (iOS b4ca4a7b). -->
+                <data android:scheme="https" android:host="share.kdigitalfreedom.app" android:pathPrefix="/ask/" />
+            </intent-filter>
+            <!-- The same on kachat.app, for every link shared before. autoVerify needs /.well-known/assetlinks.json served at
                  the domain (mirrors iOS's AASA file - see KACHAT_APP_LINKS.md). KaPosts posts
                  (/post/) and public chat rooms (/broadcast/) open in KaChat (iOS 148a5331). -->
             <intent-filter android:autoVerify="true">
@@ -167,7 +199,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <!-- The share button beside the Profile title writes these (/u/<address>). -->
                 <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/u/" />
-                <!-- Payment requests (Chats > + > Request Payment, iOS c6851d6). -->
+                <!-- Payment requests (Wallet > Transact > Request Payment, iOS c6851d6). -->
                 <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/pay/" />
                 <!-- KaPosts share links, opened in KaChat's own KaPost (iOS 148a5331). -->
                 <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/post/" />
@@ -175,6 +207,8 @@
                 <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/broadcast/" />
                 <!-- Kaspa Hub card links: a hold on a Hub card > Copy Link (iOS 961fc05a). -->
                 <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/hub/" />
+                <!-- Kaspa Gifts (iOS bbb15042). -->
+                <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/gift/" />
             </intent-filter>
             <!-- System share sheet: text/links and images shared from any app land in a chat's
                  composer (see ShareShortcutsManager/ShareIntake + MainActivity.handleShareIntent).

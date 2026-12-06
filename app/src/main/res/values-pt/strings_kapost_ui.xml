@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">Se você quer que as mensagens persistam e sejam vistas por qualquer pessoa que entre, precisa rodar seu próprio indexador e fazer com que os usuários o adicionem à sala.</string>
     <string name="kpui_record_voice_message">Gravar mensagem de voz</string>
     <string name="kpui_hide_sender_room_subtitle">Pare de ver as mensagens da pessoa nesta sala. Desfaça em Info da sala.</string>
-    <string name="kpui_blocked_undo_toast">Bloqueado. Desfaça no menu do Feed, em Bloqueados.</string>
+    <string name="kpui_blocked_undo_toast">Bloqueado. Desfaça em Ajustes &gt; Conversas e posts &gt; Bloqueados.</string>
     <string name="kpui_message_copied">Mensagem copiada.</string>
     <string name="kpui_opens_in_browser">Abre no seu navegador.</string>
     <string name="kpui_play">Jogar</string>

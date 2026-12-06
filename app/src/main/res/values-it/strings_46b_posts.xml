@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">Questo post è stato annullato sul server, quindi non verrà pubblicato.</string>
     <string name="posts46_changes_in_drafts">Le tue modifiche sono salvate nelle bozze.</string>
     <string name="posts46_changes_in_account_drafts">Le tue modifiche sono salvate nelle bozze di quell\'account.</string>
-    <string name="posts46_turn_off_title">Disattivare i post?</string>
-    <string name="posts46_turn_off_button">Disattiva i post</string>
-    <string name="posts46_turn_off_one">1 post programmato verrà annullato. Il suo testo resta nelle bozze.</string>
-    <string name="posts46_turn_off_many">%1$d post programmati verranno annullati. Il loro testo resta nelle bozze.</string>
 </resources>

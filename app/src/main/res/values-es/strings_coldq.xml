@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">Escanea una dirección KCC-3 desde la pantalla de direcciones de KasSigner.</string>
     <string name="coldq_stop_watching">Dejar de vigilar</string>
     <string name="coldq_stop_watching_subtitle">Quita esta dirección cuántica de la cuenta. Escanéala de nuevo para volver a añadirla.</string>
-    <string name="coldq_address_header">Dirección resistente a cuántica</string>
-    <string name="coldq_address_footer">En KasSigner, abre la dirección KCC-3 que quieras y escanea su código QR. Su clave se queda en el dispositivo hasta que se gaste desde la dirección.</string>
     <string name="coldq_number_header">Número de dirección en KasSigner</string>
     <string name="coldq_add_title">Añadir dirección cuántica</string>
     <string name="coldq_number_not_whole">El número de dirección debe ser un número entero.</string>
     <string name="coldq_needs_v11">Requiere KasSigner v1.1 o posterior, que firma direcciones resistentes a cuántica (KCC-3).</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner no devolvió el script de clave de esta dirección resistente a cuántica, así que no se transmitirá. Comprueba que el dispositivo tenga KasSigner v1.1 o posterior y contenga esta dirección.</string>
     <string name="coldq_error_unexpected_covenant">La transacción firmada añade condiciones de covenant que este envío nunca pidió, así que no se transmitirá.</string>
     <string name="coldq_label_receive">Dirección cuántica</string>

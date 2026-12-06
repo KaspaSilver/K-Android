@@ -58,7 +58,28 @@ object KaspaExtendedPublicKey {
         }
     }
 
-    fun isValidKpub(kpubString: String): Boolean = parse(kpubString).isSuccess
+    /** A kpub K can watch: its first address is worked out too, so one that can't be derived (a key
+     *  off the curve, or a crafted depth) is refused before it's saved, not at every launch after
+     *  (iOS 345a03c3 `importAccount`, audit 2026-12-03 L2). */
+    fun isValidKpub(kpubString: String): Boolean {
+        val parsed = parse(kpubString).getOrNull() ?: return false
+        if (parsed.depth >= 250) return false
+        return runCatching { deriveChildAddress(toDeterministicKey(parsed), 0, 0) }.isSuccess
+    }
+
+    /** The public child [index] of [key]; never a hardened one, nor one below depth 255 (iOS
+     *  345a03c3 `deriveChild`). */
+    fun deriveChild(key: DeterministicKey, index: Int): DeterministicKey {
+        require(index >= 0) { "Cannot derive a hardened child from a public key" }
+        require(key.depth < 255) { "Cannot derive below this key" }
+        return HDKeyDerivation.deriveChildKey(key, ChildNumber(index, false))
+    }
+
+    /** The x-only 32-byte public key (Kaspa's Schnorr form, used in scripts). */
+    fun xOnlyPubKey(key: DeterministicKey): ByteArray {
+        val pubKey = key.pubKey
+        return if (pubKey.size == 33) pubKey.copyOfRange(1, 33) else pubKey
+    }
 
     /** A pubkey-only bitcoinj key rooted at the imported kpub's own level — relative child indices from here on. */
     fun toDeterministicKey(parsed: ParsedKpub): DeterministicKey {

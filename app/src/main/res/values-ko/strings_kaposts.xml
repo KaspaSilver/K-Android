@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">팁</string>
     <string name="kaposts_tips">팁</string>
     <string name="kaposts_tips_from">팁 보낼 주소</string>
-    <string name="kaposts_tips_from_footnote">Chatting Address에서 보낸 팁은 게시물에 집계되고 팁을 보낸 사람으로 표시됩니다. 다른 주소에서 보낸 팁은 비공개입니다. 작성자는 받고 채팅에서 볼 수 있지만, 게시물에 집계되지 않고 이름도 나오지 않습니다. 채팅에서 보내는 팁도 여기서 나갑니다.</string>
+    <string name="kaposts_tips_from_footnote">Chatting Address에서 보낸 팁은 게시물에 집계되고 팁을 보낸 사람으로 표시됩니다. 다른 주소에서 보낸 팁은 비공개입니다. 작성자는 받고 채팅에서 볼 수 있지만, 게시물에 집계되지 않고 이름도 나오지 않습니다.</string>
     <string name="kaposts_tips_from_not_available">사용할 수 없음</string>
     <string name="kaposts_who_tipped">이 게시물에 팁을 보낸 사람</string>
     <string name="kn53_kaplay_beat_in_move">%2$d수 안에 %1$s 이기기</string>

@@ -67,14 +67,21 @@ class RoomMentionBell @Inject constructor(
      * A push that @'s you from a room you haven't joined (iOS audit 2026-11-27 L13): nothing loads
      * that room's messages, so the push itself becomes the bell's row as it's shown. One row per
      * message, as always. [sender] is the push's sender name (its subtitle), [preview] its text.
+     * Never from someone blocked, or hidden in that room (audit 2026-12-04 M13).
      */
-    suspend fun recordMentionPush(rawChannel: String, txId: String?, sender: String, preview: String, mention: Boolean) {
+    suspend fun recordMentionPush(rawChannel: String, txId: String?, sender: String, preview: String, mention: Boolean, senderAddress: String? = null) {
         if (!mention || walletManager.isLoggedOut) return
         val me = runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
         if (UsernameMention.myName(me) == null) return
         val room = com.kachat.app.services.publicchats.PublicChatLink.normalizeAndValidateChannel(rawChannel) ?: return
         val joined = runCatching { database.broadcastDao().getJoinedChannels(me).first() }.getOrNull() ?: return
         if (!isUnjoinedMentionPush(room, txId, preview, joined.map { it.channelName }.toSet())) return
+        if (!senderAddress.isNullOrBlank()) {
+            val blocked = runCatching { settings.kapostsBlocked(me).first() }.getOrDefault(emptySet())
+            if (blocked.any { it.equals(senderAddress, ignoreCase = true) }) return
+            val hidden = runCatching { database.broadcastDao().getHiddenSenders(me).first() }.getOrDefault(emptyList())
+            if (BroadcastRepository.isHiddenIn(room, senderAddress, hidden)) return
+        }
         bell.recordMention(
             sender = KaPostsMarkdown.strippingBidiControls(sender),
             place = "#$room",

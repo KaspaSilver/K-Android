@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">Scansionalo in K con Operazioni > Ricevi > Ricevi regalo Kaspa, oppure invia il link: funziona anche senza K. Chi lo apre per primo riceve i Kaspa.</string>
+    <string name="covuibb_no_gifts_yet">Ancora nessun regalo</string>
+    <string name="covuibb_no_gifts_note">Fanne uno con Invia. Lo vedi qui, anche quando viene aperto o torna tuo.</string>
+    <string name="covuibb_waiting_to_be_opened">Da aprire</string>
+    <string name="covuibb_kaspa_gifts">Regali Kaspa</string>
+    <string name="covuibb_take_it_back">Riprendilo</string>
+    <string name="covuibb_take_back_title">Riprendere questo regalo?</string>
+    <string name="covuibb_take_back_note">Il link e il codice QR smettono di funzionare e i Kaspa vanno al tuo indirizzo di chat.</string>
+    <string name="covuibb_receive_kaspa_gift">Ricevi regalo Kaspa</string>
+    <string name="covuibb_scan_gift_hint">Scansiona il codice QR del regalo o incolla il link</string>
+    <string name="covuibb_not_a_gift">Questo non è un regalo Kaspa.</string>
+    <string name="covuibb_on_its_way">In arrivo…</string>
+    <string name="covuibb_coming_back">Non aperto. Sta tornando a te.</string>
+    <string name="covuibb_not_opened_yet">Non ancora aperto. Di nuovo tuo il %1$s.</string>
+    <string name="covuibb_opened">Aperto</string>
+    <string name="covuibb_yours_again">Di nuovo tuo</string>
+    <string name="covuibb_opening">Apertura…</string>
+    <string name="covuibb_still_on_its_way">Questo regalo è ancora in viaggio. Attendi un momento.</string>
+    <string name="covuibb_own_link">Questo è il tuo link regalo. Nessuno l\'ha ancora aperto.</string>
+    <string name="covuibb_someone_sent_you">Qualcuno ti ha inviato un regalo in Kaspa.</string>
+    <string name="covuibb_its_yours">È tuo. Si trova sul tuo indirizzo di chat.</string>
+    <string name="covuibb_already_opened">Questo regalo è già stato aperto.</string>
+    <string name="covuibb_its_yours_again">È di nuovo tuo.</string>
+    <string name="covuibb_not_opened_in_time">Questo regalo non è stato aperto in tempo, quindi è tornato indietro.</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">Regala Kaspa</string>
+    <string name="covuibb_gift_kaspa_note">Un codice QR o un link che chiunque può aprire. Altrimenti torna tuo.</string>
+    <string name="covuibb_gift_needs_at_least">Un regalo richiede almeno %1$s.</string>
+    <string name="covuibb_how_long_to_open">Quanto tempo ha per aprirlo?</string>
+    <string name="covuibb_choose_a_date">Scegli una data</string>
+    <string name="covuibb_gift_is_ready">Il tuo regalo è pronto</string>
+    <string name="covuibb_not_opened_by">Se non viene aperto entro il %1$s, torna tuo.</string>
+    <string name="covuibb_find_it_again">Lo ritrovi in Wallet > Regali Kaspa.</string>
+    <string name="covuibb_whoever_opens_it_first">Chi lo apre per primo</string>
+    <string name="covuibb_youre_giving">Stai regalando</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">Imposta una regola per parte dei tuoi Kaspa. La fa rispettare la rete Kaspa, quindi nessuno può aggirarla. Nemmeno tu.</string>
+    <string name="covuibb_waiting_period">Periodo di attesa</string>
+    <string name="covuibb_waiting_period_note">Un invio aspetta prima di partire, così hai il tempo di annullarlo.</string>
+    <string name="covuibb_wait_title">Attesa di %1$s</string>
+    <string name="covuibb_on_hold">In attesa</string>
+    <string name="covuibb_your_waiting_periods">I tuoi periodi di attesa</string>
+    <string name="covuibb_set_up">Imposta un periodo di attesa</string>
+    <string name="covuibb_cancel_this_send">Annullare questo invio?</string>
+    <string name="covuibb_cancel_this_send_note">%1$s tornano sotto «%2$s» e non arrivano mai a %3$s.</string>
+    <string name="covuibb_cancel_the_send">Annulla l\'invio</string>
+    <string name="covuibb_let_it_go_ahead">Lascialo partire</string>
+    <string name="covuibb_that_didnt_work">Non ha funzionato</string>
+    <string name="covuibb_time_to_change">Il tempo di ripensarci</string>
+    <string name="covuibb_point_put">Metti dei Kaspa sotto un periodo di attesa: 10 minuti, un giorno, fino a una settimana.</string>
+    <string name="covuibb_point_waits">Ogni invio da lì aspetta prima quel tempo. Niente può saltare l\'attesa.</string>
+    <string name="covuibb_point_cancel">Indirizzo sbagliato, o non eri tu? Annulla prima che parta e i Kaspa tornano.</string>
+    <string name="covuibb_point_over">Finita l\'attesa, K lo invia la prossima volta che è aperta.</string>
+    <string name="covuibb_protects_note">Protegge dagli errori e da chi usa il tuo telefono. Non può proteggerti da chi ha le tue 12 o 24 parole.</string>
+    <string name="covuibb_add_kaspa">Aggiungi Kaspa</string>
+    <string name="covuibb_take_out">Preleva</string>
+    <string name="covuibb_wait_is_over">L\'attesa è finita. K lo sta inviando.</string>
+    <string name="covuibb_leaves_in">Parte tra %1$s</string>
+    <string name="covuibb_sent_to">Inviato a %1$s</string>
+    <string name="covuibb_cancelled_was_for">Annullato, era per %1$s</string>
+    <string name="covuibb_how_long_to_wait">Quanto deve aspettare ogni invio?</string>
+    <string name="covuibb_wait_10_minutes">Per accorgerti di un indirizzo o un importo sbagliato.</string>
+    <string name="covuibb_wait_1_hour">Il tempo di ricontrollare.</string>
+    <string name="covuibb_wait_12_hours">Dormici sopra.</string>
+    <string name="covuibb_wait_1_day">Adatto ai risparmi.</string>
+    <string name="covuibb_wait_3_days">Per Kaspa che muovi di rado.</string>
+    <string name="covuibb_wait_1_week">Per Kaspa che pensi di non toccare.</string>
+    <string name="covuibb_couldnt_reach">Impossibile raggiungere la rete. Riprova tra un momento.</string>
+    <string name="covuibb_leaves">Parte il %1$s</string>
+    <string name="covuibb_changed_your_mind">Hai cambiato idea? Annullalo prima in Wallet > Covenants. Dopo, K lo invia quando è aperta, e te lo ricorda.</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">Aggiungi almeno %1$s.</string>
+    <string name="covuibb_waits_first">Prima aspetta %1$s. Finché non parte puoi annullarlo in Wallet > Covenants.</string>
+    <string name="covuibb_from_then_on">Da allora si può inviare solo da Covenants, e aspetta sempre prima. Vale anche per te.</string>
+    <string name="covuibb_putting_on_hold">Messa in attesa</string>
+</resources>

@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  *
  * The shell (KaChatApp, the integration's) keeps it in step:
  * - [dockContent]: the real dock, drawn again as the copy (KaChat's dock, its tabs and badges).
- * - [onScreen]: KaPost is showing - its dock slot, or its tile open in Kaspa Hub.
+ * - [onScreen]: KaPost is showing.
  * - [tabTapped]: a tab tapped on the real dock; KaPost's own tab tapped again sets [scrollFeedToTop].
  * - [select] (called by the copy): every KaPost cover closes ([closeCovers]) and the shell shows
  *   the tab ([tabRequests]).
@@ -39,7 +39,7 @@ object KaPostsDock {
     /** The real dock, for the copy over KaPost's full-screen screens. Null draws no copy. */
     val dockContent = MutableStateFlow<(@Composable BoxScope.() -> Unit)?>(null)
 
-    /** KaPost is on screen: its dock slot, or open in Kaspa Hub (iOS `kaPostsOnScreen`). Popular's
+    /** KaPost is on screen (iOS `kaPostsOnScreen`). Popular's
      *  background sweep pages only then. */
     val onScreen = MutableStateFlow(false)
 
@@ -50,12 +50,15 @@ object KaPostsDock {
     /** A tab tapped on the copy, by its route, for the shell to show (iOS `.kaPostsSelectDockTab`). */
     val tabRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
-    /** The KaPost tab tapped again on a dock: the feed jumps to its top (iOS
-     *  `.kaPostsScrollFeedToTop`). A flag, so it still lands when the feed composes later. */
+    /** A thread is open over the feed (drawn in the feed's own window, under the real dock): the Posts
+     *  tab tapped then only closes it, and the feed stays where it was (iOS 1de489f0). */
+    @Volatile var threadOpen: Boolean = false
+
+    /** The Posts tab tapped again on the dock: the feed jumps to its top (iOS
+     *  `.kaPostsScrollFeedToTop`); from another tab it's as you left it. */
     val scrollFeedToTop = MutableStateFlow(false)
 
-    /** A tab tapped on the real dock: [kaPostsTab] when it is KaPost's (it was showing, or came
-     *  to the front). */
+    /** A tab tapped on the real dock: [kaPostsTab] when it is Posts', already showing. */
     fun tabTapped(kaPostsTab: Boolean) {
         if (kaPostsTab) scrollFeedToTop.value = true
     }

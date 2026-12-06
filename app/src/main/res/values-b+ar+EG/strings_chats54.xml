@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">مين يقدر يبدأ معاك شات. الناس اللي بتكلمهم أصلاً مش هيتأثروا.</string>
     <string name="c54_who_anyone_footer">أي حد يقدر يبعتلك أول رسالة. هتستنى في طلبات الرسائل لحد ما تقبلها.</string>
     <string name="c54_who_usernames_footer">بس اللي عندهم اسم مستخدم (اسم .kachat) يقدروا يوصلوا لطلبات الرسائل بتاعتك. أول رسايل من أي حد تاني بتستخبى ومش بيجيلك إشعارات بيها؛ اختار \"أي حد\" عشان تشوفها تاني. الناس اللي بتكلمهم أصلاً مش هيتأثروا.</string>
-    <string name="c54_tip_subtitle">ادّي إكرامية لجهة الاتصال دي، زي ما هو متظبط في الإعدادات &gt; المحادثات والبوستات &gt; الإكراميات.</string>
-    <string name="c54_send_tip">ابعت إكرامية</string>
-    <string name="c54_send_deferred">مستنيين عملاتك تتأكد. هتتبعت لوحدها كمان شوية، فما تبعتهاش تاني.</string>
     <string name="c54_failed_start_recording">مقدرناش نبدأ التسجيل: %1$s</string>
     <string name="c54_failed_encode_audio">مقدرناش نرمّز الصوت: %1$s</string>
     <string name="c54_failed_prepare_audio">مقدرناش نجهّز الصوت: %1$s</string>

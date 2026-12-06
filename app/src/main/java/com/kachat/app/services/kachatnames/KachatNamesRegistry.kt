@@ -178,6 +178,8 @@ class KachatNamesRegistry @Inject constructor(
     private val identityStoredAt = ConcurrentHashMap<String, Long>()
     /** The coalesced write of [identities] to disk (a contact sweep lands many in a row). */
     private var identitiesPersistJob: kotlinx.coroutines.Job? = null
+    /** The launch's read of the identities kept on disk ([identityOnThisPhone] waits for it). */
+    @Volatile private var identitiesReadJob: kotlinx.coroutines.Job? = null
     /** When each identity was last asked: the registry revision and unix ms. Not state - a
      *  re-asked answer that is unchanged re-renders nothing. */
     private val identityAsked = ConcurrentHashMap<String, Pair<Int, Long>>()
@@ -231,7 +233,7 @@ class KachatNamesRegistry @Inject constructor(
         service.onNetworkSwitched = { reset() }
         // The identities cached on the last run, off the main thread. None of them was asked in
         // this run, so each is shown at once and re-fetched on first use (iOS 5e408f7).
-        scope.launch {
+        identitiesReadJob = scope.launch {
             val stored = loadIdentities()
             if (stored.isEmpty()) return@launch
             synchronized(identityLock) {
@@ -986,16 +988,16 @@ class KachatNamesRegistry @Inject constructor(
         }
     }
 
-    /** What usernames have paid the network over the last 7 and 30 days and all time, in sompi
+    /** What usernames have paid the network over the last 24 hours, 7 and 30 days and all time, in sompi
      *  (the Usernames screen's stats button, iOS 30eefd5b). A name's price is paid to miners as fee.
      *  Null: this source can't tell (the screen shows "–"; iOS 5d9bb760). */
-    data class FeeStats(val last7d: Long?, val last30d: Long?, val total: Long?)
+    data class FeeStats(val last24h: Long?, val last7d: Long?, val last30d: Long?, val total: Long?)
 
     /**
      * The indexer's `/names/activity/stats` fees (every .kachat transaction's inputs minus outputs,
-     * once each) for 7 days and all time; 30 days from its `last30d` once served, until then the
+     * once each) for 24 hours (iOS 1de489f0), 7 days and all time; 30 days from its `last30d` once served, until then the
      * registry prices of the last 30 days' activity, which leave out only the network fee (about
-     * 0.1%). Without an indexer, or one with no fee totals, all three from the chain copy: its
+     * 0.1%). Without an indexer, or one with no fee totals, all four from the chain copy: its
      * walked events and its day totals, which unlike the events are never trimmed (iOS 5d9bb760,
      * audit 2026-12-01 M10).
      */
@@ -1020,9 +1022,10 @@ class KachatNamesRegistry @Inject constructor(
                 null
             }
             val total = fees?.total?.toLongOrNull()
+            val today = fees?.last24h?.toLongOrNull()
             val week = fees?.last7d?.toLongOrNull()
             if (fees != null && total != null && week != null) {
-                fees.last30d?.toLongOrNull()?.let { return FeeStats(week, it, total) }
+                fees.last30d?.toLongOrNull()?.let { return FeeStats(today, week, it, total) }
                 // Page the activity back past 30 days (about 200 events a page). A page that
                 // fails counts the 30 days from the chain copy instead, or leaves them "–" (L29).
                 val month: Long? = try {
@@ -1050,7 +1053,7 @@ class KachatNamesRegistry @Inject constructor(
                     }
                 }
                 // never below the week's own total, which includes network fees
-                return FeeStats(week, month?.let { maxOf(it, week) }, total)
+                return FeeStats(today, week, month?.let { maxOf(it, week) }, total)
             }
             if (indexerError != null) {
                 Log.i(TAG, "the names indexer didn't answer for fee totals (${indexerError.message}); counting them from the chain copy")
@@ -1068,6 +1071,7 @@ class KachatNamesRegistry @Inject constructor(
         val total = state.pricesPaid(Long.MIN_VALUE, params)
         if (total == null) rebuildFeeDaysIfNeeded(m)
         return FeeStats(
+            last24h = state.pricesPaid(now - day, params),
             last7d = state.pricesPaid(now - 7 * day, params),
             last30d = state.pricesPaid(now - 30 * day, params),
             total = total,
@@ -1307,6 +1311,45 @@ class KachatNamesRegistry @Inject constructor(
         val profile = ownProfile(a)?.profile ?: chainProfile(a)
         val label = KachatNames.label(owned, profile?.primaryName, graceMs)
         return Identity(a, label, owned.map { it.name }, profile)
+    }
+
+    /**
+     * Whether [name] is a username [address] holds right now, checked as a typed name is before a
+     * send (`NameServicesClient.resolveKachat`): the registry's record of exactly that name, not
+     * lapsed, owned by exactly this address, and that record unspent on the chain
+     * ([confirmOnChain]). An [identity] label is only a claim (an indexer's can be false, so a
+     * scammer's address could read "alice"): anything shown as a username where money moves or a
+     * name's owner is named goes through this. False when it can't be checked (iOS f5def5c8).
+     */
+    suspend fun nameBelongs(name: String, address: String): Boolean {
+        val canonical = Codec.normalize(name)
+        if (!KachatNamesService.isLaunched || !Codec.isValid(canonical)) return false
+        return try {
+            val n = (lookup(canonical) as? Lookup.Registered)?.info ?: return false
+            if (n.name != canonical || n.status(graceMs) == Status.LAPSED) return false
+            val owner = KachatNamesRegistry.address(n.owner) ?: return false
+            if (!owner.equals(address.trim(), ignoreCase = true)) return false
+            confirmOnChain(n)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** The username [address] goes by (its [identity] label, bare), only once [nameBelongs]
+     *  confirms it; null when it has none or it can't be confirmed (iOS f5def5c8). */
+    suspend fun verifiedUsername(address: String): String? {
+        val label = try {
+            identity(address).label
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val canonical = Codec.normalize(label)
+        return if (nameBelongs(canonical, address)) canonical else null
     }
 
     /**
@@ -1698,6 +1741,21 @@ class KachatNamesRegistry @Inject constructor(
                 flushIdentityBatch()
             }
         }
+        val own = ownProfile(key)?.profile ?: return known
+        return (known ?: Identity(key, null, emptyList(), null)).copy(profile = own)
+    }
+
+    /**
+     * [cachedIdentity] as this phone has it, never asked for (iOS `cachedIdentityWithoutLookup`):
+     * whose picture a notification shows ([com.kachat.app.services.SenderPictures]). A push can
+     * start the app, so it waits for the identities kept on disk to be read.
+     */
+    suspend fun identityOnThisPhone(address: String): Identity? {
+        if (!KachatNamesService.profilesEnabled) return null
+        val key = address.trim().lowercase()
+        if (KaspaNetwork.ofAddress(key) == null || !KaspaNetwork.isOnActiveNetwork(key)) return null
+        identitiesReadJob?.join()
+        val known = identityMap[key]
         val own = ownProfile(key)?.profile ?: return known
         return (known ?: Identity(key, null, emptyList(), null)).copy(profile = own)
     }

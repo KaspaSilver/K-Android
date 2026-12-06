@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests and gift opened notices (iOS b4ca4a7b KaChatNotificationService) -->
+<resources>
+    <string name="ntfb4_gift_request">בקשת מתנה</string>
+    <string name="ntfb4_someone_new_asked_you_for_a_gift">מישהו חדש ביקש ממכם מתנה.</string>
+    <string name="ntfb4_opened_your_gift_no_amount">%1$s פתח/ה את המתנה שלך.</string>
+    <string name="ntfb4_someone_opened_your_gift_no_amount">מישהו פתח את המתנה שלך.</string>
+</resources>

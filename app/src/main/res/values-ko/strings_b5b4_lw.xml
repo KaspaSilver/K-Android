@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS b5b43d9f: the sign-in screen's waiting-link card -->
+<resources>
+    <string name="lwb5_gift_title">Kaspa 선물이 기다리고 있어요</string>
+    <string name="lwb5_invite_title">K에 초대받았어요</string>
+    <string name="lwb5_ask_name_title">%1$s에게 선물 요청하기</string>
+</resources>

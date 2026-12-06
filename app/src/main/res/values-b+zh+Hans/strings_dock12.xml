@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dock with Posts, accounts on a hold of Profile, the message + panel (iOS 1de489f0) -->
+    <string name="dock12_hub_sections_footer">只开启一个版块时，Kaspa Hub 会直接打开它。一个都不开时，Kaspa Hub 会从底栏消失。</string>
+    <string name="dock12_use_my_chatting_address">使用我的聊天地址</string>
+    <string name="dock12_last_24_hours">过去 24 小时</string>
+</resources>

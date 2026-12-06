@@ -6,6 +6,8 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.kachat.app.models.ContactNotificationMode
 import com.kachat.app.repository.ChatRepository
+import com.kachat.app.services.covenants.GiftLinkWatch
+import com.kachat.app.services.covenants.GiftLinkWatchRules
 import com.kachat.app.repository.GroupRepository.GroupControlPush
 import com.kachat.app.repository.GroupRepository.GroupMessagePush
 import com.kachat.app.util.KasiaCipher
@@ -13,6 +15,7 @@ import com.kachat.app.util.MessageProtocol
 import com.kachat.app.util.MessageReaction
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.Base64
 import javax.inject.Inject
@@ -55,6 +58,13 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
     @Inject lateinit var addressActivityNotifierLazy: dagger.Lazy<AddressActivityNotifier>
     // A mention push from a room you haven't joined: its bell row (iOS audit 2026-11-27 L13).
     @Inject lateinit var roomMentionBellLazy: dagger.Lazy<RoomMentionBell>
+    // What K calls a message's sender (iOS bbb15042).
+    @Inject lateinit var senderPicturesLazy: dagger.Lazy<SenderPictures>
+
+    /** A gift or invite this account gave was opened (`gift_opened`, iOS d866f750). */
+    @Inject lateinit var giftLinkWatchLazy: dagger.Lazy<com.kachat.app.services.covenants.GiftLinkWatch>
+    /** Someone asked this account for a gift (`gift_request`, iOS b4ca4a7b): the list reads it while K is open. */
+    @Inject lateinit var giftRequestManagerLazy: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestManager>
     private val notificationHelper: NotificationHelper get() = notificationHelperLazy.get()
     private val pushRegistrationManager: PushRegistrationManager get() = pushRegistrationManagerLazy.get()
     private val walletManager: WalletManager get() = walletManagerLazy.get()
@@ -108,7 +118,19 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                     .getOrDefault(false)
                 if (dropped) return
             }
-            super.handleIntent(intent)
+            // A room message K shows itself, with who wrote it; anything in the way of that, and
+            // the system draws it as sent.
+            val shown = isMessage && runCatching { intent.extras?.let { showedRoomPushWhileAway(RemoteMessage(it)) } ?: false }
+                .getOrDefault(false)
+            // A gift or invite opened: always in K's words, or nothing for a take-back, never as the push service wrote it
+            // (iOS d866f750 NotificationService `describeGiftOpened`).
+            val giftOpened = isMessage && !shown && runCatching { intent.extras?.let { handledGiftOpenedPush(RemoteMessage(it)) } ?: false }
+                .getOrDefault(false)
+            // Someone asked for a gift: K's words and their message, or nothing when its note doesn't open or check out
+            // (iOS b4ca4a7b NotificationService `gift_request`, audit 2026-12-05-2 M4).
+            val giftRequest = isMessage && !shown && !giftOpened &&
+                runCatching { intent.extras?.let { handledGiftRequestPush(RemoteMessage(it)) } ?: false }.getOrDefault(false)
+            if (!shown && !giftOpened && !giftRequest) super.handleIntent(intent)
             // A KaPost tip push the system just drew (app away) after the tip's payment notice.
             runCatching { intent.extras?.let { afterSystemDrawnKaPostTip(RemoteMessage(it)) } }
             // A room push that @'s you from a room you haven't joined, now shown: its bell row.
@@ -117,6 +139,205 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             lastHandlerEndMs = System.currentTimeMillis()
         }
     }
+
+    /**
+     * A room push while the app is away: the system would draw it as the push service wrote it, so K
+     * draws it, as iOS's extension dresses it (iOS bbb15042): the sender's name and picture, the
+     * room beside K's name, and no envelope or gift link in its text. Each its own notification
+     * under its transaction's id, as the system's are. Without a `sender` (ordinary room messages,
+     * until the push service sends it: INDEXER_HANDOFF.md 2026-12-03) the room is its title and
+     * there's no picture. [dropsBeforeTheSystemDraws] has answered whether it's wanted. True when
+     * it is dealt with; false, and the system draws it.
+     */
+    private fun showedRoomPushWhileAway(message: RemoteMessage): Boolean {
+        val notification = message.notification ?: return false
+        val data = message.data
+        val threadId = data["thread_id"].orEmpty()
+        if (data["type"] != "broadcast" && !threadId.startsWith("broadcast:")) return false
+        if (!com.kachat.app.util.SecureStores.accountStoresOpen(applicationContext)) return false
+        if (notificationHelper.isAppInForeground) return false
+        val channel = com.kachat.app.services.publicchats.PublicChatLink
+            .normalizeAndValidateChannel(data["channel"] ?: threadId.removePrefix("broadcast:")) ?: return false
+        val body = notification.body?.takeIf { it.isNotBlank() } ?: data["body"]?.takeIf { it.isNotBlank() } ?: return false
+        // a push sent without a collapse id has K's package name there
+        val txId = data["tx_id"]?.trim()?.takeIf { it.isNotEmpty() }
+            ?: message.collapseKey?.trim()?.takeIf { it.isNotEmpty() && it != packageName }
+            ?: return false
+        val sender = pushSender(data)
+        var shown = false
+        runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(PRE_DRAW_BUDGET_MS) {
+                broadcastNotifierLazy.get().showBroadcast(
+                    channelName = channel,
+                    title = "#$channel",
+                    text = com.kachat.app.util.BroadcastPushPreview.clean(body),
+                    dedupeTxId = txId,
+                    fromPush = true,
+                    sender = sender,
+                    pushedName = data["subtitle"],
+                    ownNotice = notification.tag ?: txId,
+                )
+                shown = true
+            }
+        }
+        return shown
+    }
+
+    /**
+     * A `gift_opened` push (iOS d866f750 NotificationService `describeGiftOpened`; kachat-indexer docs/GIFT_OPENED_PUSH.md):
+     * a gift or invite this account gave was opened. K words it whether it's open or not ("alice opened your gift: 5 KAS",
+     * "alice joined K with your invite."), and a gift's take-back, which paid this account, "Your gift has returned" (iOS e15d1503). True for every such push,
+     * so the system never draws the push service's own words; false for any other, and while the stores can't be read.
+     */
+    private fun handledGiftOpenedPush(message: RemoteMessage): Boolean {
+        val data = message.data
+        if (data["type"] != "gift_opened") return false
+        if (!com.kachat.app.util.SecureStores.accountStoresOpen(applicationContext)) return false
+        runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(PRE_DRAW_BUDGET_MS) {
+                try {
+                    handleGiftOpenedPush(data)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to handle a gift_opened push: ${e.message}")
+                }
+            }
+        }
+        return true
+    }
+
+    private suspend fun handleGiftOpenedPush(data: Map<String, String>) {
+        val txId = data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (com.kachat.app.util.PushNetworkFilter.isOtherNetwork(data, com.kachat.app.util.KaspaNetwork.launch)) return
+        if (!settingsRepository.notificationsEnabled.first()) return
+        if (walletManager.isLoggedOut || walletManager.getActiveAccount() == null) return
+        val address = data["address"]?.trim()?.lowercase().orEmpty()
+        val paid = GiftLinkWatchRules.outputs(data["outputs"])
+        // a take-back paid one of this account's own addresses: nothing to announce. Any Chatting Address it had, as a gift
+        // made from an earlier one goes back there (audit 2026-12-05 M2).
+        val owner = walletManager.activeAddressFlow.value?.lowercase()
+        val isInvite = GiftLinkWatch.kindOf(applicationContext, address) == GiftLinkWatch.INVITE
+        if (owner != null) {
+            val own = setOf(owner) + runCatching { walletManager.previousChattingAddressesOnNetwork(owner) }.getOrDefault(emptyList()).map { it.lowercase() }
+            if (paid.any { it.first in own }) {
+                // a gift back on the giver's own address: its time ran out (iOS e15d1503, owner 2026-12-05: say so). An
+                // invite never comes back here.
+                if (isInvite) {
+                    txId?.let { notificationHelper.claimWithoutNotifying(it) }
+                    return
+                }
+                val unit = GiftLinkWatchRules.unit(owner)
+                val amount = GiftLinkWatchRules.kasText(data["taken"])?.let { "$it $unit" } ?: unit
+                notificationHelper.showGiftOpened(
+                    pushText(R.string.e15d_gift_returned_title),
+                    pushText(R.string.covcorebb_nobody_opened_your_gift, amount),
+                    txId ?: "gift:$address", fromPush = true,
+                )
+                return
+            }
+        }
+        // an invite cancelled or gone back pays the shared invite pot, never someone new (audit 2026-12-05-2 M1)
+        if (GiftLinkWatchRules.paidInvitePot(paid, GiftLinkWatch.invitePot(applicationContext))) {
+            txId?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
+        val who = GiftLinkWatchRules.opener(paid, address)?.let { giftOpenerName(it) }
+        val title: String
+        val body: String
+        if (isInvite) {
+            title = pushText(R.string.inv7e_your_invite_was_opened)
+            body = who?.let { pushText(R.string.giftd8_joined_k_with_your_invite, it) } ?: pushText(R.string.inv7e_someone_new_is_on_k)
+        } else {
+            // the network's unit (audit 2026-12-05-2 L13), and no ": " with nothing after it when the push has no amount
+            val unit = GiftLinkWatchRules.unit(owner)
+            val amount = GiftLinkWatchRules.kasText(data["taken"])?.let { "$it $unit" }
+            title = pushText(R.string.giftd8_your_gift_was_opened)
+            body = when {
+                who != null && amount != null -> pushText(R.string.giftd8_opened_your_gift, who, amount)
+                amount != null -> pushText(R.string.giftd8_someone_opened_your_gift, amount)
+                who != null -> pushText(R.string.ntfb4_opened_your_gift_no_amount, who)
+                else -> pushText(R.string.ntfb4_someone_opened_your_gift_no_amount)
+            }
+        }
+        notificationHelper.showGiftOpened(title, body, txId ?: "gift:$address", fromPush = true)
+        // K reads what became of it now, not on the next opening (iOS `handleRemoteNotification`): that files the bell's row
+        if (notificationHelper.isAppInForeground) giftLinkWatchLazy.get().lookAgain()
+    }
+
+    /**
+     * A `gift_request` push (iOS b4ca4a7b NotificationService; kachat-indexer docs/GIFT_REQUEST_PUSH.md): someone new asked
+     * this account for a gift through its request pot. Who and what they said is sealed in the request's note, which the
+     * push carries (`payload`): one this account can't open, or its asker didn't sign, is spam K won't list, so it doesn't
+     * ring either (audit 2026-12-05-2 M4). A push without it (an older push service) shows in K's words. True for every
+     * such push the system mustn't draw; false for any other, and for one without a note while the stores can't be read.
+     */
+    private fun handledGiftRequestPush(message: RemoteMessage): Boolean {
+        val data = message.data
+        if (data["type"] != NotificationHelper.TYPE_GIFT_REQUEST) return false
+        val hasNote = !data["payload"].isNullOrBlank()
+        if (!com.kachat.app.util.SecureStores.accountStoresOpen(applicationContext)) return hasNote
+        runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(PRE_DRAW_BUDGET_MS) {
+                try {
+                    handleGiftRequestPush(data)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to handle a gift_request push: ${e.message}")
+                }
+            }
+        }
+        return true
+    }
+
+    private suspend fun handleGiftRequestPush(data: Map<String, String>) {
+        val txId = data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (com.kachat.app.util.PushNetworkFilter.isOtherNetwork(data, com.kachat.app.util.KaspaNetwork.launch)) return
+        if (!settingsRepository.notificationsEnabled.first()) return
+        if (walletManager.isLoggedOut || walletManager.getActiveAccount() == null) return
+        val pot = data["address"]?.trim()?.lowercase().orEmpty()
+        var body = pushText(R.string.ntfb4_someone_new_asked_you_for_a_gift)
+        val payloadHex = data["payload"]?.trim()?.takeIf { it.isNotEmpty() }
+        if (payloadHex != null) {
+            val privateKey = runCatching { walletManager.getPrivateKeyBytes() }.getOrNull()
+            val note = privateKey?.let {
+                runCatching { com.kachat.app.services.covenants.GiftRequestNote.open(payloadHex, it, pot) }.getOrNull()
+            }
+            if (note == null) {
+                txId?.let { notificationHelper.claimWithoutNotifying(it) }
+                return
+            }
+            if (note.m.isNotEmpty()) body = "“${note.m}”"
+        }
+        notificationHelper.showGiftRequest(pushText(R.string.ntfb4_gift_request), body, txId ?: "gift_request:$pot")
+        // someone asked this account for a gift: the list reads it now (iOS b4ca4a7b PushNotificationManager)
+        // on its own, not within this push's budget (iOS `Task { }`)
+        if (notificationHelper.isAppInForeground) {
+            val manager = giftRequestManagerLazy.get()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+                try {
+                    manager.refresh(force = true)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Reading gift requests after their push: ${e.message}")
+                }
+            }
+        }
+    }
+
+    /** Who opened it, as the push extension knows people (iOS NotificationService `knownName`): a bot by its name, a
+     *  contact by the name you gave them, else their cached `.kachat` name. Nothing is looked up. */
+    private suspend fun giftOpenerName(address: String): String? {
+        com.kachat.app.models.KaChatBot.name(address)?.let { return it }
+        runCatching { chatRepository.getContact(address) }.getOrNull()?.alias?.takeIf { it.isNotBlank() }?.let { return it }
+        return KnownKachatNames.name(applicationContext, address)
+    }
+
+    /** Who a room or group push says wrote it, when that's an address. */
+    private fun pushSender(data: Map<String, String>): String? =
+        data["sender"]?.trim()?.takeIf { com.kachat.app.util.KaspaAddress.isValid(it) }
 
     /**
      * A push that @'s you from a room you haven't joined (iOS audit 2026-11-27 L13): nothing loads
@@ -148,6 +369,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                     sender = sender,
                     preview = com.kachat.app.util.BroadcastPushPreview.clean(raw),
                     mention = true,
+                    senderAddress = senderAddress,
                 )
             }
         }
@@ -234,12 +456,16 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
      * `isRoomBellOn`): a joined room with its bell on, not a service room. Except a push that @'s
      * you (`mention: true`, INDEXER_HANDOFF 2026-11-24): the indexer sends those whatever the
      * bell, and with every room silenced on a new install it's the only way a mention reaches a
-     * closed app. Never for a service room.
+     * closed app. Never for a service room, and never from someone blocked or hidden in the room,
+     * by @'ing you either (audit 2026-12-04 M13).
      */
-    private suspend fun roomPushWanted(channel: String, data: Map<String, String>): Boolean =
-        broadcastRepositoryLazy.get().wantsRoomPush(channel) ||
+    private suspend fun roomPushWanted(channel: String, data: Map<String, String>): Boolean {
+        val sender = data["sender"]?.takeIf { it.isNotBlank() }
+        if (sender != null && broadcastRepositoryLazy.get().isHidden(sender, channel)) return false
+        return broadcastRepositoryLazy.get().wantsRoomPush(channel) ||
             (isTruePushFlag(data["mention"]) &&
                 com.kachat.app.util.MessageProtocol.normalizeChannelName(channel) !in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS)
+    }
 
     /** A KaPost actor (`actor_pubkey`) this account muted or blocked on KaPost. */
     private suspend fun kaPostsActorHidden(actorPubkey: String?): Boolean {
@@ -251,13 +477,13 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
 
     /**
      * Whether a Received KAS push's address still notifies (iOS 8cb4c88e `willPresent`): one of
-     * the registration's `watch_only_addresses` as they are now - its switch, its Cold Storage
+     * the addresses the registration's `watch_only_addresses` are picked from, as they are now - its switch, its Cold Storage
      * account's, or Address Activity may have been turned off since the registration, and the
      * push service can still send until the update lands. None at all with Address Activity off.
      */
     private suspend fun addressActivityWatched(address: String?): Boolean {
         val lowered = address?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
-        val watched = runCatching { addressActivityNotifierLazy.get().pushWatchOnlyAddresses() }.getOrNull() ?: return true
+        val watched = runCatching { addressActivityNotifierLazy.get().notifyingWatchOnlyAddresses() }.getOrNull() ?: return true
         return watched.any { it.lowercase() == lowered }
     }
 
@@ -343,6 +569,12 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                     // registration's watch_only_addresses).
                     "address_activity" -> handleAddressActivityPush(data, body)
 
+                    // A gift or invite opened (iOS d866f750): [handleIntent] has it first; here only if it got through.
+                    "gift_opened" -> handleGiftOpenedPush(data)
+
+                    // Someone asked for a gift (iOS b4ca4a7b): [handleIntent] has it first; here only if it got through.
+                    "gift_request" -> handleGiftRequestPush(data)
+
                     // a room push's collapse id is its message's txid (iOS 961fc05a)
                     "broadcast" -> handleRoomPush(data, body, message.collapseKey)
 
@@ -420,7 +652,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         // A push that @'s you passes a bell-off room (iOS 8cb4c88e, see [roomPushWanted]).
         if (!roomPushWanted(channel, data)) {
             txId?.let { notificationHelper.claimWithoutNotifying(it) }
-            Log.i(TAG, "Room push dropped: the room isn't joined, or its bell is off")
+            Log.i(TAG, "Room push dropped: the room isn't joined, its bell is off, or its sender is hidden")
             return
         }
         // A room message one of this phone's own accounts sent never rings here (audit M5; the
@@ -466,6 +698,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             text = com.kachat.app.util.BroadcastPushPreview.clean(body),
             dedupeTxId = txId,
             fromPush = true,
+            sender = pushSender(data),
+            pushedName = data["subtitle"],
         )
     }
 
@@ -550,6 +784,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
     private suspend fun kaPostsActorName(actorPubkey: String?): String? {
         val address = actorPubkey?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { KaPostsService.kaspaAddressFromPubkey(it) } ?: return null
+        com.kachat.app.models.KaChatBot.name(address)?.let { return it } // iOS 7e0a520b
         val contact = runCatching { chatRepository.getContact(address) }.getOrNull()
         contact?.alias?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         AddressBookManager.nameFor(address)?.let { return it }
@@ -733,6 +968,9 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             targetGroupId = resolvedGroup?.groupId,
             quiet = quiet,
             fromPush = true,
+            // who sent it, when the push says (iOS `deliverGroupFallback`)
+            sender = pushSender(data),
+            senderName = pushSender(data)?.let { senderPicturesLazy.get().name(it) },
         )
     }
 
@@ -747,6 +985,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             dedupeTxId = txId.takeIf { it.isNotBlank() },
             quiet = isLaterPartPush(banner.partKey, txId, burstOwner = null),
             fromPush = true,
+            sender = banner.sender,
+            senderName = banner.senderName,
         )
     }
 
@@ -923,6 +1163,12 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             data["tx_id"]?.takeIf { it.isNotBlank() }?.let { notificationHelper.claimWithoutNotifying(it) }
             return
         }
+        // A gift's note to oneself: from anyone else it's a forgery, and never shown either way (iOS
+        // 7d1617b9 `isSilentPoolEnvelope`, audit 2026-12-04 L9).
+        if (plaintext != null && com.kachat.app.services.covenants.KaspaGiftNote.isNote(plaintext)) {
+            data["tx_id"]?.takeIf { it.isNotBlank() }?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
         // KaChat has no calls: another client's call message is dropped silently, as the app
         // drops it (iOS 7c5c22e3 NotificationService.isCallSignal).
         if (plaintext != null && com.kachat.app.util.CallSignal.isCallSignal(plaintext)) {
@@ -1050,6 +1296,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         com.kachat.app.util.dmNotificationText(plaintext, notificationHelper.dmNotificationLabels())
 
     private suspend fun contactTitle(senderId: String, default: String): String {
+        // A bot is always its own name (iOS 7e0a520b `BotNames`).
+        com.kachat.app.models.KaChatBot.name(senderId)?.let { return it }
         val contact = runCatching { chatRepository.getContact(senderId) }.getOrNull()
         // Who they are in the app: a name you gave them (chat or Address Book), else their
         // .kachat name, else the short address - so a push from someone with a .kachat name says

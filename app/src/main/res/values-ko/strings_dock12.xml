@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dock with Posts, accounts on a hold of Profile, the message + panel (iOS 1de489f0) -->
+    <string name="dock12_hub_sections_footer">섹션이 하나만 켜져 있으면 Kaspa Hub가 바로 엽니다. 하나도 없으면 Kaspa Hub가 독에서 사라집니다.</string>
+    <string name="dock12_use_my_chatting_address">내 채팅 주소 사용</string>
+    <string name="dock12_last_24_hours">최근 24시간</string>
+</resources>

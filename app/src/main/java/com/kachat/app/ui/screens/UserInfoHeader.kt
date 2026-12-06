@@ -165,7 +165,8 @@ internal fun UserInfoProfileHeader(
             modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            UserInfoNameRow(isSelf, displayName, contactName, onContactNameChange)
+            // a bot keeps its own name: no field (iOS 7e0a520b)
+            UserInfoNameRow(isSelf || isBot, displayName, contactName, onContactNameChange)
             if (!isBot && postsOn) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     UserInfoFollowCount(followingCount, stringResource(R.string.l53_feed_tab_following), followListsEnabled) { onOpenFollowList(false) }

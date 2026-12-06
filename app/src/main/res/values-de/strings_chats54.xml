@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">Wer einen Chat mit dir beginnen kann. Personen, mit denen du bereits chattest, sind nicht betroffen.</string>
     <string name="c54_who_anyone_footer">Jeder kann dir eine erste Nachricht senden. Sie wartet in den Nachrichtenanfragen, bis du sie annimmst.</string>
     <string name="c54_who_usernames_footer">Nur Personen mit einem Benutzernamen (einem .kachat-Namen) erreichen deine Nachrichtenanfragen. Erste Nachrichten von allen anderen werden ausgeblendet und lösen keine Benachrichtigung aus; wähle „Jeder“, um sie wieder zu sehen. Personen, mit denen du bereits chattest, sind nicht betroffen.</string>
-    <string name="c54_tip_subtitle">Diesem Kontakt Trinkgeld geben, wie unter Einstellungen &gt; Chats &amp; Posts &gt; Trinkgeld festgelegt.</string>
-    <string name="c54_send_tip">Trinkgeld senden</string>
-    <string name="c54_send_deferred">Warte auf die Bestätigung deiner Coins. Es wird gleich von selbst gesendet, also sende es nicht noch einmal.</string>
     <string name="c54_failed_start_recording">Aufnahme konnte nicht gestartet werden: %1$s</string>
     <string name="c54_failed_encode_audio">Audio konnte nicht codiert werden: %1$s</string>
     <string name="c54_failed_prepare_audio">Audio konnte nicht vorbereitet werden: %1$s</string>

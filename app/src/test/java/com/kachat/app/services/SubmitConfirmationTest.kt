@@ -16,11 +16,76 @@ class SubmitConfirmationTest {
     private val txId = "ab".repeat(32)
 
     @Test
-    fun `a successful submit returns the node's id without any lookup`() = runBlocking {
+    fun `a successful submit naming the local id returns it without any lookup`() = runBlocking {
         var lookups = 0
-        val id = SubmitConfirmation.submitOrConfirmKnown(txId, isKnown = { _, _ -> lookups++; true }) { "node-id" }
-        assertEquals("node-id", id)
+        // the node's hex case doesn't matter; the local id is what comes back
+        val id = SubmitConfirmation.submitOrConfirmKnown(txId, isKnown = { _, _ -> lookups++; true }) { txId.uppercase() }
+        assertEquals(txId, id)
         assertEquals(0, lookups)
+    }
+
+    @Test
+    fun `with no local id the node's answer is passed on unchecked`() = runBlocking {
+        val id = SubmitConfirmation.submitOrConfirmKnown("", isKnown = { _, _ -> true }) { "node-id" }
+        assertEquals("node-id", id)
+    }
+
+    // Audit 2026-12-05 M1: a node's success naming another id (or none) is not a sent transaction.
+
+    @Test
+    fun `answeredIdMatches compares ids ignoring hex case and never matches an empty id`() {
+        assertTrue(SubmitConfirmation.answeredIdMatches(txId, txId))
+        assertTrue(SubmitConfirmation.answeredIdMatches(txId, txId.uppercase()))
+        assertTrue(SubmitConfirmation.answeredIdMatches(txId.uppercase(), txId))
+        assertFalse(SubmitConfirmation.answeredIdMatches(txId, "cd".repeat(32)))
+        assertFalse(SubmitConfirmation.answeredIdMatches(txId, ""))
+        assertFalse(SubmitConfirmation.answeredIdMatches(txId, null))
+        assertFalse(SubmitConfirmation.answeredIdMatches("", ""))
+        assertFalse(SubmitConfirmation.answeredIdMatches("", txId))
+    }
+
+    @Test
+    fun `a success naming another id that the network has returns the local id`() = runBlocking {
+        var recovered: Exception? = null
+        var asked: Boolean? = null
+        val id = SubmitConfirmation.submitOrConfirmKnown(
+            txId,
+            isKnown = { candidate, afterRejection -> asked = afterRejection; candidate == txId },
+            onRecovered = { recovered = it },
+        ) { "cd".repeat(32) }
+        assertEquals(txId, id)
+        assertTrue(recovered is SubmitAnswerMismatchException)
+        assertEquals(false, asked)
+    }
+
+    @Test
+    fun `an empty id from a node that the network never confirms is an unknown outcome`() = runBlocking {
+        var lookups = 0
+        try {
+            SubmitConfirmation.submitOrConfirmKnown(txId, isKnown = { _, _ -> lookups++; false }, checkDelayMs = 0) { "" }
+            fail("expected an unknown outcome")
+        } catch (e: SendOutcomeUnknownException) {
+            assertEquals(txId, e.txId)
+            assertTrue(e.cause is SubmitAnswerMismatchException)
+        }
+        assertEquals(1 + SubmitConfirmation.UNKNOWN_OUTCOME_CHECKS, lookups)
+    }
+
+    @Test
+    fun `a wrong-id answer is a lost answer`() {
+        assertTrue(SubmitConfirmation.isLostAnswer(SubmitAnswerMismatchException(txId, "")))
+        assertFalse(SubmitConfirmation.rejectionMayMeanAlreadyKnown(SubmitAnswerMismatchException(txId, "cd".repeat(32)).message))
+        assertFalse(SubmitConfirmation.isOrphanRejection(SubmitAnswerMismatchException(txId, "")))
+    }
+
+    @Test
+    fun `a node answering with the wrong id is excluded like a rejecting one`() {
+        val answers = SubmitAnswers(expectedTxId = txId)
+        assertFalse(answers.sawMisanswer)
+        answers.noteMisanswer("a:16110")
+        assertTrue(answers.sawMisanswer)
+        assertEquals(setOf("a:16110"), answers.answeredKeys)
+        assertEquals(1, answers.holdersNeeded)
     }
 
     @Test

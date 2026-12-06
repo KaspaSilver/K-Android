@@ -521,9 +521,11 @@ class WalletViewModel @Inject constructor(
             // / AND-056 follow-up).
             fun switched() = walletManager.getActiveAccount()?.address != walletAddress
             val entries = try { warmSpendingAddressCache(); walletService.getSpendingAddressList() } catch (e: Exception) { emptyList() }
-            // Unknown (list failed, or the row was not live-checked) counts as "not used" here,
-            // so a network wobble never rotates the pointer. A slot the list doesn't hold yet (a
-            // pointer never revealed) asks the chain, as iOS's spendingAddressUsedState does.
+            // Kept unless it's known used: an answer the busy API couldn't give moved it on, under a
+            // camera pointed at it, and the one copied was later handed out again (iOS f5def5c8,
+            // audit 2026-12-05 M2, undoing 1756bbed). Unknown (list failed, or the row was not
+            // live-checked) counts as "not used" here. A slot the list doesn't hold yet (a pointer
+            // never revealed) asks the chain, as iOS's spendingAddressUsedState does.
             suspend fun confirmedUsed(address: String): Boolean {
                 val entry = entries.firstOrNull { it.address == address }
                     ?: return walletService.spendingAddressUsedState(address) == true
@@ -1423,7 +1425,8 @@ class WalletViewModel @Inject constructor(
      * address with real history beyond what's currently shown (e.g. KAS sent to one directly,
      * before the Manage Addresses screen ever generated it locally). [onResult] receives how many
      * addresses HOLD something (a balance or a KNS domain), not a recovered index - see
-     * [SpendingAddressDiscovery.discoverFunded].
+     * [SpendingAddressDiscovery.discoverFunded] - or [SpendingAddressDiscovery.BALANCES_UNAVAILABLE]
+     * when a balance read failed (iOS f5def5c8).
      *
      * The sweep belongs to the account it started for - [owner], or the active account when
      * the sweep starts (iOS e571f45, IOS-107, owner's choice): that account's address and chain
@@ -1447,7 +1450,13 @@ class WalletViewModel @Inject constructor(
                 // At most four updates a second (and every new find): each one re-sorted the
                 // list (iOS 01f71184, smoothness audit L4).
                 var lastProgressMs = 0L
-                val matched = spendingAddressDiscovery.discoverFunded(sweepAccount) { progress ->
+                // A balance read failed: the scan stopped short, so "nothing found" would be untrue
+                // (iOS f5def5c8).
+                var balancesUnavailable = false
+                val matched = spendingAddressDiscovery.discoverFunded(
+                    sweepAccount,
+                    onBalancesUnavailable = { balancesUnavailable = true },
+                ) { progress ->
                     val now = System.currentTimeMillis()
                     if (discoveryProgressShows(progress.foundCount, _spendingDiscoveryProgress.value?.foundCount, now, lastProgressMs)) {
                         lastProgressMs = now
@@ -1488,7 +1497,7 @@ class WalletViewModel @Inject constructor(
                 // quantum slots extend its own bound and are un-hidden the same way.
                 // Tied to the same account: it writes there even after a switch, and nothing
                 // (counting 0) once that account has been removed.
-                val quantumMatched = spendingAddressDiscovery.discoverQuantumAddresses(sweepAccount)
+                val quantumMatched = spendingAddressDiscovery.discoverQuantumAddresses(sweepAccount) { balancesUnavailable = true }
                 // Load first, THEN reconcile: the list fetch already reads every address's
                 // balance in one go, so the reservation check can use those instead of making
                 // its own per-address REST calls - which is both faster and the reason this
@@ -1499,7 +1508,7 @@ class WalletViewModel @Inject constructor(
                 // Addresses found: the Wallet screen's Spending total was read without them
                 // (iOS 4f8e14bb).
                 if (matched.isNotEmpty() || quantumMatched > 0) refreshBalance()
-                onResult(matched.size + quantumMatched)
+                onResult(if (balancesUnavailable) SpendingAddressDiscovery.BALANCES_UNAVAILABLE else matched.size + quantumMatched)
             } finally {
                 _discoveringAddresses.value = false
                 _spendingDiscoveryProgress.value = null
@@ -2646,14 +2655,6 @@ class WalletViewModel @Inject constructor(
 
     val kaspaExplorer: StateFlow<com.kachat.app.models.KaspaExplorer> = settings.kaspaExplorer
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), com.kachat.app.models.KaspaExplorer.default)
-
-    /** Settings > Customization > Appearance (iOS AppAppearance) - System by default. */
-    val appearance: StateFlow<com.kachat.app.models.AppAppearance> = settings.appearance
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), com.kachat.app.models.AppAppearance.SYSTEM)
-
-    fun setAppearance(appearance: com.kachat.app.models.AppAppearance) {
-        viewModelScope.launch { settings.setAppearance(appearance) }
-    }
 
     /** Settings > Customization > Currency — lowercase ISO 4217 code (e.g. "usd", "eur"). Global,
      *  not per-account (see [AppSettingsRepository.currency]). */

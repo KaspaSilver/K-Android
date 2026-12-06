@@ -1,0 +1,610 @@
+package com.kachat.app.services.covenants
+
+import android.content.Context
+import android.util.Log
+import com.google.gson.JsonArray
+import com.google.gson.JsonNull
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.kachat.app.R
+import com.kachat.app.repository.ChatRepository
+import com.kachat.app.services.AddressActivityNotifier
+import com.kachat.app.services.GlobalNotificationCenterStore
+import com.kachat.app.services.NotificationHelper
+import com.kachat.app.services.PushRegistrationManager
+import com.kachat.app.services.UtxoEntry
+import com.kachat.app.services.WalletManager
+import com.kachat.app.services.kachatnames.KachatNamesRegistry
+import com.kachat.app.services.kachatnames.KachatNamesService
+import com.kachat.app.util.AccountKey
+import com.kachat.app.util.KaspaTransactionId
+import com.kachat.app.util.StartupSafety
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The owner's pot and the requests it paid for, read from the network (iOS b4ca4a7b `GiftRequestManager`): the pot's coins
+ * from the node, its history from the Kaspa REST API (a node keeps no history by address), each note opened with the
+ * owner's key. The flows follow the signed-in account by themselves: Log Out and a switch empty them.
+ */
+@Singleton
+class GiftRequestManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val walletManager: WalletManager,
+    private val network: CovenantNetwork,
+    private val chatRepository: dagger.Lazy<ChatRepository>,
+    private val namesRegistry: dagger.Lazy<KachatNamesRegistry>,
+    private val notificationCenter: dagger.Lazy<GlobalNotificationCenterStore>,
+    private val notificationHelper: dagger.Lazy<NotificationHelper>,
+    private val addressActivityNotifier: dagger.Lazy<AddressActivityNotifier>,
+    private val pushRegistration: dagger.Lazy<PushRegistrationManager>,
+) {
+    data class Request(
+        /** The request's transaction. */
+        val id: String,
+        val address: String,
+        val message: String,
+        val mark: String,
+        /** Epoch ms. */
+        val at: Long,
+        val answer: Answer = Answer.Waiting,
+        val username: String? = null,
+        /** Nothing received or sent before asking; null until checked. */
+        val isNewAccount: Boolean? = null,
+        /** The same phone or address asked this pot before. */
+        val askedBefore: Boolean = false,
+        /** Its username and history were looked up (a request without a username is never looked up again, audit
+         *  2026-12-05-2 M6). */
+        val factsChecked: Boolean? = null,
+    ) {
+        sealed class Answer {
+            data object Waiting : Answer()
+            data class Gifted(val sompi: Long, val txId: String?) : Answer()
+            data object Ignored : Answer()
+        }
+
+        val isWaiting: Boolean get() = answer == Answer.Waiting
+        val isIgnored: Boolean get() = answer == Answer.Ignored
+        val isGifted: Boolean get() = answer is Answer.Gifted
+    }
+
+    /** What's saved per account: the requests, and the deleted ids, oldest first (audit 2026-12-05-2 L4: a set's order is
+     *  arbitrary). */
+    internal data class Saved(val requests: List<Request> = emptyList(), val deleted: List<String> = emptyList())
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
+    private val prefs by lazy { CovenantStore.prefs(context) }
+
+    /** Guards everything below. Never held over a suspension. */
+    private val lock = Any()
+
+    private val _requests = MutableStateFlow<List<Request>>(emptyList())
+    val requests: StateFlow<List<Request>> = _requests.asStateFlow()
+
+    private val _potSompi = MutableStateFlow<Long?>(null)
+
+    /** What the pot holds; null until the node has said. */
+    val potSompi: StateFlow<Long?> = _potSompi.asStateFlow()
+
+    private val _isTaking = MutableStateFlow(false)
+    val isTaking: StateFlow<Boolean> = _isTaking.asStateFlow()
+
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val _isTakingOut = MutableStateFlow(false)
+    val isTakingOut: StateFlow<Boolean> = _isTakingOut.asStateFlow()
+
+    private var account: String? = null
+    private var isLoaded = false
+
+    /** The signed-in account's data was just deleted: nothing of it is written back while it leaves. */
+    private var isDeleted = false
+    private var deleted: List<String> = emptyList()
+    private var deletedSet: Set<String> = emptySet()
+    private var lastRefresh: Long? = null
+
+    /** The account a refresh is running for (audit 2026-12-05-2 L25: another account's doesn't hold this one's back). */
+    private var refreshingFor: String? = null
+    private val isMerging = AtomicBoolean(false)
+
+    init {
+        // Log Out, a switch and Delete Account: nothing of the account left stays in memory (iOS `reset` on Log Out)
+        scope.launch { walletManager.signedInAddressFlow.collect { load() } }
+    }
+
+    private fun signedIn(): String? = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
+
+    // The account they belong to
+
+    /** The signed-in account, its own read again after a switch. */
+    private fun load(): String? {
+        synchronized(lock) {
+            val now = signedIn()
+            if (isLoaded && now == account) return now
+            clear()
+            account = now
+            isLoaded = true
+            isDeleted = false
+            if (now == null) return null
+            val saved = decode(prefs.getString(key(now), null))
+            _requests.value = saved.requests
+            deleted = saved.deleted
+            deletedSet = saved.deleted.toHashSet()
+            registeredPotFlow.value = prefs.getString(potKey(now), null)
+            return now
+        }
+    }
+
+    /** Called with the lock held. */
+    private fun clear() {
+        _requests.value = emptyList()
+        deleted = emptyList()
+        deletedSet = emptySet()
+        _potSompi.value = null
+        _isTaking.value = false
+        lastRefresh = null
+        refreshingFor = null
+        _isRefreshing.value = false
+        registeredPotFlow.value = null
+    }
+
+    /** The account left (iOS `reset`, on Log Out): nothing of it stays to be written back. */
+    fun reset() {
+        synchronized(lock) {
+            account = null
+            isLoaded = false
+            clear()
+        }
+    }
+
+    private fun isStill(owner: String): Boolean = load() == owner
+
+    /** Runs [block] on [owner]'s own, or not at all once another account is here. */
+    private inline fun <T : Any> ifStill(owner: String, block: () -> T): T? = synchronized(lock) { if (load() == owner) block() else null }
+
+    /** Called with the lock held. */
+    private fun save() {
+        val owner = account ?: return
+        if (isDeleted) return
+        prefs.edit().putString(key(owner), encode(Saved(_requests.value, deleted.takeLast(DELETED_KEPT)))).apply()
+    }
+
+    /** Delete Account: everything saved of [wallet] (iOS b4ca4a7b WalletManager: both keys). */
+    fun removeAllData(wallet: String) {
+        synchronized(lock) {
+            if (account.equals(wallet, ignoreCase = true)) {
+                clear()
+                isDeleted = true
+            }
+            prefs.edit().remove(key(wallet)).remove(potKey(wallet)).commit()
+        }
+    }
+
+    // What the screens read
+
+    val pot: GiftRequestPot? get() = signedIn()?.let { GiftRequestPot.fromOwnerAddress(it) }
+    val link: GiftAskLink? get() = signedIn()?.let { GiftAskLink(it) }
+    val waiting: List<Request> get() = _requests.value.filter { it.isWaiting }
+    val gifted: List<Request> get() = _requests.value.filter { it.isGifted }
+    val ignored: List<Request> get() = _requests.value.filter { it.isIgnored }
+    val giftedSompi: Long get() = giftedSompi(_requests.value)
+
+    /** This account's pot for the push service (`gift_request_pots`), if it ever held Kaspa. */
+    fun registeredPot(): String? {
+        val owner = signedIn() ?: return null
+        return prefs.getString(potKey(owner), null)
+    }
+
+    // Reading the network
+
+    /** The pot's coins, then any request not read yet. [force] reads again within the half minute. */
+    suspend fun refresh(force: Boolean = false): Unit = withContext(Dispatchers.Default) { refreshNow(force) }
+
+    private suspend fun refreshNow(force: Boolean) {
+        val owner = load() ?: return
+        val pot = GiftRequestPot.fromOwnerAddress(owner) ?: return
+        val address = pot.address
+        synchronized(lock) {
+            if (account != owner || refreshingFor == owner) return
+            val last = lastRefresh
+            if (!force && last != null && System.currentTimeMillis() - last < 30_000L) return
+            refreshingFor = owner
+            _isRefreshing.value = true
+        }
+        try {
+            readPot(owner, pot, address)
+            readRequests(owner, address)
+        } finally {
+            synchronized(lock) {
+                if (refreshingFor == owner) {
+                    refreshingFor = null
+                    _isRefreshing.value = false
+                }
+            }
+        }
+    }
+
+    private suspend fun readPot(owner: String, pot: GiftRequestPot, address: String) {
+        val coins = try {
+            network.coins(listOf(address))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        val ordinary = coins.filter { it.utxoEntry.covenantId.isNullOrEmpty() }
+        val held = ContractSpend.total(ordinary)
+        val firstSaved = ifStill(owner) {
+            _potSompi.value = held
+            _isTaking.value = coins.any { GiftRequestPot.takesRequests(it) }
+            if (held > 0 && !isDeleted && prefs.getString(potKey(owner), null) != address) {
+                prefs.edit().putString(potKey(owner), address).apply()
+                registeredPotFlow.value = address
+                true
+            } else {
+                false
+            }
+        } ?: return
+        // the push service watches it from now on (iOS `updateWatchedAddresses`)
+        if (firstSaved) pushRegistration.get().registerAsync()
+        // one coin: each takes a request every ten minutes and can lose MAX_FEE to spam each time, so more coins would
+        // multiply both (audit 2026-12-05-2 H1). Specks someone sends aren't worth their fee.
+        val worth = ordinary.filter { it.utxoEntry.amount >= 1_000_000L }
+        if (worth.size >= 2) merge(worth, owner, pot, address)
+    }
+
+    private suspend fun readRequests(owner: String, address: String) {
+        // only what's newer than the newest request known (with room for late blocks), after the first read (audit
+        // 2026-12-05-2 M6: never the whole history again each time)
+        val newest = _requests.value.maxOfOrNull { it.at }
+        val stop = newest?.let { maxOf(0L, it - 900_000L) } ?: 0L
+        val history = network.history(address, 1_000, stopAtBlockTime = stop).orEmpty()
+        if (!isStill(owner)) return
+        val key = ownKey(owner) ?: return
+        synchronized(lock) { lastRefresh = System.currentTimeMillis() }
+        val known = _requests.value.mapTo(HashSet()) { it.id }
+        val gone = synchronized(lock) { deletedSet }
+        val found = ArrayList<Request>()
+        for (tx in history) {
+            if (tx.isAccepted == false || tx.transactionId in known || tx.transactionId in gone) continue
+            val input = tx.inputs.firstOrNull { it.previousOutpointAddress?.lowercase() == address } ?: continue
+            // REST may leave it out, whatever the type says
+            @Suppress("USELESS_CAST")
+            val script = (input.signatureScript as String?).orEmpty()
+            if (GiftRequestPot.entry(script) != GiftRequestPot.Entry.ASK) continue
+            val note = GiftRequestNote.open(tx.payload.orEmpty(), key, address) ?: continue
+            if (note.a == owner) continue
+            val at = tx.blockTime ?: tx.acceptingBlockTime ?: System.currentTimeMillis()
+            found += Request(id = tx.transactionId, address = note.a, message = note.m, mark = note.d, at = at)
+            known += tx.transactionId
+        }
+        fillGiftAmounts(owner)
+        // anything slow before rows are added re-checks the account (audit 2026-12-05-2 M8)
+        if (!isStill(owner)) return
+        if (found.isNotEmpty()) {
+            // someone you blocked: set aside, and nothing rings (audit 2026-12-05-2 L12)
+            val blocked = found.mapNotNull { request ->
+                request.address.takeIf { runCatching { chatRepository.get().isChatBlocked(it) }.getOrDefault(false) }
+            }.toSet()
+            val now = System.currentTimeMillis()
+            val ring = ifStill(owner) {
+                val added = add(_requests.value, found, blocked)
+                _requests.value = added.first
+                save()
+                added.second.filter { now - it.at < DAY_MS }
+            } ?: return
+            for (request in ring) announce(request, now)
+        }
+        lookUpFacts(owner)
+    }
+
+    /** A row in the bell and, just now with K open, a banner unless its push already showed it. The request's id is
+     *  claimed while K is open, so its push doesn't show it a second time. */
+    private suspend fun announce(request: Request, now: Long) {
+        val title = covenantText(R.string.ntfb4_gift_request, "Gift Request")
+        val body = if (request.message.isEmpty()) {
+            covenantText(R.string.ntfb4_someone_new_asked_you_for_a_gift, "Someone new asked you for a gift.")
+        } else {
+            "“${request.message}”"
+        }
+        notificationCenter.get().record(
+            id = "giftask-${request.id}", source = "wallet", title = title, body = body, timestampMs = request.at, targetId = BELL_TARGET,
+        )
+        val helper = notificationHelper.get()
+        if (!helper.isAppInForeground) return
+        val id = request.id.lowercase()
+        if (now - request.at < 180_000L && !helper.pushArrived(id) && !helper.isShowing(id)) {
+            helper.showGiftRequest(title, body, id)
+        } else {
+            helper.claimWithoutNotifying(id)
+        }
+    }
+
+    /** The pot's coins into one, back to the pot, with the owner's key ([GiftRequestPot.takeOut] to its own address). */
+    private suspend fun merge(coins: List<UtxoEntry>, owner: String, pot: GiftRequestPot, address: String) {
+        if (!isMerging.compareAndSet(false, true)) return
+        try {
+            val key = ownKey(owner) ?: return
+            val transaction = try {
+                pot.takeOut(coins.sortedByDescending { it.utxoEntry.amount }.take(MAX_COINS), address, key)
+            } catch (e: Exception) {
+                return
+            }
+            if (!isStill(owner)) return
+            addressActivityNotifier.get().markOwnTransaction(KaspaTransactionId.compute(transaction))
+            try {
+                network.submit(transaction, escalateOrphan = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "The pot's coins weren't made one: ${e.message}")
+            }
+        } finally {
+            isMerging.set(false)
+        }
+    }
+
+    /** Who asked: a username confirmed on chain, and whether the address had anything before asking. Once per request. */
+    private suspend fun lookUpFacts(owner: String) {
+        var changed = false
+        for (request in _requests.value) {
+            if (!request.isWaiting || request.factsChecked == true) continue
+            val name = if (!KachatNamesService.isEnabled) null else try {
+                namesRegistry.get().verifiedUsername(request.address)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            val history = network.history(request.address, 20)
+            val done = ifStill(owner) {
+                val at = _requests.value.indexOfFirst { it.id == request.id }
+                if (at < 0) return@ifStill false
+                _requests.value = _requests.value.toMutableList().also { it[at] = withFacts(it[at], name, history?.map { tx -> tx.blockTime }) }
+                changed = true
+                true
+            }
+            if (done != true) return
+        }
+        if (changed) ifStill(owner) { save() }
+    }
+
+    /** A gift sent through Send Kaspa is known by its transaction: how much it gave, once the network has it. */
+    private suspend fun fillGiftAmounts(owner: String) {
+        var changed = false
+        for (request in _requests.value) {
+            val answer = request.answer as? Request.Answer.Gifted ?: continue
+            val txId = answer.txId ?: continue
+            if (answer.sompi != 0L) continue
+            val history = network.history(request.address, 20) ?: continue
+            val tx = history.firstOrNull { it.transactionId.equals(txId, ignoreCase = true) } ?: continue
+            val given = tx.outputs.filter { it.scriptPublicKeyAddress?.lowercase() == request.address }
+                .fold(0L) { sum, output -> ContractSpend.plus(sum, output.amount) }
+            if (given <= 0L) continue
+            ifStill(owner) {
+                val at = _requests.value.indexOfFirst { it.id == request.id }
+                if (at >= 0) {
+                    _requests.value = _requests.value.toMutableList().also { it[at] = it[at].copy(answer = Request.Answer.Gifted(given, txId)) }
+                    changed = true
+                }
+            }
+        }
+        if (changed) ifStill(owner) { save() }
+    }
+
+    /** The signed-in account's key, only while it's [owner]'s. */
+    private fun ownKey(owner: String): ByteArray? =
+        runCatching { walletManager.getPrivateKeyBytes() }.getOrNull()?.takeIf { AccountKey.belongsTo(it, owner) }
+
+    // The owner's answers
+
+    fun answer(id: String, answer: Request.Answer) {
+        synchronized(lock) {
+            val at = _requests.value.indexOfFirst { it.id == id }
+            if (at < 0) return
+            _requests.value = _requests.value.toMutableList().also { it[at] = it[at].copy(answer = answer) }
+            save()
+        }
+    }
+
+    fun delete(id: String) {
+        synchronized(lock) {
+            _requests.value = _requests.value.filter { it.id != id }
+            if (id !in deletedSet) {
+                deletedSet = deletedSet + id
+                deleted = deleted + id
+            }
+            save()
+        }
+    }
+
+    fun clearIgnored() {
+        synchronized(lock) {
+            for (request in _requests.value.filter { it.isIgnored }) {
+                if (request.id !in deletedSet) {
+                    deletedSet = deletedSet + request.id
+                    deleted = deleted + request.id
+                }
+            }
+            _requests.value = _requests.value.filter { !it.isIgnored }
+            save()
+        }
+    }
+
+    /**
+     * Everything in the pot to the Chatting Address, 40 coins a transaction (audit 2026-12-05-2 L3): the link stops taking
+     * requests. What's left is read again after, never assumed. Throws [GiftRequestException] signed out, or what the
+     * network said.
+     */
+    suspend fun takeOut(): Unit = withContext(Dispatchers.Default) {
+        val owner = load() ?: throw GiftRequestException(GiftRequestAsker.Failure.SIGNED_OUT)
+        val pot = GiftRequestPot.fromOwnerAddress(owner) ?: throw GiftRequestException(GiftRequestAsker.Failure.SIGNED_OUT)
+        val key = ownKey(owner) ?: throw GiftRequestException(GiftRequestAsker.Failure.SIGNED_OUT)
+        val address = pot.address
+        _isTakingOut.value = true
+        try {
+            val spent = HashSet<String>()
+            for (round in 0 until 5) {
+                val coins = network.coins(listOf(address))
+                    .filter { it.utxoEntry.covenantId.isNullOrEmpty() && coinName(it) !in spent }
+                    .sortedByDescending { it.utxoEntry.amount }
+                    .take(MAX_COINS)
+                if (coins.isEmpty() || !isStill(owner)) break
+                val transaction = pot.takeOut(coins, owner, key)
+                addressActivityNotifier.get().markOwnTransaction(KaspaTransactionId.compute(transaction))
+                // an answer the network already has counts as sent (in CovenantNetwork.submit)
+                network.submit(transaction, escalateOrphan = false)
+                coins.forEach { spent += coinName(it) }
+            }
+            if (!isStill(owner)) return@withContext
+            synchronized(lock) { lastRefresh = null }
+            delay(2_000L)
+            refreshNow(force = true)
+        } finally {
+            _isTakingOut.value = false
+        }
+    }
+
+    /** A send into the pot just went out: its balance again shortly (and its coins made one). */
+    fun addedToPot() {
+        synchronized(lock) { lastRefresh = null }
+        scope.launch {
+            delay(3_000L)
+            refreshNow(force = true)
+        }
+    }
+
+    companion object {
+        private const val TAG = "GiftRequests"
+        private const val DAY_MS = 86_400_000L
+        private const val DELETED_KEPT = 2_000
+
+        /** What one transaction takes out of the pot (audit 2026-12-05-2 L3). */
+        const val MAX_COINS = 40
+
+        /** Notifications of requests: the push's, and K's own. */
+        const val THREAD_ID = "gift-requests"
+
+        /** A bell row's target that opens Gift Requests. */
+        const val BELL_TARGET = "route:giftRequests"
+
+        /** This account's pot once it has held Kaspa, as the push registration sends it (`gift_request_pots`); null for none
+         *  or signed out. Changes as it's first saved and as accounts change. */
+        val registeredPotFlow = MutableStateFlow<String?>(null)
+
+        fun key(wallet: String): String = "kachat_gift_requests_v1_${wallet.lowercase()}"
+
+        /** The pot, once it has held Kaspa: what the push registration sends. */
+        fun potKey(wallet: String): String = "kachat_gift_request_pot_${wallet.lowercase()}"
+
+        fun giftedSompi(requests: List<Request>): Long = requests.fold(0L) { sum, request ->
+            val answer = request.answer
+            if (answer is Request.Answer.Gifted) ContractSpend.plus(sum, answer.sompi) else sum
+        }
+
+        /**
+         * [found] added to [requests], oldest first so "Asked Before" marks the later ones; one from an address in
+         * [blocked] goes straight to Ignored. Returns the list, newest first, and the ones that ring.
+         */
+        internal fun add(requests: List<Request>, found: List<Request>, blocked: Set<String>): Pair<List<Request>, List<Request>> {
+            val list = requests.toMutableList()
+            val ring = ArrayList<Request>()
+            for (new in found.sortedBy { it.at }) {
+                if (list.any { it.id == new.id }) continue
+                val request = new.copy(askedBefore = list.any { it.at < new.at && (it.address == new.address || it.mark == new.mark) })
+                if (request.address in blocked) {
+                    list += request.copy(answer = Request.Answer.Ignored)
+                    continue
+                }
+                list += request
+                ring += request
+            }
+            return list.sortedByDescending { it.at } to ring
+        }
+
+        /** What its history says of who asked: [blockTimes] are their transactions' (null for one not in a block, or
+         *  null when it couldn't be read). Settled once it says something (audit 2026-12-05-2 M6). */
+        internal fun withFacts(request: Request, username: String?, blockTimes: List<Long?>?): Request {
+            val before = blockTimes.orEmpty().count { (it ?: Long.MAX_VALUE) < request.at }
+            val isNew = when {
+                before > 0 -> false
+                blockTimes != null -> true
+                else -> request.isNewAccount
+            }
+            return request.copy(username = username, isNewAccount = isNew, factsChecked = blockTimes != null || before > 0)
+        }
+
+        internal fun encode(saved: Saved): String = JsonObject().apply {
+            add("requests", JsonArray().apply {
+                saved.requests.forEach { r ->
+                    add(JsonObject().apply {
+                        addProperty("id", r.id)
+                        addProperty("address", r.address)
+                        addProperty("message", r.message)
+                        addProperty("mark", r.mark)
+                        addProperty("at", r.at)
+                        add("answer", JsonObject().apply {
+                            when (val answer = r.answer) {
+                                Request.Answer.Waiting -> addProperty("kind", "waiting")
+                                Request.Answer.Ignored -> addProperty("kind", "ignored")
+                                is Request.Answer.Gifted -> {
+                                    addProperty("kind", "gifted")
+                                    addProperty("sompi", answer.sompi)
+                                    if (answer.txId != null) addProperty("txId", answer.txId)
+                                }
+                            }
+                        })
+                        r.username?.let { addProperty("username", it) }
+                        r.isNewAccount?.let { addProperty("isNewAccount", it) }
+                        addProperty("askedBefore", r.askedBefore)
+                        r.factsChecked?.let { addProperty("factsChecked", it) }
+                    })
+                }
+            })
+            add("deleted", JsonArray().apply { saved.deleted.forEach { add(it) } })
+        }.toString()
+
+        /** Nothing saved, or nothing readable: empty. */
+        internal fun decode(text: String?): Saved {
+            if (text.isNullOrEmpty()) return Saved()
+            return runCatching {
+                val json = JsonParser.parseString(text).asJsonObject
+                fun JsonObject.text(name: String): String? = get(name)?.takeIf { it !is JsonNull && it.isJsonPrimitive }?.asString
+                fun JsonObject.flag(name: String): Boolean? = get(name)?.takeIf { it !is JsonNull && it.isJsonPrimitive }?.asBoolean
+                val requests = json.getAsJsonArray("requests")?.mapNotNull { element ->
+                    runCatching {
+                        val o = element.asJsonObject
+                        val answer = o.getAsJsonObject("answer")
+                        Request(
+                            id = o.text("id")!!, address = o.text("address")!!, message = o.text("message")!!, mark = o.text("mark")!!,
+                            at = o.get("at").asLong,
+                            answer = when (answer?.text("kind")) {
+                                "gifted" -> Request.Answer.Gifted(answer.get("sompi")?.asLong ?: 0L, answer.text("txId"))
+                                "ignored" -> Request.Answer.Ignored
+                                else -> Request.Answer.Waiting
+                            },
+                            username = o.text("username"),
+                            isNewAccount = o.flag("isNewAccount"),
+                            askedBefore = o.flag("askedBefore") ?: false,
+                            factsChecked = o.flag("factsChecked"),
+                        )
+                    }.getOrNull()
+                }.orEmpty()
+                Saved(requests, json.getAsJsonArray("deleted")?.map { it.asString }.orEmpty())
+            }.getOrDefault(Saved())
+        }
+    }
+}

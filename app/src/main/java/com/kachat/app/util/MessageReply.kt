@@ -17,11 +17,30 @@ data class MessageReplyContent(
     val replyToSender: String,
     val replyToPreview: String,
     val text: String
-)
+) {
+    /** An app that doesn't know gifts quotes a gift's link whole, and its code opens the gift (iOS
+     *  7d1617b9 `shownPreview`, audit 2026-12-04 L10). */
+    val shownPreview: String get() = MessageReply.giftPreview(replyToPreview) ?: replyToPreview
+}
 
 object MessageReply {
     private val gson = Gson()
     private const val PREVIEW_MAX_LENGTH = 80
+
+    /** The biggest photo or voice note that still fits one transaction inside a reply. The envelope
+     *  takes it off the binary media frame: base64 in JSON, then base64 (1:1) or hex (groups) again,
+     *  with at most 49,700 bytes of payload in a transaction. A bigger one goes without its quote. */
+    private const val ONE_TO_ONE_MEDIA_BYTES = 26_000
+    private const val GROUP_MEDIA_BYTES = 16_500
+
+    fun carriesMedia(bytes: Int, forGroup: Boolean): Boolean = bytes <= if (forGroup) GROUP_MEDIA_BYTES else ONE_TO_ONE_MEDIA_BYTES
+
+    /** "🎁 Kaspa gift" for a text with a gift's link in it, else null: the link is what opens the gift,
+     *  so lists, quotes and banners never show it. English where no language is set up (tests). */
+    fun giftPreview(text: String): String? {
+        if (!com.kachat.app.services.covenants.KaspaGiftLink.isIn(text)) return null
+        return runCatching { com.kachat.app.services.covenants.KaspaGiftLink.preview(AppText.context(), text) }.getOrNull() ?: "🎁 Kaspa gift"
+    }
 
     fun encode(replyToId: String, replyToSender: String, replyToPreview: String, text: String): String {
         return gson.toJson(
@@ -44,6 +63,7 @@ object MessageReply {
     fun previewText(content: String?): String {
         val unwrapped = parseOrNull(content)?.text ?: content.orEmpty()
         MessageReaction.parseOrNull(unwrapped)?.let { return "Reacted ${it.emoji}" }
+        giftPreview(unwrapped)?.let { return it }
         val mime = InlineMediaSniff.mimeType(unwrapped)?.lowercase()
         if (mime?.startsWith("audio/") == true) return "🎤 Audio message"
         if (mime == "image/gif") return "GIF"

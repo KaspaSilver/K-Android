@@ -1,6 +1,7 @@
 package com.kachat.app.ui.screens.portfolio
 
 import com.kachat.app.ui.screens.*
+import com.kachat.app.ui.components.panelMenuPress
 
 import com.kachat.app.util.tr
 import com.kachat.app.R
@@ -105,13 +106,45 @@ fun PortfolioPickerHeader(
     onDelete: (String) -> Unit,
     /** Commits a reorder; the argument is the full list of ids in their new order. */
     onReorder: (List<String>) -> Unit,
+    /** The gear's panel (iOS 4b37172c, owner 2026-12-05; a half sheet before): Rename, Reorder
+     *  Portfolios, Delete. The page draws it with [com.kachat.app.ui.components.PanelMenuOverlay]. */
+    menu: com.kachat.app.ui.components.PanelMenu,
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
-    // The card whose long-press sheet is open. Everything that sheet offers - rename, reorder,
-    // delete - happens inside it, so this is the only presentation the long press starts, and it
-    // is built FROM the pressed card so it can never act on a different one.
-    var sheetTarget by remember { mutableStateOf<PortfolioEntity?>(null) }
+    // The card whose Rename or Reorder sheet is open, picked in its gear's panel. Built FROM the
+    // tapped card so it can never act on a different one.
+    var sheetTarget by remember { mutableStateOf<Pair<PortfolioEntity, SheetMode>?>(null) }
+    val latestPortfolios by androidx.compose.runtime.rememberUpdatedState(portfolios)
+
+    /** A card's gear: Rename, Reorder Portfolios (with another to order it among), and Delete, which
+     *  asks in the same panel first. Built from the tapped card (iOS 4b37172c `menuItems(for:)`). */
+    fun menuItems(target: PortfolioEntity, hasOthers: Boolean): List<com.kachat.app.ui.components.FloatingActionItem> = buildList {
+        add(com.kachat.app.ui.components.FloatingActionItem(tr(R.string.kp_rename_d3f4c), Icons.Default.Edit) {
+            sheetTarget = target to SheetMode.RENAME
+        })
+        if (hasOthers) {
+            add(com.kachat.app.ui.components.FloatingActionItem(tr(R.string.kp_reorder_portfolios_246bf), Icons.Default.SwapVert) {
+                sheetTarget = target to SheetMode.REORDER
+            })
+        }
+        // The last one can be deleted too (iOS 5213b7a2, owner 2026-12-01): Portfolio's + then asks
+        // for a new one first.
+        add(
+            com.kachat.app.ui.components.FloatingActionItem(
+                tr(R.string.kp_delete_3e8dc, target.name), Icons.Default.Delete, isDestructive = true,
+                next = listOf(
+                    com.kachat.app.ui.components.FloatingActionItem(
+                        tr(R.string.kp_delete_portfolio_1054f), Icons.Default.Delete, isDestructive = true,
+                    ) {
+                        // Last line of defence: only delete if that exact id is still in the list.
+                        if (latestPortfolios.any { it.id == target.id }) onDelete(target.id)
+                    }
+                ),
+                nextNote = tr(R.string.kp_and_its_transactions_will_be_deleted_3c57d, target.name),
+            )
+        )
+    }
 
     val canAddMore = portfolios.size < PortfolioManager.MAX_PORTFOLIOS
 
@@ -133,11 +166,12 @@ fun PortfolioPickerHeader(
                 // Stays lifted while ITS sheet is open, the way a home-screen icon stays raised
                 // under its menu - the sheet only covers the lower half, so the card it belongs
                 // to is still on screen and worth identifying.
-                isSheetTarget = sheetTarget?.id == portfolio.id,
+                isSheetTarget = sheetTarget?.first?.id == portfolio.id,
                 cardData = cardSummaries[portfolio.id],
                 currencyCode = currencyCode,
                 onClick = { onSelect(portfolio.id) },
-                onEdit = { sheetTarget = portfolio }
+                menu = menu,
+                menuItems = { menuItems(portfolio, portfolios.size > 1) }
             )
         }
         if (canAddMore) {
@@ -155,14 +189,15 @@ fun PortfolioPickerHeader(
         )
     }
 
-    sheetTarget?.let { target ->
+    // Rename and Reorder, picked in the gear's panel.
+    sheetTarget?.let { (target, mode) ->
         PortfolioActionsSheet(
             target = target,
+            mode = mode,
             portfolios = portfolios,
             cardSummaries = cardSummaries,
             currencyCode = currencyCode,
             onRename = onRename,
-            onDelete = onDelete,
             onReorder = onReorder,
             onDismiss = { sheetTarget = null }
         )
@@ -178,7 +213,9 @@ private fun PortfolioCard(
     cardData: PortfolioCardData?,
     currencyCode: String,
     onClick: () -> Unit,
-    onEdit: () -> Unit
+    /** The gear's panel, drawn over the page. */
+    menu: com.kachat.app.ui.components.PanelMenu,
+    menuItems: () -> List<com.kachat.app.ui.components.FloatingActionItem>
 ) {
     val isPositive = (cardData?.todayChangeAmount ?: 0.0) >= 0.0
     // Lifts while ITS sheet is open - the sheet covers only the lower half, so the card it belongs
@@ -237,6 +274,8 @@ private fun PortfolioCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            // The app's panel (iOS 4b37172c, owner 2026-12-05; a half sheet before): tap it, or hold
+            // it and slide to a choice.
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -244,18 +283,23 @@ private fun PortfolioCard(
                     // comfortable minimum on a card this size.
                     .size(26.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .clickable { onEdit() }
+                    .panelMenuPress(
+                        menu, com.kachat.app.ui.components.PanelMenu.Placement.CARD,
+                        label = tr(R.string.kp_edit_36119, portfolio.name),
+                        items = menuItems,
+                    )
             ) {
                 Icon(
                     Icons.Default.Settings,
-                    contentDescription = tr(R.string.kp_edit_36119, portfolio.name),
+                    contentDescription = null,
                     tint = LocalAppColors.current.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
             }
         }
         Text(
-            formatPortfolioFiat(cardData?.currentValue ?: 0.0, currencyCode),
+            // dots while the eye hides amounts, as iOS's cards
+            if (LocalPortfolioValuesHidden.current) MASKED_AMOUNT else portfolioWorth(cardData?.currentValue, currencyCode),
             color = LocalAppColors.current.textPrimary,
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
@@ -362,11 +406,9 @@ private fun PortfolioNameDialog(
 }
 
 /**
- * Everything a long press on a portfolio card offers, in one half-height sheet.
- *
- * Rename, reorder and delete all happen HERE rather than each opening its own dialog. That is
- * partly the shape iOS uses and partly a correctness property: the sheet is built from the pressed
- * card, so every action inside it acts on the portfolio that was held.
+ * Rename or Reorder, picked in a portfolio card's gear panel (iOS 4b37172c; Delete asks in the panel
+ * itself). Built from the tapped card, so what it does acts on that portfolio, with nothing in between
+ * that could resolve to another one.
  *
  * `skipPartiallyExpanded = false` is the half-height stop - the Compose equivalent of iOS's medium
  * detent. The sheet can still be dragged up to full height for the reorder list.
@@ -375,24 +417,19 @@ private fun PortfolioNameDialog(
 @Composable
 private fun PortfolioActionsSheet(
     target: PortfolioEntity,
+    mode: SheetMode,
     portfolios: List<PortfolioEntity>,
     cardSummaries: Map<String, PortfolioCardData>,
     currencyCode: String,
     onRename: (String, String) -> Unit,
-    onDelete: (String) -> Unit,
     onReorder: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalAppColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
-    var mode by remember { mutableStateOf(SheetMode.MENU) }
     var renameText by remember { mutableStateOf(target.name) }
     var reorderDraft by remember { mutableStateOf(portfolios) }
-
-    // There is nothing to reorder with only one card. The last one can still be deleted (iOS
-    // 5213b7a2, owner 2026-12-01).
-    val hasOthers = portfolios.size > 1
 
     com.kachat.app.ui.theme.IosSheetColors {
         val colors = LocalAppColors.current
@@ -411,52 +448,26 @@ private fun PortfolioActionsSheet(
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                     SheetHeader(
                         title = when (mode) {
-                            SheetMode.MENU -> target.name
                             SheetMode.RENAME -> tr(R.string.kp_rename_d3f4c)
-                            // The portfolio's own name as typed; the other titles in the app's
-                            // language (iOS 3d126db).
                             SheetMode.REORDER -> tr(R.string.kp_reorder_33d99)
-                            SheetMode.CONFIRM_DELETE -> tr(R.string.kp_delete_portfolio_1054f)
                         },
-                        // From a sub-mode this steps back to the menu rather than closing outright, so a
-                        // mis-tap costs one tap instead of the whole long press.
-                        leadingLabel = if (mode == SheetMode.MENU) tr(R.string.kp_cancel_77dfd) else tr(R.string.kp_back_b52b3),
-                        onLeading = { if (mode == SheetMode.MENU) onDismiss() else mode = SheetMode.MENU },
+                        leadingLabel = tr(R.string.kp_cancel_77dfd),
+                        onLeading = onDismiss,
                         trailingLabel = when (mode) {
                             SheetMode.RENAME -> tr(R.string.kp_save_efc00)
                             SheetMode.REORDER -> tr(R.string.kp_done_e9b45)
-                            else -> null
                         },
                         trailingEnabled = mode != SheetMode.RENAME || renameText.trim().isNotEmpty(),
                         onTrailing = {
                             when (mode) {
                                 SheetMode.RENAME -> onRename(target.id, renameText.trim())
                                 SheetMode.REORDER -> onReorder(reorderDraft.map { it.id })
-                                else -> Unit
                             }
                             onDismiss()
                         }
                     )
 
                     when (mode) {
-                        SheetMode.MENU -> {
-                            SheetActionRow(tr(R.string.kp_rename_d3f4c), Icons.Default.Edit) {
-                                renameText = target.name
-                                mode = SheetMode.RENAME
-                            }
-                            if (hasOthers) {
-                                SheetActionRow(tr(R.string.kp_reorder_portfolios_246bf), Icons.Default.SwapVert) {
-                                    reorderDraft = portfolios
-                                    mode = SheetMode.REORDER
-                                }
-                            }
-                            // The last one can be deleted too (iOS 5213b7a2, owner 2026-12-01):
-                            // Portfolio's + then asks for a new one first.
-                            SheetActionRow(tr(R.string.kp_delete_3e8dc, target.name), Icons.Default.Delete, destructive = true) {
-                                mode = SheetMode.CONFIRM_DELETE
-                            }
-                        }
-
                         SheetMode.RENAME -> {
                             com.kachat.app.ui.theme.IosTextField(
                                 value = renameText,
@@ -489,10 +500,8 @@ private fun PortfolioActionsSheet(
                             reorderDraft.forEachIndexed { index, portfolio ->
                                 ReorderRow(
                                     name = portfolio.name,
-                                    value = formatPortfolioFiat(
-                                        cardSummaries[portfolio.id]?.currentValue ?: 0.0,
-                                        currencyCode
-                                    ),
+                                    value = if (LocalPortfolioValuesHidden.current) MASKED_AMOUNT
+                                    else portfolioWorth(cardSummaries[portfolio.id]?.currentValue, currencyCode),
                                     isTarget = portfolio.id == target.id,
                                     canMoveUp = index > 0,
                                     canMoveDown = index < reorderDraft.lastIndex,
@@ -507,19 +516,6 @@ private fun PortfolioActionsSheet(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                             )
                         }
-
-                        SheetMode.CONFIRM_DELETE -> {
-                            SheetActionRow(tr(R.string.kp_delete_3e8dc, target.name), Icons.Default.Delete, destructive = true) {
-                                onDelete(target.id)
-                                onDismiss()
-                            }
-                            Text(
-                                tr(R.string.kp_and_its_transactions_will_be_deleted_3c57d, target.name),
-                                color = colors.textSecondary,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                            )
-                        }
                     }
                 }
             }
@@ -527,7 +523,8 @@ private fun PortfolioActionsSheet(
     }
 }
 
-private enum class SheetMode { MENU, RENAME, REORDER, CONFIRM_DELETE }
+/** What a card's sheet is for: the gear's panel picked it (iOS 4b37172c `PortfolioActionsSheet.Mode`). */
+private enum class SheetMode { RENAME, REORDER }
 
 private fun <T> List<T>.swapped(a: Int, b: Int): List<T> =
     toMutableList().also { it[a] = this[b]; it[b] = this[a] }
@@ -551,28 +548,6 @@ private fun SheetHeader(
             }
         },
     )
-}
-
-@Composable
-private fun SheetActionRow(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    destructive: Boolean = false,
-    onClick: () -> Unit
-) {
-    val colors = LocalAppColors.current
-    val tint = if (destructive) LocalAppColors.current.danger else colors.textPrimary
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(16.dp))
-        Text(label, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 @Composable

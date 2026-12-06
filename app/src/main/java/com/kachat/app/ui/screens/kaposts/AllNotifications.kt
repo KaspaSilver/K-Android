@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Delete
@@ -349,66 +350,28 @@ internal fun KaPostsWalletNotificationRow(entry: GlobalNotificationCenterStore.E
 }
 
 /**
- * The bell's Clear All (iOS a0271930): it asks first, in a confirmation that points at the button
- * (iOS `.confirmationDialog` on the button, shown as its popover): the title, what it does, and a
- * red Clear All. A tap outside it, or Back, leaves everything as it is.
+ * The bell's Clear All (iOS a0271930): it asks first, in the app's panel in the middle of the screen
+ * (iOS 4b37172c, owner 2026-12-05; the system's dialog before): the title, what it does, a red Clear
+ * All and Cancel. A tap outside it, or Back, leaves everything as it is.
  */
 @Composable
 internal fun BellClearAllButton(enabled: Boolean, onConfirm: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = LocalAppColors.current
     var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val clearAll = stringResource(R.string.notification_center_clear_all)
     Box(modifier) {
         SheetBarButton(clearAll, onClick = { asking = true }, enabled = enabled)
         if (asking) {
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            androidx.compose.ui.window.Popup(
-                alignment = Alignment.TopStart,
-                offset = with(density) { androidx.compose.ui.unit.IntOffset(0, 52.dp.roundToPx()) },
-                onDismissRequest = { asking = false },
-                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(270.dp)
-                        .shadow(12.dp, RoundedCornerShape(20.dp))
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (colors.isDark) Color(0xFF2C2C2E) else Color(0xFFF9F9F9)),
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.b2d_bell_clear_all_title),
-                            color = colors.textSecondary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                        Text(
-                            stringResource(R.string.b2d_bell_clear_all_message),
-                            color = colors.textSecondary,
-                            fontSize = 13.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                    }
-                    androidx.compose.material3.HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                asking = false
-                                onConfirm()
-                            }
-                            .padding(vertical = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(clearAll, color = colors.danger, fontSize = 17.sp)
-                    }
-                }
-            }
+            com.kachat.app.ui.components.PanelQuestion(
+                question = com.kachat.app.ui.components.PanelMenu.Question(
+                    stringResource(R.string.b2d_bell_clear_all_title),
+                    stringResource(R.string.b2d_bell_clear_all_message),
+                ),
+                choices = listOf(
+                    com.kachat.app.ui.components.FloatingActionItem(clearAll, Icons.Outlined.Delete, isDestructive = true, action = onConfirm),
+                    com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close),
+                ),
+                onDone = { asking = false },
+            )
         }
     }
 }

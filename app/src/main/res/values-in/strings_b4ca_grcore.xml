@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">Pesanmu terlalu panjang. Persingkat lalu coba lagi.</string>
+    <string name="grcoreb4_busy">Banyak orang sedang meminta saat ini. Coba lagi dalam semenit.</string>
+    <string name="grcoreb4_own_link">Ini tautan permintaan hadiah Anda sendiri.</string>
+    <string name="grcoreb4_already_asked">Anda sudah meminta hadiah dengan tautan ini.</string>
+    <string name="grcoreb4_phone_records">K tidak dapat membaca catatan ponsel ini. Buka kunci ponselmu lalu coba lagi.</string>
+    <string name="grcoreb4_request_sent">Permintaan Hadiah Terkirim</string>
+    <string name="grcoreb4_request_went_out">Permintaan hadiahmu telah dikirim. Jika mereka mengirimkan Kaspa kepadamu, kamu akan mendapat notifikasi.</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">Diambil dari Kantong Permintaan</string>
+</resources>

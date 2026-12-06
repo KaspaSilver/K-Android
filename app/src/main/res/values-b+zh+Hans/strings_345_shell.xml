@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Account > Switch Account, the kUSDT guide (iOS 345a03c3, audit 2026-12-03 M11, L18) -->
+    <string name="shell345_switch_account">切换账户</string>
+    <string name="shell345_kusdt_guide_swapping">要兑换 KAS 和 kUSDT，请在“钱包”标签页依次点按“交易”和“兑换”。要向资金池添加，请在管理 kUSDT 的页面点按“打开 Trestly”：Trestly 自己的网站会在 K 内打开，并连接到你选择的地址。</string>
+    <string name="shell345_token_empty">可在新地址接收，或在“钱包”标签页依次点按“交易”和“兑换”。</string>
+</resources>

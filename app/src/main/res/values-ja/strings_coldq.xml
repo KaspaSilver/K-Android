@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">KasSigner のアドレス画面から KCC-3 アドレスをスキャンしてください。</string>
     <string name="coldq_stop_watching">ウォッチを停止</string>
     <string name="coldq_stop_watching_subtitle">この量子アドレスをアカウントから削除します。もう一度スキャンすると追加し直せます。</string>
-    <string name="coldq_address_header">耐量子アドレス</string>
-    <string name="coldq_address_footer">KasSigner で使いたい KCC-3 アドレスを開き、その QR コードをスキャンしてください。このアドレスから送金するまで、鍵はデバイスに残ります。</string>
     <string name="coldq_number_header">KasSigner のアドレス番号</string>
     <string name="coldq_add_title">量子アドレスを追加</string>
     <string name="coldq_number_not_whole">アドレス番号は整数で入力してください。</string>
     <string name="coldq_needs_v11">耐量子（KCC-3）アドレスに署名できる KasSigner v1.1 以降が必要です。</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner がこの耐量子アドレスの鍵スクリプトを返さなかったため、ブロードキャストしません。デバイスで KasSigner v1.1 以降が動作し、このアドレスを保持しているか確認してください。</string>
     <string name="coldq_error_unexpected_covenant">署名済みトランザクションに、この送金が求めていないコベナント条件が追加されているため、ブロードキャストしません。</string>
     <string name="coldq_label_receive">量子アドレス</string>

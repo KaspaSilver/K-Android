@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.composed
 import androidx.compose.runtime.rememberUpdatedState
@@ -23,7 +24,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.material.icons.filled.Check
@@ -114,46 +114,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 
 /**
- * A message's long-press menu, as a half sheet: what the message is at the top, the message
- * itself under it when there is text to show, then a square tile per action, three to a row
- * ([ActionSheetTiles] - iOS cdac6d0), each saying what it does to TalkBack. Every bubble in every
- * kind of chat opens this - text, payment, chess, photo, file, voice note and link card
- * alike - so a Reply reads the same wherever it is offered. The system-style popup of bare verbs
- * was the one hold-out (iOS 1bc6ba6).
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MessageActionsSheet(
-    title: String,
-    preview: String?,
-    onDismiss: () -> Unit,
-    /** The [ActionSheetRow]s - drawn as tiles. */
-    content: @Composable () -> Unit,
-) {
-    // iOS plays a medium impact as the long press brings the menu up.
-    val haptic = com.kachat.app.util.rememberHaptics()
-    LaunchedEffect(Unit) { haptic(com.kachat.app.util.IosHaptic.IMPACT_MEDIUM) }
-    val shownPreview = preview?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("{") }
-    // iOS MessageActionsSheet.height: the header (taller with the preview), the grid and 40,
-    // never more than 85% of the screen. It counts the tiles; so does this, by laying them out.
-    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-    var tileCount by remember { mutableIntStateOf(0) }
-    val header = if (shownPreview == null) 76.dp else 116.dp
-    TileActionSheet(
-        title = title,
-        subtitle = shownPreview,
-        subtitleFontSize = 13.sp,
-        subtitleMaxLines = 2,
-        onDismiss = onDismiss,
-        height = minOf(screenHeight * 0.85f, header + ActionSheetTileMetrics.gridHeight(tileCount) + 40.dp),
-        bottomPadding = 20.dp,
-        onTileCount = { tileCount = it },
-        content = content,
-    )
-}
-
-/**
- * The half sheet behind every long-press menu and the composer's "+": a title (and an optional
+ * The half sheet behind the few long-press menus left (a held message lifts instead,
+ * [com.kachat.app.ui.components.MessageHold]): a title (and an optional
  * line under it), then the [ActionSheetRow]s as square tiles, three to a row. Exactly [height]
  * tall, the way iOS fixes each of these sheets' detent with `ActionSheetTileMetrics.sheetHeight`
  * rather than letting it grow to its content: the title 20 below the top edge, the grabber drawn
@@ -699,18 +661,16 @@ object ActionSheetTileMetrics {
 data class SenderSheetTarget(val address: String, val isOwnMessage: Boolean)
 
 /**
- * The sender half sheet a tapped avatar opens in a group thread or a broadcast room: what the
- * avatar's popup menu used to offer, with a line under each option saying what it does - the
- * same shape as the composer's "+" sheet and every other menu in the app that became a sheet.
- * One sheet serves every row; the parent presents it for whichever sender was tapped. Mirrors
- * iOS's `GroupChatDetailView.senderSheet` / `BroadcastChannelView.senderSheet`.
+ * What a tapped avatar offers in a group thread (iOS 4b37172c `GroupChatDetailView.senderChoices`,
+ * owner 2026-12-05: the app's panel in the middle; a half sheet before): each choice with a line
+ * saying what it does, Cancel last (a tap outside). The name and address are its title. One panel
+ * serves every row; the parent shows it for whichever sender was tapped.
  *
- * Where an option opens something of its own (profile, chat), the caller's callback runs
- * AFTER [onDismiss], so the navigation starts from under a sheet already on its way out.
+ * [onDismiss] runs before the choice's own callback.
  *
- * @param muteState null hides the Mute row (broadcast rooms have no per-sender mute); otherwise
- *   whether the sender is currently muted, which picks the row's wording.
- * @param hideSubtitle where the hide is undone - "Room Info" or "Group Info".
+ * @param muteState null hides the Mute row; otherwise whether the sender is currently muted, which
+ *   picks the row's wording.
+ * @param hideSubtitle where the hide is undone - "Group Info".
  */
 @Composable
 fun SenderActionsSheet(
@@ -727,64 +687,67 @@ fun SenderActionsSheet(
     muteState: Boolean? = null,
     onToggleMute: () -> Unit = {},
 ) {
-    val colors = LocalAppColors.current
-    ActionSheetContainer(
-        title = if (isOwnMessage) stringResource(R.string.reactions_you) else displayName,
-        subtitle = null,
-        onDismiss = onDismiss,
-    ) {
-        Text(
-            address,
-            color = colors.textSecondary,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+    val choices = buildList {
+        add(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.view_profile), Icons.Default.Person,
+                hint = stringResource(R.string.their_profile_kachat_name_address), showsHint = true, action = onViewProfile,
+            )
         )
-        ActionSheetRow(
-            icon = Icons.Default.Person,
-            title = stringResource(R.string.view_profile),
-            subtitle = stringResource(R.string.their_profile_kachat_name_address),
-        ) { onDismiss(); onViewProfile() }
         if (!isOwnMessage) {
-            ActionSheetRow(
-                icon = Icons.AutoMirrored.Filled.Chat,
-                title = stringResource(R.string.open_chat),
-                subtitle = stringResource(R.string.message_them_directly_one_to_one),
-            ) { onDismiss(); onOpenChat() }
-            ActionSheetRow(
-                icon = painterResource(R.drawable.ic_kaspa_logo),
-                title = stringResource(R.string.chats_send_kaspa),
-                subtitle = stringResource(R.string.open_your_chat_with_them_in_payment),
-            ) { onDismiss(); onPayInKaspa() }
+            add(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.open_chat), Icons.AutoMirrored.Filled.Chat,
+                    hint = stringResource(R.string.message_them_directly_one_to_one), showsHint = true, action = onOpenChat,
+                )
+            )
+            add(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.chats_send_kaspa), Icons.Default.Person,
+                    hint = stringResource(R.string.open_your_chat_with_them_in_payment), image = R.drawable.ic_kaspa_logo,
+                    showsHint = true, action = onPayInKaspa,
+                )
+            )
         }
-        ActionSheetRow(
-            icon = Icons.Default.ContentCopy,
-            title = stringResource(R.string.copy_address),
-            subtitle = stringResource(R.string.copy_their_kaspa_address),
-        ) { onDismiss(); onCopyAddress() }
+        add(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.copy_address), Icons.Default.ContentCopy,
+                hint = stringResource(R.string.copy_their_kaspa_address), showsHint = true, action = onCopyAddress,
+            )
+        )
         if (!isOwnMessage) {
             if (muteState != null) {
-                ActionSheetRow(
-                    icon = if (muteState) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    title = if (muteState) stringResource(R.string.unmute_user) else stringResource(R.string.mute_user),
-                    subtitle = if (muteState) {
-                        stringResource(R.string.get_notified_for_their_messages_again)
-                    } else {
-                        stringResource(R.string.their_messages_still_show_but_never_notify)
-                    },
-                ) { onDismiss(); onToggleMute() }
+                add(
+                    com.kachat.app.ui.components.FloatingActionItem(
+                        if (muteState) stringResource(R.string.unmute_user) else stringResource(R.string.mute_user),
+                        if (muteState) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        hint = if (muteState) {
+                            stringResource(R.string.get_notified_for_their_messages_again)
+                        } else {
+                            stringResource(R.string.their_messages_still_show_but_never_notify)
+                        },
+                        showsHint = true, action = onToggleMute,
+                    )
+                )
             }
-            ActionSheetRow(
-                icon = Icons.Default.VisibilityOff,
-                title = stringResource(R.string.hide_user),
-                subtitle = hideSubtitle,
-                tint = LocalAppColors.current.danger,
-            ) { onDismiss(); onHide() }
+            add(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.hide_user), Icons.Default.VisibilityOff,
+                    hint = hideSubtitle, isDestructive = true, showsHint = true, action = onHide,
+                )
+            )
         }
+        // a tap outside is the last choice
+        add(com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true))
     }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = com.kachat.app.ui.components.PanelMenu.Question(
+            if (isOwnMessage) stringResource(R.string.reactions_you) else displayName,
+            address,
+        ),
+        choices = choices,
+        onDone = onDismiss,
+    )
 }
 
 /**
@@ -847,53 +810,104 @@ fun ColumnScope.ActionSheetRenameFields(
 }
 
 /**
- * What to do with a transaction you tapped in an address history: look at it on the explorer.
+ * What a history row says of its transaction (iOS 7d1617b9 `TransactionActionsSheet.Row`, audit 2026-12-04
+ * M16): Add to Portfolio records this, never the transaction read alone, which counts change to the
+ * wallet's other addresses as sent.
+ */
+sealed interface TransactionRow {
+    /** Read from the transaction alone. */
+    data object Unread : TransactionRow
+
+    /** It only moved between the wallet's own addresses: nothing to record. */
+    data object Moved : TransactionRow
+
+    data class Amount(val isOutgoing: Boolean, val sompi: Long) : TransactionRow
+
+    companion object {
+        /** A row's own figures: [isOutgoing] null when nothing left the address but the fee. */
+        fun of(isOutgoing: Boolean?, sompi: Long, moved: Boolean): TransactionRow = when {
+            moved -> Moved
+            isOutgoing == null -> Unread
+            else -> Amount(isOutgoing, sompi)
+        }
+    }
+
+    /** What's recorded: the direction and sompi, or null when there's nothing to. [sent] and [sompi] are
+     *  the transaction read alone. */
+    fun recorded(sent: Boolean, sompi: Long): Amount? = when (this) {
+        Unread -> Amount(sent, sompi)
+        Moved -> null
+        is Amount -> this
+    }?.takeIf { it.sompi > 0L }
+}
+
+/**
+ * What to do with a transaction you tapped in an address history: look at it on the explorer, or
+ * record it. The app's panel in the middle, Cancel last (iOS 4b37172c `transactionActionsPanel`,
+ * owner 2026-12-05; a half sheet before): "Transaction", what the row says and the transaction's id
+ * over Open in Explorer and Add to Portfolio.
  *
- * Shared by the spending-address history and the chatting address, both of which used to raise
- * their own identical popup menu.
+ * Shared by the spending-address history and the chatting address.
  */
 @Composable
-fun TransactionActionsSheet(
+fun TransactionActionsPanel(
     tx: AddressHistoryService.AddressTransaction,
     onOpenExplorer: () -> Unit,
     onDismiss: () -> Unit,
+    /** What its row says. */
+    row: TransactionRow = TransactionRow.Unread,
     /** Add to Portfolio, as Cold Storage's history has it: offered only where this is set (the
-     *  spending-address history, iOS 9e6d97bf). */
+     *  spending-address history, iOS 9e6d97bf), and never for what only moved. */
     onAddToPortfolio: (() -> Unit)? = null,
 ) {
-    ActionSheetContainer(
-        title = stringResource(R.string.transaction),
-        subtitle = summary(androidx.compose.ui.platform.LocalContext.current, tx, com.kachat.app.util.is24HourClock()),
-        detail = AddressActivityNotifier.shortAddress(tx.txId),
-        onDismiss = onDismiss,
-    ) {
-        ActionSheetRow(
-            icon = Icons.AutoMirrored.Filled.OpenInNew,
-            title = stringResource(R.string.open_in_explorer),
-            subtitle = stringResource(R.string.opens_this_transaction_on_the_block_explorer),
-            onClick = onOpenExplorer,
+    val recorded = row.recorded(tx.sent, tx.amountSompi)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val note = transactionActionsNote(
+        recorded?.let { summary(context, it, tx.blockTimeMillis, com.kachat.app.util.is24HourClock()) },
+        tx.txId,
+    )
+    val choices = buildList {
+        add(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.open_in_explorer), Icons.AutoMirrored.Filled.OpenInNew,
+                hint = stringResource(R.string.opens_this_transaction_on_the_block_explorer), showsHint = true,
+                action = onOpenExplorer,
+            )
         )
-        if (onAddToPortfolio != null) {
-            ActionSheetRow(
-                icon = Icons.Default.PieChart,
-                title = stringResource(R.string.kp_add_to_portfolio_9eb23),
-                subtitle = stringResource(R.string.kp_records_buy_or_sell_in_portfolio),
-                onClick = onAddToPortfolio,
+        if (recorded != null && onAddToPortfolio != null) {
+            add(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.kp_add_to_portfolio_9eb23), Icons.Default.PieChart,
+                    hint = stringResource(R.string.kp_records_buy_or_sell_in_portfolio), showsHint = true,
+                    action = onAddToPortfolio,
+                )
             )
         }
+        // a tap outside is the last choice
+        add(com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true))
     }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = com.kachat.app.ui.components.PanelMenu.Question(stringResource(R.string.transaction), note),
+        choices = choices,
+        onDone = onDismiss,
+    )
 }
 
+/** What a transaction's panel says over its choices (iOS 4b37172c `TransactionActionsPanel.note`): "Received 5
+ *  KAS on …", then the transaction's id; the id alone when there's nothing to record. */
+internal fun transactionActionsNote(summary: String?, txId: String): String =
+    if (summary == null) txId else summary + "\n" + txId
+
 /** "Sent 12.5 KAS on Sep 3, 2026, 2:02 PM" - what is about to be acted on, in one line. */
-private fun summary(context: android.content.Context, tx: AddressHistoryService.AddressTransaction, is24Hour: Boolean): String {
-    val amount = com.kachat.app.repository.ChatRepository.formatKas(tx.amountSompi)
-    val time = tx.blockTimeMillis?.let {
+private fun summary(context: android.content.Context, row: TransactionRow.Amount, blockTimeMillis: Long?, is24Hour: Boolean): String {
+    val amount = com.kachat.app.repository.ChatRepository.formatKas(row.sompi)
+    val time = blockTimeMillis?.let {
         com.kachat.app.util.IosDateStyle.mediumDateShortTime(it, is24Hour)
     }
     return if (time == null) {
-        KaspaUnit.label(context.getString(if (tx.sent) R.string.sent_amount_kas else R.string.received_amount_kas)).format(amount)
+        KaspaUnit.label(context.getString(if (row.isOutgoing) R.string.sent_amount_kas else R.string.received_amount_kas)).format(amount)
     } else {
-        KaspaUnit.label(context.getString(if (tx.sent) R.string.sent_amount_kas_on else R.string.received_amount_kas_on)).format(amount, time)
+        KaspaUnit.label(context.getString(if (row.isOutgoing) R.string.sent_amount_kas_on else R.string.received_amount_kas_on)).format(amount, time)
     }
 }
 
@@ -1043,6 +1057,19 @@ fun LinkActionsSheet(
 ) {
     val colors = LocalAppColors.current
     ActionSheetContainer(title = stringResource(R.string.link_menu_title), subtitle = null, onDismiss = onDismiss) {
+        // Where it goes, whole: a long link's middle is cut out below (iOS 7d1617b9, audit 2026-12-04
+        // L26). Read as a browser reads it, so a user name or a "\\" never passes for the site.
+        val host = remember(url) { url.toHttpUrlOrNull()?.host ?: android.net.Uri.parse(url).host }
+        if (!host.isNullOrEmpty()) {
+            Text(
+                host,
+                color = colors.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            )
+        }
         MiddleEllipsisText(
             url,
             color = colors.textSecondary,

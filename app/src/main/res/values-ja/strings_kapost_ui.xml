@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">メッセージを残して、参加した人全員に見えるようにしたい場合は、自分のインデクサーを運用し、ユーザーにルームへ追加してもらう必要があります。</string>
     <string name="kpui_record_voice_message">音声メッセージを録音</string>
     <string name="kpui_hide_sender_room_subtitle">このルームで相手のメッセージを表示しません。ルーム情報で取り消せます。</string>
-    <string name="kpui_blocked_undo_toast">ブロックしました。フィードのメニューの「ブロック中」で取り消せます。</string>
+    <string name="kpui_blocked_undo_toast">ブロックしました。設定 &gt; チャットと投稿 &gt; ブロック中 で解除できます。</string>
     <string name="kpui_message_copied">メッセージをコピーしました。</string>
     <string name="kpui_opens_in_browser">ブラウザで開きます。</string>
     <string name="kpui_play">プレイ</string>

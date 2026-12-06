@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="e15d_gift_returned_title">আপনার উপহার ফিরে এসেছে</string>
+    <string name="e15d_still_checking">এখনও যাচাই করা হচ্ছে। এটি না বদলালে, আপনার সংযোগ পরীক্ষা করুন।</string>
+</resources>

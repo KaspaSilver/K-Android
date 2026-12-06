@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">Only the name changes. Transactions stay where they are.</string>
     <string name="kp_open_in_explorer">Open in Explorer</string>
     <string name="kp_open_trestly">Open Trestly</string>
-    <string name="kp_opens_address_on_explorer">Opens this address on your chosen block explorer.</string>
     <string name="kp_opens_transaction_on_explorer">Opens this transaction on the block explorer.</string>
     <string name="kp_pool_shares">Pool Shares</string>
     <string name="kp_portfolio_name_6d123">Portfolio Name</string>
     <string name="kp_portfolio_value_37958">Portfolio Value</string>
-    <string name="kp_public_half_for_anyone">The public half of this address, for anyone who asks for it.</string>
     <string name="kp_range_1d">1D</string>
     <string name="kp_range_1m">1M</string>
     <string name="kp_range_1w">1W</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">Used</string>
     <string name="kp_value_8dce1">Value</string>
     <string name="kp_value_over_time_9c398">Value Over Time</string>
-    <string name="kp_view_public_key">View Public Key</string>
     <string name="kp_waiting_for_a_price_c88b2">Waiting for a price...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">Watch-only. This cannot spend, but it reveals every address in this account.</string>
     <string name="kp_which_address_should_trestly_use">Which address should Trestly use?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">Read transactions in from a file.</string>
     <string name="pnc_import_sub">Pick a CSV file from your Nextcloud.</string>
     <string name="portfolio">Portfolio</string>
-    <string name="portfolio_add_chatting_address">Add Chatting Address</string>
-    <string name="portfolio_add_chatting_address_sub">Your chatting address\'s buys and sells, and every network fee it has paid.</string>
     <string name="portfolio_fees_count_loading">Transactions: %1$d. Some prices are still loading.</string>
     <string name="portfolio_fees_count_priced">Transactions: %1$d, at each day\'s price.</string>
     <string name="portfolio_fees_counted">. Network fees counted: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">Transactions</string>
     <string name="kp_compound_utxos_description_kc">Combines all UTXOs at this address into a single one, to reduce the number of inputs a future send needs.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">Your other apps on the same words show the same kUSDT and can send it. Swapping happens here.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">To swap KAS and kUSDT, or add to the pool, tap Swap Stablecoins on the Wallet tab and choose kUSDT. Trestly\'s own site opens inside K, connected to the address you pick.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">More stablecoins will show here as K adds them.</string>
     <string name="kp_on_trestly_inside_kachat_kc">On Trestly, inside K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Reveals the next unused address in this account.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">Selected: %1$s (%2$d UTXOs)</string>
     <string name="kp_something_went_wrong_kc">Something Went Wrong</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">This only removes it from K\'s watch list. It has no effect on the KasSigner device or any funds it holds.</string>
-    <string name="kp_token_empty_state_swap_kc">Receive it on a fresh address, or buy it with Swap Stablecoins on the Wallet tab.</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly asks K to</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly\'s pool code couldn\'t start in K.</string>
     <string name="kp_trestly_pool_note_kc">Built and checked by Trestly\'s own code inside K. If the pool moves first and gives less, K asks you again; it never takes below 99% of this quote.</string>

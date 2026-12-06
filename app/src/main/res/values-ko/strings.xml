@@ -76,7 +76,6 @@
     <string name="from">보낸 사람</string>
     <string name="group_info">그룹 정보</string>
     <string name="group_name_2">그룹 이름</string>
-    <string name="hidden_addresses">숨겨진 주소</string>
     <string name="hidden_users">숨겨진 사용자</string>
     <string name="if_the_network_is_busy_a">네트워크가 혼잡한 경우 더 높은 수수료가 거래를 더 빨리 확인하는 데 도움이 될 수 있습니다.</string>
     <string name="import_account">계정 가져오기</string>
@@ -93,7 +92,6 @@
     <string name="next">다음</string>
     <string name="no_conversations_yet">아직 대화가 없습니다</string>
     <string name="set_as_primary">대표 이름으로 설정</string>
-    <string name="no_hidden_addresses">숨겨진 주소가 없습니다.</string>
     <string name="no_hidden_users_in_this_group">이 그룹에 숨겨진 사용자가 없습니다.</string>
     <string name="no_messages_yet">아직 메시지가 없습니다</string>
     <string name="no_saved_addresses">저장된 주소 없음</string>
@@ -116,7 +114,6 @@
     <string name="remove">제거</string>
     <string name="rename">이름 변경</string>
     <string name="rename_account">계정 이름 변경</string>
-    <string name="rename_address">주소 이름 변경</string>
     <string name="rename_group">그룹 이름 변경</string>
     <string name="rename_utxo">UTXO 이름 변경</string>
     <string name="resign">기권</string>
@@ -136,12 +133,9 @@
     <string name="sending">보내는 중</string>
     <string name="sent">전송된</string>
     <string name="show_more">더 보기</string>
-    <string name="show_qr_code">QR 코드 표시</string>
     <string name="skip">건너뛰기</string>
     <string name="start_a_new_chat_by_adding">연락처를 추가해 새 채팅을 시작하세요</string>
     <string name="status">상태</string>
-    <string name="tap_an_address_below_to_swap">아래 주소를 탭하여 그곳에서 스왑하세요</string>
-    <string name="tap_an_address_below_to_use">아래 주소를 탭하여 사용하세요</string>
     <string name="tap_to_reveal_seed_phrase">탭하여 12개 또는 24개 단어 보기</string>
     <string name="this_removes_the_group_and_its">이는 이 기기에서 그룹과 메시지를 제거합니다. 되돌릴 수 없으며 다른 멤버에게 알림이 가지 않습니다.</string>
     <string name="to">받는 주소</string>
@@ -617,7 +611,6 @@
     <string name="ab_import_file_sub">연락처 내보내기 파일에서 연락처를 추가합니다.</string>
     <string name="ab_export_file_sub">연락처를 사진과 함께 파일로 저장합니다.</string>
     <string name="ab_nc_import_sub">Nextcloud에서 연락처 내보내기 파일을 고르세요.</string>
-    <string name="ab_nc_connect_hint">설정 &gt; 저장 공간에서 Nextcloud를 연결하면 그곳에도 저장하고 다른 기기에서 가져올 수 있습니다.</string>
     <string name="ab_couldnt_read_file">그 파일을 읽을 수 없습니다.</string>
     <string name="ab_nothing_to_export">아직 내보낼 항목이 없습니다. 먼저 연락처를 추가하세요.</string>
     <string name="ab_export_failed">내보내기에 실패했습니다. 파일을 쓸 수 없습니다.</string>
@@ -690,8 +683,6 @@
     <string name="pr_your_request_tap_to_view">내 결제 요청입니다. 탭하여 보기.</string>
     <string name="pr_paid_to_your_chatting">내 채팅 주소로 결제</string>
     <string name="pr_paid_to_your_spending">내 지출 주소로 결제</string>
-    <string name="pr_ask_contact_hint">이 연락처에 용도와 함께 정확한 금액을 요청합니다.</string>
-    <string name="pr_send_request">결제 요청 보내기</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">이 채팅의 모든 메시지가 이 기기에서 영구 삭제됩니다. 이 작업은 되돌릴 수 없습니다.</string>
@@ -753,8 +744,6 @@
     <string name="wipe_resync_incoming">수신 메시지 삭제 후 재동기화</string>
     <string name="appearance">화면 스타일</string>
     <string name="appearance_system">시스템</string>
-    <string name="appearance_light">라이트</string>
-    <string name="appearance_dark">다크</string>
     <string name="storage_local_used">사용 중인 로컬 저장 공간: %1$s</string>
     <string name="quick_reactions">빠른 반응</string>
     <string name="reset_to_default">기본값으로 재설정</string>
@@ -764,7 +753,6 @@
     <string name="your_address">내 주소</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">양자 안전</string>
-    <string name="key_revealed_by_a_spend">지출로 키 공개됨</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">다음 주소를 준비하지 못했습니다. 다시 시도하세요.</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1063,8 +1051,6 @@
     <string name="received_amount_kas">%1$s KAS 받음</string>
     <string name="delete_quoted_name">\"%1$s\" 삭제</string>
     <string name="my_account">내 계정</string>
-    <string name="group_notif_reacted_emoji_yours">%1$s님이 내 메시지에 %2$s 반응을 남겼습니다</string>
-    <string name="group_notif_reacted_emoji_other">%1$s님이 메시지에 %2$s 반응을 남겼습니다</string>
     <string name="sent_amount_kas_memo">%1$s KAS 보냄 — %2$s</string>
     <string name="address_number">주소 #%1$d</string>
     <string name="current">현재</string>
@@ -1162,7 +1148,6 @@
     <string name="hr_min">%1$d시간 %2$d분</string>
     <string name="min">%1$d분</string>
     <string name="could_not_check_addresses_try_again_when">주소를 확인할 수 없습니다. 연결되면 다시 시도해 주세요.</string>
-    <string name="hidden">숨김 (%1$d)</string>
     <string name="address_hidden_re_enable_it_in_address">주소를 숨겼습니다. 주소 공개 설정에서 다시 켤 수 있습니다.</string>
     <string name="this_address_cant_be_hidden">이 주소는 숨길 수 없습니다.</string>
     <string name="previous_page">이전 페이지</string>
@@ -1178,10 +1163,6 @@
     <string name="opens_this_address_on_your_chosen_block">선택한 블록 탐색기에서 이 주소를 엽니다.</string>
     <string name="public_key_copied">공개 키가 복사되었습니다</string>
     <string name="private_key_copied_clipboard_will_clear_in">개인 키가 복사되었습니다. 클립보드는 30초 후 지워집니다.</string>
-    <string name="address_actions_2">주소 작업</string>
-    <string name="gives_this_address_a_label_of_your">이 주소에 원하는 라벨을 붙입니다.</string>
-    <string name="puts_the_full_address_on_the_clipboard">전체 주소를 클립보드에 복사합니다.</string>
-    <string name="full_screen_for_scanning_with_another_device">다른 기기로 스캔할 수 있도록 전체 화면으로 표시합니다.</string>
     <string name="hide_address">주소 숨기기</string>
     <string name="removes_it_from_this_list_re_enable">이 목록에서 제거합니다. 주소 공개 설정에서 다시 켤 수 있습니다.</string>
     <string name="calculating">계산 중...</string>
@@ -1250,9 +1231,6 @@
     <string name="n_days_ago">%1$d일 전</string>
     <string name="dm_notif_sent_voice">음성 메시지를 보냈습니다</string>
     <string name="dm_notif_sent_photo">사진을 보냈습니다</string>
-    <string name="group_notif_sent_voice">%1$s님이 음성 메시지를 보냈습니다</string>
-    <string name="group_notif_removed_reaction_emoji">%1$s님이 %2$s 반응을 삭제했습니다</string>
-    <string name="group_notif_removed_reaction">%1$s님이 반응을 삭제했습니다</string>
     <string name="nfc_err_unavailable">이 휴대폰은 NFC 카드를 읽을 수 없습니다.</string>
     <string name="nfc_err_nfc_off">NFC가 꺼져 있습니다. 휴대폰 설정에서 켠 후 다시 시도하세요.</string>
     <string name="nfc_err_timed_out">시간 내에 카드를 찾지 못했습니다. 카드를 휴대폰 뒷면에 평평하게 대고 다시 시도하세요.</string>
@@ -1274,7 +1252,6 @@
     <string name="nfc_tap_prompt">카드를 휴대폰 뒷면에 평평하게 대세요.</string>
     <string name="copy_link_subtitle">주소를 클립보드에 복사합니다.</string>
     <string name="link_menu_title">링크</string>
-    <string name="shared_file_menu_title">공유 파일</string>
     <string name="message_action_select_subtitle">여러 메시지를 한 번에 선택합니다.</string>
     <string name="tap_to_load_preview">탭하여 미리보기 불러오기</string>
     <string name="something_went_wrong">문제가 발생했습니다</string>
@@ -1343,7 +1320,6 @@
     <string name="couldnt_look_up_name_try_again">지금은 %1$s을(를) 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.</string>
     <string name="this_is_the_public_half_of_this_address">이 주소의 공개 부분입니다. 이것으로는 아무것도 사용할 수 없습니다.</string>
     <string name="address_number_is_ready">주소 #%1$d이(가) 준비되었습니다.</string>
-    <string name="chess_menu_title">체스</string>
     <string name="invite_this_contact_to_a_game_on_chain">이 연락처를 온체인 게임에 초대합니다.</string>
     <string name="asks_to_open_an_encrypted_conversation">암호화된 대화를 열도록 요청합니다.</string>
     <string name="handshake_sent_send_again">통신 요청 전송됨 - 다시 보내기</string>
@@ -1365,7 +1341,6 @@
     <string name="cache_freed_detail">%1$s 확보됨. %2$s</string>
     <string name="clear_all_cache_title">모든 캐시를 지우시겠습니까?</string>
     <string name="cache_frees_your_messages_are_not_touched">%1$s을(를) 확보합니다. 메시지, 연락처, 키는 건드리지 않습니다.</string>
-    <string name="kachat_link_menu_title">KaChat 링크</string>
     <string name="open_in_kachat">K에서 열기</string>
     <string name="opens_it_right_here_in_the_app">앱 안에서 바로 엽니다.</string>
     <string name="nextcloud_upload_failed_sending_on_chain">Nextcloud 업로드 실패, 대신 온체인으로 전송합니다</string>
@@ -1559,7 +1534,6 @@
     <string name="token_send_to_chatting_subtitle">이 주소의 kUSDT를 채팅 주소로 옮겨요.</string>
     <string name="token_swipe_up_to_combine">위로 밀어서 합치기</string>
     <string name="token_total_kas">총 KAS</string>
-    <string name="token_view_address_in_explorer_subtitle">Kaspa 탐색기에서 이 주소 보기.</string>
     <string name="token_view_the_vault">금고 보기</string>
     <string name="token_visibility_derive_failed">지금은 이 주소들을 생성할 수 없습니다. 이전 페이지로 가거나 이 화면을 다시 열어 재시도하세요.</string>
     <string name="token_waiting_for_kas">KAS가 도착하기를 기다리는 중…</string>

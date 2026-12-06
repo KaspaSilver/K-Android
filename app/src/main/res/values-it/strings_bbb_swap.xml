@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap: From on a Kaspa sale; Import Address (iOS bbb15042) -->
+<resources>
+    <string name="swapbb_another_wallet">Altro portafoglio</string>
+    <string name="swapbb_another_wallet_sub">I Kaspa sono in un portafoglio fuori da K. Da lì paghi a un indirizzo con codice QR.</string>
+    <string name="swapbb_most_can_send">Il massimo che %1$s può inviare è %2$s, tolta la commissione di rete.</string>
+    <string name="swapbb_another_wallet_note">Lo scambio ti dà un indirizzo e un codice QR da pagare con l\'altro portafoglio. Se ChangeNOW deve restituire i Kaspa, arrivano al tuo indirizzo di chat.</string>
+    <string name="swapbb_send_at_least">Invia almeno %1$s.</string>
+    <string name="swapbb_fetching_transactions_n">Recupero delle transazioni… (%1$d)</string>
+</resources>

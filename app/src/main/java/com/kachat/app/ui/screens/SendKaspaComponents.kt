@@ -941,6 +941,9 @@ fun OwnAddressList(
     walletViewModel: WalletViewModel,
     onPick: (SendSource) -> Unit,
     excludeQuantum: Boolean = false,
+    /** Only the ones holding Kaspa (and the chatting address): where it's being spent whole (iOS
+     *  bbb15042 `onlyFunded`). */
+    onlyFunded: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val chattingAddress by walletViewModel.address.collectAsState()
@@ -956,8 +959,8 @@ fun OwnAddressList(
         RecentAddressListLoad.loaded(chattingAddress)
         loaded = true
     }
-    val entries = remember(allEntries, excludeQuantum) {
-        ownAddressListOrder(ownAddressListShown(allEntries, excludeQuantum, { it.hidden }, { it.isQuantum }, { it.balanceSompi })) {
+    val entries = remember(allEntries, excludeQuantum, onlyFunded) {
+        ownAddressListOrder(ownAddressListShown(allEntries, excludeQuantum, { it.hidden }, { it.isQuantum }, { it.balanceSompi }, onlyFunded)) {
             it.isQuantum to it.index
         }
     }
@@ -1041,7 +1044,10 @@ fun OwnAddressList(
                 onClick = { onPick(SendSource.Chatting) },
             )
         }
-        OwnAddressListSectionTitle(stringResource(R.string.pr_spending_addresses), Modifier.padding(top = 8.dp))
+        // no heading over nothing, when none of them holds Kaspa (iOS bbb15042)
+        if (!onlyFunded || entries.isNotEmpty() || !loaded) {
+            OwnAddressListSectionTitle(stringResource(R.string.pr_spending_addresses), Modifier.padding(top = 8.dp))
+        }
         if (entries.isEmpty() && !loaded) {
             Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                 com.kachat.app.ui.theme.IosActivityIndicator(color = colors.textSecondary)
@@ -1184,7 +1190,8 @@ fun BlockedAddressNote(text: String, modifier: Modifier = Modifier) {
 /**
  * The addresses a chooser lists (iOS 09c9e601 `OwnAddressList.shownEntries`): every address not
  * hidden, and every hidden one holding Kaspa. Where quantum ones can't be used ([excludeQuantum]),
- * only those holding Kaspa (shown, not pickable). Pure, for tests.
+ * only those holding Kaspa (shown, not pickable). [onlyFunded]: only those holding Kaspa (iOS
+ * bbb15042). Pure, for tests.
  */
 internal fun <T> ownAddressListShown(
     entries: List<T>,
@@ -1192,8 +1199,9 @@ internal fun <T> ownAddressListShown(
     hidden: (T) -> Boolean,
     isQuantum: (T) -> Boolean,
     balance: (T) -> Long,
+    onlyFunded: Boolean = false,
 ): List<T> = entries
-    .filter { !hidden(it) || balance(it) > 0 }
+    .filter { (!hidden(it) && !onlyFunded) || balance(it) > 0 }
     .filter { !excludeQuantum || !isQuantum(it) || balance(it) > 0 }
 
 /**
@@ -1758,9 +1766,17 @@ fun SendReviewAddress(address: String, middleEllipsis: Boolean = false) {
  * inside the Review's summary card, the picture (the address's own, else the default empty avatar)
  * at 44 dp on the left, then the [label], the name and the full address, all left-aligned. Every
  * send's Review uses it for both rows, so they look alike.
- * - [name]: shown as is (the username typed, an Address Book name).
- * - [fallbackName]: shown only when the address has no username (From: "Chatting Address",
- *   "Address #3", "Cold Storage"), so your own address reads as your username when it has one.
+ * - [name]: the name you saved for the address (a chat or Address Book name, [savedName]) shows
+ *   as is. Any other name that is, or reads as, a username (typed "bob", the indexer's label for
+ *   the address) shows only once the registry confirms the address holds it, as "@bob", so it
+ *   can't pass for a saved contact; unconfirmed, it isn't shown (the full address still is). An
+ *   indexer's label is only a claim: a lying one could make a scammer's address read "alice".
+ *   Other names (a payment request's "ChangeNOW", "Shared Pot") show as is (iOS f5def5c8).
+ * - [savedName]: the name you gave this address in a chat, when the caller knows it; the Address
+ *   Book's name otherwise (iOS `savedName`: `assignedName`, else `customName`).
+ * - [fallbackName]: shown only when the address has no confirmed username (From: "Chatting
+ *   Address", "Address #3", "Cold Storage"), so your own address reads as your username when it
+ *   has one.
  * - [isRecipient]: To. Paying someone counts as looking at them, so their `.kachat` picture may be
  *   looked up (`KachatSocialImageResolver.noteProfileOpened`).
  */
@@ -1771,25 +1787,53 @@ fun SendReviewParty(
     name: String? = null,
     fallbackName: String? = null,
     isRecipient: Boolean = false,
+    savedName: String? = null,
 ) {
     val colors = LocalAppColors.current
-    var username by remember(address) { mutableStateOf<String?>(null) }
-    LaunchedEffect(address, isRecipient) {
+    val trimmedName = name?.trim()?.takeIf { it.isNotEmpty() }
+    // the name you gave this address yourself: a chat name, else its Address Book name
+    val saved = (savedName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: com.kachat.app.services.AddressBookManager.nameFor(address))?.trim()?.takeIf { it.isNotEmpty() }
+    /** The username confirmed for this address (bare), shown as "@name". */
+    var username by remember(address, trimmedName) { mutableStateOf<String?>(null) }
+    /** [name] is a username claim the registry didn't (or hasn't yet) confirm: not shown. */
+    var nameUnconfirmed by remember(address, trimmedName) { mutableStateOf(trimmedName != null && trimmedName != saved) }
+    LaunchedEffect(address, trimmedName, isRecipient) {
         username = null
+        // anything but your own name for the address waits for the identity check below
+        nameUnconfirmed = trimmedName != null && trimmedName != saved
         if (isRecipient) com.kachat.app.services.kachatnames.KachatSocialImageResolver.instance?.noteProfileOpened(address)
-        if (!com.kachat.app.services.kachatnames.KachatNamesService.isEnabled) return@LaunchedEffect
-        val registry = com.kachat.app.services.kachatnames.KachatNamesRegistry.shared ?: return@LaunchedEffect
-        username = try {
-            registry.identity(address).label
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+        val registry = com.kachat.app.services.kachatnames.KachatNamesRegistry.shared
+        if (!com.kachat.app.services.kachatnames.KachatNamesService.isEnabled || registry == null) {
+            nameUnconfirmed = false
+            return@LaunchedEffect
         }
+        if (trimmedName != null) {
+            if (trimmedName == saved) return@LaunchedEffect
+            val identityLabel = try {
+                registry.identity(address).label
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val claimed = com.kachat.app.models.KachatNameLabel.claimedUsername(trimmedName, identityLabel)
+            if (claimed == null) {
+                nameUnconfirmed = false // not a username: shown as given
+                return@LaunchedEffect
+            }
+            if (registry.nameBelongs(claimed, address)) {
+                username = claimed
+                nameUnconfirmed = false
+            }
+            return@LaunchedEffect
+        }
+        username = registry.verifiedUsername(address)
     }
-    val shownName = name?.takeIf { it.isNotEmpty() }
-        ?: username?.takeIf { it.isNotEmpty() }?.let(com.kachat.app.models.KachatNameLabel::display)
-        ?: fallbackName?.takeIf { it.isNotEmpty() }
+    val shownName = com.kachat.app.models.KachatNameLabel.reviewShownName(
+        username = username, name = trimmedName, savedName = saved,
+        nameUnconfirmed = nameUnconfirmed, fallbackName = fallbackName,
+    )
     Row(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

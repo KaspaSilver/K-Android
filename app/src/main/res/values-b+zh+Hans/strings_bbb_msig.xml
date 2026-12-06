@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">这是多签密钥。发送到用它创建的账户的 Kaspa 将无法花费。请在 KasSigner 上选择 kpub as QR。</string>
+</resources>

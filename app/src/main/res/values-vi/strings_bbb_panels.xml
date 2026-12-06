@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Address pages and cards (iOS e36493c5, bbb15042) -->
+    <string name="panelsbb_kind_message">Tin nhắn K</string>
+    <string name="panelsbb_kind_post">Bài viết</string>
+    <string name="panelsbb_kind_public_chat">Trò chuyện công khai</string>
+    <string name="panelsbb_kind_kusdt">Chuyển kUSDT</string>
+    <string name="panelsbb_kind_swap">Hoán đổi</string>
+    <string name="panelsbb_kind_chess">Nước cờ vua</string>
+    <string name="panelsbb_kind_arcade">Điểm Arcade</string>
+    <string name="panelsbb_kind_mining">Phần thưởng đào</string>
+    <string name="panelsbb_kind_gift_sent">Đã gửi quà Kaspa</string>
+    <string name="panelsbb_kind_gift_opened">Đã mở quà Kaspa</string>
+    <string name="panelsbb_kind_gift_returned">Quà Kaspa đã quay lại</string>
+    <string name="panelsbb_name_this_address">Đặt tên cho địa chỉ này</string>
+    <string name="panelsbb_scan_kcc3_qr">Quét mã QR địa chỉ KCC-3 trên KasSigner của bạn</string>
+    <string name="panelsbb_kpub_as_qr">Phải là mã từ kpub as QR trên KasSigner của bạn, không phải kpub Multisig QR.</string>
+</resources>

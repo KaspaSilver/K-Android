@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">C\'est une clé multisig. Le Kaspa envoyé à un compte créé avec elle ne pourrait pas être dépensé. Sur KasSigner, choisissez kpub as QR.</string>
+</resources>

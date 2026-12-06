@@ -45,8 +45,7 @@ fun Modifier.iosShadow(cornerRadius: Dp, color: Color, radius: Dp, y: Dp): Modif
  * Cold Storage's and the chats' cards): `.regularMaterial` in a [cornerRadius] rounded rectangle,
  * a 0.8 white hairline at 18%, and a soft shadow (black at 12%, radius 10, 5 down - iOS
  * `kachatGlass` uses 10%, 8 and 4). The material is [AppColors.surface]: a blur of what lies
- * beneath cannot be drawn on older Android, so each surface carries a solid stand-in for it
- * (see [LightPlainSheetAppColors]).
+ * beneath cannot be drawn on older Android, so each surface carries a solid stand-in for it.
  */
 @Composable
 fun Modifier.iosGlass(

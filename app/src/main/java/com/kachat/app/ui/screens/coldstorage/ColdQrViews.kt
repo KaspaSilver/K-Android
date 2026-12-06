@@ -87,7 +87,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * ByteArray form), as KasSigner reads it.
  */
 @Composable
-internal fun AnimatedQrDisplay(frames: List<ByteArray>, modifier: Modifier = Modifier, frameDelayMs: Long = 2500L) {
+internal fun AnimatedQrDisplay(
+    frames: List<ByteArray>,
+    modifier: Modifier = Modifier,
+    frameDelayMs: Long = 2500L,
+    /** The code's own side, inside its white card. */
+    displaySize: androidx.compose.ui.unit.Dp = 248.dp,
+) {
     var frameIndex by remember(frames) { mutableStateOf(0) }
     // Matches KasSee's own 2.5s auto-advance: a scanning camera needs real time to lock onto and
     // decode each frame.
@@ -113,7 +119,7 @@ internal fun AnimatedQrDisplay(frames: List<ByteArray>, modifier: Modifier = Mod
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(280.dp)
+                .size(displaySize + 32.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color.White)
                 .border(2.dp, KaspaTeal, RoundedCornerShape(20.dp))
@@ -184,9 +190,12 @@ internal fun MultiFrameQrScannerSheet(
     isComplete: (ByteArray) -> Boolean,
     onComplete: (ByteArray) -> Unit,
     onDismiss: () -> Unit,
+    /** The kinds of KasSigner v1.1 code looked for (iOS 345a03c3: a multisig key or a descriptor). */
+    formats: List<Int> = listOf(QrFrameChunker.V11.FORMAT_KSPT),
 ) {
     val latestComplete by androidx.compose.runtime.rememberUpdatedState(onComplete)
-    val accumulator = remember { QrFrameChunker.Accumulator(isComplete) }
+    // One per kind: they keep their own frames.
+    val accumulators = remember { formats.map { QrFrameChunker.Accumulator(isComplete, it) } }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var receivedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val done = remember { AtomicBoolean(false) }
@@ -197,10 +206,11 @@ internal fun MultiFrameQrScannerSheet(
         onResult = { result, close ->
             if (done.get()) return@ColdCameraScannerSheet
             val bytes = extractRawBytes(result) ?: return@ColdCameraScannerSheet
-            val complete = accumulator.addFrame(bytes)
+            val complete = accumulators.map { it.addFrame(bytes) }.firstOrNull { it != null }
             if (complete == null) {
-                progress = accumulator.progress
-                receivedIndices = accumulator.receivedFrameIndices
+                val furthest = accumulators.maxByOrNull { it.progress?.first ?: 0 }
+                progress = furthest?.progress
+                receivedIndices = furthest?.receivedFrameIndices?.toSet().orEmpty()
             } else if (done.compareAndSet(false, true)) {
                 latestComplete(complete)
                 close()

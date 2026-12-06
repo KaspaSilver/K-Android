@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">나와 채팅을 시작할 수 있는 사람입니다. 이미 채팅 중인 사람에게는 영향이 없습니다.</string>
     <string name="c54_who_anyone_footer">누구나 첫 메시지를 보낼 수 있습니다. 수락할 때까지 메시지 요청에서 대기합니다.</string>
     <string name="c54_who_usernames_footer">사용자 이름(.kachat 이름)이 있는 사람만 메시지 요청에 도달할 수 있습니다. 그 외 사람의 첫 메시지는 숨겨지며 알림도 오지 않습니다. 다시 보려면 ‘모든 사람’을 선택하세요. 이미 채팅 중인 사람에게는 영향이 없습니다.</string>
-    <string name="c54_tip_subtitle">설정 &gt; 채팅 및 게시물 &gt; 팁에서 정한 대로 이 연락처에 팁을 보냅니다.</string>
-    <string name="c54_send_tip">팁 보내기</string>
-    <string name="c54_send_deferred">코인이 확인되기를 기다리는 중입니다. 잠시 후 자동으로 전송되니 다시 보내지 마세요.</string>
     <string name="c54_failed_start_recording">녹음을 시작하지 못했습니다: %1$s</string>
     <string name="c54_failed_encode_audio">오디오를 인코딩하지 못했습니다: %1$s</string>
     <string name="c54_failed_prepare_audio">오디오를 준비하지 못했습니다: %1$s</string>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">עוד אין הזמנה מוכנה.</string>
+    <string name="inv7e_pot_too_low">הקופה המשותפת נמוכה מדי כרגע. ההזמנות שלך נשארות שמורות.</string>
+    <string name="inv7e_network_busy">הרשת עמוסה. ההזמנות שלך בטוחות. נסה שוב עוד רגע.</string>
+    <string name="inv7e_invite_gone">ההזמנה הזאת כבר לא קיימת. ייתכן שנפתחה או שחזרה לקופה.</string>
+    <string name="inv7e_own_invite">זו ההזמנה שלך. שלח אותה למישהו חדש.</string>
+    <string name="inv7e_opened_one">הזמנה כבר נפתחה בטלפון הזה. הן מיועדות לאנשים חדשים.</string>
+    <string name="inv7e_your_invite_was_opened">ההזמנה שלך נפתחה</string>
+    <string name="inv7e_someone_new_is_on_k">מישהו חדש ב-K בזכותך.</string>
+    <string name="inv7e_invite_to_k">הזמנה ל-K</string>
+    <string name="inv7e_sent_you_an_invite">שלח אליך הזמנה</string>
+    <string name="inv7e_invite_link">קישור הזמנה</string>
+    <string name="inv7e_for_someone_new">למישהו חדש. הראשון שפותח מקבל אותה.</string>
+    <string name="inv7e_invites">הזמנות</string>
+    <string name="inv7e_history_invite_added">נוסף לקופת ההזמנות</string>
+    <string name="inv7e_history_invite_opened">הזמנה נפתחה</string>
+    <string name="inv7e_not_new">ההזמנות מיועדות לאנשים חדשים. כבר יש לך שם משתמש.</string>
+</resources>

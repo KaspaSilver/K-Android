@@ -44,6 +44,10 @@ import com.kachat.app.services.chess.ChessBotLinkRouter
 import com.kachat.app.services.chess.ChessBotProgress
 import com.kachat.app.ui.components.CycleCapsuleButton
 import com.kachat.app.ui.components.CycleFade
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelMenuOverlay
+import com.kachat.app.ui.components.panelMenuTap
 import com.kachat.app.ui.screens.ActionSheetContainer
 import com.kachat.app.ui.screens.ActionSheetRow
 import com.kachat.app.ui.screens.LocalDockInset
@@ -63,7 +67,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
 // KaPlay > Chess (iOS 518fdc8c ChessHomeView, owner's call 2026-11-24): laid out as the arcade's
-// game homes - the Play card, whose Play opens a half sheet (1v1, Tournament, Bots), then the
+// game homes - the Play card, whose Play opens the app's panel (1v1, Tournament, Bots; iOS 4b37172c), then the
 // leaderboard, whose cycle button steps through every board (1v1, Tournaments, each bot; each this
 // month and all time). The separate leaderboard screens are gone (audit 2026-11-24 #41).
 
@@ -93,9 +97,6 @@ internal fun ChessRefreshBox(onRefresh: suspend () -> Unit, modifier: Modifier =
         PullToRefreshContainer(state = state, modifier = Modifier.align(Alignment.TopCenter))
     }
 }
-
-/** What Play's half sheet picked. */
-private enum class ChessPlayChoice { DUEL, TOURNAMENT, BOTS }
 
 /**
  * KaPlay > Chess. If the player is already waiting or playing somewhere, that is offered first.
@@ -139,8 +140,24 @@ fun ChessHomeScreen(navController: NavController) {
         service.refreshIndexerLeaderboards()
         botBoards.refresh()
     }
-    var showPlaySheet by remember { mutableStateOf(false) }
+    // Play's panel: which kind of game (iOS 4b37172c; a half sheet before).
+    val playMenu = remember { PanelMenu() }
+    val playChoices = listOf(
+        FloatingActionItem(
+            ChessText.string("1v1"), Icons.Default.People,
+            hint = ChessText.string("Play the next person who joins, or a friend by code."), showsHint = true,
+        ) { open(ChessLobbyMode.DUEL) },
+        FloatingActionItem(
+            ChessText.string("Tournament"), Icons.Default.EmojiEvents,
+            hint = ChessText.string("Eight players, single elimination."), showsHint = true,
+        ) { open(ChessLobbyMode.TOURNAMENT) },
+        FloatingActionItem(
+            ChessText.string("Bots"), Icons.Default.Memory,
+            hint = ChessText.string("Five bots, level 1 to 5. Beat one to unlock the next."), showsHint = true,
+        ) { navController.navigate("chess_bots") },
+    )
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = colors.background,
         // Runs on under the dock, as iOS's content runs on under its tab bar.
@@ -173,7 +190,7 @@ fun ChessHomeScreen(navController: NavController) {
                 if (mine != null) {
                     ChessWhereYouAreRow(mine) { open(if (mine.isDuel) ChessLobbyMode.DUEL else ChessLobbyMode.TOURNAMENT) }
                 }
-                ChessPlayCard(vm) { showPlaySheet = true }
+                ChessPlayCard(vm, playMenu) { playChoices }
                 ChessHomeLeaderboard(
                     vm = vm,
                     bots = bots,
@@ -185,15 +202,7 @@ fun ChessHomeScreen(navController: NavController) {
         }
     }
 
-    if (showPlaySheet) {
-        ChessPlaySheet(onDismiss = { showPlaySheet = false }) { choice ->
-            showPlaySheet = false
-            when (choice) {
-                ChessPlayChoice.DUEL -> open(ChessLobbyMode.DUEL)
-                ChessPlayChoice.TOURNAMENT -> open(ChessLobbyMode.TOURNAMENT)
-                ChessPlayChoice.BOTS -> navController.navigate("chess_bots")
-            }
-        }
+    PanelMenuOverlay(playMenu)
     }
 }
 
@@ -233,9 +242,8 @@ private fun ChessWhereYouAreRow(mine: ChessTournament, onClick: () -> Unit) {
  * the games, your online record, the Play capsule (52 tall, black on the accent), the note.
  */
 @Composable
-private fun ChessPlayCard(vm: ChessTournamentViewModel, onPlay: () -> Unit) {
+private fun ChessPlayCard(vm: ChessTournamentViewModel, playMenu: PanelMenu, playChoices: () -> List<FloatingActionItem>) {
     val colors = LocalAppColors.current
-    val haptic = rememberHaptics()
     val allTime by vm.service.board(ChessLeaderboardPeriod.ALL_TIME).collectAsState()
     val me = vm.service.myAddress
     // Your games won and lost online, all time (1v1s and tournament games alike).
@@ -270,10 +278,9 @@ private fun ChessPlayCard(vm: ChessTournamentViewModel, onPlay: () -> Unit) {
                 .height(52.dp)
                 .clip(CircleShape)
                 .background(KaspaTeal)
-                .clickable {
-                    haptic(IosHaptic.IMPACT_MEDIUM)
-                    onPlay()
-                },
+                // a tap (or a hold) opens the panel: no press gesture, so the list keeps its scrolls and
+                // its pull to refresh (iOS b4ca4a7b, audit 2026-12-05-2 M13)
+                .panelMenuTap(playMenu, PanelMenu.Placement.CARD, label = ChessText.string("Play"), items = playChoices),
             contentAlignment = Alignment.Center,
         ) {
             Text(ChessText.string("Play"), color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
@@ -282,28 +289,6 @@ private fun ChessPlayCard(vm: ChessTournamentViewModel, onPlay: () -> Unit) {
             ChessText.string("Online, five minutes a side and every move is a Kaspa transaction. Bot games stamp their result on Kaspa when they end."),
             color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
         )
-    }
-}
-
-/** Play's half sheet: which kind of game (iOS playSheet, ActionSheetRows). */
-@Composable
-private fun ChessPlaySheet(onDismiss: () -> Unit, onPick: (ChessPlayChoice) -> Unit) {
-    ActionSheetContainer(title = ChessText.string("Choose your game"), subtitle = null, onDismiss = onDismiss) {
-        ActionSheetRow(
-            icon = Icons.Default.People,
-            title = ChessText.string("1v1"),
-            subtitle = ChessText.string("Play the next person who joins, or a friend by code."),
-        ) { onPick(ChessPlayChoice.DUEL) }
-        ActionSheetRow(
-            icon = Icons.Default.EmojiEvents,
-            title = ChessText.string("Tournament"),
-            subtitle = ChessText.string("Eight players, single elimination."),
-        ) { onPick(ChessPlayChoice.TOURNAMENT) }
-        ActionSheetRow(
-            icon = Icons.Default.Memory,
-            title = ChessText.string("Bots"),
-            subtitle = ChessText.string("Five bots, level 1 to 5. Beat one to unlock the next."),
-        ) { onPick(ChessPlayChoice.BOTS) }
     }
 }
 

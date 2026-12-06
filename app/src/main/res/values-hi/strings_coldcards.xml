@@ -2,7 +2,6 @@
 <!-- Cold Storage account cards, in-place rename (iOS b49a021d) -->
 <resources>
     <string name="cold_hide_funded_refused">जिस पते पर Kaspa है, वह सूची में रहता है।</string>
-    <string name="cold_remove_account">खाता हटाएँ</string>
     <string name="cold_kpub_qr">kpub QR</string>
     <string name="cold_alerts_on">अलर्ट चालू</string>
     <string name="cold_alerts_off">अलर्ट बंद</string>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="e15d_gift_returned_title">Your gift has returned</string>
+    <string name="e15d_still_checking">Still checking. If this doesn\'t change, check your connection.</string>
+</resources>

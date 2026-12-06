@@ -35,6 +35,9 @@ internal object ChatPollSchedule {
     const val CATCH_UP_MIN_GAP_MS = 5 * 60_000L
     const val CATCH_UP_CAP = 40
 
+    /** A pass that couldn't start, or stopped because its account was left, is tried again after. */
+    const val SKIPPED_PASS_RETRY_MS = 3_000L
+
     /**
      * This pass's window out of [ordered] (most recent first): the first [pinned] every time, then
      * [max] - [pinned] of the rest starting at [rotation]. Returns the window and the rotation to

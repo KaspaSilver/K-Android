@@ -35,6 +35,26 @@ enum class ExplorerTxKind(
     KUSDT_SWAP(R.string.ex_kind_swap, R.string.ex_kind_swaps, R.string.ex_kind_swap_about),
     CHESS_MOVE(R.string.ex_kind_chess, R.string.ex_kind_chesses, R.string.ex_kind_chess_about),
     ARCADE_STAMP(R.string.ex_kind_arcade, R.string.ex_kind_arcades, R.string.ex_kind_arcade_about),
+    /** Kaspa put behind a gift link, opened, and come back ([com.kachat.app.services.covenants.KaspaGift], iOS 77cb89a5). */
+    GIFT_SENT(R.string.ex_kind_gift_sent, R.string.ex_kind_gifts_sent, R.string.ex_kind_gift_sent_about),
+    GIFT_OPENED(R.string.ex_kind_gift_opened, R.string.ex_kind_gifts_opened, R.string.ex_kind_gift_opened_about),
+    GIFT_RETURNED(R.string.ex_kind_gift_returned, R.string.ex_kind_gifts_returned, R.string.ex_kind_gift_returned_about),
+    /** Kaspa under a waiting period: put there (or moved on to its next address), on hold for someone, sent on once its wait
+     *  was over, and cancelled ([com.kachat.app.services.covenants.WaitingPeriod]). */
+    WAITING_ADDED(R.string.ex_kind_waiting_added, R.string.ex_kind_waitings_added, R.string.ex_kind_waiting_added_about),
+    WAITING_HELD(R.string.ex_kind_waiting_held, R.string.ex_kind_waiting_held, R.string.ex_kind_waiting_held_about),
+    WAITING_SENT(R.string.ex_kind_waiting_sent, R.string.ex_kind_waitings_sent, R.string.ex_kind_waiting_sent_about),
+    WAITING_CANCELLED(R.string.ex_kind_waiting_cancelled, R.string.ex_kind_waitings_cancelled, R.string.ex_kind_waiting_cancelled_about),
+    /** K's invites ([com.kachat.app.services.invites.InviteContracts], iOS 7e0a520b): added to the shared pot, taken out
+     *  of it for someone or put behind a link, opened by someone new, and back in the pot. */
+    INVITE_ADDED(R.string.ex_kind_invite_added, R.string.ex_kind_invites_added, R.string.ex_kind_invite_added_about),
+    INVITE_MADE(R.string.ex_kind_invite_made, R.string.ex_kind_invites_made, R.string.ex_kind_invite_made_about),
+    INVITE_OPENED(R.string.ex_kind_invite_opened, R.string.ex_kind_invites_opened, R.string.ex_kind_invite_opened_about),
+    INVITE_RETURNED(R.string.ex_kind_invite_returned, R.string.ex_kind_invites_returned, R.string.ex_kind_invite_returned_about),
+    /** Gift Requests ([com.kachat.app.services.covenants.GiftRequestPot], iOS b4ca4a7b): someone new asking through a
+     *  request pot, and its owner taking it out. */
+    GIFT_REQUEST(R.string.grcoreb4_ex_gift_request, R.string.grcoreb4_ex_gift_requests, R.string.grcoreb4_ex_gift_request_about),
+    GIFT_REQUEST_TAKEN_OUT(R.string.grcoreb4_ex_taken_out, R.string.grcoreb4_ex_taken_out_plural, R.string.grcoreb4_ex_taken_out_about),
     COINBASE(R.string.ex_kind_coinbase, R.string.ex_kind_coinbases, R.string.ex_kind_coinbase_about),
     OTHER(R.string.ex_kind_other, R.string.ex_kind_others, R.string.ex_kind_other_about);
 

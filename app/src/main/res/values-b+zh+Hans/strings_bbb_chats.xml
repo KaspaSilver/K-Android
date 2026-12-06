@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chatsbb_group_chats">群聊</string>
+    <string name="chatsbb_search_group_chats">搜索群聊</string>
+    <string name="chatsbb_no_group_chats">还没有群聊</string>
+</resources>

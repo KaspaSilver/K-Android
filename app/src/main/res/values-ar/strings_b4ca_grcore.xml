@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">رسالتك طويلة جدًا. اختصرها وحاول مرة أخرى.</string>
+    <string name="grcoreb4_busy">كثيرون يطلبون الآن. حاول مرة أخرى بعد دقيقة.</string>
+    <string name="grcoreb4_own_link">هذا رابط طلب الهدية الخاص بك.</string>
+    <string name="grcoreb4_already_asked">سبق أن طلبت هدية بهذا الرابط.</string>
+    <string name="grcoreb4_phone_records">لم يتمكن K من قراءة سجلات هذا الهاتف. افتح قفل هاتفك وحاول مرة أخرى.</string>
+    <string name="grcoreb4_request_sent">تم إرسال طلب الهدية</string>
+    <string name="grcoreb4_request_went_out">تم إرسال طلب هديتك. إذا أرسلوا إليك Kaspa فستصلك إشعار.</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">أُخرج من صندوق طلبات</string>
+</resources>

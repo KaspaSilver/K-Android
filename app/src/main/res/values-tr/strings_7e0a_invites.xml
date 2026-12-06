@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">Henüz hazır davet yok.</string>
+    <string name="inv7e_pot_too_low">Ortak havuz şu an çok düşük. Davetlerin saklı kalır.</string>
+    <string name="inv7e_network_busy">Ağ meşgul. Davetlerin güvende. Biraz sonra tekrar dene.</string>
+    <string name="inv7e_invite_gone">Bu davet artık yok. Açılmış ya da havuza geri dönmüş olabilir.</string>
+    <string name="inv7e_own_invite">Bu senin kendi davetin. Yeni birine gönder.</string>
+    <string name="inv7e_opened_one">Bu telefonda zaten bir davet açıldı. Davetler yeni olanlar için.</string>
+    <string name="inv7e_your_invite_was_opened">Davetin açıldı</string>
+    <string name="inv7e_someone_new_is_on_k">Senin sayende yeni biri K\'de.</string>
+    <string name="inv7e_invite_to_k">K\'ye Davet</string>
+    <string name="inv7e_sent_you_an_invite">Sana bir davet gönderdi</string>
+    <string name="inv7e_invite_link">Davet Bağlantısı</string>
+    <string name="inv7e_for_someone_new">Yeni biri için. İlk açan alır.</string>
+    <string name="inv7e_invites">Davetler</string>
+    <string name="inv7e_history_invite_added">Davet Havuzuna Eklendi</string>
+    <string name="inv7e_history_invite_opened">Davet Açıldı</string>
+    <string name="inv7e_not_new">Davetler yeni olanlar için. Zaten bir kullanıcı adınız var.</string>
+</resources>

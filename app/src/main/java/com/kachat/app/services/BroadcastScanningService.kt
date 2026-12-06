@@ -454,6 +454,7 @@ class BroadcastScanningService @Inject constructor(
                         title = "#$channel",
                         text = com.kachat.app.util.BroadcastPushPreview.clean(row.content),
                         dedupeTxId = row.id,
+                        sender = row.senderAddress,
                     )
                 }
             }
@@ -795,7 +796,8 @@ class BroadcastScanningService @Inject constructor(
                 channelName = parsed.channel,
                 title = "#${parsed.channel}",
                 text = notificationText,
-                dedupeTxId = txId
+                dedupeTxId = txId,
+                sender = senderAddress,
             )
         }
     }

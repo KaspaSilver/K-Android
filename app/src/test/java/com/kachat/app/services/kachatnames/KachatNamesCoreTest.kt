@@ -442,7 +442,8 @@ open class KachatNamesCoreTest {
         // never below it (a pre-audit v4 set asks less than the audited code, iOS ef6b21e)
         val recommended = vectors.o("recommendedBudgets")
         val table = Budgets.recommended(m.registryVersion)
-        val roles = BudgetRole.entries.filter { m.registryVersion >= 5 || it != BudgetRole.GAP_IMPORT }
+        // pot.invite is K's own invite pot, not the registry's (iOS 7e0a520b): the vectors don't list it
+        val roles = BudgetRole.entries.filter { (m.registryVersion >= 5 || it != BudgetRole.GAP_IMPORT) && it != BudgetRole.POT_INVITE }
         r.eq(recommended.keySet().toSet(), roles.map { it.raw }.toSet(), "budget roles = recommendedBudgets keys")
         for (role in roles) {
             r.check(table[role].toLong() >= recommended.l(role.raw)) { "recommended budget ${role.raw}: ${table[role]} < ${recommended.l(role.raw)}" }

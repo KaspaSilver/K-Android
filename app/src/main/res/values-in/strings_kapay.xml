@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">Hanya namanya yang berubah. Transaksi tetap di tempatnya.</string>
     <string name="kp_open_in_explorer">Buka di Penjelajah</string>
     <string name="kp_open_trestly">Buka Trestly</string>
-    <string name="kp_opens_address_on_explorer">Membuka alamat ini di penjelajah blok pilihan Anda.</string>
     <string name="kp_opens_transaction_on_explorer">Membuka transaksi ini di penjelajah blok.</string>
     <string name="kp_pool_shares">Bagian Pool</string>
     <string name="kp_portfolio_name_6d123">Nama Portofolio</string>
     <string name="kp_portfolio_value_37958">Nilai Portofolio</string>
-    <string name="kp_public_half_for_anyone">Separuh publik dari alamat ini, untuk siapa saja yang memintanya.</string>
     <string name="kp_range_1d">1H</string>
     <string name="kp_range_1m">1B</string>
     <string name="kp_range_1w">1Mg</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">Terpakai</string>
     <string name="kp_value_8dce1">Nilai</string>
     <string name="kp_value_over_time_9c398">Nilai Seiring Waktu</string>
-    <string name="kp_view_public_key">Lihat Kunci Publik</string>
     <string name="kp_waiting_for_a_price_c88b2">Menunggu harga...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">Hanya pantau. Ini tidak dapat membelanjakan, tetapi menampilkan setiap alamat di akun ini.</string>
     <string name="kp_which_address_should_trestly_use">Alamat mana yang dipakai Trestly?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">Baca transaksi dari sebuah file.</string>
     <string name="pnc_import_sub">Pilih file CSV dari Nextcloud-mu.</string>
     <string name="portfolio">Portofolio</string>
-    <string name="portfolio_add_chatting_address">Tambah Alamat Obrolan</string>
-    <string name="portfolio_add_chatting_address_sub">Pembelian dan penjualan alamat obrolanmu, serta setiap biaya jaringan yang telah dibayarnya.</string>
     <string name="portfolio_fees_count_loading">Transaksi: %1$d. Beberapa harga masih dimuat.</string>
     <string name="portfolio_fees_count_priced">Transaksi: %1$d, dengan harga tiap hari.</string>
     <string name="portfolio_fees_counted">. Biaya jaringan dihitung: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">Transaksi</string>
     <string name="kp_compound_utxos_description_kc">Menggabungkan semua UTXO di alamat ini menjadi satu, untuk mengurangi jumlah input yang dibutuhkan pengiriman berikutnya.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">Aplikasi Anda yang lain dengan kata yang sama menampilkan kUSDT yang sama dan bisa mengirimnya. Penukaran dilakukan di sini.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">Untuk menukar KAS dan kUSDT, atau menambah ke pool, ketuk Tukar Stablecoin di tab Dompet dan pilih kUSDT. Situs Trestly terbuka di dalam K, terhubung ke alamat yang Anda pilih.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Stablecoin lain akan muncul di sini saat K menambahkannya.</string>
     <string name="kp_on_trestly_inside_kachat_kc">Di Trestly, di dalam K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Menampilkan alamat berikutnya yang belum dipakai di akun ini.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">Dipilih: %1$s (%2$d UTXO)</string>
     <string name="kp_something_went_wrong_kc">Terjadi Kesalahan</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">Ini hanya menghapusnya dari daftar pantau K. Tidak berpengaruh pada perangkat KasSigner atau dana yang dimilikinya.</string>
-    <string name="kp_token_empty_state_swap_kc">Terima di alamat baru, atau beli lewat Tukar Stablecoin di tab Dompet.</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly meminta K untuk</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Kode pool Trestly tidak dapat dimulai di K.</string>
     <string name="kp_trestly_pool_note_kc">Dibuat dan diperiksa oleh kode Trestly sendiri di dalam K. Jika pool bergerak lebih dulu dan memberi lebih sedikit, K bertanya lagi; tidak pernah di bawah 99% dari penawaran ini.</string>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">Lời mời của bạn</string>
+    <string name="invui7e_couldnt_make">Không thể tạo lời mời</string>
+    <string name="invui7e_shared_pot">Quỹ chung</string>
+    <string name="invui7e_pot_note">Mọi lời mời đều lấy từ đây. Ai cũng có thể góp thêm, và mạng không cho rút gì ra ngoài ngoài lời mời: mỗi tên người dùng một lời mời mỗi tuần, lưu tối đa 5. Lời mời không ai mở trong 30 ngày sẽ quay về quỹ. Gia hạn, rao bán hoặc chuyển tên người dùng sẽ tính lại từ đầu.</string>
+    <string name="invui7e_invites_ready">Lời mời sẵn sàng</string>
+    <string name="invui7e_each_gives">Mỗi lời mời tặng người mới %1$s để bắt đầu, lấy từ quỹ chung.</string>
+    <string name="invui7e_own_a_username">Cần có tên người dùng để tạo: mỗi tuần một lời mời, lưu tối đa 5.</string>
+    <string name="invui7e_next_one_comes">Lời mời tiếp theo đến %1$s.</string>
+    <string name="invui7e_add_to_the_pot">Góp vào quỹ</string>
+    <string name="invui7e_making">Đang tạo…</string>
+    <string name="invui7e_invite_someone">Mời ai đó</string>
+    <string name="invui7e_keep_note">Lời mời sẵn sàng: %1$s. Gia hạn, rao bán hoặc chuyển tên người dùng này sẽ tính lại từ đầu, nên hãy giữ chúng lại trước.</string>
+    <string name="invui7e_keeping">Đang giữ lại…</string>
+    <string name="invui7e_keep_them">Giữ lại</string>
+    <string name="invui7e_invite">Mời</string>
+    <string name="invui7e_going_back">Chưa được mở. Đang quay về quỹ.</string>
+    <string name="invui7e_not_opened_yet">Chưa được mở. Quay về quỹ vào %1$s.</string>
+    <string name="invui7e_back_in_the_pot">Đã quay về quỹ</string>
+    <string name="invui7e_for_someone_new">%1$s cho người mới</string>
+    <string name="invui7e_qr_note">Gửi liên kết cho người chưa dùng K, hoặc để họ quét. Ai mở đầu tiên sẽ nhận Kaspa, nên đừng đăng công khai.</string>
+    <string name="invui7e_cancel_this_invite">Hủy lời mời này</string>
+    <string name="invui7e_cancel_this_invite_q">Hủy lời mời này?</string>
+    <string name="invui7e_cancel_note">Liên kết và mã QR của nó sẽ ngừng hoạt động, và Kaspa quay về quỹ chung, không về bạn.</string>
+    <string name="invui7e_say_hi">Chào nhé</string>
+    <string name="invui7e_still_on_its_way">Lời mời này vẫn đang trên đường. Chờ một chút.</string>
+    <string name="invui7e_invited_you_by">%1$s đã mời bạn vào K, với %2$s để bắt đầu.</string>
+    <string name="invui7e_invited_you">Bạn được mời vào K, với %1$s để bắt đầu.</string>
+    <string name="invui7e_its_yours">Của bạn rồi. Nó nằm ở Địa chỉ trò chuyện của bạn và trả phí cho những tin nhắn đầu tiên.</string>
+    <string name="invui7e_already_opened">Lời mời này đã được mở.</string>
+    <string name="invui7e_went_back">Lời mời này không được mở kịp lúc nên đã quay về quỹ.</string>
+    <string name="invui7e_onboarding_banner">Bạn được mời vào K, với một ít Kaspa để bắt đầu. Hãy tạo tài khoản để mở.</string>
+    <string name="invui7e_becomes_invites">Nó trở thành lời mời cho người mới. Không ai rút lại được, kể cả bạn.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Account > Switch Account, the kUSDT guide (iOS 345a03c3, audit 2026-12-03 M11, L18) -->
+    <string name="shell345_switch_account">Hesap Değiştir</string>
+    <string name="shell345_kusdt_guide_swapping">KAS ile kUSDT takası yapmak için Cüzdan sekmesinde İşlem’e, ardından Takas’a dokunun. Havuza eklemek için kUSDT’nizi yönettiğiniz ekranda Trestly’yi Aç’a dokunun: Trestly’nin kendi sitesi K içinde, seçtiğiniz adrese bağlı olarak açılır.</string>
+    <string name="shell345_token_empty">Yeni bir adrese alın ya da Cüzdan sekmesinde İşlem’e, ardından Takas’a dokunun.</string>
+</resources>

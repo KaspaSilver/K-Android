@@ -2368,6 +2368,17 @@ class KaPostsViewModel @Inject constructor(
     fun findPost(id: String): KaPostDraft? =
         allPostLists().firstNotNullOfOrNull { findPostIn(it.value, id) }
 
+    /**
+     * The post a thread is opened on stays findable while it shows (iOS e15d1503 `pinOpenedPost`). It was found in a feed
+     * or profile list, and the feed's reload as the Posts tab came up replaced that list, so the thread read "This post
+     * could not be loaded" (or closed) on the first tap of a notification. [_chainPosts] is emptied only on an account
+     * switch, and [mutatePosts] keeps every copy current; the feed's own copy is still found first.
+     */
+    fun pinOpenedPost(post: KaPostDraft) {
+        if (_chainPosts.value.any { it.id == post.id }) return
+        _chainPosts.value = _chainPosts.value + post
+    }
+
     fun findPostByRemoteId(remoteId: String): KaPostDraft? =
         allPostLists().firstNotNullOfOrNull { findPostByRemoteIdIn(it.value, remoteId) }
 
@@ -3780,7 +3791,7 @@ class KaPostsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.kachat.app.models.KaspaExplorer.default)
 
     /**
-     * The kachat.app link, and nothing else. It used to come with a quoted snippet of the post in
+     * The post's link, and nothing else. It used to come with a quoted snippet of the post in
      * front, which made copying hand over a paragraph rather than a link. The link is the whole
      * story anyway: it unfurls a preview of the post in every chat app, opens KaChat when it is
      * installed, and shows the post with download buttons when it is not.

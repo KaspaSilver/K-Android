@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Account > Switch Account, the kUSDT guide (iOS 345a03c3, audit 2026-12-03 M11, L18) -->
+    <string name="shell345_switch_account">खाता बदलें</string>
+    <string name="shell345_kusdt_guide_swapping">KAS और kUSDT की अदला-बदली करने के लिए वॉलेट टैब में लेनदेन, फिर स्वैप पर टैप करें। पूल में जोड़ने के लिए, जहां आप अपना kUSDT संभालते हैं वहां Trestly खोलें पर टैप करें: Trestly की अपनी साइट K के अंदर, आपके चुने पते से जुड़ी हुई खुलती है।</string>
+    <string name="shell345_token_empty">इसे नए पते पर पाएं, या वॉलेट टैब में लेनदेन, फिर स्वैप पर टैप करें।</string>
+</resources>

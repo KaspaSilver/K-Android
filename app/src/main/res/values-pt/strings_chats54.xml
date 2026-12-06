@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">Quem pode iniciar um chat com você. Não afeta as pessoas com quem você já conversa.</string>
     <string name="c54_who_anyone_footer">Qualquer pessoa pode enviar uma primeira mensagem para você. Ela fica em Solicitações de mensagem até você aceitar.</string>
     <string name="c54_who_usernames_footer">Só pessoas com nome de usuário (um nome .kachat) chegam às suas Solicitações de mensagem. As primeiras mensagens de qualquer outra pessoa ficam ocultas e não geram notificações; escolha Qualquer pessoa para vê-las de novo. Não afeta as pessoas com quem você já conversa.</string>
-    <string name="c54_tip_subtitle">Dar gorjeta a este contato, como definido em Configurações &gt; Conversas e posts &gt; Gorjetas.</string>
-    <string name="c54_send_tip">Enviar gorjeta</string>
-    <string name="c54_send_deferred">Aguardando a confirmação das suas moedas. O envio será feito sozinho em instantes, então não envie de novo.</string>
     <string name="c54_failed_start_recording">Falha ao iniciar a gravação: %1$s</string>
     <string name="c54_failed_encode_audio">Falha ao codificar o áudio: %1$s</string>
     <string name="c54_failed_prepare_audio">Falha ao preparar o áudio: %1$s</string>

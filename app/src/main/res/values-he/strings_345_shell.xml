@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Account > Switch Account, the kUSDT guide (iOS 345a03c3, audit 2026-12-03 M11, L18) -->
+    <string name="shell345_switch_account">החלפת חשבון</string>
+    <string name="shell345_kusdt_guide_swapping">כדי להחליף KAS ו-kUSDT, הקישו על פעולות ואז על החלפה בלשונית הארנק. כדי להוסיף למאגר, הקישו על פתיחת Trestly במסך ניהול ה-kUSDT: האתר של Trestly עצמו נפתח בתוך K, מחובר לכתובת שבחרתם.</string>
+    <string name="shell345_token_empty">קבלו אותו בכתובת חדשה, או הקישו על פעולות ואז על החלפה בלשונית הארנק.</string>
+</resources>

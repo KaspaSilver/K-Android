@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dock with Posts, accounts on a hold of Profile, the message + panel (iOS 1de489f0) -->
+    <string name="dock12_hub_sections_footer">Dengan satu bagian aktif, Kaspa Hub langsung membukanya. Tanpa satu pun, Kaspa Hub hilang dari dock.</string>
+    <string name="dock12_use_my_chatting_address">Gunakan Alamat Obrolan Saya</string>
+    <string name="dock12_last_24_hours">24 Jam Terakhir</string>
+</resources>

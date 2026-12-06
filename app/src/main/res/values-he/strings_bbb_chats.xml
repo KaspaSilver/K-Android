@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chatsbb_group_chats">צ\'אטים קבוצתיים</string>
+    <string name="chatsbb_search_group_chats">חפש צ\'אטים קבוצתיים</string>
+    <string name="chatsbb_no_group_chats">אין עדיין צ\'אטים קבוצתיים</string>
+</resources>

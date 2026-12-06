@@ -98,6 +98,11 @@ class PushRegistrationManager @Inject constructor(
      *  `AddressActivityNotifier.pushWatchOnlyAddresses`). Lazy: reached only from this manager's
      *  own coroutines. */
     private val addressActivityNotifier: dagger.Lazy<AddressActivityNotifier>,
+    /** The gift and invite links waiting to be opened (`gift_addresses`, iOS d866f750 `collectGiftAddresses`). Lazy: reached
+     *  only from this manager's own coroutines. */
+    private val giftLinkWatch: dagger.Lazy<com.kachat.app.services.covenants.GiftLinkWatch>,
+    /** This account's gift request pot (`gift_request_pots`, iOS b4ca4a7b `collectGiftRequestPots`). Lazy, likewise. */
+    private val giftRequestManager: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestManager>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.kachat.app.util.StartupSafety.logOnlyHandler("PushRegistrationManager"))
     // Serialize registrations so an account switch + a token refresh can't race.
@@ -116,6 +121,22 @@ class PushRegistrationManager @Inject constructor(
     /** The account [lastRegisteredFingerprint] was registered for - see [registerAsyncUnlessRegistered]. */
     @Volatile
     private var lastRegisteredAddress: String? = null
+
+    /** After a refused or failed registration, not again before [registrationRetryAfterMs]: every
+     *  screen that opened asked again (iOS 345a03c3, audit 2026-12-03 M14). The Settings switch, a
+     *  new token and the next account don't wait ([resetRegistrationBackoff]). */
+    @Volatile
+    private var registrationRetryAfterMs = 0L
+    @Volatile
+    private var registrationFailures = 0
+    /** The account those failures were for. */
+    @Volatile
+    private var registrationRetryAddress: String? = null
+
+    private fun resetRegistrationBackoff() {
+        registrationFailures = 0
+        registrationRetryAfterMs = 0L
+    }
 
     /**
      * Everything the registration payload is derived from, observed as one combined flow.
@@ -156,6 +177,8 @@ class PushRegistrationManager @Inject constructor(
         /** Posts switched on (Settings > Customization > Kaspa Hub, iOS 09c9e601): off, the
          *  registration carries no KaPost key and every KaPost kind off. */
         val kaPostsOn: Boolean = true,
+        /** The gift and invite links waiting to be opened (iOS d866f750 `GiftLinkWatch.changed`). */
+        val giftAddresses: List<String> = emptyList(),
     )
 
     /** The switches the push service filters on, in the request's order: KaPost's likes,
@@ -202,6 +225,8 @@ class PushRegistrationManager @Inject constructor(
         .combine(watchOnlyInputsFlow) { inputs, watchOnly -> inputs.copy(watchOnlyInputs = watchOnly) }
         // Posts switched on or off re-registers at once (iOS 09c9e601 `KaPostsFeature.didChange`).
         .combine(com.kachat.app.ui.KaPostsFeature.enabled) { inputs, on -> inputs.copy(kaPostsOn = on) }
+        // A gift or invite given, opened or back updates `gift_addresses` (iOS d866f750).
+        .combine(com.kachat.app.services.covenants.GiftLinkWatch.pushed) { inputs, gifts -> inputs.copy(giftAddresses = gifts) }
 
     init {
         // The background gate's "could anything be shown?" half (audit 2026-11-25 N7): signed in
@@ -211,6 +236,15 @@ class PushRegistrationManager @Inject constructor(
             combine(walletManager.signedInAddressFlow, settings.notificationsEnabled) { address, enabled ->
                 address != null && enabled
             }.distinctUntilChanged().collect { pushState.setLocalBannersWanted(it) }
+        }
+        // What failed without a connection doesn't wait out its backoff once there is one again.
+        scope.launch {
+            NetworkReturn.returns.collect {
+                if (registrationFailures > 0) {
+                    resetRegistrationBackoff()
+                    registerAsyncUnlessRegistered()
+                }
+            }
         }
         scope.launch {
             combine(
@@ -239,6 +273,8 @@ class PushRegistrationManager @Inject constructor(
                 // one challenge/register round-trip.
                 .debounce(2_000)
                 .collect { snapshot ->
+                    // not while a message is on its way in the chat (iOS fb6829bf `SendFlight.rest`)
+                    com.kachat.app.ui.components.SendFlight.rest()
                     runCatching { onSnapshot(snapshot) }
                         .onFailure { Log.w(TAG, "push (re)registration failed: ${it.message}") }
                 }
@@ -356,6 +392,7 @@ class PushRegistrationManager @Inject constructor(
 
     private fun markUnregisterPending() {
         forgetRegistration()
+        resetRegistrationBackoff()
         pushPrefs.edit().putBoolean(KEY_PENDING_UNREGISTER, true).apply()
     }
 
@@ -450,6 +487,7 @@ class PushRegistrationManager @Inject constructor(
     /** The registration the service accepted, remembered for this process and the next ones
      *  (audit 2026-11-25 N3). */
     private fun rememberRegistration(fingerprint: String, walletAddress: String) {
+        resetRegistrationBackoff()
         lastRegisteredFingerprint = fingerprint
         lastRegisteredAddress = walletAddress
         pushPrefs.edit()
@@ -561,6 +599,10 @@ class PushRegistrationManager @Inject constructor(
             return@withLock
         }
 
+        if (!force && registrationRetryAddress == walletManager.getAddress().trim() &&
+            registrationHeldBack(registrationRetryAfterMs, System.currentTimeMillis())
+        ) return@withLock
+
         val api = pushApiOrNull() ?: return@withLock
         val token = try {
             (tokenOverride ?: FirebaseMessaging.getInstance().token.await()).trim()
@@ -585,11 +627,22 @@ class PushRegistrationManager @Inject constructor(
         // not-yet-known sender could never be pushed.
         val activeContacts = chatRepository.getContacts().first()
             .filter { it.conversationStatus == "active" }
-        val watchedAddresses = (activeContacts.map { it.id } + walletAddress).distinct()
+        // At most what the service takes, the most recent chats first: past it, it refuses the whole
+        // registration and nothing is pushed at all (iOS 345a03c3, audit 2026-12-03 M14).
+        val aliasesByContact = activeContacts.associate { it.id to collectIncomingAliases(it, privateKey) }
+        val allFit = activeContacts.size < MAX_WATCHED && aliasesByContact.values.flatten().toSet().size <= MAX_WATCHED
+        val contactsByLatest = if (allFit) activeContacts else {
+            val latest = chatRepository.latestMessageTimes(walletAddress)
+            mostRecentFirst(activeContacts, { latest[it.id] ?: 0L }, { it.id })
+        }
+        val watchedAddresses = cappedWatchedAddresses(walletAddress, contactsByLatest.map { it.id })
+        val watchedSet = watchedAddresses.toSet()
         // The aliases INCOMING messages from these contacts carry (same aliases the message sync
         // fetches with). Registering them narrows the server's alias filter to OUR conversations,
         // so a contact's messages to OTHER people don't match us (iOS: knownIncomingAliases).
-        val aliases = collectIncomingAliases(activeContacts, privateKey)
+        val aliases = wholeChatAliases(
+            contactsByLatest.filter { it.id in watchedSet }.map { aliasesByContact[it.id].orEmpty() }
+        )
         // Blinded group ids to be pushed for (per group, per other non-muted member) — iOS parity.
         // Non-empty flips the registration to the TransitionalGroups auth shape.
         val watchedGroupIds = collectWatchedGroupIds(walletAddress)
@@ -699,6 +752,10 @@ class PushRegistrationManager @Inject constructor(
                     // kachat-indexer docs/K_ALL_IN_ONE_PUSH.md).
                     app = APP_MARKER,
                     watchOnlyAddresses = features.watchOnly,
+                    // the gift and invite links waiting to be opened: a `gift_opened` push when one is (iOS d866f750)
+                    giftAddresses = features.giftAddresses,
+                    // this account's gift request pot: a `gift_request` push for each request (iOS b4ca4a7b)
+                    giftRequestPots = features.giftRequestPots,
                     auth = auth,
                 )
             )
@@ -707,6 +764,10 @@ class PushRegistrationManager @Inject constructor(
             // and forgets the fingerprint so the next trigger retries for real.
             setPushActive(false)
             forgetRegistration()
+            if (registrationRetryAddress != walletAddress) registrationFailures = 0
+            registrationRetryAddress = walletAddress
+            registrationFailures++
+            registrationRetryAfterMs = System.currentTimeMillis() + registrationRetryDelayMs(registrationFailures)
             pushState.recordAttempt(
                 "register",
                 succeeded = false,
@@ -784,6 +845,10 @@ class PushRegistrationManager @Inject constructor(
             // 428a797b).
             APP_MARKER,
             features.watchOnly.joinToString("+"),
+            // the waiting gift and invite links (iOS d866f750)
+            features.giftAddresses.joinToString("+"),
+            // the gift request pot (iOS b4ca4a7b)
+            features.giftRequestPots.joinToString("+"),
         ).joinToString("\n")
     )
 
@@ -798,14 +863,18 @@ class PushRegistrationManager @Inject constructor(
         val blockedPubkeys: List<String>,
         /** The Received KAS addresses, sorted. */
         val watchOnly: List<String>,
+        /** The gift and invite links waiting to be opened, the newest 100 (iOS d866f750, audit 2026-12-05-2 L10). */
+        val giftAddresses: List<String> = emptyList(),
+        /** This account's gift request pot, once it has held Kaspa (iOS b4ca4a7b `collectGiftRequestPots`). */
+        val giftRequestPots: List<String> = emptyList(),
     )
 
     /**
      * iOS 148a5331 `collectWatchedPublicChatChannels` / `collectHiddenPublicChatSenders` /
      * `collectKaPostsPubkey` / `collectKaPostsWatchAuthors`: the indexer-tracked rooms whose bell
      * is on (the push service sends room pushes for these while the app is closed; the chess
-     * arena never), each with the senders hidden in it (every-room hides included; rooms with
-     * none left out); the account's KaPosts identity, the compressed public key of its key; and
+     * arena never); the senders hidden in each, and in rooms whose bell is off (every-room hides
+     * included; rooms with none left out); the account's KaPosts identity, the compressed public key of its key; and
      * the authors it asked to hear about when they post.
      */
     private suspend fun collectFeatureFields(privateKey: ByteArray, walletAddress: String): FeatureFields {
@@ -816,11 +885,7 @@ class PushRegistrationManager @Inject constructor(
                     com.kachat.app.models.FeaturedBroadcastChannels.isIndexerTracked(it)
             }
             .sorted()
-        val hiddenRows = if (rooms.isEmpty()) emptyList() else repository.getHiddenSenders().first()
-        val hiddenSenders = rooms.mapNotNull { room ->
-            val combined = com.kachat.app.repository.BroadcastRepository.hiddenAddressesIn(room, hiddenRows).toSortedSet()
-            if (combined.isEmpty()) null else room to combined.toList()
-        }.toMap()
+        val hiddenSenders = com.kachat.app.repository.BroadcastRepository.hiddenSendersByRoom(rooms, repository.getHiddenSenders().first())
         // Posts switched off: no KaPost key, so the service sends no KaPost pushes, and every
         // KaPost kind false too, not only the key left out (iOS 09c9e601, audit 2026-11-28 M3).
         val postsOn = com.kachat.app.ui.KaPostsFeature.isEnabled
@@ -836,32 +901,34 @@ class PushRegistrationManager @Inject constructor(
         val blocked = kaPostsPubkeys(hiddenAddresses)
         val watchOnly = runCatching { addressActivityNotifier.get().pushWatchOnlyAddresses() }
             .getOrDefault(emptySet()).sorted()
-        return FeatureFields(rooms, hiddenSenders, pubkey, kinds, watchAuthors, blocked, watchOnly)
+        // every Chatting Address's gifts and invites of this account's (audit 2026-12-05 M2)
+        val gifts = runCatching { giftLinkWatch.get().pushAddresses() }.getOrDefault(emptyList())
+        // this account's gift request pot, once it has held Kaspa (iOS b4ca4a7b `collectGiftRequestPots`)
+        val pots = runCatching { listOfNotNull(giftRequestManager.get().registeredPot()) }.getOrDefault(emptyList())
+        return FeatureFields(rooms, hiddenSenders, pubkey, kinds, watchAuthors, blocked, watchOnly, gifts, pots)
     }
 
     /**
-     * The aliases INCOMING messages from these contacts carry — the same set the message sync
+     * The aliases INCOMING messages from this contact carry — the same set the message sync
      * queries with (contact.theirAlias + the deterministic alias derivable from both addresses).
      * Registering them makes the server's alias filter match only OUR conversations, not the
      * contact's messages to third parties. Mirrors iOS's knownIncomingAliases. Case-preserved.
      */
-    private fun collectIncomingAliases(activeContacts: List<com.kachat.app.models.ContactEntity>, privateKey: ByteArray): List<String> {
+    private fun collectIncomingAliases(contact: com.kachat.app.models.ContactEntity, privateKey: ByteArray): Set<String> {
         val aliases = mutableSetOf<String>()
-        for (contact in activeContacts) {
-            contact.theirAlias?.trim()?.takeIf { it.isNotEmpty() }?.let { aliases += it }
-            // Only from the key of the account this contact belongs to: a registration that
-            // spanned an account switch derives none from the other account's key (iOS dfaba68).
-            runCatching {
-                com.kachat.app.util.DeterministicAliasMemo.myAlias(contact.id, privateKey, contact.walletAddress) {
-                    walletManager.myDeterministicAlias(contact.id, privateKey, contact.walletAddress)
-                }
+        contact.theirAlias?.trim()?.takeIf { it.isNotEmpty() }?.let { aliases += it }
+        // Only from the key of the account this contact belongs to: a registration that
+        // spanned an account switch derives none from the other account's key (iOS dfaba68).
+        runCatching {
+            com.kachat.app.util.DeterministicAliasMemo.myAlias(contact.id, privateKey, contact.walletAddress) {
+                walletManager.myDeterministicAlias(contact.id, privateKey, contact.walletAddress)
             }
-                .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { aliases += it }
-            // Every alias they have been seen sending to us under (PeerAliasStore), so a push is
-            // sent for those messages too.
-            aliases += peerAliasStore.aliases(contact.walletAddress, contact.id)
         }
-        return aliases.toList()
+            .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let { aliases += it }
+        // Every alias they have been seen sending to us under (PeerAliasStore), so a push is
+        // sent for those messages too.
+        aliases += peerAliasStore.aliases(contact.walletAddress, contact.id)
+        return aliases
     }
 
     /**
@@ -876,9 +943,14 @@ class PushRegistrationManager @Inject constructor(
         // (iOS 8cb4c88e `quietMemberAddresses`, audit 2026-11-24 notifications).
         val muted = runCatching { settings.groupMutedMembers.first() + settings.groupHiddenMembers.first() }.getOrDefault(emptySet())
         val silent = runCatching { settings.groupSilent.first() }.getOrDefault(emptySet())
-        val groups = runCatching { groupRepository.getGroups().first() }.getOrDefault(emptyList())
+        val held = runCatching { groupRepository.getGroups().first() }.getOrDefault(emptyList())
+        // Latest activity first: what doesn't fit is the quietest groups', which the app still reads
+        // itself (iOS 345a03c3, audit 2026-12-03 M14).
+        val activity = held.associate { it.groupId to runCatching { groupRepository.latestActivityAt(it) }.getOrDefault(it.createdAt) }
+        val groups = mostRecentFirst(held, { activity[it.groupId] ?: it.createdAt }, { it.groupId })
         val ids = mutableSetOf<String>()
         for (group in groups) {
+            if (ids.size >= MAX_WATCHED) break
             // A silenced group is not watched at all, so no push is ever sent for it. It used to
             // stay on the list and rely on this app to swallow the push on arrival, which leaves
             // a generic banner behind whenever the message cannot be read - no payload, keys not
@@ -890,6 +962,7 @@ class PushRegistrationManager @Inject constructor(
                 if (member.address == walletAddress) continue                     // exclude self
                 if ("${group.groupId}|${member.address}" in muted) continue       // exclude muted and hidden
                 val pub = runCatching { member.xOnlyPubKeyHex.hexToBytes() }.getOrNull() ?: continue
+                if (ids.size >= MAX_WATCHED) break
                 ids += GroupCipher.deriveBlindedGroupId(blindingKey, pub).toHex()
             }
         }
@@ -998,6 +1071,40 @@ class PushRegistrationManager @Inject constructor(
                 if (version.toInt() != 0 || payload.size != 32) return@mapNotNull null
                 "02" + payload.joinToString("") { "%02x".format(it) }
             }
+
+        /** The most chats, group ids or aliases the push service takes (kasia-indexer push.rs): it
+         *  refuses a registration over any of them, so K sends the most recent instead (iOS 345a03c3
+         *  `maxWatched`, audit 2026-12-03 M14). */
+        internal const val MAX_WATCHED = 256
+
+        /** How long after the [failures]th failed registration in a row before the next: 30 s,
+         *  doubled each time, up to 16 minutes (iOS 345a03c3 `registrationRetryAfter`). */
+        internal fun registrationRetryDelayMs(failures: Int): Long =
+            minOf(1_800_000L, 30_000L shl (failures.coerceIn(1, 6) - 1))
+
+        /** Still waiting out a failed registration. A clock set back meanwhile ends the wait. */
+        internal fun registrationHeldBack(retryAfterMs: Long, nowMs: Long): Boolean =
+            retryAfterMs > nowMs && retryAfterMs - nowMs <= registrationRetryDelayMs(Int.MAX_VALUE)
+
+        /** [items] by [time], newest first; the same time by [id], so the order stays put. */
+        internal fun <T> mostRecentFirst(items: List<T>, time: (T) -> Long, id: (T) -> String): List<T> =
+            items.sortedWith(compareByDescending<T> { time(it) }.thenBy { id(it) })
+
+        /** Your own address, always, and the first of [contactsByLatest] that fit beside it. */
+        internal fun cappedWatchedAddresses(ownAddress: String, contactsByLatest: List<String>, max: Int = MAX_WATCHED): List<String> =
+            (contactsByLatest.filter { it != ownAddress }.distinct().take(max - 1) + ownAddress)
+
+        /** Every chat's aliases, or past [max] those of the first chats, whole chats only: half a
+         *  chat's aliases would push some of its messages and not others. */
+        internal fun wholeChatAliases(byChat: List<Set<String>>, max: Int = MAX_WATCHED): List<String> {
+            val kept = LinkedHashSet<String>()
+            for (aliases in byChat) {
+                val more = kept + aliases
+                if (more.size > max) break
+                kept += aliases
+            }
+            return kept.toList()
+        }
 
         /** How long an accepted registration stands for a new process before it is sent again
          *  anyway, in case the service lost it (iOS re-registers once per build for the same reason). */

@@ -37,28 +37,28 @@ class AddrFix29Test {
     fun `Buy kUSDT's default picked before the list loads is replaced once a funded address arrives`() {
         val chatting = TrestlyTarget("Chatting Address", "kaspa:chat", null)
         // before the list: only the Chatting Address
-        val before = sellFromChoices(false, "kaspa:chat", "Chatting Address", 0L, emptyList(), emptyList(), emptySet())
-        val first = sellFromDefaultPick(false, before, chatting, pickedByPerson = false)
+        val before = sellFromChoices("kaspa:chat", "Chatting Address", 0L, emptyList(), emptyList(), emptySet())
+        val first = sellFromDefaultPick(before, chatting, pickedByPerson = false)
         assertEquals("kaspa:chat", first?.address)
         // the live list brings Address #2 with 5 KAS: the automatic pick isn't the person's
         val live = listOf(entry(2, kas = 500_000_000L, hidden = false))
-        val after = sellFromChoices(false, "kaspa:chat", "Chatting Address", 0L, live, emptyList(), emptySet())
-        val second = sellFromDefaultPick(false, after, first, pickedByPerson = false)
+        val after = sellFromChoices("kaspa:chat", "Chatting Address", 0L, live, emptyList(), emptySet())
+        val second = sellFromDefaultPick(after, first, pickedByPerson = false)
         assertEquals("kaspa:a2", second?.address)
     }
 
     @Test
     fun `a tapped Chatting Address stays picked on Buy kUSDT`() {
         val live = listOf(entry(2, kas = 500_000_000L, hidden = false))
-        val choices = sellFromChoices(false, "kaspa:chat", "Chatting Address", 0L, live, emptyList(), emptySet())
-        assertNull(sellFromDefaultPick(false, choices, TrestlyTarget("Chatting Address", "kaspa:chat", null), pickedByPerson = true))
+        val choices = sellFromChoices("kaspa:chat", "Chatting Address", 0L, live, emptyList(), emptySet())
+        assertNull(sellFromDefaultPick(choices, TrestlyTarget("Chatting Address", "kaspa:chat", null), pickedByPerson = true))
     }
 
     @Test
     fun `Buy kUSDT's default is the Chatting Address only when nothing else can pay`() {
         val live = listOf(entry(2, kas = SwapService.kasKeptForBuy, hidden = false))
-        val choices = sellFromChoices(false, "kaspa:chat", "Chatting Address", 500_000_000L, live, emptyList(), emptySet())
-        assertEquals("kaspa:chat", sellFromDefaultPick(false, choices, null, pickedByPerson = false)?.address)
+        val choices = sellFromChoices("kaspa:chat", "Chatting Address", 500_000_000L, live, emptyList(), emptySet())
+        assertEquals("kaspa:chat", sellFromDefaultPick(choices, null, pickedByPerson = false)?.address)
     }
 
     // N2

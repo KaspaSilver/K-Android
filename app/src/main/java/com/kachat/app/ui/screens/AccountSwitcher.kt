@@ -1,29 +1,45 @@
 package com.kachat.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,23 +51,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.kachat.app.R
 import com.kachat.app.services.SavedAccountAvatars
 import com.kachat.app.services.WalletManager
+import com.kachat.app.ui.components.floatingPanelGlass
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.KaspaNetwork
@@ -60,9 +80,8 @@ import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Switching accounts (iOS 8cb4c88e, owner 2026-11-24): the glass chip beside Profile's title opens
-// a half sheet of the accounts saved on this phone; tap one to switch. The sign-in screen shows
-// each account's picture beside its name. The pictures are each account's own avatar, saved on
+// Switching accounts (iOS 1de489f0, owner 2026-12-03): hold the dock's Profile and slide to one of the
+// accounts saved on this phone (AccountMenu). The sign-in screen shows each account's picture beside its name. The pictures are each account's own avatar, saved on
 // the phone while that account was signed in (SavedAccountAvatars), so neither screen looks up
 // another address.
 
@@ -167,21 +186,6 @@ private var lastRecordedAvatar: String? = null
 /** What [SavedAccountAvatarRecorder] asks for: the saved file's 144-pixel square. */
 private const val SAVED_AVATAR_PIXELS = 144
 
-/**
- * The chip's words (iOS `ProfileAccountChip.label`): your username, cut in the middle past 18
- * characters so the chip stays beside the title, else your address short ("qzvr…l9ug").
- */
-internal fun profileChipLabel(address: String, username: String?): String {
-    if (address.isEmpty()) return ""
-    if (username != null) {
-        if (username.length <= 18) return username
-        return "${username.take(9)}…${username.takeLast(7)}"
-    }
-    val body = address.substringAfter(':')
-    if (body.length <= 10) return body
-    return "${body.take(4)}…${body.takeLast(4)}"
-}
-
 /** The signed-in account first, then the rest as the sign-in screen lists them. */
 internal fun accountsCurrentFirst(accounts: List<WalletManager.Account>, current: String?): List<WalletManager.Account> {
     if (current.isNullOrEmpty()) return accounts
@@ -190,51 +194,8 @@ internal fun accountsCurrentFirst(accounts: List<WalletManager.Account>, current
 }
 
 /**
- * The account switcher at Profile's top left (iOS 824a30bb `ProfileAccountChip`, owner
- * 2026-11-26): your picture with a switch symbol, in glass (it was a chip with your username
- * beside the title); a tap opens [AccountSwitcherSheet]. TalkBack reads your username or short
- * address.
- */
-@Composable
-fun ProfileAccountChip(address: String) {
-    val haptic = com.kachat.app.util.rememberHaptics()
-    var showSwitcher by remember { mutableStateOf(false) }
-    // re-read when a name lands
-    val identityRevision by com.kachat.app.services.kachatnames.KachatNamesRegistry.identityRevision.collectAsState()
-    val label = remember(address, identityRevision) {
-        profileChipLabel(address, if (address.isEmpty()) null else com.kachat.app.util.UsernameMention.handle(address))
-    }
-    val hint = stringResource(R.string.switch_account)
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .toolbarGlass()
-            .clickable(role = Role.Button, onClickLabel = hint) {
-                haptic(com.kachat.app.util.IosHaptic.SELECTION)
-                showSwitcher = true
-            }
-            .semantics(mergeDescendants = true) { contentDescription = label }
-            .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ContactAvatar(imageUrl = null, fallbackText = label, size = 26.dp, address = address.takeIf { it.isNotEmpty() })
-        // iOS's arrow.triangle.2.circlepath, footnote bold, in the accent colour
-        Icon(
-            Icons.Filled.Sync,
-            contentDescription = null,
-            tint = KaspaTeal,
-            modifier = Modifier.size(16.dp),
-        )
-    }
-    if (showSwitcher) {
-        AccountSwitcherSheet(onDismiss = { showSwitcher = false })
-    }
-}
-
-/**
  * Share Profile beside Profile's title (iOS 824a30bb `ProfileShareChip`, owner 2026-11-26), in
- * the same glass as the switcher: the share icon and "Share Profile".
+ * glass: the share icon and "Share Profile".
  */
 @Composable
 fun ProfileShareChip(onClick: () -> Unit) {
@@ -265,17 +226,19 @@ fun ProfileShareChip(onClick: () -> Unit) {
     }
 }
 
-/** A row's least height; a long name or larger text makes it taller (iOS 5d9bb760, audit
- *  2026-12-01 L30). */
-private const val SWITCHER_ROW_MIN_HEIGHT = 64
+/** From the bottom of the system bars to just above the dock (its 60dp bar and 12dp margin), as Kaspa
+ *  Hub's menu. */
+private val AccountMenuBottom = 80.dp
 
 /**
- * The half sheet behind Profile's account chip (iOS 8cb4c88e `AccountSwitcherSheet`): every
- * account saved on this phone, the signed-in one checked; tap another to switch to it (Log Out,
- * then sign in, as the sign-in screen does). Add Another Account logs out to the sign-in screen.
+ * Holding the dock's Profile (iOS 1de489f0 `AccountMenu`, owner 2026-12-03; a button on Profile and a half
+ * sheet before): the accounts saved on this phone in a panel over it, the signed-in one checked, and Add
+ * Another Account. Slide to one and let go ([slide]), or let go on Profile and tap one. Picking one is Log
+ * Out, then sign in, as the sign-in screen does; Add Another Account logs out to that screen. Laid over
+ * the tabs, dock and all.
  */
 @Composable
-fun AccountSwitcherSheet(onDismiss: () -> Unit) {
+fun AccountMenu(slide: HubMenuSlide, isPresented: Boolean, onDismiss: () -> Unit) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
     val haptic = com.kachat.app.util.rememberHaptics()
@@ -285,113 +248,129 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
     val biometricLogin by walletViewModel.biometricAccountLoginEnabled.collectAsState()
     val isAccountActionRunning by walletViewModel.isAccountActionRunning.collectAsState()
     val accounts = remember(allAccounts, currentAddress) { accountsCurrentFirst(allAccounts, currentAddress) }
-    var switching by remember { mutableStateOf(false) }
     var keysMissing by remember { mutableStateOf(false) }
-    var showLogOutConfirm by remember { mutableStateOf(false) }
+    var confirmAddAnother by remember { mutableStateOf(false) }
     val fallbackName = stringResource(R.string.saved_account)
 
     fun isCurrent(account: WalletManager.Account): Boolean =
         currentAddress?.let { KaspaNetwork.isSameAccount(account.address, it) } == true
 
-    fun switchTo(account: WalletManager.Account) {
-        if (switching || isAccountActionRunning) return
-        if (isCurrent(account)) {
-            onDismiss()
+    /** A saved account, or null for Add Another Account. */
+    fun pick(account: WalletManager.Account?) {
+        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+        onDismiss()
+        if (account == null) {
+            confirmAddAnother = true
             return
         }
+        if (isAccountActionRunning || isCurrent(account)) return
         if (!walletViewModel.hasKeysOnThisPhone(account.address)) {
             keysMissing = true
             return
         }
-        haptic(com.kachat.app.util.IosHaptic.SELECTION)
-        val go = {
-            switching = true
-            // dismissed first: the tabs this sheet sits on are rebuilt for the new account
-            onDismiss()
-            walletViewModel.switchToSavedAccount(account.address)
-        }
         if (biometricLogin) {
-            val alias = account.name.trim().ifEmpty { fallbackName }
             context.authenticateWithDeviceCredential(
-                title = context.getString(R.string.unlock_to_sign_in_to, alias),
-                onSuccess = { go() },
+                title = context.getString(R.string.unlock_to_sign_in_to, account.name.trim().ifEmpty { fallbackName }),
+                onSuccess = { walletViewModel.switchToSavedAccount(account.address) },
                 onFailure = {},
             )
         } else {
-            go()
+            walletViewModel.switchToSavedAccount(account.address)
         }
     }
 
-    ActionSheetContainer(
-        title = stringResource(R.string.accounts_title),
-        subtitle = null,
-        onDismiss = { if (!switching) onDismiss() },
-    ) {
-        // No scroll of its own: the sheet wraps every row and scrolls once they're taller than
-        // the screen (iOS 5d9bb760, audit 2026-12-01 L30).
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    BackHandler(enabled = isPresented) { onDismiss() }
+    LaunchedEffect(isPresented) { if (!isPresented) slide.panel.highlighted = null }
+    LaunchedEffect(slide.released) {
+        val row = slide.released ?: return@LaunchedEffect
+        slide.released = null
+        if (row == accounts.size) pick(null) else accounts.getOrNull(row)?.let { pick(it) }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val panelWidth = minOf(maxWidth * 0.7f, 300.dp)
+        val maxPanelHeight = maxHeight * 0.5f
+        AnimatedVisibility(
+            visible = isPresented,
+            enter = fadeIn(spring(dampingRatio = 0.85f, stiffness = 400f)),
+            exit = fadeOut(spring(dampingRatio = 0.85f, stiffness = 400f)),
         ) {
-            accounts.forEach { account ->
-                val current = isCurrent(account)
-                val alias = account.name.trim().ifEmpty { fallbackName }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = SWITCHER_ROW_MIN_HEIGHT.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surface)
-                        .border(1.5.dp, if (current) KaspaTeal.copy(alpha = 0.7f) else Color.Transparent, RoundedCornerShape(14.dp))
-                        .clickable(enabled = !switching) { switchTo(account) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SavedAccountAvatar(address = account.address, name = alias, size = 42.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
+            // a tap outside, the dock included, closes it
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = com.kachat.app.ui.components.PANEL_DIM))
+                    .clickable(enabled = isPresented, interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+            )
+        }
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val origin = TransformOrigin(if (rtl) 0f else 1f, 1f)
+        AnimatedVisibility(
+            visible = isPresented,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = AccountMenuBottom)
+                // before its scaling: where it rests when open, for a finger sliding from the dock
+                .onGloballyPositioned(slide.panel::note),
+            enter = scaleIn(spring(dampingRatio = 0.82f, stiffness = 380f), initialScale = 0.4f, transformOrigin = origin) +
+                fadeIn(spring(dampingRatio = 0.82f, stiffness = 380f)),
+            exit = scaleOut(spring(dampingRatio = 0.85f, stiffness = 420f), targetScale = 0.4f, transformOrigin = origin) +
+                fadeOut(spring(dampingRatio = 0.85f, stiffness = 420f)),
+        ) {
+            val rowsScroll = rememberScrollState()
+            androidx.compose.runtime.SideEffect { slide.panel.scrolled = { rowsScroll.value.toFloat() } }
+            Column(
+                Modifier
+                    .width(panelWidth)
+                    .heightIn(max = maxPanelHeight)
+                    .floatingPanelGlass()
+                    .verticalScroll(rowsScroll),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Spacer(Modifier.height(6.dp))
+                accounts.forEachIndexed { index, account ->
+                    val alias = account.name.trim().ifEmpty { fallbackName }
+                    AccountMenuRow(slide, index, enabled = isPresented, onClick = { pick(account) }) {
+                        SavedAccountAvatar(address = account.address, name = alias, size = 34.dp)
+                        MiddleEllipsisText(
                             alias,
                             color = colors.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
                         )
-                        MiddleEllipsisText(
-                            account.address,
-                            color = colors.textSecondary,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                        )
+                        if (isCurrent(account)) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = stringResource(R.string.account_signed_in),
+                                tint = KaspaTeal,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    if (current) {
-                        Icon(
-                            Icons.Filled.CheckCircle,
-                            contentDescription = stringResource(R.string.account_signed_in),
-                            tint = KaspaTeal,
-                            modifier = Modifier.size(22.dp),
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    color = colors.textTertiary.copy(alpha = 0.5f),
+                )
+                AccountMenuRow(slide, accounts.size, enabled = isPresented, onClick = { pick(null) }) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(KaspaTeal.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.Add, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp)) }
+                    Box(Modifier.weight(1f)) {
+                        KachatFitText(
+                            stringResource(R.string.add_another_account),
+                            color = colors.textPrimary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            minScale = 0.7f,
                         )
                     }
                 }
+                Spacer(Modifier.height(6.dp))
             }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(enabled = !switching) { showLogOutConfirm = true },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.AddCircleOutline, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(R.string.add_another_account),
-                color = KaspaTeal,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
         }
     }
 
@@ -408,25 +387,51 @@ fun AccountSwitcherSheet(onDismiss: () -> Unit) {
         )
     }
 
-    if (showLogOutConfirm) {
+    if (confirmAddAnother) {
         com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showLogOutConfirm = false },
+            onDismissRequest = { confirmAddAnother = false },
             title = { Text(stringResource(R.string.add_another_account_confirm_title), color = colors.textPrimary) },
             text = { Text(stringResource(R.string.add_another_account_confirm_message), color = colors.textPrimary) },
             confirmButton = {
                 TextButton(onClick = {
-                    showLogOutConfirm = false
-                    onDismiss()
+                    confirmAddAnother = false
                     walletViewModel.logout()
                 }) {
                     Text(stringResource(R.string.log_out), color = KaspaTeal)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogOutConfirm = false }) {
+                TextButton(onClick = { confirmAddAnother = false }) {
                     Text(stringResource(R.string.cancel), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
                 }
             },
         )
     }
+}
+
+/** One choice of [AccountMenu], lit while a finger slides over it. */
+@Composable
+private fun AccountMenuRow(
+    slide: HubMenuSlide,
+    index: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        Modifier
+            .onGloballyPositioned { coordinates ->
+                val top = coordinates.positionInParent().y
+                slide.panel.rows[index] = top..(top + coordinates.size.height)
+            }
+            .padding(horizontal = 6.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(KaspaTeal.copy(alpha = if (slide.panel.highlighted == index) 0.22f else 0f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
 }

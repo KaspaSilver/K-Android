@@ -92,9 +92,9 @@ class KaPostTipSender @Inject constructor(
      * Whether [address] is the author of [tip]'s post. Who wrote a feed post comes from the
      * indexer, which carries no signature, so a lying one could relabel someone's popular post
      * with its own key and collect the tips. The address must be the one the named key makes,
-     * and when the chain has the post's transaction its signed author must be that key. A chain
-     * that doesn't answer (or has no such post yet) doesn't stop the tip, which goes to the
-     * person the post names, as before.
+     * and the chain's record of the post's transaction must be signed by that key. A chain that
+     * doesn't answer (or has no such post yet) stops the tip: it goes only to the post's signed
+     * author, read from chain first (iOS f5def5c8, K Desktop's audit).
      */
     /** [authorMatches] for a tip that doesn't go through [send]: a kUSDT tip on a post is checked
      *  the same way before its send opens (audit 2026-11-27 B1), so a lying indexer can't steer
@@ -117,12 +117,17 @@ class KaPostTipSender @Inject constructor(
             throw e
         } catch (_: Exception) {
             null
-        } ?: return true
-        return KaPostsChainPosts.xOnly(record.authorPubkey) == KaPostsChainPosts.xOnly(tip.authorPubkey)
+        } ?: return false
+        return chainRecordMatches(record.authorPubkey, tip)
     }
 
-    private companion object {
+    internal companion object {
         const val CHAIN_CHECK_TIMEOUT_MS = 6_000L
+
+        /** The chain record is [tip]'s post as named: signed by its author (iOS f5def5c8 compares
+         *  the record's author with the post's, nothing else). */
+        fun chainRecordMatches(recordAuthorPubkey: String, tip: KaPostTip): Boolean =
+            KaPostsChainPosts.xOnly(recordAuthorPubkey) == KaPostsChainPosts.xOnly(tip.authorPubkey)
     }
 
     /**

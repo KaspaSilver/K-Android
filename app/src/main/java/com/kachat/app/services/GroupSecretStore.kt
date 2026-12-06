@@ -199,13 +199,22 @@ class GroupSecretStore @Inject constructor(
     fun loadInvites(walletAddress: String): List<PendingGroupInvite> {
         val json = sharedPrefs.getString(invitesKey(walletAddress), null) ?: return emptyList()
         val decoded = try { gson.fromJson<List<PendingGroupInvite>>(json, invitesType) } catch (e: Exception) { null }
-        return decoded.orEmpty().filter { it.roots.isNotEmpty() }
+        val held = decoded.orEmpty().filter { it.roots.isNotEmpty() }
+        // Audit 2026-12-05 M4: a store grown before the limits is cut back to them and written
+        // back, so it heals on the next read. Joined groups' bags are never touched here.
+        val trimmed = runCatching { GroupInviteLimits.trim(held) }.getOrDefault(held)
+        if (GroupInviteLimits.changed(held, trimmed)) saveInvites(walletAddress, trimmed)
+        return trimmed
     }
 
     /** Read-change-write as one step: the live scan, catch-up and a push all reach this at once. */
     @Synchronized
     fun updateInvites(walletAddress: String, change: (List<PendingGroupInvite>) -> List<PendingGroupInvite>) {
-        val next = change(loadInvites(walletAddress))
+        val changed = change(loadInvites(walletAddress))
+        saveInvites(walletAddress, runCatching { GroupInviteLimits.trim(changed) }.getOrDefault(changed))
+    }
+
+    private fun saveInvites(walletAddress: String, next: List<PendingGroupInvite>) {
         if (next.isEmpty()) {
             sharedPrefs.edit().remove(invitesKey(walletAddress)).apply()
         } else {

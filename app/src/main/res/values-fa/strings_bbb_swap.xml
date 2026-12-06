@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap: From on a Kaspa sale; Import Address (iOS bbb15042) -->
+<resources>
+    <string name="swapbb_another_wallet">کیف پول دیگر</string>
+    <string name="swapbb_another_wallet_sub">کاسپا در کیف پولی بیرون از K است. از همان‌جا به یک آدرس و کد QR پرداخت می‌کنید.</string>
+    <string name="swapbb_most_can_send">بیشترین مقداری که %1$s می‌تواند بفرستد، پس از کارمزد شبکه، %2$s است.</string>
+    <string name="swapbb_another_wallet_note">سوآپ یک آدرس و کد QR می‌دهد تا از کیف پول دیگرتان پرداخت کنید. اگر ChangeNOW مجبور شود کاسپا را برگرداند، به آدرس گفتگوی شما می‌آید.</string>
+    <string name="swapbb_send_at_least">دست‌کم %1$s بفرستید.</string>
+    <string name="swapbb_fetching_transactions_n">در حال دریافت تراکنش‌ها… (%1$d)</string>
+</resources>

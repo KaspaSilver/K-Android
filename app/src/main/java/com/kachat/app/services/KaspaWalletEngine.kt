@@ -252,7 +252,12 @@ class KaspaWalletEngine @Inject constructor(
          *  ([SourceEmptiedRule], iOS 46bde0ad `sendEmptiesSource`), and the address its change
          *  goes to. */
         onSourceEmptied: ((emptied: Boolean, changeAddress: String) -> Unit)? = null,
+        /** Asked once this send's turn comes (inside [sendMutex], after any send it queued behind):
+         *  false sends nothing, with [SendAccountChangedException] (iOS f5def5c8 `expectedSender`,
+         *  audit 2026-12-05 L12). */
+        stillWanted: (() -> Boolean)? = null,
     ): Result<String> = sendMutex.withLock {
+        if (stillWanted != null && !stillWanted()) return Result.failure(SendAccountChangedException())
         try {
             // A quantum-safe input carries its redeem script after the signature, so every input
             // is priced at that bigger size.

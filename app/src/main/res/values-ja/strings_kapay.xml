@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">名前だけが変わります。取引はそのまま残ります。</string>
     <string name="kp_open_in_explorer">エクスプローラーで開く</string>
     <string name="kp_open_trestly">Trestly を開く</string>
-    <string name="kp_opens_address_on_explorer">選択したブロックエクスプローラーでこのアドレスを開きます。</string>
     <string name="kp_opens_transaction_on_explorer">この取引をブロックエクスプローラーで開きます。</string>
     <string name="kp_pool_shares">プールシェア</string>
     <string name="kp_portfolio_name_6d123">ポートフォリオ名</string>
     <string name="kp_portfolio_value_37958">ポートフォリオの評価額</string>
-    <string name="kp_public_half_for_anyone">このアドレスの公開部分です。求められたら誰にでも渡せます。</string>
     <string name="kp_range_1d">1日</string>
     <string name="kp_range_1m">1か月</string>
     <string name="kp_range_1w">1週</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">使用済み</string>
     <string name="kp_value_8dce1">評価額</string>
     <string name="kp_value_over_time_9c398">時間経過による価値</string>
-    <string name="kp_view_public_key">公開鍵を表示</string>
     <string name="kp_waiting_for_a_price_c88b2">価格を待っています...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">監視専用です。送金はできませんが、このアカウントのすべてのアドレスが公開されます。</string>
     <string name="kp_which_address_should_trestly_use">Trestly で使うアドレスは？</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">ファイルから取引を読み込みます。</string>
     <string name="pnc_import_sub">Nextcloud から CSV ファイルを選びます。</string>
     <string name="portfolio">ポートフォリオ</string>
-    <string name="portfolio_add_chatting_address">チャットアドレスを追加</string>
-    <string name="portfolio_add_chatting_address_sub">チャットアドレスの購入・売却と、支払ったすべてのネットワーク手数料。</string>
     <string name="portfolio_fees_count_loading">取引：%1$d 件。一部の価格はまだ読み込み中です。</string>
     <string name="portfolio_fees_count_priced">取引：%1$d 件、各日の価格で計算。</string>
     <string name="portfolio_fees_counted">。集計したネットワーク手数料：%1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">取引</string>
     <string name="kp_compound_utxos_description_kc">このアドレスのすべてのUTXOを1つにまとめ、今後の送信で必要な入力の数を減らします。</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">同じ単語を使う他のアプリにも同じ kUSDT が表示され、送ることもできます。スワップはここで行います。</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">KASとkUSDTのスワップやプールへの追加は、ウォレットタブの「ステーブルコインをスワップ」でkUSDTを選んでください。選んだアドレスにつながった状態で、Trestly自身のサイトがK内で開きます。</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Kが追加すると、ほかのステーブルコインもここに表示されます。</string>
     <string name="kp_on_trestly_inside_kachat_kc">K内のTrestlyで</string>
     <string name="kp_reveals_next_unused_address_account_kc">このアカウントの次の未使用アドレスを表示します。</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">選択中: %1$s（%2$d UTXO）</string>
     <string name="kp_something_went_wrong_kc">問題が発生しました</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">これはKのウォッチリストから削除するだけです。KasSignerデバイスや保有する資金には影響しません。</string>
-    <string name="kp_token_empty_state_swap_kc">新しいアドレスで受け取るか、ウォレットタブの「ステーブルコインをスワップ」で購入してください。</string>
     <string name="kp_trestly_asks_kachat_to_kc">TrestlyがKに依頼：</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">TrestlyのプールコードをKで起動できませんでした。</string>
     <string name="kp_trestly_pool_note_kc">K内でTrestly自身のコードが作成・確認します。先にプールが動いて減った場合はKが再確認します。この見積もりの99%を下回ることはありません。</string>

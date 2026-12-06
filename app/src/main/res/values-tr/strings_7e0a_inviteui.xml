@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">Davetlerin</string>
+    <string name="invui7e_couldnt_make">Davet Yapılamadı</string>
+    <string name="invui7e_shared_pot">Ortak Havuz</string>
+    <string name="invui7e_pot_note">Her davet buradan çıkar. Herkes ekleyebilir ve ağ davetlerden başka hiçbir şeyin çıkmasına izin vermez: her kullanıcı adı için haftada bir, en fazla 5 saklanır. 30 günde kimsenin açmadığı davet havuza geri döner. Bir kullanıcı adını yenilemek, satışa koymak veya taşımak sayacını sıfırlar.</string>
+    <string name="invui7e_invites_ready">Davetler Hazır</string>
+    <string name="invui7e_each_gives">Her biri yeni birine başlangıç için ortak havuzdan %1$s verir.</string>
+    <string name="invui7e_own_a_username">Davet yapmak için bir kullanıcı adın olmalı: haftada bir, en fazla 5 saklanır.</string>
+    <string name="invui7e_next_one_comes">Sonraki %1$s gelir.</string>
+    <string name="invui7e_add_to_the_pot">Havuza Ekle</string>
+    <string name="invui7e_making">Hazırlanıyor…</string>
+    <string name="invui7e_invite_someone">Birini Davet Et</string>
+    <string name="invui7e_keep_note">Hazır davetler: %1$s. Bu kullanıcı adını yenilemek, satışa koymak veya taşımak sayacını sıfırlar, o yüzden önce onları ayır.</string>
+    <string name="invui7e_keeping">Ayrılıyor…</string>
+    <string name="invui7e_keep_them">Ayır</string>
+    <string name="invui7e_invite">Davet Et</string>
+    <string name="invui7e_going_back">Açılmadı. Havuza geri dönüyor.</string>
+    <string name="invui7e_not_opened_yet">Henüz açılmadı. %1$s tarihinde havuza geri döner.</string>
+    <string name="invui7e_back_in_the_pot">Havuza geri döndü</string>
+    <string name="invui7e_for_someone_new">Yeni biri için %1$s</string>
+    <string name="invui7e_qr_note">Bağlantıyı henüz K\'de olmayan birine gönder ya da taratmasını sağla. İlk açan Kaspa\'yı alır, o yüzden herkese açık paylaşma.</string>
+    <string name="invui7e_cancel_this_invite">Bu Daveti İptal Et</string>
+    <string name="invui7e_cancel_this_invite_q">Bu Davet İptal Edilsin mi?</string>
+    <string name="invui7e_cancel_note">Bağlantısı ve QR kodu çalışmaz olur, Kaspa sana değil ortak havuza geri döner.</string>
+    <string name="invui7e_say_hi">Merhaba De</string>
+    <string name="invui7e_still_on_its_way">Bu davet hâlâ yolda. Biraz bekle.</string>
+    <string name="invui7e_invited_you_by">%1$s seni K\'ye davet etti, başlangıç için %2$s ile.</string>
+    <string name="invui7e_invited_you">K\'ye davet edildin, başlangıç için %1$s ile.</string>
+    <string name="invui7e_its_yours">Senin. Sohbet Adresinde duruyor ve ilk mesajlarını ödüyor.</string>
+    <string name="invui7e_already_opened">Bu davet zaten açılmış.</string>
+    <string name="invui7e_went_back">Bu davet zamanında açılmadı, bu yüzden geri döndü.</string>
+    <string name="invui7e_onboarding_banner">K\'ye davet edildin, başlangıç için biraz Kaspa ile. Açmak için bir hesap oluştur.</string>
+    <string name="invui7e_becomes_invites">Yeni insanlar için davetlere dönüşür. Kimse geri alamaz, sen de.</string>
+</resources>

@@ -27,6 +27,9 @@ internal class PcmVoiceRecorder private constructor(
     @Volatile private var failure: Throwable? = null
     private val thread = Thread({ run() }, "PcmVoiceRecorder")
 
+    /** A call or another app has the microphone: what comes in is silence (iOS f5def5c8 L11). */
+    val isSilenced: Boolean get() = audioRecord.isSilencedByAnother()
+
     private fun start() {
         thread.start()
     }
@@ -107,3 +110,11 @@ internal class PcmVoiceRecorder private constructor(
         }
     }
 }
+
+/**
+ * A call or another app took the microphone, and this recording gets silence meanwhile (Android 10+ silences the
+ * other client rather than stopping it): the composer says "Recording stopped" (iOS f5def5c8, audit 2026-12-05 L11).
+ */
+internal fun AudioRecord.isSilencedByAnother(): Boolean =
+    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+        runCatching { activeRecordingConfiguration?.isClientSilenced == true }.getOrDefault(false)

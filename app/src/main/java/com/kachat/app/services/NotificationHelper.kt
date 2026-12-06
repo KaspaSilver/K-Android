@@ -32,6 +32,7 @@ class NotificationHelper @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: AppSettingsRepository,
     private val walletManager: WalletManager,
+    private val senderPictures: SenderPictures,
 ) {
     /** The localized words a 1:1 banner body uses (dmNotificationText), in the app's language. */
     /** Banner text in the language picked in K, not the phone's: below Android 13 this
@@ -327,16 +328,27 @@ class NotificationHelper @Inject constructor(
         refreshOpenChat()
     }
 
+    /** Group threads on screen, newest last, as [contactHolds]. */
+    private val groupHolds = mutableListOf<String>()
+
     fun setActiveGroup(groupId: String?) {
-        activeGroupId.value = groupId
+        synchronized(groupHolds) {
+            if (groupId == null) groupHolds.clear() else groupHolds.add(groupId)
+            activeGroupId.value = groupId
+        }
         refreshOpenChat()
     }
 
-    /** [groupId]'s thread is leaving: the mark clears only if it is still that group's (iOS
-     *  46bde0ad `exitGroup(_:)`, audit 2026-12-01-3 C3). Group B's thread enters before group A's
-     *  disposes, and A's leave cleared B's mark, so B counted unread while on screen. */
+    /** [groupId]'s thread is leaving: only its own mark goes (iOS 46bde0ad `exitGroup(_:)`, audit
+     *  2026-12-01-3 C3). Group B's thread enters before group A's disposes, and A's leave cleared
+     *  B's mark, so B counted unread while on screen. The same group opened again (a notification)
+     *  as its old thread closes keeps its mark too (iOS 345a03c3 `activeGroupViewer`). */
     fun leaveGroup(groupId: String) {
-        if (!activeGroupId.compareAndSet(groupId, null)) return
+        synchronized(groupHolds) {
+            val index = groupHolds.lastIndexOf(groupId)
+            if (index >= 0) groupHolds.removeAt(index)
+            activeGroupId.value = groupHolds.lastOrNull()
+        }
         refreshOpenChat()
     }
 
@@ -388,6 +400,7 @@ class NotificationHelper @Inject constructor(
             ),
             dedupeTxId = dedupeTxId,
             opensMessageRequests = true,
+            sender = null,
         )
     }
 
@@ -404,6 +417,8 @@ class NotificationHelper @Inject constructor(
         /** The push's own banner (KaChatFirebaseMessagingService); else the app's, which never
          *  banners what a push already brought ([pushArrived]). */
         fromPush: Boolean = false,
+        /** Whose picture it shows ([SenderPictures], iOS bbb15042): null for a Message Request. */
+        sender: String? = contactId,
     ) {
         if (walletManager.isLoggedOut) return // signed out: no message text on this phone (iOS bfe9f022)
         // already looking at this conversation - only while K is on screen: a chat left open behind
@@ -450,6 +465,7 @@ class NotificationHelper @Inject constructor(
             .setSmallIcon(R.drawable.ic_kachat_logo)
             .setContentTitle(withoutBidiControls(title))
             .setContentText(withoutBidiControls(text))
+            .setLargeIcon(sender?.let { senderPictures.picture(it) })
             .addExtras(txIdExtras(dedupeTxId))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -557,6 +573,132 @@ class NotificationHelper @Inject constructor(
         } catch (_: SecurityException) {}
     }
 
+    /**
+     * A gift or invite this account gave was opened (iOS d866f750, thread `gifts`): "alice opened your gift: 5 KAS". From its
+     * push ([fromPush]), or K's own once it sees it opened, which shows only while K is open and never what the push already
+     * showed (iOS `InAppBanner.post`). One per transaction ([txId]). The tap opens K.
+     */
+    suspend fun showGiftOpened(title: String, text: String, txId: String, fromPush: Boolean) {
+        if (walletManager.isLoggedOut) return
+        if (!settings.notificationsEnabled.first()) return
+        val key = txId.trim().lowercase()
+        if (!fromPush && (!appForeground.value || pushArrived(key))) return
+        if (!claimTxId(key)) return
+        if (!fromPush && isShowing(key)) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            // the push's own type and thread, as a tap on one the system drew carries them (iOS b4ca4a7b, thread `gifts`)
+            putExtra(EXTRA_PUSH_TYPE, TYPE_GIFT_OPENED)
+            putExtra(EXTRA_THREAD_ID, THREAD_GIFTS)
+        }
+        val notificationId = "gift_opened:$key".hashCode()
+        val pendingIntent = PendingIntent.getActivity(
+            context, notificationId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val soundEnabled = settings.notificationSoundEnabled.first()
+        val vibrationEnabled = settings.notificationVibrationEnabled.first()
+        val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
+            .setSmallIcon(R.drawable.ic_kachat_logo)
+            .setContentTitle(withoutBidiControls(title))
+            .setContentText(withoutBidiControls(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(text)))
+            .addExtras(txIdExtras(key))
+            .setGroup("gifts")
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(!soundEnabled && !vibrationEnabled)
+            .setVibrate(if (vibrationEnabled) longArrayOf(0, 250, 250, 250) else longArrayOf(0))
+            .apply { if (!soundEnabled) setSound(null) }
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (_: SecurityException) {}
+    }
+
+    /**
+     * Someone new asked this account for a gift through its request pot (iOS b4ca4a7b NotificationService `gift_request`,
+     * thread [com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID]): "Gift Request", their message or "Someone
+     * new asked you for a gift." One per request ([key], its transaction). The tap opens Gift Requests.
+     */
+    suspend fun showGiftRequest(title: String, text: String, key: String) {
+        if (walletManager.isLoggedOut) return
+        if (!settings.notificationsEnabled.first()) return
+        val id = key.trim().lowercase()
+        if (!claimTxId(id)) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_PUSH_TYPE, TYPE_GIFT_REQUEST)
+            putExtra(EXTRA_THREAD_ID, com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID)
+        }
+        val notificationId = "gift_request:$id".hashCode()
+        val pendingIntent = PendingIntent.getActivity(
+            context, notificationId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val soundEnabled = settings.notificationSoundEnabled.first()
+        val vibrationEnabled = settings.notificationVibrationEnabled.first()
+        val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
+            .setSmallIcon(R.drawable.ic_kachat_logo)
+            .setContentTitle(withoutBidiControls(title))
+            .setContentText(withoutBidiControls(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(text)))
+            .addExtras(txIdExtras(id))
+            .setGroup(com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(!soundEnabled && !vibrationEnabled)
+            .setVibrate(if (vibrationEnabled) longArrayOf(0, 250, 250, 250) else longArrayOf(0))
+            .apply { if (!soundEnabled) setSound(null) }
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (_: SecurityException) {}
+    }
+
+    /**
+     * A send on hold that can leave now, or one nobody started here (iOS bbb15042, thread `money-rules`): the tap opens
+     * Wallet > Covenants. Shown signed out too: the send still leaves only once K is open. [id] names it for
+     * [cancelMoneyRules]; [accountName] with more than one account on the phone.
+     */
+    suspend fun showMoneyRules(id: String, title: String, text: String, accountName: String? = null) {
+        if (!settings.notificationsEnabled.first()) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_MONEY_RULES, true)
+        }
+        val notificationId = id.hashCode()
+        val pendingIntent = PendingIntent.getActivity(
+            context, notificationId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val soundEnabled = settings.notificationSoundEnabled.first()
+        val vibrationEnabled = settings.notificationVibrationEnabled.first()
+        val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
+            .setSmallIcon(R.drawable.ic_kachat_logo)
+            .setContentTitle(withoutBidiControls(title))
+            .setContentText(withoutBidiControls(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(text)))
+            .apply { accountName?.takeIf { it.isNotBlank() }?.let { setSubText(withoutBidiControls(it)) } }
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(!soundEnabled && !vibrationEnabled)
+            .setVibrate(if (vibrationEnabled) longArrayOf(0, 250, 250, 250) else longArrayOf(0))
+            .apply { if (!soundEnabled) setSound(null) }
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (_: SecurityException) {}
+    }
+
+    /** Takes [showMoneyRules]' notification down: the send has left, or come back. */
+    fun cancelMoneyRules(id: String) {
+        runCatching { NotificationManagerCompat.from(context).cancel(id.hashCode()) }
+    }
+
     /** The extras that name a notification's transaction ([isShowing]). */
     private fun txIdExtras(txId: String?): android.os.Bundle =
         android.os.Bundle().apply { txId?.takeIf { it.isNotBlank() }?.let { putString(EXTRA_TX_ID, it) } }
@@ -579,8 +721,11 @@ class NotificationHelper @Inject constructor(
         text: String,
         dedupeTxId: String? = null,
         targetGroupId: String? = groupId,
-        /** The line under the title (iOS `content.subtitle`), for a banner whose body doesn't name the sender. */
-        subtitle: String? = null,
+        /** Who wrote it, and what K calls them: the title then, with their picture, and the group's
+         *  name ([title]) beside K's own (iOS bbb15042 `MessageNotification.dressed`). Null for a
+         *  push that doesn't say. */
+        sender: String? = null,
+        senderName: String? = null,
         /** A later part of a photo or voice note: no sound, vibration or heads-up (see [show]). */
         quiet: Boolean = false,
         /** The push's own banner; else the app's, skipped when the push came already (see [show]). */
@@ -616,9 +761,10 @@ class NotificationHelper @Inject constructor(
         val channelId = channelFor(soundEnabled, vibrationEnabled)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(withoutBidiControls(title))
+            .setContentTitle(withoutBidiControls(senderName?.takeIf { it.isNotBlank() } ?: title))
             .setContentText(withoutBidiControls(text))
-            .setSubText(subtitle?.let { withoutBidiControls(it) })
+            .setSubText(senderName?.takeIf { it.isNotBlank() }?.let { withoutBidiControls(title) })
+            .setLargeIcon(sender?.let { senderPictures.picture(it) })
             .addExtras(txIdExtras(dedupeTxId))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -793,6 +939,17 @@ class NotificationHelper @Inject constructor(
         /** With [EXTRA_KACHAT_NAME] on a name push: .kachat opens even when the push names no
          *  name (iOS 428a797b: a tapped name push opens .kachat). */
         const val EXTRA_OPEN_KACHAT = "open_kachat"
+        /** On a covenant's notification ([showMoneyRules]): Wallet > Covenants opens (iOS bbb15042). */
+        const val EXTRA_OPEN_MONEY_RULES = "open_money_rules"
+
+        /** On K's own gift notifications ([showGiftOpened], [showGiftRequest]): the push's `type` and `thread_id`, the
+         *  same keys a push the system drew carries, so one tap route serves both (iOS b4ca4a7b). */
+        const val EXTRA_PUSH_TYPE = "type"
+        const val EXTRA_THREAD_ID = "thread_id"
+        const val TYPE_GIFT_OPENED = "gift_opened"
+        const val TYPE_GIFT_REQUEST = "gift_request"
+        /** A gift or invite opened: its tap opens Kaspa Gifts (iOS d866f750 thread `gifts`). */
+        const val THREAD_GIFTS = "gifts"
 
         /** Set instead of [EXTRA_GROUP_ID] when the notification has no resolvable local group —
          *  the tap opens the Chats list rather than a `group_chat/<id>` route that would resolve

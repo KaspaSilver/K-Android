@@ -17,6 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -61,9 +63,12 @@ import com.kachat.app.util.rememberHaptics
 import com.kachat.app.viewmodels.TokenViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 
-/** What the Wallet tab's Send picked: Kaspa, or a token. */
+/** What the Wallet tab's Send picked: Kaspa, a token, or a Kaspa Gift. */
 private sealed class SendAssetChoice {
     object Kaspa : SendAssetChoice()
+
+    /** Kaspa behind a link, yours again if nobody opens it (iOS bbb15042). */
+    object Gift : SendAssetChoice()
     data class Token(val token: WalletToken) : SendAssetChoice()
 }
 
@@ -110,6 +115,19 @@ fun SendAssetChooser(
                             title = stringResource(R.string.chats_send_kaspa),
                             viewModel = walletViewModel,
                             onDone = close,
+                        )
+                    }
+                }
+                SendAssetChoice.Gift -> {
+                    val from = chattingAddress
+                    if (from != null) {
+                        SpendingAddressSendFlow(
+                            fromAddress = from,
+                            balanceSompi = chattingBalance,
+                            title = stringResource(R.string.covuibb_gift_kaspa),
+                            viewModel = walletViewModel,
+                            onDone = close,
+                            isGift = true,
                         )
                     }
                 }
@@ -167,6 +185,17 @@ private fun SendAssetChooserList(
                     amount = balance?.let { TokenAmount.amount(it, token) },
                 ) { onPick(SendAssetChoice.Token(token)) }
             }
+            SendAssetOption(
+                icon = {
+                    Box(Modifier.size(44.dp).background(KaspaTeal.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+                    }
+                },
+                title = stringResource(R.string.covuibb_gift_kaspa),
+                subtitle = stringResource(R.string.covuibb_gift_kaspa_note),
+                amount = "",
+                subtitleLines = 3,
+            ) { onPick(SendAssetChoice.Gift) }
         }
         // Cancel, pinned at the bottom on the bar
         Box(
@@ -200,6 +229,7 @@ private fun SendAssetOption(
     subtitle: String,
     amount: String?,
     trailingBusy: Boolean = false,
+    subtitleLines: Int = 1,
     onClick: () -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -215,7 +245,7 @@ private fun SendAssetOption(
         icon()
         Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
             Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(subtitle, color = colors.textSecondary, fontSize = 12.sp, maxLines = 1)
+            Text(subtitle, color = colors.textSecondary, fontSize = 12.sp, maxLines = subtitleLines)
         }
         if (trailingBusy) {
             IosActivityIndicator(modifier = Modifier.size(14.dp))
@@ -226,18 +256,16 @@ private fun SendAssetOption(
 }
 
 /**
- * A 1:1 chat's Send Dollars (iOS `DollarTokenChooser`, owner's design 2026-11-20), the chat "+"
- * sheet's step: "Which stablecoin are you sending?", each dollar token with its balance. Only kUSDT
+ * A 1:1 chat's Send Dollars (iOS `DollarTokenChooser`, owner's design 2026-11-20), the half sheet
+ * after the chat's +: "Which stablecoin are you sending?", each dollar token with its balance. Only kUSDT
  * today; built as a list so other stablecoins join it later. A pick ([onPick]) goes on to
  * [TokenSendScreen] with the chat as the recipient. Opening it runs Discover for each one (every
  * address through 20 past the last), unless one ran in the last 5 minutes, so kUSDT that arrived
- * anywhere since is found on the spot. Its own half sheet: [onBack] to the "+" options,
- * [onDismiss] when swiped away.
+ * anywhere since is found on the spot. [onDismiss]: Cancel, or swiped away.
  */
 @Composable
 fun DollarTokenChooser(
     onPick: (WalletToken) -> Unit,
-    onBack: () -> Unit,
     onDismiss: () -> Unit,
     tokenViewModel: TokenViewModel = hiltViewModel(),
 ) {
@@ -269,8 +297,54 @@ fun DollarTokenChooser(
                 onPick(token)
             }
         }
-        TextButton(onClick = onBack) {
-            Text(stringResource(R.string.back), color = KaspaTeal, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        TextButton(onClick = onDismiss) {
+            Text(stringResource(R.string.cancel), color = KaspaTeal, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+    }
+}
+
+/**
+ * The chat's + panel opened (iOS b4ca4a7b `lookUpDollarBalances`, audit 2026-12-05-2 M10): Discover for
+ * each dollar token, as [DollarTokenChooser] did on opening (one that ran in the last 5 minutes counts).
+ * The panel's Send Dollars rows are drawn again with what it finds ([dollarTokenItems] reads the balances,
+ * and [com.kachat.app.ui.components.PanelMenu.refresh] puts them in the open panel); before, they copied
+ * the balance once, before anything had looked kUSDT up, and read "--".
+ */
+@Composable
+fun rememberDollarBalanceLookup(tokenViewModel: TokenViewModel = hiltViewModel()): () -> Unit =
+    remember(tokenViewModel) {
+        { tokenViewModel.tokens.filter { it.isDollarStable }.forEach { tokenViewModel.discoverIfStale(it) } }
+    }
+
+/**
+ * Send Dollars' next step in a chat's + panel (iOS 4b37172c `dollarItems`, owner 2026-12-05;
+ * [DollarTokenChooser]'s half sheet before): which stablecoin, each with its balance under its name.
+ * kUSDT only today. A pick runs Discover (every address through 20 past the last, unless one ran in
+ * the last 5 minutes; the From step waits on it), then [onPick].
+ */
+@Composable
+fun dollarTokenItems(
+    onPick: (WalletToken) -> Unit,
+    tokenViewModel: TokenViewModel = hiltViewModel(),
+): List<com.kachat.app.ui.components.FloatingActionItem> {
+    // read, so a balance that lands while the panel is up redraws it
+    val holdingsMap by tokenViewModel.holdingsFlow.collectAsState()
+    val discovering by tokenViewModel.isDiscovering.collectAsState()
+    val refreshing by tokenViewModel.isRefreshing.collectAsState()
+    val checking = stringResource(R.string.indexer_status_checking)
+    return remember(holdingsMap) { tokenViewModel.tokens.filter { it.isDollarStable } }.map { token ->
+        // the live balance; "Checking…" until the look-up the + started has answered (iOS b4ca4a7b,
+        // audit 2026-12-05-2 M10)
+        val balance = tokenViewModel.balance(token)?.let { TokenAmount.amount(it, token) }
+            ?: if (discovering || refreshing) checking else "--"
+        com.kachat.app.ui.components.FloatingActionItem(
+            title = token.symbol,
+            icon = Icons.Default.AttachMoney,
+            hint = balance,
+            showsHint = true,
+        ) {
+            tokenViewModel.discoverIfStale(token)
+            onPick(token)
         }
     }
 }

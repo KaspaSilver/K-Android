@@ -42,6 +42,8 @@ internal class OpusWebMRecorder private constructor(
     @Volatile private var stopRequested = false
     @Volatile var limitReached = false
         private set
+    /** A call or another app has the microphone (iOS f5def5c8 L11, [isSilencedByAnother]). */
+    val isSilenced: Boolean get() = audioRecord.isSilencedByAnother()
     @Volatile private var failure: Throwable? = null
     private val thread = Thread({ run() }, "OpusWebMRecorder")
 

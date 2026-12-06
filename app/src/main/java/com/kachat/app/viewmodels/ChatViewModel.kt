@@ -507,22 +507,6 @@ class ChatViewModel @Inject constructor(
     // MARK: - Payment requests (iOS c6851d6, 6594936)
 
     /**
-     * Sends a payment request into the chat with [contactId] (a 1:1 chat's + > Request Payment):
-     * signed by the chatting address, as a plain message holding its link - it shows there as a
-     * Payment Request card they tap to pay. [onResult] gets whether it went out and, if not, why.
-     */
-    fun sendPaymentRequest(contactId: String, request: com.kachat.app.models.PaymentRequest, onResult: (Boolean, String?) -> Unit) {
-        viewModelScope.launch {
-            val signed = withContext(Dispatchers.Default) {
-                com.kachat.app.services.PaymentRequestWallet.shared?.sign(request) ?: request
-            }
-            var error: String? = null
-            val ok = sendMessageAwait(contactId, signed.shareUrlString, onError = { error = it }, plain = true)
-            onResult(ok, error)
-        }
-    }
-
-    /**
      * A request to someone's chatting address is paid as a chat payment, so it needs their
      * contact: the existing one, else one added automatically (iOS `addContact(isAutoAdded:
      * true)`). False when there can't be one (one of your own accounts) - the request is then
@@ -915,6 +899,25 @@ class ChatViewModel @Inject constructor(
 
     /** The 1:1 reply/edit and the staged photo, when they were set in [contactId]'s chat. */
     private fun replyFor(contactId: String): MessageEntity? = _replyingTo.value?.takeIf { it.contactId == contactId }
+
+    /** For the message the composer is sending: the next one is no reply, however soon it follows
+     *  (iOS 7d1617b9 `takeReply(in:)`, audit 2026-12-04 H1). Nothing but a composer takes one. */
+    private fun takeReply(contactId: String): MessageEntity? {
+        val reply = replyFor(contactId) ?: return null
+        _replyingTo.value = null
+        return reply
+    }
+
+    /** [takeReply] for the group [groupId]. */
+    private fun takeGroupReply(groupId: String): com.kachat.app.repository.GroupMessage? {
+        val reply = _groupReplyingTo.value?.takeIf { it.groupId == groupId } ?: return null
+        _groupReplyingTo.value = null
+        return reply
+    }
+
+    /** The account a send starts in. Making a photo smaller or an upload can outlast it, and nothing
+     *  one account was sending goes out from another (iOS 7d1617b9 `owner:`, audit 2026-12-04 M9). */
+    private fun sendingAccount(): String? = runCatching { walletManager.getAddress() }.getOrNull()
     private fun ownsPendingPhoto(contactId: String): Boolean =
         ConversationOwnership.belongsTo(pendingPhotoContactId?.let(ConversationOwnership::contact), ConversationOwnership.contact(contactId))
 
@@ -951,6 +954,7 @@ class ChatViewModel @Inject constructor(
 
     /** [clearContactComposer] for the group thread [groupId]. */
     fun clearGroupComposer(groupId: String) {
+        if (shownGroupId == groupId) shownGroupId = null
         if (_groupReplyingTo.value?.groupId == groupId) _groupReplyingTo.value = null
         if (_groupEditingMessage.value?.groupId == groupId) _groupEditingMessage.value = null
         if (_groupPendingPhotoUri.value != null && groupPendingPhotoGroupId == groupId) cancelGroupPendingPhoto()
@@ -983,6 +987,8 @@ class ChatViewModel @Inject constructor(
         val previewDurationMs: Long = 0L,
         /** A ready on-chain note's part sizes (WebM bytes), for its exact fee. */
         val readyPartSizes: List<Int>? = null,
+        /** A call or another app took the microphone: "Recording stopped" (iOS f5def5c8 L11; groups and rooms). */
+        val interrupted: Boolean = false,
     ) {
         /** Anything is staged in the voice row: recording, encoding or ready. */
         val isActive: Boolean get() = status != VoiceRecordingStatus.IDLE
@@ -1114,8 +1120,12 @@ class ChatViewModel @Inject constructor(
      *  (a GIF, WebP, PNG or HEIF sequence of more than one frame) is turned away with "That isn't
      *  an animated GIF. Please pick another." */
     fun setPendingGif(contactId: String, uri: Uri) {
+        val owner = sendingAccount()
         viewModelScope.launch {
-            when (readAnimatedGif(uri)) {
+            val animated = readAnimatedGif(uri)
+            // it stays with the person it was picked for (iOS 7d1617b9, audit 2026-12-04 M10)
+            if (activeDraftKey != contactId || sendingAccount() != owner) return@launch
+            when (animated) {
                 null -> reportSendFailure(contactId, "Couldn't load that photo. Please try another.")
                 false -> reportSendFailure(contactId, appContext.getString(com.kachat.app.R.string.that_isnt_an_animated_gif))
                 true -> {
@@ -1197,8 +1207,8 @@ class ChatViewModel @Inject constructor(
     /** The group composer's staged Nextcloud upload, if any. */
     val groupNextcloudStaged: StateFlow<NextcloudStagedMedia?> = groupNextcloudStager.staged.asStateFlow()
 
-    /** [groupId]: the group thread it is staged in, the one on screen unless given. */
-    fun setGroupPendingPhoto(uri: Uri?, viaNextcloud: Boolean = false, groupId: String? = shownGroupId) {
+    /** [groupId]: the group thread it is staged in. */
+    fun setGroupPendingPhoto(groupId: String, uri: Uri?, viaNextcloud: Boolean = false) {
         groupNextcloudStager.cancel()
         _groupNextcloudPhotoRequested.value = viaNextcloud && uri != null
         groupPendingPhotoGroupId = if (uri == null) null else groupId
@@ -1208,14 +1218,17 @@ class ChatViewModel @Inject constructor(
     }
 
     /** The group "+" sheet's GIF, as [setPendingGif]; [onError] shows why a pick was turned away. */
-    fun setGroupPendingGif(uri: Uri, onError: (String) -> Unit) {
-        val groupId = shownGroupId
+    fun setGroupPendingGif(groupId: String, uri: Uri, onError: (String) -> Unit) {
+        val owner = sendingAccount()
         viewModelScope.launch {
-            when (readAnimatedGif(uri)) {
+            val animated = readAnimatedGif(uri)
+            // as in 1:1: not in the next group (audit 2026-12-04 M10)
+            if (shownGroupId != groupId || sendingAccount() != owner) return@launch
+            when (animated) {
                 null -> onError("Couldn't load that photo. Please try another.")
                 false -> onError(appContext.getString(com.kachat.app.R.string.that_isnt_an_animated_gif))
                 true -> {
-                    setGroupPendingPhoto(uri, groupId = groupId)
+                    setGroupPendingPhoto(groupId, uri)
                     _groupPendingGifUri.value = uri
                 }
             }
@@ -1224,11 +1237,11 @@ class ChatViewModel @Inject constructor(
 
     /** The group composer's [setPendingNextcloudVideo]; [onError] shows a failed upload above the
      *  composer, as iOS's group chat shows it. */
-    fun setGroupPendingNextcloudVideo(uri: Uri, onError: (String) -> Unit) {
+    fun setGroupPendingNextcloudVideo(groupId: String, uri: Uri, onError: (String) -> Unit) {
         groupNextcloudStager.cancel()
         _groupNextcloudPhotoRequested.value = true
         _groupPendingGifUri.value = null
-        groupPendingPhotoGroupId = shownGroupId
+        groupPendingPhotoGroupId = groupId
         _groupPendingPhotoUri.value = uri
         groupNextcloudStager.start(uri, isVideo = true, onError)
     }
@@ -1782,7 +1795,11 @@ class ChatViewModel @Inject constructor(
     fun setMessageText(text: String, fromTyping: Boolean = false) {
         _messageText.value = text
         if (!fromTyping) _feePreviewForce.value++
-        activeDraftKey?.let { draftStore.setDraft(it, text) }
+        activeDraftKey?.let { key ->
+            // An unfinished edit's text isn't a message to send: never kept as a draft (iOS 7d1617b9,
+            // audit 2026-12-04 H2).
+            draftStore.setDraft(key, if (_editingMessage.value?.contactId == key) "" else text)
+        }
     }
 
     /** Re-prices the 1:1 fee preview off the composer's exact text now - the fee editor opening,
@@ -1803,7 +1820,8 @@ class ChatViewModel @Inject constructor(
      */
     fun openDraft(contactId: String) {
         activeDraftKey = contactId
-        _messageText.value = draftStore.draft(contactId)
+        // Back from a screen over this chat with an edit still open: its text is still here.
+        if (_editingMessage.value?.contactId != contactId) _messageText.value = draftStore.draft(contactId)
         _feePreviewForce.value++
     }
 
@@ -1821,15 +1839,21 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** A group's saved draft, and saving it - see [com.kachat.app.services.DraftStore]. */
-    fun groupDraft(groupId: String): String = draftStore.draft(com.kachat.app.services.DraftStore.groupKey(groupId))
+    /** A group's saved draft, and saving it - see [com.kachat.app.services.DraftStore]. An unfinished
+     *  edit's text is no draft (audit 2026-12-04 H2): it comes back only with the edit itself. */
+    fun groupDraft(groupId: String): String =
+        if (_groupEditingMessage.value?.groupId == groupId) _groupMessageText.value
+        else draftStore.draft(com.kachat.app.services.DraftStore.groupKey(groupId))
 
     /** The open account's address, lowercased; null while there is none. */
     fun currentAccountAddress(): String? =
         runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() }?.lowercase()
 
     fun saveGroupDraft(groupId: String, text: String) =
-        draftStore.setDraft(com.kachat.app.services.DraftStore.groupKey(groupId), text)
+        draftStore.setDraft(
+            com.kachat.app.services.DraftStore.groupKey(groupId),
+            if (_groupEditingMessage.value?.groupId == groupId) "" else text,
+        )
 
     fun setPaymentAmount(amount: String) {
         _paymentAmount.value = amount
@@ -2174,7 +2198,7 @@ class ChatViewModel @Inject constructor(
     }
 
     // The group message currently being replied to (long-press menu on its bubble to set this),
-    // shown as a banner above the compose field — cleared automatically once the reply sends.
+    // shown as a banner above the compose field — taken as the reply sends ([takeGroupReply]).
     // Mirrors [_replyingTo]'s shape for 1:1 chats.
     private val _groupReplyingTo = MutableStateFlow<com.kachat.app.repository.GroupMessage?>(null)
     val groupReplyingTo: StateFlow<com.kachat.app.repository.GroupMessage?> = _groupReplyingTo.asStateFlow()
@@ -2209,7 +2233,7 @@ class ChatViewModel @Inject constructor(
     fun sendGroupEdit(groupId: String, targetTxId: String, text: String, onError: (String) -> Unit = {}) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        if (_groupEditingMessage.value?.groupId == groupId) _groupEditingMessage.value = null
+        if (_groupEditingMessage.value.let { it != null && it.groupId == groupId && it.txId == targetTxId }) _groupEditingMessage.value = null
         viewModelScope.launch {
             try {
                 groupRepository.sendGroupEdit(targetTxId, groupId, clean)
@@ -2415,29 +2439,36 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch { groupIds.forEach { groupRepository.markGroupUnread(it) } }
     }
 
-    fun sendGroupMessage(text: String, groupId: String, onError: (String) -> Unit = {}) {
+    /** [reply] in the shared envelope around [text], so the quote survives even if the original
+     *  message is later pruned; [text] itself when it's no reply. */
+    private fun groupPayload(text: String, reply: com.kachat.app.repository.GroupMessage?): String =
+        if (reply == null) text
+        // iOS MessageReplyCodec.previewText: never raw JSON or a share URL in the quote
+        else MessageReply.encode(
+            replyToId = reply.txId, replyToSender = reply.senderAddress ?: "",
+            replyToPreview = MessageReply.previewText(reply.content), text = text,
+        )
+
+    /** [groupPayload] for a photo or voice note of [bytes]: without the quote when both wouldn't fit. */
+    private fun groupMediaPayload(json: String, reply: com.kachat.app.repository.GroupMessage?, bytes: ByteArray): String =
+        groupPayload(json, reply?.takeIf { MessageReply.carriesMedia(bytes.size, forGroup = true) })
+
+    /** The group composer's send. [onNotSealed]: it was never sealed, so never sent or kept - the
+     *  composer can have the text back (iOS f5def5c8 `NotSealedError`, audit 2026-12-05 L9). */
+    fun sendGroupMessage(text: String, groupId: String, onNotSealed: () -> Unit = {}, onError: (String) -> Unit = {}) {
         // Only a reply started in this group: another group's never wraps this text.
-        val reply = _groupReplyingTo.value?.takeIf { it.groupId == groupId }
+        val reply = takeGroupReply(groupId)
         // The fee pill's custom fee pays for this text and is used up by it, as in 1:1 (iOS
         // GroupChatDetailView `sendGroupMessage(feeOverride:)`), capped when it was set
         // (MessageFeeLimit). Only this group's.
         val feeRate = takeFeeRateOverride(ConversationOwnership.group(groupId))
         viewModelScope.launch {
             try {
-                // If replying, wrap the content in the shared reply envelope (matches
-                // ChatViewModel.sendMessage/BroadcastViewModel's identical wrapping) so the
-                // quote survives even if the original message is later pruned.
-                val payload = if (reply != null) {
-                    // iOS MessageReplyCodec.previewText: never raw JSON or a share URL in the quote
-                    val preview = MessageReply.previewText(reply.content)
-                    MessageReply.encode(replyToId = reply.txId, replyToSender = reply.senderAddress ?: "", replyToPreview = preview, text = text)
-                } else {
-                    text
-                }
-                groupRepository.sendGroupMessage(payload, groupId, feeRateOverride = feeRate)
-                if (reply != null) _groupReplyingTo.compareAndSet(reply, null)
+                groupRepository.sendGroupMessage(groupPayload(text, reply), groupId, feeRateOverride = feeRate)
             } catch (e: Exception) {
-                onError(UserFacingError.message(e, "Failed to send"))
+                val notSealed = e as? com.kachat.app.repository.GroupNotSealedException
+                onError(UserFacingError.message(notSealed?.cause ?: e, "Failed to send"))
+                if (notSealed != null) onNotSealed()
             }
         }
     }
@@ -2748,7 +2779,7 @@ class ChatViewModel @Inject constructor(
      * matches iOS ChatService+Conversations' optimistic send flow.
      */
     // The message currently being replied to (double-tap on its bubble to set this), shown as a
-    // banner above the compose field — cleared automatically once the reply actually sends.
+    // banner above the compose field — taken as the reply sends ([takeReply]).
     private val _replyingTo = MutableStateFlow<MessageEntity?>(null)
     val replyingTo: StateFlow<MessageEntity?> = _replyingTo.asStateFlow()
 
@@ -2786,7 +2817,7 @@ class ChatViewModel @Inject constructor(
         val clean = text.trim()
         if (clean.isEmpty() || target.direction != "sent" ||
             !com.kachat.app.util.MessageEdit.isEditable(target.plaintextBody) || target.contactId != contactId) return
-        if (_editingMessage.value?.contactId == contactId) _editingMessage.value = null
+        if (_editingMessage.value?.id == target.id) _editingMessage.value = null
         viewModelScope.launch {
             val owner = walletManager.getAddress()
             val now = System.currentTimeMillis()
@@ -2806,54 +2837,58 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** [onError] gets the failure's reason - the chat passes its "Failed to Send" alert, as
-     *  iOS's composer does; chess moves keep their own failed-move handling. */
-    fun sendMessage(contactId: String, text: String, onError: ((String) -> Unit)? = null, mediaSend: Boolean = false) {
+    /** [onError] gets the failure's reason; chess moves keep their own failed-move handling. Never a
+     *  reply, and at the network's fee: those are the composer's ([sendComposerMessage]). */
+    fun sendMessage(contactId: String, text: String, onError: ((String) -> Unit)? = null) {
         if (text.isEmpty()) return
-        viewModelScope.launch { sendMessageAwait(contactId, text, onError, mediaSend = mediaSend) }
+        viewModelScope.launch { sendMessageAwait(contactId, text, onError) }
     }
 
-    /** The composer's send: a failure raises the chat's "Failed to Send" alert, as on iOS. */
-    fun sendComposerMessage(contactId: String, text: String) = sendMessage(contactId, text, sendFailureAlert(contactId))
+    /** The composer's send: with the reply started in this chat and the fee pill's custom fee. A
+     *  failure raises the chat's "Failed to Send" alert, as on iOS. */
+    fun sendComposerMessage(contactId: String, text: String) {
+        if (text.isEmpty()) return
+        val reply = takeReply(contactId)
+        val feeRate = takeFeeRateOverride(ConversationOwnership.contact(contactId))
+        viewModelScope.launch { sendMessageAwait(contactId, text, sendFailureAlert(contactId), replyTo = reply, feeRate = feeRate) }
+    }
 
     /**
-     * The actual 1:1 send, awaitable and reporting success — [sendMessage] is the fire-and-forget
-     * wrapper every composer uses, while the share-sheet compose sheet needs the outcome so it can
+     * The actual 1:1 send, awaitable and reporting success — [sendMessage] and [sendComposerMessage]
+     * are its fire-and-forget wrappers, while the share-sheet compose sheet needs the outcome so it can
      * show progress/success and fall back to staging a draft when the send fails.
      */
     suspend fun sendMessageAwait(
         contactId: String,
         text: String,
         onError: ((String) -> Unit)? = null,
-        /** Sent as is, outside the composer: not as a reply to the message being replied to, and
-         *  without the composer's fee override (a payment request sent from the + sheet, iOS
-         *  6594936 `sendMessage(to:content:feeOverride: nil)`). */
-        plain: Boolean = false,
-        /** A voice note, a photo or a Nextcloud media link: the fee pill's custom fee is for text
-         *  only, so it isn't paid here and stays set for the next text (iOS 83806b3d
-         *  `feeIsAdjustable`; iOS sends media with `feeOverride: nil`). */
-        mediaSend: Boolean = false,
+        /** What the composer is replying to ([takeReply]). Every other send (chess, a share) has
+         *  none: never read [_replyingTo] here (iOS 7d1617b9, audit 2026-12-04 H1). */
+        replyTo: MessageEntity? = null,
+        /** The fee pill's custom fee, for the composer's text only: photos and voice notes don't pay
+         *  it (iOS 83806b3d `feeIsAdjustable`). */
+        feeRate: Long? = null,
+        /** The account it was sent from, where something slow came first ([sendingAccount]). */
+        owner: String? = null,
     ): Boolean {
         if (text.isEmpty()) return false
+        if (wasSentFromOtherAccount(owner, onError)) return false
         // Sending bumps this conversation to the top of the recency order the system share sheet
         // mirrors — promote it explicitly since the conversations flow only reorders after the
         // pending insert lands. Diffed inside refresh(), so repeat sends to the same top chat are free.
         shareShortcutsManager.refresh(conversations.value, promoteContactId = contactId)
-        // Only this chat's reply and custom fee: what another chat staged never goes with it.
-        val reply = if (plain) null else replyFor(contactId)
-        val feeRate = if (plain || mediaSend) null else takeFeeRateOverride(ConversationOwnership.contact(contactId))
         run {
             val pendingId = "pending_${java.util.UUID.randomUUID()}"
             // The account this send belongs to, for its row's every later write (audit C4).
-            var owner: String? = null
+            var rowOwner: String? = null
             try {
                 val myAddress = walletManager.getAddress()
-                owner = myAddress
-                val payload = if (reply != null) {
+                rowOwner = myAddress
+                val payload = if (replyTo != null) {
                     // iOS MessageReplyCodec.previewText: never raw JSON or a share URL in the quote
-                    val preview = MessageReply.previewText(reply.plaintextBody)
-                    val replyToSender = if (reply.direction == "sent") myAddress else contactId
-                    MessageReply.encode(replyToId = reply.id, replyToSender = replyToSender, replyToPreview = preview, text = text)
+                    val preview = MessageReply.previewText(replyTo.plaintextBody)
+                    val replyToSender = if (replyTo.direction == "sent") myAddress else contactId
+                    MessageReply.encode(replyToId = replyTo.id, replyToSender = replyToSender, replyToPreview = preview, text = text)
                 } else {
                     text
                 }
@@ -2894,19 +2929,18 @@ class ChatViewModel @Inject constructor(
                         deliveryStatus = "sent"
                     )
                 )
-                if (reply != null) _replyingTo.compareAndSet(reply, null)
                 return true
             } catch (unknown: com.kachat.app.services.SendOutcomeUnknownException) {
                 // It may have landed: never Retry (that could post it twice). The row takes the
                 // transaction's own id and shows Not confirmed until its delivered copy arrives
                 // (iOS d23e6f7a markSendUnconfirmed).
                 Log.w("ChatViewModel", "Message send outcome unknown: marked not confirmed")
-                finalizeUnconfirmedSend(pendingId, unknown.txId, owner)
+                finalizeUnconfirmedSend(pendingId, unknown.txId, rowOwner)
                 onError?.invoke(UserFacingError.message(unknown, "Failed to send"))
                 return false
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error sending message", e)
-                owner?.let { runCatching { chatRepository.updateMessageStatus(pendingId, "failed", walletAddress = it) } }
+                rowOwner?.let { runCatching { chatRepository.updateMessageStatus(pendingId, "failed", walletAddress = it) } }
                 onError?.invoke(UserFacingError.message(e, "Failed to send"))
                 return false
             }
@@ -2922,10 +2956,11 @@ class ChatViewModel @Inject constructor(
      */
     suspend fun sendSharedContent(contactId: String, text: String, imageUris: List<Uri>): Boolean {
         var allOk = true
-        if (text.isNotBlank() && !sendMessageAwait(contactId, text)) allOk = false
+        val owner = sendingAccount()
+        if (text.isNotBlank() && !sendMessageAwait(contactId, text, owner = owner)) allOk = false
         for (uri in imageUris) {
             val bytes = prepareSharedImage(uri)
-            if (bytes == null || !sendImageAwait(contactId, bytes, onError = null)) allOk = false
+            if (bytes == null || !sendImageAwait(contactId, bytes, onError = null, owner = owner)) allOk = false
         }
         return allOk
     }
@@ -2994,8 +3029,7 @@ class ChatViewModel @Inject constructor(
     // -------------------------------------------------------------------------
     // Chess — "Play Chess" 1:1 feature. Each action is just a JSON envelope (see ChessMessage.kt)
     // sent through the exact same sendMessage() pipeline as text, the same way VoiceMessage/
-    // ImageMessage don't have their own send path either. `cancelReply()` first since these
-    // aren't things you'd ever want wrapped in an unrelated pending reply.
+    // ImageMessage don't have their own send path either. Never a reply: only the composer's are.
     // -------------------------------------------------------------------------
 
     /** Starting a new game always supersedes whichever one is currently active against this
@@ -3004,7 +3038,6 @@ class ChatViewModel @Inject constructor(
      *  one. Looks up the contact's messages fresh (rather than relying on a UI-side cache) so this
      *  check is correct even right after the very latest message. */
     fun startChessGame(contactId: String, tcMinutes: Int? = null, tcIncSeconds: Int? = null) {
-        cancelReply()
         viewModelScope.launch {
             val myAddress = walletManager.getAddress()
             val messages = chatRepository.getMessages(contactId).first().map { entity ->
@@ -3031,7 +3064,6 @@ class ChatViewModel @Inject constructor(
     }
 
     fun respondToChessInvite(contactId: String, gameId: String, accepted: Boolean) {
-        cancelReply()
         val content = com.kachat.app.util.ChessResponseContent(gameId = gameId, accepted = accepted)
         sendMessage(contactId, com.kachat.app.util.ChessMessage.encode(content))
     }
@@ -3039,7 +3071,6 @@ class ChatViewModel @Inject constructor(
     /** `clockMs`: timed games only - the mover's remaining time in ms after this move, increment
      *  already added (computed by ChessGameScreen from its local thinking-time accumulator). */
     fun sendChessMove(contactId: String, gameId: String, move: com.kachat.app.util.ChessMove, clockMs: Long? = null) {
-        cancelReply()
         val content = com.kachat.app.util.ChessMoveContent(
             gameId = gameId,
             from = move.from.algebraic,
@@ -3173,7 +3204,6 @@ class ChatViewModel @Inject constructor(
         reason: String? = null,
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) {
-        cancelReply()
         val content = com.kachat.app.util.ChessResignContent(gameId = gameId, reason = reason)
         viewModelScope.launch {
             var error: String? = null
@@ -3268,6 +3298,8 @@ class ChatViewModel @Inject constructor(
             path = com.kachat.app.util.VoiceNotePolicy.GROUP,
             state = _groupVoiceRecordingState,
             onFailure = { message -> com.kachat.app.ui.screens.IosToasts.error(message) },
+            // "Recording stopped" while a call has the microphone (iOS f5def5c8 L11)
+            showsInterruption = true,
         )
     }
 
@@ -3293,13 +3325,16 @@ class ChatViewModel @Inject constructor(
         val viaNextcloud = _groupVoiceRecordingState.value.viaNextcloud
         val ready = groupVoiceComposer.take() ?: return
         _groupNextcloudVoiceRequested.value = false
+        val owner = sendingAccount()
+        val reply = takeGroupReply(groupId)
         if (ready is VoiceNoteComposer.Ready.OnChain) {
             viewModelScope.launch {
                 try {
                     if (ready.parts.size > 1) {
-                        groupRepository.sendGroupMediaParts(ready.parts, groupId, mimeType = "audio/webm")
+                        groupRepository.sendGroupMediaParts(ready.parts, groupId, mimeType = "audio/webm", owner = owner)
                     } else {
-                        groupRepository.sendGroupAudio(ready.parts.first(), groupId)
+                        val only = ready.parts.first()
+                        groupRepository.sendGroupAudio(only, groupId, owner = owner) { groupMediaPayload(it, reply, only) }
                     }
                 } catch (e: Exception) {
                     Log.e("ChatViewModel", "Error sending group voice message", e)
@@ -3323,8 +3358,10 @@ class ChatViewModel @Inject constructor(
                         }
                         // The recorder already names files voice_<timestamp>.webm — keep that name.
                         val url = nextcloudService.uploadMediaAndShare(bytes, file.name, mimeType)
-                        groupRepository.sendGroupMessage(url, groupId)
+                        groupRepository.sendGroupMessage(groupPayload(url, reply), groupId, owner = owner)
                         return@launch
+                    } catch (e: com.kachat.app.repository.GroupSendAccountChangedException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.w("ChatViewModel", "Nextcloud group voice upload failed, falling back to on-chain send", e)
                         com.kachat.app.ui.screens.IosToasts.error(appContext.getString(com.kachat.app.R.string.nextcloud_upload_failed_sending_on_chain))
@@ -3334,7 +3371,7 @@ class ChatViewModel @Inject constructor(
                 if (bytes.size > com.kachat.app.util.VoiceNotePolicy.GROUP.maxBytes) {
                     throw IllegalStateException("Recording failed. Please try again.")
                 }
-                groupRepository.sendGroupAudio(bytes, groupId, fileName = file.name)
+                groupRepository.sendGroupAudio(bytes, groupId, fileName = file.name, owner = owner) { groupMediaPayload(it, reply, bytes) }
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error sending group voice message", e)
             } finally {
@@ -3390,6 +3427,7 @@ class ChatViewModel @Inject constructor(
         // The send button spins until the share link is back.
         if (staged?.isUploading == true) return
         val shareUrl = (staged?.phase as? NextcloudStagedMedia.Phase.Ready)?.url
+        val owner = sendingAccount()
         // An animated GIF on chain (iOS d7c56280): fitted to the tier first, and kept in the
         // composer when no size of it fits ("This GIF is too long for that quality...").
         if (shareUrl == null && isGroupPendingPhotoGif) {
@@ -3410,8 +3448,12 @@ class ChatViewModel @Inject constructor(
                 _groupPendingGifUri.value = null
                 _groupNextcloudPhotoRequested.value = false
                 groupPhotoTierPrep.clear()
+                val reply = takeGroupReply(groupId)
                 try {
-                    groupRepository.sendGroupImage(bytes, groupId, fileName = com.kachat.app.util.GifPrep.FILE_NAME, mimeType = com.kachat.app.util.GifPrep.MIME_TYPE)
+                    groupRepository.sendGroupImage(
+                        bytes, groupId, fileName = com.kachat.app.util.GifPrep.FILE_NAME, mimeType = com.kachat.app.util.GifPrep.MIME_TYPE,
+                        owner = owner,
+                    ) { groupMediaPayload(it, reply, bytes) }
                 } catch (e: Exception) {
                     Log.e("ChatViewModel", "Error sending a group GIF", e)
                     onError(UserFacingError.message(e, "Failed to send"))
@@ -3422,10 +3464,11 @@ class ChatViewModel @Inject constructor(
         groupNextcloudStager.cancel()
         _groupPendingPhotoUri.value = null
         _groupNextcloudPhotoRequested.value = false
+        val reply = takeGroupReply(groupId)
         viewModelScope.launch {
             if (shareUrl != null) {
                 try {
-                    groupRepository.sendGroupMessage(shareUrl, groupId)
+                    groupRepository.sendGroupMessage(groupPayload(shareUrl, reply), groupId, owner = owner)
                 } catch (e: Exception) {
                     Log.e("ChatViewModel", "Error sending a Nextcloud link to a group", e)
                 }
@@ -3436,7 +3479,7 @@ class ChatViewModel @Inject constructor(
                 // photo (GroupRepository.sendGroupImage).
                 val bytes = groupPhotoTierPrep.dataFor(uri, tier)
                 groupPhotoTierPrep.clear()
-                groupRepository.sendGroupImage(bytes, groupId, fileName = "photo.jpg", mimeType = "image/jpeg")
+                groupRepository.sendGroupImage(bytes, groupId, fileName = "photo.jpg", mimeType = "image/jpeg", owner = owner) { groupMediaPayload(it, reply, bytes) }
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error sending group photo message", e)
                 onError(UserFacingError.message(e, "Failed to send"))
@@ -3458,6 +3501,7 @@ class ChatViewModel @Inject constructor(
         // The send button spins until the share link is back.
         if (staged?.isUploading == true) return
         val shareUrl = (staged?.phase as? NextcloudStagedMedia.Phase.Ready)?.url
+        val owner = sendingAccount()
         // An animated GIF on chain (iOS d7c56280): fitted to the tier first, and kept in the
         // composer when no size of it fits ("This GIF is too long for that quality...").
         if (shareUrl == null && isPendingPhotoGif) {
@@ -3478,23 +3522,24 @@ class ChatViewModel @Inject constructor(
                 _pendingGifUri.value = null
                 _nextcloudPhotoRequested.value = false
                 photoTierPrep.clear()
-                sendImageAwait(contactId, bytes, sendFailureAlert(contactId), gif = true)
+                sendImageAwait(contactId, bytes, sendFailureAlert(contactId), gif = true, replyTo = takeReply(contactId), owner = owner)
             }
             return
         }
         nextcloudStager.cancel()
         _pendingPhotoUri.value = null
         _nextcloudPhotoRequested.value = false
+        val reply = takeReply(contactId)
         viewModelScope.launch {
             if (shareUrl != null) {
-                sendMessage(contactId, shareUrl, sendFailureAlert(contactId), mediaSend = true)
+                sendMessageAwait(contactId, shareUrl, sendFailureAlert(contactId), replyTo = reply, owner = owner)
                 return@launch
             }
             try {
                 // On chain, the chosen tier's photo: compressed already for the sheet, else now.
                 val bytes = photoTierPrep.dataFor(uri, tier)
                 photoTierPrep.clear()
-                sendImageAwait(contactId, bytes, sendFailureAlert(contactId))
+                sendImageAwait(contactId, bytes, sendFailureAlert(contactId), replyTo = reply, owner = owner)
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error preparing photo message", e)
                 reportSendFailure(contactId, "Couldn't load that photo. Please try another.")
@@ -3541,14 +3586,18 @@ class ChatViewModel @Inject constructor(
      *  is the share link; a failure falls back to the file on chain, with a toast, when one
      *  transaction carries it. */
     private fun sendVoiceMessage(contactId: String, ready: VoiceNoteComposer.Ready, viaNextcloud: Boolean) {
+        val owner = sendingAccount()
+        val reply = takeReply(contactId)
         if (ready is VoiceNoteComposer.Ready.OnChain) {
             viewModelScope.launch {
                 if (ready.parts.size > 1) {
-                    sendMediaPartsAwait(contactId, ready.parts, "audio/webm", sendFailureAlert(contactId))
+                    sendMediaPartsAwait(contactId, ready.parts, "audio/webm", sendFailureAlert(contactId), owner)
                 } else {
                     val bytes = ready.parts.first()
                     val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                    sendMessageAwait(contactId, VoiceMessage.encode(fileName = "voice.webm", sizeBytes = bytes.size.toLong(), base64Audio = base64), sendFailureAlert(contactId), mediaSend = true)
+                    val json = VoiceMessage.encode(fileName = "voice.webm", sizeBytes = bytes.size.toLong(), base64Audio = base64)
+                    val quoted = reply?.takeIf { MessageReply.carriesMedia(bytes.size, forGroup = false) }
+                    sendMessageAwait(contactId, json, sendFailureAlert(contactId), replyTo = quoted, owner = owner)
                 }
             }
             return
@@ -3568,7 +3617,7 @@ class ChatViewModel @Inject constructor(
                         }
                         // The recorder already names files voice_<timestamp>.webm — keep that name.
                         val url = nextcloudService.uploadMediaAndShare(bytes, file.name, mimeType)
-                        sendMessage(contactId, url, sendFailureAlert(contactId), mediaSend = true)
+                        sendMessageAwait(contactId, url, sendFailureAlert(contactId), replyTo = reply, owner = owner)
                         return@launch
                     } catch (e: Exception) {
                         Log.w("ChatViewModel", "Nextcloud voice upload failed, falling back to on-chain send", e)
@@ -3581,7 +3630,8 @@ class ChatViewModel @Inject constructor(
                 }
                 val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                 val json = VoiceMessage.encode(fileName = file.name, sizeBytes = bytes.size.toLong(), base64Audio = base64)
-                sendMessage(contactId, json, sendFailureAlert(contactId), mediaSend = true)
+                val quoted = reply?.takeIf { MessageReply.carriesMedia(bytes.size, forGroup = false) }
+                sendMessageAwait(contactId, json, sendFailureAlert(contactId), replyTo = quoted, owner = owner)
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error preparing voice message", e)
                 reportSendFailure(contactId, appContext.getString(com.kachat.app.R.string.c54_failed_prepare_audio, UserFacingError.message(e, appContext.getString(com.kachat.app.R.string.recording_failed_please_try_again))))
@@ -3594,13 +3644,24 @@ class ChatViewModel @Inject constructor(
     /** A JPEG on chain (iOS 7c5c22e3 `sendImage`): one ordinary photo message when it fits one
      *  transaction, else its chunks as one multi-part photo ([sendMediaPartsAwait]). A [gif] goes
      *  the same way as `image/gif`, "animation.gif" (iOS d7c56280, MESSAGING.md "GIFs"). */
-    private suspend fun sendImageAwait(contactId: String, bytes: ByteArray, onError: ((String) -> Unit)?, plain: Boolean = false, gif: Boolean = false): Boolean {
+    private suspend fun sendImageAwait(
+        contactId: String,
+        bytes: ByteArray,
+        onError: ((String) -> Unit)?,
+        gif: Boolean = false,
+        replyTo: MessageEntity? = null,
+        owner: String? = null,
+    ): Boolean {
         val mimeType = if (gif) com.kachat.app.util.GifPrep.MIME_TYPE else "image/jpeg"
         val chunks = com.kachat.app.util.PhotoPolicy.chunks(bytes, forGroup = false)
-        if (chunks.size > 1) return sendMediaPartsAwait(contactId, chunks, mimeType, onError)
+        if (chunks.size > 1) return sendMediaPartsAwait(contactId, chunks, mimeType, onError, owner)
         val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         val fileName = if (gif) com.kachat.app.util.GifPrep.FILE_NAME else "photo.jpg"
-        return sendMessageAwait(contactId, ImageMessage.encode(fileName = fileName, sizeBytes = bytes.size.toLong(), base64Image = base64, mimeType = mimeType), onError, plain = plain, mediaSend = true)
+        val json = ImageMessage.encode(fileName = fileName, sizeBytes = bytes.size.toLong(), base64Image = base64, mimeType = mimeType)
+        val quoted = replyTo?.takeIf { MessageReply.carriesMedia(bytes.size, forGroup = false) }
+        // decoded first, so the photo flies in and not its placeholder (iOS fb6829bf `MediaFile.prime`)
+        com.kachat.app.ui.screens.primeSentPhoto(json, bytes)
+        return sendMessageAwait(contactId, json, onError, replyTo = quoted, owner = owner)
     }
 
     /**
@@ -3615,14 +3676,21 @@ class ChatViewModel @Inject constructor(
      * - A part that fails stops the rest: they are marked failed too, and Retry on the bubble
      *   resends only the failed parts ([retryFailedParts]).
      * - Parts carry no reply envelope (it would take them off the binary media frame and past
-     *   what one transaction carries); a reply being composed is dropped, as after any send.
+     *   what one transaction carries); the composer's reply is dropped, as after any send.
      */
-    suspend fun sendMediaPartsAwait(contactId: String, parts: List<ByteArray>, mimeType: String, onError: ((String) -> Unit)?): Boolean {
+    private suspend fun sendMediaPartsAwait(
+        contactId: String,
+        parts: List<ByteArray>,
+        mimeType: String,
+        onError: ((String) -> Unit)?,
+        sentFrom: String?,
+    ): Boolean {
         if (parts.size !in 2..com.kachat.app.util.VoicePartTag.MAX_PARTS || parts.any { it.isEmpty() }) {
             onError?.invoke(com.kachat.app.util.tr(R.string.rel5_audio_file_empty))
             return false
         }
-        val owner = runCatching { walletManager.getAddress() }.getOrNull() ?: return false
+        if (wasSentFromOtherAccount(sentFrom, onError)) return false
+        val owner = sendingAccount() ?: return false
         shareShortcutsManager.refresh(conversations.value, promoteContactId = contactId)
         // The fee pill's custom fee is for text only: a voice note or photo prices its own parts,
         // and the custom fee stays set for the next text (iOS 83806b3d `feeIsAdjustable`).
@@ -3651,6 +3719,8 @@ class ChatViewModel @Inject constructor(
             onError?.invoke(UserFacingError.message(e, "Failed to send"))
             return false
         }
+        // the check took a while: never this account's parts in another's chats (iOS f5def5c8, audit 2026-12-05 M5)
+        if (wasSentFromOtherAccount(owner, onError)) return false
         // Every part's row now, a millisecond apart so they keep their order.
         val start = System.currentTimeMillis()
         val pendingIds = contents.mapIndexed { offset, content ->
@@ -3671,7 +3741,6 @@ class ChatViewModel @Inject constructor(
             )
             pendingId
         }
-        if (_replyingTo.value?.contactId == contactId) _replyingTo.value = null
         for ((offset, content) in contents.withIndex()) {
             val pendingId = pendingIds[offset]
             try {
@@ -3833,6 +3902,15 @@ class ChatViewModel @Inject constructor(
         if (walletManager.getAddress() != owner) {
             throw IllegalStateException(appContext.getString(com.kachat.app.R.string.not_sent_you_switched_accounts))
         }
+    }
+
+    /** The same before anything of a send is written: [owner] is the account it was started in, null
+     *  where nothing slow came first. */
+    private fun wasSentFromOtherAccount(owner: String?, onError: ((String) -> Unit)?): Boolean {
+        if (owner == null || sendingAccount() == owner) return false
+        Log.w("ChatViewModel", "A send outlasted its account: not sent")
+        onError?.invoke(appContext.getString(com.kachat.app.R.string.not_sent_you_switched_accounts))
+        return true
     }
 
     /**
@@ -4148,6 +4226,8 @@ class ChatViewModel @Inject constructor(
 
     /** Older pages belong to the account that read them. */
     private fun resetThreadHistoryForAccountSwitch() {
+        // the chat rows' fetch marks are the last account's (iOS f5def5c8, audit 2026-12-05 L15)
+        chatRepository.resetChatFetchStates()
         clearAllComposerState()
         _olderThreadPages.value = emptyMap()
         _olderHistoryExhausted.value = emptySet()

@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">메시지를 보존하고 들어온 누구나 볼 수 있게 하려면, 직접 인덱서를 운영하고 사용자가 방에 추가하도록 해야 합니다.</string>
     <string name="kpui_record_voice_message">음성 메시지 녹음</string>
     <string name="kpui_hide_sender_room_subtitle">이 방에서 상대방의 메시지를 더 이상 보지 않습니다. 방 정보에서 되돌릴 수 있습니다.</string>
-    <string name="kpui_blocked_undo_toast">차단했습니다. 피드 메뉴의 차단됨에서 되돌릴 수 있습니다.</string>
+    <string name="kpui_blocked_undo_toast">차단했습니다. 설정 &gt; 채팅 및 게시물 &gt; 차단됨에서 해제할 수 있습니다.</string>
     <string name="kpui_message_copied">메시지를 복사했습니다.</string>
     <string name="kpui_opens_in_browser">브라우저에서 엽니다.</string>
     <string name="kpui_play">플레이</string>

@@ -1,22 +1,22 @@
 package com.kachat.app.services.publicchats
 
+import com.kachat.app.ui.screens.KaChatLink
 import com.kachat.app.util.MessageProtocol
 
 /**
  * Public Chats room links (iOS 148a5331 `KaChatInternalLink.publicChatRoom`): `kachat://broadcast/<room>`,
  * `kaposts://broadcast/<room>` (KaPost's own scheme, registered here since KaPost retired) and
- * `https://kachat.app/broadcast/<room>`. Kept here rather than in the shared link code so Public
+ * `https://share.kdigitalfreedom.app/broadcast/<room>`, or the same on kachat.app
+ * ([KaChatLink.LINK_HOSTS], iOS bbb15042). Kept here rather than in the shared link code so Public
  * Chats adds nothing there; the shared link detection calls [parse] to recognise a room link.
  */
 object PublicChatLink {
-    private const val WEB_HOST = "kachat.app"
-
     /** The form that goes out in a share: it previews everywhere and opens the app when installed. */
-    fun webUrl(channel: String): String = "https://$WEB_HOST/broadcast/$channel"
+    fun webUrl(channel: String): String = "https://${KaChatLink.WEB_HOST}/broadcast/$channel"
 
     /**
      * What sharing a room copies (iOS `publicChatRoomShareText`): one human line and
-     * the kachat.app link, never a bare kachat:// line. Through the same gate an incoming link goes
+     * the https link, never a bare kachat:// line. Through the same gate an incoming link goes
      * through, so a share never emits a link this app would refuse (a stray "#" is stripped).
      */
     fun shareText(channel: String): String {
@@ -54,15 +54,8 @@ object PublicChatLink {
     /** The room a link names, or null when [raw] isn't a room link or its name fails the gate. */
     fun parse(raw: String): String? {
         val text = raw.trim()
-        val lower = text.lowercase()
-        val tail = when {
-            lower.startsWith("kachat://broadcast/") -> text.substring("kachat://broadcast/".length)
-            lower.startsWith("kaposts://broadcast/") -> text.substring("kaposts://broadcast/".length)
-            lower.startsWith("https://$WEB_HOST/broadcast/") -> text.substring("https://$WEB_HOST/broadcast/".length)
-            lower.startsWith("https://www.$WEB_HOST/broadcast/") -> text.substring("https://www.$WEB_HOST/broadcast/".length)
-            lower.startsWith("http://$WEB_HOST/broadcast/") -> text.substring("http://$WEB_HOST/broadcast/".length)
-            else -> return null
-        }
+        val start = START.matchAt(text, 0) ?: return null
+        val tail = text.substring(start.value.length)
         // One path segment, nothing after it but an optional trailing slash.
         val segment = tail.substringBefore('?').substringBefore('#').trimEnd('/')
         if (segment.isEmpty() || '/' in segment) return null
@@ -77,8 +70,8 @@ object PublicChatLink {
         return match.value to room
     }
 
-    private val LINK = Regex(
-        """(?:kachat://broadcast/|kaposts://broadcast/|https?://(?:www\.)?kachat\.app/broadcast/)[^\s<>"']+""",
-        RegexOption.IGNORE_CASE,
-    )
+    private const val START_PATTERN =
+        """(?:kachat://broadcast/|kaposts://broadcast/|https?://${KaChatLink.LINK_HOST_PATTERN}/broadcast/)"""
+    private val START = Regex(START_PATTERN, RegexOption.IGNORE_CASE)
+    private val LINK = Regex(START_PATTERN + """[^\s<>"']+""", RegexOption.IGNORE_CASE)
 }

@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">सिर्फ़ नाम बदलता है। लेन-देन जहाँ हैं वहीं रहते हैं।</string>
     <string name="kp_open_in_explorer">एक्सप्लोरर में खोलें</string>
     <string name="kp_open_trestly">Trestly खोलें</string>
-    <string name="kp_opens_address_on_explorer">इस पते को आपके चुने हुए ब्लॉक एक्सप्लोरर पर खोलता है।</string>
     <string name="kp_opens_transaction_on_explorer">इस लेनदेन को ब्लॉक एक्सप्लोरर पर खोलता है।</string>
     <string name="kp_pool_shares">पूल शेयर</string>
     <string name="kp_portfolio_name_6d123">पोर्टफोलियो का नाम</string>
     <string name="kp_portfolio_value_37958">पोर्टफोलियो मूल्य</string>
-    <string name="kp_public_half_for_anyone">इस पते का सार्वजनिक हिस्सा, जो भी मांगे उसके लिए।</string>
     <string name="kp_range_1d">1D</string>
     <string name="kp_range_1m">1M</string>
     <string name="kp_range_1w">1W</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">इस्तेमाल हुआ</string>
     <string name="kp_value_8dce1">मूल्य</string>
     <string name="kp_value_over_time_9c398">समय के साथ मूल्य</string>
-    <string name="kp_view_public_key">पब्लिक की देखें</string>
     <string name="kp_waiting_for_a_price_c88b2">कीमत की प्रतीक्षा की जा रही है...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">केवल देखने के लिए। इससे खर्च नहीं किया जा सकता, लेकिन यह इस खाते का हर पता दिखा देता है।</string>
     <string name="kp_which_address_should_trestly_use">Trestly कौन-सा पता इस्तेमाल करे?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">किसी फ़ाइल से लेन-देन पढ़ें।</string>
     <string name="pnc_import_sub">अपने Nextcloud से एक CSV फ़ाइल चुनें।</string>
     <string name="portfolio">पोर्टफोलियो</string>
-    <string name="portfolio_add_chatting_address">चैट पता जोड़ें</string>
-    <string name="portfolio_add_chatting_address_sub">आपके चैट पते की खरीद-बिक्री और उसका चुकाया हर नेटवर्क शुल्क।</string>
     <string name="portfolio_fees_count_loading">लेन-देन: %1$d. कुछ कीमतें अभी लोड हो रही हैं।</string>
     <string name="portfolio_fees_count_priced">लेन-देन: %1$d, हर दिन की कीमत पर।</string>
     <string name="portfolio_fees_counted">. गिने गए नेटवर्क शुल्क: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">लेन-देन</string>
     <string name="kp_compound_utxos_description_kc">इस पते के सभी UTXO को एक में मिला देता है, ताकि आगे भेजने में कम इनपुट लगें।</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">उन्हीं शब्दों वाले आपके दूसरे ऐप वही kUSDT दिखाते हैं और भेज सकते हैं। स्वैप यहीं होता है।</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">KAS और kUSDT की अदला-बदली करने या पूल में जोड़ने के लिए वॉलेट टैब में स्टेबलकॉइन स्वैप करें पर टैप करें और kUSDT चुनें। Trestly की अपनी साइट K के अंदर, आपके चुने पते से जुड़ी हुई खुलती है।</string>
     <string name="kp_more_stablecoins_will_show_here_kc">K जैसे-जैसे और स्टेबलकॉइन जोड़ेगा, वे यहां दिखेंगे।</string>
     <string name="kp_on_trestly_inside_kachat_kc">Trestly पर, K के अंदर</string>
     <string name="kp_reveals_next_unused_address_account_kc">इस खाते का अगला इस्तेमाल न हुआ पता दिखाता है।</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">चुना गया: %1$s (%2$d UTXO)</string>
     <string name="kp_something_went_wrong_kc">कुछ गलत हो गया</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">यह इसे केवल K की वॉच सूची से हटाता है। इसका KasSigner डिवाइस या उसके पास मौजूद किसी भी फंड पर कोई प्रभाव नहीं पड़ता।</string>
-    <string name="kp_token_empty_state_swap_kc">इसे नए पते पर पाएं, या वॉलेट टैब में स्टेबलकॉइन स्वैप करें से खरीदें।</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly, K से कह रहा है:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly का पूल कोड K में शुरू नहीं हो सका।</string>
     <string name="kp_trestly_pool_note_kc">K के अंदर Trestly के अपने कोड से बना और जांचा गया। अगर पूल पहले बदलकर कम देता है, तो K फिर पूछता है; इस भाव के 99% से कम कभी नहीं।</string>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS b5b43d9f: the sign-in screen's waiting-link card -->
+<resources>
+    <string name="lwb5_gift_title">یک هدیهٔ Kaspa منتظر شماست</string>
+    <string name="lwb5_invite_title">به K دعوت شده‌اید</string>
+    <string name="lwb5_ask_name_title">از %1$s هدیه بخواهید</string>
+</resources>

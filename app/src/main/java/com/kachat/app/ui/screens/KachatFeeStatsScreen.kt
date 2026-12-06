@@ -34,8 +34,8 @@ import com.kachat.app.util.formatFiatAmount
 import com.kachat.app.viewmodels.KasPriceViewModel
 
 /**
- * Usernames > the stats button (top left): what usernames have paid the network over the last 7
- * days, the last 30 days and all time ([KachatNamesRegistry.feeStats]), in KAS and the app's
+ * Usernames > the stats button (top left): what usernames have paid the network over the last 24
+ * hours (iOS 1de489f0, owner 2026-12-02), the last 7 days, the last 30 days and all time ([KachatNamesRegistry.feeStats]), in KAS and the app's
  * currency. A name's price goes to Kaspa miners as the transaction fee; K takes nothing
  * (iOS 30eefd5b `KachatFeeStatsView`).
  */
@@ -123,6 +123,7 @@ fun KachatFeeStatsScreen(registry: KachatNamesRegistry, onBack: () -> Unit) {
                 when {
                     shown != null -> {
                         FeeAllTimeCard(shown.total, fiatText(shown.total))
+                        FeePeriodCard(stringResource(R.string.dock12_last_24_hours), shown.last24h, fiatText(shown.last24h), Modifier.fillMaxWidth())
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             FeePeriodCard(stringResource(R.string.kn_fee_stats_last7), shown.last7d, fiatText(shown.last7d), Modifier.weight(1f))
                             FeePeriodCard(stringResource(R.string.kn_fee_stats_last30), shown.last30d, fiatText(shown.last30d), Modifier.weight(1f))

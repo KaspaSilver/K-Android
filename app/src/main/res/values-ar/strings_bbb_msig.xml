@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">هذا مفتاح multisig. لا يمكن إنفاق الكاسبا المرسلة إلى حساب أُنشئ به. على KasSigner، اختر kpub as QR.</string>
+</resources>

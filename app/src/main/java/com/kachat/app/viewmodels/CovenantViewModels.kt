@@ -1,0 +1,28 @@
+package com.kachat.app.viewmodels
+
+import androidx.lifecycle.ViewModel
+import com.kachat.app.services.covenants.KaspaGiftManager
+import com.kachat.app.services.covenants.WaitingPeriodManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
+/** The screens' way to the Kaspa Gifts of the account signed in (iOS bbb15042 `KaspaGiftManager.shared`). */
+@HiltViewModel
+class KaspaGiftViewModel @Inject constructor(val manager: KaspaGiftManager) : ViewModel()
+
+/** The screens' way to its waiting periods (iOS bbb15042 `WaitingPeriodManager.shared`). */
+@HiltViewModel
+class WaitingPeriodViewModel @Inject constructor(val manager: WaitingPeriodManager) : ViewModel()
+
+/** The screens' way to the invites of the account signed in (iOS 7e0a520b `InviteManager.shared`). */
+@HiltViewModel
+class InviteViewModel @Inject constructor(val manager: com.kachat.app.services.invites.InviteManager) : ViewModel()
+
+/** The screens' way to Gift Requests (iOS b4ca4a7b `GiftRequestManager.shared`, `GiftRequestAsker`): the owner's requests,
+ *  asking someone, and the asked one's verified username. A request waiting its turn goes on in [viewModelScope]. */
+@HiltViewModel
+class GiftRequestViewModel @Inject constructor(
+    val manager: com.kachat.app.services.covenants.GiftRequestManager,
+    val asker: com.kachat.app.services.covenants.GiftRequestAsker,
+    val names: com.kachat.app.services.kachatnames.KachatNamesRegistry,
+) : ViewModel()

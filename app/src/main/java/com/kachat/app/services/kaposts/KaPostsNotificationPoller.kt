@@ -63,6 +63,7 @@ class KaPostsNotificationPoller @Inject constructor(
 
     private suspend fun actorDisplayName(address: String): String {
         actorNameCache[address]?.let { return it }
+        com.kachat.app.models.KaChatBot.name(address)?.let { return it } // iOS 7e0a520b
         val contact = try { chatRepository.getContacts().first().find { it.id == address } } catch (_: Exception) { null }
         val alias = contact?.alias?.trim().orEmpty()
         // The address's last 10 characters, as iOS KaPostsNotificationService.actorName.

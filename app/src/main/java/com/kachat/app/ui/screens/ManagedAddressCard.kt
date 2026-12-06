@@ -1,5 +1,6 @@
 package com.kachat.app.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -64,10 +65,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.R
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelMenuDots
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.ui.theme.mirrorInRtl
@@ -285,6 +290,16 @@ object InlineRenameRules {
         draft.trim().takeIf { it.isNotEmpty() && it != current }
 }
 
+/** An address card's top-right button (iOS e36493c5 `ManagedAddressMore`). */
+sealed interface ManagedAddressMore {
+    /** The dots: the address's other actions, in the app's panel beside them (owner, 2026-12-03), which the
+     *  screen draws with [com.kachat.app.ui.components.PanelMenuOverlay]. */
+    class Menu(val menu: PanelMenu, val items: () -> List<FloatingActionItem>) : ManagedAddressMore
+
+    /** Hides the address at once: Cold Storage, where Hide is the only other action (owner, 2026-11-27). */
+    class Hide(val onHide: () -> Unit) : ManagedAddressMore
+}
+
 /**
  * One address on Manage Addresses (iOS 824a30bb `ManagedAddressCard`, owner 2026-11-26): drawn like
  * the Total Balance card, with its [name], balance ([amount], large), worth in your currency
@@ -295,10 +310,8 @@ object InlineRenameRules {
  * [quantum] null leaves the tag off (kUSDT: it only ever lives on regular addresses). [rename] is
  * in place (iOS b49a021d, owner 2026-11-27): Rename turns the name into a text field with the
  * keyboard up, the quantum tag steps aside and the button reads Done; the name is saved when the
- * rename ends (Done, return, the keyboard going away). Null for the Chatting Address, which keeps its name. [onMore] is
- * the ⋮: the address's other actions, null for none; with [moreIsHide] the top-right button is an
- * eye with a slash that hides the address at once (Cold Storage, where Hide is the only other
- * action). Send is off when [canSend] is false (nothing to send).
+ * rename ends (Done, return, the keyboard going away). Null for the Chatting Address, which keeps its name. [more] is
+ * the top-right button, null for none. Send is off when [canSend] is false (nothing to send).
  */
 @Composable
 fun ManagedAddressCard(
@@ -312,10 +325,9 @@ fun ManagedAddressCard(
     onSend: () -> Unit,
     onReceive: () -> Unit,
     rename: InlineRename?,
-    onMore: (() -> Unit)?,
+    more: ManagedAddressMore?,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
-    moreIsHide: Boolean = false,
     /** Whether a receive here rings (iOS b2d6775c, owner 2026-11-28): the Notifies / Silent tag
      *  beside Used / Unused. Null leaves the tag off. */
     notifies: Boolean? = null,
@@ -383,25 +395,22 @@ fun ManagedAddressCard(
                 }
             }
             Spacer(Modifier.width(4.dp))
-            if (onMore != null) {
-                // iOS: a bold "ellipsis" turned upright, secondary, in a 30 frame; with
-                // moreIsHide an "eye.slash" (iOS b49a021d).
-                Box(
+            when (more) {
+                is ManagedAddressMore.Menu -> PanelMenuDots(more.menu, Modifier.cardCorner(), items = more.items)
+                // iOS: an "eye.slash", secondary, in a 30 frame (iOS b49a021d).
+                is ManagedAddressMore.Hide -> Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
                         .clickable(role = Role.Button) {
                             haptic(IosHaptic.IMPACT_LIGHT)
-                            onMore()
+                            more.onHide()
                         },
                 ) {
-                    if (moreIsHide) {
-                        Icon(Icons.Filled.VisibilityOff, contentDescription = stringResource(R.string.hide_address), tint = colors.textSecondary, modifier = Modifier.size(20.dp))
-                    } else {
-                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.kpui_more), tint = colors.textSecondary, modifier = Modifier.size(24.dp))
-                    }
+                    Icon(Icons.Filled.VisibilityOff, contentDescription = stringResource(R.string.hide_address), tint = colors.textSecondary, modifier = Modifier.size(20.dp))
                 }
+                null -> {}
             }
         }
         // Its own line under the name, above the balance (iOS ad71d70b, owner 2026-11-30): beside
@@ -572,7 +581,17 @@ fun RowScope.AddressCardActionButton(title: String, icon: ImageVector, enabled: 
 fun managedKasAmount(sompi: Long?): String =
     "${sompi?.let { if (it == 0L) "0" else com.kachat.app.util.KaspaUnit.groupedExact(it) } ?: "--"} ${com.kachat.app.util.KaspaUnit.symbol}"
 
-/** What the Received switch row in a card's ⋮ says (iOS b2d6775c `receiveSwitchRow`), kept pure
+/** A card's [PanelMenuDots] at its top right: a finger's width to press, in the 30 its dots had (iOS
+ *  e36493c5 `.padding(-7)`). */
+fun Modifier.cardCorner(): Modifier = layout { measurable, constraints ->
+    val over = 7.dp.roundToPx()
+    val placeable = measurable.measure(Constraints())
+    layout((placeable.width - 2 * over).coerceAtLeast(0), (placeable.height - 2 * over).coerceAtLeast(0)) {
+        placeable.place(-over, -over)
+    }
+}
+
+/** What the Received switch in a card's ⋮ says (iOS e36493c5 `receiveSwitchItem`), kept pure
  *  for tests. */
 object ReceiveSwitchRules {
     /** The row's title: Turn Off while the address's own switch is on, else Turn On. */
@@ -592,27 +611,20 @@ object ReceiveSwitchRules {
 }
 
 /**
- * Turns one address's Received notification off or on (iOS b2d6775c `receiveSwitchRow`, owner
- * 2026-11-28), in a Manage Addresses card's ⋮ sheet. [on] is the address's own switch, [ringsNow]
+ * Turns one address's Received notification off or on (iOS b2d6775c, owner 2026-11-28), in a Manage
+ * Addresses card's ⋮ (iOS e36493c5 `receiveSwitchItem`). [on] is the address's own switch, [ringsNow]
  * whether a receive there rings now ([com.kachat.app.services.AddressActivityNotifier.ringsOnReceive]).
- * [onToggle] gets the new value; the sheet closes after it.
+ * [onToggle] gets the new value.
  */
-@Composable
-fun ReceiveSwitchActionRow(
+fun receiveSwitchItem(
+    context: Context,
     on: Boolean,
     ringsNow: Boolean,
     isChatting: Boolean,
     onToggle: (Boolean) -> Unit,
-    close: () -> Unit,
-) {
-    val haptic = rememberHaptics()
-    ActionSheetRow(
-        icon = if (on) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
-        title = stringResource(ReceiveSwitchRules.title(on)),
-        subtitle = stringResource(ReceiveSwitchRules.subtitle(on, ringsNow, isChatting)),
-    ) {
-        onToggle(!on)
-        haptic(IosHaptic.SUCCESS)
-        close()
-    }
-}
+): FloatingActionItem = FloatingActionItem(
+    context.getString(ReceiveSwitchRules.title(on)),
+    if (on) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+    hint = context.getString(ReceiveSwitchRules.subtitle(on, ringsNow, isChatting)),
+    showsHint = true,
+) { onToggle(!on) }

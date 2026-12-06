@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Чаевые</string>
     <string name="kaposts_tips">Чаевые</string>
     <string name="kaposts_tips_from">Чаевые с</string>
-    <string name="kaposts_tips_from_footnote">Чаевые с вашего Chatting Address засчитываются посту, и вы в списке давших чаевые. С другого адреса чаевые приватны: автор их получит и увидит в вашем чате, но они не засчитываются посту и не называют вас. Чаевые в чате тоже отправляются отсюда.</string>
+    <string name="kaposts_tips_from_footnote">Чаевые с вашего Chatting Address засчитываются посту, и вы в списке давших чаевые. С другого адреса чаевые приватны: автор их получит и увидит в вашем чате, но они не засчитываются посту и не называют вас.</string>
     <string name="kaposts_tips_from_not_available">Недоступно</string>
     <string name="kaposts_who_tipped">Кто отправил чаевые за этот пост</string>
     <string name="kn53_kaplay_beat_in_move">Победите %1$s за %2$d ход</string>

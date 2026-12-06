@@ -8,24 +8,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Profile's account chip and the account switcher (iOS 8cb4c88e). */
+/** The accounts saved on this phone: the menu on the dock's Profile, held (iOS 1de489f0). */
 class AccountSwitcherTest {
     private val mainnet = "kaspa:qqtk9u6alm8vz7tp5a425x9cacad7nezhpwmvz890yndpt9f07e0udw59l300"
     private val other = "kaspa:qrv9h4stvudjawleuxd8gxn766jrl9qqeretz34sjt6sgzacd882km8ngephg"
-
-    @Test
-    fun `chip shows the username, cut in the middle past 18 characters`() {
-        assertEquals("alice.kachat", profileChipLabel(mainnet, "alice.kachat"))
-        assertEquals("abcdefghijklmnopqr", profileChipLabel(mainnet, "abcdefghijklmnopqr"))
-        assertEquals("abcdefghi…mnopqrs", profileChipLabel(mainnet, "abcdefghijklmnopqrs"))
-    }
-
-    @Test
-    fun `chip without a username shows the short address`() {
-        assertEquals("qqtk…l300", profileChipLabel(mainnet, null))
-        assertEquals("short", profileChipLabel("kaspa:short", null))
-        assertEquals("", profileChipLabel("", null))
-    }
 
     @Test
     fun `the signed-in account is listed first, on either network`() {

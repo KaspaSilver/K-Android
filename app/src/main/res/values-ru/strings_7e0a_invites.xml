@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">Готовых приглашений пока нет.</string>
+    <string name="inv7e_pot_too_low">В общей копилке сейчас слишком мало. Ваши приглашения сохранены.</string>
+    <string name="inv7e_network_busy">Сеть занята. Ваши приглашения в безопасности. Повторите через минуту.</string>
+    <string name="inv7e_invite_gone">Этого приглашения больше нет. Возможно, его открыли или оно вернулось в копилку.</string>
+    <string name="inv7e_own_invite">Это ваше собственное приглашение. Отправьте его новичку.</string>
+    <string name="inv7e_opened_one">На этом телефоне уже открывали приглашение. Они для новичков.</string>
+    <string name="inv7e_your_invite_was_opened">Ваше приглашение открыли</string>
+    <string name="inv7e_someone_new_is_on_k">Благодаря вам в K новый человек.</string>
+    <string name="inv7e_invite_to_k">Приглашение в K</string>
+    <string name="inv7e_sent_you_an_invite">Вам прислали приглашение</string>
+    <string name="inv7e_invite_link">Ссылка-приглашение</string>
+    <string name="inv7e_for_someone_new">Для новичка. Получит тот, кто откроет первым.</string>
+    <string name="inv7e_invites">Приглашения</string>
+    <string name="inv7e_history_invite_added">Добавлено в копилку приглашений</string>
+    <string name="inv7e_history_invite_opened">Приглашение открыто</string>
+    <string name="inv7e_not_new">Приглашения — для новичков. У вас уже есть имя пользователя.</string>
+</resources>

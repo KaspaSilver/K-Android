@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Tiền tip</string>
     <string name="kaposts_tips">Tiền tip</string>
     <string name="kaposts_tips_from">Tiền tip từ</string>
-    <string name="kaposts_tips_from_footnote">Tiền tip từ Chatting Address được tính trên bài đăng và bạn có tên trong danh sách người tip. Từ địa chỉ khác, tiền tip là riêng tư: tác giả nhận và thấy trong cuộc trò chuyện, nhưng không tính trên bài đăng và không nêu tên bạn. Tiền tip trong cuộc trò chuyện cũng được gửi từ đây.</string>
+    <string name="kaposts_tips_from_footnote">Tiền tip từ Chatting Address được tính trên bài đăng và bạn có tên trong danh sách người tip. Từ địa chỉ khác, tiền tip là riêng tư: tác giả nhận và thấy trong cuộc trò chuyện, nhưng không tính trên bài đăng và không nêu tên bạn.</string>
     <string name="kaposts_tips_from_not_available">Không khả dụng</string>
     <string name="kaposts_who_tipped">Ai đã tip cho bài viết này</string>
     <string name="kn53_kaplay_beat_in_move">Đánh bại %1$s trong %2$d nước</string>

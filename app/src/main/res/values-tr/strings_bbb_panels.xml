@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Address pages and cards (iOS e36493c5, bbb15042) -->
+    <string name="panelsbb_kind_message">K Mesajı</string>
+    <string name="panelsbb_kind_post">Gönderi</string>
+    <string name="panelsbb_kind_public_chat">Herkese Açık Sohbet</string>
+    <string name="panelsbb_kind_kusdt">kUSDT Transferi</string>
+    <string name="panelsbb_kind_swap">Takas</string>
+    <string name="panelsbb_kind_chess">Satranç Hamlesi</string>
+    <string name="panelsbb_kind_arcade">Arcade Skoru</string>
+    <string name="panelsbb_kind_mining">Madencilik Ödülü</string>
+    <string name="panelsbb_kind_gift_sent">Kaspa hediyesi gönderildi</string>
+    <string name="panelsbb_kind_gift_opened">Kaspa hediyesi açıldı</string>
+    <string name="panelsbb_kind_gift_returned">Kaspa hediyesi geri döndü</string>
+    <string name="panelsbb_name_this_address">Bu Adrese Ad Ver</string>
+    <string name="panelsbb_scan_kcc3_qr">KasSigner\'ındaki KCC-3 adresinin QR kodunu tara</string>
+    <string name="panelsbb_kpub_as_qr">KasSigner\'ındaki kpub as QR kodu olmalı, kpub Multisig QR değil.</string>
+</resources>

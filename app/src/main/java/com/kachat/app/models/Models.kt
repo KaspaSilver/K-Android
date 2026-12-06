@@ -260,6 +260,8 @@ fun addressDisplayName(
     knsName: String? = null,
     fallback: String = com.kachat.app.util.KaspaAddress.shortDisplay(address)
 ): String {
+    // A bot keeps its own name, whatever it's set to (iOS 7e0a520b `BotNames`).
+    KaChatBot.name(address)?.let { return it }
     // Your own chatting address goes by who you are on chain - your .kachat domain, else the
     // short address - never a contact or Address Book name (the chat LIST names that chat "Your
     // Address" itself). So the self chat's header reads kaspero.kachat the moment the domain
@@ -280,7 +282,8 @@ fun addressDisplayName(
  * keep a names map and their own fallback after it.
  */
 fun Map<String, String>.liveNameFor(address: String): String? =
-    this[address]?.takeIf { it.isNotBlank() }
+    KaChatBot.name(address)
+        ?: this[address]?.takeIf { it.isNotBlank() }
         ?: com.kachat.app.services.AddressBookManager.nameFor(address)
         ?: com.kachat.app.services.kachatnames.KachatNamesRegistry.kachatName(address)
 

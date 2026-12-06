@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">Kの取引 > 受け取る > Kaspaギフトを受け取るでスキャンするか、リンクを送ってください。Kがなくても使えます。最初に開けた人がKaspaを受け取ります。</string>
+    <string name="covuibb_no_gifts_yet">ギフトはまだありません</string>
+    <string name="covuibb_no_gifts_note">送信で贈れます。開けられた後や戻った後もここに残ります。</string>
+    <string name="covuibb_waiting_to_be_opened">開けられるのを待っています</string>
+    <string name="covuibb_kaspa_gifts">Kaspaギフト</string>
+    <string name="covuibb_take_it_back">取り戻す</string>
+    <string name="covuibb_take_back_title">このギフトを取り戻しますか？</string>
+    <string name="covuibb_take_back_note">リンクとQRコードは使えなくなり、Kaspaはチャットアドレスに戻ります。</string>
+    <string name="covuibb_receive_kaspa_gift">Kaspaギフトを受け取る</string>
+    <string name="covuibb_scan_gift_hint">ギフトのQRコードをスキャンするか、リンクを貼り付けてください</string>
+    <string name="covuibb_not_a_gift">これはKaspaギフトではありません。</string>
+    <string name="covuibb_on_its_way">送信中…</string>
+    <string name="covuibb_coming_back">開けられませんでした。あなたのもとに戻ります。</string>
+    <string name="covuibb_not_opened_yet">まだ開けられていません。%1$sにあなたのもとに戻ります。</string>
+    <string name="covuibb_opened">開封済み</string>
+    <string name="covuibb_yours_again">戻りました</string>
+    <string name="covuibb_opening">開けています…</string>
+    <string name="covuibb_still_on_its_way">このギフトはまだ届く途中です。少しお待ちください。</string>
+    <string name="covuibb_own_link">これはあなたのギフトリンクです。まだ誰も開けていません。</string>
+    <string name="covuibb_someone_sent_you">Kaspaのギフトが届いています。</string>
+    <string name="covuibb_its_yours">あなたのものです。チャットアドレスに入りました。</string>
+    <string name="covuibb_already_opened">このギフトはすでに開けられています。</string>
+    <string name="covuibb_its_yours_again">あなたのもとに戻りました。</string>
+    <string name="covuibb_not_opened_in_time">このギフトは期限内に開けられなかったため、戻りました。</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">Kaspaを贈る</string>
+    <string name="covuibb_gift_kaspa_note">誰でも開けられるQRコードとリンク。開けられなければ戻ります。</string>
+    <string name="covuibb_gift_needs_at_least">ギフトは%1$s以上必要です。</string>
+    <string name="covuibb_how_long_to_open">いつまで開けられるようにしますか？</string>
+    <string name="covuibb_choose_a_date">日付を選ぶ</string>
+    <string name="covuibb_gift_is_ready">ギフトの準備ができました</string>
+    <string name="covuibb_not_opened_by">%1$sまでに開けられなければ、あなたのもとに戻ります。</string>
+    <string name="covuibb_find_it_again">ウォレット > Kaspaギフトでまた確認できます。</string>
+    <string name="covuibb_whoever_opens_it_first">最初に開けた人</string>
+    <string name="covuibb_youre_giving">贈る額</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">Kaspaの一部にルールを設定できます。守るのはKaspaのネットワーク自体なので、誰もすり抜けられません。あなた自身も。</string>
+    <string name="covuibb_waiting_period">待機期間</string>
+    <string name="covuibb_waiting_period_note">送金は出ていく前に待つので、キャンセルする時間があります。</string>
+    <string name="covuibb_wait_title">%1$sの待機</string>
+    <string name="covuibb_on_hold">待機中</string>
+    <string name="covuibb_your_waiting_periods">あなたの待機期間</string>
+    <string name="covuibb_set_up">待機期間を設定</string>
+    <string name="covuibb_cancel_this_send">この送金をキャンセルしますか？</string>
+    <string name="covuibb_cancel_this_send_note">%1$sは「%2$s」のルールに戻り、%3$sには届きません。</string>
+    <string name="covuibb_cancel_the_send">送金をキャンセル</string>
+    <string name="covuibb_let_it_go_ahead">そのまま進める</string>
+    <string name="covuibb_that_didnt_work">うまくいきませんでした</string>
+    <string name="covuibb_time_to_change">考え直す時間</string>
+    <string name="covuibb_point_put">Kaspaの一部を待機期間に入れます。10分、1日、最長1週間。</string>
+    <string name="covuibb_point_waits">そこからの送金は必ずその時間だけ待ちます。待機を飛ばすことはできません。</string>
+    <string name="covuibb_point_cancel">アドレスを間違えた、または自分ではない？出ていく前にキャンセルすればKaspaは戻ります。</string>
+    <string name="covuibb_point_over">待機が終わると、次にKを開いたときに送られます。</string>
+    <string name="covuibb_protects_note">間違いや、あなたの電話を使う他人から守ります。12語または24語を知っている人からは守れません。</string>
+    <string name="covuibb_add_kaspa">Kaspaを追加</string>
+    <string name="covuibb_take_out">取り出す</string>
+    <string name="covuibb_wait_is_over">待機が終わりました。Kが送っています。</string>
+    <string name="covuibb_leaves_in">あと%1$sで出ます</string>
+    <string name="covuibb_sent_to">%1$sに送金済み</string>
+    <string name="covuibb_cancelled_was_for">キャンセル済み（宛先 %1$s）</string>
+    <string name="covuibb_how_long_to_wait">送金をどのくらい待たせますか？</string>
+    <string name="covuibb_wait_10_minutes">アドレスや金額の間違いに気づくために。</string>
+    <string name="covuibb_wait_1_hour">もう一度見直す時間。</string>
+    <string name="covuibb_wait_12_hours">一晩考える。</string>
+    <string name="covuibb_wait_1_day">貯蓄に向いています。</string>
+    <string name="covuibb_wait_3_days">めったに動かさないKaspaに。</string>
+    <string name="covuibb_wait_1_week">しばらく触らないKaspaに。</string>
+    <string name="covuibb_couldnt_reach">ネットワークに接続できませんでした。しばらくしてからもう一度お試しください。</string>
+    <string name="covuibb_leaves">%1$sに出ます</string>
+    <string name="covuibb_changed_your_mind">考えが変わりましたか？その前にウォレット > Covenantsでキャンセルできます。その後はKが開いているときに送り、お知らせします。</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">%1$s以上を追加してください。</string>
+    <string name="covuibb_waits_first">まず%1$s待ちます。出ていくまではウォレット > Covenantsでキャンセルできます。</string>
+    <string name="covuibb_from_then_on">以後はCovenantsからしか送れず、必ず先に待ちます。あなた自身も同じです。</string>
+    <string name="covuibb_putting_on_hold">待機に入れています</string>
+</resources>

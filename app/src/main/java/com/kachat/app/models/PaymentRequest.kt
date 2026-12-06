@@ -7,11 +7,11 @@ import java.security.MessageDigest
 
 /**
  * A request to be paid, carried in a link ([com.kachat.app.ui.screens.KaChatLinkRef.PaymentRequest]):
- * who to pay, the exact amount and what it's for. Made in Chats > + > Request Payment (or a 1:1
- * chat's + sheet); pasting one anywhere in KaChat, or tapping one, opens Send Kaspa with it filled
+ * who to pay, the exact amount and what it's for. Made in Wallet > Transact >
+ * Request Payment; pasting one anywhere in KaChat, or tapping one, opens Send Kaspa with it filled
  * in (iOS `PaymentRequest`, c6851d6 / 7c71a98 / 427f19b).
  *
- * `https://kachat.app/pay/<address>?amount=<KAS>&memo=<text>&chat=1&by=<address>&sig=<hex>` (or
+ * `https://share.kdigitalfreedom.app/pay/<address>?amount=<KAS>&memo=<text>&chat=1&by=<address>&sig=<hex>` (or
  * `kachat://pay/...`):
  * - the address without `kaspa:` on mainnet (like profile links), with `kaspatest:` on testnet;
  * - `amount` in KAS, at most 8 decimals, "." as the separator;
@@ -107,8 +107,8 @@ class PaymentRequest private constructor(
             return "$path?$query"
         }
 
-    /** The link the Copy button gives out: `https://kachat.app/pay/...`. */
-    val shareUrlString: String get() = "https://kachat.app/pay/$linkTail"
+    /** The link the Copy button gives out: `https://share.kdigitalfreedom.app/pay/...` (iOS bbb15042). */
+    val shareUrlString: String get() = "https://${com.kachat.app.ui.screens.KaChatLink.WEB_HOST}/pay/$linkTail"
 
     /**
      * True when the address is one of this wallet's: your own request pastes as text (to send it
@@ -221,9 +221,15 @@ class PaymentRequest private constructor(
         fun cleanMemo(memo: String): String {
             val filtered = StringBuilder()
             var i = 0
+            // Unicode's own line breaks too: a memo made of them pushed what's under it off the screen
+            // (iOS 7d1617b9, audit 2026-12-04 L27)
             while (i < memo.length) {
                 val cp = memo.codePointAt(i)
                 i += Character.charCount(cp)
+                if (cp == 0x2028 || cp == 0x2029) {
+                    filtered.append(' ')
+                    continue
+                }
                 val type = Character.getType(cp)
                 if (type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()) continue
                 if (cp in 0x200B..0x200F || cp in 0x202A..0x202E || cp in 0x2066..0x2069 || cp == 0xFEFF) continue

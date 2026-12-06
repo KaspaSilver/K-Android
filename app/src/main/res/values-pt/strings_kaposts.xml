@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Gorjeta</string>
     <string name="kaposts_tips">Gorjetas</string>
     <string name="kaposts_tips_from">Gorjetas de</string>
-    <string name="kaposts_tips_from_footnote">Gorjetas do seu Chatting Address contam na publicação e você aparece entre quem deu gorjeta. De outro endereço uma gorjeta é privada: o autor recebe e vê no chat de vocês, mas ela não conta na publicação nem cita você. Uma gorjeta em um chat também sai daqui.</string>
+    <string name="kaposts_tips_from_footnote">Gorjetas do seu Chatting Address contam na publicação e você aparece entre quem deu gorjeta. De outro endereço uma gorjeta é privada: o autor recebe e vê no chat de vocês, mas ela não conta na publicação nem cita você.</string>
     <string name="kaposts_tips_from_not_available">Não disponível</string>
     <string name="kaposts_who_tipped">Quem deu gorjeta a este post</string>
     <string name="kn53_kaplay_beat_in_move">Vença %1$s em %2$d lance</string>

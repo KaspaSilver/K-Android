@@ -208,7 +208,9 @@ fun KaPostTipSheet(
                     amountSompi = sentAmount,
                     memo = note,
                     sourceSpendingIndex = from.spendingIndex,
-                    tip = postTip,
+                    // Audit 2026-12-05 L7: the post always goes, so even a private tip's author is
+                    // checked; the sender drops it from a spending address's payment.
+                    tip = tip,
                     extraFeeSompi = extraFeeSompi,
                     manualUtxos = manualUtxos,
                     // what the Review showed: a send rebuilt at the swipe that would pay more doesn't go

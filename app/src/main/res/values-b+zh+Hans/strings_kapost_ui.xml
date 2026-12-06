@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">如果希望消息被保留并让任何加入的人都能看到，你需要运行自己的索引器，并让用户把它添加到房间。</string>
     <string name="kpui_record_voice_message">录制语音消息</string>
     <string name="kpui_hide_sender_room_subtitle">不再看到对方在此房间的消息。可在“房间信息”中撤销。</string>
-    <string name="kpui_blocked_undo_toast">已屏蔽。可在信息流菜单的“已屏蔽”中撤销。</string>
+    <string name="kpui_blocked_undo_toast">已屏蔽。可在 设置 &gt; 聊天与帖子 &gt; 已屏蔽 中撤销。</string>
     <string name="kpui_message_copied">消息已复制。</string>
     <string name="kpui_opens_in_browser">在浏览器中打开。</string>
     <string name="kpui_play">对弈</string>

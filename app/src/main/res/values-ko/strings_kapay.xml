@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">이름만 바뀝니다. 거래는 그대로 유지됩니다.</string>
     <string name="kp_open_in_explorer">탐색기에서 열기</string>
     <string name="kp_open_trestly">Trestly 열기</string>
-    <string name="kp_opens_address_on_explorer">선택한 블록 탐색기에서 이 주소를 엽니다.</string>
     <string name="kp_opens_transaction_on_explorer">이 거래를 블록 탐색기에서 엽니다.</string>
     <string name="kp_pool_shares">풀 지분</string>
     <string name="kp_portfolio_name_6d123">포트폴리오 이름</string>
     <string name="kp_portfolio_value_37958">포트폴리오 가치</string>
-    <string name="kp_public_half_for_anyone">이 주소의 공개 부분으로, 요청하는 누구에게나 줄 수 있습니다.</string>
     <string name="kp_range_1d">1일</string>
     <string name="kp_range_1m">1개월</string>
     <string name="kp_range_1w">1주</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">사용됨</string>
     <string name="kp_value_8dce1">가치</string>
     <string name="kp_value_over_time_9c398">시간에 따른 가치</string>
-    <string name="kp_view_public_key">공개 키 보기</string>
     <string name="kp_waiting_for_a_price_c88b2">가격을 기다리는 중...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">감시 전용입니다. 지출할 수는 없지만 이 계정의 모든 주소가 공개됩니다.</string>
     <string name="kp_which_address_should_trestly_use">Trestly에서 어떤 주소를 쓸까요?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">파일에서 거래를 가져옵니다.</string>
     <string name="pnc_import_sub">Nextcloud에서 CSV 파일을 선택하세요.</string>
     <string name="portfolio">포트폴리오</string>
-    <string name="portfolio_add_chatting_address">채팅 주소 추가</string>
-    <string name="portfolio_add_chatting_address_sub">채팅 주소의 매수·매도와 지불한 모든 네트워크 수수료.</string>
     <string name="portfolio_fees_count_loading">거래: %1$d건. 일부 가격을 아직 불러오는 중입니다.</string>
     <string name="portfolio_fees_count_priced">거래: %1$d건, 각 날짜의 가격 기준.</string>
     <string name="portfolio_fees_counted">. 집계한 네트워크 수수료: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">거래</string>
     <string name="kp_compound_utxos_description_kc">이 주소의 모든 UTXO를 하나로 합쳐, 이후 보내기에 필요한 입력 수를 줄입니다.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">같은 단어를 쓰는 다른 앱에도 같은 kUSDT가 보이고 보낼 수 있습니다. 스왑은 여기서 합니다.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">KAS와 kUSDT를 스왑하거나 풀에 추가하려면 지갑 탭에서 스테이블코인 스왑을 누르고 kUSDT를 선택하세요. 선택한 주소에 연결된 Trestly 사이트가 K 안에서 열립니다.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">K가 추가하면 다른 스테이블코인도 여기에 표시됩니다.</string>
     <string name="kp_on_trestly_inside_kachat_kc">K 안의 Trestly에서</string>
     <string name="kp_reveals_next_unused_address_account_kc">이 계정의 다음 미사용 주소를 보여줍니다.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">선택됨: %1$s (UTXO %2$d개)</string>
     <string name="kp_something_went_wrong_kc">문제가 발생했습니다</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">이는 K의 감시 목록에서만 제거합니다. KasSigner 기기나 보유한 자금에는 영향을 미치지 않습니다.</string>
-    <string name="kp_token_empty_state_swap_kc">새 주소로 받거나 지갑 탭의 스테이블코인 스왑으로 구매하세요.</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly가 K에 요청:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly의 풀 코드를 K에서 시작할 수 없습니다.</string>
     <string name="kp_trestly_pool_note_kc">K 안에서 Trestly 자체 코드가 만들고 확인합니다. 풀이 먼저 움직여 적게 주면 K가 다시 묻습니다. 이 견적의 99% 미만은 받지 않습니다.</string>

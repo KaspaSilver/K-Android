@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Address pages and cards (iOS e36493c5, bbb15042) -->
+    <string name="panelsbb_kind_message">پیام K</string>
+    <string name="panelsbb_kind_post">پست</string>
+    <string name="panelsbb_kind_public_chat">گفتگوی عمومی</string>
+    <string name="panelsbb_kind_kusdt">انتقال kUSDT</string>
+    <string name="panelsbb_kind_swap">تبادل</string>
+    <string name="panelsbb_kind_chess">حرکت شطرنج</string>
+    <string name="panelsbb_kind_arcade">امتیاز آرکید</string>
+    <string name="panelsbb_kind_mining">پاداش استخراج</string>
+    <string name="panelsbb_kind_gift_sent">هدیه Kaspa فرستاده شد</string>
+    <string name="panelsbb_kind_gift_opened">هدیه Kaspa باز شد</string>
+    <string name="panelsbb_kind_gift_returned">هدیه Kaspa برگشت</string>
+    <string name="panelsbb_name_this_address">برای این آدرس نام بگذارید</string>
+    <string name="panelsbb_scan_kcc3_qr">کد QR آدرس KCC-3 را روی KasSigner خود اسکن کنید</string>
+    <string name="panelsbb_kpub_as_qr">باید کد kpub as QR روی KasSigner شما باشد، نه kpub Multisig QR.</string>
+</resources>

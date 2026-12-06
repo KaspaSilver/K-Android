@@ -43,6 +43,13 @@ class KachatExpiredNamesModel @Inject constructor(
     val graceMs: Long get() = if (KachatNamesService.isLaunched) registry.get().graceMs else 0L
 
     private val prefs get() = context.getSharedPreferences("kachat_expired_banner", Context.MODE_PRIVATE)
+
+    private val _ownsAny = MutableStateFlow(
+        runCatching { actions.get().myAddress }.getOrNull()?.let { prefs.getBoolean(ownsKey(it), false) } ?: false
+    )
+    /** This account holds a username, on any of its addresses: Chats' Invite (iOS 7e0a520b). Kept, so it's there at once
+     *  on launch. */
+    val ownsAny: StateFlow<Boolean> = _ownsAny.asStateFlow()
     private fun storeKey(): String? = actions.get().myAddress?.let { "kachatExpiredBannerDismissed.$it" }
 
     /** The names the banner still shows: [expired] less the dismissed ones. */
@@ -74,6 +81,8 @@ class KachatExpiredNamesModel @Inject constructor(
             if (_expired.value.isNotEmpty()) _expired.value = emptyList()
             _dismissed.value = emptySet()
             lastLoad = null
+            val owns = wallet?.let { prefs.getBoolean(ownsKey(it), false) } ?: false
+            if (owns != _ownsAny.value) _ownsAny.value = owns
         }
         val me = if (KachatNamesService.isLaunched) actions.get().myKey else null
         val storeKey = storeKey()
@@ -99,8 +108,15 @@ class KachatExpiredNamesModel @Inject constructor(
             }
             // the account changed while this read ran: not this account's list
             if (actions.get().myAddress != wallet || loadedFor != wallet) return
-            val inGrace = KachatNamesRegistry.inGracePeriod(owned.distinctBy { key(it) }, reg.graceMs)
+            val now = KachatNames.nowMs()
+            val inGrace = KachatNamesRegistry.inGracePeriod(owned.distinctBy { key(it) }, reg.graceMs, now)
             lastLoad = System.currentTimeMillis() to reg.revision.value
+            // iOS 7e0a520b: Chats' Invite
+            val owns = owned.any { it.status(reg.graceMs, now) != Status.LAPSED }
+            if (owns != _ownsAny.value) {
+                _ownsAny.value = owns
+                prefs.edit().putBoolean(ownsKey(wallet), owns).apply()
+            }
             // assigned only on a change (NameInfo has no equals of its own: compared by name and expiry)
             if (inGrace.map { key(it) } != _expired.value.map { key(it) }) _expired.value = inGrace
         }
@@ -128,6 +144,9 @@ class KachatExpiredNamesModel @Inject constructor(
 
     companion object {
         fun key(n: NameInfo) = "${n.name}@${n.expiresAt}"
+
+        /** iOS 7e0a520b `ownsKey`, in this model's own preferences. */
+        fun ownsKey(wallet: String): String = "kachat_owns_username_${wallet.lowercase()}"
 
         /** [load] skips (unless [force]) when the last complete load was under a minute ago at
          *  the same registry revision (audit 2026-11-27 L19). */

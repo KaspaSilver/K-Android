@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">आपका संदेश बहुत लंबा है। उसे छोटा करें और फिर कोशिश करें।</string>
+    <string name="grcoreb4_busy">अभी बहुत लोग माँग रहे हैं। एक मिनट बाद फिर कोशिश करें।</string>
+    <string name="grcoreb4_own_link">यह आपका अपना उपहार अनुरोध लिंक है।</string>
+    <string name="grcoreb4_already_asked">आप इस लिंक से पहले ही उपहार माँग चुके हैं।</string>
+    <string name="grcoreb4_phone_records">K इस फ़ोन के रिकॉर्ड नहीं पढ़ सका। अपना फ़ोन अनलॉक करें और फिर कोशिश करें।</string>
+    <string name="grcoreb4_request_sent">उपहार अनुरोध भेजा गया</string>
+    <string name="grcoreb4_request_went_out">आपका उपहार अनुरोध भेज दिया गया। अगर वे आपको Kaspa भेजते हैं, तो आपको सूचना मिलेगी।</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">अनुरोध पॉट से निकाला गया</string>
+</resources>

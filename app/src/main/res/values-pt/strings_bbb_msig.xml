@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">Essa é uma chave multisig. O Kaspa enviado para uma conta criada com ela não poderia ser gasto. No KasSigner, escolha kpub as QR.</string>
+</resources>

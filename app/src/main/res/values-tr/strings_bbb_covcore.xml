@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">Kaspa hediyesi</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">Sana bir Kaspa hediyesi gönderdi</string>
+    <string name="covcorebb_your_gift_came_back">Hediyen geri döndü</string>
+    <string name="covcorebb_nobody_opened_your_gift">Hediye bağlantını kimse açmadı, %1$s yeniden senin.</string>
+    <string name="covcorebb_gift_gone">Bu hediye artık burada değil. Açılmış veya geri dönmüş olabilir.</string>
+    <string name="covcorebb_sign_in_again">Bunu yapmak için yeniden giriş yap.</string>
+    <string name="covcorebb_send_at_least">En az %1$s gönder.</string>
+    <string name="covcorebb_leave_at_least">En az %1$s bırak ya da hepsini gönder.</string>
+    <string name="covcorebb_more_than_rule_holds">Bu, bu kuraldakinden fazla.</string>
+    <string name="covcorebb_one_send_can_carry">Bir gönderim buradan %1$s taşıyabilir. Kalanı ondan sonra gönder.</string>
+    <string name="covcorebb_already_left_or_back">Çoktan çıktı ya da geri geldi.</string>
+    <string name="covcorebb_your_send_left">Gönderimin çıktı</string>
+    <string name="covcorebb_on_its_way_to">%1$s yolda, alıcı: %2$s.</string>
+    <string name="covcorebb_your_send_can_leave">Gönderimin artık çıkabilir</string>
+    <string name="covcorebb_open_k_for_a_moment">K\'yi bir an aç, %1$s çıksın. Alıcı: %2$s.</string>
+    <string name="covcorebb_a_send_was_started">Bir gönderim başlatıldı</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s beklemede, alıcı: %2$s. Bu telefonda başlatılmadı. Sen değil misin? Cüzdan > Covenants içinde iptal et.</string>
+</resources>

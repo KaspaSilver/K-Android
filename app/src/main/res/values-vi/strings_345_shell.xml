@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Account > Switch Account, the kUSDT guide (iOS 345a03c3, audit 2026-12-03 M11, L18) -->
+    <string name="shell345_switch_account">Chuyển tài khoản</string>
+    <string name="shell345_kusdt_guide_swapping">Để hoán đổi KAS và kUSDT, hãy chạm Giao dịch, rồi Hoán đổi ở tab Ví. Để thêm vào pool, hãy chạm Mở Trestly ở màn hình quản lý kUSDT: trang của Trestly mở ngay trong K, kết nối với địa chỉ bạn chọn.</string>
+    <string name="shell345_token_empty">Nhận vào một địa chỉ mới, hoặc chạm Giao dịch, rồi Hoán đổi ở tab Ví.</string>
+</resources>

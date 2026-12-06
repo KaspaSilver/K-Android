@@ -40,6 +40,8 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
@@ -47,6 +49,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Schedule
@@ -152,6 +156,9 @@ import com.kachat.app.ui.screens.ChessLightSquareColor
 import com.kachat.app.ui.screens.ChessDarkSquareColor
 import com.kachat.app.ui.screens.BalanceTopBarLabel
 import com.kachat.app.ui.screens.ActionSheetContainer
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelQuestion
 import com.kachat.app.ui.screens.AccountBackupBanner
 
 // KaPlay > Chess (back from KaPlay, iOS 148a5331 phase 4): the lobby, one tournament, one game,
@@ -1662,73 +1669,37 @@ private fun ChessWaitingRoom(
         }
         }
 
-        // Drawn in the dialog's OWN window, deliberately: a ModalBottomSheet (ActionSheetContainer)
-        // opened from inside a Dialog goes to a window of its own behind this one and is never
-        // seen - so Leave looked like it did nothing at all. Same shape as the Resign sheet.
-        if (showLeaveWarning) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    ) { showLeaveWarning = false },
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clip(com.kachat.app.ui.theme.IosSheetShape)
-                        .background(colors.background)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        ) {}
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = colors.danger, modifier = Modifier.size(34.dp))
-                    Spacer(Modifier.height(10.dp))
-                    Text(ChessText.string("Leave the queue?"), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        ChessText.string("Leaving means you will no longer be searching for another player. Leaving is one transaction; you can join again any time."),
-                        color = colors.textSecondary, fontSize = 14.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.danger)
-                            .clickable {
-                                val room = tournament
-                                showLeaveWarning = false
-                                if (room == null && !isLeaving && !leftByChoice && !handedOff) {
-                                    // No room on this phone (the join or create that made it was
-                                    // dropped): there's no seat to give back - just close.
-                                    handedOff = true
-                                    onFinished(ChessWaitingRoomExit.QUIET)
-                                } else if (room != null && !isLeaving && !leftByChoice) {
-                                    isLeaving = true
-                                    vm.launch {
-                                        // Not closed here: a leave that failed (the error shows)
-                                        // keeps the player waiting, and one beaten by the last
-                                        // join is a game - the check above closes the room, or
-                                        // opens the board, by what the chain says.
-                                        if (service.leave(room)) leftByChoice = true
-                                        isLeaving = false
-                                    }
-                                }
-                            }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(ChessText.string(if (isLeaving) "Leaving…" else "Leave"), color = Color.White, fontWeight = FontWeight.SemiBold) }
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surfaceVariant)
-                            .clickable { showLeaveWarning = false }.padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(ChessText.string("Keep waiting"), color = colors.textPrimary, fontWeight = FontWeight.SemiBold) }
-                }
-            }
-        }
+        // In the app's panel (iOS 4b37172c; a half sheet before), in a window of its own over this
+        // dialog's (a ModalBottomSheet opened from in here went behind it); a tap outside keeps waiting.
+        PanelQuestion(
+            question = if (showLeaveWarning) PanelMenu.Question(
+                ChessText.string("Leave the queue?"),
+                ChessText.string("Leaving means you will no longer be searching for another player. Leaving is one transaction; you can join again any time."),
+            ) else null,
+            choices = listOf(
+                FloatingActionItem(ChessText.string("Leave"), Icons.AutoMirrored.Filled.DirectionsWalk, isDestructive = true) {
+                    val room = tournament
+                    if (room == null && !isLeaving && !leftByChoice && !handedOff) {
+                        // No room on this phone (the join or create that made it was
+                        // dropped): there's no seat to give back - just close.
+                        handedOff = true
+                        onFinished(ChessWaitingRoomExit.QUIET)
+                    } else if (room != null && !isLeaving && !leftByChoice && !handedOff) {
+                        isLeaving = true
+                        vm.launch {
+                            // Not closed here: a leave that failed (the error shows)
+                            // keeps the player waiting, and one beaten by the last
+                            // join is a game - the check above closes the room, or
+                            // opens the board, by what the chain says.
+                            if (service.leave(room)) leftByChoice = true
+                            isLeaving = false
+                        }
+                    }
+                },
+                FloatingActionItem(ChessText.string("Keep waiting"), Icons.Default.HourglassEmpty),
+            ),
+            onDone = { showLeaveWarning = false },
+        )
         }
     }
 }
@@ -1964,19 +1935,21 @@ fun ChessTournamentScreen(tournamentId: String, navController: NavController) {
         }
     }
 
-    if (showCancelConfirm && tournament != null) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showCancelConfirm = false },
-            title = { Text(ChessText.string("Cancel this tournament?")) },
-            text = { Text(ChessText.string("Everyone who joined is released. This is one transaction.")) },
-            confirmButton = {
-                TextButton(onClick = { showCancelConfirm = false; vm.launch { service.cancel(tournament) } }) {
-                    Text(ChessText.string("Cancel tournament"), color = colors.danger)
-                }
+    // the app's panel (iOS b4ca4a7b, audit 2026-12-05-2 L18; a system dialog before): Keep it last
+    val cancelling = tournament
+    PanelQuestion(
+        question = if (showCancelConfirm && cancelling != null) PanelMenu.Question(
+            ChessText.string("Cancel this tournament?"),
+            ChessText.string("Everyone who joined is released. This is one transaction."),
+        ) else null,
+        choices = listOf(
+            FloatingActionItem(ChessText.string("Cancel tournament"), Icons.Default.Cancel, isDestructive = true) {
+                if (cancelling != null) vm.launch { service.cancel(cancelling) }
             },
-            dismissButton = { TextButton(onClick = { showCancelConfirm = false }) { Text(ChessText.string("Keep it")) } },
-        )
-    }
+            FloatingActionItem(ChessText.string("Keep it"), Icons.Default.Check, startsGroup = true),
+        ),
+        onDone = { showCancelConfirm = false },
+    )
 }
 
 /**
@@ -2589,62 +2562,45 @@ fun ChessTournamentGameScreen(tournamentId: String, gameId: String, navControlle
         }
     }
 
-    // One sheet behind Resign - and behind the back button while the game is on, where leaving
-    // means resigning.
-    if ((showResignConfirm || showLeaveWarning) && tournament != null && game != null) {
-        val leaving = showLeaveWarning
-        val opponent = chessName(game.address(if (myColor == ChessColor.WHITE) ChessColor.BLACK else ChessColor.WHITE), contacts)
-        // One whole text per case, so a translation can order it as its language needs (iOS 077d777).
-        val consequence = when {
-            tournament.isDuel && !leaving ->
-                ChessText.format("%s wins, and it counts as a loss on the leaderboard. Resigning is one transaction.", opponent)
-            tournament.isDuel ->
-                ChessText.format("If you leave, you resign the game. %s wins, and it counts as a loss on the leaderboard. Resigning is one transaction.", opponent)
-            !leaving ->
-                ChessText.format("%s goes through and you are out of the tournament. It counts as a loss on the leaderboard. Resigning is one transaction.", opponent)
-            else ->
-                ChessText.format("If you leave, you resign the game. %s goes through and you are out of the tournament. It counts as a loss on the leaderboard. Resigning is one transaction.", opponent)
-        }
-        val dismiss = { showResignConfirm = false; showLeaveWarning = false }
-        ActionSheetContainer(
-            title = ChessText.string(if (leaving) "Leave the game?" else "Resign this game?"),
-            subtitle = null,
-            onDismiss = dismiss,
-        ) {
-            Icon(
-                if (leaving) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.Flag,
-                contentDescription = null, tint = colors.danger,
-                modifier = Modifier.size(34.dp).align(Alignment.CenterHorizontally),
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                consequence,
-                color = colors.textSecondary, fontSize = 14.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.danger)
-                    .clickable {
-                        dismiss()
-                        vm.launch {
-                            // A resignation that did not go out leaves the game on: the player
-                            // stays on the board, and the error shows (iOS 4922804).
-                            if (service.resign(tournament, game) && leaving) navController.popBackStack()
-                        }
+    // Resign, and the back button while the game is on, ask in the app's panel (iOS 4b37172c; half
+    // sheets before); a tap outside stays.
+    for (leaving in listOf(false, true)) {
+        val shown = (if (leaving) showLeaveWarning else showResignConfirm) && tournament != null && game != null
+        val question = if (shown && tournament != null && game != null) {
+            val opponent = chessName(game.address(if (myColor == ChessColor.WHITE) ChessColor.BLACK else ChessColor.WHITE), contacts)
+            // One whole text per case, so a translation can order it as its language needs (iOS 077d777).
+            val consequence = when {
+                tournament.isDuel && !leaving ->
+                    ChessText.format("%s wins, and it counts as a loss on the leaderboard. Resigning is one transaction.", opponent)
+                tournament.isDuel ->
+                    ChessText.format("If you leave, you resign the game. %s wins, and it counts as a loss on the leaderboard. Resigning is one transaction.", opponent)
+                !leaving ->
+                    ChessText.format("%s goes through and you are out of the tournament. It counts as a loss on the leaderboard. Resigning is one transaction.", opponent)
+                else ->
+                    ChessText.format("If you leave, you resign the game. %s goes through and you are out of the tournament. It counts as a loss on the leaderboard. Resigning is one transaction.", opponent)
+            }
+            PanelMenu.Question(ChessText.string(if (leaving) "Leave the game?" else "Resign this game?"), consequence)
+        } else null
+        PanelQuestion(
+            question = question,
+            choices = listOf(
+                FloatingActionItem(
+                    ChessText.string(if (leaving) "Resign and leave" else "Resign"),
+                    if (leaving) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.Flag,
+                    isDestructive = true,
+                ) {
+                    val t = tournament
+                    val g = game
+                    if (t != null && g != null) vm.launch {
+                        // A resignation that did not go out leaves the game on: the player
+                        // stays on the board, and the error shows (iOS 4922804).
+                        if (service.resign(t, g) && leaving) navController.popBackStack()
                     }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(ChessText.string(if (leaving) "Resign and leave" else "Resign"), color = Color.White, fontWeight = FontWeight.SemiBold) }
-            Spacer(Modifier.height(10.dp))
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surfaceVariant)
-                    .clickable { dismiss() }.padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(ChessText.string("Keep playing"), color = colors.textPrimary, fontWeight = FontWeight.SemiBold) }
-            Spacer(Modifier.height(8.dp))
-        }
+                },
+                FloatingActionItem(ChessText.string(if (leaving) "Stay" else "Keep playing"), Icons.Default.Close),
+            ),
+            onDone = { if (leaving) showLeaveWarning = false else showResignConfirm = false },
+        )
     }
 
     if (showResult && tournament != null && game != null) {

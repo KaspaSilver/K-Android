@@ -3,7 +3,6 @@
 <resources>
     <string name="swap09c_where_selling_from">Nereden satıyorsunuz?</string>
     <string name="swap09c_which_pays_kusdt">kUSDT\'nin ödemesi hangi adresten yapılsın?</string>
-    <string name="swap09c_kaspa_sent_from">Kaspa\'nız bu adresten gönderilir.</string>
     <string name="swap09c_kusdt_lands_same">Kaspa\'nız bu adresten gönderilir ve kUSDT\'niz aynı adrese gelir.</string>
     <string name="swap09c_buy_kusdt_sub">Adreslerinizden birindeki Kaspa ile ödeyin. kUSDT o adrese gelir.</string>
     <string name="swap09c_quantum_cant_use">Kuantum korumalı bir adres burada kullanılamaz.</string>
@@ -11,6 +10,5 @@
     <string name="swap09c_buy_needs_more">%1$s üzerinde %2$s var. kUSDT almak için bu adreste %3$s tutarından fazlası gerekir, bu yüzden bu alım yapılamaz.</string>
     <string name="swap09c_row_needs_more">kUSDT almak için %1$s tutarından fazlası gerekir.</string>
     <string name="swap09c_sell_kusdt_pick_regular">kUSDT karşılığında satmak için normal bir adres seçin: kUSDT kuantum korumalı bir adreste tutulamaz.</string>
-    <string name="swap09c_less_than_sale">%1$s adresinde %2$s var, bu satıştan az.</string>
     <string name="swap09c_not_this_account">Bu adres oturum açtığınız hesaba ait değil.</string>
 </resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="e15d_gift_returned_title">عادت هديتك</string>
+    <string name="e15d_still_checking">لا يزال التحقق جاريًا. إذا لم يتغير ذلك، فتحقق من اتصالك.</string>
+</resources>

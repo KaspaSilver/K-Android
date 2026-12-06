@@ -116,6 +116,8 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
     /** A sheet is on screen (a send's Sent screen stays up after its answer): no new request until
      *  it's closed, so one sheet never replaces another. */
     var sheetOpen = false
+    /** The sheet on screen is a send's, or was: it stays up after its answer on purpose. */
+    private var lastWasSend = false
 
     private var waitingAnswer: CompletableDeferred<Result<JsonElement?>>? = null
     /** Signed in from K's own "Sign In to Kasshi" sheet ([preConnect]): the site's first
@@ -340,6 +342,17 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
 
     /** Shows the sheet and waits for it (iOS `ask`). One at a time; a decline holds the site off for 3 s. */
     private suspend fun ask(kind: Kind, host: String): JsonElement? {
+        // The sheet just answered is still sliding away: a site that connects and then asks for a
+        // signature isn't busy (iOS 7d1617b9, audit 2026-12-04 L24). Not after a send, whose sheet
+        // stays up.
+        if (!lastWasSend) {
+            var waits = 0
+            while (waits < 20 && sheetOpen && _pending.value == null && waitingAnswer == null) {
+                kotlinx.coroutines.delay(100)
+                waits++
+            }
+            if (closed) throw SiteError(Code.UNAUTHORIZED, "K closed this page.")
+        }
         if (_pending.value != null || waitingAnswer != null || sheetOpen) {
             throw SiteError(Code.BUSY, "A request from this site is already waiting in K.")
         }
@@ -350,6 +363,7 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
         }
         val waiting = CompletableDeferred<Result<JsonElement?>>()
         waitingAnswer = waiting
+        lastWasSend = kind is Kind.Send
         _pending.value = Request(host, kind)
         val result = waiting.await()
         val error = result.exceptionOrNull()

@@ -109,8 +109,9 @@ class SendFeeModelTest {
     fun `Max leaves room for the flat extra, and a send of Max goes without change`() {
         for (multiplier in listOf(1L, 2L, 5L)) {
             val max = SendFeeModel.maxAfterFees(twentyCoins.sumOf { it.utxoEntry.amount }, 20, rate, multiplier)
-            // the extra is the shown fee's - the base and the buffer - times the speed's share
-            val shown = SendFeeModel.baseFee(20, rate) + KaspaUtxoSelector.FEE_BUFFER_SOMPI
+            // the extra is the shown fee's - the base and the buffer - times the speed's share; with
+            // no payload the base is the one-output send's (iOS f5def5c8 `estimateSendAllFee`)
+            val shown = SendFeeModel.sendAllBaseFee(20, rate) + KaspaUtxoSelector.FEE_BUFFER_SOMPI
             assertEquals(100 * kas - shown * multiplier, max)
             val paid = KaspaUtxoSelector.selectUtxosAndCalculateFee(
                 twentyCoins, max, rate, null, 34, 34,
@@ -124,7 +125,7 @@ class SendFeeModelTest {
 
     @Test
     fun `Max subtracts a custom extra flat`() {
-        val base = SendFeeModel.baseFee(3, rate)
+        val base = SendFeeModel.sendAllBaseFee(3, rate)
         assertEquals(
             10 * kas - base - KaspaUtxoSelector.FEE_BUFFER_SOMPI - 5_000_000L,
             SendFeeModel.maxAfterFees(10 * kas, 3, rate, feeMultiplier = 5, customExtraFeeSompi = 5_000_000L)
@@ -190,5 +191,22 @@ class SendFeeModelTest {
         assertEquals(1_000L, SendFeeModel.extraFee(1_000L, 2L, null))
         assertEquals(4_000L, SendFeeModel.extraFee(1_000L, 5L, null))
         assertEquals(7L, SendFeeModel.extraFee(1_000L, 5L, 7L))
+    }
+
+    @Test
+    fun `a Max with no payload is priced for one output, so nothing is folded into the fee`() {
+        // iOS f5def5c8 `estimateSendAllFee`: priced with a change output it over-paid that output's mass
+        val total = twentyCoins.sumOf { it.utxoEntry.amount }
+        val max = SendFeeModel.maxAfterFees(total, 20, rate)
+        assertEquals(total - SendFeeModel.sendAllBaseFee(20, rate) - KaspaUtxoSelector.FEE_BUFFER_SOMPI, max)
+        assertTrue(SendFeeModel.sendAllBaseFee(20, rate) < SendFeeModel.baseFee(20, rate))
+        val estimate = SendFeeModel.estimate(twentyCoins, null, max, rate)
+        assertEquals(0L, estimate.foldedChangeSompi)
+        assertEquals(total - max, estimate.networkFeeSompi)
+        // with a payload (a chat payment) the change output's slack stays
+        assertEquals(
+            total - SendFeeModel.baseFee(20, rate, payloadSize = 120) - KaspaUtxoSelector.FEE_BUFFER_SOMPI,
+            SendFeeModel.maxAfterFees(total, 20, rate, payloadSize = 120),
+        )
     }
 }

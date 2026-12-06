@@ -45,17 +45,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.services.publicchats.PublicChatLink
+import com.kachat.app.ui.components.messageHold
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.IosHaptic
 import com.kachat.app.util.rememberHaptics
 
 /**
- * A public chat room's link (`kachat.app/broadcast/<room>`) drawn in a post and its composer (iOS
+ * A public chat room's link (`.../broadcast/<room>`) drawn in a post and its composer (iOS
  * 709ab132 `PublicRoomLinkCard`, owner 2026-12-02), in the same card style as [KaspaHubLinkCard]: the
  * room's name and Join, or Open once it's in your Public Chats. A room not in your list is asked
- * about before it's added ([PublicChatLinkRouter]). Holding it opens a half sheet of tiles (Copy Link,
- * Open). Chats draw the same link as their internal link card ([KaChatInternalLinkCard]).
+ * about before it's added ([PublicChatLinkRouter]). Holding it lifts it with the app's panel (Copy Link,
+ * Open), as a held message (iOS 4b37172c `messageActions`, owner 2026-12-05; a half sheet of tiles
+ * before). Chats draw the same link as their internal link card ([KaChatInternalLinkCard]).
  *
  * [interactive] false is the composer's preview: drawn the same, but nothing opens or copies, so a
  * tap there can't leave the post being written.
@@ -67,7 +69,6 @@ fun PublicRoomLinkCard(channel: String, modifier: Modifier = Modifier, interacti
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val haptic = rememberHaptics()
-    var showsActions by remember { mutableStateOf(false) }
     val listed = remember(channel) { PublicChatLinkRouter.listedFlow(context, channel) }
     val isJoined by listed.collectAsState(initial = false)
     val shape = RoundedCornerShape(16.dp)
@@ -81,8 +82,18 @@ fun PublicRoomLinkCard(channel: String, modifier: Modifier = Modifier, interacti
         clipboard.setText(AnnotatedString(PublicChatLink.webUrl(channel)))
         haptic(IosHaptic.SUCCESS)
     }
+    // What a hold offers, in the panel under the lifted card.
+    val copySubtitle = stringResource(R.string.copy_link_subtitle)
+    val openTitle = stringResource(R.string.kp55_open)
+    val openSubtitle = stringResource(R.string.opens_it_right_here_in_the_app)
+    val hold = com.kachat.app.ui.components.rememberMessageHold(cornerRadius = 16.dp) {
+        listOf(
+            com.kachat.app.ui.components.FloatingActionItem(copyLabel, Icons.Default.Link, copySubtitle) { copyLink() },
+            com.kachat.app.ui.components.FloatingActionItem(openTitle, Icons.AutoMirrored.Filled.OpenInNew, openSubtitle) { open() },
+        )
+    }
 
-    val base = modifier
+    val base = (if (interactive) modifier.messageHold(hold) else modifier)
         .fillMaxWidth()
         .clip(shape)
         .background(KaspaTeal.copy(alpha = 0.08f))
@@ -92,11 +103,9 @@ fun PublicRoomLinkCard(channel: String, modifier: Modifier = Modifier, interacti
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = actionLabel,
-                onLongClick = {
-                    haptic(IosHaptic.IMPACT_MEDIUM)
-                    showsActions = true
-                },
-                onClick = { if (!showsActions) open() },
+                // a hold lifts it with its panel (the hold wins over the tap, as on a message's link card)
+                onLongClick = { hold.lift() },
+                onClick = { open() },
             )
             .semantics(mergeDescendants = true) {
                 customActions = listOf(CustomAccessibilityAction(copyLabel) { copyLink(); true })
@@ -150,30 +159,5 @@ fun PublicRoomLinkCard(channel: String, modifier: Modifier = Modifier, interacti
                 .background(KaspaTeal)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         )
-    }
-
-    if (interactive && showsActions) {
-        TileActionSheet(
-            title = "#$channel",
-            onDismiss = { showsActions = false },
-            height = ActionSheetTileMetrics.sheetHeight(tiles = 2),
-        ) {
-            ActionSheetRow(
-                icon = Icons.Default.Link,
-                title = copyLabel,
-                subtitle = stringResource(R.string.copy_link_subtitle),
-            ) {
-                showsActions = false
-                copyLink()
-            }
-            ActionSheetRow(
-                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                title = stringResource(R.string.kp55_open),
-                subtitle = stringResource(R.string.opens_it_right_here_in_the_app),
-            ) {
-                showsActions = false
-                open()
-            }
-        }
     }
 }

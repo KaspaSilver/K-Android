@@ -25,6 +25,20 @@ class RoomHistoryTest {
         assertTrue(RoomHistory.needsPage(oldestInWindow = 200L, before = 1_000L))
         assertFalse(RoomHistory.needsPage(oldestInWindow = 1_000L, before = 1_000L))
         assertFalse(RoomHistory.needsPage(oldestInWindow = 5_000L, before = 1_000L))
+        // the edge is the last page's oldest row plus one: a window ending exactly on it is full
+        assertFalse(RoomHistory.needsPage(oldestInWindow = 999L, before = 1_000L))
+        assertTrue(RoomHistory.needsPage(oldestInWindow = 998L, before = 1_000L))
+    }
+
+    /** iOS 345a03c3, audit 2026-12-03 L14. */
+    @Test
+    fun `rows from before a gap stay out of sight until it is filled`() {
+        // the edge is the last page's oldest row plus one, so that row itself shows
+        assertTrue(RoomHistory.isPastGap(blockTime = 1_000L, edge = 1_000L))
+        assertTrue(RoomHistory.isPastGap(blockTime = 999L, edge = 1_000L))
+        assertFalse(RoomHistory.isPastGap(blockTime = 998L, edge = 1_000L))
+        // nothing older on the indexer, or none known: everything shows
+        assertTrue(RoomHistory.isPastGap(blockTime = 1L, edge = null))
     }
 
     @Test

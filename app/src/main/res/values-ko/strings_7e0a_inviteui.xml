@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">내 초대</string>
+    <string name="invui7e_couldnt_make">초대를 만들 수 없습니다</string>
+    <string name="invui7e_shared_pot">공동 풀</string>
+    <string name="invui7e_pot_note">모든 초대는 여기서 나옵니다. 누구나 보탤 수 있고, 네트워크는 초대 외에는 아무것도 꺼내지 못하게 합니다. 사용자 이름마다 주 1개, 최대 5개까지 저장됩니다. 30일 동안 아무도 열지 않은 초대는 풀로 돌아갑니다. 사용자 이름을 갱신하거나 등록하거나 옮기면 횟수가 처음부터 다시 계산됩니다.</string>
+    <string name="invui7e_invites_ready">초대 준비됨</string>
+    <string name="invui7e_each_gives">각 초대는 공동 풀에서 새로운 사람에게 시작 금액 %1$s을 줍니다.</string>
+    <string name="invui7e_own_a_username">초대를 만들려면 사용자 이름이 있어야 합니다. 주 1개, 최대 5개까지 저장됩니다.</string>
+    <string name="invui7e_next_one_comes">다음 초대는 %1$s에 생깁니다.</string>
+    <string name="invui7e_add_to_the_pot">풀에 추가</string>
+    <string name="invui7e_making">만드는 중…</string>
+    <string name="invui7e_invite_someone">누군가 초대하기</string>
+    <string name="invui7e_keep_note">준비된 초대: %1$s. 이 사용자 이름을 갱신하거나 등록하거나 옮기면 횟수가 처음부터 다시 계산되니, 먼저 따로 챙겨 두세요.</string>
+    <string name="invui7e_keeping">챙기는 중…</string>
+    <string name="invui7e_keep_them">챙겨 두기</string>
+    <string name="invui7e_invite">초대</string>
+    <string name="invui7e_going_back">열지 않았습니다. 풀로 돌아가는 중입니다.</string>
+    <string name="invui7e_not_opened_yet">아직 열지 않았습니다. %1$s에 풀로 돌아갑니다.</string>
+    <string name="invui7e_back_in_the_pot">풀로 돌아옴</string>
+    <string name="invui7e_for_someone_new">새로운 사람에게 %1$s</string>
+    <string name="invui7e_qr_note">아직 K를 쓰지 않는 사람에게 링크를 보내거나 스캔하게 하세요. 가장 먼저 연 사람이 Kaspa를 받으니 공개적으로 올리지 마세요.</string>
+    <string name="invui7e_cancel_this_invite">이 초대 취소</string>
+    <string name="invui7e_cancel_this_invite_q">이 초대를 취소할까요?</string>
+    <string name="invui7e_cancel_note">링크와 QR 코드는 더 이상 작동하지 않고, Kaspa는 내가 아닌 공동 풀로 돌아갑니다.</string>
+    <string name="invui7e_say_hi">인사하기</string>
+    <string name="invui7e_still_on_its_way">이 초대는 아직 오는 중입니다. 잠시만 기다려 주세요.</string>
+    <string name="invui7e_invited_you_by">%1$s님이 K에 초대했습니다. 시작 금액은 %2$s입니다.</string>
+    <string name="invui7e_invited_you">K에 초대되었습니다. 시작 금액은 %1$s입니다.</string>
+    <string name="invui7e_its_yours">내 것입니다. 채팅 주소에 들어 있으며 첫 메시지 비용으로 쓰입니다.</string>
+    <string name="invui7e_already_opened">이미 열린 초대입니다.</string>
+    <string name="invui7e_went_back">이 초대는 제때 열리지 않아 풀로 돌아갔습니다.</string>
+    <string name="invui7e_onboarding_banner">K에 초대되었습니다. 시작할 Kaspa가 들어 있습니다. 열려면 계정을 만드세요.</string>
+    <string name="invui7e_becomes_invites">새로운 사람을 위한 초대가 됩니다. 아무도 다시 꺼낼 수 없으며, 본인도 마찬가지입니다.</string>
+</resources>

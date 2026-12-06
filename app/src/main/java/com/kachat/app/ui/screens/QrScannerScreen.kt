@@ -254,20 +254,76 @@ fun QrScannerSheet(onScanned: (String) -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-/** The white headline on iOS's `.ultraThinMaterial` plate that sits under the scanning frame. */
+/**
+ * The camera as a screen's first step rather than a sheet of its own (iOS e36493c5
+ * `QRScannerView(isStep:refusal:)`): it stays up after a scan, with Paste beside Cancel. A code that
+ * won't do ([refusal] says why) is told so over the camera, which goes on looking; one that will goes to
+ * [onScanned].
+ */
 @Composable
-internal fun ScannerPlate(text: String) {
-    Text(
-        text,
-        color = Color.White,
-        fontSize = 17.sp,
-        fontWeight = FontWeight.SemiBold,
+internal fun QrScannerStep(
+    title: String,
+    hint: String,
+    /** Why a code won't do; null takes it. */
+    refusal: (String) -> String?,
+    onScanned: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val latestRefusal by androidx.compose.runtime.rememberUpdatedState(refusal)
+    val latestScanned by androidx.compose.runtime.rememberUpdatedState(onScanned)
+    var refused by remember { mutableStateOf<String?>(null) }
+    var refusedCode by remember { mutableStateOf<String?>(null) }
+    val hasScanned = remember { AtomicBoolean(false) }
+    fun take(code: String) {
+        if (hasScanned.get()) return
+        val why = latestRefusal(code)
+        if (why != null) {
+            if (refused != why) haptic(com.kachat.app.util.IosHaptic.ERROR)
+            refused = why
+            refusedCode = code
+            return
+        }
+        if (!hasScanned.compareAndSet(false, true)) return
+        haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+        latestScanned(code)
+    }
+    CameraScannerBody(
+        title = title,
+        deniedMessage = stringResource(R.string.qr_enable_camera_access),
+        close = onCancel,
+        // the same wrong code is in every frame: asked about once
+        onResult = { result, _ -> if (result.text != refusedCode) take(result.text) },
+        trailing = {
+            SheetBarButton(stringResource(R.string.paste), onClick = { take(clipboard.getText()?.text.orEmpty()) })
+        },
+        // Paste works without the camera
+        denied = {
+            refused?.let { Text(it, color = LocalAppColors.current.warning, fontSize = 15.sp, textAlign = TextAlign.Center) }
+        },
+    ) {
+        ScannerPlate(hint, refused)
+    }
+}
+
+/** The white headline on iOS's `.ultraThinMaterial` plate that sits under the scanning frame. [refused]
+ *  is why the code in front of it won't do. */
+@Composable
+internal fun ScannerPlate(text: String, refused: String? = null) {
+    Column(
         modifier = Modifier
+            .padding(horizontal = 24.dp)
             .clip(RoundedCornerShape(8.dp))
             // iOS's .ultraThinMaterial: a thin frosted plate over the camera.
             .background(if (LocalAppColors.current.isDark) Color(0x591C1C1E) else Color(0x4DFFFFFF))
             .padding(16.dp),
-    )
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        if (refused != null) Text(refused, color = LocalAppColors.current.warning, fontSize = 15.sp, textAlign = TextAlign.Center)
+    }
 }
 
 /**
@@ -286,93 +342,110 @@ private fun CameraScannerSheet(
     onResult: (Result, close: () -> Unit) -> Unit,
     bottom: @Composable () -> Unit,
 ) {
-    val latestResult by androidx.compose.runtime.rememberUpdatedState(onResult)
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
-        androidx.activity.compose.BackHandler(onBack = close)
-        val context = LocalContext.current
-        var authorized by remember {
-            mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        CameraScannerBody(title, deniedMessage, close, onResult, bottom = bottom)
+    }
+}
+
+/** What's in that sheet. [close] is Cancel's and Back's. */
+@Composable
+private fun CameraScannerBody(
+    title: String,
+    deniedMessage: String,
+    close: () -> Unit,
+    onResult: (Result, close: () -> Unit) -> Unit,
+    trailing: @Composable () -> Unit = {},
+    /** Under Open Settings, where the camera isn't allowed. */
+    denied: @Composable () -> Unit = {},
+    bottom: @Composable () -> Unit,
+) {
+    val latestResult by androidx.compose.runtime.rememberUpdatedState(onResult)
+    androidx.activity.compose.BackHandler(onBack = close)
+    val context = LocalContext.current
+    var authorized by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    var isDenied by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        authorized = granted
+        isDenied = !granted
+    }
+    LaunchedEffect(Unit) { if (!authorized) launcher.launch(Manifest.permission.CAMERA) }
+    // Back from Settings with access granted: the camera starts.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && !authorized &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            ) {
+                authorized = true
+                isDenied = false
+            }
         }
-        var denied by remember { mutableStateOf(false) }
-        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            authorized = granted
-            denied = !granted
-        }
-        LaunchedEffect(Unit) { if (!authorized) launcher.launch(Manifest.permission.CAMERA) }
-        // Back from Settings with access granted: the camera starts.
-        val lifecycleOwner = LocalLifecycleOwner.current
-        androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && !authorized &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    authorized = true
-                    denied = false
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val colors = LocalAppColors.current
+    Box(Modifier.fillMaxSize()) {
+        when {
+            authorized -> {
+                // Decodes arrive on the analyzer's thread; the sheet acts on them on the main one.
+                val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
+                CameraQrScanner(modifier = Modifier.fillMaxSize()) { result ->
+                    mainExecutor.execute { latestResult(result, close) }
+                }
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.size(250.dp).border(3.dp, Color.White, RoundedCornerShape(12.dp)))
+                    Spacer(Modifier.weight(1f))
+                    bottom()
+                    Spacer(Modifier.height(50.dp))
                 }
             }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-        }
-        val colors = LocalAppColors.current
-        Box(Modifier.fillMaxSize()) {
-            when {
-                authorized -> {
-                    // Decodes arrive on the analyzer's thread; the sheet acts on them on the main one.
-                    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
-                    CameraQrScanner(modifier = Modifier.fillMaxSize()) { result ->
-                        mainExecutor.execute { latestResult(result, close) }
-                    }
-                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Spacer(Modifier.weight(1f))
-                        Box(Modifier.size(250.dp).border(3.dp, Color.White, RoundedCornerShape(12.dp)))
-                        Spacer(Modifier.weight(1f))
-                        bottom()
-                        Spacer(Modifier.height(50.dp))
-                    }
-                }
-                denied -> Column(
-                    modifier = Modifier.align(Alignment.Center).padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+            isDenied -> Column(
+                modifier = Modifier.align(Alignment.Center).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(60.dp))
+                Text(stringResource(R.string.qr_camera_access_required), color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    deniedMessage,
+                    color = colors.textSecondary,
+                    fontSize = 17.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                Button(
+                    onClick = {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KaspaTeal, contentColor = Color.Black),
                 ) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(60.dp))
-                    Text(stringResource(R.string.qr_camera_access_required), color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        deniedMessage,
-                        color = colors.textSecondary,
-                        fontSize = 17.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    Button(
-                        onClick = {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    android.net.Uri.fromParts("package", context.packageName, null),
-                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        },
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KaspaTeal, contentColor = Color.Black),
-                    ) {
-                        Text(stringResource(R.string.open_settings))
-                    }
+                    Text(stringResource(R.string.open_settings))
                 }
-                else -> Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    com.kachat.app.ui.theme.IosActivityIndicator(color = colors.textSecondary)
-                    Text(stringResource(R.string.qr_requesting_camera_access), color = colors.textSecondary, fontSize = 17.sp)
-                }
+                denied()
             }
-            // iOS 26's inline navigation bar, drawn over the camera as its transparent bar is:
-            // the title in headline, Cancel on a glass capsule 16 in.
-            SheetNavBar(
-                title = title,
-                leading = { SheetBarButton(stringResource(R.string.cancel), onClick = close) },
-            )
+            else -> Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.kachat.app.ui.theme.IosActivityIndicator(color = colors.textSecondary)
+                Text(stringResource(R.string.qr_requesting_camera_access), color = colors.textSecondary, fontSize = 17.sp)
+            }
         }
+        // iOS 26's inline navigation bar, drawn over the camera as its transparent bar is:
+        // the title in headline, Cancel on a glass capsule 16 in.
+        SheetNavBar(
+            title = title,
+            leading = { SheetBarButton(stringResource(R.string.cancel), onClick = close) },
+            trailing = { trailing() },
+        )
     }
 }

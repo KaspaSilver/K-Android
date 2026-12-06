@@ -261,7 +261,7 @@ internal fun togglePublicRoomNotify(
 }
 
 /**
- * Delete on a room (iOS 824a30bb `deleteRoom`): a room the indexer keeps leaves at once (Add Room
+ * Delete on a room (iOS 824a30bb `deleteRoom`): a room the indexer keeps leaves at once (Add Public Chat
  * brings it back, history and all), with a toast saying so; a room you made asks first
  * ([LeavePublicRoomSheet]): its messages on this device go. Returns true when the caller should
  * ask.
@@ -279,30 +279,35 @@ internal fun deletePublicRoomNeedsConfirmation(
     return true
 }
 
-/** "Delete #room?" (iOS `leaveRoomSheet`): every message cached for it on this device goes. */
+/** "Delete #room?" (iOS `leaveRoomSheet`): every message cached for it on this device goes. Asked in
+ *  the app's panel (iOS 4b37172c `leaveRoomChoices`, owner 2026-12-05; a half sheet before); Keep is
+ *  last, so a tap outside keeps it. */
 @Composable
 internal fun LeavePublicRoomSheet(
     channelName: String,
     onDelete: () -> Unit,
     onKeep: () -> Unit,
 ) {
-    ActionSheetContainer(
-        title = stringResource(R.string.pc_delete_room_title, channelName),
-        subtitle = stringResource(R.string.pc_delete_room_message),
-        onDismiss = onKeep,
-    ) {
-        ActionSheetRow(
-            icon = Icons.Default.Delete,
-            title = stringResource(R.string.delete),
-            subtitle = stringResource(R.string.pc_delete_room_row_subtitle),
-            tint = LocalAppColors.current.danger,
-        ) { onDelete() }
-        ActionSheetRow(
-            icon = Icons.Default.Close,
-            title = stringResource(R.string.pc_keep),
-            subtitle = stringResource(R.string.pc_keep_subtitle),
-        ) { onKeep() }
-    }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.pc_delete_room_title, channelName),
+            stringResource(R.string.pc_delete_room_message),
+        ),
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.delete), Icons.Default.Delete,
+                hint = stringResource(R.string.pc_delete_room_row_subtitle),
+                isDestructive = true, showsHint = true, action = onDelete,
+            ),
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.pc_keep), Icons.Default.Close,
+                hint = stringResource(R.string.pc_keep_subtitle),
+                startsGroup = true, showsHint = true,
+            ),
+        ),
+        // Keep, a tap outside or Back
+        onDone = onKeep,
+    )
 }
 
 /**
@@ -360,11 +365,18 @@ internal fun SilencedPill(modifier: Modifier = Modifier) {
 }
 
 /**
- * The Public Chats page with no rooms (iOS 824a30bb `emptyRoomsView`, how it starts since
- * 2026-11-26), laid out as Contacts' empty page: what goes here, and Add Room ([onAddRoom]).
+ * Chats' Group Chats or Public Chats filter with nothing in it (iOS e36493c5 `emptyGroupsView`,
+ * 824a30bb `emptyRoomsView`), laid out as Contacts' empty page: what goes here, and the button that adds one.
  */
 @Composable
-internal fun PublicChatsEmptyView(onAddRoom: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ChatsEmptyPage(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    button: String,
+    onButton: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalAppColors.current
     Column(
         modifier = modifier.padding(32.dp),
@@ -372,36 +384,36 @@ internal fun PublicChatsEmptyView(onAddRoom: () -> Unit, modifier: Modifier = Mo
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            Icons.Default.Tag,
+            icon,
             contentDescription = null,
             tint = KaspaTeal,
             modifier = Modifier.size(44.dp),
         )
         Text(
-            stringResource(R.string.roomsoptin_empty_title),
+            title,
             color = colors.textPrimary,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
         Text(
-            stringResource(R.string.roomsoptin_empty_body),
+            body,
             color = colors.textSecondary,
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
         )
-        // iOS's .borderedProminent: white on an accent capsule, "+ Add Room"
+        // iOS's .borderedProminent: white on an accent capsule, "+ Add Public Chat"
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(percent = 50))
                 .background(KaspaTeal)
-                .clickable(onClick = onAddRoom)
+                .clickable(onClick = onButton)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text(stringResource(R.string.roomsoptin_add_room), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(button, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

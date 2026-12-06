@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dock with Posts, accounts on a hold of Profile, the message + panel (iOS 1de489f0) -->
+    <string name="dock12_hub_sections_footer">Con una sola sezione attiva, Kaspa Hub la apre subito. Senza nessuna, Kaspa Hub esce dal dock.</string>
+    <string name="dock12_use_my_chatting_address">Usa il mio indirizzo di chat</string>
+    <string name="dock12_last_24_hours">Ultime 24 ore</string>
+</resources>

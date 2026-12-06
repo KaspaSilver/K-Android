@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Address pages and cards (iOS e36493c5, bbb15042) -->
+    <string name="panelsbb_kind_message">K 메시지</string>
+    <string name="panelsbb_kind_post">게시물</string>
+    <string name="panelsbb_kind_public_chat">공개 채팅</string>
+    <string name="panelsbb_kind_kusdt">kUSDT 전송</string>
+    <string name="panelsbb_kind_swap">스왑</string>
+    <string name="panelsbb_kind_chess">체스 수</string>
+    <string name="panelsbb_kind_arcade">아케이드 점수</string>
+    <string name="panelsbb_kind_mining">채굴 보상</string>
+    <string name="panelsbb_kind_gift_sent">Kaspa 선물 보냄</string>
+    <string name="panelsbb_kind_gift_opened">Kaspa 선물 열림</string>
+    <string name="panelsbb_kind_gift_returned">Kaspa 선물 돌아옴</string>
+    <string name="panelsbb_name_this_address">이 주소의 이름 지정</string>
+    <string name="panelsbb_scan_kcc3_qr">KasSigner에 표시된 KCC-3 주소 QR을 스캔하세요</string>
+    <string name="panelsbb_kpub_as_qr">KasSigner의 kpub as QR 코드여야 하며, kpub Multisig QR 코드가 아닙니다.</string>
+</resources>

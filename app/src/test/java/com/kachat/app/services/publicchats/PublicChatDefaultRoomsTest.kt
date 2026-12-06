@@ -30,6 +30,7 @@ class PublicChatDefaultRoomsTest {
         assertEquals("kachat-bugs", PublicChatLink.normalizeAndValidateChannel("#kachat-bugs"))
         assertEquals("kachat-bugs", PublicChatLink.normalizeAndValidateChannel(" KaChat-Bugs "))
         assertEquals("kachat-bugs", PublicChatLink.parse("https://kachat.app/broadcast/kachat-bugs"))
+        assertEquals("kachat-bugs", PublicChatLink.parse("https://share.kdigitalfreedom.app/broadcast/kachat-bugs"))
         assertEquals("kaspa", PublicChatLink.normalizeAndValidateChannel("kaspa"))
     }
 

@@ -187,6 +187,8 @@ object QrFrameChunker {
     object V11 {
         const val MAGIC = 0x1B
         const val FORMAT_KSPT = 1
+        const val FORMAT_KPUB = 3
+        const val FORMAT_DESCRIPTOR = 4
         /** Every format value frame.rs defines (Kspt, Pskb, Kpub, Descriptor, Container, Opaque). */
         val KNOWN_FORMATS: Set<Int> = setOf(1, 2, 3, 4, 5, 0xFF)
         const val HEADER_LEN = 5
@@ -197,6 +199,19 @@ object QrFrameChunker {
 
         fun isFrame(bytes: ByteArray): Boolean =
             bytes.size >= HEADER_LEN && (bytes[0].toInt() and 0xFF) == MAGIC && (bytes[1].toInt() and 0xFF) in KNOWN_FORMATS
+
+        /** What one of K's codes carries (QR version 6, byte mode), and so one frame of this layout
+         *  (iOS 345a03c3). */
+        const val CODE_BYTES = 134
+
+        /** How long each stays up: what KasSigner's SDK gives a version 6 code (iOS: 0.6 s). */
+        const val FRAME_MS = 600L
+
+        /** A payload as a KasSigner v1.1 wants it shown: one bare code when it fits, else this
+         *  layout's frames. Multisig alone: every cosigner's unit is v1.1 or later (iOS 345a03c3
+         *  `V11.display`). */
+        fun display(payload: ByteArray, format: Int): List<ByteArray> =
+            if (payload.size <= CODE_BYTES) listOf(payload) else frames(payload, format, perFrame = CODE_BYTES - HEADER_LEN)
 
         fun digest(payload: ByteArray): ByteArray =
             MessageDigest.getInstance("SHA-256").digest(payload).copyOf(DIGEST_LEN)

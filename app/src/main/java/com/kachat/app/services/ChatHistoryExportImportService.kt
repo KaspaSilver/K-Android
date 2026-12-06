@@ -244,7 +244,8 @@ class ChatHistoryExportImportService @Inject constructor(
             if (conversation.messages.isEmpty()) continue
             ensureSameAccount()
             progressDone++
-            val contactAddress = conversation.contactAddress
+            // as its chat is keyed here, so nobody is in the list twice (iOS c86b75ca)
+            val contactAddress = com.kachat.app.util.KaspaAddress.normalizedCase(conversation.contactAddress.trim())
             // Never resurrect a deleted chat: honor this device's tombstones AND the ones the
             // archive itself carries (covers restoring onto a fresh install). Skipped
             // conversations still count as progress — done/total must reach total.

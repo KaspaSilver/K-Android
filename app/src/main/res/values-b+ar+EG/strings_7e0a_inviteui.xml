@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">دعواتك</string>
+    <string name="invui7e_couldnt_make">مقدرناش نعمل الدعوة</string>
+    <string name="invui7e_shared_pot">الصندوق المشترك</string>
+    <string name="invui7e_pot_note">كل الدعوات بتطلع منه. أي حد يقدر يضيف فيه، والشبكة مبتسيبش حاجة تطلع منه غير الدعوات: دعوة كل أسبوع لكل اسم مستخدم، وبتتحفظ لحد 5. الدعوة اللي محدش يفتحها في 30 يوم بترجع للصندوق. لو جددت اسم مستخدم أو عرضته للبيع أو نقلته، العد بيبدأ من الأول.</string>
+    <string name="invui7e_invites_ready">الدعوات جاهزة</string>
+    <string name="invui7e_each_gives">كل دعوة بتدي حد جديد %1$s يبدأ بيها، من الصندوق المشترك.</string>
+    <string name="invui7e_own_a_username">لازم يكون عندك اسم مستخدم عشان تعملها: دعوة كل أسبوع، وبتتحفظ لحد 5.</string>
+    <string name="invui7e_next_one_comes">اللي بعدها هتيجي %1$s.</string>
+    <string name="invui7e_add_to_the_pot">ضيف للصندوق</string>
+    <string name="invui7e_making">بنعمل…</string>
+    <string name="invui7e_invite_someone">ادعي حد</string>
+    <string name="invui7e_keep_note">الدعوات الجاهزة: %1$s. لو جددت اسم المستخدم ده أو عرضته للبيع أو نقلته، العد بيبدأ من الأول، فخلّيها معاك الأول.</string>
+    <string name="invui7e_keeping">بنحتفظ بيها…</string>
+    <string name="invui7e_keep_them">خلّيها معاك</string>
+    <string name="invui7e_invite">ادعي</string>
+    <string name="invui7e_going_back">ما اتفتحتش. راجعة للصندوق.</string>
+    <string name="invui7e_not_opened_yet">لسه ما اتفتحتش. هترجع للصندوق يوم %1$s.</string>
+    <string name="invui7e_back_in_the_pot">رجعت للصندوق</string>
+    <string name="invui7e_for_someone_new">%1$s لحد جديد</string>
+    <string name="invui7e_qr_note">ابعت اللينك لحد لسه مش على K، أو خليه يعمله مسح. أول واحد يفتحه ياخد الـ Kaspa، فمتنشرهوش للكل.</string>
+    <string name="invui7e_cancel_this_invite">الغي الدعوة دي</string>
+    <string name="invui7e_cancel_this_invite_q">تلغي الدعوة دي؟</string>
+    <string name="invui7e_cancel_note">اللينك والـ QR بتوعها هيبطلوا يشتغلوا، والـ Kaspa هترجع للصندوق المشترك، مش ليك.</string>
+    <string name="invui7e_say_hi">قول أهلا</string>
+    <string name="invui7e_still_on_its_way">الدعوة دي لسه في السكة. استنى شوية.</string>
+    <string name="invui7e_invited_you_by">%1$s دعاك لـ K، ومعاك %2$s تبدأ بيهم.</string>
+    <string name="invui7e_invited_you">اتدعيت لـ K، ومعاك %1$s تبدأ بيهم.</string>
+    <string name="invui7e_its_yours">بقت بتاعتك. على عنوان الدردشة بتاعك، وبتدفع رسايلك الأولى.</string>
+    <string name="invui7e_already_opened">الدعوة دي اتفتحت خلاص.</string>
+    <string name="invui7e_went_back">الدعوة دي ما اتفتحتش في الوقت، فرجعت للصندوق.</string>
+    <string name="invui7e_onboarding_banner">اتدعيت لـ K، ومعاك شوية Kaspa تبدأ بيهم. اعمل حساب عشان تفتحها.</string>
+    <string name="invui7e_becomes_invites">بيتحول لدعوات لناس جداد. محدش يقدر يسحبه تاني، وإنت كمان.</string>
+</resources>

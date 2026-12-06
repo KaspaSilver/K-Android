@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">فقط نام تغییر می‌کند. تراکنش‌ها سر جایشان می‌مانند.</string>
     <string name="kp_open_in_explorer">باز کردن در کاوشگر</string>
     <string name="kp_open_trestly">باز کردن Trestly</string>
-    <string name="kp_opens_address_on_explorer">این آدرس را در کاوشگر بلاک انتخابی شما باز می‌کند.</string>
     <string name="kp_opens_transaction_on_explorer">این تراکنش را در کاوشگر بلاک باز می‌کند.</string>
     <string name="kp_pool_shares">سهم‌های استخر</string>
     <string name="kp_portfolio_name_6d123">نام سبد دارایی</string>
     <string name="kp_portfolio_value_37958">ارزش سبد دارایی</string>
-    <string name="kp_public_half_for_anyone">نیمه عمومی این آدرس، برای هر کسی که آن را بخواهد.</string>
     <string name="kp_range_1d">روز</string>
     <string name="kp_range_1m">ماه</string>
     <string name="kp_range_1w">هفته</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">استفاده‌شده</string>
     <string name="kp_value_8dce1">ارزش</string>
     <string name="kp_value_over_time_9c398">ارزش در طول زمان</string>
-    <string name="kp_view_public_key">مشاهده کلید عمومی</string>
     <string name="kp_waiting_for_a_price_c88b2">در انتظار قیمت...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">فقط مشاهده. این نمی‌تواند خرج کند، اما همه آدرس‌های این حساب را آشکار می‌کند.</string>
     <string name="kp_which_address_should_trestly_use">Trestly از کدام آدرس استفاده کند؟</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">تراکنش‌ها را از یک فایل بخوانید.</string>
     <string name="pnc_import_sub">یک فایل CSV از Nextcloud خود انتخاب کنید.</string>
     <string name="portfolio">سبد دارایی</string>
-    <string name="portfolio_add_chatting_address">افزودن نشانی گفتگو</string>
-    <string name="portfolio_add_chatting_address_sub">خریدها و فروش‌های نشانی گفتگوی شما و همه کارمزدهای شبکه‌ای که پرداخته است.</string>
     <string name="portfolio_fees_count_loading">تراکنش‌ها: %1$d. برخی قیمت‌ها هنوز در حال بارگذاری‌اند.</string>
     <string name="portfolio_fees_count_priced">تراکنش‌ها: %1$d، با قیمت هر روز.</string>
     <string name="portfolio_fees_counted">. کارمزدهای شبکه شمرده‌شده: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">تراکنش‌ها</string>
     <string name="kp_compound_utxos_description_kc">همه UTXOهای این آدرس را در یکی ادغام می‌کند تا تعداد ورودی‌های لازم برای ارسال‌های بعدی کمتر شود.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">برنامه‌های دیگر شما با همین کلمات همان kUSDT را نشان می‌دهند و می‌توانند آن را بفرستند. مبادله همین‌جا انجام می‌شود.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">برای مبادلهٔ KAS و kUSDT یا افزودن به استخر، در زبانهٔ کیف پول روی «سوآپ استیبل‌کوین» بزنید و kUSDT را انتخاب کنید. سایت خود Trestly درون K و متصل به نشانی انتخابی شما باز می‌شود.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">با اضافه شدن استیبل‌کوین‌های دیگر به K، اینجا نمایش داده می‌شوند.</string>
     <string name="kp_on_trestly_inside_kachat_kc">در Trestly، درون K</string>
     <string name="kp_reveals_next_unused_address_account_kc">آدرس استفاده‌نشدهٔ بعدی این حساب را نشان می‌دهد.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">انتخاب‌شده: %1$s (%2$d UTXO)</string>
     <string name="kp_something_went_wrong_kc">مشکلی پیش آمد</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">این فقط آن را از فهرست نظارت K حذف می‌کند. هیچ تأثیری بر دستگاه KasSigner یا وجوهی که نگه می‌دارد ندارد.</string>
-    <string name="kp_token_empty_state_swap_kc">آن را روی یک نشانی تازه دریافت کنید، یا از «سوآپ استیبل‌کوین» در زبانهٔ کیف پول بخرید.</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly از K می‌خواهد:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">کد استخر Trestly در K اجرا نشد.</string>
     <string name="kp_trestly_pool_note_kc">با کد خود Trestly درون K ساخته و بررسی شده است. اگر استخر زودتر تغییر کند و کمتر بدهد، K دوباره می‌پرسد؛ هرگز کمتر از 99% این قیمت.</string>

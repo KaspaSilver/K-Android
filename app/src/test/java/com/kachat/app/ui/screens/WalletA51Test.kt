@@ -75,4 +75,45 @@ class WalletA51Test {
         assertFalse(PortfolioViewModel.isChartStale(0L, 15 * 60_000L))
         assertTrue(PortfolioViewModel.isChartStale(0L, 15 * 60_000L + 1))
     }
+
+    // iOS 345a03c3, audit 2026-12-03 M20, M21, L19.
+
+    @Test
+    fun `the price card shows the live day's change, and other ranges their line's`() {
+        val line = listOf(0L to 1.0, 1L to 1.5)
+        assertEquals(2.0, PortfolioViewModel.priceCardChange(1, 2.0, line)!!, 1e-9)
+        assertEquals(50.0, PortfolioViewModel.priceCardChange(7, 2.0, line)!!, 1e-9)
+        assertEquals(50.0, PortfolioViewModel.priceCardChange(1, null, line)!!, 1e-9)
+        assertEquals(2.0, PortfolioViewModel.priceCardChange(7, 2.0, emptyList())!!, 1e-9)
+        assertNull(PortfolioViewModel.priceCardChange(1, null, emptyList()))
+    }
+
+    @Test
+    fun `from nothing there is no percentage`() {
+        val day = 86_400_000L
+        assertNull(PortfolioViewModel.computeRangeChange(listOf(0L to 0.0, day to 0.0)))
+        assertNull(PortfolioViewModel.computeRangeChange(listOf(0L to 0.0, day to 5.0)))
+        assertEquals(-50.0, PortfolioViewModel.computeRangeChange(listOf(0L to 2.0, day to 1.0))!!.second, 1e-9)
+        assertNull(PortfolioViewModel.computeTodayChange(listOf(0L to 0.0, day to 5.0), now = day))
+        assertEquals(10.0, PortfolioViewModel.computeTodayChange(listOf(0L to 10.0, day to 11.0), now = day)!!.second, 1e-9)
+    }
+
+    @Test
+    fun `the 24 hour change is the live value against a day before now`() {
+        // iOS e15d1503: the cards and the Value chart share one figure, the value shown now against 24 hours ago
+        val day = 86_400_000L
+        val history = listOf(0L to 10.0, day / 2 to 10.5, day to 11.0)
+        assertEquals(20.0, PortfolioViewModel.computeTodayChange(history, currentValue = 12.0, now = day)!!.second, 1e-9)
+        // the history's last sample stands in without a live value
+        assertEquals(10.0, PortfolioViewModel.computeTodayChange(history, now = day)!!.second, 1e-9)
+        // a day before now, not before the last sample
+        assertEquals(4.7619047619, PortfolioViewModel.computeTodayChange(history, now = day + day / 2)!!.second, 1e-6)
+        // nothing that far back
+        assertNull(PortfolioViewModel.computeTodayChange(history, now = day / 2))
+    }
+
+    @Test
+    fun `without a price a portfolio is worth a dash, not nothing`() {
+        assertEquals("—", com.kachat.app.ui.screens.portfolio.portfolioWorth(null, "usd"))
+    }
 }

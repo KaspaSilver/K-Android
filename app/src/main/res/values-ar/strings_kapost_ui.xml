@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">إذا أردت أن تبقى الرسائل وأن يراها كل من ينضم، فعليك تشغيل مفهرسك الخاص وجعل المستخدمين يضيفونه إلى الغرفة.</string>
     <string name="kpui_record_voice_message">تسجيل رسالة صوتية</string>
     <string name="kpui_hide_sender_room_subtitle">أوقف رؤية رسائلهم في هذه الغرفة. تراجع عن ذلك من معلومات الغرفة.</string>
-    <string name="kpui_blocked_undo_toast">تم الحظر. يمكنك التراجع من قائمة الخلاصة، تحت المحظورين.</string>
+    <string name="kpui_blocked_undo_toast">تم الحظر. يمكنك التراجع من الإعدادات &gt; المحادثات والمنشورات &gt; المحظورون.</string>
     <string name="kpui_message_copied">تم نسخ الرسالة.</string>
     <string name="kpui_opens_in_browser">يفتحه في متصفحك.</string>
     <string name="kpui_play">العب</string>

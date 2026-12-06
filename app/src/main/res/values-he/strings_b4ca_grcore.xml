@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">ההודעה שלך ארוכה מדי. קצרו אותה ונסו שוב.</string>
+    <string name="grcoreb4_busy">הרבה אנשים מבקשים עכשיו. נסו שוב בעוד דקה.</string>
+    <string name="grcoreb4_own_link">זה קישור בקשת המתנה שלכם.</string>
+    <string name="grcoreb4_already_asked">כבר ביקשתם מתנה עם הקישור הזה.</string>
+    <string name="grcoreb4_phone_records">K לא הצליח לקרוא את הרשומות של הטלפון הזה. בטלו את נעילת הטלפון ונסו שוב.</string>
+    <string name="grcoreb4_request_sent">בקשת המתנה נשלחה</string>
+    <string name="grcoreb4_request_went_out">בקשת המתנה שלך יצאה. אם ישלחו לך Kaspa, תקבלו התראה.</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">הוצא מקופת בקשות</string>
+</resources>

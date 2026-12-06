@@ -1,9 +1,25 @@
 package com.kachat.app.services
 
 import android.util.Log
+import com.kachat.app.services.explorer.ExplorerParsing
+import com.kachat.app.services.explorer.ExplorerTxKind
+import com.kachat.app.util.KaspaNetwork
 import com.kachat.app.util.redactedForLog
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** What a transaction is in K, told as the Explorer's lists tell it: its payload's first bytes and its
+ *  covenants (iOS e36493c5 `KaspaFullTransactionResponse.kind`). */
+val TransactionResponse.historyKind: ExplorerTxKind
+    get() = ExplorerParsing.classify(
+        payloadHex = payload,
+        subnetwork = subnetworkId,
+        covenants = inputs.mapNotNull { it.covenantId } + outputs.mapNotNull { it.covenantId },
+        network = KaspaNetwork.launch,
+        // REST may leave them out, whatever the types say
+        signatureScripts = inputs.mapNotNull { @Suppress("USELESS_CAST") (it.signatureScript as String?) },
+        outputs = outputs.mapNotNull { @Suppress("USELESS_CAST") (it.scriptPublicKeyAddress as String?) },
+    ).first
 
 /**
  * One address's on-chain history and coins, by address string, for the address pages (the
@@ -29,6 +45,8 @@ class AddressHistoryService @Inject constructor(
          *  pool's coins, so a Sent row counts only what left this wallet (iOS 961fc05a
          *  `ownHistoryAmount`, [com.kachat.app.ui.screens.OutgoingBreakdown.ownHistoryAmount]). */
         val inputs: List<Pair<String, Long?>> = emptyList(),
+        /** What it is in K, told as the Explorer tells it ([historyKind]). */
+        val kind: ExplorerTxKind? = null,
     )
 
     /**
@@ -104,6 +122,7 @@ class AddressHistoryService @Inject constructor(
                 tx.transactionId, sent, amount, tx.blockTime, tx.feeSompi,
                 outputs = tx.outputs.mapNotNull { output -> output.scriptPublicKeyAddress?.takeIf { it.isNotEmpty() }?.let { it to output.amount } },
                 inputs = tx.inputs.map { (it.previousOutpointAddress ?: "") to it.previousOutpointAmount },
+                kind = tx.historyKind,
             )
         }.sortedByDescending { it.blockTimeMillis ?: 0L }
     }

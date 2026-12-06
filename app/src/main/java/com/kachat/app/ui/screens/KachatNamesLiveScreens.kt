@@ -51,6 +51,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelMenuOverlay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -150,7 +156,8 @@ object KachatLive {
      */
     fun currentOffers(offers: List<OfferInfo>, owner: ByteArray, history: List<Event>): List<OfferInfo> {
         val ownershipOps = setOf("register", "import", "transfer", "sale", "offer_accepted", "offer_accept")
-        val since = history.filter { it.op in ownershipOps }.mapNotNull { it.at }.maxOrNull() ?: return offers
+        // a username sent to its own owner is invites being made: offers made before it still stand (iOS 7e0a520b)
+        val since = history.filter { it.op in ownershipOps && !it.isInvite }.mapNotNull { it.at }.maxOrNull() ?: return offers
         return offers.filter { o ->
             val created = o.createdAt
             if (!o.seller.contentEquals(owner) || created == null) return@filter true
@@ -1693,6 +1700,15 @@ fun KachatRegistrationCard(registration: PendingRegistration, vm: KachatLiveView
     var working by remember(registration.id) { mutableStateOf(false) }
     var error by remember(registration.id) { mutableStateOf<String?>(null) }
     var done by remember(registration.id) { mutableStateOf<KachatTxDone?>(null) }
+    /** A failed claim whose commit never reached the chain, proven unable to land
+     *  (`canDismissUnsent`): it can be dropped with Done instead of staying on the hub for good
+     *  (iOS f5def5c8). */
+    var dismissable by remember(registration.id) { mutableStateOf(false) }
+    LaunchedEffect(registration.updatedAt) {
+        dismissable = false
+        if (registration.stage != PendingRegistration.Stage.FAILED || registration.commitDaa != null) return@LaunchedEffect
+        dismissable = vm.actions.canDismissUnsent(registration)
+    }
     val tCommit = manifest?.params?.tCommit ?: 600L
 
     // The receipt's line for a registration: how much stays locked with the name - the bond and
@@ -1790,7 +1806,18 @@ fun KachatRegistrationCard(registration: PendingRegistration, vm: KachatLiveView
                 KachatButton(stringResource(R.string.kn_cancel_commit), destructive = true, enabled = !working) { confirmCancel = true }
             PendingRegistration.Stage.FAILED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KachatButton(stringResource(R.string.try_again), prominent = true) { vm.actions.retry(registration) }
-                KachatButton(stringResource(R.string.kn_cancel_commit), destructive = true, enabled = !working) { confirmCancel = true }
+                if (dismissable) {
+                    // never on chain and never able to land: nothing to cancel, so it can go (iOS f5def5c8)
+                    KachatButton(stringResource(R.string.done), enabled = !working) {
+                        working = true
+                        vm.launch {
+                            if (!vm.actions.dismissUnsent(registration)) dismissable = false
+                            working = false
+                        }
+                    }
+                } else {
+                    KachatButton(stringResource(R.string.kn_cancel_commit), destructive = true, enabled = !working) { confirmCancel = true }
+                }
             }
             else -> Unit
         }
@@ -2091,11 +2118,12 @@ internal fun KachatEventRow(event: Event, showName: Boolean = false) {
     val colors = LocalAppColors.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
-            Icon(KachatLive.eventIcon(event.op), contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
+            // what a username took from the invite pot (iOS 7e0a520b `isInvite`)
+            Icon(if (event.isInvite) Icons.Filled.Email else KachatLive.eventIcon(event.op), contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val title = stringResource(KachatLive.eventTitle(event.op)) + (event.name?.takeIf { showName }?.let { " " + com.kachat.app.models.KachatNameLabel.display(it) } ?: "")
+            val title = stringResource(if (event.isInvite) R.string.inv7e_invites else KachatLive.eventTitle(event.op)) + (event.name?.takeIf { showName }?.let { " " + com.kachat.app.models.KachatNameLabel.display(it) } ?: "")
             Text(title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = listOfNotNull(
                 KachatLive.party(event.to)?.takeIf { event.op != "offer" }?.let { "→ $it" },
@@ -3486,8 +3514,10 @@ fun KachatLiveNameDetailScreen(
     var freeGap by remember { mutableStateOf<GapInfo?>(null) }
     var confirmPrimary by remember { mutableStateOf(false) }
     var claimTarget by remember { mutableStateOf<KachatClaimTarget?>(null) }
-    // The Manage Name half sheet (iOS f61b978): what it picks opens once it has gone down.
-    var showManage by remember { mutableStateOf(false) }
+    // Manage Name's panel, growing out of the button (iOS 4b37172c; a half sheet of tiles before).
+    val manageMenu = remember { PanelMenu() }
+    val manageFrame = remember { arrayOf(Rect.Zero) }
+    val manageHaptic = com.kachat.app.util.rememberHaptics()
     val manifest by vm.service.manifest.collectAsState()
     // Which of this wallet's addresses holds the name (chatting, a spending address, a KasSigner
     // address), or null for someone else's. Resolved on load: it derives addresses (iOS 881ada6).
@@ -3541,7 +3571,9 @@ fun KachatLiveNameDetailScreen(
         val held = runCatching { vm.actions.ownAddress(info.owner) }.getOrNull()
         heldBy = held
         if (held == null && !vm.isMine(info.owner) && owner != null) {
-            runCatching { vm.registry.identity(owner) }.getOrNull()?.let { ownerLabel = it.label }
+            // the owner's username only once the registry confirms they hold it: an indexer's
+            // label is only a claim (iOS f5def5c8)
+            ownerLabel = vm.registry.verifiedUsername(owner)
         }
         // a failed read keeps what's on screen: it isn't "no history" or "no offers" (iOS 2da5f4b)
         history = runCatching { vm.registry.history(info.name) }.getOrNull() ?: history
@@ -3564,6 +3596,8 @@ fun KachatLiveNameDetailScreen(
         }
     }
 
+    // what keeping them ran into, and the owner's invites looked at (iOS 7e0a520b `InviteKeeping`)
+    com.kachat.app.ui.screens.covenants.InviteKeeping(isOwner = canActAsOwner)
     // The claim sheet is a real sheet over the detail (iOS .sheet); the others are full-screen
     // swaps, Cancel top left.
     claimTarget?.let { target ->
@@ -3637,6 +3671,7 @@ fun KachatLiveNameDetailScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = colors.background,
         topBar = {
@@ -3723,6 +3758,8 @@ fun KachatLiveNameDetailScreen(
                         color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 } else {
+                    // its invites first: renewing, listing or moving it starts their count over (iOS 7e0a520b)
+                    if (canActAsOwner) com.kachat.app.ui.screens.covenants.InviteKeepNote(info.name)
                     // Actions
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val big = Modifier.fillMaxWidth()
@@ -3736,9 +3773,32 @@ fun KachatLiveNameDetailScreen(
                                     sheet = KachatDetailSheet.RENEW
                                 }
                             }
-                            // Every owner action lives in one half sheet of tiles.
-                            KachatButton(stringResource(R.string.kn_manage_name), big, Icons.Default.Tune, prominent = status == Status.ACTIVE, large = true) {
-                                showManage = true
+                            // Every owner action lives in one panel, growing out of this button; when
+                            // renewal opens is asked over them while it hasn't (iOS 4b37172c
+                            // `KachatManageNameButton`). A tap opens it.
+                            val manageItems = kachatManageMenuItems(
+                                info, status, p, mine,
+                                onOpen = { sheet = it },
+                                onPrimary = { confirmPrimary = true },
+                            )
+                            val renewalNote = p?.takeIf { !info.renewOpen(it) }
+                                ?.let { stringResource(R.string.kn_renewal_opens_on, KachatLive.date(info.renewOpens(it))) }
+                            KachatButton(
+                                stringResource(R.string.kn_manage_name),
+                                big.onGloballyPositioned {
+                                    val at = it.positionInWindow()
+                                    manageFrame[0] = Rect(at.x, at.y, at.x + it.size.width, at.y + it.size.height)
+                                    manageMenu.follow(manageFrame[0])
+                                },
+                                Icons.Default.Tune, prominent = status == Status.ACTIVE, large = true,
+                            ) {
+                                if (!manageMenu.isOpen) {
+                                    manageHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                    manageMenu.open(
+                                        manageItems, null, manageFrame[0], PanelMenu.Placement.CARD,
+                                        renewalNote?.let { PanelMenu.Question(info.display, it) },
+                                    )
+                                }
                             }
                         } else if (heldBy is KachatNamesActions.OwnAddress.KasSigner) {
                             // Read-only: the app shows that a KasSigner address holds the name (the
@@ -3860,58 +3920,39 @@ fun KachatLiveNameDetailScreen(
         }
     }
 
-    if (showManage) {
-        KachatManageNameSheet(
-            info, status, manifest?.params, mine,
-            onDismiss = { showManage = false },
-            onOpen = { sheet = it },
-            onPrimary = { confirmPrimary = true }
-        )
+    PanelMenuOverlay(manageMenu)
     }
 }
 
-/** One tile of the Manage Name sheet (iOS f61b978 `ManageItem`). */
+/** One choice of the Manage Name panel (iOS f61b978 `ManageItem`). */
 private class KachatManageItem(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
-    val tint: Color? = null,
+    val destructive: Boolean = false,
     val enabled: Boolean = true,
     val run: () -> Unit,
 )
 
 /**
- * The Manage Name half sheet (iOS f61b978 `manageSheet`): the name, "Renewal opens on <date>"
- * while the renewal window hasn't opened, and the owner's actions as square tiles
- * ([ActionSheetTiles]). Registry v2 periods: "Extend" while the paid period holds less than 2
- * years ("Extend to 2 years" when that fills it), "Renew" once the renewal window is open (10 days
- * before the expiry, and on through grace and lapse). Set as Primary only when the chatting
- * address holds the name ([mine], iOS 881ada6). The picked action runs once the sheet has gone
- * down: iOS can't present two sheets at once, and here the action's own sheet replaces the page.
+ * The Manage Name panel's rows (iOS 4b37172c `manageMenuItems`, f61b978 `manageItems`). Registry v2
+ * periods: "Extend" while the paid period holds less than 2 years ("Extend to 2 years" when that
+ * fills it), "Renew" once the renewal window is open (10 days before the expiry, and on through
+ * grace and lapse). Set as Primary only when the chatting address holds the name ([mine], iOS
+ * 881ada6). The ones that can't be used now (a name that isn't active can't be listed or set as
+ * primary) are dimmed rather than left out (audit 2026-12-05-2 L20).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun KachatManageNameSheet(
+private fun kachatManageMenuItems(
     info: NameInfo,
     status: Status,
     params: Params?,
     mine: Boolean,
-    onDismiss: () -> Unit,
     onOpen: (KachatDetailSheet) -> Unit,
     onPrimary: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    /** Closes the sheet and runs [then] once it has gone. */
-    fun close(then: () -> Unit) {
-        scope.launch { sheetState.hide() }.invokeOnCompletion {
-            onDismiss()
-            then()
-        }
-    }
-    val open: (KachatDetailSheet) -> () -> Unit = { s -> { close { onOpen(s) } } }
+): List<FloatingActionItem> {
+    val open: (KachatDetailSheet) -> () -> Unit = { s -> { onOpen(s) } }
     val active = status == Status.ACTIVE
-    val danger = LocalAppColors.current.danger
     val items = KachatManageMenu.actions(info, status, params, mine).map { action ->
         when (action) {
             KachatManageMenu.Action.EXTEND -> {
@@ -3938,23 +3979,13 @@ private fun KachatManageNameSheet(
             KachatManageMenu.Action.TRANSFER ->
                 KachatManageItem(stringResource(R.string.kcn_portfolio_type_transfer), stringResource(R.string.kn_manage_transfer_hint), Icons.Default.SwapHoriz, run = open(KachatDetailSheet.TRANSFER))
             KachatManageMenu.Action.PRIMARY ->
-                KachatManageItem(stringResource(R.string.set_as_primary), stringResource(R.string.kn_manage_primary_hint), KachatSymbols.PersonCircleBadgeCheckmark, enabled = active) { close(onPrimary) }
+                KachatManageItem(stringResource(R.string.set_as_primary), stringResource(R.string.kn_manage_primary_hint), KachatSymbols.PersonCircleBadgeCheckmark, enabled = active, run = onPrimary)
             KachatManageMenu.Action.RELEASE ->
-                KachatManageItem(stringResource(R.string.kn_release_name), stringResource(R.string.kn_manage_release_hint), Icons.Outlined.Delete, tint = danger, run = open(KachatDetailSheet.RELEASE))
+                KachatManageItem(stringResource(R.string.kn_release_name), stringResource(R.string.kn_manage_release_hint), Icons.Outlined.Delete, destructive = true, run = open(KachatDetailSheet.RELEASE))
         }
     }
-    // When the renewal window opens, while it hasn't yet - under the sheet's title.
-    val note = params?.takeIf { !info.renewOpen(it) }?.let { stringResource(R.string.kn_renewal_opens_on, KachatLive.date(info.renewOpens(it))) }
-    TileActionSheet(
-        title = info.display,
-        subtitle = note,
-        onDismiss = onDismiss,
-        sheetState = sheetState,
-        height = ActionSheetTileMetrics.sheetHeight(tiles = items.size, header = if (note == null) 70.dp else 90.dp),
-    ) {
-            items.forEach { item ->
-                ActionSheetRow(item.icon, item.title, item.subtitle, tint = item.tint ?: KaspaTeal, enabled = item.enabled, onClick = item.run)
-            }
+    return items.map {
+        FloatingActionItem(it.title, it.icon, hint = it.subtitle, isDestructive = it.destructive, isDisabled = !it.enabled, action = it.run)
     }
 }
 

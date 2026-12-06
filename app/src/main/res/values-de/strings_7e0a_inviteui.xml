@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">Deine Einladungen</string>
+    <string name="invui7e_couldnt_make">Einladung konnte nicht erstellt werden</string>
+    <string name="invui7e_shared_pot">Gemeinsamer Topf</string>
+    <string name="invui7e_pot_note">Jede Einladung kommt daraus. Jeder kann einzahlen, und das Netzwerk lässt nichts anderes heraus als Einladungen: eine pro Woche für jeden Benutzernamen, bis zu 5 gespeichert. Eine Einladung, die in 30 Tagen niemand öffnet, geht zurück. Wird ein Benutzername verlängert, angeboten oder verschoben, beginnt seine Zählung von vorn.</string>
+    <string name="invui7e_invites_ready">Einladungen bereit</string>
+    <string name="invui7e_each_gives">Jede gibt einem Neuen zum Start %1$s aus dem gemeinsamen Topf.</string>
+    <string name="invui7e_own_a_username">Mit einem Benutzernamen kannst du welche erstellen: eine pro Woche, bis zu 5 gespeichert.</string>
+    <string name="invui7e_next_one_comes">Die nächste kommt %1$s.</string>
+    <string name="invui7e_add_to_the_pot">In den Topf einzahlen</string>
+    <string name="invui7e_making">Wird erstellt…</string>
+    <string name="invui7e_invite_someone">Jemanden einladen</string>
+    <string name="invui7e_keep_note">Einladungen bereit: %1$s. Wird dieser Benutzername verlängert, angeboten oder verschoben, beginnt seine Zählung von vorn – nimm sie also vorher an dich.</string>
+    <string name="invui7e_keeping">Wird gesichert…</string>
+    <string name="invui7e_keep_them">Behalten</string>
+    <string name="invui7e_invite">Einladen</string>
+    <string name="invui7e_going_back">Nicht geöffnet. Geht zurück in den Topf.</string>
+    <string name="invui7e_not_opened_yet">Noch nicht geöffnet. Ab %1$s zurück im Topf.</string>
+    <string name="invui7e_back_in_the_pot">Zurück im Topf</string>
+    <string name="invui7e_for_someone_new">%1$s für einen Neuen</string>
+    <string name="invui7e_qr_note">Schick den Link an jemanden, der noch nicht bei K ist, oder lass ihn scannen. Wer zuerst öffnet, bekommt die Kaspa – poste ihn also nicht öffentlich.</string>
+    <string name="invui7e_cancel_this_invite">Diese Einladung abbrechen</string>
+    <string name="invui7e_cancel_this_invite_q">Diese Einladung abbrechen?</string>
+    <string name="invui7e_cancel_note">Ihr Link und QR-Code funktionieren dann nicht mehr, und die Kaspa gehen zurück in den gemeinsamen Topf, nicht an dich.</string>
+    <string name="invui7e_say_hi">Sag Hallo</string>
+    <string name="invui7e_still_on_its_way">Diese Einladung ist noch unterwegs. Gib ihr einen Moment.</string>
+    <string name="invui7e_invited_you_by">%1$s hat dich zu K eingeladen, mit %2$s zum Start.</string>
+    <string name="invui7e_invited_you">Du bist zu K eingeladen, mit %1$s zum Start.</string>
+    <string name="invui7e_its_yours">Sie gehört dir. Sie liegt auf deiner Chat-Adresse und bezahlt deine ersten Nachrichten.</string>
+    <string name="invui7e_already_opened">Diese Einladung wurde schon geöffnet.</string>
+    <string name="invui7e_went_back">Diese Einladung wurde nicht rechtzeitig geöffnet und ist zurückgegangen.</string>
+    <string name="invui7e_onboarding_banner">Du bist zu K eingeladen, mit etwas Kaspa zum Start. Erstelle ein Konto, um sie zu öffnen.</string>
+    <string name="invui7e_becomes_invites">Daraus werden Einladungen für Neue. Niemand kann es wieder herausholen, auch du nicht.</string>
+</resources>

@@ -128,6 +128,18 @@ object UtxoMath {
     fun restAmountsFit(outputs: Iterable<Long>, inputs: Iterable<Long>): Boolean =
         restTotalOrNull(outputs) != null && restTotalOrNull(inputs) != null
 
+    /**
+     * [a] + [b] over amounts a node or REST server reported, for a figure that is only shown (iOS
+     * f5def5c8 `addingSaturated`, audit 2026-12-05 L19): it stops at Long.MAX_VALUE instead of
+     * wrapping into a plausible-looking number, and a negative amount (a uint64 past Long.MAX)
+     * counts as that much too. A wrong total, never a wrapped one.
+     */
+    fun addingSaturated(a: Long, b: Long): Long =
+        if (a < 0L || b < 0L || a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
+
+    /** [addingSaturated] over all of [amounts]. */
+    fun saturatedTotal(amounts: Iterable<Long>): Long = amounts.fold(0L, ::addingSaturated)
+
     /** The sum of a REST transaction's [amounts] by [restSumOrNull]: null when it is no real sum. */
     fun restTotalOrNull(amounts: Iterable<Long>): Long? {
         var total = 0L

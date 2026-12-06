@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">Mesajın çok uzun. Kısaltıp tekrar dene.</string>
+    <string name="grcoreb4_busy">Şu anda çok kişi istiyor. Bir dakika sonra tekrar dene.</string>
+    <string name="grcoreb4_own_link">Bu senin kendi hediye isteği bağlantın.</string>
+    <string name="grcoreb4_already_asked">Bu bağlantıyla zaten hediye istedin.</string>
+    <string name="grcoreb4_phone_records">K bu telefonun kayıtlarını okuyamadı. Telefonunun kilidini aç ve tekrar dene.</string>
+    <string name="grcoreb4_request_sent">Hediye İsteği Gönderildi</string>
+    <string name="grcoreb4_request_went_out">Hediye isteğin gönderildi. Sana Kaspa gönderirlerse bildirim alırsın.</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">Bir İstek Havuzundan Çıkarıldı</string>
+</resources>

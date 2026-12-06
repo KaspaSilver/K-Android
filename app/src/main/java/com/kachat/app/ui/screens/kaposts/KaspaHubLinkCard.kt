@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.ui.AppTab
+import com.kachat.app.ui.components.messageHold
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.IosHaptic
@@ -52,7 +53,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Kaspa Hub card links (iOS 961fc05a, 2026-11-25): holding a Hub card copies
- * `https://kachat.app/hub/<slug>`, which opens that card for whoever taps it ([KaChatLinkRef.HubSection]).
+ * `https://share.kdigitalfreedom.app/hub/<slug>`, which opens that card for whoever taps it ([KaChatLinkRef.HubSection]).
  * The slugs are fixed words (iOS `AppTab.linkSlug`), never the enum's name or key, so renaming a
  * case can't break links already shared. Matched on the tab's [AppTab.key] (iOS's raw value), so a
  * card added or retired (Stats left for the Explorer) needs no change here beyond its word.
@@ -123,7 +124,7 @@ object HubLinkRouter {
 
 /**
  * A held Hub card's half sheet (iOS `KaspaHubView.cardActionSheet`, `KaspaHubLinkCard.actionSheet`):
- * Copy Link, whose `https://kachat.app/hub/<slug>` opens this card in K for whoever taps it, and
+ * Copy Link, whose `.../hub/<slug>` link opens this card in K for whoever taps it, and
  * Open. [onCopied] runs after the link is on the clipboard (the Hub shows "Link copied").
  */
 @Composable
@@ -158,11 +159,11 @@ fun HubCardActionSheet(tab: AppTab, onDismiss: () -> Unit, onOpen: () -> Unit, o
 }
 
 /**
- * A Kaspa Hub card's link (`kachat.app/hub/<slug>`) drawn in a KaPost and its composer, in KaPost's
+ * A Kaspa Hub card's link (`.../hub/<slug>`) drawn in a KaPost and its composer, in KaPost's
  * own card style (as [KaPostPaymentRequestCard]): the card's icon, "Kaspa Hub", its name and what it
- * holds, and Open, which opens that section in K. Holding it opens a half sheet of tiles (Copy
- * Link, Open), as every long-press menu in the app. Chats draw the same link as their internal link
- * card ([KaChatInternalLinkCard]). iOS `KaspaHubLinkCard`.
+ * holds, and Open, which opens that section in K. Held, it lifts with the app's panel (Copy Link,
+ * Open), as a held message (iOS 4b37172c `messageActions`; a half sheet of tiles before). Chats draw
+ * the same link as their internal link card ([KaChatInternalLinkCard]). iOS `KaspaHubLinkCard`.
  *
  * [interactive] false is the composer's preview: drawn the same, but nothing opens or copies, so a
  * tap there can't leave the post being written (audit 2026-11-25 L1).
@@ -174,7 +175,6 @@ fun KaspaHubLinkCard(tab: AppTab, modifier: Modifier = Modifier, interactive: Bo
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val haptic = rememberHaptics()
-    var showsActions by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     val copyLabel = stringResource(R.string.copy_link)
     val opensLabel = stringResource(R.string.kp55_opens_it_in_k)
@@ -182,8 +182,23 @@ fun KaspaHubLinkCard(tab: AppTab, modifier: Modifier = Modifier, interactive: Bo
         haptic(IosHaptic.IMPACT_LIGHT)
         openKaChatLink(context, KaChatLinkRef.HubSection(tab))
     }
+    // The held card's panel (iOS 4b37172c `holdActions`).
+    val copySubtitle = stringResource(R.string.kp55_hub_link_subtitle)
+    val openTitle = stringResource(R.string.kp55_open)
+    val openSubtitle = stringResource(R.string.kp55_opens_this_card)
+    val hold = com.kachat.app.ui.components.rememberMessageHold(cornerRadius = 16.dp) {
+        listOf(
+            com.kachat.app.ui.components.FloatingActionItem(copyLabel, Icons.Default.Link, copySubtitle) {
+                HubCardLinks.shareUrl(tab)?.let { url ->
+                    clipboard.setText(AnnotatedString(url))
+                    haptic(IosHaptic.SUCCESS)
+                }
+            },
+            com.kachat.app.ui.components.FloatingActionItem(openTitle, Icons.AutoMirrored.Filled.OpenInNew, openSubtitle) { open() },
+        )
+    }
 
-    val base = modifier
+    val base = (if (interactive) modifier.messageHold(hold) else modifier)
         .fillMaxWidth()
         .clip(shape)
         .background(KaspaTeal.copy(alpha = 0.08f))
@@ -193,11 +208,9 @@ fun KaspaHubLinkCard(tab: AppTab, modifier: Modifier = Modifier, interactive: Bo
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = opensLabel,
-                onLongClick = {
-                    haptic(IosHaptic.IMPACT_MEDIUM)
-                    showsActions = true
-                },
-                onClick = { if (!showsActions) open() },
+                // a hold lifts it with its panel (the hold wins over the tap, as on a message's link card)
+                onLongClick = { hold.lift() },
+                onClick = { open() },
             )
             .semantics(mergeDescendants = true) {
                 customActions = listOf(
@@ -228,8 +241,9 @@ fun KaspaHubLinkCard(tab: AppTab, modifier: Modifier = Modifier, interactive: Bo
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                // where the card lives: Kaspa Hub, Wallet or Chats (iOS a512e744 `tab.home`)
-                stringResource(tab.home.labelRes).uppercase(),
+                // where the card lives: Kaspa Hub, Wallet or Chats; a dock tab of its own says K (iOS
+                // 1de489f0 `tab.homeName`)
+                stringResource(tab.homeNameRes).uppercase(),
                 color = KaspaTeal,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -264,14 +278,6 @@ fun KaspaHubLinkCard(tab: AppTab, modifier: Modifier = Modifier, interactive: Bo
                 .clip(CircleShape)
                 .background(KaspaTeal)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-    }
-
-    if (interactive && showsActions) {
-        HubCardActionSheet(
-            tab = tab,
-            onDismiss = { showsActions = false },
-            onOpen = { open() },
         )
     }
 }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
  */
 class PresentationSends<T> {
     private val open = mutableSetOf<String>()
+    private val watchers = mutableMapOf<String, (Result<T>) -> Unit>()
     private val _inFlight = MutableStateFlow<Set<String>>(emptySet())
     private val _results = MutableStateFlow<Map<String, Result<T>>>(emptyMap())
 
@@ -39,6 +40,13 @@ class PresentationSends<T> {
         _results.update { it - id }
     }
 
+    /** [action] hears how the send about to start under [id] ends, once, whatever has become of its
+     *  screen by then: where the Kaspa went has to be written down (iOS bbb15042 `didSend`, `didLose`). */
+    @Synchronized
+    fun whenFinished(id: String, action: (Result<T>) -> Unit) {
+        watchers[id] = action
+    }
+
     /** A send under [id] has started. */
     @Synchronized
     fun start(id: String) {
@@ -46,10 +54,12 @@ class PresentationSends<T> {
     }
 
     /** The send under [id] ended with [result]; kept only while its screen is still up. */
-    @Synchronized
     fun finish(id: String, result: Result<T>) {
-        _inFlight.update { it - id }
-        if (id in open) _results.update { it + (id to result) }
+        synchronized(this) { watchers.remove(id) }?.invoke(result)
+        synchronized(this) {
+            _inFlight.update { it - id }
+            if (id in open) _results.update { it + (id to result) }
+        }
     }
 
     /** The screen [id] has shown its outcome. */

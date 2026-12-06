@@ -30,9 +30,18 @@ object RoomHistory {
     /**
      * Whether the wanted window still reaches past what was paged in: the phone holds fewer rows
      * than wanted ([oldestInWindow] null), or the oldest of them is older than [before], the
-     * indexer's edge, with a gap in between.
+     * indexer's edge, with a gap in between. The edge is the last page's oldest row plus one
+     * ([nextBefore]), so a window ending exactly on that row is full (iOS 1de489f0).
      */
-    fun needsPage(oldestInWindow: Long?, before: Long): Boolean = oldestInWindow == null || oldestInWindow < before
+    fun needsPage(oldestInWindow: Long?, before: Long): Boolean = oldestInWindow == null || oldestInWindow < before - 1
+
+    /**
+     * Whether a row is on this side of the gap the indexer hasn't filled yet ([edge], the next
+     * page's `before`: the last page's oldest row plus one; null when there is none). Rows behind
+     * it are from before a long absence, and stay out of sight until Load earlier messages reaches
+     * them (iOS 345a03c3, audit 2026-12-03 L14).
+     */
+    fun isPastGap(blockTime: Long, edge: Long?): Boolean = edge == null || blockTime >= edge - 1
 
     /**
      * Per room, where the indexer's history older than what this phone paged in starts: the next

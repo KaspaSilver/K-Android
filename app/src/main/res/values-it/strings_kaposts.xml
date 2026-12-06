@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Mancia</string>
     <string name="kaposts_tips">Mance</string>
     <string name="kaposts_tips_from">Mance da</string>
-    <string name="kaposts_tips_from_footnote">Le mance dal tuo Chatting Address contano sul post e compari tra chi ha lasciato mance. Da un altro indirizzo una mancia è privata: l\'autore la riceve e la vede nella vostra chat, ma non conta sul post e non ti nomina. Anche una mancia in una chat parte da qui.</string>
+    <string name="kaposts_tips_from_footnote">Le mance dal tuo Chatting Address contano sul post e compari tra chi ha lasciato mance. Da un altro indirizzo una mancia è privata: l\'autore la riceve e la vede nella vostra chat, ma non conta sul post e non ti nomina.</string>
     <string name="kaposts_tips_from_not_available">Non disponibile</string>
     <string name="kaposts_who_tipped">Chi ha dato una mancia a questo post</string>
     <string name="kn53_kaplay_beat_in_move">Batti %1$s in %2$d mossa</string>

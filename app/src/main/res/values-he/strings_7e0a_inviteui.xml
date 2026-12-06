@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">ההזמנות שלך</string>
+    <string name="invui7e_couldnt_make">לא ניתן ליצור הזמנה</string>
+    <string name="invui7e_shared_pot">קופה משותפת</string>
+    <string name="invui7e_pot_note">כל הזמנה יוצאת משם. כל אחד יכול להוסיף לקופה, והרשת לא מאפשרת לשום דבר לצאת ממנה חוץ מהזמנות: אחת בשבוע לכל שם משתמש, עד 5 שמורות. הזמנה שאף אחד לא פותח תוך 30 יום חוזרת לקופה. חידוש, פרסום למכירה או העברה של שם משתמש מתחילים את הספירה שלו מחדש.</string>
+    <string name="invui7e_invites_ready">הזמנות מוכנות</string>
+    <string name="invui7e_each_gives">כל אחת נותנת למישהו חדש %1$s להתחלה, מהקופה המשותפת.</string>
+    <string name="invui7e_own_a_username">צריך שם משתמש כדי ליצור אותן: אחת בשבוע, עד 5 שמורות.</string>
+    <string name="invui7e_next_one_comes">הבאה מגיעה %1$s.</string>
+    <string name="invui7e_add_to_the_pot">הוסף לקופה</string>
+    <string name="invui7e_making">יוצר…</string>
+    <string name="invui7e_invite_someone">הזמן מישהו</string>
+    <string name="invui7e_keep_note">הזמנות מוכנות: %1$s. חידוש, פרסום למכירה או העברה של שם המשתמש הזה מתחילים את הספירה שלו מחדש, אז שמור אותן קודם.</string>
+    <string name="invui7e_keeping">שומר…</string>
+    <string name="invui7e_keep_them">שמור אותן</string>
+    <string name="invui7e_invite">הזמנה</string>
+    <string name="invui7e_going_back">לא נפתחה. חוזרת לקופה.</string>
+    <string name="invui7e_not_opened_yet">עדיין לא נפתחה. חוזרת לקופה ב-%1$s.</string>
+    <string name="invui7e_back_in_the_pot">חזרה לקופה</string>
+    <string name="invui7e_for_someone_new">%1$s למישהו חדש</string>
+    <string name="invui7e_qr_note">שלח את הקישור למי שעוד לא ב-K, או תן לו לסרוק. הראשון שפותח מקבל את ה-Kaspa, אז אל תפרסם אותו בפומבי.</string>
+    <string name="invui7e_cancel_this_invite">בטל את ההזמנה הזאת</string>
+    <string name="invui7e_cancel_this_invite_q">לבטל את ההזמנה הזאת?</string>
+    <string name="invui7e_cancel_note">הקישור וקוד ה-QR שלה מפסיקים לעבוד, וה-Kaspa חוזר לקופה המשותפת, לא אליך.</string>
+    <string name="invui7e_say_hi">תגיד שלום</string>
+    <string name="invui7e_still_on_its_way">ההזמנה הזאת עדיין בדרך. תן לה רגע.</string>
+    <string name="invui7e_invited_you_by">%1$s הזמין אותך ל-K, עם %2$s להתחלה.</string>
+    <string name="invui7e_invited_you">הוזמנת ל-K, עם %1$s להתחלה.</string>
+    <string name="invui7e_its_yours">זה שלך. זה בכתובת הצ\'אט שלך, ומשלם על ההודעות הראשונות שלך.</string>
+    <string name="invui7e_already_opened">ההזמנה הזאת כבר נפתחה.</string>
+    <string name="invui7e_went_back">ההזמנה הזאת לא נפתחה בזמן, ולכן חזרה לקופה.</string>
+    <string name="invui7e_onboarding_banner">הוזמנת ל-K, עם קצת Kaspa להתחלה. צור חשבון כדי לפתוח אותה.</string>
+    <string name="invui7e_becomes_invites">זה הופך להזמנות לאנשים חדשים. אף אחד לא יכול להוציא את זה בחזרה, וגם לא אתה.</string>
+</resources>

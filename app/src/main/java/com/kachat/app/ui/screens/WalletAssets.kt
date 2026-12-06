@@ -62,6 +62,17 @@ object WalletRoutes {
     const val ASSETS = "wallet_assets"
     const val PORTFOLIO = "wallet_portfolio"
     const val COLD_STORAGE = "wallet_cold_storage"
+    /** Every Kaspa Gift given ([com.kachat.app.ui.screens.covenants.KaspaGiftsScreen], iOS bbb15042). */
+    const val GIFTS = "wallet_gifts"
+    /** Kaspa Gifts' first screen opens these (iOS b4ca4a7b `KaspaGiftsHomeView`): the gifts given
+     *  ([com.kachat.app.ui.screens.covenants.KaspaGiftsScreen]), Gift Requests, and one of its lists ([giftRequestsPage]). */
+    const val GIFTS_GIVEN = "wallet_gifts_given"
+    const val GIFT_REQUESTS = "wallet_gift_requests"
+    const val GIFT_REQUESTS_PAGE = "wallet_gift_requests/{page}"
+    fun giftRequestsPage(page: String) = "wallet_gift_requests/$page"
+    /** Covenants, a row for each kind ([com.kachat.app.ui.screens.covenants.CovenantsScreen]), and its Waiting Period. */
+    const val COVENANTS = "wallet_covenants"
+    const val WAITING_PERIODS = "wallet_waiting_periods"
 }
 
 /**

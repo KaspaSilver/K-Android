@@ -45,7 +45,7 @@ data class AddressBookEntry(
 ) {
     /** The name the person gave this address, or null when it has none. */
     val customName: String?
-        get() = name.trim().takeIf { it.isNotEmpty() }
+        get() = com.kachat.app.models.KaChatBot.name(address) ?: name.trim().takeIf { it.isNotEmpty() }
 }
 
 /** A deleted Address Book entry, kept so a backup merge from another device never brings it back. */
@@ -342,6 +342,15 @@ class AddressBookManager @Inject constructor(
         }
         photoCache.put(normalized, bitmap)
         return bitmap
+    }
+
+    /** [photo] for a notification to [walletAddress]: a push can start the app, before this
+     *  account's book is loaded, so its folder is read as it is then ([SenderPictures]). */
+    fun photoForNotification(walletAddress: String, address: String): android.graphics.Bitmap? {
+        val wallet = normalize(walletAddress)
+        if (wallet.isEmpty() || address.isBlank()) return null
+        if (book.wallet == wallet) return photo(address)
+        return java.io.File(photosDirectory(wallet), photoFileName(address)).takeIf { it.exists() }?.let { decodePhotoFile(it) }
     }
 
     /** [photo] when it is already decoded in memory, else null - never touches the disk, so a

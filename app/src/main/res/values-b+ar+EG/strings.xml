@@ -76,7 +76,6 @@
     <string name="from">من</string>
     <string name="group_info">معلومات المجموعة</string>
     <string name="group_name_2">اسم المجموعة</string>
-    <string name="hidden_addresses">العناوين المخفية</string>
     <string name="hidden_users">المستخدمون المخفيون</string>
     <string name="if_the_network_is_busy_a">إذا كانت الشبكة مزدحمة، يمكن لرسوم أعلى أن تساعد في تأكيد معاملتك بشكل أسرع.</string>
     <string name="import_account">استيراد حساب</string>
@@ -93,7 +92,6 @@
     <string name="next">التالي</string>
     <string name="no_conversations_yet">مفيش محادثات لسه</string>
     <string name="set_as_primary">تعيين كاسم أساسي</string>
-    <string name="no_hidden_addresses">لا توجد عناوين مخفية.</string>
     <string name="no_hidden_users_in_this_group">لا يوجد مستخدمون مخفيون في هذه المجموعة.</string>
     <string name="no_messages_yet">لا توجد رسائل بعد</string>
     <string name="no_saved_addresses">لا توجد عناوين محفوظة</string>
@@ -116,7 +114,6 @@
     <string name="remove">إزالة</string>
     <string name="rename">إعادة تسمية</string>
     <string name="rename_account">إعادة تسمية الحساب</string>
-    <string name="rename_address">إعادة تسمية العنوان</string>
     <string name="rename_group">إعادة تسمية المجموعة</string>
     <string name="rename_utxo">إعادة تسمية UTXO</string>
     <string name="resign">استسلام</string>
@@ -136,12 +133,9 @@
     <string name="sending">جارٍ الإرسال</string>
     <string name="sent">مرسل</string>
     <string name="show_more">عرض المزيد</string>
-    <string name="show_qr_code">عرض رمز QR</string>
     <string name="skip">تخطي</string>
     <string name="start_a_new_chat_by_adding">ابدأ شات جديد بإضافة جهة اتصال</string>
     <string name="status">الحالة</string>
-    <string name="tap_an_address_below_to_swap">اضغط على عنوان أدناه للمبادلة منه</string>
-    <string name="tap_an_address_below_to_use">اضغط على عنوان أدناه لاستخدامه</string>
     <string name="tap_to_reveal_seed_phrase">اضغط لإظهار كلماتك الـ 12 أو 24</string>
     <string name="this_removes_the_group_and_its">هذا يزيل المجموعة ورسائلها من هذا الجهاز. لا يمكن التراجع عن هذا، ولن يتم إخطار الأعضاء الآخرين.</string>
     <string name="to">إلى</string>
@@ -617,7 +611,6 @@
     <string name="ab_import_file_sub">أضف جهات اتصال من ملف تصدير جهات اتصال.</string>
     <string name="ab_export_file_sub">احفظ جهات اتصالك مع صورها في ملف.</string>
     <string name="ab_nc_import_sub">اختر ملف تصدير جهات اتصال من Nextcloud.</string>
-    <string name="ab_nc_connect_hint">اربط Nextcloud من الإعدادات &gt; التخزين لحفظه هناك أيضًا واستيراده على جهاز آخر.</string>
     <string name="ab_couldnt_read_file">تعذّرت قراءة هذا الملف.</string>
     <string name="ab_nothing_to_export">مافيش حاجة تتصدّر لسه. ضيف جهة اتصال الأول.</string>
     <string name="ab_export_failed">فشل التصدير. تعذّرت كتابة الملف.</string>
@@ -690,8 +683,6 @@
     <string name="pr_your_request_tap_to_view">طلب الدفع الخاص بك. اضغط للعرض.</string>
     <string name="pr_paid_to_your_chatting">يُدفع إلى عنوان الدردشة الخاص بك</string>
     <string name="pr_paid_to_your_spending">يُدفع إلى عنوان الإنفاق الخاص بك</string>
-    <string name="pr_ask_contact_hint">اطلب من جهة الاتصال هذه مبلغًا محددًا، مع ما هو مقابله.</string>
-    <string name="pr_send_request">إرسال طلب الدفع</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">ده بيمسح نهائيًا كل رسالة في المحادثة دي من الجهاز ده. مش هتقدر تتراجع عن ده.</string>
@@ -753,8 +744,6 @@
     <string name="wipe_resync_incoming">مسح وإعادة مزامنة الرسائل الواردة</string>
     <string name="appearance">المظهر</string>
     <string name="appearance_system">النظام</string>
-    <string name="appearance_light">فاتح</string>
-    <string name="appearance_dark">غامق</string>
     <string name="storage_local_used">التخزين المحلي المستخدم: %1$s</string>
     <string name="quick_reactions">تفاعلات سريعة</string>
     <string name="reset_to_default">رجّع للافتراضي</string>
@@ -764,7 +753,6 @@
     <string name="your_address">عنوانك</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">آمن كموميًا</string>
-    <string name="key_revealed_by_a_spend">انكشف المفتاح بعملية إنفاق</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">تعذّر تجهيز العنوان التالي. حاول مرة أخرى.</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1066,8 +1054,6 @@
     <string name="received_amount_kas">تم استلام %1$s KAS</string>
     <string name="delete_quoted_name">مسح \"%1$s\"</string>
     <string name="my_account">حسابي</string>
-    <string name="group_notif_reacted_emoji_yours">%1$s تفاعل بـ %2$s على رسالتك</string>
-    <string name="group_notif_reacted_emoji_other">%1$s تفاعل بـ %2$s على رسالة</string>
     <string name="sent_amount_kas_memo">تم إرسال %1$s KAS — %2$s</string>
     <string name="address_number">العنوان رقم %1$d</string>
     <string name="current">الحالي</string>
@@ -1165,7 +1151,6 @@
     <string name="hr_min">%1$d ساعة، %2$d دقيقة</string>
     <string name="min">%1$d دقيقة</string>
     <string name="could_not_check_addresses_try_again_when">معرفناش نتأكد من العناوين. جرّب تاني لما تكون متصل.</string>
-    <string name="hidden">مخفية (%1$d)</string>
     <string name="address_hidden_re_enable_it_in_address">العنوان اتخفى. ترجّعه من ظهور العنوان.</string>
     <string name="this_address_cant_be_hidden">العنوان ده مينفعش يتخفى.</string>
     <string name="previous_page">الصفحة اللي فاتت</string>
@@ -1181,10 +1166,6 @@
     <string name="opens_this_address_on_your_chosen_block">بيفتح العنوان ده في مستكشف البلوكات اللي اخترته.</string>
     <string name="public_key_copied">المفتاح العام اتنسخ</string>
     <string name="private_key_copied_clipboard_will_clear_in">المفتاح الخاص اتنسخ. الحافظة هتتمسح بعد 30 ثانية.</string>
-    <string name="address_actions_2">إجراءات العنوان</string>
-    <string name="gives_this_address_a_label_of_your">بيدي العنوان ده اسم من اختيارك.</string>
-    <string name="puts_the_full_address_on_the_clipboard">بيحط العنوان كامل في الحافظة.</string>
-    <string name="full_screen_for_scanning_with_another_device">ملء الشاشة، علشان تعمل سكان بجهاز تاني.</string>
     <string name="hide_address">إخفاء العنوان</string>
     <string name="removes_it_from_this_list_re_enable">بيشيله من القايمة دي. ترجّعه من ظهور العنوان.</string>
     <string name="calculating">بنحسب...</string>
@@ -1250,9 +1231,6 @@
     <string name="n_days_ago">من %1$d يوم</string>
     <string name="dm_notif_sent_voice">بعت رسالة صوتية</string>
     <string name="dm_notif_sent_photo">بعت صورة</string>
-    <string name="group_notif_sent_voice">%1$s بعت رسالة صوتية</string>
-    <string name="group_notif_removed_reaction_emoji">%1$s شال تفاعله %2$s</string>
-    <string name="group_notif_removed_reaction">%1$s شال تفاعله</string>
     <string name="nfc_err_unavailable">الموبايل ده مش بيقرا كروت NFC.</string>
     <string name="nfc_err_nfc_off">NFC مقفول. شغّله من إعدادات الموبايل ده وجرّب تاني.</string>
     <string name="nfc_err_timed_out">ملقيناش كارت في الوقت المحدد. جرّب تاني، وخلي الكارت مفرود على ضهر الموبايل.</string>
@@ -1274,7 +1252,6 @@
     <string name="nfc_tap_prompt">خلي الكارت مفرود على ضهر الموبايل.</string>
     <string name="copy_link_subtitle">بينسخ العنوان للحافظة.</string>
     <string name="link_menu_title">اللينك</string>
-    <string name="shared_file_menu_title">ملف متشارك</string>
     <string name="message_action_select_subtitle">اختار كذا رسالة مرة واحدة.</string>
     <string name="tap_to_load_preview">اضغط لتحميل المعاينة</string>
     <string name="something_went_wrong">حصلت مشكلة</string>
@@ -1348,7 +1325,6 @@
     <string name="couldnt_look_up_name_try_again">مش قادرين ندوّر على %1$s دلوقتي. جرّب تاني كمان شوية.</string>
     <string name="this_is_the_public_half_of_this_address">ده النص العام من العنوان ده، ومايقدرش يصرف أي حاجة.</string>
     <string name="address_number_is_ready">العنوان رقم %1$d جاهز.</string>
-    <string name="chess_menu_title">الشطرنج</string>
     <string name="invite_this_contact_to_a_game_on_chain">ادعي الجهة دي لدور على الشبكة.</string>
     <string name="asks_to_open_an_encrypted_conversation">بيطلب يفتح محادثة مشفرة.</string>
     <string name="handshake_sent_send_again">المصافحة اتبعتت - ابعتها تاني</string>
@@ -1370,7 +1346,6 @@
     <string name="cache_freed_detail">اتفضى %1$s. %2$s</string>
     <string name="clear_all_cache_title">نمسح الكاش كله؟</string>
     <string name="cache_frees_your_messages_are_not_touched">هيفضّي %1$s. رسايلك وجهات اتصالك ومفاتيحك مش هيتلمسوا.</string>
-    <string name="kachat_link_menu_title">لينك KaChat</string>
     <string name="open_in_kachat">افتح في K</string>
     <string name="opens_it_right_here_in_the_app">بيفتحه هنا جوه التطبيق.</string>
     <string name="nextcloud_upload_failed_sending_on_chain">الرفع على Nextcloud فشل، هنبعت على الشبكة بدل كده</string>
@@ -1569,7 +1544,6 @@
     <string name="token_send_to_chatting_subtitle">بينقل kUSDT من العنوان ده لعنوان الدردشة بتاعك.</string>
     <string name="token_swipe_up_to_combine">اسحب لفوق علشان تدمج</string>
     <string name="token_total_kas">إجمالي KAS</string>
-    <string name="token_view_address_in_explorer_subtitle">العنوان ده في مستكشف Kaspa.</string>
     <string name="token_view_the_vault">شوف الخزنة</string>
     <string name="token_visibility_derive_failed">مقدرناش نستخرج العناوين دي دلوقتي. ارجع صفحة أو افتح الشاشة دي تاني علشان تحاول.</string>
     <string name="token_waiting_for_kas">مستنيين الـ KAS بتاعك يوصل…</string>

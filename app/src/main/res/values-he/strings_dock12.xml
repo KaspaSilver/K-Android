@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dock with Posts, accounts on a hold of Profile, the message + panel (iOS 1de489f0) -->
+    <string name="dock12_hub_sections_footer">כשרק מקטע אחד פעיל, Kaspa Hub פותח אותו מיד. בלי אף מקטע, Kaspa Hub יוצא מהסרגל.</string>
+    <string name="dock12_use_my_chatting_address">שימוש בכתובת הצ\'אט שלי</string>
+    <string name="dock12_last_24_hours">24 השעות האחרונות</string>
+</resources>

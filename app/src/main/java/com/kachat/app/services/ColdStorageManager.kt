@@ -24,7 +24,9 @@ import javax.inject.Singleton
 @Singleton
 class ColdStorageManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val walletManager: WalletManager
+    private val walletManager: WalletManager,
+    /** Whether a key or an address is a multisig one. Lazy: it clears its coin labels here. */
+    private val multisigManager: dagger.Lazy<MultisigManager>,
 ) {
     companion object {
         private const val SECURE_PREFS_NAME = "cold_storage_secure_prefs"
@@ -129,6 +131,9 @@ class ColdStorageManager @Inject constructor(
      *  the localized text. */
     class QuantumAddressException(message: String) : IllegalArgumentException(message)
 
+    /** A key K knows as a multisig one; [message] is the localized reason. */
+    class MultisigKpubException(message: String) : IllegalArgumentException(message)
+
     /** A user-given label for one specific derived address — flat list keyed by (accountId, index) rather than nested in [ColdAccount], so labeling is independent of the gap-limit-scanned address list's own lifecycle. */
     private data class AddressLabel(val accountId: String, val index: Int, val label: String)
 
@@ -185,6 +190,8 @@ class ColdStorageManager @Inject constructor(
         if (!KaspaExtendedPublicKey.isValidKpub(kpub)) {
             return Result.failure(IllegalArgumentException("Not a valid kpub"))
         }
+        // the unit signs for it only in its multisig wallet (iOS 7d1617b9, audit 2026-12-04 M18)
+        if (multisigManager.get().knows(kpub)) return Result.failure(MultisigKpubException(tr(R.string.msigbb_multisig_kpub)))
         val walletAddress = walletManager.getAddress()
         val all = getAllAccounts()
         val existing = all.find { it.kpub == kpub && it.walletAddress == walletAddress }
@@ -301,15 +308,25 @@ class ColdStorageManager @Inject constructor(
      * pay-to-script-hash address of this network reads: the text can't say what is behind the
      * hash, so the unit is the one that checks it holds the key, when it signs. One address, one
      * account: watched twice, its coins would count in both totals and a send from one could
-     * pick it as the other's change (audit 2026-11-25 Q7).
+     * pick it as the other's change (audit 2026-11-25 Q7). It goes in by name ([label], empty for the
+     * default); its number and chain on the unit are optional: Edit Address Number (iOS e36493c5).
      */
-    fun addQuantumAddress(text: String, unitIndex: Long?, chain: Int, accountId: String): Result<ColdQuantumAddress> {
+    fun addQuantumAddress(text: String, label: String, accountId: String): Result<ColdQuantumAddress> {
+        val address = checkQuantumAddress(text, accountId).getOrElse { return Result.failure(it) }
+        val entry = ColdQuantumAddress(address = address, addedAt = System.currentTimeMillis())
+        saveAccounts(getAllAccounts().map { if (it.id == accountId) it.copy(quantumAddresses = it.quantumList + entry) else it })
+        currentQuantumIndex(address, accountId)?.let { setAddressLabel(accountId, it, label) }
+        return Result.success(entry)
+    }
+
+    /** The address in a scanned or pasted text, when it's one this account can add (iOS 7d1617b9
+     *  `checkQuantumAddress`). */
+    fun checkQuantumAddress(text: String, accountId: String): Result<String> {
         val address = normalizedQuantumText(text)
         if (!KaspaAddress.isValidOnActiveNetwork(address) || !isScriptHashAddress(address)) {
             return Result.failure(QuantumAddressException(tr(R.string.coldq_error_not_quantum)))
         }
-        val all = getAllAccounts()
-        val account = all.find { it.id == accountId }
+        val account = getAllAccounts().find { it.id == accountId }
             ?: return Result.failure(QuantumAddressException(tr(R.string.coldq_error_not_quantum)))
         if (account.quantumList.any { it.address == address }) {
             return Result.failure(QuantumAddressException(tr(R.string.coldq_error_already_added)))
@@ -317,14 +334,12 @@ class ColdStorageManager @Inject constructor(
         getAccounts().firstOrNull { it.id != accountId && it.quantumList.any { q -> q.address == address } }?.let { other ->
             return Result.failure(QuantumAddressException(tr(R.string.coldq_error_in_other_account, other.name)))
         }
-        val entry = ColdQuantumAddress(
-            address = address,
-            unitIndex = unitIndex,
-            chain = if (chain == ColdQuantumAddress.CHAIN_CHANGE) ColdQuantumAddress.CHAIN_CHANGE else ColdQuantumAddress.CHAIN_RECEIVE,
-            addedAt = System.currentTimeMillis(),
-        )
-        saveAccounts(all.map { if (it.id == accountId) it.copy(quantumAddresses = it.quantumList + entry) else it })
-        return Result.success(entry)
+        // a multisig wallet's address is a script too, but the unit can't sign for it here (iOS 7d1617b9,
+        // audit 2026-12-04 L17)
+        if (MultisigManager.isAvailable) multisigManager.get().walletWatching(address)?.let { wallet ->
+            return Result.failure(QuantumAddressException(tr(R.string.coldq_error_in_other_account, wallet.label)))
+        }
+        return Result.success(address)
     }
 
     /** Stops watching a quantum address (its coins stay where they are on chain). Labels and
@@ -458,6 +473,13 @@ class ColdStorageManager @Inject constructor(
         val remaining = getAllUtxoLabels().filterNot { it.address == address && it.outpointKey == outpointKey }
         val trimmed = label.trim()
         saveUtxoLabels(if (trimmed.isNotEmpty()) remaining + UtxoLabel(address, outpointKey, trimmed) else remaining)
+    }
+
+    /** A multisig wallet's, once it's removed (iOS 7d1617b9, audit 2026-12-04 L12). */
+    fun forgetUtxoLabels(addresses: Set<String>) {
+        val labels = getAllUtxoLabels()
+        val kept = labels.filter { it.address !in addresses }
+        if (kept.size != labels.size) saveUtxoLabels(kept)
     }
 
     private fun getAllHiddenAddresses(): List<HiddenAddress> {

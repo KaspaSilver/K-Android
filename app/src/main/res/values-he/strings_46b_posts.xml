@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">הפוסט הזה בוטל בשרת, ולכן הוא לא יישלח.</string>
     <string name="posts46_changes_in_drafts">השינויים שלך נשמרו בטיוטות.</string>
     <string name="posts46_changes_in_account_drafts">השינויים שלך נשמרו בטיוטות של החשבון ההוא.</string>
-    <string name="posts46_turn_off_title">לכבות את הפוסטים?</string>
-    <string name="posts46_turn_off_button">כבה את הפוסטים</string>
-    <string name="posts46_turn_off_one">פוסט מתוזמן אחד יבוטל. הטקסט שלו יישמר בטיוטות.</string>
-    <string name="posts46_turn_off_many">%1$d פוסטים מתוזמנים יבוטלו. הטקסט שלהם יישמר בטיוטות.</string>
 </resources>

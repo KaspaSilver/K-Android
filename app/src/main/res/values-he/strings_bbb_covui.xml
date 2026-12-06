@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">אפשר לסרוק ב-K דרך פעולות > קבלה > קבלת מתנת Kaspa, או לשלוח את הקישור: הוא עובד גם בלי K. הראשון שפותח מקבל את ה-Kaspa.</string>
+    <string name="covuibb_no_gifts_yet">אין עדיין מתנות</string>
+    <string name="covuibb_no_gifts_note">אפשר לתת מתנה דרך שלח. היא מופיעה כאן גם אחרי שנפתחה או חזרה אליך.</string>
+    <string name="covuibb_waiting_to_be_opened">ממתינות לפתיחה</string>
+    <string name="covuibb_kaspa_gifts">מתנות Kaspa</string>
+    <string name="covuibb_take_it_back">לקחת בחזרה</string>
+    <string name="covuibb_take_back_title">לקחת את המתנה בחזרה?</string>
+    <string name="covuibb_take_back_note">הקישור וקוד ה-QR יפסיקו לעבוד, וה-Kaspa יעבור לכתובת הצ\'אט שלך.</string>
+    <string name="covuibb_receive_kaspa_gift">קבלת מתנת Kaspa</string>
+    <string name="covuibb_scan_gift_hint">יש לסרוק את קוד ה-QR של המתנה או להדביק את הקישור</string>
+    <string name="covuibb_not_a_gift">זו לא מתנת Kaspa.</string>
+    <string name="covuibb_on_its_way">בדרך…</string>
+    <string name="covuibb_coming_back">לא נפתחה. היא חוזרת אליך.</string>
+    <string name="covuibb_not_opened_yet">עדיין לא נפתחה. שוב שלך ב-%1$s.</string>
+    <string name="covuibb_opened">נפתחה</string>
+    <string name="covuibb_yours_again">שוב שלך</string>
+    <string name="covuibb_opening">פותח…</string>
+    <string name="covuibb_still_on_its_way">המתנה עדיין בדרך. רק רגע.</string>
+    <string name="covuibb_own_link">זה קישור המתנה שלך. אף אחד עדיין לא פתח אותו.</string>
+    <string name="covuibb_someone_sent_you">נשלחה אליך מתנת Kaspa.</string>
+    <string name="covuibb_its_yours">זה שלך. זה בכתובת הצ\'אט שלך.</string>
+    <string name="covuibb_already_opened">המתנה הזאת כבר נפתחה.</string>
+    <string name="covuibb_its_yours_again">זה שוב שלך.</string>
+    <string name="covuibb_not_opened_in_time">המתנה לא נפתחה בזמן, ולכן חזרה.</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">מתנת Kaspa</string>
+    <string name="covuibb_gift_kaspa_note">קוד QR או קישור שכל אחד יכול לפתוח. אם לא ייפתח, שוב שלך.</string>
+    <string name="covuibb_gift_needs_at_least">מתנה צריכה לפחות %1$s.</string>
+    <string name="covuibb_how_long_to_open">כמה זמן יש לפתוח אותה?</string>
+    <string name="covuibb_choose_a_date">בחירת תאריך</string>
+    <string name="covuibb_gift_is_ready">המתנה שלך מוכנה</string>
+    <string name="covuibb_not_opened_by">אם לא תיפתח עד %1$s, היא שוב שלך.</string>
+    <string name="covuibb_find_it_again">אפשר למצוא אותה שוב ב-ארנק > מתנות Kaspa.</string>
+    <string name="covuibb_whoever_opens_it_first">הראשון שיפתח</string>
+    <string name="covuibb_youre_giving">המתנה שלך</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">אפשר לקבוע כלל לחלק מה-Kaspa שלך. רשת Kaspa עצמה שומרת עליו, ולכן אף אחד לא יכול לעקוף אותו. אפילו לא מי שקבע אותו.</string>
+    <string name="covuibb_waiting_period">תקופת המתנה</string>
+    <string name="covuibb_waiting_period_note">שליחה ממתינה לפני שהיא יוצאת, כך שיש זמן לבטל.</string>
+    <string name="covuibb_wait_title">המתנה של %1$s</string>
+    <string name="covuibb_on_hold">בהמתנה</string>
+    <string name="covuibb_your_waiting_periods">תקופות ההמתנה שלך</string>
+    <string name="covuibb_set_up">הגדרת תקופת המתנה</string>
+    <string name="covuibb_cancel_this_send">לבטל את השליחה?</string>
+    <string name="covuibb_cancel_this_send_note">%1$s יחזור לכלל „%2$s” ולעולם לא יגיע אל %3$s.</string>
+    <string name="covuibb_cancel_the_send">ביטול השליחה</string>
+    <string name="covuibb_let_it_go_ahead">שתמשיך</string>
+    <string name="covuibb_that_didnt_work">זה לא עבד</string>
+    <string name="covuibb_time_to_change">זמן להתחרט</string>
+    <string name="covuibb_point_put">אפשר לשים חלק מה-Kaspa בתקופת המתנה: 10 דקות, יום, עד שבוע.</string>
+    <string name="covuibb_point_waits">כל שליחה משם ממתינה קודם את הזמן הזה. שום דבר לא יכול לדלג עליו.</string>
+    <string name="covuibb_point_cancel">כתובת שגויה, או שזה לא היה ממך? אפשר לבטל לפני שזה יוצא וה-Kaspa חוזר.</string>
+    <string name="covuibb_point_over">כשההמתנה נגמרת, K שולחת בפעם הבאה שהיא פתוחה.</string>
+    <string name="covuibb_protects_note">זה מגן מטעויות וממי שמשתמש בטלפון שלך. זה לא יכול להגן ממי שיש לו את 12 או 24 המילים שלך.</string>
+    <string name="covuibb_add_kaspa">הוספת Kaspa</string>
+    <string name="covuibb_take_out">הוצאה</string>
+    <string name="covuibb_wait_is_over">ההמתנה נגמרה. K שולחת.</string>
+    <string name="covuibb_leaves_in">יוצא בעוד %1$s</string>
+    <string name="covuibb_sent_to">נשלח אל %1$s</string>
+    <string name="covuibb_cancelled_was_for">בוטל, היה עבור %1$s</string>
+    <string name="covuibb_how_long_to_wait">כמה זמן כל שליחה צריכה להמתין?</string>
+    <string name="covuibb_wait_10_minutes">כדי לתפוס כתובת או סכום שגויים.</string>
+    <string name="covuibb_wait_1_hour">זמן להסתכל שוב.</string>
+    <string name="covuibb_wait_12_hours">לישון על זה.</string>
+    <string name="covuibb_wait_1_day">מתאים לחיסכון.</string>
+    <string name="covuibb_wait_3_days">ל-Kaspa שזז לעיתים רחוקות.</string>
+    <string name="covuibb_wait_1_week">ל-Kaspa שלא מתכננים לגעת בו.</string>
+    <string name="covuibb_couldnt_reach">לא ניתן להגיע לרשת. נסו שוב בעוד רגע.</string>
+    <string name="covuibb_leaves">יוצא %1$s</string>
+    <string name="covuibb_changed_your_mind">התחרטת? אפשר לבטל לפני כן ב-ארנק > Covenants. אחר כך K שולחת כשהיא פתוחה, ומזכירה לך.</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">יש להוסיף לפחות %1$s.</string>
+    <string name="covuibb_waits_first">קודם זה ממתין %1$s. עד שזה יוצא אפשר לבטל ב-ארנק > Covenants.</string>
+    <string name="covuibb_from_then_on">מאז אפשר לשלוח רק מ-Covenants, ותמיד אחרי המתנה. זה נכון גם לגביך.</string>
+    <string name="covuibb_putting_on_hold">מעבירים להמתנה</string>
+</resources>

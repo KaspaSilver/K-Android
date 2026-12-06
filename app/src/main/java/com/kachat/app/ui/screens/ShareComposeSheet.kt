@@ -215,7 +215,7 @@ fun ShareComposeSheet(
                                 // already sent isn't drafted again (iOS 4f8e14bb). The composer
                                 // holds one photo.
                                 if (!textSent) chatViewModel.stageDraft(share.contactId, payloadText)
-                                unsentImages.firstOrNull()?.let { chatViewModel.setPendingPhoto(it) }
+                                unsentImages.firstOrNull()?.let { chatViewModel.setPendingPhoto(it, contactId = share.contactId) }
                                 IosToasts.error(context.getString(R.string.couldnt_send_saved_as_draft))
                                 onDismiss()
                                 onOpenChat(share.contactId)

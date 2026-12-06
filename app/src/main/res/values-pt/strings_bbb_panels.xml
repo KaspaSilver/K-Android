@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Address pages and cards (iOS e36493c5, bbb15042) -->
+    <string name="panelsbb_kind_message">Mensagem do K</string>
+    <string name="panelsbb_kind_post">Publicação</string>
+    <string name="panelsbb_kind_public_chat">Chat público</string>
+    <string name="panelsbb_kind_kusdt">Transferência de kUSDT</string>
+    <string name="panelsbb_kind_swap">Troca</string>
+    <string name="panelsbb_kind_chess">Lance de xadrez</string>
+    <string name="panelsbb_kind_arcade">Pontuação do Arcade</string>
+    <string name="panelsbb_kind_mining">Recompensa de mineração</string>
+    <string name="panelsbb_kind_gift_sent">Presente de Kaspa enviado</string>
+    <string name="panelsbb_kind_gift_opened">Presente de Kaspa aberto</string>
+    <string name="panelsbb_kind_gift_returned">Presente de Kaspa devolvido</string>
+    <string name="panelsbb_name_this_address">Dê um nome a este endereço</string>
+    <string name="panelsbb_scan_kcc3_qr">Escaneie o QR do endereço KCC-3 no seu KasSigner</string>
+    <string name="panelsbb_kpub_as_qr">Tem que ser o código de kpub as QR no seu KasSigner, não o de kpub Multisig QR.</string>
+</resources>

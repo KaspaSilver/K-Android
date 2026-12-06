@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS bbb15042: gift links -->
+<resources>
+    <string name="linksbb_gift_link">礼物链接</string>
+    <string name="linksbb_kaspa_gift">Kaspa 礼物</string>
+    <string name="linksbb_first_to_open_gets_it">谁先打开就归谁。</string>
+    <string name="linksbb_gift_is_waiting">有一份 Kaspa 礼物在等你。创建账户或登录即可打开。</string>
+</resources>

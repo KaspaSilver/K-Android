@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">Quién puede iniciar un chat contigo. No afecta a las personas con las que ya chateas.</string>
     <string name="c54_who_anyone_footer">Cualquiera puede enviarte un primer mensaje. Espera en Solicitudes de mensajes hasta que lo aceptes.</string>
     <string name="c54_who_usernames_footer">Solo las personas con nombre de usuario (un nombre .kachat) pueden llegar a tus Solicitudes de mensajes. Los primeros mensajes de cualquier otra persona se ocultan y no te envían notificaciones; elige Cualquiera para volver a verlos. No afecta a las personas con las que ya chateas.</string>
-    <string name="c54_tip_subtitle">Dar propina a este contacto, según Ajustes &gt; Chats y publicaciones &gt; Propinas.</string>
-    <string name="c54_send_tip">Enviar propina</string>
-    <string name="c54_send_deferred">Esperando a que tus monedas se confirmen. Se enviará solo en un momento, así que no lo envíes de nuevo.</string>
     <string name="c54_failed_start_recording">No se pudo iniciar la grabación: %1$s</string>
     <string name="c54_failed_encode_audio">No se pudo codificar el audio: %1$s</string>
     <string name="c54_failed_prepare_audio">No se pudo preparar el audio: %1$s</string>

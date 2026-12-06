@@ -91,6 +91,9 @@ private const val DUST_LIMIT_SOMPI = 10_000_001L
 @Composable
 fun SendKasSheet(
     recipientName: String,
+    /** The name you gave the recipient in this chat, if any: shown on Review as is; any other
+     *  name that reads as a username waits for the registry (iOS f5def5c8 `SendReviewParty`). */
+    recipientSavedName: String? = null,
     /** The sheet's heading: "Send KAS" in a chat. */
     title: String = KaspaUnit.label(stringResource(R.string.send_kas_title)),
     amountSompi: Long,
@@ -282,6 +285,7 @@ fun SendKasSheet(
                 ) {
                     SendKasReview(
                         recipientName = recipientName,
+                        recipientSavedName = recipientSavedName,
                         recipientAddress = recipientAddress,
                         sourceName = sourceName,
                         sourceAddress = sourceAddress,
@@ -332,6 +336,7 @@ private enum class SendKasStep { FROM, AMOUNT, REVIEW, FEE }
 @Composable
 private fun SendKasReview(
     recipientName: String,
+    recipientSavedName: String?,
     recipientAddress: String?,
     sourceName: String,
     sourceAddress: String?,
@@ -371,7 +376,7 @@ private fun SendKasReview(
             // both sides with their picture, name and full address, as Send Kaspa's Review (iOS
             // 46bde0ad, owner 2026-12-01): the chat's Send KAS and a tip
             if (recipientAddress != null) {
-                SendReviewParty(label = stringResource(R.string.to), address = recipientAddress, name = recipientName, isRecipient = true)
+                SendReviewParty(label = stringResource(R.string.to), address = recipientAddress, name = recipientName, isRecipient = true, savedName = recipientSavedName)
             } else {
                 SendReviewRow(stringResource(R.string.to)) {
                     // iOS truncates a long address-like name in the middle, so it keeps its end.

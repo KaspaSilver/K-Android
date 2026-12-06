@@ -685,10 +685,15 @@ class QuantumAddressTest {
         assertEquals(12, result.highestUsed)
         // nothing used at all: no bound
         assertEquals(-1, sweepOwned(activeUpTo = -1).highestUsed)
-        // balances unreadable: nothing shown, the activity bound still set
-        val unread = sweepOwned(activeUpTo = 250, funded = setOf(3), balancesServed = false)
+        // balances unreadable: unknown, not empty - the window is left out entirely (nothing shown,
+        // the chain not raised over it on a guess) and the sweep stops (iOS f5def5c8)
+        val unreadWindows = ArrayList<Int>()
+        val unread = sweepOwned(activeUpTo = 250, funded = setOf(3), balancesServed = false, windows = unreadWindows)
         assertEquals(emptyList<Int>(), unread.funded)
-        assertEquals(250, unread.highestUsed)
+        assertEquals(-1, unread.highestUsed)
+        assertTrue(unread.balancesUnavailable)
+        assertEquals(listOf(0), unreadWindows)
+        assertFalse(sweepOwned(activeUpTo = 250, funded = setOf(3)).balancesUnavailable)
     }
 
     private fun page(spender: String?, size: Int) = List(size) { i ->

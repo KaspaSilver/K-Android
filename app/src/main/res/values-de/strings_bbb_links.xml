@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS bbb15042: gift links -->
+<resources>
+    <string name="linksbb_gift_link">Geschenklink</string>
+    <string name="linksbb_kaspa_gift">Kaspa-Geschenk</string>
+    <string name="linksbb_first_to_open_gets_it">Wer ihn zuerst öffnet, bekommt es.</string>
+    <string name="linksbb_gift_is_waiting">Ein Kaspa-Geschenk wartet auf dich. Erstelle ein Konto oder melde dich an, um es zu öffnen.</string>
+</resources>

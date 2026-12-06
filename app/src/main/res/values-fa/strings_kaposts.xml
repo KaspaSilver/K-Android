@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">انعام</string>
     <string name="kaposts_tips">انعام‌ها</string>
     <string name="kaposts_tips_from">انعام از</string>
-    <string name="kaposts_tips_from_footnote">انعام‌ها از Chatting Address روی پست شمرده می‌شوند و نام شما در فهرست انعام‌دهندگان می‌آید. انعام از آدرس دیگر خصوصی است: نویسنده آن را دریافت می‌کند و در گفتگوی شما می‌بیند، اما روی پست شمرده نمی‌شود و نامی از شما نمی‌برد. انعام در گفتگو هم از همین‌جا فرستاده می‌شود.</string>
+    <string name="kaposts_tips_from_footnote">انعام‌ها از Chatting Address روی پست شمرده می‌شوند و نام شما در فهرست انعام‌دهندگان می‌آید. انعام از آدرس دیگر خصوصی است: نویسنده آن را دریافت می‌کند و در گفتگوی شما می‌بیند، اما روی پست شمرده نمی‌شود و نامی از شما نمی‌برد.</string>
     <string name="kaposts_tips_from_not_available">در دسترس نیست</string>
     <string name="kaposts_who_tipped">چه کسانی به این پست انعام دادند</string>
     <string name="kn53_kaplay_beat_in_move">%1$s را در %2$d حرکت شکست دهید</string>

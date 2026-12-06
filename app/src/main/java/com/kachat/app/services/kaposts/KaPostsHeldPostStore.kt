@@ -7,6 +7,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** The store from the shell, which signs accounts out (`KaChatApp`). */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface KaPostsHeldPostStoreDeps {
+    fun kaPostsHeldPostStore(): KaPostsHeldPostStore
+}
+
 /**
  * The words of a post that isn't on chain yet: held behind the 5-second Undo, going out, or
  * failed (iOS ee5ec98 `KaPostsHeldPostStore`). Those cards live only in memory, so this keeps
@@ -100,6 +107,17 @@ class KaPostsHeldPostStore @Inject constructor(
     @Synchronized
     fun abandon(id: String) {
         active.remove(id)?.let { abandoned[id] = it }
+    }
+
+    /**
+     * Log Out (an account switch is one too) takes the cards with it: whatever they held, a failed or Not
+     * confirmed one included, is found by [recover] at that account's next sign-in, not only after K
+     * restarts (iOS 345a03c3, audit 2026-12-03 L11).
+     */
+    @Synchronized
+    fun signedOut() {
+        abandoned.putAll(active)
+        active.clear()
     }
 
     /** Hands one kept post to the Drafts screen now. Stays kept if its account isn't the open one. */

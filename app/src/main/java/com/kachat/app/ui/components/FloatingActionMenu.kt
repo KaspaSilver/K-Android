@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +93,12 @@ fun FloatingActionMenu(
     bottomInset: Dp = 0.dp,
     /** Set, the button is a wide pill with this name at the bottom center, its panel rising over it. */
     pillTitle: String? = null,
+    /** A warning under the choices. */
+    warning: String = "",
+    /** The last choice is still being worked on: a spinner, and no taps. */
+    isBusy: Boolean = false,
+    /** Dimmed, and no taps. */
+    isDisabled: Boolean = false,
     /** Changed by the screen to open the panel itself. */
     openRequest: Int = 0,
     /** Run first on a tap that would open it: true when the screen handled the tap another way. */
@@ -111,16 +119,33 @@ fun FloatingActionMenu(
     val panel = remember { SlidePanelState() }
     val latestItems by rememberUpdatedState(items)
     val latestIntercept by rememberUpdatedState(interceptTap)
+    /** Its place among the app's panels: one up at a time (iOS b4ca4a7b, audit 2026-12-05-2 M11). */
+    val slot = remember { PanelSlot() }
 
-    fun setOpen(open: Boolean) {
+    fun releaseSlot() {
+        slot.isUp = false
+        PanelPresence.release(slot)
+    }
+
+    /** False when another panel is up and this one couldn't open. */
+    fun setOpen(open: Boolean): Boolean {
+        if (open && !isOpen) {
+            // another panel is up: this one waits its turn
+            if (!PanelPresence.claim(slot)) return false
+            slot.isUp = true
+        }
         closesFast = false
         isOpen = open
+        if (!open) releaseSlot()
+        return true
     }
 
     fun pick(item: FloatingActionItem) {
+        if (item.isDisabled) return
         haptic(IosHaptic.IMPACT_LIGHT)
         closesFast = true
         isOpen = false
+        releaseSlot()
         scope.launch {
             delay(160)
             item.action()
@@ -144,7 +169,12 @@ fun FloatingActionMenu(
     // a Hub section left behind, or the screen gone, closes it
     val hubHidden = LocalHubSectionHidden.current
     LaunchedEffect(hubHidden) { if (hubHidden) setOpen(false) }
-    DisposableEffect(Unit) { onDispose { isOpen = false } }
+    DisposableEffect(Unit) {
+        onDispose {
+            isOpen = false
+            releaseSlot()
+        }
+    }
     var handledRequest by remember { mutableIntStateOf(openRequest) }
     LaunchedEffect(openRequest) {
         if (openRequest != handledRequest) {
@@ -176,6 +206,7 @@ fun FloatingActionMenu(
                 width = width,
                 state = panel,
                 enabled = isOpen,
+                warning = warning,
                 modifier = Modifier
                     .align(corner)
                     .padding(end = trailing, bottom = bottomInset + PanelBottom)
@@ -198,11 +229,11 @@ fun FloatingActionMenu(
                 .clearAndSetSemantics {
                     contentDescription = buttonLabel
                     role = Role.Button
-                    onClick { tapped(); true }
+                    if (isBusy || isDisabled) disabled() else onClick { tapped(); true }
                 }
                 // Let go quickly and it's a tap; held a moment, or moved, the panel opens under the
                 // finger and letting go over a choice picks it.
-                .tapOrSlide(
+                .then(if (isBusy || isDisabled) Modifier else Modifier.tapOrSlide(
                     onPressed = { pressed = it },
                     onTap = { tapped() },
                     onBeginSlide = {
@@ -210,26 +241,25 @@ fun FloatingActionMenu(
                         if (isOpen) true
                         else {
                             haptic(IosHaptic.IMPACT_LIGHT)
+                            // false too when another panel is up and this one couldn't open
                             if (latestIntercept()) false
-                            else {
-                                setOpen(true)
-                                true
-                            }
+                            else setOpen(true)
                         }
                     },
                     onSlide = { if (panel.slide(it, slack)) haptic(IosHaptic.SELECTION) },
                     onRelease = { point, movedAway ->
-                        val item = panel.rowAt(point, slack)?.let { latestItems.getOrNull(it) }
+                        val item = point?.let { panel.rowAt(it, slack) }?.let { latestItems.getOrNull(it) }
                         if (item != null) pick(item)
                         // let go away from every choice, or a slow press on the X: closed. Opened by this
                         // press and let go on the button itself, it stays, to be tapped.
                         else if (!openedByPress || movedAway) setOpen(false)
                     },
                     onEnd = { panel.slide(null, slack) },
-                )
+                ))
                 .graphicsLayer {
                     scaleX = buttonScale
                     scaleY = buttonScale
+                    alpha = if (isDisabled) 0.5f else 1f
                 }
                 .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
                 .clip(CircleShape)
@@ -242,12 +272,16 @@ fun FloatingActionMenu(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         ) {
-            Icon(
-                if (isOpen) Icons.Default.Close else icon,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(if (isPill) 21.dp else 24.dp),
-            )
+            if (isBusy) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = colors.accent, strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    if (isOpen) Icons.Default.Close else icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(if (isPill) 21.dp else 24.dp),
+                )
+            }
             if (pillTitle != null) {
                 Text(
                     if (isOpen) stringResource(R.string.close) else pillTitle,

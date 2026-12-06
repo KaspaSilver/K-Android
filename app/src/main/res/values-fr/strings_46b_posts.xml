@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">Cette publication a été annulée sur le serveur, elle ne sera donc pas envoyée.</string>
     <string name="posts46_changes_in_drafts">Vos modifications sont enregistrées dans les brouillons.</string>
     <string name="posts46_changes_in_account_drafts">Vos modifications sont enregistrées dans les brouillons de ce compte.</string>
-    <string name="posts46_turn_off_title">Désactiver les publications ?</string>
-    <string name="posts46_turn_off_button">Désactiver les publications</string>
-    <string name="posts46_turn_off_one">1 publication programmée sera annulée. Son texte est conservé dans les brouillons.</string>
-    <string name="posts46_turn_off_many">%1$d publications programmées seront annulées. Leur texte est conservé dans les brouillons.</string>
 </resources>

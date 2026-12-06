@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">Seninle kimin sohbet başlatabileceği. Zaten sohbet ettiğin kişiler bundan etkilenmez.</string>
     <string name="c54_who_anyone_footer">Herkes sana ilk mesaj gönderebilir. Mesaj, sen kabul edene kadar Mesaj İstekleri\'nde bekler.</string>
     <string name="c54_who_usernames_footer">Yalnızca kullanıcı adı (bir .kachat adı) olan kişiler Mesaj İstekleri\'ne ulaşabilir. Diğer herkesten gelen ilk mesajlar gizlenir ve bildirim göndermez; bunları yeniden görmek için Herkes\'i seç. Zaten sohbet ettiğin kişiler bundan etkilenmez.</string>
-    <string name="c54_tip_subtitle">Bu kişiye Ayarlar &gt; Sohbetler ve Gönderiler &gt; Bahşiş verme\'deki ayara göre bahşiş verin.</string>
-    <string name="c54_send_tip">Bahşiş Gönder</string>
-    <string name="c54_send_deferred">Coinlerinizin onaylanması bekleniyor. Birazdan kendiliğinden gönderilecek, bu yüzden tekrar göndermeyin.</string>
     <string name="c54_failed_start_recording">Kayıt başlatılamadı: %1$s</string>
     <string name="c54_failed_encode_audio">Ses kodlanamadı: %1$s</string>
     <string name="c54_failed_prepare_audio">Ses hazırlanamadı: %1$s</string>

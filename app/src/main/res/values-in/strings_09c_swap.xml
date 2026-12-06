@@ -3,7 +3,6 @@
 <resources>
     <string name="swap09c_where_selling_from">Dari mana Anda menjual?</string>
     <string name="swap09c_which_pays_kusdt">Alamat mana yang membayar kUSDT?</string>
-    <string name="swap09c_kaspa_sent_from">Kaspa Anda dikirim dari alamat ini.</string>
     <string name="swap09c_kusdt_lands_same">Kaspa Anda dikirim dari alamat ini, dan kUSDT Anda masuk ke alamat yang sama.</string>
     <string name="swap09c_buy_kusdt_sub">Bayar dengan Kaspa dari salah satu alamat Anda. kUSDT masuk ke alamat itu.</string>
     <string name="swap09c_quantum_cant_use">Alamat terlindungi kuantum tidak bisa dipakai di sini.</string>
@@ -11,6 +10,5 @@
     <string name="swap09c_buy_needs_more">%1$s berisi %2$s. Membeli kUSDT butuh lebih dari %3$s di alamat ini, jadi pembelian ini tidak bisa dilakukan.</string>
     <string name="swap09c_row_needs_more">Butuh lebih dari %1$s untuk membeli kUSDT.</string>
     <string name="swap09c_sell_kusdt_pick_regular">Untuk menjual demi kUSDT, pilih alamat biasa: kUSDT tidak bisa disimpan di alamat yang dilindungi kuantum.</string>
-    <string name="swap09c_less_than_sale">%1$s memiliki %2$s, kurang dari penjualan ini.</string>
     <string name="swap09c_not_this_account">Alamat ini bukan bagian dari akun yang sedang Anda gunakan.</string>
 </resources>

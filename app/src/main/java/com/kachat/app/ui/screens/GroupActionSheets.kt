@@ -318,3 +318,10 @@ private fun GroupActionStepRow(step: GroupActionProgress.Step) {
         }
     }
 }
+
+/** What "Add members" asks in its panel (iOS 4b37172c `addConfirmNote`): how many, then what it
+ *  costs a paragraph down; the question alone when there's no fee line. Pure, for tests. */
+internal fun addMembersPanelNote(message: String, feeLine: String): String {
+    val fee = feeLine.trim()
+    return if (fee.isEmpty()) message else message + "\n\n" + fee
+}

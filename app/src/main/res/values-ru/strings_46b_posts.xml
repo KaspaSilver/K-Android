@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">Этот пост отменён на сервере, поэтому он не будет опубликован.</string>
     <string name="posts46_changes_in_drafts">Ваши изменения сохранены в черновиках.</string>
     <string name="posts46_changes_in_account_drafts">Ваши изменения сохранены в черновиках того аккаунта.</string>
-    <string name="posts46_turn_off_title">Отключить посты?</string>
-    <string name="posts46_turn_off_button">Отключить посты</string>
-    <string name="posts46_turn_off_one">1 запланированный пост будет отменён. Его текст сохранится в черновиках.</string>
-    <string name="posts46_turn_off_many">Запланированных постов будет отменено: %1$d. Их текст сохранится в черновиках.</string>
 </resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">还没有可用的邀请。</string>
+    <string name="inv7e_pot_too_low">共享池现在太少了。你的邀请仍会保留。</string>
+    <string name="inv7e_network_busy">网络繁忙。你的邀请是安全的。请稍后再试。</string>
+    <string name="inv7e_invite_gone">这份邀请已不存在。可能已被打开或已回到共享池。</string>
+    <string name="inv7e_own_invite">这是你自己的邀请。发给新朋友吧。</string>
+    <string name="inv7e_opened_one">这部手机上已经打开过一份邀请。邀请是给新朋友的。</string>
+    <string name="inv7e_your_invite_was_opened">你的邀请被打开了</string>
+    <string name="inv7e_someone_new_is_on_k">因为你，有新朋友加入了 K。</string>
+    <string name="inv7e_invite_to_k">邀请加入 K</string>
+    <string name="inv7e_sent_you_an_invite">给你发来了一份邀请</string>
+    <string name="inv7e_invite_link">邀请链接</string>
+    <string name="inv7e_for_someone_new">给新朋友的。第一个打开的人得到它。</string>
+    <string name="inv7e_invites">邀请</string>
+    <string name="inv7e_history_invite_added">已加入邀请池</string>
+    <string name="inv7e_history_invite_opened">邀请已打开</string>
+    <string name="inv7e_not_new">邀请是给新朋友的。你已经有用户名了。</string>
+</resources>

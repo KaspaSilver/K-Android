@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="e15d_gift_returned_title">你的礼物已退回</string>
+    <string name="e15d_still_checking">仍在检查。如果一直没有变化，请检查你的网络连接。</string>
+</resources>

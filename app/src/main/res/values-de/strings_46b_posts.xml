@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">Dieser Beitrag wurde auf dem Server abgebrochen und wird daher nicht veröffentlicht.</string>
     <string name="posts46_changes_in_drafts">Deine Änderungen sind in den Entwürfen gespeichert.</string>
     <string name="posts46_changes_in_account_drafts">Deine Änderungen sind in den Entwürfen dieses Kontos gespeichert.</string>
-    <string name="posts46_turn_off_title">Beiträge ausschalten?</string>
-    <string name="posts46_turn_off_button">Beiträge ausschalten</string>
-    <string name="posts46_turn_off_one">1 geplanter Beitrag wird abgebrochen. Sein Text bleibt in den Entwürfen.</string>
-    <string name="posts46_turn_off_many">%1$d geplante Beiträge werden abgebrochen. Ihr Text bleibt in den Entwürfen.</string>
 </resources>

@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">Mesajların kalıcı olmasını ve katılan herkes tarafından görülmesini istiyorsan kendi dizinleyicini çalıştırmalı ve kullanıcıların onu odaya eklemesini sağlamalısın.</string>
     <string name="kpui_record_voice_message">Sesli Mesaj Kaydet</string>
     <string name="kpui_hide_sender_room_subtitle">Bu odada mesajlarını görmeyi bırak. Oda Bilgisi\'nden geri alabilirsin.</string>
-    <string name="kpui_blocked_undo_toast">Engellendi. Geri almak için Akış menüsünde Engellenenler bölümüne bak.</string>
+    <string name="kpui_blocked_undo_toast">Engellendi. Ayarlar &gt; Sohbetler ve Gönderiler &gt; Engellenenler bölümünden geri alabilirsiniz.</string>
     <string name="kpui_message_copied">Mesaj kopyalandı.</string>
     <string name="kpui_opens_in_browser">Tarayıcında açar.</string>
     <string name="kpui_play">Oyna</string>

@@ -56,6 +56,13 @@ object SendFeeModel {
      * buffer, the fee the Review shows ([estimate], iOS d23e6f7a), or is the custom extra - never
      * from a fee estimated for some other amount - so Max always leaves room for exactly the extra
      * a Fast / Priority send of that amount adds. 0 when that is everything.
+     *
+     * With no payload (a Max withdrawal, a Compound) it is priced as the one-output transaction the
+     * send builds: the selector then finds no room for change and charges exactly this no-change
+     * fee (+3, + the extra), so the amount it leaves is spendable to the sompi. Priced with a change
+     * output it over-paid that output's mass, folded into the fee. With a payload (a chat payment)
+     * the payload priced here can differ from the one sent, so those keep the change output's slack
+     * (iOS f5def5c8 `estimateSendAllFee`).
      */
     fun maxAfterFees(
         totalSompi: Long,
@@ -69,10 +76,32 @@ object SendFeeModel {
         recipientScriptLen: Int = STANDARD_SCRIPT_LEN,
         changeScriptLen: Int = STANDARD_SCRIPT_LEN,
     ): Long {
-        val base = baseFee(inputCount, feeRateSompiPerGram, payloadSize, recipientScriptLen, changeScriptLen, signatureScriptSize)
+        val base = if (payloadSize == 0) {
+            sendAllBaseFee(inputCount, feeRateSompiPerGram, recipientScriptLen, signatureScriptSize)
+        } else {
+            baseFee(inputCount, feeRateSompiPerGram, payloadSize, recipientScriptLen, changeScriptLen, signatureScriptSize)
+        }
         val extra = extraFee(base + KaspaUtxoSelector.FEE_BUFFER_SOMPI, feeMultiplier, customExtraFeeSompi)
         return (totalSompi - base - KaspaUtxoSelector.FEE_BUFFER_SOMPI - extra).coerceAtLeast(0L)
     }
+
+    /** Base fee for [inputCount] inputs paying the recipient alone, no payload, no change: a Max
+     *  send's real shape ([maxAfterFees], iOS f5def5c8). */
+    fun sendAllBaseFee(
+        inputCount: Int,
+        feeRateSompiPerGram: Long,
+        recipientScriptLen: Int = STANDARD_SCRIPT_LEN,
+        signatureScriptSize: Int = KaspaMass.SCHNORR_SIGNATURE_SCRIPT_LEN,
+    ): Long =
+        KaspaMass.calculateFee(
+            KaspaMass.calculateMass(
+                numInputs = inputCount.coerceAtLeast(1),
+                outputScriptLens = listOf(recipientScriptLen),
+                payloadSize = 0,
+                sigScriptLens = KaspaMass.sigScriptLensFor(inputCount.coerceAtLeast(1), signatureScriptSize),
+            ),
+            feeRateSompiPerGram,
+        )
 
     /**
      * What a send costs (iOS bfe9f022 `SendFeeEstimate`). Change too small to keep goes to the fee

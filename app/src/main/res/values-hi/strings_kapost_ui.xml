@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">अगर आप चाहते हैं कि संदेश बने रहें और जुड़ने वाला हर कोई उन्हें देख सके, तो आपको अपना इंडेक्सर चलाना होगा और उपयोगकर्ताओं से उसे रूम में जुड़वाना होगा।</string>
     <string name="kpui_record_voice_message">वॉइस मैसेज रिकॉर्ड करें</string>
     <string name="kpui_hide_sender_room_subtitle">इस रूम में उनके संदेश देखना बंद करें। इसे रूम की जानकारी में पूर्ववत करें।</string>
-    <string name="kpui_blocked_undo_toast">ब्लॉक किया गया। इसे फ़ीड के मेनू में, ब्लॉक किए गए के अंतर्गत पूर्ववत करें।</string>
+    <string name="kpui_blocked_undo_toast">ब्लॉक किया गया। सेटिंग्स &gt; चैट और पोस्ट &gt; ब्लॉक किए गए में इसे वापस लें।</string>
     <string name="kpui_message_copied">संदेश कॉपी किया गया।</string>
     <string name="kpui_opens_in_browser">इसे आपके ब्राउज़र में खोलता है।</string>
     <string name="kpui_play">खेलें</string>

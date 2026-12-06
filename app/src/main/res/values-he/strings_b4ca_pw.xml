@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS b4ca4a7b: the second 2026-12-05 audit, outside chats (panels-wallet) -->
+<resources>
+    <string name="pwb4_remove_cold_storage_account_q">להסיר חשבון אחסון קר?</string>
+</resources>

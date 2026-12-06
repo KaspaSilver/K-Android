@@ -232,13 +232,8 @@ class AppSettingsRepository @Inject constructor(
         // Device-level message retention (Forever / 30 / 90 days / 1 year) - see BackupRetention.
         val KEY_BACKUP_RETENTION = stringPreferencesKey("backup_retention")
 
-        // Settings > Customization > Dark Mode. True (dark) is the default so existing installs'
-        // appearance is unchanged — every screen was designed dark-only until this toggle existed.
-        val KEY_DARK_MODE_ENABLED = booleanPreferencesKey("dark_mode_enabled")
-        // Settings > Customization > Appearance (iOS AppAppearance): System / Light / Dark, stored
-        // as the enum's name. Replaces the Dark Mode switch above: until this is first written, a
-        // switch someone set still decides (on = Dark, off = Light); with neither, System.
-        val KEY_APPEARANCE = stringPreferencesKey("appearance")
+        // No Theme: K is always dark (iOS 345a03c3, owner 2026-12-03). "appearance" and
+        // "dark_mode_enabled", saved before, are read by nothing.
         // Settings > Security. Both on by default — the seed phrase and account login were gated
         // behind device authentication unconditionally before these toggles existed.
         val KEY_BIOMETRIC_SEED_PHRASE_ENABLED = booleanPreferencesKey("biometric_seed_phrase_enabled")
@@ -462,16 +457,6 @@ class AppSettingsRepository @Inject constructor(
      *  sticks. */
     val kaspaExplorer: Flow<com.kachat.app.models.KaspaExplorer> = dataStore.data.map {
         com.kachat.app.models.KaspaExplorer.stored(it[KEY_KASPA_EXPLORER], it[KEY_K_EXPLORER_DEFAULT_MIGRATED] == true)
-    }
-
-    /** See KEY_APPEARANCE: the stored choice, else the old Dark Mode switch's, else System. */
-    val appearance: Flow<com.kachat.app.models.AppAppearance> = dataStore.data.map { prefs ->
-        com.kachat.app.models.AppAppearance.fromName(prefs[KEY_APPEARANCE])
-            ?: when (prefs[KEY_DARK_MODE_ENABLED]) {
-                true -> com.kachat.app.models.AppAppearance.DARK
-                false -> com.kachat.app.models.AppAppearance.LIGHT
-                null -> com.kachat.app.models.AppAppearance.SYSTEM
-            }
     }
 
     /** Lowercase ISO 4217 code (e.g. "usd", "eur") - see KEY_CURRENCY. */
@@ -753,7 +738,6 @@ class AppSettingsRepository @Inject constructor(
         it[KEY_K_EXPLORER_DEFAULT_MIGRATED] = true
     }
     suspend fun setVerboseApiLogging(value: Boolean) = dataStore.edit { it[KEY_VERBOSE_API_LOGGING] = value }
-    suspend fun setAppearance(value: com.kachat.app.models.AppAppearance) = dataStore.edit { it[KEY_APPEARANCE] = value.name }
     suspend fun setCurrency(value: String) = dataStore.edit { it[KEY_CURRENCY] = value }
     suspend fun setBiometricSeedPhraseEnabled(value: Boolean) = dataStore.edit { it[KEY_BIOMETRIC_SEED_PHRASE_ENABLED] = value }
     suspend fun setBiometricAccountLoginEnabled(value: Boolean) = dataStore.edit { it[KEY_BIOMETRIC_ACCOUNT_LOGIN_ENABLED] = value }

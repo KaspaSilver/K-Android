@@ -15,6 +15,27 @@
     <string name="ex_kind_swap">Swap</string>
     <string name="ex_kind_chess">Chess Move</string>
     <string name="ex_kind_arcade">Arcade Score</string>
+    <!-- Kaspa Gifts and Waiting Periods (iOS 77cb89a5) -->
+    <string name="ex_kind_gift_sent">Kaspa Gift Sent</string>
+    <string name="ex_kind_gift_opened">Kaspa Gift Opened</string>
+    <string name="ex_kind_gift_returned">Kaspa Gift Returned</string>
+    <string name="ex_kind_waiting_added">Added to a Waiting Period</string>
+    <string name="ex_kind_waiting_held">Put on Hold</string>
+    <string name="ex_kind_waiting_sent">Sent After Its Wait</string>
+    <string name="ex_kind_waiting_cancelled">Waiting Send Cancelled</string>
+    <string name="ex_kind_gifts_sent">Kaspa Gifts Sent</string>
+    <string name="ex_kind_gifts_opened">Kaspa Gifts Opened</string>
+    <string name="ex_kind_gifts_returned">Kaspa Gifts Returned</string>
+    <string name="ex_kind_waitings_added">Added to Waiting Periods</string>
+    <string name="ex_kind_waitings_sent">Sent After Their Wait</string>
+    <string name="ex_kind_waitings_cancelled">Waiting Sends Cancelled</string>
+    <string name="ex_kind_gift_sent_about">Kaspa put behind a gift link, held by a covenant. The first to open the link gets it; if nobody does in time, it goes back to whoever gave it.</string>
+    <string name="ex_kind_gift_opened_about">Someone opened a gift link, and the Kaspa in it went to them.</string>
+    <string name="ex_kind_gift_returned_about">A gift nobody opened went back to whoever gave it.</string>
+    <string name="ex_kind_waiting_added_about">Kaspa kept under a waiting period, a covenant that makes every send from it wait first.</string>
+    <string name="ex_kind_waiting_held_about">A send from a waiting period. It\'s on hold until its wait is over, and can be cancelled until it leaves.</string>
+    <string name="ex_kind_waiting_sent_about">A send from a waiting period whose wait was over, on its way to the person it was for.</string>
+    <string name="ex_kind_waiting_cancelled_about">A send from a waiting period, cancelled before it left. The Kaspa stays under the waiting period.</string>
     <string name="ex_kind_coinbase">Mining Reward</string>
     <string name="ex_kind_other">Transaction</string>
     <string name="ex_kind_payments">Payments</string>

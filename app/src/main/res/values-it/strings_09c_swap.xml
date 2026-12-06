@@ -3,7 +3,6 @@
 <resources>
     <string name="swap09c_where_selling_from">Da dove vendi?</string>
     <string name="swap09c_which_pays_kusdt">Quale indirizzo paga i kUSDT?</string>
-    <string name="swap09c_kaspa_sent_from">I tuoi Kaspa partono da questo indirizzo.</string>
     <string name="swap09c_kusdt_lands_same">I tuoi Kaspa partono da questo indirizzo e i tuoi kUSDT arrivano sullo stesso indirizzo.</string>
     <string name="swap09c_buy_kusdt_sub">Paga in Kaspa da uno dei tuoi indirizzi. I kUSDT arrivano su quell’indirizzo.</string>
     <string name="swap09c_quantum_cant_use">Qui non si può usare un indirizzo con protezione quantistica.</string>
@@ -11,6 +10,5 @@
     <string name="swap09c_buy_needs_more">%1$s ha %2$s. Comprare kUSDT richiede più di %3$s su questo indirizzo, quindi questo acquisto non si può fare.</string>
     <string name="swap09c_row_needs_more">Servono più di %1$s per comprare kUSDT.</string>
     <string name="swap09c_sell_kusdt_pick_regular">Per vendere in cambio di kUSDT, scegli un indirizzo normale: i kUSDT non possono stare su uno protetto contro i computer quantistici.</string>
-    <string name="swap09c_less_than_sale">%1$s ha %2$s, meno di questa vendita.</string>
     <string name="swap09c_not_this_account">Questo indirizzo non fa parte dell’account con cui hai effettuato l’accesso.</string>
 </resources>

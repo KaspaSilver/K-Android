@@ -2,7 +2,6 @@
 <!-- Cold Storage account cards, in-place rename (iOS b49a021d) -->
 <resources>
     <string name="cold_hide_funded_refused">持有 Kaspa 的地址会保留在列表中。</string>
-    <string name="cold_remove_account">移除账户</string>
     <string name="cold_kpub_qr">kpub 二维码</string>
     <string name="cold_alerts_on">通知已开</string>
     <string name="cold_alerts_off">通知已关</string>

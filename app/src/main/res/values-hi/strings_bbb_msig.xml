@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">यह एक multisig कुंजी है। इससे बने खाते में भेजा गया Kaspa खर्च नहीं किया जा सकेगा। KasSigner पर kpub as QR चुनें।</string>
+</resources>

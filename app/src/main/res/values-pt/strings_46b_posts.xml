@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">Esta publicação foi cancelada no servidor, então não será enviada.</string>
     <string name="posts46_changes_in_drafts">Suas alterações foram salvas em Rascunhos.</string>
     <string name="posts46_changes_in_account_drafts">Suas alterações foram salvas nos Rascunhos daquela conta.</string>
-    <string name="posts46_turn_off_title">Desativar Publicações?</string>
-    <string name="posts46_turn_off_button">Desativar Publicações</string>
-    <string name="posts46_turn_off_one">1 publicação agendada será cancelada. O texto fica guardado em Rascunhos.</string>
-    <string name="posts46_turn_off_many">%1$d publicações agendadas serão canceladas. O texto delas fica guardado em Rascunhos.</string>
 </resources>

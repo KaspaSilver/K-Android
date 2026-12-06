@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">אם ברצונך שהודעות יישמרו ויהיו גלויות לכל מי שמצטרף, עליך להריץ אינדקסר משלך ולגרום למשתמשים להוסיף אותו לחדר.</string>
     <string name="kpui_record_voice_message">הקלט הודעה קולית</string>
     <string name="kpui_hide_sender_room_subtitle">הפסק לראות את ההודעות שלהם בחדר הזה. אפשר לבטל בפרטי החדר.</string>
-    <string name="kpui_blocked_undo_toast">נחסם. אפשר לבטל בתפריט הפיד, תחת חסומים.</string>
+    <string name="kpui_blocked_undo_toast">נחסם. אפשר לבטל בהגדרות &gt; צ\'אטים ופוסטים &gt; חסומים.</string>
     <string name="kpui_message_copied">ההודעה הועתקה.</string>
     <string name="kpui_opens_in_browser">פותח אותו בדפדפן שלך.</string>
     <string name="kpui_play">משחק</string>

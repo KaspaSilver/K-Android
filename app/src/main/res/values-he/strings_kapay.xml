@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">רק השם משתנה. העסקאות נשארות במקומן.</string>
     <string name="kp_open_in_explorer">פתיחה בסייר</string>
     <string name="kp_open_trestly">פתיחת Trestly</string>
-    <string name="kp_opens_address_on_explorer">פותח את הכתובת הזו בסייר הבלוקים שנבחר.</string>
     <string name="kp_opens_transaction_on_explorer">פותח את העסקה הזו בסייר הבלוקים.</string>
     <string name="kp_pool_shares">מניות במאגר</string>
     <string name="kp_portfolio_name_6d123">שם תיק ההשקעות</string>
     <string name="kp_portfolio_value_37958">שווי תיק ההשקעות</string>
-    <string name="kp_public_half_for_anyone">החצי הציבורי של הכתובת הזו, לכל מי שמבקש.</string>
     <string name="kp_range_1d">יום</string>
     <string name="kp_range_1m">חודש</string>
     <string name="kp_range_1w">שבוע</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">בשימוש</string>
     <string name="kp_value_8dce1">שווי</string>
     <string name="kp_value_over_time_9c398">ערך לאורך זמן</string>
-    <string name="kp_view_public_key">הצגת המפתח הציבורי</string>
     <string name="kp_waiting_for_a_price_c88b2">ממתינים למחיר...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">לצפייה בלבד. אי אפשר להוציא מכאן, אבל זה חושף כל כתובת בחשבון הזה.</string>
     <string name="kp_which_address_should_trestly_use">באיזו כתובת Trestly ישתמש?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">קראו עסקאות מקובץ.</string>
     <string name="pnc_import_sub">בחרו קובץ CSV מה-Nextcloud שלכם.</string>
     <string name="portfolio">תיק השקעות</string>
-    <string name="portfolio_add_chatting_address">הוספת כתובת הצ\'אט</string>
-    <string name="portfolio_add_chatting_address_sub">הקניות והמכירות של כתובת הצ\'אט שלכם, וכל עמלת רשת ששילמה.</string>
     <string name="portfolio_fees_count_loading">עסקאות: %1$d. חלק מהמחירים עדיין נטענים.</string>
     <string name="portfolio_fees_count_priced">עסקאות: %1$d, לפי מחיר כל יום.</string>
     <string name="portfolio_fees_counted">. עמלות רשת שנספרו: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">עסקאות</string>
     <string name="kp_compound_utxos_description_kc">מאחד את כל ה-UTXO בכתובת הזו לאחד, כדי להפחית את מספר הקלטים שיידרשו בשליחה עתידית.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">האפליקציות האחרות שלך עם אותן מילים מציגות את אותם kUSDT ויכולות לשלוח אותם. ההחלפה נעשית כאן.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">כדי להחליף KAS ו-kUSDT או להוסיף למאגר, הקישו על החלפת מטבעות יציבים בלשונית הארנק ובחרו kUSDT. האתר של Trestly עצמו נפתח בתוך K, מחובר לכתובת שבחרתם.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">מטבעות יציבים נוספים יופיעו כאן כש-K יוסיף אותם.</string>
     <string name="kp_on_trestly_inside_kachat_kc">ב-Trestly, בתוך K</string>
     <string name="kp_reveals_next_unused_address_account_kc">מציג את הכתובת הבאה שלא נעשה בה שימוש בחשבון הזה.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">נבחר: %1$s (%2$d UTXO)</string>
     <string name="kp_something_went_wrong_kc">משהו השתבש</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">זה רק מסיר אותו מרשימת המעקב של K. אין לכך השפעה על מכשיר KasSigner או על כל כספים שהוא מחזיק.</string>
-    <string name="kp_token_empty_state_swap_kc">קבלו אותו בכתובת חדשה, או קנו דרך החלפת מטבעות יציבים בלשונית הארנק.</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly מבקש מ-K:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">קוד המאגר של Trestly לא הצליח לפעול ב-K.</string>
     <string name="kp_trestly_pool_note_kc">נבנה ונבדק בקוד של Trestly עצמו בתוך K. אם המאגר זז קודם ונותן פחות, K שואל שוב; אף פעם לא פחות מ-99% מההצעה הזו.</string>

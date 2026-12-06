@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">메시지가 너무 길어요. 줄여서 다시 시도해 주세요.</string>
+    <string name="grcoreb4_busy">지금 요청하는 사람이 많습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="grcoreb4_own_link">내 선물 요청 링크입니다.</string>
+    <string name="grcoreb4_already_asked">이 링크로 이미 선물을 요청했습니다.</string>
+    <string name="grcoreb4_phone_records">K가 이 휴대폰의 기록을 읽지 못했어요. 휴대폰 잠금을 해제하고 다시 시도해 주세요.</string>
+    <string name="grcoreb4_request_sent">선물 요청을 보냈어요</string>
+    <string name="grcoreb4_request_went_out">선물 요청을 보냈어요. 상대가 Kaspa를 보내면 알림을 받아요.</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">요청 포트에서 꺼냄</string>
+</resources>

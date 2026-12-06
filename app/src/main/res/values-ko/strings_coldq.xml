@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">KasSigner의 주소 화면에서 KCC-3 주소를 스캔하세요.</string>
     <string name="coldq_stop_watching">감시 중지</string>
     <string name="coldq_stop_watching_subtitle">이 양자 주소를 계정에서 제거합니다. 다시 추가하려면 다시 스캔하세요.</string>
-    <string name="coldq_address_header">양자 내성 주소</string>
-    <string name="coldq_address_footer">KasSigner에서 원하는 KCC-3 주소를 열고 QR 코드를 스캔하세요. 이 주소에서 지출하기 전까지 키는 기기에 남아 있습니다.</string>
     <string name="coldq_number_header">KasSigner의 주소 번호</string>
     <string name="coldq_add_title">양자 주소 추가</string>
     <string name="coldq_number_not_whole">주소 번호는 정수여야 합니다.</string>
     <string name="coldq_needs_v11">양자 내성(KCC-3) 주소에 서명하는 KasSigner v1.1 이상이 필요합니다.</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner가 이 양자 내성 주소의 키 스크립트를 반환하지 않아 브로드캐스트하지 않습니다. 기기에서 KasSigner v1.1 이상이 실행 중이고 이 주소를 보유하고 있는지 확인하세요.</string>
     <string name="coldq_error_unexpected_covenant">서명된 트랜잭션에 이번 전송이 요청하지 않은 코버넌트 조건이 추가되어 브로드캐스트하지 않습니다.</string>
     <string name="coldq_label_receive">양자 주소</string>

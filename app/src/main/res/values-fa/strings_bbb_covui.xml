@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">در K از تراکنش > دریافت > دریافت هدیه Kaspa اسکن کنید، یا لینک را بفرستید: بدون K هم کار می‌کند. هر کس زودتر باز کند Kaspa را می‌گیرد.</string>
+    <string name="covuibb_no_gifts_yet">هنوز هدیه‌ای نیست</string>
+    <string name="covuibb_no_gifts_note">از ارسال یکی بدهید. پس از باز شدن یا برگشتن به شما هم اینجا می‌ماند.</string>
+    <string name="covuibb_waiting_to_be_opened">در انتظار باز شدن</string>
+    <string name="covuibb_kaspa_gifts">هدیه‌های Kaspa</string>
+    <string name="covuibb_take_it_back">پس گرفتن</string>
+    <string name="covuibb_take_back_title">این هدیه را پس می‌گیرید؟</string>
+    <string name="covuibb_take_back_note">لینک و کد QR آن از کار می‌افتد و Kaspa به آدرس گفتگوی شما می‌رود.</string>
+    <string name="covuibb_receive_kaspa_gift">دریافت هدیه Kaspa</string>
+    <string name="covuibb_scan_gift_hint">کد QR هدیه را اسکن کنید یا لینک آن را بچسبانید</string>
+    <string name="covuibb_not_a_gift">این هدیه Kaspa نیست.</string>
+    <string name="covuibb_on_its_way">در راه…</string>
+    <string name="covuibb_coming_back">باز نشد. در حال بازگشت به شماست.</string>
+    <string name="covuibb_not_opened_yet">هنوز باز نشده. %1$s دوباره مال شماست.</string>
+    <string name="covuibb_opened">باز شد</string>
+    <string name="covuibb_yours_again">دوباره مال شما</string>
+    <string name="covuibb_opening">در حال باز کردن…</string>
+    <string name="covuibb_still_on_its_way">این هدیه هنوز در راه است. کمی صبر کنید.</string>
+    <string name="covuibb_own_link">این لینک هدیه خود شماست. هنوز کسی آن را باز نکرده است.</string>
+    <string name="covuibb_someone_sent_you">کسی برای شما یک هدیه Kaspa فرستاده است.</string>
+    <string name="covuibb_its_yours">مال شماست. در آدرس گفتگوی شماست.</string>
+    <string name="covuibb_already_opened">این هدیه قبلاً باز شده است.</string>
+    <string name="covuibb_its_yours_again">دوباره مال شماست.</string>
+    <string name="covuibb_not_opened_in_time">این هدیه به‌موقع باز نشد و برگشت.</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">هدیه دادن Kaspa</string>
+    <string name="covuibb_gift_kaspa_note">کد QR یا لینکی که هر کسی می‌تواند باز کند. اگر باز نشود، دوباره مال شماست.</string>
+    <string name="covuibb_gift_needs_at_least">هدیه باید دست‌کم %1$s باشد.</string>
+    <string name="covuibb_how_long_to_open">چقدر فرصت دارد بازش کند؟</string>
+    <string name="covuibb_choose_a_date">انتخاب تاریخ</string>
+    <string name="covuibb_gift_is_ready">هدیه شما آماده است</string>
+    <string name="covuibb_not_opened_by">اگر تا %1$s باز نشود، دوباره مال شماست.</string>
+    <string name="covuibb_find_it_again">آن را دوباره در کیف پول > هدیه‌های Kaspa پیدا می‌کنید.</string>
+    <string name="covuibb_whoever_opens_it_first">هر کس زودتر باز کند</string>
+    <string name="covuibb_youre_giving">هدیه می‌دهید</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">برای بخشی از Kaspa خود قانونی بگذارید. خود شبکه Kaspa آن را نگه می‌دارد و کسی نمی‌تواند دورش بزند. حتی شما.</string>
+    <string name="covuibb_waiting_period">دوره انتظار</string>
+    <string name="covuibb_waiting_period_note">ارسال پیش از رفتن صبر می‌کند تا فرصت لغو داشته باشید.</string>
+    <string name="covuibb_wait_title">انتظار %1$s</string>
+    <string name="covuibb_on_hold">در انتظار</string>
+    <string name="covuibb_your_waiting_periods">دوره‌های انتظار شما</string>
+    <string name="covuibb_set_up">تنظیم دوره انتظار</string>
+    <string name="covuibb_cancel_this_send">این ارسال لغو شود؟</string>
+    <string name="covuibb_cancel_this_send_note">%1$s به قانون «%2$s» برمی‌گردد و هرگز به %3$s نمی‌رسد.</string>
+    <string name="covuibb_cancel_the_send">لغو ارسال</string>
+    <string name="covuibb_let_it_go_ahead">بگذار برود</string>
+    <string name="covuibb_that_didnt_work">انجام نشد</string>
+    <string name="covuibb_time_to_change">فرصتی برای تغییر نظر</string>
+    <string name="covuibb_point_put">مقداری Kaspa را در دوره انتظار بگذارید: ۱۰ دقیقه، یک روز، تا یک هفته.</string>
+    <string name="covuibb_point_waits">هر ارسال از آن اول همین‌قدر صبر می‌کند. هیچ چیز نمی‌تواند از آن بگذرد.</string>
+    <string name="covuibb_point_cancel">آدرس اشتباه، یا شما نبودید؟ پیش از رفتن لغو کنید تا Kaspa برگردد.</string>
+    <string name="covuibb_point_over">وقتی انتظار تمام شد، K دفعه بعد که باز باشد آن را می‌فرستد.</string>
+    <string name="covuibb_protects_note">از اشتباه و از کسی که گوشی شما را به دست بگیرد محافظت می‌کند. از کسی که ۱۲ یا ۲۴ کلمه شما را دارد نمی‌تواند محافظت کند.</string>
+    <string name="covuibb_add_kaspa">افزودن Kaspa</string>
+    <string name="covuibb_take_out">برداشت</string>
+    <string name="covuibb_wait_is_over">انتظار تمام شد. K در حال ارسال است.</string>
+    <string name="covuibb_leaves_in">%1$s دیگر می‌رود</string>
+    <string name="covuibb_sent_to">به %1$s ارسال شد</string>
+    <string name="covuibb_cancelled_was_for">لغو شد، برای %1$s بود</string>
+    <string name="covuibb_how_long_to_wait">هر ارسال چقدر صبر کند؟</string>
+    <string name="covuibb_wait_10_minutes">برای دیدن آدرس یا مبلغ اشتباه.</string>
+    <string name="covuibb_wait_1_hour">فرصتی برای نگاه دوباره.</string>
+    <string name="covuibb_wait_12_hours">یک شب فکر کنید.</string>
+    <string name="covuibb_wait_1_day">مناسب پس‌انداز.</string>
+    <string name="covuibb_wait_3_days">برای Kaspa که کم جابه‌جا می‌کنید.</string>
+    <string name="covuibb_wait_1_week">برای Kaspa که نمی‌خواهید دست بزنید.</string>
+    <string name="covuibb_couldnt_reach">اتصال به شبکه ممکن نشد. کمی بعد دوباره تلاش کنید.</string>
+    <string name="covuibb_leaves">%1$s می‌رود</string>
+    <string name="covuibb_changed_your_mind">نظرتان عوض شد؟ پیش از آن در کیف پول > Covenants لغوش کنید. بعد از آن، K وقتی باز باشد آن را می‌فرستد و یادآوری می‌کند.</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">دست‌کم %1$s اضافه کنید.</string>
+    <string name="covuibb_waits_first">اول %1$s صبر می‌کند. تا وقتی نرفته می‌توانید در کیف پول > Covenants لغوش کنید.</string>
+    <string name="covuibb_from_then_on">از آن پس فقط از Covenants ارسال می‌شود و همیشه اول صبر می‌کند. برای شما هم.</string>
+    <string name="covuibb_putting_on_hold">در حال گذاشتن در انتظار</string>
+</resources>

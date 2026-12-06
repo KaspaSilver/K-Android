@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">Scanne eine KCC-3-Adresse vom Adressbildschirm von KasSigner.</string>
     <string name="coldq_stop_watching">Nicht mehr beobachten</string>
     <string name="coldq_stop_watching_subtitle">Entfernt diese Quantenadresse aus dem Konto. Scanne sie erneut, um sie wieder hinzuzufügen.</string>
-    <string name="coldq_address_header">Quantenresistente Adresse</string>
-    <string name="coldq_address_footer">Öffne auf KasSigner die gewünschte KCC-3-Adresse und scanne ihren QR-Code. Ihr Schlüssel bleibt auf dem Gerät, bis von der Adresse gesendet wird.</string>
     <string name="coldq_number_header">Adressnummer auf KasSigner</string>
     <string name="coldq_add_title">Quantenadresse hinzufügen</string>
     <string name="coldq_number_not_whole">Die Adressnummer muss eine ganze Zahl sein.</string>
     <string name="coldq_needs_v11">Benötigt KasSigner v1.1 oder neuer, das quantenresistente (KCC-3) Adressen signiert.</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner hat das Schlüsselskript für diese quantenresistente Adresse nicht zurückgegeben, daher wird sie nicht gesendet. Prüfe, ob auf dem Gerät KasSigner v1.1 oder neuer läuft und es diese Adresse enthält.</string>
     <string name="coldq_error_unexpected_covenant">Die signierte Transaktion fügt Covenant-Bedingungen hinzu, die dieser Versand nie verlangt hat, daher wird sie nicht gesendet.</string>
     <string name="coldq_label_receive">Quantenadresse</string>

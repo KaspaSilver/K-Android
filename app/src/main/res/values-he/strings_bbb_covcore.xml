@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">מתנת Kaspa</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">נשלחה אליך מתנת Kaspa</string>
+    <string name="covcorebb_your_gift_came_back">המתנה שלך חזרה</string>
+    <string name="covcorebb_nobody_opened_your_gift">אף אחד לא פתח את קישור המתנה, ולכן %1$s שוב שלך.</string>
+    <string name="covcorebb_gift_gone">המתנה הזו כבר לא כאן. ייתכן שנפתחה או חזרה.</string>
+    <string name="covcorebb_sign_in_again">היכנסו שוב כדי לעשות זאת.</string>
+    <string name="covcorebb_send_at_least">יש לשלוח לפחות %1$s.</string>
+    <string name="covcorebb_leave_at_least">יש להשאיר לפחות %1$s, או לשלוח הכול.</string>
+    <string name="covcorebb_more_than_rule_holds">זה יותר ממה שיש בכלל הזה.</string>
+    <string name="covcorebb_one_send_can_carry">שליחה אחת יכולה לקחת מכאן %1$s. את השאר אפשר לשלוח אחריה.</string>
+    <string name="covcorebb_already_left_or_back">זה כבר יצא, או חזר.</string>
+    <string name="covcorebb_your_send_left">השליחה שלך יצאה</string>
+    <string name="covcorebb_on_its_way_to">%1$s בדרך אל %2$s.</string>
+    <string name="covcorebb_your_send_can_leave">השליחה שלך יכולה לצאת</string>
+    <string name="covcorebb_open_k_for_a_moment">פותחים את K לרגע ו-%1$s הולך אל %2$s.</string>
+    <string name="covcorebb_a_send_was_started">התחילה שליחה</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s בהמתנה עבור %2$s, וזה לא התחיל בטלפון הזה. זה לא ממך? אפשר לבטל ב-ארנק > Covenants.</string>
+</resources>

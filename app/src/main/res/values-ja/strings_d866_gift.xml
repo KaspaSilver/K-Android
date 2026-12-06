@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift and invite opened notices (iOS d866f750). -->
+<resources>
+    <string name="giftd8_your_gift_was_opened">ギフトが開封されました</string>
+    <string name="giftd8_opened_your_gift">%1$s さんがギフトを開封しました: %2$s</string>
+    <string name="giftd8_someone_opened_your_gift">誰かがギフトを開封しました: %1$s</string>
+    <string name="giftd8_joined_k_with_your_invite">%1$s さんがあなたの招待で K に参加しました。</string>
+</resources>

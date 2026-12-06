@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">KasSigner की पता स्क्रीन से एक KCC-3 पता स्कैन करें।</string>
     <string name="coldq_stop_watching">वॉच करना बंद करें</string>
     <string name="coldq_stop_watching_subtitle">यह क्वांटम पता खाते से हटाता है। इसे वापस जोड़ने के लिए फिर से स्कैन करें।</string>
-    <string name="coldq_address_header">क्वांटम-प्रतिरोधी पता</string>
-    <string name="coldq_address_footer">KasSigner पर अपना चाहा हुआ KCC-3 पता खोलें और उसका QR कोड स्कैन करें। जब तक इस पते से खर्च नहीं होता, इसकी कुंजी डिवाइस पर ही रहती है।</string>
     <string name="coldq_number_header">KasSigner पर पता संख्या</string>
     <string name="coldq_add_title">क्वांटम पता जोड़ें</string>
     <string name="coldq_number_not_whole">पता संख्या एक पूर्ण संख्या होनी चाहिए।</string>
     <string name="coldq_needs_v11">KasSigner v1.1 या बाद का संस्करण चाहिए, जो क्वांटम-प्रतिरोधी (KCC-3) पतों पर साइन करता है।</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner ने इस क्वांटम-प्रतिरोधी पते की कुंजी स्क्रिप्ट नहीं लौटाई, इसलिए इसे ब्रॉडकास्ट नहीं किया जाएगा। जाँचें कि डिवाइस पर KasSigner v1.1 या बाद का संस्करण चल रहा है और उसमें यह पता है।</string>
     <string name="coldq_error_unexpected_covenant">साइन किया गया लेन-देन ऐसी कॉवनेंट शर्तें जोड़ता है जो इस भेजने में कभी माँगी नहीं गईं, इसलिए इसे ब्रॉडकास्ट नहीं किया जाएगा।</string>
     <string name="coldq_label_receive">क्वांटम पता</string>

@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">Jika Anda ingin pesan tersimpan dan terlihat oleh siapa pun yang bergabung, Anda perlu menjalankan pengindeks sendiri dan meminta pengguna menambahkannya ke ruang.</string>
     <string name="kpui_record_voice_message">Rekam pesan suara</string>
     <string name="kpui_hide_sender_room_subtitle">Berhenti melihat pesan mereka di ruang ini. Batalkan di Info Ruang.</string>
-    <string name="kpui_blocked_undo_toast">Diblokir. Batalkan di menu Feed, di bawah Diblokir.</string>
+    <string name="kpui_blocked_undo_toast">Diblokir. Batalkan di Pengaturan &gt; Chat &amp; Postingan &gt; Diblokir.</string>
     <string name="kpui_message_copied">Pesan disalin.</string>
     <string name="kpui_opens_in_browser">Membukanya di browser Anda.</string>
     <string name="kpui_play">Main</string>

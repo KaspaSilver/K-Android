@@ -86,9 +86,10 @@ class KachatNamesFeeStatsTest {
 
     @Test
     fun parsesTheIndexerFeesAndActivityCursor() {
-        val stats = JsonParser.parseString("""{"fees":{"total":"3722200000000","last7d":"12300000000"},"names":5}""")
+        val stats = JsonParser.parseString("""{"fees":{"total":"3722200000000","last24h":"500000000","last7d":"12300000000"},"names":5}""")
         val fees = IndexerApi.NamesStatsJson.parseFees(stats)!!
         assertEquals("3722200000000", fees.total)
+        assertEquals("500000000", fees.last24h)
         assertEquals("12300000000", fees.last7d)
         assertNull(fees.last30d)
         assertNull(IndexerApi.NamesStatsJson.parseFees(JsonParser.parseString("""{"names":5}""")))

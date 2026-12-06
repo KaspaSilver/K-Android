@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap: From on a Kaspa sale; Import Address (iOS bbb15042) -->
+<resources>
+    <string name="swapbb_another_wallet">其他钱包</string>
+    <string name="swapbb_another_wallet_sub">Kaspa 在 K 以外的钱包里。您从那里向一个地址和二维码付款。</string>
+    <string name="swapbb_most_can_send">扣除网络手续费后，%1$s 最多可发送 %2$s。</string>
+    <string name="swapbb_another_wallet_note">兑换会给您一个地址和二维码，供您用其他钱包付款。如果 ChangeNOW 需要退回 Kaspa，会退到您的聊天地址。</string>
+    <string name="swapbb_send_at_least">至少发送 %1$s。</string>
+    <string name="swapbb_fetching_transactions_n">正在获取交易…（%1$d）</string>
+</resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">你的邀请</string>
+    <string name="invui7e_couldnt_make">无法生成邀请</string>
+    <string name="invui7e_shared_pot">共享池</string>
+    <string name="invui7e_pot_note">所有邀请都来自这里。任何人都可以往里加，网络只允许邀请从中取出：每个用户名每周一个，最多保存 5 个。30 天内没人打开的邀请会回到共享池。续费、挂牌或转移用户名会重新计数。</string>
+    <string name="invui7e_invites_ready">邀请已备好</string>
+    <string name="invui7e_each_gives">每个邀请从共享池中给新朋友 %1$s 作为起步。</string>
+    <string name="invui7e_own_a_username">拥有用户名才能生成邀请：每周一个，最多保存 5 个。</string>
+    <string name="invui7e_next_one_comes">下一个在 %1$s 到来。</string>
+    <string name="invui7e_add_to_the_pot">加入共享池</string>
+    <string name="invui7e_making">正在生成…</string>
+    <string name="invui7e_invite_someone">邀请某人</string>
+    <string name="invui7e_keep_note">可用邀请：%1$s。续费、挂牌或转移此用户名会重新计数，所以请先把它们留好。</string>
+    <string name="invui7e_keeping">正在留好…</string>
+    <string name="invui7e_keep_them">留好</string>
+    <string name="invui7e_invite">邀请</string>
+    <string name="invui7e_going_back">未打开。正在回到共享池。</string>
+    <string name="invui7e_not_opened_yet">尚未打开。%1$s 回到共享池。</string>
+    <string name="invui7e_back_in_the_pot">已回到共享池</string>
+    <string name="invui7e_for_someone_new">给新朋友的 %1$s</string>
+    <string name="invui7e_qr_note">把链接发给还没用 K 的人，或让他们扫描。第一个打开的人会得到 Kaspa，所以不要公开发布。</string>
+    <string name="invui7e_cancel_this_invite">取消此邀请</string>
+    <string name="invui7e_cancel_this_invite_q">取消此邀请？</string>
+    <string name="invui7e_cancel_note">它的链接和二维码将失效，Kaspa 会回到共享池，而不是回到你这里。</string>
+    <string name="invui7e_say_hi">打个招呼</string>
+    <string name="invui7e_still_on_its_way">这份邀请还在路上。请稍等。</string>
+    <string name="invui7e_invited_you_by">%1$s 邀请你加入 K，起步有 %2$s。</string>
+    <string name="invui7e_invited_you">你被邀请加入 K，起步有 %1$s。</string>
+    <string name="invui7e_its_yours">归你了。它在你的聊天地址上，用来支付你最初的消息。</string>
+    <string name="invui7e_already_opened">这份邀请已经被打开了。</string>
+    <string name="invui7e_went_back">这份邀请没有及时打开，已经回到共享池。</string>
+    <string name="invui7e_onboarding_banner">你被邀请加入 K，起步有一些 Kaspa。创建账户即可打开。</string>
+    <string name="invui7e_becomes_invites">这些会变成给新朋友的邀请。谁也取不回来，包括你。</string>
+</resources>

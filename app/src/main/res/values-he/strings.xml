@@ -76,7 +76,6 @@
     <string name="from">מאת</string>
     <string name="group_info">מידע על הקבוצה</string>
     <string name="group_name_2">שם הקבוצה</string>
-    <string name="hidden_addresses">כתובות מוסתרות</string>
     <string name="hidden_users">משתמשים מוסתרים</string>
     <string name="if_the_network_is_busy_a">אם הרשת עמוסה, עמלה גבוהה יותר יכולה לעזור לעסקה שלך להתאשר מהר יותר.</string>
     <string name="import_account">ייבא חשבון</string>
@@ -93,7 +92,6 @@
     <string name="next">הבא</string>
     <string name="no_conversations_yet">עדיין אין שיחות</string>
     <string name="set_as_primary">הגדרה כראשי</string>
-    <string name="no_hidden_addresses">אין כתובות מוסתרות.</string>
     <string name="no_hidden_users_in_this_group">אין משתמשים מוסתרים בקבוצה זו.</string>
     <string name="no_messages_yet">אין הודעות עדיין</string>
     <string name="no_saved_addresses">אין כתובות שמורות</string>
@@ -116,7 +114,6 @@
     <string name="remove">הסר</string>
     <string name="rename">שנה שם</string>
     <string name="rename_account">שנה שם חשבון</string>
-    <string name="rename_address">שנה שם כתובת</string>
     <string name="rename_group">שנה שם קבוצה</string>
     <string name="rename_utxo">שינוי שם UTXO</string>
     <string name="resign">התפטר</string>
@@ -136,12 +133,9 @@
     <string name="sending">שולח</string>
     <string name="sent">נשלח</string>
     <string name="show_more">הצג עוד</string>
-    <string name="show_qr_code">הצג קוד QR</string>
     <string name="skip">דלג</string>
     <string name="start_a_new_chat_by_adding">התחל צ\'אט חדש על ידי הוספת איש קשר</string>
     <string name="status">מצב</string>
-    <string name="tap_an_address_below_to_swap">הקש על כתובת למטה כדי להחליף ממנה</string>
-    <string name="tap_an_address_below_to_use">הקש על כתובת למטה כדי להשתמש בה</string>
     <string name="tap_to_reveal_seed_phrase">הקישו כדי להציג את 12 או 24 המילים</string>
     <string name="this_removes_the_group_and_its">זה מסיר את הקבוצה והודעותיה ממכשיר זה. לא ניתן לבטל זאת, וחברים אחרים לא יקבלו התראה.</string>
     <string name="to">אל</string>
@@ -617,7 +611,6 @@
     <string name="ab_import_file_sub">הוסף אנשי קשר מקובץ ייצוא של אנשי קשר.</string>
     <string name="ab_export_file_sub">שמור את אנשי הקשר שלך, עם התמונות שלהם, בקובץ.</string>
     <string name="ab_nc_import_sub">בחר קובץ ייצוא של אנשי קשר מה-Nextcloud שלך.</string>
-    <string name="ab_nc_connect_hint">חברו Nextcloud בהגדרות &gt; אחסון כדי לשמור גם שם ולייבא במכשיר אחר.</string>
     <string name="ab_couldnt_read_file">לא ניתן לקרוא את הקובץ.</string>
     <string name="ab_nothing_to_export">עדיין אין מה לייצא. קודם צריך להוסיף איש קשר.</string>
     <string name="ab_export_failed">הייצוא נכשל. לא ניתן לכתוב את הקובץ.</string>
@@ -690,8 +683,6 @@
     <string name="pr_your_request_tap_to_view">בקשת התשלום שלך. הקישו לצפייה.</string>
     <string name="pr_paid_to_your_chatting">משולם לכתובת הצ׳אט שלך</string>
     <string name="pr_paid_to_your_spending">משולם לכתובת ההוצאה שלך</string>
-    <string name="pr_ask_contact_hint">בקשו מאיש הקשר הזה סכום מדויק, עם מטרתו.</string>
-    <string name="pr_send_request">שליחת בקשת תשלום</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">פעולה זו מוחקת לצמיתות את כל ההודעות בצ\'אט הזה מהמכשיר הזה. אי אפשר לבטל את זה.</string>
@@ -753,8 +744,6 @@
     <string name="wipe_resync_incoming">מחק וסנכרן מחדש הודעות נכנסות</string>
     <string name="appearance">מראה</string>
     <string name="appearance_system">מערכת</string>
-    <string name="appearance_light">בהיר</string>
-    <string name="appearance_dark">כהה</string>
     <string name="storage_local_used">אחסון מקומי בשימוש: %1$s</string>
     <string name="quick_reactions">תגובות מהירות</string>
     <string name="reset_to_default">איפוס לברירת מחדל</string>
@@ -764,7 +753,6 @@
     <string name="your_address">הכתובת שלך</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">עמיד קוונטית</string>
-    <string name="key_revealed_by_a_spend">המפתח נחשף בהוצאה</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">לא ניתן היה להכין את הכתובת הבאה. נסו שוב.</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1066,8 +1054,6 @@
     <string name="received_amount_kas">התקבלו %1$s KAS</string>
     <string name="delete_quoted_name">מחיקת “%1$s”</string>
     <string name="my_account">החשבון שלי</string>
-    <string name="group_notif_reacted_emoji_yours">תגובה מ-%1$s להודעה שלך: %2$s</string>
-    <string name="group_notif_reacted_emoji_other">תגובה מ-%1$s להודעה: %2$s</string>
     <string name="sent_amount_kas_memo">נשלח %1$s KAS — %2$s</string>
     <string name="address_number">כתובת #%1$d</string>
     <string name="current">נוכחית</string>
@@ -1165,7 +1151,6 @@
     <string name="hr_min">%1$d שע\', %2$d דק\'</string>
     <string name="min">%1$d דק\'</string>
     <string name="could_not_check_addresses_try_again_when">לא ניתן היה לבדוק כתובות. נסו שוב כשתהיו מחוברים.</string>
-    <string name="hidden">מוסתרות (%1$d)</string>
     <string name="address_hidden_re_enable_it_in_address">הכתובת הוסתרה. אפשר להציג אותה שוב בנראות הכתובת.</string>
     <string name="this_address_cant_be_hidden">אי אפשר להסתיר את הכתובת הזו.</string>
     <string name="previous_page">העמוד הקודם</string>
@@ -1181,10 +1166,6 @@
     <string name="opens_this_address_on_your_chosen_block">פותח את הכתובת הזו בסייר הבלוקים שבחרתם.</string>
     <string name="public_key_copied">המפתח הציבורי הועתק</string>
     <string name="private_key_copied_clipboard_will_clear_in">המפתח הפרטי הועתק. הלוח יימחק בעוד 30 שניות.</string>
-    <string name="address_actions_2">פעולות על הכתובת</string>
-    <string name="gives_this_address_a_label_of_your">נותן לכתובת הזו תווית משלכם.</string>
-    <string name="puts_the_full_address_on_the_clipboard">מעתיק את הכתובת המלאה ללוח.</string>
-    <string name="full_screen_for_scanning_with_another_device">מסך מלא, לסריקה במכשיר אחר.</string>
     <string name="hide_address">הסתרת הכתובת</string>
     <string name="removes_it_from_this_list_re_enable">מסיר אותה מהרשימה הזו. אפשר להציג אותה שוב בנראות הכתובת.</string>
     <string name="calculating">מחשב...</string>
@@ -1250,9 +1231,6 @@
     <string name="n_days_ago">לפני %1$d ימים</string>
     <string name="dm_notif_sent_voice">נשלחה הודעה קולית</string>
     <string name="dm_notif_sent_photo">נשלחה תמונה</string>
-    <string name="group_notif_sent_voice">הודעה קולית מ-%1$s</string>
-    <string name="group_notif_removed_reaction_emoji">התגובה %2$s של %1$s הוסרה</string>
-    <string name="group_notif_removed_reaction">התגובה של %1$s הוסרה</string>
     <string name="nfc_err_unavailable">הטלפון הזה לא יכול לקרוא כרטיסי NFC.</string>
     <string name="nfc_err_nfc_off">NFC כבוי. הפעילו אותו בהגדרות הטלפון ונסו שוב.</string>
     <string name="nfc_err_timed_out">לא נמצא כרטיס בזמן. נסו שוב, והחזיקו את הכרטיס צמוד לגב הטלפון.</string>
@@ -1274,7 +1252,6 @@
     <string name="nfc_tap_prompt">החזיקו את הכרטיס צמוד לגב הטלפון.</string>
     <string name="copy_link_subtitle">מעתיק את הכתובת ללוח.</string>
     <string name="link_menu_title">קישור</string>
-    <string name="shared_file_menu_title">קובץ משותף</string>
     <string name="message_action_select_subtitle">בחירה של כמה הודעות בבת אחת.</string>
     <string name="tap_to_load_preview">הקישו לטעינת תצוגה מקדימה</string>
     <string name="something_went_wrong">משהו השתבש</string>
@@ -1346,7 +1323,6 @@
     <string name="couldnt_look_up_name_try_again">לא ניתן לחפש את %1$s כרגע. נסו שוב בעוד רגע.</string>
     <string name="this_is_the_public_half_of_this_address">זהו החלק הציבורי של הכתובת הזו. לא ניתן להוציא איתו דבר.</string>
     <string name="address_number_is_ready">כתובת מס׳ %1$d מוכנה.</string>
-    <string name="chess_menu_title">שחמט</string>
     <string name="invite_this_contact_to_a_game_on_chain">הזמן את איש הקשר הזה למשחק על השרשרת.</string>
     <string name="asks_to_open_an_encrypted_conversation">מבקש לפתוח שיחה מוצפנת.</string>
     <string name="handshake_sent_send_again">בקשת התקשורת נשלחה - שלחו שוב</string>
@@ -1368,7 +1344,6 @@
     <string name="cache_freed_detail">%1$s שוחררו. %2$s</string>
     <string name="clear_all_cache_title">לנקות את כל המטמון?</string>
     <string name="cache_frees_your_messages_are_not_touched">משחרר %1$s. ההודעות, אנשי הקשר והמפתחות שלך לא ייפגעו.</string>
-    <string name="kachat_link_menu_title">קישור KaChat</string>
     <string name="open_in_kachat">פתח ב-K</string>
     <string name="opens_it_right_here_in_the_app">פותח את זה כאן באפליקציה.</string>
     <string name="nextcloud_upload_failed_sending_on_chain">ההעלאה ל-Nextcloud נכשלה, שולח על השרשרת במקום זאת</string>
@@ -1565,7 +1540,6 @@
     <string name="token_send_to_chatting_subtitle">מעביר kUSDT מהכתובת הזו לכתובת הצ\'אט שלכם.</string>
     <string name="token_swipe_up_to_combine">החליקו למעלה לאיחוד</string>
     <string name="token_total_kas">סה״כ KAS</string>
-    <string name="token_view_address_in_explorer_subtitle">הכתובת הזו בסייר של Kaspa.</string>
     <string name="token_view_the_vault">צפייה בכספת</string>
     <string name="token_visibility_derive_failed">לא ניתן היה לגזור את הכתובות האלה כרגע. חזרו עמוד אחד אחורה או פתחו את המסך מחדש כדי לנסות שוב.</string>
     <string name="token_waiting_for_kas">ממתינים שה-KAS שלכם יגיע…</string>

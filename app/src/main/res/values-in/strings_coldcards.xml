@@ -2,7 +2,6 @@
 <!-- Cold Storage account cards, in-place rename (iOS b49a021d) -->
 <resources>
     <string name="cold_hide_funded_refused">Alamat yang berisi Kaspa tetap ada di daftar.</string>
-    <string name="cold_remove_account">Hapus Akun</string>
     <string name="cold_kpub_qr">QR kpub</string>
     <string name="cold_alerts_on">Notifikasi Aktif</string>
     <string name="cold_alerts_off">Notifikasi Mati</string>

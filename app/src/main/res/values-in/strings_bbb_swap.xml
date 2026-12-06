@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap: From on a Kaspa sale; Import Address (iOS bbb15042) -->
+<resources>
+    <string name="swapbb_another_wallet">Dompet Lain</string>
+    <string name="swapbb_another_wallet_sub">Kaspa ada di dompet di luar K. Anda membayar dari sana ke alamat dan kode QR.</string>
+    <string name="swapbb_most_can_send">Paling banyak yang bisa dikirim %1$s adalah %2$s, setelah biaya jaringan.</string>
+    <string name="swapbb_another_wallet_note">Tukar memberi Anda alamat dan kode QR untuk dibayar dari dompet lain. Jika ChangeNOW harus mengembalikan Kaspa, Kaspa masuk ke Alamat Obrolan Anda.</string>
+    <string name="swapbb_send_at_least">Kirim minimal %1$s.</string>
+    <string name="swapbb_fetching_transactions_n">Mengambil transaksi… (%1$d)</string>
+</resources>

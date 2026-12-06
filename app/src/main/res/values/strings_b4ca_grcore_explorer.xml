@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explorer's names for Gift Requests (iOS b4ca4a7b ExplorerModels.swift). English only, as the iPhone's Explorer shows
+     them (Text(kind.title) is verbatim there): every language falls back to these. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="grcoreb4_ex_gift_request">Gift Request</string>
+    <string name="grcoreb4_ex_gift_requests">Gift Requests</string>
+    <string name="grcoreb4_ex_gift_request_about">Someone new asked for a gift through a request pot, which paid the network fee. The note is sealed to the pot\'s owner; the rest of the pot stays in it.</string>
+    <string name="grcoreb4_ex_taken_out">Taken Out of a Request Pot</string>
+    <string name="grcoreb4_ex_taken_out_plural">Taken Out of Request Pots</string>
+    <string name="grcoreb4_ex_taken_out_about">A request pot\'s owner took its Kaspa out. Only they can.</string>
+</resources>

@@ -86,6 +86,16 @@ data class PushRegistrationRequest(
      * notify; empty with Address Activity off. The chatting address stays in [watchedAddresses].
      */
     @SerializedName("watch_only_addresses") val watchOnlyAddresses: List<String> = emptyList(),
+    /**
+     * The gift and invite links this account gave that wait to be opened (owner, 2026-12-05: the indexer's only part in
+     * gifts and invites): a `gift_opened` push when one is spent (iOS d866f750, kachat-indexer docs/GIFT_OPENED_PUSH.md).
+     */
+    @SerializedName("gift_addresses") val giftAddresses: List<String> = emptyList(),
+    /**
+     * This account's gift request pot, once it has held Kaspa (owner, 2026-12-05): a `gift_request` push for each request
+     * (iOS b4ca4a7b, kachat-indexer docs/GIFT_REQUEST_PUSH.md).
+     */
+    @SerializedName("gift_request_pots") val giftRequestPots: List<String> = emptyList(),
     @SerializedName("auth") val auth: PushAuthRequest? = null,
 )
 

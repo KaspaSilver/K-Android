@@ -192,6 +192,8 @@ private fun groupMessagePreviewText(
     }
     // A reply previews as its own text (iOS MessageReplyCodec.previewText unwraps it).
     val body = message?.content?.let { MessageReply.parseOrNull(it)?.text ?: it } ?: return null
+    // a gift link opens the gift: never shown in a row (iOS bbb15042)
+    MessageReply.giftPreview(body)?.let { return it }
     com.kachat.app.util.InlineMediaSniff.mimeType(body)?.let { mime ->
         return when {
             mime.startsWith("audio/") -> context.getString(R.string.audio_message)

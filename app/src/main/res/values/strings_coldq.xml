@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">Scan a KCC-3 address from KasSigner\'s address screen.</string>
     <string name="coldq_stop_watching">Stop Watching</string>
     <string name="coldq_stop_watching_subtitle">Removes this quantum address from the account. Scan it again to add it back.</string>
-    <string name="coldq_address_header">Quantum-Resistant Address</string>
-    <string name="coldq_address_footer">On KasSigner, open the KCC-3 address you want and scan its QR code. Its key stays on the unit until the address spends.</string>
     <string name="coldq_number_header">Address Number on KasSigner</string>
     <string name="coldq_add_title">Add Quantum Address</string>
     <string name="coldq_number_not_whole">The address number must be a whole number.</string>
     <string name="coldq_needs_v11">Needs KasSigner v1.1 or later, which signs quantum-resistant (KCC-3) addresses.</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner didn\'t return the key script for this quantum-resistant address, so it won\'t be broadcast. Check the unit runs KasSigner v1.1 or later and holds this address.</string>
     <string name="coldq_error_unexpected_covenant">The signed transaction adds covenant terms this send never asked for, so it won\'t be broadcast.</string>
     <string name="coldq_label_receive">Quantum Address</string>

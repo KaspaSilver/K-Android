@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">আপনি যদি চান বার্তাগুলো থেকে যাক এবং যে কেউ যোগ দিলে দেখতে পাক, তাহলে আপনাকে নিজের ইনডেক্সার চালাতে হবে এবং ব্যবহারকারীদের তা রুমে যোগ করাতে হবে।</string>
     <string name="kpui_record_voice_message">ভয়েস বার্তা রেকর্ড করুন</string>
     <string name="kpui_hide_sender_room_subtitle">এই রুমে তাদের বার্তা দেখা বন্ধ করুন। রুমের তথ্যে এটি আনডু করুন।</string>
-    <string name="kpui_blocked_undo_toast">ব্লক করা হয়েছে। ফিডের মেনুতে, ব্লক করা-র অধীনে এটি আনডু করুন।</string>
+    <string name="kpui_blocked_undo_toast">ব্লক করা হয়েছে। সেটিংস &gt; চ্যাট ও পোস্ট &gt; ব্লক করা থেকে ফিরিয়ে নিন।</string>
     <string name="kpui_message_copied">বার্তা কপি হয়েছে।</string>
     <string name="kpui_opens_in_browser">এটি আপনার ব্রাউজারে খোলে।</string>
     <string name="kpui_play">খেলুন</string>

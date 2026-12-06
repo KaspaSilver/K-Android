@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">只更改名称。交易保持不变。</string>
     <string name="kp_open_in_explorer">在浏览器中打开</string>
     <string name="kp_open_trestly">打开 Trestly</string>
-    <string name="kp_opens_address_on_explorer">在你选择的区块浏览器中打开此地址。</string>
     <string name="kp_opens_transaction_on_explorer">在区块浏览器中打开此交易。</string>
     <string name="kp_pool_shares">资金池份额</string>
     <string name="kp_portfolio_name_6d123">投资组合名称</string>
     <string name="kp_portfolio_value_37958">投资组合价值</string>
-    <string name="kp_public_half_for_anyone">此地址的公开部分，可提供给任何索取的人。</string>
     <string name="kp_range_1d">1天</string>
     <string name="kp_range_1m">1个月</string>
     <string name="kp_range_1w">1周</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">已使用</string>
     <string name="kp_value_8dce1">价值</string>
     <string name="kp_value_over_time_9c398">随时间变化的价值</string>
-    <string name="kp_view_public_key">查看公钥</string>
     <string name="kp_waiting_for_a_price_c88b2">正在等待价格...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">仅观察。这无法花费，但会显示此账户中的所有地址。</string>
     <string name="kp_which_address_should_trestly_use">Trestly 应使用哪个地址？</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">从文件中读取交易。</string>
     <string name="pnc_import_sub">从你的 Nextcloud 选择一个 CSV 文件。</string>
     <string name="portfolio">投资组合</string>
-    <string name="portfolio_add_chatting_address">添加聊天地址</string>
-    <string name="portfolio_add_chatting_address_sub">你的聊天地址的买入、卖出，以及它支付过的每笔网络费用。</string>
     <string name="portfolio_fees_count_loading">交易：%1$d 笔。部分价格仍在加载。</string>
     <string name="portfolio_fees_count_priced">交易：%1$d 笔，按当日价格计算。</string>
     <string name="portfolio_fees_counted">。已统计网络费用：%1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">交易</string>
     <string name="kp_compound_utxos_description_kc">把此地址上的所有 UTXO 合并成一个，以减少以后发送所需的输入数量。</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">使用相同助记词的其他应用会显示相同的 kUSDT，也能发送。兑换在这里进行。</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">要兑换 KAS 和 kUSDT，或向资金池添加，请在“钱包”标签页点按“兑换稳定币”并选择 kUSDT。Trestly 自己的网站会在 K 内打开，并连接到你选择的地址。</string>
     <string name="kp_more_stablecoins_will_show_here_kc">K 添加更多稳定币后，会显示在这里。</string>
     <string name="kp_on_trestly_inside_kachat_kc">在 K 内的 Trestly 上</string>
     <string name="kp_reveals_next_unused_address_account_kc">显示此账户中下一个未使用的地址。</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">已选: %1$s（%2$d 个 UTXO）</string>
     <string name="kp_something_went_wrong_kc">出错了</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">这只会将其从 K 的监视列表中移除。对 KasSigner 设备或其持有的任何资金没有任何影响。</string>
-    <string name="kp_token_empty_state_swap_kc">可在新地址接收，或在“钱包”标签页用“兑换稳定币”购买。</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly 请求 K：</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly 的资金池代码无法在 K 中启动。</string>
     <string name="kp_trestly_pool_note_kc">由 Trestly 自己的代码在 K 内构建和检查。如果资金池先变动且给出更少，K 会再次询问；绝不低于此报价的 99%。</string>

@@ -80,14 +80,16 @@ interface BroadcastDao {
     fun getMessagesForChannel(channelName: String, network: String): Flow<List<BroadcastMessageEntity>>
 
     /** The newest rows in a room, newest first: the room screen's window. Uses the
-     *  (channelName, blockTimestamp) index. */
-    @Query("SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network ORDER BY blockTimestamp DESC LIMIT :limit")
-    fun getLatestMessagesForChannel(channelName: String, network: String, limit: Int): Flow<List<BroadcastMessageEntity>>
+     *  (channelName, blockTimestamp) index. The senders [hidden] here are left out in the read, not
+     *  after its limit: a blocked one among the newest rows took the window's places, here and in
+     *  every other read counted in windows (iOS 345a03c3, audit 2026-12-03 M18). */
+    @Query("SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network AND senderAddress NOT IN (:hidden) ORDER BY blockTimestamp DESC LIMIT :limit")
+    fun getLatestMessagesForChannel(channelName: String, network: String, hidden: List<String>, limit: Int): Flow<List<BroadcastMessageEntity>>
 
     /** The chain time of a room's ([offset] + 1)th newest row, or null when it holds fewer: the
      *  oldest row a window of that many reaches (iOS a512e744 `loadOlderMessages`). */
-    @Query("SELECT blockTimestamp FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :offset")
-    suspend fun nthNewestBlockTimestamp(channelName: String, network: String, offset: Int): Long?
+    @Query("SELECT blockTimestamp FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network AND senderAddress NOT IN (:hidden) ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :offset")
+    suspend fun nthNewestBlockTimestamp(channelName: String, network: String, hidden: List<String>, offset: Int): Long?
 
     /**
      * The Chats list's room summary (BroadcastRepository.roomSummary), in four small reads instead
@@ -157,19 +159,19 @@ interface BroadcastDao {
     @Query(
         "SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network " +
             "AND blockTimestamp >= IFNULL((SELECT blockTimestamp FROM broadcast_messages WHERE channelName = :channelName " +
-            "AND senderAddress LIKE :network ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :window), 0) " +
+            "AND senderAddress LIKE :network AND senderAddress NOT IN (:hidden) ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :window), 0) " +
             "AND content LIKE '%\"reaction\"%' ORDER BY blockTimestamp ASC"
     )
-    fun getReactionRowsForChannel(channelName: String, network: String, window: Int): Flow<List<BroadcastMessageEntity>>
+    fun getReactionRowsForChannel(channelName: String, network: String, hidden: List<String>, window: Int): Flow<List<BroadcastMessageEntity>>
 
     /** Only a room's rows that can be edits - see [getReactionRowsForChannel] (iOS `loadEdits`). */
     @Query(
         "SELECT * FROM broadcast_messages WHERE channelName = :channelName AND senderAddress LIKE :network " +
             "AND blockTimestamp >= IFNULL((SELECT blockTimestamp FROM broadcast_messages WHERE channelName = :channelName " +
-            "AND senderAddress LIKE :network ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :window), 0) " +
+            "AND senderAddress LIKE :network AND senderAddress NOT IN (:hidden) ORDER BY blockTimestamp DESC LIMIT 1 OFFSET :window), 0) " +
             "AND content LIKE '%\"edit\"%' ORDER BY blockTimestamp ASC"
     )
-    fun getEditRowsForChannel(channelName: String, network: String, window: Int): Flow<List<BroadcastMessageEntity>>
+    fun getEditRowsForChannel(channelName: String, network: String, hidden: List<String>, window: Int): Flow<List<BroadcastMessageEntity>>
 
     /** The rows with these ids - the messages a room's edits name. Keep [ids] under SQLite's
      *  999-variable limit. */

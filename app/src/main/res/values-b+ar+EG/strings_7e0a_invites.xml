@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">مفيش دعوة جاهزة لسه.</string>
+    <string name="inv7e_pot_too_low">الصندوق المشترك قليل أوي دلوقتي. دعواتك لسه محفوظة.</string>
+    <string name="inv7e_network_busy">الشبكة مشغولة. دعواتك في أمان. جرب تاني بعد شوية.</string>
+    <string name="inv7e_invite_gone">الدعوة دي مبقتش موجودة. يمكن اتفتحت أو رجعت للصندوق.</string>
+    <string name="inv7e_own_invite">دي دعوتك إنت. ابعتها لحد جديد.</string>
+    <string name="inv7e_opened_one">فيه دعوة اتفتحت خلاص على الموبايل ده. الدعوات للناس الجداد.</string>
+    <string name="inv7e_your_invite_was_opened">دعوتك اتفتحت</string>
+    <string name="inv7e_someone_new_is_on_k">فيه حد جديد على K بسببك.</string>
+    <string name="inv7e_invite_to_k">دعوة لـ K</string>
+    <string name="inv7e_sent_you_an_invite">بعتلك دعوة</string>
+    <string name="inv7e_invite_link">لينك الدعوة</string>
+    <string name="inv7e_for_someone_new">لحد جديد. أول واحد يفتحها ياخدها.</string>
+    <string name="inv7e_invites">الدعوات</string>
+    <string name="inv7e_history_invite_added">اتضاف لصندوق الدعوات</string>
+    <string name="inv7e_history_invite_opened">الدعوة اتفتحت</string>
+    <string name="inv7e_not_new">الدعوات للناس الجداد. عندك اسم مستخدم خلاص.</string>
+</resources>

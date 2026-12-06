@@ -3,7 +3,6 @@
 <resources>
     <string name="swap09c_where_selling_from">Откуда вы продаёте?</string>
     <string name="swap09c_which_pays_kusdt">С какого адреса оплатить kUSDT?</string>
-    <string name="swap09c_kaspa_sent_from">Kaspa отправляется с этого адреса.</string>
     <string name="swap09c_kusdt_lands_same">Kaspa отправляется с этого адреса, а kUSDT приходит на тот же адрес.</string>
     <string name="swap09c_buy_kusdt_sub">Оплатите Kaspa с одного из своих адресов. kUSDT придёт на этот адрес.</string>
     <string name="swap09c_quantum_cant_use">Квантово-защищённый адрес здесь использовать нельзя.</string>
@@ -11,6 +10,5 @@
     <string name="swap09c_buy_needs_more">На %1$s — %2$s. Для покупки kUSDT на этом адресе нужно больше %3$s, поэтому эту покупку не сделать.</string>
     <string name="swap09c_row_needs_more">Для покупки kUSDT нужно больше %1$s.</string>
     <string name="swap09c_sell_kusdt_pick_regular">Чтобы продать за kUSDT, выберите обычный адрес: kUSDT нельзя хранить на адресе с квантовой защитой.</string>
-    <string name="swap09c_less_than_sale">На %1$s %2$s — меньше этой продажи.</string>
     <string name="swap09c_not_this_account">Этот адрес не относится к аккаунту, в который вы вошли.</string>
 </resources>

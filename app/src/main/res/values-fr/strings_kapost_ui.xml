@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">Si vous voulez que les messages persistent et soient vus par toute personne qui rejoint le salon, vous devez faire tourner votre propre indexeur et demander aux utilisateurs de l\'ajouter au salon.</string>
     <string name="kpui_record_voice_message">Enregistrer un message vocal</string>
     <string name="kpui_hide_sender_room_subtitle">Vous ne verrez plus leurs messages dans ce salon. Annulez dans les infos du salon.</string>
-    <string name="kpui_blocked_undo_toast">Bloqué. Annulez dans le menu du fil, sous Bloqués.</string>
+    <string name="kpui_blocked_undo_toast">Bloqué. Annulez dans Réglages &gt; Discussions et publications &gt; Bloqués.</string>
     <string name="kpui_message_copied">Message copié.</string>
     <string name="kpui_opens_in_browser">L\'ouvre dans votre navigateur.</string>
     <string name="kpui_play">Jouer</string>

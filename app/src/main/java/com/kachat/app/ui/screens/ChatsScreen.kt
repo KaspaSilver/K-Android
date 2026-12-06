@@ -8,7 +8,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Inbox
@@ -19,6 +18,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -124,8 +124,8 @@ private sealed interface ChatListEntry {
  * db9dc228). The chat, group or bot says it opened; the list checks when it shows.
  */
 internal object ChatsFilterRoute {
-    /** True for a bot's chat, false for a chat or a group, null when nothing opened since. */
-    var openedBot by mutableStateOf<Boolean?>(null)
+    /** The filter of what opened: a chat, a group or a bot's chat; null when nothing opened since. */
+    var opened by mutableStateOf<ChatsListFilter?>(null)
 }
 
 /**
@@ -136,7 +136,7 @@ internal object ChatsFilterRoute {
  * most [MAX_CHAT_PINS] of any kind.
  *
  * Select works on any mix: read, unread, silence, pin and delete, leaving out of Delete the bots and
- * your own chat, which always stay. The + raises New Chat, New Group Chat and Add Room.
+ * your own chat, which always stay. The + raises New Chat, New Group Chat and Add Public Chat.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -189,7 +189,7 @@ fun ChatsScreen(
     val roomSummaries by broadcastViewModel.roomSummaries.collectAsState()
     val roomSenderAliases by broadcastViewModel.contactAliases.collectAsState()
     /** A room you made, waiting on its delete confirmation (one the indexer keeps leaves at once:
-     *  it can be added again from Add Room). */
+     *  it can be added again from Add Public Chat). */
     var roomToLeave by remember { mutableStateOf<String?>(null) }
     /** What the list shows, picked from the title (iOS db9dc228 `listFilter`). */
     var listFilter by rememberSaveable { mutableStateOf(ChatsListFilter.ALL) }
@@ -197,12 +197,12 @@ fun ChatsScreen(
     var showsSearch by rememberSaveable { mutableStateOf(false) }
     // Opened from outside with the filter hiding it: back to everything, from the first frame.
     fun takeOpened() {
-        val bot = ChatsFilterRoute.openedBot ?: return
-        ChatsFilterRoute.openedBot = null
-        if (!(if (bot) listFilter.showsBots else listFilter.showsChats)) listFilter = ChatsListFilter.ALL
+        val opened = ChatsFilterRoute.opened ?: return
+        ChatsFilterRoute.opened = null
+        if (listFilter != opened) listFilter = ChatsListFilter.ALL
     }
     remember { takeOpened(); true }
-    LaunchedEffect(ChatsFilterRoute.openedBot) { takeOpened() }
+    LaunchedEffect(ChatsFilterRoute.opened) { takeOpened() }
     // A room link or push, likewise (iOS `openRoomFromHandoff`).
     PublicRoomHandoffEffect(navController, broadcastViewModel, onHandoff = { if (!listFilter.showsRooms) listFilter = ChatsListFilter.ALL })
     // Chats tapped again on the dock (iOS 824a30bb `.chatsTabReselected`, owner 2026-11-26): an
@@ -260,7 +260,7 @@ fun ChatsScreen(
     /** The pin or row being held, lifted with its menu (iOS a512e744 `ChatHold`). */
     val chatHold = rememberChatHold()
     /** The title's filter menu. */
-    val titleMenu = remember { com.kachat.app.ui.components.TitleMenu() }
+    val titleMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     /** A group waiting on its delete confirmation. */
     var groupDeleteTarget by remember { mutableStateOf<String?>(null) }
     /** Pins a chat or a bot up above the list (newest pin first), or unpins it, with a toast saying
@@ -378,7 +378,7 @@ fun ChatsScreen(
         }
     }
     // The chats and groups, most recent message first (a group with none yet by when it was added).
-    // Your own chat takes its place by date like any other (iOS d1844582 removed `pinningSelfChat`).
+    // Your own chat is put first below (iOS 5d533a44), except in search results.
     // Shared by Select All and the bulk actions so they agree on what's visible.
     // Public rooms join them by their newest message (iOS 148a5331 `roomActivity`); ties keep
     // their order (the sort is stable), so rooms nobody has written in don't swap places.
@@ -394,10 +394,13 @@ fun ChatsScreen(
     }
     // Everything the filter and the search let through, latest activity first (iOS db9dc228
     // `entries(pins:)`); ties (rooms nobody has written in, bots never written to) keep their order.
-    val allEntries = remember(listFilter, filteredConversations, displayedGroups, displayedRooms, roomSummaries, listedBots) {
+    // Your own chat is always first, but in search results (iOS 5d533a44, [withOwnChatFirst]).
+    val allEntries = remember(listFilter, filteredConversations, displayedGroups, displayedRooms, roomSummaries, listedBots, searchQuery, myAddress) {
         buildList<Pair<Long, ChatListEntry>> {
             if (listFilter.showsChats) {
                 filteredConversations.forEach { add((it.lastMessage?.blockTimestamp ?: 0L) to ChatListEntry.Chat(it)) }
+            }
+            if (listFilter.showsGroups) {
                 displayedGroups.forEach { add((it.lastMessage?.blockTimestamp ?: it.group.createdAt) to ChatListEntry.Group(it)) }
             }
             if (listFilter.showsRooms) {
@@ -406,14 +409,19 @@ fun ChatsScreen(
             if (listFilter.showsBots) {
                 listedBots.forEach { add((it.conversation?.lastMessage?.blockTimestamp ?: 0L) to ChatListEntry.Bot(it)) }
             }
-        }.sortedByDescending { it.first }.map { it.second }
+        }.sortedByDescending { it.first }.map { it.second }.let { sorted ->
+            val own = myAddress
+            withOwnChatFirst(sorted, isSearching = searchQuery.isNotEmpty()) {
+                own != null && it is ChatListEntry.Chat && it.convo.contact.id.equals(own, ignoreCase = true)
+            }
+        }
     }
 
     // The pins the filter lets through, as circles: groups, public chats, then chats and bots in pin
     // order, each named as its row names it (iOS db9dc228 `pinnedCircles`).
     val circles = remember(visiblePins, listFilter, groupConversations, listedRooms, conversations, botEntries, myAddress) {
         buildList<PinnedItem> {
-            if (listFilter.showsChats) {
+            if (listFilter.showsGroups) {
                 val byId = groupConversations.associateBy { it.group.groupId }
                 visiblePins.groups.forEach { id -> byId[id]?.let { add(PinnedItem.Group(it)) } }
             }
@@ -438,8 +446,9 @@ fun ChatsScreen(
             }
         }
     }
-    val selectionCount = selectedEntryIds.size
-    val isEverythingSelected = allEntries.isNotEmpty() && selectionCount >= allEntries.size
+    // Select All takes the list's rows and the pinned circles above it (iOS 345a03c3 `selectableIDs`).
+    val selectableIds = remember(allEntries, circles) { allEntries.map { it.id }.toSet() + circles.map { it.entryId } }
+    val isEverythingSelected = selectableIds.isNotEmpty() && selectedEntryIds.containsAll(selectableIds)
     /** The contact ids among the selection. */
     fun selectedChatIds(): Set<String> =
         selectedEntryIds.filter { it.startsWith("c:") }.map { it.removePrefix("c:") }.toSet()
@@ -570,19 +579,19 @@ fun ChatsScreen(
                         },
                         selectAllLabel = if (isEverythingSelected) stringResource(R.string.deselect_all) else stringResource(R.string.select_all),
                         onSelectAllClick = {
-                            selectedEntryIds = if (isEverythingSelected) emptySet() else allEntries.map { it.id }.toSet()
+                            selectedEntryIds = if (isEverythingSelected) emptySet() else selectableIds
                         },
                         // No gear for Public Chats any more (iOS 824a30bb, owner 2026-11-26):
                         // nothing is added by default, so there's nothing to switch off. Rooms
-                        // come from Add Room (the +).
+                        // come from Add Public Chat (the +).
                     )
                 }
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                     // The title, which picks what the list shows, and Search beside it (iOS a512e744
-                    // `filterTitle`).
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    // `filterTitle`); Invite at the end, under Select, for username owners (iOS 7e0a520b).
+                    com.kachat.app.ui.screens.covenants.InviteBesideTitle(
+                        showsInvite = !isSelectionMode,
+                        walletViewModel = walletViewModel,
                         // measured on the iPhone: the title's cap 44 below the bar's centre
                         modifier = Modifier.padding(top = 9.dp, bottom = 8.dp),
                     ) {
@@ -882,9 +891,15 @@ fun ChatsScreen(
                         items = circles,
                         hold = chatHold,
                         isSelectionMode = isSelectionMode,
+                        selected = selectedEntryIds,
                         roomUnread = { roomSummaries[it]?.unreadCount ?: 0 },
                         onTap = { item ->
-                            when (item) {
+                            // in Select mode a tap picks it, with the rows, to unpin, silence or mark several
+                            // at once (iOS 345a03c3, owner 2026-12-03)
+                            if (isSelectionMode) {
+                                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                toggleSelection(item.entryId)
+                            } else when (item) {
                                 is PinnedItem.Group -> navController.navigate("group_chat/${item.convo.group.groupId}")
                                 is PinnedItem.Room -> {
                                     haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
@@ -908,8 +923,8 @@ fun ChatsScreen(
                 }
                 // People who wrote first and haven't been accepted - one row, always there,
                 // right above the chats; hidden only while searching or selecting
-                // (NO_HANDSHAKE_MESSAGING.md, iOS f7ca401 / 74bd52c). With the chats showing only.
-                if (listFilter.showsChats && searchQuery.isBlank() && !isSelectionMode) {
+                // (NO_HANDSHAKE_MESSAGING.md, iOS f7ca401 / 74bd52c). With chats or groups showing only.
+                if (listFilter.showsMessageRequests &&searchQuery.isBlank() && !isSelectionMode) {
                     item(key = "message_requests_row") {
                         Column {
                             MessageRequestsRow(count = messageRequests.size + pendingGroupInvites.size) {
@@ -1210,8 +1225,8 @@ fun ChatsScreen(
                         }
                     }
                     // The chats and groups listed - while searching, the ones that match (iOS
-                    // totalCount). With the chats showing only (iOS 961fc05a).
-                    if (listFilter.showsChats) item {
+                    // totalCount). With chats or groups showing only (iOS 961fc05a).
+                    if (listFilter.showsMessageRequests) item {
                         val chatCount = allEntries.size
                         Text(
                             text = if (chatCount == 1) stringResource(R.string.one_chat) else stringResource(R.string.n_chats, chatCount),
@@ -1228,8 +1243,8 @@ fun ChatsScreen(
             // Below the Message Requests row rather than over it, and only when there are no chats at all:
             // a search that matches nothing leaves the list empty, as iOS does (ChatListView
             // emptyStateView, centred in the list and 120 lower).
-            // By filter (iOS db9dc228): no chats, no rooms (tappable for its Add Room, iOS 824a30bb),
-            // or no bots.
+            // By filter (iOS db9dc228): no chats, no groups or rooms (tappable for New Group Chat and Add
+            // Public Chat, iOS 824a30bb, e36493c5), or no bots.
             val nothingToShow = allEntries.isEmpty() && searchQuery.isEmpty() && circles.isEmpty()
             if (nothingToShow && listFilter == ChatsListFilter.BOTS) {
                 // Testnet: no bot can be messaged there (iOS 709ab132).
@@ -1239,9 +1254,22 @@ fun ChatsScreen(
                     fontSize = 15.sp,
                     modifier = Modifier.align(Alignment.Center),
                 )
+            } else if (nothingToShow && listFilter == ChatsListFilter.GROUPS) {
+                ChatsEmptyPage(
+                    icon = Icons.Outlined.Groups,
+                    title = stringResource(R.string.chatsbb_no_group_chats),
+                    body = stringResource(R.string.chats_new_group_subtitle),
+                    button = stringResource(R.string.chats_new_group_chat),
+                    onButton = { newSheet = ChatsNewPage.NEW_GROUP },
+                    modifier = Modifier.align(Alignment.Center),
+                )
             } else if (nothingToShow && listFilter == ChatsListFilter.PUBLIC_CHATS) {
-                PublicChatsEmptyView(
-                    onAddRoom = { newSheet = ChatsNewPage.NEW_PUBLIC_CHAT },
+                ChatsEmptyPage(
+                    icon = Icons.Default.Tag,
+                    title = stringResource(R.string.roomsoptin_empty_title),
+                    body = stringResource(R.string.roomsoptin_empty_body),
+                    button = stringResource(R.string.roomsoptin_add_room),
+                    onButton = { newSheet = ChatsNewPage.NEW_PUBLIC_CHAT },
                     modifier = Modifier.align(Alignment.Center),
                 )
             } else if (nothingToShow) {
@@ -1373,9 +1401,9 @@ fun ChatsScreen(
         }
     }
 
-    // The floating + (iOS db9dc228 `newButton`): New Chat, New Group Chat and Add Room rise out of it;
-    // with only the public chats showing it's Add Room. Not while selecting, and there's nothing to
-    // add to the bots.
+    // The floating + (iOS db9dc228 `newButton`): New Chat, New Group Chat and Add Public Chat rise out of it;
+    // with only the groups or the public chats showing it's New Group Chat or Add Public Chat. Not while
+    // selecting, and there's nothing to add to the bots.
     if (!isSelectionMode && listFilter != ChatsListFilter.BOTS) {
         com.kachat.app.ui.components.FloatingActionMenu(
             label = stringResource(R.string.chats_new),
@@ -1398,10 +1426,16 @@ fun ChatsScreen(
                 ) { newSheet = ChatsNewPage.NEW_PUBLIC_CHAT },
             ),
             interceptTap = {
-                if (listFilter != ChatsListFilter.PUBLIC_CHATS) false
-                else {
-                    newSheet = ChatsNewPage.NEW_PUBLIC_CHAT
-                    true
+                when (listFilter) {
+                    ChatsListFilter.GROUPS -> {
+                        newSheet = ChatsNewPage.NEW_GROUP
+                        true
+                    }
+                    ChatsListFilter.PUBLIC_CHATS -> {
+                        newSheet = ChatsNewPage.NEW_PUBLIC_CHAT
+                        true
+                    }
+                    ChatsListFilter.ALL, ChatsListFilter.CHATS, ChatsListFilter.BOTS -> false
                 }
             },
         )
@@ -1410,7 +1444,7 @@ fun ChatsScreen(
     androidx.compose.runtime.CompositionLocalProvider(
         com.kachat.app.util.LocalChatDayStamp provides com.kachat.app.util.rememberChatDayStamp(),
     ) { ChatHoldOverlay(chatHold) }
-    com.kachat.app.ui.components.TitleMenuOverlay(titleMenu)
+    com.kachat.app.ui.components.PanelMenuOverlay(titleMenu)
     }
 
     groupDeleteTarget?.let { groupId ->
@@ -1476,11 +1510,15 @@ internal enum class ChatsListFilter(
 ) {
     ALL(R.string.db9_all, Icons.Outlined.Inbox, R.string.search_chats),
     CHATS(R.string.chats_private_chats, Icons.Outlined.Forum, R.string.search_chats),
+    GROUPS(R.string.chatsbb_group_chats, Icons.Outlined.Groups, R.string.chatsbb_search_group_chats),
     PUBLIC_CHATS(R.string.pc_broadcasts, Icons.Default.Tag, R.string.r55_search_public_chats),
     BOTS(R.string.s709_bots, Icons.Outlined.Memory, R.string.s709_search_bots);
 
-    /** Chats and groups, and Message Requests above them. */
     val showsChats: Boolean get() = this == ALL || this == CHATS
+    /** Their own filter since 2026-12-03 (owner, iOS e36493c5); Private Chats had them before. */
+    val showsGroups: Boolean get() = this == ALL || this == GROUPS
+    /** People who wrote first and group invites wait in it, above the list. */
+    val showsMessageRequests: Boolean get() = showsChats || showsGroups
     val showsRooms: Boolean get() = this == ALL || this == PUBLIC_CHATS
     val showsBots: Boolean get() = this == ALL || this == BOTS
 }
@@ -1524,12 +1562,25 @@ internal fun deletableThreadCount(selectedEntryIds: Set<String>, myAddress: Stri
 
 /** One pin above the list: a chat, group, public chat or bot (iOS db9dc228 `PinnedCircle`). */
 private sealed interface PinnedItem {
-    data class Group(val convo: com.kachat.app.repository.GroupConversation) : PinnedItem
-    data class Room(val channelName: String) : PinnedItem
+    /** What Select calls it, as its row in the list would be ([ChatListEntry.id]). */
+    val entryId: String
+
+    data class Group(val convo: com.kachat.app.repository.GroupConversation) : PinnedItem {
+        override val entryId get() = "g:${convo.group.groupId}"
+    }
+
+    data class Room(val channelName: String) : PinnedItem {
+        override val entryId get() = "r:$channelName"
+    }
 
     /** [title] is its list row's name. */
-    data class Chat(val id: String, val convo: Conversation, val title: String) : PinnedItem
-    data class Bot(val entry: ChatViewModel.BotEntry) : PinnedItem
+    data class Chat(val id: String, val convo: Conversation, val title: String) : PinnedItem {
+        override val entryId get() = "c:${convo.contact.id}"
+    }
+
+    data class Bot(val entry: ChatViewModel.BotEntry) : PinnedItem {
+        override val entryId get() = botPinId(entry.bot)
+    }
 }
 
 /** One button of the Select bar (iOS db9dc228 `selectionButton`). */
@@ -1576,6 +1627,8 @@ private fun PinnedGrid(
     items: List<PinnedItem>,
     hold: ChatHold,
     isSelectionMode: Boolean,
+    /** Picked in Select mode, where a tap picks (iOS 345a03c3, owner 2026-12-03). */
+    selected: Set<String>,
     roomUnread: (String) -> Int,
     onTap: (PinnedItem) -> Unit,
     menu: (PinnedItem) -> List<FloatingActionItem>,
@@ -1609,6 +1662,7 @@ private fun PinnedGrid(
                             },
                             hold = hold,
                             isSelecting = isSelectionMode,
+                            isSelected = item.entryId in selected,
                             onTap = { onTap(item) },
                             menu = { menu(item) },
                         ) {
@@ -1646,8 +1700,8 @@ private const val PINNED_COLUMNS = 4
  * One circle above the chat list, its name under it (iOS a512e744 `PinnedCircleButton`): the [avatar],
  * a red unread count and a pin. Tap opens. A hold feels like an app on the Home Screen (owner,
  * 2026-12-02; a half sheet before): the circle sinks under the finger, then lifts off with everything
- * behind it dimmed and its [menu] growing out of it ([ChatHoldOverlay]). Dimmed and inert while the list
- * is in Select mode.
+ * behind it dimmed and its [menu] growing out of it ([ChatHoldOverlay]). In Select mode a tap picks it, with
+ * the list's rows, and nothing lifts (iOS 345a03c3).
  */
 @Composable
 private fun PinnedCircle(
@@ -1656,6 +1710,7 @@ private fun PinnedCircle(
     unreadCount: Int,
     hold: ChatHold,
     isSelecting: Boolean,
+    isSelected: Boolean,
     onTap: () -> Unit,
     menu: () -> List<FloatingActionItem>,
     avatar: @Composable () -> Unit,
@@ -1673,9 +1728,10 @@ private fun PinnedCircle(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(interactionSource = interaction, indication = null, enabled = !isSelecting, onClick = onTap)
+            .clickable(interactionSource = interaction, indication = null, onClick = onTap)
             .semantics(mergeDescendants = true) {
                 contentDescription = name
+                if (isSelecting) selected = isSelected
                 // what the hold offers, for TalkBack
                 if (!isSelecting) {
                     customActions = menu().map { choice ->
@@ -1697,7 +1753,7 @@ private fun PinnedCircle(
         ) {
             Box(modifier = Modifier.size(60.dp)) {
                 Box(
-                    modifier = Modifier.size(60.dp).clip(CircleShape).alpha(if (isSelecting) 0.55f else 1f),
+                    modifier = Modifier.size(60.dp).clip(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { avatar() }
                 if (unreadCount > 0 && !isSelecting) {
@@ -1706,17 +1762,20 @@ private fun PinnedCircle(
                         modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp),
                     )
                 }
-                if (!isSelecting) {
-                    Box(
+                if (isSelecting) {
+                    // the list's own round check, on the picture
+                    Icon(
+                        imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isSelected) KaspaTeal else colors.textSecondary,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .offset(x = (-2).dp, y = 2.dp)
-                            .background(KaspaTeal, CircleShape)
-                            .padding(4.dp),
-                    ) {
-                        Icon(Icons.Default.PushPin, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
-                    }
+                            .offset(x = (-4).dp, y = 4.dp)
+                            .background(Color.Black, CircleShape)
+                            .size(24.dp),
+                    )
                 }
+                // no pin badge (owner, 2026-12-05): a circle up here is pinned already (iOS d866f750)
             }
         }
         // Two lines, always reserved, so both rows of pins have one known height (iOS db9dc228).
@@ -1762,6 +1821,8 @@ private fun messagePreviewText(message: MessageEntity?, context: android.content
     // Unwrap a reply envelope first, so a reply's own text (or its attachment, below) is what's
     // previewed rather than the raw JSON.
     val unwrapped = MessageReply.parseOrNull(body)?.text ?: body
+    // a gift link opens the gift: never shown in a row (iOS bbb15042)
+    com.kachat.app.services.covenants.KaspaGiftLink.preview(context, unwrapped)?.let { return it }
     // A message that is nothing but a link back into KaChat previews as what it OPENS rather than
     // as a raw link - matching the card the bubble itself draws for it.
     when (val link = KaChatLink.parse(unwrapped)) {
@@ -1777,7 +1838,10 @@ private fun messagePreviewText(message: MessageEntity?, context: android.content
             // a section inside Wallet or Chats is just its name (iOS a512e744)
             if (link.tab.home == com.kachat.app.ui.AppTab.HUB) context.getString(R.string.kp55_kaspa_hub_card, name) else name
         }
-        null -> {}
+        // A gift request link (iOS b4ca4a7b).
+        is KaChatLinkRef.GiftAsk -> return context.getString(R.string.grui_b4_row_preview)
+        // said above (iOS bbb15042)
+        is KaChatLinkRef.Gift, is KaChatLinkRef.Invite, null -> {}
     }
     val trimmed = unwrapped.trim()
     // Never a link in the row - see NextcloudShareSniff.linkSafePreview.
@@ -2475,7 +2539,7 @@ private enum class ChatsNewPage { NEW_CHAT, NEW_GROUP, NEW_PUBLIC_CHAT }
 
 /**
  * The screen picked from the bottom-right +, full height (iOS db9dc228 `createSheet`): New Chat or New
- * Group Chat ([CreateChatScreen], whose Cancel closes it), or Add Room.
+ * Group Chat ([CreateChatScreen], whose Cancel closes it), or Add Public Chat.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2486,7 +2550,7 @@ private fun ChatsNewSheet(
     onDismiss: () -> Unit,
     onChatCreated: (String) -> Unit,
     onGroupCreated: (String) -> Unit,
-    /** Add Room's Open, or a room just created: it opens (iOS 824a30bb `onOpenRoom`). */
+    /** Add Public Chat's Open, or a room just created: it opens (iOS 824a30bb `onOpenRoom`). */
     onPublicRoomJoined: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2530,7 +2594,7 @@ private fun ChatsNewSheet(
                         )
                     }
                     ChatsNewPage.NEW_PUBLIC_CHAT -> Box(Modifier.fillMaxHeight().padding(top = 10.dp)) {
-                        // Add Room (iOS 824a30bb): every room the indexer keeps with Join, Other
+                        // Add Public Chat (iOS 824a30bb): every room the indexer keeps with Join, Other
                         // Languages, and Create.
                         PublicRoomBrowserPage(
                             broadcastViewModel = broadcastViewModel,

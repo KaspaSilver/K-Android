@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Public
@@ -61,6 +62,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import com.kachat.app.ui.components.messageHold
+import com.kachat.app.ui.components.rememberMessageHold
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -261,7 +266,7 @@ fun GroupChatThreadScreen(
     connectionViewModel: com.kachat.app.viewmodels.ConnectionViewModel = hiltViewModel()
 ) {
     // Opened with the Chats filter hiding it (a notification): the filter goes back to All (iOS db9dc228).
-    LaunchedEffect(Unit) { ChatsFilterRoute.openedBot = false }
+    LaunchedEffect(Unit) { ChatsFilterRoute.opened = ChatsListFilter.GROUPS }
     val myAddress by walletViewModel.address.collectAsState()
     // Zero-balance funding gate — same behavior as the 1:1 chat thread (confirmed 0 KAS only,
     // on-entry refresh + 10s re-poll while gated); see ZeroBalanceFundingUi.kt.
@@ -352,11 +357,10 @@ fun GroupChatThreadScreen(
     // preview waits for a pause) from text set by code (priced at once).
     val lastTypedDraft = remember(groupId) { arrayOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var showComposerMenu by remember { mutableStateOf(false) }
-    // The "+" sheet's second step (on chain or via Nextcloud), or null for the options - iOS
-    // GroupChatDetailView.plusSheetMediaStep (8b13460).
-    var composerMediaStep by remember { mutableStateOf<ComposerMediaKind?>(null) }
-    var composerMenuAnchor by remember { mutableStateOf(Offset.Zero) }
+    /** The composer's + panel, as in 1:1 (iOS 1de489f0, owner 2026-12-03). */
+    val plusPanel = remember { com.kachat.app.ui.components.PanelMenu() }
+    val plusFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // On chain or via Nextcloud is asked in the + panel itself now (iOS 4b37172c; a half sheet before).
     // The sender whose avatar was tapped. One sheet serves every row - the parent presents it
     // for whichever sender was tapped, rather than a menu attached to each avatar in the list.
     var senderSheetTarget by remember { mutableStateOf<SenderSheetTarget?>(null) }
@@ -507,7 +511,7 @@ fun GroupChatThreadScreen(
     }
 
     val micContext = LocalContext.current
-    // See the 1:1 composer: where the media chosen in the "+" sheet goes - on chain or via
+    // See the 1:1 composer: where the media chosen in the "+" panel goes - on chain or via
     // Nextcloud - has to survive the permission prompt and the camera/picker round trip.
     var voiceViaNextcloud by remember { mutableStateOf(false) }
     var cameraViaNextcloud by remember { mutableStateOf(false) }
@@ -516,15 +520,15 @@ fun GroupChatThreadScreen(
     }
     // Photo on chain: images only - no on-chain path fits a video.
     val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) chatViewModel.setGroupPendingPhoto(uri)
+        if (uri != null) chatViewModel.setGroupPendingPhoto(groupId, uri)
     }
-    // The "+" sheet's GIF: the picker offers animated images (GIF, WebP, PNG, HEIF), and anything
+    // The "+" panel's GIF: the picker offers animated images (GIF, WebP, PNG, HEIF), and anything
     // that isn't animated is turned away above the composer (iOS d7c56280). Always on chain, as a
     // GIF.
     val gifPickerLauncher = rememberLauncherForActivityResult(remember { com.kachat.app.util.PickAnimatedImage() }) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         errorMessage = null
-        chatViewModel.setGroupPendingGif(uri) { errorMessage = it }
+        chatViewModel.setGroupPendingGif(groupId, uri) { errorMessage = it }
     }
     // "Send Photo or Video via Nextcloud": videos too. A picked video waits in the composer like a
     // photo, uploading meanwhile (iOS a890102, 7abc06e).
@@ -533,15 +537,15 @@ fun GroupChatThreadScreen(
         if (micContext.contentResolver.getType(uri)?.startsWith("video/") == true) {
             // A failure shows above the composer, as iOS's group chat shows it (not a toast).
             errorMessage = null
-            chatViewModel.setGroupPendingNextcloudVideo(uri) { errorMessage = it }
+            chatViewModel.setGroupPendingNextcloudVideo(groupId, uri) { errorMessage = it }
         } else {
-            chatViewModel.setGroupPendingPhoto(uri, viaNextcloud = true)
+            chatViewModel.setGroupPendingPhoto(groupId, uri, viaNextcloud = true)
         }
     }
     // See the 1:1 composer: access off for good shows the alert with Open Settings (iOS ca013fc8).
     var deniedMediaAccess by remember { mutableStateOf<com.kachat.app.util.MediaAccess?>(null) }
     com.kachat.app.util.MediaAccessAlert(deniedMediaAccess) { deniedMediaAccess = null }
-    val startCameraCapture = rememberCameraCaptureLauncher(onDenied = { deniedMediaAccess = it }) { uri -> chatViewModel.setGroupPendingPhoto(uri, viaNextcloud = cameraViaNextcloud) }
+    val startCameraCapture = rememberCameraCaptureLauncher(onDenied = { deniedMediaAccess = it }) { uri -> chatViewModel.setGroupPendingPhoto(groupId, uri, viaNextcloud = cameraViaNextcloud) }
     val startVoiceRecordingIfPermitted = { viaNextcloud: Boolean ->
         voiceViaNextcloud = viaNextcloud
         if (chatViewModel.voiceRecordingSupported) {
@@ -569,15 +573,6 @@ fun GroupChatThreadScreen(
             ComposerMediaKind.VOICE -> startVoiceRecordingIfPermitted(viaNextcloud)
         }
     }
-    // Asks on chain or via Nextcloud when a server is connected, otherwise goes straight on chain.
-    val chooseMedia: (ComposerMediaKind) -> Unit = { kind ->
-        if (nextcloudAccount != null) {
-            composerMediaStep = kind
-        } else {
-            showComposerMenu = false
-            startMedia(kind, false)
-        }
-    }
 
     // The very first population of the list (opening the group chat) jumps instantly instead of
     // animating - matches ChatThreadScreen's identical fix in Screens.kt (the LazyColumn otherwise
@@ -592,6 +587,10 @@ fun GroupChatThreadScreen(
     // just-inserted rows haven't laid out when the effect fires, so the last visible index still
     // refers to the pre-insert list (see ChatThreadScreen for the full rationale).
     var autoScrollBaselineCount by remember { mutableStateOf(0) }
+    // Someone's message that just came grows in as the list rises to it (iOS fb6829bf `ChatArrivals`).
+    val arrivals = remember(groupId) { com.kachat.app.ui.components.ChatArrivals() }
+    arrivals.see(messages.takeLast(12).map { it.txId to (!it.isOutgoing && !it.isSystemMessage()) })
+    val chatView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             if (!hasScrolledToInitialPosition) {
@@ -609,8 +608,17 @@ fun GroupChatThreadScreen(
                 val newest = messages.last()
                 val sentFromThisDevice = newest.isOutgoing &&
                     com.kachat.app.models.MessageEntity.isProvisionalId(newest.txId)
-                if (sentFromThisDevice || (wasAtBottom && !userIsDraggingList)) {
-                    listState.animateScrollToItem(messages.size - 1)
+                val lastRow = messages.size - 1
+                if (sentFromThisDevice) {
+                    // its bubble flies in and the list goes with it; the plain scroll when it can't
+                    // (iOS 7e0a520b `SendFlight.land`)
+                    com.kachat.app.ui.components.SendFlight.land(listState) { listState.animateScrollToItem(lastRow) }
+                } else if (wasAtBottom && !userIsDraggingList) {
+                    if (arrivals.hasNew) {
+                        com.kachat.app.ui.components.SendFlight.arrive(listState, chatView) { listState.animateScrollToItem(lastRow) }
+                    } else {
+                        listState.animateScrollToItem(lastRow)
+                    }
                 }
             }
             autoScrollBaselineCount = messages.size
@@ -644,6 +652,8 @@ fun GroupChatThreadScreen(
             // iOS: the messages scroll on up behind the bar - a fade, not an opaque band (as the
             // public room's).
             val headerBackground = LocalAppColors.current.background
+            // the header, then the slim funding banner under it (iOS 4b37172c)
+            Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -715,6 +725,18 @@ fun GroupChatThreadScreen(
                     .statusBarsPadding(),
             )
             }
+            // Nothing on the Chatting Address: the banner under the header, as in 1:1 (owner,
+            // 2026-12-05); it stays while its Buy flow is open (iOS 4b37172c)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = fundingGate.active || com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence.isOpen,
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(250)) { -it } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250)),
+                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(250)) { -it } +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250)),
+            ) {
+                ChatFundingBanner()
+            }
+            }
         },
         bottomBar = {
             // Composer dims and goes inert while the zero-balance funding gate is up — see
@@ -742,13 +764,7 @@ fun GroupChatThreadScreen(
                     )
                     .imePadding()
             ) {
-            // the card stays while its Buy Kaspa flow is open, or the flow closes with it (iOS 824a30bb)
-            if (fundingGate.active || com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence.isOpen) {
-                ZeroBalanceFundingCard(
-                    walletAddress = fundingGate.chattingAddress,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-                )
-            }
+            // the funding card over the composer is the slim banner under the header now (iOS 4b37172c)
             Column(modifier = Modifier.zeroBalanceComposerGate(fundingGate.active)) {
                 errorMessage?.let { message ->
                     Text(
@@ -881,8 +897,8 @@ fun GroupChatThreadScreen(
                                         GroupMentionCodec.decodeForDisplay(
                                             VoiceMessage.parseOrNull(reply.content)?.let { stringResource(R.string.audio_message) }
                                                 ?: ImageMessage.parseOrNull(reply.content)?.let { stringResource(R.string.photo_2) }
-                                                ?: MessageReply.parseOrNull(reply.content)?.text
-                                                ?: reply.content,
+                                                ?: (MessageReply.parseOrNull(reply.content)?.text ?: reply.content)
+                                                    .let { MessageReply.giftPreview(it) ?: it },
                                             groupMembers,
                                             resolveDisplayName
                                         ),
@@ -990,7 +1006,7 @@ fun GroupChatThreadScreen(
                                 textStyle = chatComposerTextStyle(),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
                                 // The input bubble is the text field only: the camera moved
-                                // into the "+" sheet, as in 1:1 chats (iOS 8b13460).
+                                // into the "+" panel, as in 1:1 chats (iOS 8b13460).
                                 maxLines = 5,
                                 decorationBox = { inner ->
                                     ChatComposerFieldDecoration(
@@ -1004,6 +1020,7 @@ fun GroupChatThreadScreen(
                                                 draft = TextFieldValue(text, TextRange(start + emoji.length))
                                             }
                                         },
+                                        text = draft.text,
                                         innerTextField = inner,
                                     )
                                 },
@@ -1011,83 +1028,53 @@ fun GroupChatThreadScreen(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             if (draftIsEmpty) {
-                                Box(
-                                    modifier = Modifier.onGloballyPositioned { coords ->
-                                        composerMenuAnchor = coords.positionInWindow()
-                                    }
-                                ) {
-                                    ChatComposerPlusButton(onClick = { showComposerMenu = true })
-                                }
-                                if (showComposerMenu && composerMediaStep == null) {
-                                    // A sheet, not a popup - matches the 1:1 composer and iOS,
-                                    // minus Pay in Kaspa and chess (a group has no single
-                                    // recipient for either).
-                                    // Square tiles, three to a row, as in 1:1 (iOS d645d78).
-                                    TileActionSheet(
-                                        title = stringResource(R.string.send),
-                                        onDismiss = { showComposerMenu = false },
-                                        // iOS: camera, photo, GIF, voice, plus file with Nextcloud.
-                                        height = ActionSheetTileMetrics.sheetHeight(tiles = if (nextcloudAccount != null) 5 else 4),
-                                    ) {
-                                            // Camera, Photo and Voice Message each ask on chain or via
-                                            // Nextcloud when a server is connected (that choice
-                                            // replaced the "Send Media via Nextcloud" setting), and go
-                                            // straight on chain when none is.
-                                            ActionSheetRow(
-                                                icon = Icons.Default.CameraAlt,
-                                                title = stringResource(R.string.camera),
-                                                subtitle = stringResource(R.string.group_composer_camera_subtitle),
-                                            ) { chooseMedia(ComposerMediaKind.CAMERA) }
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Image,
-                                                title = stringResource(R.string.photo),
-                                                subtitle = stringResource(R.string.group_composer_photo_subtitle),
-                                            ) { chooseMedia(ComposerMediaKind.PHOTO) }
-                                            // Always on chain: a GIF from your library, made to fit
-                                            // the quality you pick (iOS d7c56280).
-                                            ActionSheetRow(
-                                                icon = Icons.Default.VideoLibrary,
-                                                title = stringResource(R.string.gif),
-                                                subtitle = stringResource(R.string.group_composer_gif_subtitle),
-                                            ) {
-                                                showComposerMenu = false
-                                                gifPickerLauncher.launch(com.kachat.app.util.PickAnimatedImage.request())
-                                            }
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Mic,
-                                                title = stringResource(R.string.composer_voice_message),
-                                                subtitle = stringResource(R.string.group_composer_voice_subtitle),
-                                            ) { chooseMedia(ComposerMediaKind.VOICE) }
-                                            if (nextcloudAccount != null) {
-                                                ActionSheetRow(
-                                                    // iOS "doc": a plain page, no text lines
-                                                    icon = Icons.Outlined.InsertDriveFile,
-                                                    title = stringResource(R.string.composer_file),
-                                                    subtitle = stringResource(R.string.composer_file_subtitle),
-                                                ) {
-                                                    showComposerMenu = false
-                                                    showNextcloudPicker = true
-                                                }
-                                            }
-                                    }
-                                }
-                                composerMediaStep?.let { kind ->
-                                    ComposerMediaRouteSheet(
-                                        kind = kind,
-                                        // A group's on-chain voice cap, 1:50 (iOS 7c5c22e3 VoiceNotePolicy.group).
-                                        onChainVoiceSeconds = com.kachat.app.util.VoiceNotePolicy.GROUP.maxSeconds.toInt(),
-                                        onChoose = { viaNextcloud ->
-                                            composerMediaStep = null
-                                            showComposerMenu = false
-                                            startMedia(kind, viaNextcloud)
-                                        },
-                                        onBack = { composerMediaStep = null },
-                                        onDismiss = {
-                                            composerMediaStep = null
-                                            showComposerMenu = false
-                                        },
-                                    )
-                                }
+                                // The same + as in 1:1, minus paying and chess (a group has no single
+                                // recipient for either). Mentioning someone is typing "@".
+                                ChatComposerPlusButton(
+                                    menu = plusPanel,
+                                    onOpen = { plusFocusManager.clearFocus() },
+                                    items = buildList<com.kachat.app.ui.components.FloatingActionItem> {
+                                        fun add(title: String, hint: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit) {
+                                            add(com.kachat.app.ui.components.FloatingActionItem(title, icon, hint, action = action))
+                                        }
+                                        // Camera, Photo and Voice Message each ask on chain or via Nextcloud when a
+                                        // server is connected (that choice replaced the "Send Media via Nextcloud"
+                                        // setting), next in the same panel (iOS 4b37172c; a half sheet before), and go
+                                        // straight on chain when none is. A group's on-chain voice cap, 1:50 (iOS
+                                        // 7c5c22e3 VoiceNotePolicy.group).
+                                        val voiceSeconds = com.kachat.app.util.VoiceNotePolicy.GROUP.maxSeconds.toInt()
+                                        add(
+                                            composerMediaItem(
+                                                ComposerMediaKind.CAMERA, stringResource(R.string.camera), stringResource(R.string.group_composer_camera_subtitle),
+                                                Icons.Default.CameraAlt, nextcloudAccount != null, voiceSeconds, startMedia,
+                                            )
+                                        )
+                                        add(
+                                            composerMediaItem(
+                                                ComposerMediaKind.PHOTO, stringResource(R.string.photo), stringResource(R.string.group_composer_photo_subtitle),
+                                                Icons.Default.Image, nextcloudAccount != null, voiceSeconds, startMedia,
+                                            )
+                                        )
+                                        // Always on chain: a GIF from your library, made to fit the quality you pick
+                                        // (iOS d7c56280).
+                                        add(stringResource(R.string.gif), stringResource(R.string.group_composer_gif_subtitle), Icons.Default.VideoLibrary) {
+                                            gifPickerLauncher.launch(com.kachat.app.util.PickAnimatedImage.request())
+                                        }
+                                        add(
+                                            composerMediaItem(
+                                                ComposerMediaKind.VOICE, stringResource(R.string.composer_voice_message), stringResource(R.string.group_composer_voice_subtitle),
+                                                Icons.Default.Mic, nextcloudAccount != null, voiceSeconds, startMedia,
+                                            )
+                                        )
+                                        if (nextcloudAccount != null) {
+                                            // iOS "doc": a plain page, no text lines
+                                            add(
+                                                stringResource(R.string.composer_file), stringResource(R.string.composer_file_subtitle),
+                                                Icons.Outlined.InsertDriveFile,
+                                            ) { showNextcloudPicker = true }
+                                        }
+                                    },
+                                )
                                 if (showNextcloudPicker) {
                                     NextcloudPickerDialog(
                                         service = chatViewModel.nextcloud,
@@ -1112,15 +1099,23 @@ fun GroupChatThreadScreen(
                                         val text = if (!com.kachat.app.util.MentionsFeature.ENABLED) draft.text.trim()
                                         else GroupMentionCodec.encodeUsernames(draft.text.trim(), groupMembers)
                                         if (text.isEmpty()) return@IconButton
+                                        // as typed, "@alice" and all, for the composer if it comes back (L9 below)
+                                        val typed = draft.text.trim()
                                         // Editing: the composer's text replaces the message being
                                         // edited - one edit transaction, no new bubble.
                                         val editing = groupEditingMessage
+                                        // its bubble flies from the text field, never for an edit (iOS 7e0a520b)
+                                        if (editing == null) com.kachat.app.ui.components.SendFlight.expect()
                                         draft = TextFieldValue("")
                                         errorMessage = null
                                         if (editing != null) {
                                             chatViewModel.sendGroupEdit(groupId, editing.txId, text) { error -> errorMessage = error }
                                         } else {
-                                            chatViewModel.sendGroupMessage(text, groupId) { error -> errorMessage = error }
+                                            chatViewModel.sendGroupMessage(
+                                                text, groupId,
+                                                // never sealed, so never sent: the text comes back to the composer (iOS f5def5c8, audit 2026-12-05 L9)
+                                                onNotSealed = { if (draft.text.isEmpty()) draft = TextFieldValue(typed, TextRange(typed.length)) },
+                                            ) { error -> errorMessage = error }
                                         }
                                     },
                                     // The same send button as a 1:1 chat's (iOS 2026-11-24): the
@@ -1233,6 +1228,11 @@ fun GroupChatThreadScreen(
                             )
                         }
                     } else
+                    // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
+                    com.kachat.app.ui.components.SentFlightRow(
+                        id = message.txId, time = message.blockTimestamp, isOutgoing = message.isOutgoing, body = message.content,
+                        arrivals = arrivals,
+                    ) {
                     Box {
                         // The row standing for a whole long voice note or multi-part photo: every
                         // part present, and the note's combined status (iOS 7c5c22e3).
@@ -1314,6 +1314,7 @@ fun GroupChatThreadScreen(
                             }
                         }
                     }
+                    }
                 }
             }
 
@@ -1344,6 +1345,8 @@ fun GroupChatThreadScreen(
             // composer, as on iOS.
         }
     }
+    // the composer's + panel, over everything (iOS 1de489f0)
+    com.kachat.app.ui.components.PanelMenuOverlay(plusPanel)
 
     if (showFeeEditor) {
         com.kachat.app.ui.theme.IosAlertDialog(
@@ -1622,11 +1625,49 @@ private fun GroupMessageBubble(
     val clipboardManager = LocalClipboardManager.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
 
-    var showMenu by remember { mutableStateOf(false) }
-    // Who reacted to this message, when asked from the long-press menu.
+    // Who reacted to this message, when asked from the hold's menu.
     var showReactions by remember { mutableStateOf(false) }
         var menuAnchor by remember { mutableStateOf(Offset.Zero) }
     val canRetry = isSent && message.deliveryStatus == "failed"
+    // iOS GroupMessageBubbleRow's copies: onCopy(text, .success) into the group's showToast - the toast is
+    // the copied text itself, for 3 s, with no haptic.
+    fun copy(text: String) {
+        clipboardManager.setText(AnnotatedString(text))
+        IosToasts.show(text, durationMs = IosToastDuration.LONG)
+    }
+    // Held, the bubble lifts with its menu (iOS 345a03c3 `messageActions`; a half sheet of tiles before).
+    val hold = rememberMessageHold {
+        val isMedia = voiceContent != null || imageContent != null || mediaPartsInput != null
+        fun explorer() = MessageActions.explorer(context) { uriHandler.openUri(com.kachat.app.models.KaspaExplorer.default.txUrl(message.txId)) }
+        buildList<com.kachat.app.ui.components.FloatingActionItem> {
+            if (isMedia) {
+                // the same order as the bubble itself in a private chat; its text is the encoded file
+                add(explorer())
+                add(MessageActions.reply(context, onReply))
+            } else {
+                add(MessageActions.reply(context, onReply))
+                if (onEdit != null) add(MessageActions.edit(context, onEdit))
+                add(MessageActions.copyMessage(context) { copy(displayContent) })
+                add(explorer())
+            }
+            // The pill shows WHICH emoji are on the bubble; it has no room to say how many or from whom.
+            // In a group that is the interesting question.
+            if (reactions.isNotEmpty()) add(MessageActions.reactions(context, reactions.size) { showReactions = true })
+            if (canRetry) add(MessageActions.retry(context, onRetry))
+            if (onSelect != null) add(MessageActions.select(context, onSelect))
+        }
+    }
+    val latestOnReply by rememberUpdatedState(onReply)
+    // A link's card is the whole message: it has its own hold.
+    val cardIsTheMessage = remember(displayContent, voiceContent, imageContent, mediaPartsInput) {
+        voiceContent == null && imageContent == null && mediaPartsInput == null &&
+            (KaChatLink.findFirst(displayContent) != null || TextLinkify.isEntirelyLink(displayContent))
+    }
+    /** The first web link in a text that says more than that. */
+    val separateLink = remember(displayContent, cardIsTheMessage, voiceContent, imageContent, mediaPartsInput) {
+        if (cardIsTheMessage || voiceContent != null || imageContent != null || mediaPartsInput != null) null
+        else TextLinkify.findUrls(displayContent).firstOrNull()?.uri
+    }
     val highlightColor by animateColorAsState(
         if (isHighlighted) KaspaTeal.copy(alpha = 0.18f) else Color.Transparent,
         label = "messageHighlight"
@@ -1688,7 +1729,7 @@ private fun GroupMessageBubble(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            GroupMentionCodec.decodeForDisplay(replyContent.replyToPreview, groupMembersForMentions, resolveMentionName),
+                            GroupMentionCodec.decodeForDisplay(replyContent.shownPreview,groupMembersForMentions, resolveMentionName),
                             color = LocalAppColors.current.textSecondary,
                             fontSize = 12.sp,
                             maxLines = 2,
@@ -1698,15 +1739,15 @@ private fun GroupMessageBubble(
                 }
             }
 
-            Box {
+            Box(if (cardIsTheMessage) Modifier else Modifier.messageHold(hold)) {
             when {
                 // A multi-part photo still arriving, and a long voice note played as one.
                 mediaPartsInput != null && mediaPartsInput.isPhoto && joinedPhoto == null ->
-                    PhotoPartsPlaceholderBubble(input = mediaPartsInput, isSent = isSent, onLongPress = { showMenu = true }, onDoubleClick = { QuickReactionBarState.activeId = message.txId })
+                    PhotoPartsPlaceholderBubble(input = mediaPartsInput, isSent = isSent, onLongPress = { hold.lift() }, onDoubleClick = { QuickReactionBarState.activeId = message.txId })
                 mediaPartsInput != null && !mediaPartsInput.isPhoto ->
-                    MultipartAudioBubble(input = mediaPartsInput, isSent = isSent, onLongPress = { showMenu = true }, onDoubleClick = { QuickReactionBarState.activeId = message.txId })
-                voiceContent != null -> AudioBubble(voiceContent = voiceContent, isSent = isSent, onLongPress = { showMenu = true }, onDoubleClick = { QuickReactionBarState.activeId = message.txId })
-                imageContent != null -> ImageBubble(imageContent = imageContent, isSent = isSent, onLongPress = { showMenu = true }, onDoubleClick = { QuickReactionBarState.activeId = message.txId }, senderDisplayName = senderName)
+                    MultipartAudioBubble(input = mediaPartsInput, isSent = isSent, onLongPress = { hold.lift() }, onDoubleClick = { QuickReactionBarState.activeId = message.txId })
+                voiceContent != null -> AudioBubble(voiceContent = voiceContent, isSent = isSent, onLongPress = { hold.lift() }, onDoubleClick = { QuickReactionBarState.activeId = message.txId })
+                imageContent != null -> ImageBubble(imageContent = imageContent, isSent = isSent, onLongPress = { hold.lift() }, onDoubleClick = { QuickReactionBarState.activeId = message.txId }, senderDisplayName = senderName)
                 else -> {
                     var groupTextLayoutResult by remember(displayContent) { mutableStateOf<TextLayoutResult?>(null) }
                     // Sent bubbles are teal with black text/links for contrast - matches 1:1 chat's
@@ -1782,9 +1823,27 @@ private fun GroupMessageBubble(
                                 color = if (isSent) LocalAppColors.current.onOutgoingBubble else LocalAppColors.current.textPrimary,
                                 modifier = Modifier
                                     .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .semantics { onLongClick { hold.lift(); true } }
                                     .pointerInput(annotatedGroupBody) {
                                         detectTapGestures(
-                                            onLongPress = { showMenu = true },
+                                            // on a link: that link's choices
+                                            onLongPress = { position ->
+                                                val url = groupTextLayoutResult?.let { layout -> linkAt(layout, annotatedGroupBody, position) }
+                                                if (url == null) hold.lift()
+                                                else hold.lift(
+                                                    MessageActions.forLink(
+                                                        context,
+                                                        url,
+                                                        open = {
+                                                            val internal = KaChatLink.parse(url)
+                                                            if (internal != null) openKaChatLink(context, internal, fromChat = true)
+                                                            else uriHandler.openUri(url)
+                                                        },
+                                                        copy = { copy(url) },
+                                                        reply = { latestOnReply() },
+                                                    )
+                                                )
+                                            },
                                             onDoubleTap = { QuickReactionBarState.activeId = message.txId },
                                             onTap = { offset ->
                                                 val layout = groupTextLayoutResult ?: return@detectTapGestures
@@ -1795,11 +1854,24 @@ private fun GroupMessageBubble(
                                                 } else {
                                                     annotatedGroupBody.getStringAnnotations("URL", charOffset, charOffset)
                                                         .firstOrNull()?.let { annotation ->
-                                                            // An in-app link opens the post or room in place; only a real
-                                                            // web link leaves for the browser (see KaChatLink).
-                                                            val internal = KaChatLink.parse(annotation.item)
-                                                            if (internal != null) openKaChatLink(context, internal, fromChat = true)
-                                                            else uriHandler.openUri(annotation.item)
+                                                            // a link: its choices, as a hold; a tap never opens it by
+                                                            // itself (iOS e15d1503, owner 2026-12-06). Open Link opens an
+                                                            // in-app link in place; only a real web link leaves for the
+                                                            // browser (see KaChatLink).
+                                                            val url = annotation.item
+                                                            hold.lift(
+                                                                MessageActions.forLink(
+                                                                    context,
+                                                                    url,
+                                                                    open = {
+                                                                        val internal = KaChatLink.parse(url)
+                                                                        if (internal != null) openKaChatLink(context, internal, fromChat = true)
+                                                                        else uriHandler.openUri(url)
+                                                                    },
+                                                                    copy = { copy(url) },
+                                                                    reply = { latestOnReply() },
+                                                                )
+                                                            )
                                                         }
                                                 }
                                             }
@@ -1807,14 +1879,6 @@ private fun GroupMessageBubble(
                                     },
                                 onTextLayout = { groupTextLayoutResult = it }
                             )
-                        }
-                        // Link within longer text: show the card beneath the text bubble. A
-                        // KaChat link wins over an external one in the same message, so a shared
-                        // post still previews natively.
-                        // An internal link is always claimed above as the message itself, so
-                        // only an external link can still want a card down here.
-                        TextLinkify.findUrls(displayContent).firstOrNull()?.let { match ->
-                            LinkPreviewCard(url = match.uri, txId = message.txId, onSelect = onSelect, onDoubleTap = { QuickReactionBarState.activeId = message.txId }, isOutgoing = isSent, autoFetch = isSent || linkPreviewAutoFetch)
                         }
                     }
                 }
@@ -1830,6 +1894,14 @@ private fun GroupMessageBubble(
                             .offset(y = 10.dp)
                     )
                 }
+            }
+
+            // Link within longer text: its card beneath the text bubble, outside the bubble's own Box
+            // (as in 1:1, iOS), so each lifts on its own when held. An internal link is always claimed
+            // above as the message itself, so only an external link can still want a card down here.
+            separateLink?.let { url ->
+                if (reactions.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
+                LinkPreviewCard(url = url, txId = message.txId, onSelect = onSelect, onDoubleTap = { QuickReactionBarState.activeId = message.txId }, isOutgoing = isSent, autoFetch = isSent || linkPreviewAutoFetch)
             }
 
             // The time under every message, and your own messages' status after it (iOS
@@ -1857,91 +1929,6 @@ private fun GroupMessageBubble(
                             .align(if (isSent) Alignment.CenterStart else Alignment.CenterEnd)
                             .padding(top = 2.dp)
                     )
-                }
-            }
-
-            if (showMenu) {
-                // The app's half sheet, as everywhere else: what the message is, then a row
-                // per action with a line on what it does (iOS 1bc6ba6).
-                MessageActionsSheet(
-                    title = when {
-                        imageContent != null -> stringResource(R.string.photo)
-                        voiceContent != null -> stringResource(R.string.composer_voice_message)
-                        else -> stringResource(R.string.message)
-                    },
-                    preview = displayContent.takeIf { imageContent == null && voiceContent == null },
-                    onDismiss = { showMenu = false },
-                ) {
-                    ActionSheetRow(
-                        icon = Icons.AutoMirrored.Filled.Reply,
-                        title = stringResource(R.string.reply),
-                        subtitle = stringResource(R.string.quotes_this_message_above_your_reply),
-                    ) {
-                        onReply()
-                        showMenu = false
-                    }
-                    if (onEdit != null) {
-                        ActionSheetRow(
-                            icon = Icons.Default.Edit,
-                            title = stringResource(R.string.ab_edit),
-                            subtitle = stringResource(R.string.changes_the_text_everyone_sees_the_new),
-                        ) {
-                            onEdit()
-                            showMenu = false
-                        }
-                    }
-                    ActionSheetRow(
-                        icon = Icons.Default.ContentCopy,
-                        title = stringResource(R.string.copy_message),
-                        subtitle = stringResource(R.string.copies_the_text_to_your_clipboard),
-                    ) {
-                        clipboardManager.setText(AnnotatedString(displayContent))
-                        showMenu = false
-                        // iOS GroupMessageBubbleRow's Copy Message: onCopy(displayContent, .success)
-                        // into the group's showToast - the toast is the copied text itself, for
-                        // 3 s, with no haptic.
-                        IosToasts.show(displayContent, durationMs = IosToastDuration.LONG)
-                    }
-                    ActionSheetRow(
-                        icon = Icons.Default.Public,
-                        title = stringResource(R.string.view_in_explorer),
-                        subtitle = stringResource(R.string.payment_explorer_subtitle),
-                    ) {
-                        uriHandler.openUri(com.kachat.app.models.KaspaExplorer.default.txUrl(message.txId))
-                        showMenu = false
-                    }
-                    // The pill shows WHICH emoji are on the bubble; it has no room to say how
-                    // many or from whom. In a group that is the interesting question.
-                    if (reactions.isNotEmpty()) {
-                        ActionSheetRow(
-                            icon = Icons.Default.Favorite,
-                            title = stringResource(R.string.reactions, reactions.size),
-                            subtitle = stringResource(R.string.who_reacted_and_with_what),
-                        ) {
-                            showMenu = false
-                            showReactions = true
-                        }
-                    }
-                    if (canRetry) {
-                        ActionSheetRow(
-                            icon = Icons.Default.Refresh,
-                            title = stringResource(R.string.retry_send),
-                            subtitle = stringResource(R.string.sends_this_message_again),
-                        ) {
-                            onRetry()
-                            showMenu = false
-                        }
-                    }
-                    if (onSelect != null) {
-                        ActionSheetRow(
-                            icon = Icons.Default.CheckCircle,
-                            title = stringResource(R.string.message_action_select),
-                            subtitle = stringResource(R.string.message_action_select_subtitle),
-                        ) {
-                            onSelect()
-                            showMenu = false
-                        }
-                    }
                 }
             }
 
@@ -2500,38 +2487,35 @@ fun GroupChatInfoScreen(
         )
     }
 
-    // Confirm removing one member from the group (Cancel / Yes).
-    memberToRemove?.let { member ->
+    // Confirm removing one member from the group, in the app's panel (iOS b4ca4a7b, audit 2026-12-05-2
+    // L18; a system alert before): Yes, Cancel last. The member captured as it is now.
+    val removingMember = memberToRemove
+    val removeMemberNote = removingMember?.let { member ->
         val label = contactAliasesByAddress.liveNameFor(member.address)
             ?: member.displayName?.takeIf { it.isNotBlank() }
             ?: KaspaAddress.shortDisplay(member.address)
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { memberToRemove = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.remove_member), color = LocalAppColors.current.textPrimary) },
-            text = {
-                val afterN = (members.size - 2).coerceAtLeast(0)
-                val hasPhoto = group?.photoHex != null
-                Text(stringResource(R.string.remove_from_the_group_chat_a_fresh, label, groupFeeText(2 * afterN + 1, if (hasPhoto) afterN else 0)), color = LocalAppColors.current.textSecondary)
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val m = member
-                    memberToRemove = null
-                    chatViewModel.removeGroupMember(m, groupId) { ok, err ->
+        val afterN = (members.size - 2).coerceAtLeast(0)
+        val hasPhoto = group?.photoHex != null
+        stringResource(R.string.remove_from_the_group_chat_a_fresh, label, groupFeeText(2 * afterN + 1, if (hasPhoto) afterN else 0))
+    }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (removingMember != null && removeMemberNote != null) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.remove_member), removeMemberNote,
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.yes), Icons.Default.PersonRemove, isDestructive = true,
+            ) {
+                if (removingMember != null) {
+                    chatViewModel.removeGroupMember(removingMember, groupId) { ok, err ->
                         if (!ok) resendMessage = err ?: context.getString(R.string.could_not_remove_member_please_try_again)
                     }
-                }) {
-                    Text(stringResource(R.string.yes), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { memberToRemove = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { memberToRemove = null },
+    )
 
     if (groupPhotoError != null) {
         com.kachat.app.ui.theme.IosAlertDialog(
@@ -2565,24 +2549,21 @@ fun GroupChatInfoScreen(
         )
     }
 
-    // Confirm removing the group photo (Remove/Cancel).
-    if (showRemovePhotoConfirm) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showRemovePhotoConfirm = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.remove_group_photo), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.remove_the_group_photo_for_everyone, groupFeeText((members.size - 1).coerceAtLeast(0), 0)), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    chatViewModel.setGroupPhoto(groupId, "") { err -> groupPhotoError = err }
-                    showRemovePhotoConfirm = false
-                }) { Text(stringResource(R.string.remove), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold) }
+    // Confirm removing the group photo, in the app's panel (iOS b4ca4a7b, audit 2026-12-05-2 L18; a
+    // system alert before): Remove, Cancel last.
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showRemovePhotoConfirm) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.remove_group_photo),
+            stringResource(R.string.remove_the_group_photo_for_everyone, groupFeeText((members.size - 1).coerceAtLeast(0), 0)),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.remove), Icons.Default.Delete, isDestructive = true) {
+                chatViewModel.setGroupPhoto(groupId, "") { err -> groupPhotoError = err }
             },
-            dismissButton = {
-                TextButton(onClick = { showRemovePhotoConfirm = false }) { Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary) }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { showRemovePhotoConfirm = false },
+    )
 
     // Confirm resending invites to everyone (Cancel / Send).
     if (showResendAllConfirm) {
@@ -2868,36 +2849,43 @@ fun GroupChatInfoScreen(
             }
         )
         // Fee confirmation shown after tapping Add — each added member rotates the group key.
-        // A half sheet, then the progress of every add on its own half sheet, which says what
-        // didn't go through (iOS AddGroupMembersView, owner 2026-11-24).
+        // The app's panel (iOS 4b37172c; a half sheet from 2026-11-24), then the progress of every
+        // add on its own half sheet, which says what didn't go through (iOS AddGroupMembersView).
         var addProgress by remember { mutableStateOf<com.kachat.app.models.GroupActionProgress?>(null) }
         var addedAll by remember { mutableStateOf(false) }
         if (showAddFeeConfirm) {
             val k = addChosen.size
             val finalOthers = (members.size - 1).coerceAtLeast(0) + k
             val hasPhoto = group?.photoHex != null
-            GroupActionConfirmSheet(
-                title = stringResource(R.string.add_members),
-                message = if (k == 1) stringResource(R.string.ga54_add_one_member) else stringResource(R.string.ga54_add_n_members, k),
-                feeLine = groupFeeText(k * (2 * finalOthers + 1), if (hasPhoto) k * finalOthers else 0).trim(),
-                confirmTitle = stringResource(R.string.add),
-                onConfirm = {
-                    addBusy = true
-                    addError = null
-                    addDone = 0
-                    addTotal = addChosen.size
-                    addedAll = false
-                    chatViewModel.addGroupMembers(
-                        addChosen,
-                        groupId,
-                        onProgress = { done, total -> addDone = done; addTotal = total },
-                        onSteps = { addProgress = it },
-                    ) { _, failed ->
-                        addBusy = false
-                        addedAll = failed == 0
-                    }
-                },
-                onDismiss = { showAddFeeConfirm = false },
+            // "Add members?" in the app's panel (iOS 4b37172c, owner 2026-12-05; a half sheet before):
+            // how many, then what it costs, over Add and Cancel.
+            val addMessage = if (k == 1) stringResource(R.string.ga54_add_one_member) else stringResource(R.string.ga54_add_n_members, k)
+            val addFeeLine = groupFeeText(k * (2 * finalOthers + 1), if (hasPhoto) k * finalOthers else 0).trim()
+            com.kachat.app.ui.components.PanelQuestion(
+                question = com.kachat.app.ui.components.PanelMenu.Question(
+                    stringResource(R.string.add_members),
+                    addMembersPanelNote(addMessage, addFeeLine),
+                ),
+                choices = listOf(
+                    com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.add), Icons.Default.PersonAdd) {
+                        addBusy = true
+                        addError = null
+                        addDone = 0
+                        addTotal = addChosen.size
+                        addedAll = false
+                        chatViewModel.addGroupMembers(
+                            addChosen,
+                            groupId,
+                            onProgress = { done, total -> addDone = done; addTotal = total },
+                            onSteps = { addProgress = it },
+                        ) { _, failed ->
+                            addBusy = false
+                            addedAll = failed == 0
+                        }
+                    },
+                    com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+                ),
+                onDone = { showAddFeeConfirm = false },
             )
         }
         addProgress?.let { progress ->
@@ -2993,36 +2981,25 @@ fun GroupChatInfoScreen(
         }
     }
 
-    if (showDeleteConfirmation) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.delete_quoted_name, group?.name ?: stringResource(R.string.this_group)), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Text(
-                    stringResource(R.string.this_removes_the_group_and_its),
-                    color = LocalAppColors.current.textSecondary
-                )
+    // In the app's panel (iOS b4ca4a7b, audit 2026-12-05-2 L18; a system alert before): Delete, Cancel
+    // last. The group's name is drawn as it is.
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showDeleteConfirmation) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.delete_quoted_name, group?.name ?: stringResource(R.string.this_group)),
+            stringResource(R.string.this_removes_the_group_and_its),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
+                chatViewModel.deleteGroupChat(groupId)
+                // Back to Chats: its dock slot, or Kaspa Hub when Chats lives there (as
+                // KaChatApp's chatsHome) - "chats" alone isn't on the stack then.
+                val chatsHome = if (com.kachat.app.ui.AppTab.CHATS in com.kachat.app.ui.DockLayout.dock.value) com.kachat.app.ui.AppTab.CHATS.route else com.kachat.app.ui.AppTab.HUB.route
+                if (!navController.popBackStack(chatsHome, inclusive = false)) com.kachat.app.ui.navigateToTab(navController, chatsHome)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    chatViewModel.deleteGroupChat(groupId)
-                    showDeleteConfirmation = false
-                    // Back to Chats: its dock slot, or Kaspa Hub when Chats lives there (as
-                    // KaChatApp's chatsHome) - "chats" alone isn't on the stack then.
-                    val chatsHome = if (com.kachat.app.ui.AppTab.CHATS in com.kachat.app.ui.DockLayout.dock.value) com.kachat.app.ui.AppTab.CHATS.route else com.kachat.app.ui.AppTab.HUB.route
-                    if (!navController.popBackStack(chatsHome, inclusive = false)) com.kachat.app.ui.navigateToTab(navController, chatsHome)
-                }) {
-                    Text(stringResource(R.string.delete), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmation = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { showDeleteConfirmation = false },
+    )
 }
 
 /**

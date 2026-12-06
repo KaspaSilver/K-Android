@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">Quét trong K bằng Giao dịch > Nhận > Nhận quà Kaspa, hoặc gửi liên kết: không có K vẫn dùng được. Ai mở trước thì nhận Kaspa.</string>
+    <string name="covuibb_no_gifts_yet">Chưa có quà nào</string>
+    <string name="covuibb_no_gifts_note">Tặng một món bằng Gửi. Quà hiện ở đây, kể cả khi đã mở hoặc lại là của bạn.</string>
+    <string name="covuibb_waiting_to_be_opened">Đang chờ mở</string>
+    <string name="covuibb_kaspa_gifts">Quà Kaspa</string>
+    <string name="covuibb_take_it_back">Lấy lại</string>
+    <string name="covuibb_take_back_title">Lấy lại món quà này?</string>
+    <string name="covuibb_take_back_note">Liên kết và mã QR sẽ ngừng hoạt động, Kaspa về địa chỉ trò chuyện của bạn.</string>
+    <string name="covuibb_receive_kaspa_gift">Nhận quà Kaspa</string>
+    <string name="covuibb_scan_gift_hint">Quét mã QR của quà hoặc dán liên kết</string>
+    <string name="covuibb_not_a_gift">Đây không phải quà Kaspa.</string>
+    <string name="covuibb_on_its_way">Đang đến…</string>
+    <string name="covuibb_coming_back">Chưa được mở. Đang quay lại với bạn.</string>
+    <string name="covuibb_not_opened_yet">Chưa được mở. Lại là của bạn vào %1$s.</string>
+    <string name="covuibb_opened">Đã mở</string>
+    <string name="covuibb_yours_again">Lại là của bạn</string>
+    <string name="covuibb_opening">Đang mở…</string>
+    <string name="covuibb_still_on_its_way">Món quà này vẫn đang trên đường. Hãy đợi một chút.</string>
+    <string name="covuibb_own_link">Đây là liên kết quà của chính bạn. Chưa ai mở.</string>
+    <string name="covuibb_someone_sent_you">Có người gửi cho bạn một món quà Kaspa.</string>
+    <string name="covuibb_its_yours">Quà là của bạn. Nó nằm ở địa chỉ trò chuyện của bạn.</string>
+    <string name="covuibb_already_opened">Món quà này đã được mở.</string>
+    <string name="covuibb_its_yours_again">Quà lại là của bạn.</string>
+    <string name="covuibb_not_opened_in_time">Món quà này không được mở kịp nên đã quay lại.</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">Tặng Kaspa</string>
+    <string name="covuibb_gift_kaspa_note">Mã QR hoặc liên kết ai cũng mở được. Không ai mở thì lại là của bạn.</string>
+    <string name="covuibb_gift_needs_at_least">Một món quà cần ít nhất %1$s.</string>
+    <string name="covuibb_how_long_to_open">Họ có bao lâu để mở?</string>
+    <string name="covuibb_choose_a_date">Chọn ngày</string>
+    <string name="covuibb_gift_is_ready">Quà của bạn đã sẵn sàng</string>
+    <string name="covuibb_not_opened_by">Nếu chưa mở trước %1$s, quà lại là của bạn.</string>
+    <string name="covuibb_find_it_again">Bạn có thể tìm lại trong Ví > Quà Kaspa.</string>
+    <string name="covuibb_whoever_opens_it_first">Người mở trước</string>
+    <string name="covuibb_youre_giving">Bạn đang tặng</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">Đặt quy tắc cho một phần Kaspa của bạn. Mạng Kaspa giữ quy tắc đó nên không ai lách được. Kể cả bạn.</string>
+    <string name="covuibb_waiting_period">Thời gian chờ</string>
+    <string name="covuibb_waiting_period_note">Lệnh gửi chờ trước khi đi, để bạn kịp hủy.</string>
+    <string name="covuibb_wait_title">Chờ %1$s</string>
+    <string name="covuibb_on_hold">Đang chờ</string>
+    <string name="covuibb_your_waiting_periods">Các thời gian chờ của bạn</string>
+    <string name="covuibb_set_up">Đặt thời gian chờ</string>
+    <string name="covuibb_cancel_this_send">Hủy lệnh gửi này?</string>
+    <string name="covuibb_cancel_this_send_note">%1$s quay về quy tắc “%2$s” và không đến %3$s.</string>
+    <string name="covuibb_cancel_the_send">Hủy lệnh gửi</string>
+    <string name="covuibb_let_it_go_ahead">Cứ để gửi</string>
+    <string name="covuibb_that_didnt_work">Không được rồi</string>
+    <string name="covuibb_time_to_change">Thời gian để đổi ý</string>
+    <string name="covuibb_point_put">Đặt một ít Kaspa vào thời gian chờ: 10 phút, một ngày, tối đa một tuần.</string>
+    <string name="covuibb_point_waits">Mọi lệnh gửi từ đó đều chờ đủ thời gian trước. Không gì bỏ qua được.</string>
+    <string name="covuibb_point_cancel">Sai địa chỉ, hay không phải bạn? Hủy trước khi nó đi và Kaspa quay về.</string>
+    <string name="covuibb_point_over">Hết thời gian chờ, K gửi đi vào lần mở tiếp theo.</string>
+    <string name="covuibb_protects_note">Nó bảo vệ khỏi sai sót và khỏi người dùng điện thoại của bạn. Nó không bảo vệ bạn khỏi người có 12 hoặc 24 từ của bạn.</string>
+    <string name="covuibb_add_kaspa">Thêm Kaspa</string>
+    <string name="covuibb_take_out">Lấy ra</string>
+    <string name="covuibb_wait_is_over">Đã hết thời gian chờ. K đang gửi.</string>
+    <string name="covuibb_leaves_in">Đi sau %1$s</string>
+    <string name="covuibb_sent_to">Đã gửi đến %1$s</string>
+    <string name="covuibb_cancelled_was_for">Đã hủy, vốn cho %1$s</string>
+    <string name="covuibb_how_long_to_wait">Mỗi lệnh gửi nên chờ bao lâu?</string>
+    <string name="covuibb_wait_10_minutes">Phát hiện sai địa chỉ hoặc số tiền.</string>
+    <string name="covuibb_wait_1_hour">Thời gian để xem lại.</string>
+    <string name="covuibb_wait_12_hours">Để mai rồi tính.</string>
+    <string name="covuibb_wait_1_day">Hợp với tiền tiết kiệm.</string>
+    <string name="covuibb_wait_3_days">Cho Kaspa bạn ít khi động đến.</string>
+    <string name="covuibb_wait_1_week">Cho Kaspa bạn định để yên.</string>
+    <string name="covuibb_couldnt_reach">Không thể kết nối với mạng. Hãy thử lại sau giây lát.</string>
+    <string name="covuibb_leaves">Đi lúc %1$s</string>
+    <string name="covuibb_changed_your_mind">Đổi ý? Hủy trước đó trong Ví > Covenants. Sau đó K gửi khi được mở và nhắc bạn.</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">Thêm ít nhất %1$s.</string>
+    <string name="covuibb_waits_first">Nó chờ %1$s trước. Trước khi nó đi, bạn có thể hủy trong Ví > Covenants.</string>
+    <string name="covuibb_from_then_on">Từ đó chỉ gửi được từ Covenants và luôn chờ trước. Với bạn cũng vậy.</string>
+    <string name="covuibb_putting_on_hold">Đang đưa vào chờ</string>
+</resources>

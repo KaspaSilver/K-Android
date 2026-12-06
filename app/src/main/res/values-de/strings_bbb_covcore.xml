@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">Kaspa-Geschenk</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">Hat dir ein Kaspa-Geschenk geschickt</string>
+    <string name="covcorebb_your_gift_came_back">Dein Geschenk ist zurück</string>
+    <string name="covcorebb_nobody_opened_your_gift">Niemand hat deinen Geschenklink geöffnet, %1$s gehören wieder dir.</string>
+    <string name="covcorebb_gift_gone">Dieses Geschenk ist nicht mehr da. Es wurde vielleicht geöffnet oder ging zurück.</string>
+    <string name="covcorebb_sign_in_again">Melde dich dafür erneut an.</string>
+    <string name="covcorebb_send_at_least">Sende mindestens %1$s.</string>
+    <string name="covcorebb_leave_at_least">Lass mindestens %1$s übrig oder sende alles.</string>
+    <string name="covcorebb_more_than_rule_holds">Das ist mehr, als unter dieser Regel liegt.</string>
+    <string name="covcorebb_one_send_can_carry">Eine Zahlung kann von hier %1$s mitnehmen. Sende den Rest danach.</string>
+    <string name="covcorebb_already_left_or_back">Sie ist schon raus oder zurückgekommen.</string>
+    <string name="covcorebb_your_send_left">Deine Zahlung ist raus</string>
+    <string name="covcorebb_on_its_way_to">%1$s sind unterwegs zu %2$s.</string>
+    <string name="covcorebb_your_send_can_leave">Deine Zahlung kann jetzt raus</string>
+    <string name="covcorebb_open_k_for_a_moment">Öffne K kurz, dann gehen %1$s an %2$s.</string>
+    <string name="covcorebb_a_send_was_started">Eine Zahlung wurde gestartet</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s warten für %2$s, und das wurde nicht auf diesem Telefon gestartet. Nicht du? Brich es unter Wallet > Covenants ab.</string>
+</resources>

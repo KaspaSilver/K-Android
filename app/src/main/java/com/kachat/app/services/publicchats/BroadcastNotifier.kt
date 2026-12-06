@@ -31,6 +31,7 @@ class BroadcastNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: AppSettingsRepository,
     private val notificationHelper: NotificationHelper,
+    private val senderPictures: com.kachat.app.services.SenderPictures,
 ) {
     private val activeChannel = MutableStateFlow<String?>(null)
 
@@ -57,8 +58,23 @@ class BroadcastNotifier @Inject constructor(
      * and from a push alike, so a reply, photo or reaction envelope never reaches the shade as raw
      * JSON ([notificationText]). Not while that room is on screen with the app in front (iOS
      * KaPostsApp willPresent): a room left open behind the home button notifies as usual.
+     *
+     * [sender] wrote it: their picture, their name as the title and the room ([title]) beside K's
+     * own (iOS bbb15042 `MessageNotification.dressed`). [pushedName] is what the push calls them,
+     * for someone K has no name for. A push that doesn't say who keeps the room as its title.
+     * [ownNotice]: a notification of its own (its tag), as the system draws a push's, rather than
+     * the room's one banner.
      */
-    suspend fun showBroadcast(channelName: String, title: String, text: String, dedupeTxId: String? = null, fromPush: Boolean = false) {
+    suspend fun showBroadcast(
+        channelName: String,
+        title: String,
+        text: String,
+        dedupeTxId: String? = null,
+        fromPush: Boolean = false,
+        sender: String? = null,
+        pushedName: String? = null,
+        ownNotice: String? = null,
+    ) {
         val bodyText = notificationText(text)
         if (activeChannel.value == channelName && notificationHelper.isAppInForeground) return
         if (!settings.notificationsEnabled.first()) return
@@ -83,12 +99,15 @@ class BroadcastNotifier @Inject constructor(
         )
         val soundEnabled = settings.notificationSoundEnabled.first()
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
+        val senderName = sender?.let { senderPictures.name(it, given = pushedName) }
         val notification = NotificationCompat.Builder(context, NotificationHelper.channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
             // Without bidi controls, so a room name, sender or text can't reorder what the lock
             // screen shows (iOS audit 2026-11-21 #22, NotificationService `withoutBidiControls`).
-            .setContentTitle(com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(title))
+            .setContentTitle(com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(senderName ?: title))
             .setContentText(com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(bodyText))
+            .setSubText(senderName?.let { com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(title) })
+            .setLargeIcon(sender?.let { senderPictures.picture(it) })
             // the message, so the app's banner and its push show once (iOS 428a797b `InAppBanner`)
             .addExtras(android.os.Bundle().apply {
                 dedupeTxId?.takeIf { it.isNotBlank() }?.let { putString(NotificationHelper.EXTRA_TX_ID, it) }
@@ -101,7 +120,7 @@ class BroadcastNotifier @Inject constructor(
             .apply { if (!soundEnabled) setSound(null) }
             .build()
         try {
-            NotificationManagerCompat.from(context).notify(id, notification)
+            NotificationManagerCompat.from(context).notify(ownNotice, id, notification)
         } catch (_: SecurityException) {
             // POST_NOTIFICATIONS not granted: skip rather than crash.
         }
@@ -139,6 +158,8 @@ class BroadcastNotifier @Inject constructor(
                 return runCatching { com.kachat.app.util.tr(com.kachat.app.R.string.rel_bell_edited_message) }.getOrDefault("Edited a message")
             }
             val unwrapped = com.kachat.app.util.MessageReply.parseOrNull(content)?.text ?: content
+            // a gift link's text is what opens it: never in a banner (iOS 7d1617b9)
+            com.kachat.app.util.BroadcastPushPreview.giftPreview(unwrapped)?.let { return it }
             com.kachat.app.util.InlineMediaSniff.mimeType(unwrapped)?.let { mime ->
                 return when {
                     mime.startsWith("audio/") -> "🎤 Audio message"

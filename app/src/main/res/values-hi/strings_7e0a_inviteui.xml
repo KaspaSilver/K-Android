@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">आपके आमंत्रण</string>
+    <string name="invui7e_couldnt_make">आमंत्रण नहीं बन सका</string>
+    <string name="invui7e_shared_pot">साझा कोष</string>
+    <string name="invui7e_pot_note">हर आमंत्रण इसी में से निकलता है। इसमें कोई भी जोड़ सकता है, और नेटवर्क आमंत्रणों के अलावा इसमें से कुछ नहीं निकलने देता: हर यूज़रनेम के लिए हफ़्ते में एक, ज़्यादा से ज़्यादा 5 सहेजे जाते हैं। जिस आमंत्रण को 30 दिन में कोई न खोले, वह कोष में लौट जाता है। यूज़रनेम का नवीनीकरण, सूचीकरण या स्थानांतरण उसकी गिनती फिर से शुरू कर देता है।</string>
+    <string name="invui7e_invites_ready">आमंत्रण तैयार</string>
+    <string name="invui7e_each_gives">हर आमंत्रण किसी नए व्यक्ति को शुरुआत के लिए साझा कोष से %1$s देता है।</string>
+    <string name="invui7e_own_a_username">इन्हें बनाने के लिए यूज़रनेम चाहिए: हफ़्ते में एक, ज़्यादा से ज़्यादा 5 सहेजे जाते हैं।</string>
+    <string name="invui7e_next_one_comes">अगला %1$s को आएगा।</string>
+    <string name="invui7e_add_to_the_pot">कोष में जोड़ें</string>
+    <string name="invui7e_making">बन रहा है…</string>
+    <string name="invui7e_invite_someone">किसी को आमंत्रित करें</string>
+    <string name="invui7e_keep_note">तैयार आमंत्रण: %1$s। इस यूज़रनेम का नवीनीकरण, सूचीकरण या स्थानांतरण उसकी गिनती फिर से शुरू कर देता है, इसलिए पहले इन्हें अलग रख लें।</string>
+    <string name="invui7e_keeping">अलग रखा जा रहा है…</string>
+    <string name="invui7e_keep_them">अलग रखें</string>
+    <string name="invui7e_invite">आमंत्रित करें</string>
+    <string name="invui7e_going_back">खोला नहीं गया। कोष में लौट रहा है।</string>
+    <string name="invui7e_not_opened_yet">अभी नहीं खोला गया। %1$s को कोष में लौट जाएगा।</string>
+    <string name="invui7e_back_in_the_pot">कोष में लौट गया</string>
+    <string name="invui7e_for_someone_new">नए व्यक्ति के लिए %1$s</string>
+    <string name="invui7e_qr_note">लिंक किसी ऐसे व्यक्ति को भेजें जो अभी K पर नहीं है, या उसे स्कैन करने दें। जो सबसे पहले खोलेगा उसे Kaspa मिलेगा, इसलिए इसे सार्वजनिक रूप से पोस्ट न करें।</string>
+    <string name="invui7e_cancel_this_invite">यह आमंत्रण रद्द करें</string>
+    <string name="invui7e_cancel_this_invite_q">यह आमंत्रण रद्द करें?</string>
+    <string name="invui7e_cancel_note">इसका लिंक और QR कोड काम करना बंद कर देते हैं, और Kaspa आपके पास नहीं, साझा कोष में लौट जाता है।</string>
+    <string name="invui7e_say_hi">हाय कहें</string>
+    <string name="invui7e_still_on_its_way">यह आमंत्रण अभी रास्ते में है। थोड़ा रुकें।</string>
+    <string name="invui7e_invited_you_by">%1$s ने आपको K पर आमंत्रित किया, शुरुआत के लिए %2$s के साथ।</string>
+    <string name="invui7e_invited_you">आपको K पर आमंत्रित किया गया है, शुरुआत के लिए %1$s के साथ।</string>
+    <string name="invui7e_its_yours">यह आपका है। यह आपके चैट पते पर है, और आपके पहले संदेशों का खर्च उठाता है।</string>
+    <string name="invui7e_already_opened">यह आमंत्रण पहले ही खोला जा चुका है।</string>
+    <string name="invui7e_went_back">यह आमंत्रण समय पर नहीं खोला गया, इसलिए कोष में लौट गया।</string>
+    <string name="invui7e_onboarding_banner">आपको K पर आमंत्रित किया गया है, शुरुआत के लिए कुछ Kaspa के साथ। इसे खोलने के लिए खाता बनाएँ।</string>
+    <string name="invui7e_becomes_invites">यह नए लोगों के लिए आमंत्रण बन जाता है। इसे कोई वापस नहीं निकाल सकता, आप भी नहीं।</string>
+</resources>

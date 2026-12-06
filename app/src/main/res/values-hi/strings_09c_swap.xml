@@ -3,7 +3,6 @@
 <resources>
     <string name="swap09c_where_selling_from">आप कहाँ से बेच रहे हैं?</string>
     <string name="swap09c_which_pays_kusdt">kUSDT का भुगतान किस पते से होगा?</string>
-    <string name="swap09c_kaspa_sent_from">आपका Kaspa इसी पते से भेजा जाता है।</string>
     <string name="swap09c_kusdt_lands_same">आपका Kaspa इसी पते से भेजा जाता है, और आपका kUSDT इसी पते पर आता है।</string>
     <string name="swap09c_buy_kusdt_sub">अपने किसी पते से Kaspa में भुगतान करें। kUSDT उसी पते पर आता है।</string>
     <string name="swap09c_quantum_cant_use">क्वांटम-सुरक्षित पता यहाँ इस्तेमाल नहीं किया जा सकता।</string>
@@ -11,6 +10,5 @@
     <string name="swap09c_buy_needs_more">%1$s में %2$s है। kUSDT खरीदने के लिए इस पते पर %3$s से ज़्यादा चाहिए, इसलिए यह खरीद नहीं हो सकती।</string>
     <string name="swap09c_row_needs_more">kUSDT खरीदने के लिए %1$s से ज़्यादा चाहिए।</string>
     <string name="swap09c_sell_kusdt_pick_regular">kUSDT के बदले बेचने के लिए एक सामान्य पता चुनें: क्वांटम-सुरक्षित पते पर kUSDT नहीं रखा जा सकता।</string>
-    <string name="swap09c_less_than_sale">%1$s में %2$s है, इस बिक्री से कम।</string>
     <string name="swap09c_not_this_account">यह पता उस खाते का हिस्सा नहीं है जिसमें आप साइन इन हैं।</string>
 </resources>

@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">টিপ</string>
     <string name="kaposts_tips">টিপ</string>
     <string name="kaposts_tips_from">টিপ কোথা থেকে</string>
-    <string name="kaposts_tips_from_footnote">Chatting Address থেকে দেওয়া টিপ পোস্টে গোনা হয়, আর আপনি টিপদাতাদের তালিকায় থাকেন। অন্য ঠিকানা থেকে টিপ ব্যক্তিগত: লেখক পান এবং আপনাদের চ্যাটে দেখেন, কিন্তু পোস্টে গোনা হয় না এবং আপনার নাম আসে না। চ্যাটে দেওয়া টিপও এখান থেকেই যায়।</string>
+    <string name="kaposts_tips_from_footnote">Chatting Address থেকে দেওয়া টিপ পোস্টে গোনা হয়, আর আপনি টিপদাতাদের তালিকায় থাকেন। অন্য ঠিকানা থেকে টিপ ব্যক্তিগত: লেখক পান এবং আপনাদের চ্যাটে দেখেন, কিন্তু পোস্টে গোনা হয় না এবং আপনার নাম আসে না।</string>
     <string name="kaposts_tips_from_not_available">উপলব্ধ নয়</string>
     <string name="kaposts_who_tipped">কে এই পোস্টে টিপ দিয়েছে</string>
     <string name="kn53_kaplay_beat_in_move">%1$s-কে %2$d চালে হারান</string>

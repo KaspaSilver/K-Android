@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">Pindai alamat KCC-3 dari layar alamat KasSigner.</string>
     <string name="coldq_stop_watching">Berhenti Memantau</string>
     <string name="coldq_stop_watching_subtitle">Menghapus alamat kuantum ini dari akun. Pindai lagi untuk menambahkannya kembali.</string>
-    <string name="coldq_address_header">Alamat Tahan Kuantum</string>
-    <string name="coldq_address_footer">Di KasSigner, buka alamat KCC-3 yang kamu inginkan dan pindai kode QR-nya. Kuncinya tetap di perangkat sampai alamat itu membelanjakan dana.</string>
     <string name="coldq_number_header">Nomor Alamat di KasSigner</string>
     <string name="coldq_add_title">Tambah Alamat Kuantum</string>
     <string name="coldq_number_not_whole">Nomor alamat harus berupa bilangan bulat.</string>
     <string name="coldq_needs_v11">Membutuhkan KasSigner v1.1 atau lebih baru, yang menandatangani alamat tahan kuantum (KCC-3).</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner tidak mengembalikan skrip kunci untuk alamat tahan kuantum ini, jadi transaksi tidak akan disiarkan. Pastikan perangkat menjalankan KasSigner v1.1 atau lebih baru dan menyimpan alamat ini.</string>
     <string name="coldq_error_unexpected_covenant">Transaksi yang ditandatangani menambahkan syarat covenant yang tidak pernah diminta pengiriman ini, jadi tidak akan disiarkan.</string>
     <string name="coldq_label_receive">Alamat Kuantum</string>

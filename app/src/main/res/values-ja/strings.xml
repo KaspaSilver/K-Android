@@ -76,7 +76,6 @@
     <string name="from">送信元</string>
     <string name="group_info">グループ情報</string>
     <string name="group_name_2">グループ名</string>
-    <string name="hidden_addresses">非表示のアドレス</string>
     <string name="hidden_users">非表示のユーザー</string>
     <string name="if_the_network_is_busy_a">ネットワークが混雑している場合、より高い手数料が取引の承認を早めるのに役立つことがあります。</string>
     <string name="import_account">アカウントをインポート</string>
@@ -93,7 +92,6 @@
     <string name="next">次へ</string>
     <string name="no_conversations_yet">まだ会話がありません</string>
     <string name="set_as_primary">メインに設定</string>
-    <string name="no_hidden_addresses">非表示のアドレスはありません。</string>
     <string name="no_hidden_users_in_this_group">このグループに非表示のユーザーはいません。</string>
     <string name="no_messages_yet">メッセージはまだありません</string>
     <string name="no_saved_addresses">保存されたアドレスがありません</string>
@@ -116,7 +114,6 @@
     <string name="remove">削除</string>
     <string name="rename">名前を変更</string>
     <string name="rename_account">アカウント名を変更</string>
-    <string name="rename_address">アドレス名を変更</string>
     <string name="rename_group">グループ名を変更</string>
     <string name="rename_utxo">UTXOの名前を変更</string>
     <string name="resign">投了</string>
@@ -136,12 +133,9 @@
     <string name="sending">送信中</string>
     <string name="sent">送信済み</string>
     <string name="show_more">もっと見る</string>
-    <string name="show_qr_code">QRコードを表示</string>
     <string name="skip">スキップ</string>
     <string name="start_a_new_chat_by_adding">連絡先を追加して新しいチャットを始めましょう</string>
     <string name="status">ステータス</string>
-    <string name="tap_an_address_below_to_swap">下のアドレスをタップしてそこからスワップします</string>
-    <string name="tap_an_address_below_to_use">下のアドレスをタップして使用します</string>
     <string name="tap_to_reveal_seed_phrase">タップして12語または24語を表示</string>
     <string name="this_removes_the_group_and_its">これはこのデバイスからグループとそのメッセージを削除します。これは元に戻せず、他のメンバーには通知されません。</string>
     <string name="to">送信先</string>
@@ -617,7 +611,6 @@
     <string name="ab_import_file_sub">連絡先のエクスポートから連絡先を追加します。</string>
     <string name="ab_export_file_sub">連絡先を写真ごとファイルに保存します。</string>
     <string name="ab_nc_import_sub">Nextcloud から連絡先のエクスポートを選んでください。</string>
-    <string name="ab_nc_connect_hint">設定 &gt; ストレージで Nextcloud を接続すると、そこにも保存して別のデバイスでインポートできます。</string>
     <string name="ab_couldnt_read_file">そのファイルを読み込めませんでした。</string>
     <string name="ab_nothing_to_export">まだ書き出すものがありません。先に連絡先を追加してください。</string>
     <string name="ab_export_failed">エクスポートに失敗しました。ファイルを書き込めませんでした。</string>
@@ -690,8 +683,6 @@
     <string name="pr_your_request_tap_to_view">あなたの支払いリクエストです。タップして表示。</string>
     <string name="pr_paid_to_your_chatting">あなたのチャットアドレスに支払われます</string>
     <string name="pr_paid_to_your_spending">あなたの支出アドレスに支払われます</string>
-    <string name="pr_ask_contact_hint">この連絡先に、用途を添えて金額を指定した支払いを依頼します。</string>
-    <string name="pr_send_request">支払いリクエストを送信</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">このチャットのすべてのメッセージを、この端末から完全に削除します。この操作は取り消せません。</string>
@@ -753,8 +744,6 @@
     <string name="wipe_resync_incoming">受信メッセージを消去して再同期</string>
     <string name="appearance">外観</string>
     <string name="appearance_system">システム</string>
-    <string name="appearance_light">ライト</string>
-    <string name="appearance_dark">ダーク</string>
     <string name="storage_local_used">使用中のローカルストレージ: %1$s</string>
     <string name="quick_reactions">クイックリアクション</string>
     <string name="reset_to_default">デフォルトに戻す</string>
@@ -764,7 +753,6 @@
     <string name="your_address">自分のアドレス</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">量子耐性</string>
-    <string name="key_revealed_by_a_spend">送金で鍵が公開済み</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">次のアドレスを準備できませんでした。もう一度お試しください。</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1063,8 +1051,6 @@
     <string name="received_amount_kas">%1$s KASを受け取りました</string>
     <string name="delete_quoted_name">「%1$s」を削除</string>
     <string name="my_account">マイアカウント</string>
-    <string name="group_notif_reacted_emoji_yours">%1$sさんがあなたのメッセージに%2$sでリアクションしました</string>
-    <string name="group_notif_reacted_emoji_other">%1$sさんがメッセージに%2$sでリアクションしました</string>
     <string name="sent_amount_kas_memo">%1$s KASを送信 — %2$s</string>
     <string name="address_number">アドレス #%1$d</string>
     <string name="current">現在</string>
@@ -1162,7 +1148,6 @@
     <string name="hr_min">%1$d時間%2$d分</string>
     <string name="min">%1$d分</string>
     <string name="could_not_check_addresses_try_again_when">アドレスを確認できませんでした。接続してからもう一度お試しください。</string>
-    <string name="hidden">非表示（%1$d）</string>
     <string name="address_hidden_re_enable_it_in_address">アドレスを非表示にしました。「アドレスの表示設定」で再度有効にできます。</string>
     <string name="this_address_cant_be_hidden">このアドレスは非表示にできません。</string>
     <string name="previous_page">前のページ</string>
@@ -1178,10 +1163,6 @@
     <string name="opens_this_address_on_your_chosen_block">選択したブロックエクスプローラーでこのアドレスを開きます。</string>
     <string name="public_key_copied">公開鍵をコピーしました</string>
     <string name="private_key_copied_clipboard_will_clear_in">秘密鍵をコピーしました。クリップボードは30秒後に消去されます。</string>
-    <string name="address_actions_2">アドレス操作</string>
-    <string name="gives_this_address_a_label_of_your">このアドレスに好きなラベルを付けます。</string>
-    <string name="puts_the_full_address_on_the_clipboard">アドレス全体をクリップボードにコピーします。</string>
-    <string name="full_screen_for_scanning_with_another_device">全画面表示にして、別のデバイスでスキャンできるようにします。</string>
     <string name="hide_address">アドレスを非表示</string>
     <string name="removes_it_from_this_list_re_enable">この一覧から外します。「アドレスの表示設定」で再度有効にできます。</string>
     <string name="calculating">計算中...</string>
@@ -1250,9 +1231,6 @@
     <string name="n_days_ago">%1$d日前</string>
     <string name="dm_notif_sent_voice">ボイスメッセージを送信しました</string>
     <string name="dm_notif_sent_photo">写真を送信しました</string>
-    <string name="group_notif_sent_voice">%1$sさんがボイスメッセージを送信しました</string>
-    <string name="group_notif_removed_reaction_emoji">%1$sさんが%2$sのリアクションを取り消しました</string>
-    <string name="group_notif_removed_reaction">%1$sさんがリアクションを取り消しました</string>
     <string name="nfc_err_unavailable">このスマートフォンではNFCカードを読み取れません。</string>
     <string name="nfc_err_nfc_off">NFCがオフになっています。このスマートフォンの設定でオンにして、もう一度お試しください。</string>
     <string name="nfc_err_timed_out">時間内にカードが見つかりませんでした。カードをスマートフォンの背面に平らに当てて、もう一度お試しください。</string>
@@ -1274,7 +1252,6 @@
     <string name="nfc_tap_prompt">カードをスマートフォンの背面に平らに当ててください。</string>
     <string name="copy_link_subtitle">アドレスをクリップボードにコピーします。</string>
     <string name="link_menu_title">リンク</string>
-    <string name="shared_file_menu_title">共有ファイル</string>
     <string name="message_action_select_subtitle">複数のメッセージをまとめて選択します。</string>
     <string name="tap_to_load_preview">タップしてプレビューを読み込む</string>
     <string name="something_went_wrong">問題が発生しました</string>
@@ -1343,7 +1320,6 @@
     <string name="couldnt_look_up_name_try_again">現在 %1$s を検索できません。しばらくしてからもう一度お試しください。</string>
     <string name="this_is_the_public_half_of_this_address">これはこのアドレスの公開部分です。何も使うことはできません。</string>
     <string name="address_number_is_ready">アドレス #%1$d の準備ができました。</string>
-    <string name="chess_menu_title">チェス</string>
     <string name="invite_this_contact_to_a_game_on_chain">この連絡先をオンチェーンの対局に招待します。</string>
     <string name="asks_to_open_an_encrypted_conversation">暗号化された会話の開始を依頼します。</string>
     <string name="handshake_sent_send_again">通信リクエスト送信済み - もう一度送信</string>
@@ -1365,7 +1341,6 @@
     <string name="cache_freed_detail">%1$s解放しました。%2$s</string>
     <string name="clear_all_cache_title">すべてのキャッシュを消去しますか？</string>
     <string name="cache_frees_your_messages_are_not_touched">%1$sを解放します。メッセージ、連絡先、鍵には影響しません。</string>
-    <string name="kachat_link_menu_title">KaChatリンク</string>
     <string name="open_in_kachat">Kで開く</string>
     <string name="opens_it_right_here_in_the_app">このアプリ内で開きます。</string>
     <string name="nextcloud_upload_failed_sending_on_chain">Nextcloudへのアップロードに失敗しました。代わりにオンチェーンで送信します</string>
@@ -1559,7 +1534,6 @@
     <string name="token_send_to_chatting_subtitle">このアドレスの kUSDT をチャットアドレスに移します。</string>
     <string name="token_swipe_up_to_combine">上にスワイプしてまとめる</string>
     <string name="token_total_kas">KAS 合計</string>
-    <string name="token_view_address_in_explorer_subtitle">Kaspa エクスプローラーでこのアドレスを見る。</string>
     <string name="token_view_the_vault">保管庫を見る</string>
     <string name="token_visibility_derive_failed">現在、これらのアドレスを導出できません。前のページに戻るか、この画面を開き直して再試行してください。</string>
     <string name="token_waiting_for_kas">KAS の到着を待っています…</string>

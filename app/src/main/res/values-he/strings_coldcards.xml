@@ -2,7 +2,6 @@
 <!-- Cold Storage account cards, in-place rename (iOS b49a021d) -->
 <resources>
     <string name="cold_hide_funded_refused">כתובת שמחזיקה קאספה נשארת ברשימה.</string>
-    <string name="cold_remove_account">הסרת החשבון</string>
     <string name="cold_kpub_qr">QR של kpub</string>
     <string name="cold_alerts_on">התראות פועלות</string>
     <string name="cold_alerts_off">התראות כבויות</string>

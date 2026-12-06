@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">In K über Transaktion > Empfangen > Kaspa-Geschenk empfangen scannen, oder den Link schicken: Er funktioniert auch ohne K. Wer zuerst öffnet, bekommt die Kaspa.</string>
+    <string name="covuibb_no_gifts_yet">Noch keine Geschenke</string>
+    <string name="covuibb_no_gifts_note">Verschenke etwas über Senden. Es steht hier, auch wenn es geöffnet wurde oder wieder dir gehört.</string>
+    <string name="covuibb_waiting_to_be_opened">Noch nicht geöffnet</string>
+    <string name="covuibb_kaspa_gifts">Kaspa-Geschenke</string>
+    <string name="covuibb_take_it_back">Zurücknehmen</string>
+    <string name="covuibb_take_back_title">Geschenk zurücknehmen?</string>
+    <string name="covuibb_take_back_note">Link und QR-Code funktionieren dann nicht mehr, und die Kaspa gehen auf deine Chat-Adresse.</string>
+    <string name="covuibb_receive_kaspa_gift">Kaspa-Geschenk empfangen</string>
+    <string name="covuibb_scan_gift_hint">QR-Code des Geschenks scannen oder Link einfügen</string>
+    <string name="covuibb_not_a_gift">Das ist kein Kaspa-Geschenk.</string>
+    <string name="covuibb_on_its_way">Unterwegs…</string>
+    <string name="covuibb_coming_back">Nicht geöffnet. Es kommt zu dir zurück.</string>
+    <string name="covuibb_not_opened_yet">Noch nicht geöffnet. Ab %1$s wieder deins.</string>
+    <string name="covuibb_opened">Geöffnet</string>
+    <string name="covuibb_yours_again">Wieder deins</string>
+    <string name="covuibb_opening">Wird geöffnet…</string>
+    <string name="covuibb_still_on_its_way">Dieses Geschenk ist noch unterwegs. Einen Moment noch.</string>
+    <string name="covuibb_own_link">Das ist dein eigener Geschenklink. Noch hat ihn niemand geöffnet.</string>
+    <string name="covuibb_someone_sent_you">Jemand hat dir ein Kaspa-Geschenk geschickt.</string>
+    <string name="covuibb_its_yours">Es gehört dir. Es ist auf deiner Chat-Adresse.</string>
+    <string name="covuibb_already_opened">Dieses Geschenk wurde schon geöffnet.</string>
+    <string name="covuibb_its_yours_again">Es gehört wieder dir.</string>
+    <string name="covuibb_not_opened_in_time">Dieses Geschenk wurde nicht rechtzeitig geöffnet und ging zurück.</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">Kaspa verschenken</string>
+    <string name="covuibb_gift_kaspa_note">Ein QR-Code oder Link, den jeder öffnen kann. Sonst wieder deins.</string>
+    <string name="covuibb_gift_needs_at_least">Ein Geschenk braucht mindestens %1$s.</string>
+    <string name="covuibb_how_long_to_open">Wie lange kann es geöffnet werden?</string>
+    <string name="covuibb_choose_a_date">Datum wählen</string>
+    <string name="covuibb_gift_is_ready">Dein Geschenk ist bereit</string>
+    <string name="covuibb_not_opened_by">Wird es bis %1$s nicht geöffnet, gehört es wieder dir.</string>
+    <string name="covuibb_find_it_again">Du findest es unter Wallet > Kaspa-Geschenke wieder.</string>
+    <string name="covuibb_whoever_opens_it_first">Wer es zuerst öffnet</string>
+    <string name="covuibb_youre_giving">Du verschenkst</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">Lege eine Regel für einen Teil deiner Kaspa fest. Das Kaspa-Netzwerk hält sie ein, niemand kommt daran vorbei. Auch du nicht.</string>
+    <string name="covuibb_waiting_period">Wartezeit</string>
+    <string name="covuibb_waiting_period_note">Eine Zahlung wartet, bevor sie rausgeht, damit du sie noch abbrechen kannst.</string>
+    <string name="covuibb_wait_title">%1$s Wartezeit</string>
+    <string name="covuibb_on_hold">Wartet</string>
+    <string name="covuibb_your_waiting_periods">Deine Wartezeiten</string>
+    <string name="covuibb_set_up">Wartezeit einrichten</string>
+    <string name="covuibb_cancel_this_send">Diese Zahlung abbrechen?</string>
+    <string name="covuibb_cancel_this_send_note">%1$s gehen zurück unter „%2$s“ und kommen nie bei %3$s an.</string>
+    <string name="covuibb_cancel_the_send">Zahlung abbrechen</string>
+    <string name="covuibb_let_it_go_ahead">Weiterlaufen lassen</string>
+    <string name="covuibb_that_didnt_work">Das hat nicht geklappt</string>
+    <string name="covuibb_time_to_change">Zeit, es dir anders zu überlegen</string>
+    <string name="covuibb_point_put">Lege Kaspa unter eine Wartezeit: 10 Minuten, ein Tag, bis zu einer Woche.</string>
+    <string name="covuibb_point_waits">Jede Zahlung daraus wartet erst so lange. Nichts kann die Wartezeit überspringen.</string>
+    <string name="covuibb_point_cancel">Falsche Adresse, oder das warst nicht du? Brich ab, bevor sie rausgeht, und die Kaspa kommen zurück.</string>
+    <string name="covuibb_point_over">Ist die Wartezeit vorbei, schickt K sie los, sobald es wieder geöffnet ist.</string>
+    <string name="covuibb_protects_note">Sie schützt vor Fehlern und vor jemandem, der dein Telefon benutzt. Vor jemandem mit deinen 12 oder 24 Wörtern kann sie dich nicht schützen.</string>
+    <string name="covuibb_add_kaspa">Kaspa hinzufügen</string>
+    <string name="covuibb_take_out">Entnehmen</string>
+    <string name="covuibb_wait_is_over">Die Wartezeit ist vorbei. K schickt sie los.</string>
+    <string name="covuibb_leaves_in">Geht raus in %1$s</string>
+    <string name="covuibb_sent_to">Gesendet an %1$s</string>
+    <string name="covuibb_cancelled_was_for">Abgebrochen, war für %1$s</string>
+    <string name="covuibb_how_long_to_wait">Wie lange soll jede Zahlung warten?</string>
+    <string name="covuibb_wait_10_minutes">Für eine falsche Adresse oder einen falschen Betrag.</string>
+    <string name="covuibb_wait_1_hour">Zeit, noch mal hinzusehen.</string>
+    <string name="covuibb_wait_12_hours">Eine Nacht darüber schlafen.</string>
+    <string name="covuibb_wait_1_day">Passt gut zu Erspartem.</string>
+    <string name="covuibb_wait_3_days">Für Kaspa, die du selten bewegst.</string>
+    <string name="covuibb_wait_1_week">Für Kaspa, die liegen bleiben sollen.</string>
+    <string name="covuibb_couldnt_reach">Das Netzwerk ist nicht erreichbar. Versuche es gleich noch einmal.</string>
+    <string name="covuibb_leaves">Geht raus: %1$s</string>
+    <string name="covuibb_changed_your_mind">Anders überlegt? Brich sie vorher unter Wallet > Covenants ab. Danach schickt K sie los, sobald es geöffnet ist, und erinnert dich.</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">Füge mindestens %1$s hinzu.</string>
+    <string name="covuibb_waits_first">Sie wartet erst %1$s. Bis sie rausgeht, kannst du sie unter Wallet > Covenants abbrechen.</string>
+    <string name="covuibb_from_then_on">Ab dann gehen sie nur über Covenants raus und warten immer erst. Das gilt auch für dich.</string>
+    <string name="covuibb_putting_on_hold">Wartezeit beginnt</string>
+</resources>

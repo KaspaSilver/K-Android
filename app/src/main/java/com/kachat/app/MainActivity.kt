@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -62,8 +64,6 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var shareShortcutsLazy: dagger.Lazy<com.kachat.app.services.ShareShortcutsManager>
     // A tapped Received KAS push: the address's history, or Wallet for Cold Storage (iOS 428a797b).
     @Inject lateinit var addressActivityNotifierLazy: dagger.Lazy<com.kachat.app.services.AddressActivityNotifier>
-    // The Appearance setting, put on the window too (iOS 518fdc8c `WindowAppearance`).
-    @Inject lateinit var appSettingsLazy: dagger.Lazy<com.kachat.app.repository.AppSettingsRepository>
     // Whether push works here: the battery exemption is asked for only where it doesn't.
     @Inject lateinit var pushStateLazy: dagger.Lazy<com.kachat.app.services.PushState>
     @Inject lateinit var pushRegistrationManagerLazy: dagger.Lazy<com.kachat.app.services.PushRegistrationManager>
@@ -190,6 +190,7 @@ class MainActivity : AppCompatActivity() {
         guarded("KaPost link") { handleKaPostDeepLink(intent) }
         guarded("public chat link") { handlePublicChatDeepLink(intent) }
         guarded("Kaspa Hub card link") { handleHubCardDeepLink(intent) }
+        guarded("gift link") { handleGiftDeepLink(intent) }
         guarded("K Explorer link") { handleExplorerDeepLink(intent) }
         guarded("KaPost, KaPay and KaPlay links") { handleRetiredAppLinks(intent) }
         guarded("share") { handleShareIntent(intent) }
@@ -197,15 +198,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The Appearance setting on this window from its first frame (iOS 518fdc8c
-        // `WindowAppearance.install`): before super.onCreate, so AppCompat applies it as the
-        // window is made. Android 12+ keeps the app's own night mode, its splash screen included.
-        guarded("window appearance") { com.kachat.app.ui.WindowAppearance.applySaved(this) }
+        // Always dark (iOS 345a03c3, owner 2026-12-03): before super.onCreate, so AppCompat has it
+        // as the window is made.
+        guarded("window appearance") { com.kachat.app.ui.WindowAppearance.applyDark(this) }
         super.onCreate(savedInstanceState)
         accountStoresOpen = com.kachat.app.util.SecureStores.accountStoresOpen(this)
         if (!accountStoresOpen) {
             setContent {
-                KaChatTheme(darkTheme = androidx.compose.foundation.isSystemInDarkTheme()) {
+                KaChatTheme {
                     com.kachat.app.ui.screens.SecureStoreProblemScreen(
                         onTryAgain = ::restartApp,
                         onStartOver = {
@@ -227,7 +227,11 @@ class MainActivity : AppCompatActivity() {
         // No privacy cover in the task switcher (iOS 83806b3d, the owner's call 2026-11-15): the
         // app shows there as it is. The seed and private-key screens still set FLAG_SECURE for
         // themselves, which keeps them out of the thumbnail.
-        enableEdgeToEdge()
+        // white icons on the system bars whatever the phone is set to (the bars' own defaults ask it)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { true },
+            navigationBarStyle = SystemBarStyle.auto(DARK_BAR_SCRIM, DARK_BAR_SCRIM) { true },
+        )
         // Everything up to setContent is a side step - a permission prompt, a notification or
         // link to route. Each is guarded on its own: one that throws is logged, and the app
         // still opens (KaChatApplication's startup rule).
@@ -264,20 +268,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             intent?.let { stale -> guarded("clear intent payload") { clearConsumedIntentPayload(stale) } }
         }
-        // The stored Appearance, as it loads and on every change in Settings > Customization: the
-        // window's night mode follows it, so the window under Compose, the system bars and the
-        // next launch's splash screen are never the other appearance (iOS 518fdc8c).
-        lifecycleScope.launch {
-            runCatching {
-                appSettingsLazy.get().appearance.collect { appearance ->
-                    com.kachat.app.ui.WindowAppearance.set(this@MainActivity, appearance)
-                }
-            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-        }
         setContent {
             val walletViewModel: WalletViewModel = hiltViewModel()
-            // Settings > Customization > Appearance: System follows the device, as on iOS.
-            val appearance by walletViewModel.appearance.collectAsState()
             val isLoggedIn by walletViewModel.isLoggedIn.collectAsState()
             // Log Out and signing back in leave the active address as it was, so the share
             // targets hear about it here: signed out there are none, signed in they are this
@@ -285,7 +277,7 @@ class MainActivity : AppCompatActivity() {
             androidx.compose.runtime.LaunchedEffect(isLoggedIn) {
                 guarded("share targets") { shareShortcutsLazy.get().syncWithActiveAccount() }
             }
-            KaChatTheme(darkTheme = appearance.isDark(androidx.compose.foundation.isSystemInDarkTheme())) {
+            KaChatTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -344,18 +336,6 @@ class MainActivity : AppCompatActivity() {
         }
         finishAffinity()
         Runtime.getRuntime().exit(0)
-    }
-
-    /**
-     * The night mode changed (Settings > Customization > Appearance, or the phone's own with
-     * Appearance on System): this Activity handles `uiMode` itself, so Compose redraws in place
-     * rather than the screen being rebuilt; the window's own background follows here.
-     */
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        guarded("window background") {
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(ContextCompat.getColor(this, R.color.launch_background)))
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -447,6 +427,7 @@ class MainActivity : AppCompatActivity() {
             NotificationHelper.EXTRA_WALLET_ACTIVITY_KIND,
             NotificationHelper.EXTRA_WALLET_ACTIVITY_ADDRESS,
             NotificationHelper.EXTRA_KACHAT_NAME,
+            NotificationHelper.EXTRA_OPEN_MONEY_RULES,
             com.kachat.app.services.KaPostsIntents.EXTRA_OPEN_KAPOSTS,
             com.kachat.app.services.KaPostsIntents.EXTRA_KAPOST_TXID,
             com.kachat.app.services.KaPostsIntents.EXTRA_KAPOST_FOCUS_TXID,
@@ -463,6 +444,13 @@ class MainActivity : AppCompatActivity() {
      * so another app can't open posts through them.
      */
     private fun consumeFeatureNotificationTarget(intent: Intent): Boolean {
+        // A send on hold that can leave, or one nobody started here: Wallet > Covenants (iOS bbb15042,
+        // thread `money-rules`). Kept until Wallet is there to open it, which covers a cold start (audit
+        // 2026-12-04 L7).
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_MONEY_RULES, false)) {
+            com.kachat.app.services.covenants.MoneyRulesRoute.pending.value = true
+            return true
+        }
         val kaPostsInternal = com.kachat.app.services.KaPostsIntents.isInternalIntent(this, intent)
         // The scheduled-post reminder (local fallback): into KaPost, which sends what is due and
         // shows the Scheduled screen.
@@ -559,8 +547,19 @@ class MainActivity : AppCompatActivity() {
         // The push's own `type` names it; a KaPosts push also carries thread_id "kaposts" (the
         // same thread the iOS payload uses), which is taken when `type` is missing.
         val type = intent.getStringExtra(FCM_KEY_TYPE)
-            ?: intent.getStringExtra("thread_id")?.takeIf { it == "kaposts" }
+            ?: when (intent.getStringExtra("thread_id")) {
+                "kaposts" -> "kaposts"
+                // the gift threads (iOS b4ca4a7b `didReceive`)
+                NotificationHelper.THREAD_GIFTS -> NotificationHelper.TYPE_GIFT_OPENED
+                com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID -> NotificationHelper.TYPE_GIFT_REQUEST
+                else -> null
+            }
         when (type) {
+            // A gift or invite of yours opened: Wallet > Kaspa Gifts (iOS b4ca4a7b, audit 2026-12-05-2 M2: on iOS it fell
+            // through to a chat with "gifts"). Kept until Wallet is there to open it.
+            NotificationHelper.TYPE_GIFT_OPENED -> com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+            // Someone asked for a gift: Wallet > Kaspa Gifts > Gift Requests (iOS b4ca4a7b `GiftRequestRoute`).
+            NotificationHelper.TYPE_GIFT_REQUEST -> com.kachat.app.services.covenants.GiftRequestRoute.pending.value = true
             "contextual", "payment", "handshake" ->
                 pendingContactId = routableContactId(intent.getStringExtra("sender"))
             // Only the blinded per-sender group id travels in a group push, and resolving it to a
@@ -602,13 +601,12 @@ class MainActivity : AppCompatActivity() {
         listOf("channel", "sender", "thread_id", "tx_id", "kaposts_kind", "body", "name", "address").forEach(intent::removeExtra)
     }
 
-    /** The host a KaChat web link arrives on: kachat.app, the one the app writes. */
-    private fun isKaChatWebHost(host: String?): Boolean {
-        val clean = host?.lowercase()?.removePrefix("www.") ?: return false
-        return clean == KaChatLink.WEB_HOST
-    }
+    /** One of the hosts K's web links arrive on: share.kdigitalfreedom.app, the one it writes, and
+     *  kachat.app (iOS bbb15042 `linkHosts`). Never with a user name or a port. */
+    private fun isKaChatWebLink(uri: Uri): Boolean =
+        KaChatLink.isLinkHost(uri.host) && uri.userInfo == null && uri.port == -1
 
-    /** kachat://profile/<address> or https://kachat.app/u/<address> - someone's shared profile
+    /** kachat://profile/<address> or https://share.kdigitalfreedom.app/u/<address> - someone's shared profile
      *  (iOS 863b0e9). The address is validated, checksum and all, before anything routes. With
      *  `chat=1` (KaPosts' Chat button) it asks for the 1:1 chat rather than User Info (iOS
      *  724d477); a KaChat without that ignores the query. */
@@ -620,7 +618,7 @@ class MainActivity : AppCompatActivity() {
             isKaChatAppScheme(uri.scheme) &&
                 uri.host.equals("profile", ignoreCase = true) -> uri.pathSegments.singleOrNull()
             uri.scheme.equals("https", ignoreCase = true) &&
-                isKaChatWebHost(uri.host) &&
+                isKaChatWebLink(uri) &&
                 uri.pathSegments.firstOrNull() == "u" -> uri.pathSegments.getOrNull(1)
             else -> null
         } ?: return
@@ -630,7 +628,7 @@ class MainActivity : AppCompatActivity() {
         com.kachat.app.ui.screens.ProfileDeepLink.request(raw, openChat = asksForChat, external = true)
     }
 
-    /** kachat://pay/<address>?... or https://kachat.app/pay/<address>?... - someone's payment
+    /** kachat://pay/<address>?... or https://share.kdigitalfreedom.app/pay/<address>?... - someone's payment
      *  request (iOS c6851d6). Everything in it is checked - the address on this network, the exact
      *  amount, the memo, a signature when it carries one - before Send Kaspa opens filled in (your
      *  own shows it instead); nothing is ever sent without slide to send. */
@@ -641,7 +639,7 @@ class MainActivity : AppCompatActivity() {
             // kapay://pay/... an older KaPay or KaChat made opens here too (iOS 148a5331).
             isKaChatAppScheme(uri.scheme) -> uri.host.equals("pay", ignoreCase = true)
             uri.scheme.equals("https", ignoreCase = true) || uri.scheme.equals("http", ignoreCase = true) ->
-                isKaChatWebHost(uri.host) && uri.pathSegments.firstOrNull() == "pay"
+                isKaChatWebLink(uri) && uri.pathSegments.firstOrNull() == "pay"
             else -> false
         }
         if (!isPayLink) return
@@ -650,7 +648,7 @@ class MainActivity : AppCompatActivity() {
         com.kachat.app.ui.screens.PaymentRequestRouter.open(ref.request)
     }
 
-    /** kachat://kapost/<txid>, kaposts://kapost/<txid> or https://kachat.app/post/<txid> - a post on
+    /** kachat://kapost/<txid>, kaposts://kapost/<txid> or https://share.kdigitalfreedom.app/post/<txid> - a post on
      *  KaPost, opened from outside the app: it opens in KaChat's own KaPost (iOS 148a5331). The id
      *  is checked before anything opens. */
     private fun handleKaPostDeepLink(intent: Intent) {
@@ -660,7 +658,7 @@ class MainActivity : AppCompatActivity() {
             uri.scheme.equals("kachat", ignoreCase = true) || uri.scheme.equals("kaposts", ignoreCase = true) ->
                 uri.host.equals("kapost", ignoreCase = true)
             uri.scheme.equals("https", ignoreCase = true) || uri.scheme.equals("http", ignoreCase = true) ->
-                isKaChatWebHost(uri.host) && uri.pathSegments.firstOrNull() == "post"
+                isKaChatWebLink(uri) && uri.pathSegments.firstOrNull() == "post"
             else -> false
         }
         if (!isPostLink) return
@@ -669,7 +667,7 @@ class MainActivity : AppCompatActivity() {
         com.kachat.app.ui.screens.openKaChatLink(this, ref)
     }
 
-    /** kachat://broadcast/<room>, kaposts://broadcast/<room> or https://kachat.app/broadcast/<room> -
+    /** kachat://broadcast/<room>, kaposts://broadcast/<room> or https://share.kdigitalfreedom.app/broadcast/<room> -
      *  a Public Chats room (iOS 148a5331): it opens, after asking, for one not yet in the list. The
      *  name passes the room gate before anything routes. */
     private fun handlePublicChatDeepLink(intent: Intent) {
@@ -680,9 +678,6 @@ class MainActivity : AppCompatActivity() {
         com.kachat.app.ui.screens.openKaChatLink(this, ref)
     }
 
-    /** kachat://hub/<card> or https://kachat.app/hub/<card> - a Kaspa Hub card (iOS 961fc05a: a
-     *  hold on a Hub card copies it): that card opens, wherever it lives. Only the fixed card
-     *  words are taken. */
     /** K's own Explorer (iOS bfb902b7 `ExplorerDeepLink`): `kachat://explorer-tx/<id>` or
      *  `kachat://explorer-address/<address>` opens that page in Kaspa Hub's Explorer. */
     private fun handleExplorerDeepLink(intent: Intent) {
@@ -692,10 +687,31 @@ class MainActivity : AppCompatActivity() {
         com.kachat.app.services.explorer.ExplorerDeepLink.openIfLink(uri.toString(), fromOutside = true)
     }
 
+    /** kachat://hub/<card> or https://share.kdigitalfreedom.app/hub/<card> - a Kaspa Hub card (iOS
+     *  961fc05a: a hold on a Hub card copies it): that card opens, wherever it lives. Only the fixed
+     *  card words are taken. */
     private fun handleHubCardDeepLink(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
         val ref = com.kachat.app.ui.screens.KaChatLink.parse(uri.toString()) as? com.kachat.app.ui.screens.KaChatLinkRef.HubSection
+            ?: return
+        com.kachat.app.ui.screens.openKaChatLink(this, ref)
+    }
+
+    /** kachat://gift/open#<code> or https://share.kdigitalfreedom.app/gift/open#<code> - a Kaspa Gift
+     *  (iOS bbb15042): kept until K is ready to show it, signed in or not. The link is what opens the
+     *  gift, so it's read whole from the Intent, taken out of it with the rest
+     *  ([clearConsumedIntentPayload]), and never logged. */
+    private fun handleGiftDeepLink(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        // the text as it came, its "#" included
+        val ref = com.kachat.app.ui.screens.KaChatLink.parse(intent.dataString ?: return)
+            // an invite has the same link (iOS 7e0a520b)
+            ?.takeIf {
+                it is com.kachat.app.ui.screens.KaChatLinkRef.Gift || it is com.kachat.app.ui.screens.KaChatLinkRef.Invite ||
+                    // a gift request link, kachat://ask/<address> or share.kdigitalfreedom.app/ask/<address> (iOS b4ca4a7b)
+                    it is com.kachat.app.ui.screens.KaChatLinkRef.GiftAsk
+            }
             ?: return
         com.kachat.app.ui.screens.openKaChatLink(this, ref)
     }
@@ -835,6 +851,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Behind the 3-button navigation bar on older Androids (`enableEdgeToEdge`'s own dark one). */
+        private const val DARK_BAR_SCRIM = 0x801B1B1B.toInt()
         /** FCM data-payload keys that reach us as Intent extras when the OS drew the
          *  notification itself — see [applyFcmNotificationTarget]. */
         private const val FCM_KEY_TYPE = "type"

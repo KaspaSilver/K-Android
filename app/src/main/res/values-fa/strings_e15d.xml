@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="e15d_gift_returned_title">هدیهٔ شما برگشت</string>
+    <string name="e15d_still_checking">هنوز در حال بررسی است. اگر تغییری نکرد، اتصال خود را بررسی کنید.</string>
+</resources>

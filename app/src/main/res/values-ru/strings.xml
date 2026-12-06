@@ -76,7 +76,6 @@
     <string name="from">От</string>
     <string name="group_info">Информация о группе</string>
     <string name="group_name_2">Название группы</string>
-    <string name="hidden_addresses">Скрытые адреса</string>
     <string name="hidden_users">Скрытые пользователи</string>
     <string name="if_the_network_is_busy_a">Если сеть загружена, более высокая комиссия может ускорить подтверждение транзакции.</string>
     <string name="import_account">Импортировать аккаунт</string>
@@ -93,7 +92,6 @@
     <string name="next">Далее</string>
     <string name="no_conversations_yet">Пока нет чатов</string>
     <string name="set_as_primary">Сделать основным</string>
-    <string name="no_hidden_addresses">Нет скрытых адресов.</string>
     <string name="no_hidden_users_in_this_group">В этой группе нет скрытых пользователей.</string>
     <string name="no_messages_yet">Пока нет сообщений</string>
     <string name="no_saved_addresses">Нет сохраненных адресов</string>
@@ -116,7 +114,6 @@
     <string name="remove">Удалить</string>
     <string name="rename">Переименовать</string>
     <string name="rename_account">Переименовать аккаунт</string>
-    <string name="rename_address">Переименовать адрес</string>
     <string name="rename_group">Переименовать группу</string>
     <string name="rename_utxo">Переименовать UTXO</string>
     <string name="resign">Сдаться</string>
@@ -136,12 +133,9 @@
     <string name="sending">Отправка</string>
     <string name="sent">Отправил</string>
     <string name="show_more">Показать больше</string>
-    <string name="show_qr_code">Показать QR-код</string>
     <string name="skip">Пропустить</string>
     <string name="start_a_new_chat_by_adding">Начните новый чат, добавив контакт</string>
     <string name="status">Статус</string>
-    <string name="tap_an_address_below_to_swap">Нажмите на адрес ниже, чтобы обменять с него</string>
-    <string name="tap_an_address_below_to_use">Нажмите на адрес ниже, чтобы использовать его</string>
     <string name="tap_to_reveal_seed_phrase">Нажмите, чтобы показать ваши 12 или 24 слова</string>
     <string name="this_removes_the_group_and_its">Это удаляет группу и ее сообщения с этого устройства. Это нельзя отменить, и другие участники не будут уведомлены.</string>
     <string name="to">Кому</string>
@@ -617,7 +611,6 @@
     <string name="ab_import_file_sub">Добавить контакты из экспорта контактов.</string>
     <string name="ab_export_file_sub">Сохранить контакты с их фото в файл.</string>
     <string name="ab_nc_import_sub">Выберите экспорт контактов в вашем Nextcloud.</string>
-    <string name="ab_nc_connect_hint">Подключите Nextcloud в Настройки &gt; Хранилище, чтобы сохранять туда и импортировать на другом устройстве.</string>
     <string name="ab_couldnt_read_file">Не удалось прочитать этот файл.</string>
     <string name="ab_nothing_to_export">Пока нечего экспортировать. Сначала добавьте контакт.</string>
     <string name="ab_export_failed">Экспорт не удался. Не получилось записать файл.</string>
@@ -690,8 +683,6 @@
     <string name="pr_your_request_tap_to_view">Ваш запрос на оплату. Нажмите, чтобы открыть.</string>
     <string name="pr_paid_to_your_chatting">Оплата на ваш адрес для чатов</string>
     <string name="pr_paid_to_your_spending">Оплата на ваш адрес для расходов</string>
-    <string name="pr_ask_contact_hint">Попросите у этого контакта точную сумму с назначением.</string>
-    <string name="pr_send_request">Отправить запрос на оплату</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">Это навсегда удалит с этого устройства все сообщения в этом чате. Это нельзя отменить.</string>
@@ -753,8 +744,6 @@
     <string name="wipe_resync_incoming">Очистить и повторно синхронизировать входящие сообщения</string>
     <string name="appearance">Оформление</string>
     <string name="appearance_system">Как в системе</string>
-    <string name="appearance_light">Светлая</string>
-    <string name="appearance_dark">Тёмная</string>
     <string name="storage_local_used">Занято на устройстве: %1$s</string>
     <string name="quick_reactions">Быстрые реакции</string>
     <string name="reset_to_default">Сбросить по умолчанию</string>
@@ -764,7 +753,6 @@
     <string name="your_address">Ваш адрес</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">Квантово-устойчивый</string>
-    <string name="key_revealed_by_a_spend">Ключ раскрыт тратой</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">Не удалось подготовить следующий адрес. Попробуйте ещё раз.</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1065,8 +1053,6 @@
     <string name="received_amount_kas">Получено %1$s KAS</string>
     <string name="delete_quoted_name">Удалить «%1$s»</string>
     <string name="my_account">Мой аккаунт</string>
-    <string name="group_notif_reacted_emoji_yours">%1$s отреагировал(а) %2$s на ваше сообщение</string>
-    <string name="group_notif_reacted_emoji_other">%1$s отреагировал(а) %2$s на сообщение</string>
     <string name="sent_amount_kas_memo">Отправлено %1$s KAS — %2$s</string>
     <string name="address_number">Адрес #%1$d</string>
     <string name="current">Текущий</string>
@@ -1164,7 +1150,6 @@
     <string name="hr_min">%1$d ч, %2$d мин</string>
     <string name="min">%1$d мин</string>
     <string name="could_not_check_addresses_try_again_when">Не удалось проверить адреса. Попробуйте снова, когда будет подключение.</string>
-    <string name="hidden">Скрытые (%1$d)</string>
     <string name="address_hidden_re_enable_it_in_address">Адрес скрыт. Снова включить его можно в разделе «Видимость адреса».</string>
     <string name="this_address_cant_be_hidden">Этот адрес нельзя скрыть.</string>
     <string name="previous_page">Предыдущая страница</string>
@@ -1180,10 +1165,6 @@
     <string name="opens_this_address_on_your_chosen_block">Открывает этот адрес в выбранном вами обозревателе блоков.</string>
     <string name="public_key_copied">Публичный ключ скопирован</string>
     <string name="private_key_copied_clipboard_will_clear_in">Приватный ключ скопирован. Буфер обмена очистится через 30 с.</string>
-    <string name="address_actions_2">Действия с адресом</string>
-    <string name="gives_this_address_a_label_of_your">Даёт этому адресу вашу собственную метку.</string>
-    <string name="puts_the_full_address_on_the_clipboard">Копирует полный адрес в буфер обмена.</string>
-    <string name="full_screen_for_scanning_with_another_device">На весь экран, для сканирования другим устройством.</string>
     <string name="hide_address">Скрыть адрес</string>
     <string name="removes_it_from_this_list_re_enable">Убирает его из этого списка. Снова включить его можно в разделе «Видимость адреса».</string>
     <string name="calculating">Расчёт...</string>
@@ -1250,9 +1231,6 @@
     <string name="n_days_ago">%1$d дн. назад</string>
     <string name="dm_notif_sent_voice">Отправил(а) голосовое сообщение</string>
     <string name="dm_notif_sent_photo">Отправил(а) фото</string>
-    <string name="group_notif_sent_voice">%1$s отправил(а) голосовое сообщение</string>
-    <string name="group_notif_removed_reaction_emoji">%1$s убрал(а) реакцию %2$s</string>
-    <string name="group_notif_removed_reaction">%1$s убрал(а) реакцию</string>
     <string name="nfc_err_unavailable">Этот телефон не может читать NFC-карты.</string>
     <string name="nfc_err_nfc_off">NFC выключен. Включите его в настройках телефона и попробуйте ещё раз.</string>
     <string name="nfc_err_timed_out">Карта не найдена вовремя. Попробуйте ещё раз и держите карту ровно у задней стороны телефона.</string>
@@ -1274,7 +1252,6 @@
     <string name="nfc_tap_prompt">Держите карту ровно у задней стороны телефона.</string>
     <string name="copy_link_subtitle">Копирует адрес в буфер обмена.</string>
     <string name="link_menu_title">Ссылка</string>
-    <string name="shared_file_menu_title">Общий файл</string>
     <string name="message_action_select_subtitle">Выбрать сразу несколько сообщений.</string>
     <string name="tap_to_load_preview">Нажмите, чтобы загрузить превью</string>
     <string name="something_went_wrong">Что-то пошло не так</string>
@@ -1346,7 +1323,6 @@
     <string name="couldnt_look_up_name_try_again">Сейчас не удаётся найти %1$s. Попробуйте ещё раз чуть позже.</string>
     <string name="this_is_the_public_half_of_this_address">Это открытая часть этого адреса. С её помощью ничего нельзя потратить.</string>
     <string name="address_number_is_ready">Адрес №%1$d готов.</string>
-    <string name="chess_menu_title">Шахматы</string>
     <string name="invite_this_contact_to_a_game_on_chain">Пригласить этот контакт на партию в блокчейне.</string>
     <string name="asks_to_open_an_encrypted_conversation">Предлагает открыть зашифрованную переписку.</string>
     <string name="handshake_sent_send_again">Запрос на общение отправлен - отправьте снова</string>
@@ -1368,7 +1344,6 @@
     <string name="cache_freed_detail">Освобождено %1$s. %2$s</string>
     <string name="clear_all_cache_title">Очистить весь кэш?</string>
     <string name="cache_frees_your_messages_are_not_touched">Освободит %1$s. Ваши сообщения, контакты и ключи не затрагиваются.</string>
-    <string name="kachat_link_menu_title">Ссылка KaChat</string>
     <string name="open_in_kachat">Открыть в K</string>
     <string name="opens_it_right_here_in_the_app">Открывает прямо здесь, в приложении.</string>
     <string name="nextcloud_upload_failed_sending_on_chain">Не удалось загрузить в Nextcloud — отправляем через блокчейн</string>
@@ -1565,7 +1540,6 @@
     <string name="token_send_to_chatting_subtitle">Переводит kUSDT с этого адреса на ваш адрес для чата.</string>
     <string name="token_swipe_up_to_combine">Смахните вверх, чтобы объединить</string>
     <string name="token_total_kas">Всего KAS</string>
-    <string name="token_view_address_in_explorer_subtitle">Этот адрес в обозревателе Kaspa.</string>
     <string name="token_view_the_vault">Открыть хранилище</string>
     <string name="token_visibility_derive_failed">Сейчас не удалось получить эти адреса. Вернитесь на страницу назад или снова откройте этот экран, чтобы повторить.</string>
     <string name="token_waiting_for_kas">Ждём, пока придут ваши KAS…</string>

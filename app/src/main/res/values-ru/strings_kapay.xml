@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">Меняется только название. Транзакции остаются на своих местах.</string>
     <string name="kp_open_in_explorer">Открыть в обозревателе</string>
     <string name="kp_open_trestly">Открыть Trestly</string>
-    <string name="kp_opens_address_on_explorer">Открывает этот адрес в выбранном обозревателе блоков.</string>
     <string name="kp_opens_transaction_on_explorer">Открывает эту транзакцию в обозревателе блоков.</string>
     <string name="kp_pool_shares">Доли пула</string>
     <string name="kp_portfolio_name_6d123">Название портфеля</string>
     <string name="kp_portfolio_value_37958">Стоимость портфеля</string>
-    <string name="kp_public_half_for_anyone">Открытая половина этого адреса — для всех, кто о ней попросит.</string>
     <string name="kp_range_1d">1Д</string>
     <string name="kp_range_1m">1М</string>
     <string name="kp_range_1w">1Н</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">Использован</string>
     <string name="kp_value_8dce1">Стоимость</string>
     <string name="kp_value_over_time_9c398">Стоимость во времени</string>
-    <string name="kp_view_public_key">Показать открытый ключ</string>
     <string name="kp_waiting_for_a_price_c88b2">Ожидание цены...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">Только просмотр. Отсюда нельзя тратить средства, но видны все адреса этого аккаунта.</string>
     <string name="kp_which_address_should_trestly_use">Какой адрес использовать в Trestly?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">Загрузите транзакции из файла.</string>
     <string name="pnc_import_sub">Выберите CSV-файл в вашем Nextcloud.</string>
     <string name="portfolio">Портфель</string>
-    <string name="portfolio_add_chatting_address">Добавить адрес чата</string>
-    <string name="portfolio_add_chatting_address_sub">Покупки и продажи вашего адреса чата и все сетевые комиссии, которые он заплатил.</string>
     <string name="portfolio_fees_count_loading">Транзакций: %1$d. Некоторые цены ещё загружаются.</string>
     <string name="portfolio_fees_count_priced">Транзакций: %1$d, по цене каждого дня.</string>
     <string name="portfolio_fees_counted">. Учтено сетевых комиссий: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">Транзакции</string>
     <string name="kp_compound_utxos_description_kc">Объединяет все UTXO этого адреса в один, чтобы для будущей отправки требовалось меньше входов.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">Другие ваши приложения с теми же словами показывают те же kUSDT и могут их отправлять. Обмен — здесь.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">Чтобы обменять KAS и kUSDT или добавить в пул, нажмите «Обменять стейблкоины» на вкладке «Кошелёк» и выберите kUSDT. Сайт Trestly откроется внутри K, подключённый к выбранному адресу.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Другие стейблкоины появятся здесь, когда K их добавит.</string>
     <string name="kp_on_trestly_inside_kachat_kc">На Trestly, внутри K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Показывает следующий неиспользованный адрес этого аккаунта.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">Выбрано: %1$s (UTXO: %2$d)</string>
     <string name="kp_something_went_wrong_kc">Что-то пошло не так</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">Это только удаляет его из списка отслеживания K. Это не влияет на устройство KasSigner или средства на нем.</string>
-    <string name="kp_token_empty_state_swap_kc">Получите его на новый адрес или купите через «Обменять стейблкоины» на вкладке «Кошелёк».</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly просит K:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Код пула Trestly не удалось запустить в K.</string>
     <string name="kp_trestly_pool_note_kc">Собрано и проверено собственным кодом Trestly внутри K. Если пул изменится раньше и даст меньше, K спросит снова; никогда меньше 99% этой котировки.</string>

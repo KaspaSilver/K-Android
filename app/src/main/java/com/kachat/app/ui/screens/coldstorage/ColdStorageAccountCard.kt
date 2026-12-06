@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -47,18 +48,22 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.services.ColdStorageManager
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelDotsLook
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelMenuDots
 import com.kachat.app.ui.screens.AddressCardActionButton
 import com.kachat.app.ui.screens.InlineRenameField
 import com.kachat.app.ui.screens.IosToasts
 import com.kachat.app.ui.screens.KachatFitText
 import com.kachat.app.ui.screens.balanceCardBackground
+import com.kachat.app.ui.screens.cardCorner
 import com.kachat.app.ui.screens.kaspaFiatText
 import com.kachat.app.ui.screens.managedKasAmount
 import com.kachat.app.ui.screens.rememberQrBitmapPainter
@@ -70,11 +75,25 @@ import com.kachat.app.util.IosHaptic
 import com.kachat.app.util.rememberHaptics
 import com.kachat.app.util.tr
 
+/** A card's red trash: its question and Remove in the app's panel beside it (iOS e36493c5
+ *  `ColdStorageRemoveButton`, owner 2026-12-03; an alert before). The screen draws [menu]. */
+@Composable
+internal fun ColdStorageRemoveButton(menu: PanelMenu, title: String, note: String, onRemove: () -> Unit) {
+    val remove = stringResource(R.string.remove)
+    val cancel = stringResource(R.string.cancel)
+    PanelMenuDots(menu, Modifier.cardCorner(), look = PanelDotsLook.TRASH, question = PanelMenu.Question(title, note)) {
+        listOf(
+            FloatingActionItem(remove, Icons.Filled.Delete, isDestructive = true, action = onRemove),
+            FloatingActionItem(cancel, Icons.Filled.Close),
+        )
+    }
+}
+
 /**
  * One Cold Storage account on Manage Addresses' card (iOS b49a021d `ColdStorageAccountCard`, owner
  * 2026-11-27): its name, balance ([sompi], "--" until known) and worth, then Copy kpub, kpub QR,
  * Rename and its receive notifications right on the card, a red trash at the top right
- * ([onRemove] asks first), and "Tap to View Addresses" (the whole card opens the account,
+ * (it asks in [removeMenu], then [onRemove]), and "Tap to View Addresses" (the whole card opens the account,
  * [onOpen]). Rename is in place: the name becomes a text field with the keyboard up, saved once
  * when the rename ends ([onRename]; an empty name keeps the old one; iOS d88891ea, audit
  * 2026-11-27 M6). There is no ⋮.
@@ -88,6 +107,7 @@ internal fun ColdStorageAccountCard(
     onShowKpubQr: () -> Unit,
     onToggleAlerts: () -> Unit,
     onRename: (String) -> Unit,
+    removeMenu: PanelMenu,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -137,15 +157,14 @@ internal fun ColdStorageAccountCard(
                 )
             }
             // Remove, on the card with the account's other actions (owner, 2026-11-27)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onRemove),
-            ) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.cold_remove_account), tint = Color.Red, modifier = Modifier.size(20.dp))
-            }
+            ColdStorageRemoveButton(
+                removeMenu,
+                // a question, naming the account (iOS b4ca4a7b, audit 2026-12-05-2 L19)
+                title = stringResource(R.string.pwb4_remove_cold_storage_account_q),
+                // K's watch list (iOS 148a5331)
+                note = account.name + "\n\n" + tr(R.string.kp_this_only_removes_it_from_kachat_watch_list_kc),
+                onRemove = onRemove,
+            )
         }
         KachatFitText(
             managedKasAmount(sompi),

@@ -30,13 +30,15 @@ import java.text.BreakIterator
 enum class Status(val raw: String) {
     /** `now < expiresAt`: resolves, everything works. */
     ACTIVE("active"),
-    /** `expiresAt <= now < expiresAt + grace`: no longer resolves; only the owner sees it, as
-     *  "renew to keep it". Nobody can take it. */
+    /** `expiresAt <= now < expiresAt + grace`: still resolves to its owner (sends to the name
+     *  still reach them, `NameServicesClient.resolveKachat`), and the owner sees "renew to keep
+     *  it". Nobody can take it. */
     GRACE("grace"),
     /** `now >= expiresAt + grace`, still unspent: anyone may reclaim it. */
     LAPSED("lapsed");
 
-    val resolves: Boolean get() = this == ACTIVE
+    /** A name in grace still resolves to its owner; only a lapsed one doesn't (iOS f5def5c8). */
+    val resolves: Boolean get() = this != LAPSED
 
     companion object {
         fun of(expiresAt: Long, graceMs: Long, nowMs: Long): Status = when {
@@ -183,6 +185,9 @@ data class Event(
     val years: Long? = null
 ) {
     val id: String get() = "$txId:$op:${name ?: ""}"
+
+    /** Sent to its own owner: how a username makes invites (INVITES.md, iOS 7e0a520b). It never left them. */
+    val isInvite: Boolean get() = op == "transfer" && from != null && from == to
 }
 
 // Label rule (KACHAT_NAMES.md section 7)
@@ -1694,12 +1699,12 @@ object IndexerApi {
      * Sompi as decimal strings; `last30d` once the indexer serves it (iOS 30eefd5b).
      */
     object NamesStatsJson {
-        class Fees(val total: String, val last7d: String?, val last30d: String?)
+        class Fees(val total: String, val last24h: String?, val last7d: String?, val last30d: String?)
 
         /** The `fees` object, or null when the indexer serves none. */
         fun parseFees(e: JsonElement): Fees? {
             val f = objectOf(e).obj("fees") ?: return null
-            return Fees(required(f.str("total"), "total"), f.str("last7d"), f.str("last30d"))
+            return Fees(required(f.str("total"), "total"), f.str("last24h"), f.str("last7d"), f.str("last30d"))
         }
     }
 

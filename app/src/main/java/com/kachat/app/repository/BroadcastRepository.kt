@@ -436,7 +436,12 @@ class BroadcastRepository @Inject constructor(
      *
      * `hasMore` is measured on the RAW rows, before reactions and edits are filtered out: those
      * are rows in the same table, so a window of N raw rows renders fewer than N bubbles, and
-     * counting the rendered ones would call a full window exhausted.
+     * counting the rendered ones would call a full window exhausted. The indexer having older
+     * history counts too (iOS a512e744 `hasOlderMessages`).
+     *
+     * Rows from before a gap the indexer hasn't filled yet stay out of sight until Load earlier
+     * messages reaches them: after a month away they sat right above today's, as if nothing were
+     * missing (iOS 345a03c3, audit 2026-12-03 L14).
      */
     fun getMessageWindow(channelName: String, limit: Int?): Flow<RoomWindow> {
         val network = networkSenderPattern()
@@ -445,23 +450,26 @@ class BroadcastRepository @Inject constructor(
         } else {
             // DESC + LIMIT takes the NEWEST n off the (channelName, blockTimestamp) index; the
             // screen wants them oldest-first, as the unwindowed query already returns them.
-            database.broadcastDao().getLatestMessagesForChannel(channelName, network, limit).map { it.asReversed() }
+            hiddenSendersIn(channelName).flatMapLatest { hidden ->
+                database.broadcastDao().getLatestMessagesForChannel(channelName, network, hidden, limit).map { it.asReversed() }
+            }
         }
-        return combine(rows, getHiddenSenders(), walletManager.activeAddressFlow) { messages, hidden, me ->
+        val olderEdge: Flow<Long?> = if (limit == null) flowOf(null) else olderHistoryEdge(channelName)
+        return combine(rows, getHiddenSenders(), walletManager.activeAddressFlow, olderEdge) { messages, hidden, me, edge ->
             val hiddenHere = hiddenAddressesIn(channelName, hidden)
             // And never two rows with one id: the room's LazyColumn is keyed by it, and a
             // duplicate key crashes Compose (iOS d0b819f - there it left a blank gap). The table's
             // primary key is the id, so this is a guard, not a cleanup.
             val seen = HashSet<String>(messages.size)
             val fresh = messages.filter {
-                seen.add(it.id) &&
+                seen.add(it.id) && RoomHistory.isPastGap(it.blockTimestamp, edge) &&
                     it.senderAddress !in hiddenHere && !isOtherAccountsUnsent(it, me) && isReadableContent(it.content)
             }
             // A long voice note is one bubble at its lowest-index part; its other parts aren't drawn.
             val voiceNotes = com.kachat.app.util.BroadcastVoiceParts.group(fresh)
             RoomWindow(
                 messages = if (voiceNotes.hiddenIds.isEmpty()) fresh else fresh.filter { it.id !in voiceNotes.hiddenIds },
-                hasMore = limit != null && messages.size >= limit,
+                hasMore = limit != null && (messages.size >= limit || edge != null),
                 voiceNotes = voiceNotes.notesByAnchorId,
                 anchorIdByPartId = voiceNotes.anchorIdByPartId,
                 byId = if (channelName in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS) emptyMap()
@@ -493,7 +501,10 @@ class BroadcastRepository @Inject constructor(
         // Only rows carrying the reaction marker are read (iOS `loadReactions` reads its own
         // store on change): the whole room, parsed, on every insert into any room was the cost.
         // [window]: the newest rows the screen shows, see [getMessageWindow].
-        val rows = database.broadcastDao().getReactionRowsForChannel(channelName, networkSenderPattern(), window).distinctUntilChanged()
+        val network = networkSenderPattern()
+        val rows = hiddenSendersIn(channelName)
+            .flatMapLatest { database.broadcastDao().getReactionRowsForChannel(channelName, network, it, window) }
+            .distinctUntilChanged()
         return combine(rows, getHiddenSenders(), walletManager.activeAddressFlow) { messages, hidden, me ->
             val hiddenHere = hiddenAddressesIn(channelName, hidden)
             val newestPerReactor = LinkedHashMap<Pair<String, String>, Pair<BroadcastMessageEntity, com.kachat.app.util.MessageReactionContent>>()
@@ -538,7 +549,9 @@ class BroadcastRepository @Inject constructor(
         // they name. Room re-runs the query on any change to the table, so a target arriving
         // after its edit still lands - which is why these rows are not deduplicated (the result
         // is, below).
-        val rows = database.broadcastDao().getEditRowsForChannel(channelName, networkSenderPattern(), window)
+        val network = networkSenderPattern()
+        val rows = hiddenSendersIn(channelName)
+            .flatMapLatest { database.broadcastDao().getEditRowsForChannel(channelName, network, it, window) }
         return combine(rows, getHiddenSenders(), walletManager.activeAddressFlow) { editRows, hidden, me ->
             val hiddenHere = hiddenAddressesIn(channelName, hidden)
             val edits = editRows.mapNotNull { row ->
@@ -612,6 +625,16 @@ class BroadcastRepository @Inject constructor(
             }
         }
     }
+
+    /** Whether [sender] is blocked, or hidden in [rawRoom] (iOS 7d1617b9 `isHidden(_:inRoom:)`,
+     *  audit 2026-12-04 M13): a message that @'s you is pushed whatever the room's bell, so every
+     *  path that shows one asks who wrote it. */
+    suspend fun isHidden(sender: String, rawRoom: String): Boolean =
+        isHiddenIn(MessageProtocol.normalizeChannelName(rawRoom), sender, getHiddenSenders().first())
+
+    /** The senders left out in [channelName], for the reads that leave them out in SQL. */
+    private fun hiddenSendersIn(channelName: String): Flow<List<String>> =
+        getHiddenSenders().map { hiddenAddressesIn(channelName, it).toList() }.distinctUntilChanged()
 
     /** Blocks an account from a room's sender sheet: the same list as a post's Block, which also
      *  supersedes a mute. */
@@ -764,6 +787,21 @@ class BroadcastRepository @Inject constructor(
             rows.filter { it.channelName.isEmpty() || it.channelName == channelName }
                 .map { it.senderAddress }
                 .toSet()
+
+        /** [hiddenAddressesIn] for one [sender] as a push names them. Pure. */
+        fun isHiddenIn(channelName: String, sender: String, rows: List<HiddenBroadcastSenderEntity>): Boolean {
+            val address = sender.trim()
+            return hiddenAddressesIn(channelName, rows).any { it.equals(address, ignoreCase = true) }
+        }
+
+        /** The registration's `hidden_broadcast_senders` (PUSH_EXTENSIONS.md 2): the rooms the push
+         *  service watches for this phone, and every room someone is hidden in, its bell off or not:
+         *  a message that @'s you is pushed whatever the bell (audit 2026-12-04 M13). Each with the
+         *  people hidden there and the ones blocked everywhere; rooms with none left out. Pure. */
+        fun hiddenSendersByRoom(watchedRooms: Collection<String>, rows: List<HiddenBroadcastSenderEntity>): Map<String, List<String>> =
+            (watchedRooms + rows.map { it.channelName }.filter { it.isNotEmpty() }).toSortedSet()
+                .associateWith { hiddenAddressesIn(it, rows).sorted() }
+                .filterValues { it.isNotEmpty() }
 
         /** A message row, not a reaction or an edit (both are rows of the same table). A cheap
          *  substring check first: the type marker has to be there for either to parse, and most
@@ -1836,6 +1874,7 @@ class BroadcastRepository @Inject constructor(
         base: String,
         channelName: String,
         turn: WalletTurn,
+        onFirstMiss: Boolean = false,
     ) {
         val channel = MessageProtocol.normalizeChannelName(channelName)
         if (channel in FeaturedBroadcastChannels.SERVICE_CHANNELS || channel in FeaturedBroadcastChannels.HIDDEN_INDEXER_ROOMS) return
@@ -1854,7 +1893,7 @@ class BroadcastRepository @Inject constructor(
             .map { it.id }
         // The first read after the room opens, or a Rooms list check, removes on one miss: the
         // reader is looking at it now. Background reads keep the second miss.
-        val needed = IndexerAbsence.missesNeeded(firstMissRemovesChannels.remove(channel))
+        val needed = IndexerAbsence.missesNeeded(onFirstMiss || firstMissRemovesChannels.remove(channel))
         val gone = absenceStrikes.strike(channel, considered, onPage, needed = needed)
         if (gone.isEmpty()) return
         if (!removeMessages(channel, gone) || !isCurrentWallet(turn)) return
@@ -2212,19 +2251,19 @@ class BroadcastRepository @Inject constructor(
         return if (interrupted) -1 else fetched
     }
 
-    /** Whether the indexer has history of [channelName] older than what was paged in (iOS a512e744
-     *  `hasOlderMessages`). */
-    fun hasOlderHistory(channelName: String): Flow<Boolean> {
+    /** Where the indexer's history of [channelName] older than what was paged in starts; null when
+     *  it has none, or isn't known to (iOS a512e744 `olderHistoryCursor`). */
+    private fun olderHistoryEdge(channelName: String): Flow<Long?> {
         val channel = MessageProtocol.normalizeChannelName(channelName)
-        return olderHistory.cursors.map { channel in it }.distinctUntilChanged()
+        return olderHistory.cursors.map { it[channel] }.distinctUntilChanged()
     }
 
     /**
      * Pages older history in from the indexer until the room's newest [wanted] rows hold no gap,
      * at most [RoomHistory.PAGES_PER_LOAD] pages (iOS a512e744 `loadOlderMessages`): from the
      * indexer's edge, not from the oldest row held, so a phone that was away for months gets the
-     * gap behind its old rows filled. Nothing is read while the phone holds that much already, and
-     * nothing is removed here. False when the indexer (or the sender check) didn't answer.
+     * gap behind its old rows filled. Nothing is read while the phone holds that much already.
+     * False when the indexer (or the sender check) didn't answer.
      */
     suspend fun loadOlderHistory(channelName: String, wanted: Int): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val channel = MessageProtocol.normalizeChannelName(channelName)
@@ -2232,7 +2271,8 @@ class BroadcastRepository @Inject constructor(
         for (step in 0 until RoomHistory.PAGES_PER_LOAD) {
             val before = olderHistory.before(channel) ?: break
             val api = indexerApi(channel) ?: break
-            val oldestInWindow = database.broadcastDao().nthNewestBlockTimestamp(channel, networkSenderPattern(), wanted - 1)
+            val hidden = hiddenSendersIn(channel).first()
+            val oldestInWindow = database.broadcastDao().nthNewestBlockTimestamp(channel, networkSenderPattern(), hidden, wanted - 1)
             if (!isCurrentWallet(turn) || !RoomHistory.needsPage(oldestInWindow, before)) break
             val page = try {
                 indexerPage(api, channel, 200, before, isBackfill = true)
@@ -2245,10 +2285,15 @@ class BroadcastRepository @Inject constructor(
             }
             if (!isCurrentWallet(turn)) break
             val rows = page.messages.orEmpty()
-            if (rows.isNotEmpty() && isAppWideIndexer(indexerBaseUrl(channel))) {
+            val base = indexerBaseUrl(channel)
+            if (rows.isNotEmpty() && isAppWideIndexer(base)) {
                 com.kachat.app.services.IndexerTrackedRooms.markServed(channel)
             }
             val admitted = admitIndexerRows(channel, rows, stillWanted = { isCurrentWallet(turn) })
+            if (!isCurrentWallet(turn)) break
+            // a page the reader asked for may never be read again: what it doesn't have goes now
+            // (iOS 345a03c3, audit 2026-12-03 L12)
+            dropRowsTheIndexerNoLongerHas(rows, before = before, base = base, channelName = channel, turn = turn, onFirstMiss = true)
             if (!isCurrentWallet(turn)) break
             // Rows whose sender couldn't be verified yet (the REST API had no answer) were left
             // out: the same page again on the next tap, a few times before passing over them, as
@@ -2544,7 +2589,8 @@ class BroadcastRepository @Inject constructor(
      * Builds and submits one room message: a zero-amount self-send carrying
      * `kchat:1:bcast:<room>:<content>`, from this account's chatting address. A send that finds no
      * coin free yet throws [NoCoinFreeYetException] (iOS `isNoConfirmedInputsError`). [stillWanted]
-     * is asked right before the send: false (the account changed) sends nothing.
+     * is asked right before the send and again once its turn comes behind other sends: false (the
+     * account changed, or Log Out) sends nothing.
      */
     private suspend fun submitBroadcast(
         channelName: String,
@@ -2560,11 +2606,15 @@ class BroadcastRepository @Inject constructor(
                 amountSompi = 0,
                 payloadBytes = payloadBytes,
                 feeRateOverride = feeRateOverride,
+                stillWanted = stillWanted,
             )
         } catch (e: com.kachat.app.services.SendOutcomeUnknownException) {
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: com.kachat.app.services.SendAccountChangedException) {
+            // its turn came after Log Out or a switch (iOS f5def5c8, audit 2026-12-05 L12)
+            throw SenderChangedException()
         } catch (e: Exception) {
             if (com.kachat.app.services.ChatPaymentSender.isNoConfirmedInputsError(e.message)) throw NoCoinFreeYetException()
             throw e
@@ -2612,10 +2662,12 @@ class BroadcastRepository @Inject constructor(
             deliveryStatus = "pending"
         )
         database.broadcastDao().insertMessage(pendingRow)
-        // Asked again right before the send: an account switch meanwhile sends nothing (iOS 077d777).
-        val stillWanted: (() -> Boolean)? = expectedSender?.let { expected ->
-            { runCatching { walletManager.getAddress() }.getOrNull() == expected }
-        }
+        // Asked again right before the send, and again at its turn behind other sends: an account
+        // switch or Log Out meanwhile sends nothing (iOS 077d777). Every room send, not only chess's:
+        // it is never signed by another account than the one it was shown for, however long it
+        // waits (iOS f5def5c8 `expectedSender ?? shown.walletAddress`, audit 2026-12-05 L12).
+        val sender = expectedSender ?: myAddress
+        val stillWanted: () -> Boolean = { isStillSignedIn(sender) }
         try {
             val txId = submitBroadcast(channelName, content, feeRateOverride, stillWanted)
             pendingSendsThisRun.remove(pendingId)
@@ -2629,7 +2681,10 @@ class BroadcastRepository @Inject constructor(
                     channelName = channelName,
                     senderAddress = myAddress,
                     content = content,
-                    blockTimestamp = System.currentTimeMillis(),
+                    // A room's own message keeps the time it was shown with, so its bubble is known for the one that
+                    // flew and the room doesn't scroll again when it turns Sent (iOS f5def5c8, audit 2026-12-05 L7);
+                    // the arena's take the time they went out.
+                    blockTimestamp = if (isServiceRoom) System.currentTimeMillis() else pendingRow.blockTimestamp,
                     deliveryStatus = "sent"
                 )
             )
@@ -2759,6 +2814,8 @@ class BroadcastRepository @Inject constructor(
             ensureSufficientBalanceForVoiceParts(channelName, built, myAddress)
             built
         }
+        // the check took a while: never this account's parts in another's room (iOS f5def5c8, audit 2026-12-05 M5)
+        if (!isStillSignedIn(myAddress)) throw SenderChangedException()
 
         val dao = database.broadcastDao()
         val start = System.currentTimeMillis()
@@ -2857,16 +2914,19 @@ class BroadcastRepository @Inject constructor(
      * stays pending and is sent again by itself after a wait ([scheduleNoCoinRetry], iOS
      * `handleSendFailure`): false. Throws when it failed (the row is then Failed, or Not confirmed
      * for an unknown outcome). [keepTime]: the sent row keeps the pending row's time, so a voice
-     * note's parts keep their order; otherwise it takes the send's.
+     * note's parts keep their order; otherwise it takes the send's, in the arena only (iOS f5def5c8 L7).
      */
     private suspend fun sendPendingRow(row: BroadcastMessageEntity, keepTime: Boolean, deferNoCoin: Boolean): Boolean {
         val dao = database.broadcastDao()
         try {
-            val txId = submitBroadcast(row.channelName, row.content)
+            // only from the account it was shown for, at its turn too (iOS f5def5c8, audit 2026-12-05 L12)
+            val txId = submitBroadcast(row.channelName, row.content, stillWanted = { isStillSignedIn(row.senderAddress) })
             clearNoCoinRetryState(row.id)
             senderVerifier.rememberOwnBroadcast(txId, row.senderAddress)
             dao.deleteMessage(row.id)
-            val sentAt = if (keepTime) row.blockTimestamp else System.currentTimeMillis()
+            // a room's own message keeps its shown time too; only the arena's take the send's (iOS f5def5c8 L7)
+            val sentAt = if (keepTime || row.channelName !in FeaturedBroadcastChannels.SERVICE_CHANNELS) row.blockTimestamp
+                else System.currentTimeMillis()
             dao.insertMessage(row.copy(id = txId, blockTimestamp = sentAt, deliveryStatus = "sent"))
             return true
         } catch (e: com.kachat.app.services.SendOutcomeUnknownException) {
@@ -2989,7 +3049,8 @@ class BroadcastRepository @Inject constructor(
             android.util.Log.w("BroadcastRepository", "Voice note balance precheck unavailable, continuing send", e)
             return
         }
-        val available = utxos.sumOf { it.utxoEntry.amount }
+        // a nonsense node total says nothing: the send goes on and fails on its own (iOS f5def5c8 `addingSaturated`, audit 2026-12-05 L19)
+        val available = com.kachat.app.util.UtxoMath.checkedTotal(utxos.map { it.utxoEntry.amount }) ?: return
         if (available <= 0L) throw NoCoinFreeYetException()
         val required = totalFee + VOICE_NOTE_DUST_THRESHOLD_SOMPI
         if (available < required) {

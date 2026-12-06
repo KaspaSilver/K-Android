@@ -95,12 +95,33 @@ class ChatRepository @Inject constructor(
     private val photoUnlockStore: com.kachat.app.services.PhotoUnlockStore,
     /** Typed drafts, which go with the account ([wipeAllLocalDataForAddress]). */
     private val draftStore: com.kachat.app.services.DraftStore,
+    /** Kaspa Gifts' notes to oneself are read here ([KaspaGiftNote]). Lazy: it sends through
+     *  WalletService, which itself depends on this. */
+    private val kaspaGiftsLazy: dagger.Lazy<com.kachat.app.services.covenants.KaspaGiftManager>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
 
     /** One sync at a time - see [syncMessages]. Declared before the poll loop in init uses it. */
     private val syncMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** Goes up with every sign-in, sign-out and change of account. A sync belongs to the one it
+     *  started under: the account that was left must not use up the next one's first sync (iOS
+     *  345a03c3, audit 2026-12-03 M16). 0 until the signed-in account is known. */
+    private val signInEpoch = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** The [signInEpoch] the full sync running now is for; -1 with none running. */
+    @Volatile
+    private var fullSyncEpoch = -1
+
+    /** Where each account's history ends and live traffic begins ([loadLiveBaseline]). */
+    private val liveBaselines = LiveBaselines()
+
+    init {
+        scope.launch {
+            walletManager.signedInAddressFlow.collect { signInEpoch.value = signInEpoch.value + 1 }
+        }
+    }
 
     init {
         // A hidden request rings once its sender's name is known (Who Can Message You?, audit
@@ -151,6 +172,8 @@ class ChatRepository @Inject constructor(
             var lastCatchUpAt = 0L
             var lastPassEndAt = 0L
             var returnedToFront = false
+            // The sign-in all of the above is about.
+            var passesFor = signInEpoch.first { it > 0 }
             while (true) {
                 // Guarded: this loop runs for the whole process lifetime, and one uncaught throw
                 // (a DataStore read, a Room call outside the per-item guards) would kill it and
@@ -161,6 +184,15 @@ class ChatRepository @Inject constructor(
                         nextSweepAt = 0L
                         lastCatchUpAt = 0L
                         continue
+                    }
+                    // Another account, even when its sign-out went by unseen between two looks (the
+                    // account menu signs out and in within a frame): its own catch-up first (M16).
+                    val epoch = signInEpoch.value
+                    if (epoch != passesFor) {
+                        passesFor = epoch
+                        nextSweepAt = 0L
+                        lastCatchUpAt = 0L
+                        consecutiveIndexerFailures = 0
                     }
                     if (!notificationHelper.isAppInForeground) {
                         val mode = backgroundPollMode()
@@ -202,8 +234,9 @@ class ChatRepository @Inject constructor(
                     }
                     returnedToFront = false
                     sawIndexerErrorThisCycle = false
+                    var ran = true
                     try {
-                        runPollPass(pass)
+                        ran = runPollPass(pass)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -217,23 +250,27 @@ class ChatRepository @Inject constructor(
                     _syncTrouble.value = consecutiveIndexerFailures >= SYNC_TROUBLE_AFTER_FAILED_CYCLES
                     val endedAt = System.currentTimeMillis()
                     lastPassEndAt = endedAt
-                    if (pass != PollPass.OPEN_CHAT) {
+                    if (pass != PollPass.OPEN_CHAT && !ran) {
+                        // It read nothing for this account (the last one's sync still held the
+                        // turn, or no indexer yet), so it isn't done: again in a moment.
+                        nextSweepAt = endedAt + ChatPollSchedule.SKIPPED_PASS_RETRY_MS
+                    } else if (pass != PollPass.OPEN_CHAT) {
                         if (pass == PollPass.CATCH_UP) lastCatchUpAt = endedAt
                         val interval = ChatPollSchedule.sweepIntervalMs(
                             com.kachat.app.services.ForegroundBeat.intervalMs, pushState.isActive, consecutiveIndexerFailures
                         )
                         nextSweepAt = ChatPollSchedule.nextSweepAt(endedAt, interval)
                     }
-                    // Until the next sweep, or the open chat's next tick; opening a chat or
-                    // leaving the app ends the wait early.
+                    // Until the next sweep, or the open chat's next tick; opening a chat, leaving
+                    // the app or a change of account ends the wait early.
                     val tickAt = if (notificationHelper.currentContactId != null) {
                         endedAt + ChatPollSchedule.openChatTickMs(meteredNetwork.isMetered, consecutiveIndexerFailures)
                     } else Long.MAX_VALUE
                     val waitMs = minOf(tickAt, nextSweepAt) - System.currentTimeMillis()
                     if (waitMs > 0) {
                         kotlinx.coroutines.withTimeoutOrNull(waitMs) {
-                            combine(notificationHelper.currentContactIdFlow, notificationHelper.appForegroundFlow) { open, foreground ->
-                                !foreground || (open != null && tickAt == Long.MAX_VALUE)
+                            combine(notificationHelper.currentContactIdFlow, notificationHelper.appForegroundFlow, signInEpoch) { open, foreground, signIn ->
+                                !foreground || signIn != epoch || (open != null && tickAt == Long.MAX_VALUE)
                             }.first { it }
                         }
                     }
@@ -262,10 +299,12 @@ class ChatRepository @Inject constructor(
         BACKGROUND,
     }
 
-    /** One pass of the poll loop. Skipped while a full sync runs: that one reads everything. */
-    private suspend fun runPollPass(pass: PollPass) {
-        if (!syncMutex.tryLock()) return
-        try {
+    /** One pass of the poll loop. Skipped while a full sync runs: that one reads everything. False
+     *  when this account still needs the pass: the full sync running was started for another
+     *  sign-in, or [runSync] stopped before its end. */
+    private suspend fun runPollPass(pass: PollPass): Boolean {
+        if (!syncMutex.tryLock()) return fullSyncEpoch == signInEpoch.value
+        return try {
             runSync(pass)
         } finally {
             syncMutex.unlock()
@@ -369,6 +408,11 @@ class ChatRepository @Inject constructor(
 
     /** Per contact: first message time and whether you ever sent anything (Message Requests). */
     fun getContactMessageStats(): Flow<List<com.kachat.app.services.database.ContactMessageStats>> = contactMessageStatsShared
+
+    /** Each chat's newest message time in [walletAddress], for the push registration's order. */
+    suspend fun latestMessageTimes(walletAddress: String): Map<String, Long> =
+        database.messageDao().getLatestMessagePerContact(walletAddress, MessageEntity.HIDDEN_PLACEHOLDERS)
+            .first().associate { it.contactId to it.blockTimestamp }
 
     /** The active wallet's Message Requests state; re-emits on any change. */
     fun chatRequestStateFlow(): Flow<ChatRequestState> = chatRequestStore.stateFlow()
@@ -515,7 +559,7 @@ class ChatRepository @Inject constructor(
         if (myAddress.isEmpty() || api == null) return
         // Called straight from a handshake push too (a process the poll loop never synced in):
         // the baseline must be this account's before anything is filed (audit C2).
-        if (liveBaselineMs == Long.MAX_VALUE) liveBaselineMs = settingsRepository.liveNotificationBaseline(myAddress)
+        if (!liveBaselines.isKnown(myAddress)) loadLiveBaseline(myAddress)
         // Only the indexer can look a tag up: while it's down the block stream finds them instead
         // ([runInboxBlockScan]), and that isn't a failed read.
         if (com.kachat.app.services.IndexerHealth.isDown.value) return
@@ -772,6 +816,9 @@ class ChatRepository @Inject constructor(
         val destination = toAddress.trim()
         if (destination.isBlank() || txId.isBlank()) return
         if (isOwnAccountAddress(destination) || isOwnSpendingAddress(destination)) return
+        // A script address (a Kaspa Gift's, a covenant's): a contract, never a chat, as the payment sync
+        // has it ([isKachatContractTransaction], iOS `isScriptAddress`).
+        if (com.kachat.app.services.ColdStorageManager.isScriptHashAddress(destination)) return
         if (!isActiveWalletAddress(myAddress)) return
         watchPaymentDestination(destination)
         // Refused (or not added) - no chat to file the send in.
@@ -795,8 +842,8 @@ class ChatRepository @Inject constructor(
     /**
      * Opens (or starts) the 1:1 chat with a KaChat bot, the way Kaspa Hub > KaChat Bots does it
      * (iOS `KaChatBotCard.open`, 82ab31d / 5fcf755). Starting it accepts it, so the bot's replies
-     * land in the chat, not in Message Requests; [name] (the bot's) is the contact's name until the
-     * person renames it. A chat deleted before starts again: the deletion's block is lifted, but
+     * land in the chat, not in Message Requests; [name] (the bot's) is the contact's name, always
+     * (iOS 7e0a520b). A chat deleted before starts again: the deletion's block is lifted, but
      * what came before it stays deleted - the tombstone stays as the history floor (iOS
      * `clearDeletionTombstone`), unlike a deliberate [addContact], which drops it.
      * @return false when there is no wallet, or the contact was refused.
@@ -808,7 +855,7 @@ class ChatRepository @Inject constructor(
         if (existing == null) {
             val created = ContactEntity(id = address, walletAddress = myAddress, alias = name, knsName = null, publicKeyHex = null)
             if (!addContact(created)) return false
-        } else if (existing.alias.isNullOrBlank()) {
+        } else if (existing.alias != name) {
             addContact(existing.copy(alias = name))
         }
         acceptChat(address)
@@ -943,6 +990,13 @@ class ChatRepository @Inject constructor(
      * @return false when the add was refused.
      */
     suspend fun addContact(contact: ContactEntity, deliberate: Boolean = false): Boolean {
+        // One chat per person (iOS c86b75ca): the row's key is the address as text, so the same one
+        // in capitals (a compact QR code's, an archive's) would be a second person in the list.
+        val address = KaspaAddress.normalizedCase(contact.id.trim())
+        if (address != contact.id) return addContact(contact.copy(id = address), deliberate)
+        // A bot's name is its own, whatever it's set to (iOS 7e0a520b `Contact.alias` didSet).
+        val botName = com.kachat.app.models.KaChatBot.name(address)
+        if (botName != null && contact.alias != botName) return addContact(contact.copy(alias = botName), deliberate)
         val refused = if (deliberate) isActiveWalletAddress(contact.id) else isOwnAccountAddress(contact.id)
         if (refused) {
             Log.w("ChatRepository", "Refusing to add one of the user's own accounts as a contact")
@@ -1047,13 +1101,12 @@ class ChatRepository @Inject constructor(
             try {
                 database.messageDao().deleteSyncCursorsForContact(contactId, walletAddress)
                 // Pinned to the wallet the activation happened under. If the user switched accounts
-                // in the meantime, stop: liveBaselineMs below is process-wide and the poll loop
-                // owns it for the active account. The cursors are already cleared, so the next
-                // sweep under that account finishes the job.
+                // in the meantime, stop: the cursors are already cleared, so the next sweep under
+                // that account finishes the job.
                 val active = try { walletManager.getAddress() } catch (e: Exception) { null }
                 if (active != walletAddress) return@launch
                 val api = networkService.indexerApi.value ?: return@launch
-                liveBaselineMs = settingsRepository.liveNotificationBaseline(walletAddress)
+                loadLiveBaseline(walletAddress)
                 syncContextualMessages(walletAddress, api, onlyContactIds = setOf(contactId))
             } catch (e: Exception) {
                 Log.w("ChatRepository", "History re-scan for ${contactId.takeLast(8)} failed", e)
@@ -1143,7 +1196,7 @@ class ChatRepository @Inject constructor(
 
     /** [walletAddress]: the account a send or sync captured (audit C4/C5); null = the active one. */
     suspend fun getContact(id: String, walletAddress: String? = null): ContactEntity? {
-        return database.contactDao().getContact(id, walletAddress ?: walletManager.getAddress())
+        return database.contactDao().getContact(KaspaAddress.normalizedCase(id.trim()), walletAddress ?: walletManager.getAddress())
     }
 
     suspend fun insertMessage(message: MessageEntity) {
@@ -1683,7 +1736,7 @@ class ChatRepository @Inject constructor(
         // audit 2026-12-01-2 M9)
         val api = networkService.indexerApi.value
             ?: throw IllegalStateException(appContext.getString(com.kachat.app.R.string.chats46_resync_indexer_unavailable))
-        liveBaselineMs = settingsRepository.liveNotificationBaseline(address)
+        loadLiveBaseline(address)
 
         syncHandshakes(address, api)
         syncOutgoingHandshakes(address, api)
@@ -1737,6 +1790,7 @@ class ChatRepository @Inject constructor(
         settingsRepository.setHandshakeSyncCursor(address, 0L)
         settingsRepository.setHandshakeOutSyncCursor(address, 0L)
         settingsRepository.clearLiveNotificationBaseline(address)
+        liveBaselines.forget(address)
         // Everything else this device keeps per account (iOS bfe9f022, Delete Account removes all
         // local data): Message Requests, learned aliases, pushes not stored yet, notice bubbles,
         // when photos unlock, contact notes, pins and held payments.
@@ -1763,10 +1817,14 @@ class ChatRepository @Inject constructor(
     /**
      * See [AppSettingsRepository.liveNotificationBaseline]: anything on-chain older than this
      * is history being backfilled (e.g. right after an account import) — inserted as read and
-     * never notified. Long.MAX_VALUE until the first sweep resolves it, so nothing can slip a
-     * notification out before the baseline is known.
+     * never notified. Until an account's is loaded everything counts as history, so nothing
+     * can slip a notification out before it is known. One per account ([LiveBaselines]): a single
+     * one let a sync still running across an account switch judge the old account's messages by
+     * the new one's, and its past messages came back unread (iOS 345a03c3 `historyFloorMs`).
      */
-    private var liveBaselineMs: Long = Long.MAX_VALUE
+    private suspend fun loadLiveBaseline(address: String) {
+        liveBaselines.set(address, settingsRepository.liveNotificationBaseline(address))
+    }
 
     /**
      * One conversation's new messages, now - run when a 1:1 chat is entered. The poll loop's
@@ -1777,7 +1835,7 @@ class ChatRepository @Inject constructor(
         if (onboardingGate.isHeld) return
         val myAddress = try { walletManager.getAddress() } catch (e: Exception) { return }
         val api = networkService.indexerApi.value ?: return
-        liveBaselineMs = settingsRepository.liveNotificationBaseline(myAddress)
+        loadLiveBaseline(myAddress)
         // An opened chat spins from the start, whatever the fetch brings back (iOS
         // fetchNewMessages(forActiveOnly:)).
         setChatFetchState(ChatFetchState.LOADING, contactId)
@@ -1797,6 +1855,14 @@ class ChatRepository @Inject constructor(
     /** Fetches running per contact, and the contacts one of them failed for. Guards the state too. */
     private val chatFetchCounts = HashMap<String, Int>()
     private val chatFetchFailed = HashSet<String>()
+
+    /** Another account: none of the last one's marks - a bot's "failed" showed on the next
+     *  account (iOS f5def5c8 `ChatFetchStates.reset`, audit 2026-12-05 L15). A fetch still
+     *  running settles its own chat when it ends. */
+    fun resetChatFetchStates(): Unit = synchronized(chatFetchCounts) {
+        chatFetchFailed.clear()
+        if (_chatFetchStates.value.isNotEmpty()) _chatFetchStates.value = emptyMap()
+    }
 
     /** Publishes only a real change: every chat list row reads this map. */
     private fun setChatFetchState(state: ChatFetchState?, address: String): Unit = synchronized(chatFetchCounts) {
@@ -1892,7 +1958,14 @@ class ChatRepository @Inject constructor(
      * sync running is skipped; a full sync waits for the pass in flight.
      */
     suspend fun syncMessages() {
-        syncMutex.withLock { runSync(pass = null) }
+        syncMutex.withLock {
+            fullSyncEpoch = signInEpoch.value
+            try {
+                runSync(pass = null)
+            } finally {
+                fullSyncEpoch = -1
+            }
+        }
     }
 
     /** Where the sweep's rotating slice resumes ([ChatPollSchedule.window]). */
@@ -1908,15 +1981,19 @@ class ChatRepository @Inject constructor(
     @Volatile
     private var provisionalRepairDueAt = Long.MAX_VALUE
 
-    /** [pass] is a poll-loop pass ([PollPass]); null is a full sync. */
-    private suspend fun runSync(pass: PollPass?) {
+    /** [pass] is a poll-loop pass ([PollPass]); null is a full sync. False when it did not get to
+     *  its end for the account it started under: nothing to read from, or the account was left,
+     *  which is checked after every phase (iOS 345a03c3, audit 2026-12-03 M16). */
+    private suspend fun runSync(pass: PollPass?): Boolean {
+        val epoch = signInEpoch.first { it > 0 }
         // Every other caller (pull-to-refresh, the sync worker, push handling) is held too - the
         // wizard is exclusive. The post-wizard initial sync releases the gate before running.
-        if (onboardingGate.isHeld) return
+        if (onboardingGate.isHeld) return false
         // Signed out: the account stays on the device for signing back in, but nothing is fetched
         // or announced for it until then (iOS logout stops the sync; bfe9f022).
-        if (walletManager.isLoggedOut) return
-        val myAddress = try { walletManager.getAddress() } catch (e: Exception) { return }
+        if (walletManager.isLoggedOut) return false
+        val myAddress = try { walletManager.getAddress() } catch (e: Exception) { return false }
+        fun isStillWanted() = signInEpoch.value == epoch && !walletManager.isLoggedOut && isActiveWalletAddress(myAddress)
         val full = pass == null
         // A sweep of any kind, as opposed to the open chat's tick.
         val sweeping = pass != PollPass.OPEN_CHAT
@@ -1928,10 +2005,10 @@ class ChatRepository @Inject constructor(
             provisionalRepairDueAt = Long.MAX_VALUE
             repairStuckProvisionalMessages(myAddress)
         }
-        val api = networkService.indexerApi.value ?: return
+        val api = networkService.indexerApi.value ?: return false
         // Any phase below that fails to read the indexer bumps this (see [noteIndexerError]).
         val indexerErrorsBefore = indexerErrorCount.get()
-        liveBaselineMs = settingsRepository.liveNotificationBaseline(myAddress)
+        loadLiveBaseline(myAddress)
 
         // Once per account per process (audit S15): it is a write transaction every time.
         if (full || selfConversationEnsured.add(myAddress.lowercase())) ensureSelfConversation(myAddress)
@@ -1939,18 +2016,23 @@ class ChatRepository @Inject constructor(
 
         // Handshakes and the inbox once per sweep, not on the open chat's tick (audit S1).
         if (sweeping) syncHandshakes(myAddress, api)
+        if (!isStillWanted()) return false
         // Outgoing handshakes are a bootstrap read (iOS fetchHandshakesOnly): full syncs and the
         // catch-up sweep at start and on return only.
         if (full || pass == PollPass.CATCH_UP) syncOutgoingHandshakes(myAddress, api)
+        if (!isStillWanted()) return false
         // People writing to us for the first time, without a handshake (Message Requests) - its
         // own cursor, its own phase.
         if (sweeping) syncInbox(myAddress, api)
+        if (!isStillWanted()) return false
         // Messages a push told us about that are not stored yet (iOS 60c9fd0).
         ingestPushedMessages(myAddress, api)
+        if (!isStillWanted()) return false
         // Saved-handshake notes: re-create chats that never had a handshake after a fresh
         // import, and write the notes still missing (iOS fe45704). Full syncs only.
         if (full) contactNotesLazy.get().syncNotesInBackground()
         syncContextualMessages(myAddress, api, pollPass = pass)
+        if (!isStillWanted()) return false
         // Payments once per sweep on the poll path, with a small page: the endpoint is
         // full-transactions (inputs + outputs + payloads resolved server-side — by far the
         // heaviest GET in the cycle) and has no cursor.
@@ -1979,13 +2061,14 @@ class ChatRepository @Inject constructor(
         // chats. Only one in which every phase read the indexer, for the account it started
         // under, settles last run's sends (iOS: `syncSucceeded && isFullFetch`).
         val fullFetch = full || pass == PollPass.CATCH_UP
-        val stillActive = runCatching { walletManager.getAddress() }.getOrNull() == myAddress
-        if (fullFetch && stillActive && indexerErrorCount.get() == indexerErrorsBefore) {
+        if (!isStillWanted()) return false
+        if (fullFetch && indexerErrorCount.get() == indexerErrorsBefore) {
             failPendingSendsFromBeforeThisRun(myAddress)
         }
         // After this launch's first sync: old chats whose first messages are no longer stored
         // stay ordinary chats (iOS 60c9fd0).
         if (grandfatheredWallets.add(myAddress.lowercase())) grandfatherPreexistingChats(myAddress)
+        return true
     }
 
     /** Wallets [grandfatherPreexistingChats] has run for after a sync, this launch. */
@@ -2071,7 +2154,7 @@ class ChatRepository @Inject constructor(
             // A process FCM started in the background never ran the poll loop's sync, so the
             // baseline was still "unknown" (Long.MAX_VALUE) and every pushed message was filed as
             // read backfill: no unread badge (audit C2). Load it as every sync entry point does.
-            liveBaselineMs = settingsRepository.liveNotificationBaseline(myAddress)
+            loadLiveBaseline(myAddress)
             val now = System.currentTimeMillis()
             val pending = pushedMessageQueue.entries(myAddress)
             val done = mutableSetOf<String>()
@@ -2243,8 +2326,8 @@ class ChatRepository @Inject constructor(
         }
     }
 
-    /** True when [blockTime] predates this account's first sync on this device — backfilled history, not live traffic. */
-    private fun isBackfill(blockTime: Long?): Boolean = (blockTime ?: 0L) < liveBaselineMs
+    /** True when [blockTime] predates [wallet]'s first sync on this device — backfilled history, not live traffic. */
+    private fun isBackfill(blockTime: Long?, wallet: String): Boolean = liveBaselines.isHistory(blockTime, wallet)
 
     private suspend fun syncHandshakes(myAddress: String, api: KasiaIndexerApi) {
         // block_time cursor — see AppSettingsRepository.handshakeSyncCursor's doc comment. Only
@@ -2345,13 +2428,16 @@ class ChatRepository @Inject constructor(
         val privateKey = accountKey(myAddress) ?: return false
         val decryptedJson = MessageProtocol.decrypt(encryptedMessage, privateKey)
         val payload = try { gson.fromJson(decryptedJson, HandshakePayload::class.java) } catch (e: Exception) { null }
-        val theirAlias = payload?.alias
-        // Every alias they announce is kept, not just this latest one - see PeerAliasStore.
-        theirAlias?.let { peerAliasStore.add(myAddress, sender, it) }
+        // Audit 2026-12-05 M3: only a plausible alias (up to 32 letters, digits, '-' or '_', as iOS
+        // f5def5c8) is taken; any other is ignored, so it is never queried, stored or shown.
+        val theirAlias = payload?.alias?.trim()?.takeIf { com.kachat.app.services.PeerAliasPolicy.isValid(it) }
 
         val senderPubKeyHex = KaspaAddress.decode(sender).second.joinToString("") { "%02x".format(it) }
         val existing = database.contactDao().getContact(sender, myAddress)
         val newStatus = deriveIncomingHandshakeStatus(existing?.conversationStatus, existing?.handshakeComplete ?: false, payload?.isResponse ?: false)
+        // Every alias they announce is kept, not just this latest one - see PeerAliasStore. Only
+        // the newest 16 per chat, accepted or not (audit 2026-12-05 M3, iOS f5def5c8).
+        theirAlias?.let { peerAliasStore.add(myAddress, sender, it) }
 
         val updatedContact =
             (existing ?: ContactEntity(id = sender, walletAddress = myAddress, alias = null, knsName = null, publicKeyHex = null))
@@ -2366,7 +2452,7 @@ class ChatRepository @Inject constructor(
         // reason to re-read their earlier window. See [noteConversationActivated].
         noteConversationActivated(existing, updatedContact)
 
-        val backfill = isBackfill(handshake.blockTime)
+        val backfill = isBackfill(handshake.blockTime, myAddress)
         insertMessage(
             MessageEntity(
                 id = handshake.txId,
@@ -2514,7 +2600,7 @@ class ChatRepository @Inject constructor(
     ): Int {
         // Safety net for an entry point that didn't load it (audit C2): "unknown" would file
         // every live message as read backfill.
-        if (liveBaselineMs == Long.MAX_VALUE) liveBaselineMs = settingsRepository.liveNotificationBaseline(myAddress)
+        if (!liveBaselines.isKnown(myAddress)) loadLiveBaseline(myAddress)
         val pollShaped = pollPass != null
         // In the background without push: incoming only - no own sends, no alias discovery (A3).
         val incomingOnly = pollPass == PollPass.BACKGROUND
@@ -2921,6 +3007,8 @@ class ChatRepository @Inject constructor(
         ownSendsHandled.add(handledKey)
         // A call message an older build sent: dropped like anyone else's (iOS 7c5c22e3).
         if (com.kachat.app.util.CallSignal.isCallSignal(plaintext)) return
+        // Nor is a gift's note a message, to whoever it went (iOS bbb15042).
+        if (com.kachat.app.services.covenants.KaspaGiftNote.isNote(plaintext)) return
 
         val edit = com.kachat.app.util.MessageEdit.parseOrNull(plaintext)
         val reaction = if (edit == null) MessageReaction.parseOrNull(plaintext) else null
@@ -3127,12 +3215,22 @@ class ChatRepository @Inject constructor(
             return
         }
 
+        // A gift's note to oneself is never a bubble (iOS bbb15042, MESSAGING.md "Kaspa Gifts"). One of
+        // ours, given from another phone or before the words were typed in here, can then come back from
+        // here; from anyone else it's a forgery, dropped too.
+        if (com.kachat.app.services.covenants.KaspaGiftNote.isNote(plaintext)) {
+            if (contact.id == myAddress) {
+                com.kachat.app.services.covenants.KaspaGiftNote.parse(plaintext)?.let { kaspaGiftsLazy.get().noteOwn(it, message.blockTime) }
+            }
+            return
+        }
+
         // KaChat has no calls (iOS 7c5c22e3): another client's call messages (call_invite,
         // call_request, call_response, call_end) are dropped here, before they can become a
         // bubble, an unread or a notification.
         if (com.kachat.app.util.CallSignal.isCallSignal(plaintext)) return
 
-        val backfill = isBackfill(message.blockTime)
+        val backfill = isBackfill(message.blockTime, myAddress)
         // A later-arriving part of a long voice note or multi-part photo (iOS 7c5c22e3): the
         // note is one message, so only its first part to arrive counts as unread and notifies.
         val laterPart = contact.id != myAddress && isLaterMediaPart(contact.id, myAddress, message.txId, plaintext, message.blockTime)
@@ -3453,7 +3551,7 @@ class ChatRepository @Inject constructor(
         val unverified = !isOutgoing && status == "warning"
         val text = if (unverified) com.kachat.app.util.PaymentPoolProtocol.tokenUnverifiedText(KaspaUnit.symbol)
             else noticeBubbleText(notice.amountSompi, memo, isOutgoing)
-        val backfill = isBackfill(blockTime)
+        val backfill = isBackfill(blockTime, myAddress)
         val isRead = isOutgoing || backfill || moving?.isRead == true || notificationHelper.isViewingContact(contact.id)
         val dao = database.messageDao()
         // A received notice's bubble is that notice's to confirm (its chain check): the generic
@@ -3746,7 +3844,7 @@ class ChatRepository @Inject constructor(
         }
         if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return
         if (!com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(contact.id)) return
-        val backfill = isBackfill(blockTime)
+        val backfill = isBackfill(blockTime, myAddress)
         // the generic payment code leaves it to this notice to confirm
         noticeBubbleStore.mark(myAddress, txId)
         val inserted = dao.insertIfAbsent(
@@ -4272,7 +4370,7 @@ class ChatRepository @Inject constructor(
             }
         }
 
-        val backfill = isBackfill(blockTime)
+        val backfill = isBackfill(blockTime, myAddress)
         // A payment_notice's bubble is that notice's to confirm (iOS df1ecfb, IOS-083 run 11): one
         // filed while this ran (the sync's exists check is behind the awaits above) stays as it is.
         if (noticeBubbleStore.isNoticeBubble(myAddress, tx.transactionId) &&
@@ -4415,9 +4513,10 @@ class ChatRepository @Inject constructor(
     private suspend fun nodeConfirmsIncomingPayment(txId: String, address: String, amount: Long): Boolean {
         if (amount <= 0) return false
         val utxos = nodePoolManagerLazy.get().getUtxosByAddress(address) ?: return false
-        val paid = utxos
+        // a nonsense total never confirms anything (iOS f5def5c8 `addingSaturated`, audit 2026-12-05 L19)
+        val paid = com.kachat.app.util.UtxoMath.checkedTotal(utxos
             .filter { it.outpoint.transactionId.equals(txId, ignoreCase = true) }
-            .sumOf { it.utxoEntry.amount }
+            .map { it.utxoEntry.amount }) ?: return false
         return paid == amount
     }
 
@@ -4607,6 +4706,7 @@ class ChatRepository @Inject constructor(
         if (txId.isBlank() || !isActiveWalletAddress(wallet) || !inboxScanInFlight.add(txId)) return
         try {
             if (database.messageDao().exists(txId, wallet)) return
+            if (!liveBaselines.isKnown(wallet)) loadLiveBaseline(wallet)
             val sender = tx.outputsList.firstOrNull()?.let { output ->
                 KaspaAddress.addressFromScriptPublicKey(output.scriptPublicKey.scriptPublicKey)
             } ?: return

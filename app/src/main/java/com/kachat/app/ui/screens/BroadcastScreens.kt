@@ -3,6 +3,7 @@ package com.kachat.app.ui.screens
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -16,7 +17,12 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import com.kachat.app.ui.components.messageHold
+import com.kachat.app.ui.components.sendFlightField
+import androidx.compose.ui.graphics.graphicsLayer
+import com.kachat.app.ui.components.rememberMessageHold
 import androidx.compose.ui.semantics.contentDescription
 import com.kachat.app.ui.theme.IosRoundedFontFamily
 import com.kachat.app.ui.theme.iosGlass
@@ -104,6 +110,7 @@ import com.kachat.app.util.MessageReply
 import com.kachat.app.util.TextLinkify
 import com.kachat.app.util.VoiceMessage
 import com.kachat.app.viewmodels.BroadcastViewModel
+import com.kachat.app.viewmodels.ChatViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,7 +120,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Broadcast room share links (`kachat://broadcast/<channel>`,
- * `https://kachat.app/broadcast/<channel>`) land here — from an inbound system intent
+ * `https://share.kdigitalfreedom.app/broadcast/<channel>`) land here — from an inbound system intent
  * (MainActivity) or from a tap on an in-app invite card ([openKaChatLink]). MainShell watches
  * [pendingChannel] and navigates; a room the user isn't in yet is joined only once they say so
  * (iOS 824a30bb: [PublicChatLinkRouter] and the Chats list's handoff ask first).
@@ -242,6 +249,8 @@ internal fun PublicChatRow(
 internal fun publicRoomPreview(raw: String): String {
     // A reply reads as its own text (iOS `MessageReplyCodec.previewText`), then the rules below.
     val content = com.kachat.app.util.MessageReply.parseOrNull(raw)?.text ?: raw
+    // a gift link opens the gift: never shown in a row (iOS bbb15042)
+    com.kachat.app.util.MessageReply.giftPreview(content)?.let { return it }
     com.kachat.app.util.InlineMediaSniff.mimeType(content)?.let { mime ->
         return when {
             mime.startsWith("audio/") -> com.kachat.app.util.tr(R.string.audio_message)
@@ -286,37 +295,42 @@ fun BroadcastChannelScreen(
         com.kachat.app.models.FeaturedBroadcastChannels.isIndexerTracked(channelName)
     }
     var showOwnRoomExplainer by remember { mutableStateOf(false) }
-    /** The bell in the top-right corner: this room's notifications, on a sheet. */
+    /** The bell in the top-right corner: this room's notifications, in the app's panel. */
     var showNotifySheet by remember { mutableStateOf(false) }
     val joinedRooms by broadcastViewModel.joinedChannels.collectAsState()
     val roomNotifyEnabled = joinedRooms.firstOrNull { it.channelName == channelName }?.notifyEnabled == true
-    // The bell's sheet: what notifications do in this room, and the switch (iOS eff5c09).
+    // The panel behind the bell (iOS 4b37172c, owner 2026-12-05; a half sheet before, iOS eff5c09):
+    // what notifications do in this room, and the switch, Cancel last (a tap outside).
     if (showNotifySheet) {
-        ActionSheetContainer(
-            title = "#$channelName",
-            subtitle = if (roomNotifyEnabled) {
-                if (isIndexedRoom) stringResource(R.string.kpui_room_notified_closed)
-                else stringResource(R.string.kpui_room_notified_open)
-            } else {
-                stringResource(R.string.kpui_room_not_notified)
-            },
-            onDismiss = { showNotifySheet = false },
-        ) {
-            ActionSheetRow(
-                icon = if (roomNotifyEnabled) Icons.Default.NotificationsOff else Icons.Default.Notifications,
-                title = if (roomNotifyEnabled) stringResource(R.string.kpui_turn_off_notifications) else stringResource(R.string.kpui_turn_on_notifications),
-                subtitle = if (roomNotifyEnabled) {
-                    stringResource(R.string.kpui_no_notification_room)
-                } else if (isIndexedRoom) {
-                    stringResource(R.string.kpui_notifies_closed)
+        com.kachat.app.ui.components.PanelQuestion(
+            question = com.kachat.app.ui.components.PanelMenu.Question(
+                "#$channelName",
+                if (roomNotifyEnabled) {
+                    if (isIndexedRoom) stringResource(R.string.kpui_room_notified_closed)
+                    else stringResource(R.string.kpui_room_notified_open)
                 } else {
-                    stringResource(R.string.kpui_notifies_open)
+                    stringResource(R.string.kpui_room_not_notified)
                 },
-            ) {
-                broadcastViewModel.setNotifyEnabled(channelName, !roomNotifyEnabled)
-                showNotifySheet = false
-            }
-        }
+            ),
+            choices = listOf(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    if (roomNotifyEnabled) stringResource(R.string.kpui_turn_off_notifications) else stringResource(R.string.kpui_turn_on_notifications),
+                    if (roomNotifyEnabled) Icons.Default.NotificationsOff else Icons.Default.Notifications,
+                    hint = if (roomNotifyEnabled) {
+                        stringResource(R.string.kpui_no_notification_room)
+                    } else if (isIndexedRoom) {
+                        stringResource(R.string.kpui_notifies_closed)
+                    } else {
+                        stringResource(R.string.kpui_notifies_open)
+                    },
+                    showsHint = true,
+                ) {
+                    broadcastViewModel.setNotifyEnabled(channelName, !roomNotifyEnabled)
+                },
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+            ),
+            onDone = { showNotifySheet = false },
+        )
     }
     if (showOwnRoomExplainer) {
         ActionSheetContainer(
@@ -498,19 +512,21 @@ fun BroadcastChannelScreen(
     val nextcloudAccount by broadcastViewModel.nextcloudAccount.collectAsState()
     var showVoiceRouteSheet by remember { mutableStateOf(false) }
     var voiceViaNextcloud by remember { mutableStateOf(false) }
+    // A Don't Allow just stops, as in groups: someone who has only now said no isn't told again (iOS 5d533a44
+    // `VoiceNoteRecorder.start`).
     val recordAudioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) broadcastViewModel.startVoiceRecording(channelName, viaNextcloud = voiceViaNextcloud)
-        // iOS PublicChatAudioRecorder's failure, shown as the room's toast: the sentence the 1:1
-        // and group mics say (iOS 46bde0ad, audit 2026-12-01-2 M9).
-        else IosToasts.show(com.kachat.app.util.tr(R.string.allow_microphone_access_in_settings_to_record_voice), durationMs = IosToastDuration.LONG)
     }
+    // Access off: say so and how to turn it on, as groups do (iOS f5def5c8, audit 2026-12-05 M4).
+    var deniedMediaAccess by remember { mutableStateOf<com.kachat.app.util.MediaAccess?>(null) }
+    com.kachat.app.util.MediaAccessAlert(deniedMediaAccess) { deniedMediaAccess = null }
     val startVoiceRecordingIfPermitted = { viaNextcloud: Boolean ->
         voiceViaNextcloud = viaNextcloud
         if (broadcastViewModel.voiceRecordingSupported) {
             if (ContextCompat.checkSelfPermission(micContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 broadcastViewModel.startVoiceRecording(channelName, viaNextcloud = viaNextcloud)
             } else {
-                recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                com.kachat.app.util.MediaAccess.MICROPHONE.request(micContext, recordAudioPermissionLauncher) { deniedMediaAccess = it }
             }
         }
     }
@@ -536,6 +552,10 @@ fun BroadcastChannelScreen(
     // (iOS `keepInPlaceAfterOlderLoad`), rather than at the start of the new batch. Declared here:
     // the scroll to the newest below stands aside while it is set.
     var keepInPlaceId by remember(channelName) { mutableStateOf<String?>(null) }
+    // Someone's message that just came grows in as the list rises to it (iOS fb6829bf `ChatArrivals`).
+    val arrivals = remember(channelName) { com.kachat.app.ui.components.ChatArrivals() }
+    arrivals.see(messages.takeLast(12).map { it.id to (myAddress == null || it.senderAddress != myAddress) })
+    val roomView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(channelName, messages.lastOrNull()?.id) {
         if (messages.isEmpty()) return@LaunchedEffect
         if (!hasPositionedAtLatest) {
@@ -554,8 +574,18 @@ fun BroadcastChannelScreen(
             // Someone reading further up stays where they are; your own message still brings
             // you down to it (iOS e5a9b11).
             val mine = myAddress != null && messages.last().senderAddress == myAddress
-            if (mine || (lastVisible >= messages.size - 3 + listOffset && !listState.isScrollInProgress)) {
-                listState.animateScrollToItem(messages.size - 1 + listOffset)
+            val lastRow = messages.size - 1 + listOffset
+            if (mine && com.kachat.app.models.MessageEntity.isProvisionalId(messages.last().id)) {
+                // just sent: its bubble flies in and the list goes with it; the plain scroll when it
+                // can't (iOS 7e0a520b `SendFlight.land`)
+                com.kachat.app.ui.components.SendFlight.land(listState) { listState.animateScrollToItem(lastRow) }
+            } else if (mine && com.kachat.app.ui.components.SendFlight.hasJustFlown(messages.last().blockTimestamp)) {
+                // only its id changed, as it went out (iOS 7e0a520b)
+            } else if (!mine && arrivals.hasNew && lastVisible >= messages.size - 3 + listOffset && !listState.isScrollInProgress) {
+                // someone's, just come: it grows in as the list rises to it (iOS fb6829bf `arrive`)
+                com.kachat.app.ui.components.SendFlight.arrive(listState, roomView) { listState.animateScrollToItem(lastRow) }
+            } else if (mine || (lastVisible >= messages.size - 3 + listOffset && !listState.isScrollInProgress)) {
+                listState.animateScrollToItem(lastRow)
             }
         }
     }
@@ -564,6 +594,11 @@ fun BroadcastChannelScreen(
     // older history runs it; the newest message showing is what "at the bottom" means.
     LaunchedEffect(channelName, messages.firstOrNull()?.id) {
         if (messages.isEmpty() || !hasPositionedAtLatest || keepInPlaceId != null) return@LaunchedEffect
+        // just sent: its flight moves the list (iOS 7e0a520b)
+        val newest = messages.last()
+        if (myAddress != null && newest.senderAddress == myAddress &&
+            com.kachat.app.models.MessageEntity.isProvisionalId(newest.id)
+        ) return@LaunchedEffect
         val lastVisibleKey = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.key
         if (lastVisibleKey == messages.last().id && !listState.isScrollInProgress) {
             listState.scrollToItem(messages.size - 1 + listOffset)
@@ -760,6 +795,8 @@ fun BroadcastChannelScreen(
             // takes this header's height as its top content padding, not as a clip.
             val headerTapBand = remember { ChatHeaderTapBandState() }
             val headerBackground = LocalAppColors.current.background
+            // the header, then the slim funding banner under it (iOS 4b37172c)
+            Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -835,6 +872,18 @@ fun BroadcastChannelScreen(
                     }
                 }
             }
+            // Nothing on the Chatting Address: the banner under the header, as in 1:1 (owner,
+            // 2026-12-05); it stays while its Buy flow is open (iOS 4b37172c)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = fundingGate.active || com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence.isOpen,
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(250)) { -it } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250)),
+                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(250)) { -it } +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250)),
+            ) {
+                ChatFundingBanner()
+            }
+            }
         },
         bottomBar = {
             // iOS: the compose bar floats over the list as a bottom safe-area inset - the
@@ -867,13 +916,7 @@ fun BroadcastChannelScreen(
                     .imePadding()
                     .padding(bottom = 2.dp)
             ) {
-            // the card stays while its Buy Kaspa flow is open, or the flow closes with it (iOS 824a30bb)
-            if (fundingGate.active || com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence.isOpen) {
-                ZeroBalanceFundingCard(
-                    walletAddress = fundingGate.chattingAddress,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-                )
-            }
+            // the funding card over the composer is the slim banner under the header now (iOS 4b37172c)
             // iOS composeBar: VStack(spacing: 8), padded 16 by 8.
             Column(
                 modifier = Modifier
@@ -933,8 +976,11 @@ fun BroadcastChannelScreen(
                         onCancel = { broadcastViewModel.cancelReply() },
                     )
                 }
-                if (voiceRecordingState.status != BroadcastViewModel.VoiceRecordingStatus.IDLE) {
-                    val encoding = voiceRecordingState.status == BroadcastViewModel.VoiceRecordingStatus.ENCODING
+                if (voiceRecordingState.isActive) {
+                    val status = voiceRecordingState.status
+                    val encoding = status == ChatViewModel.VoiceRecordingStatus.ENCODING
+                    val recording = status == ChatViewModel.VoiceRecordingStatus.RECORDING
+                    val ready = status == ChatViewModel.VoiceRecordingStatus.READY
                     if (showFeeEstimate && estimatedFee != null) {
                         ComposerFeePill(
                             feeSompi = estimatedFee,
@@ -961,7 +1007,30 @@ fun BroadcastChannelScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (encoding) {
+                            if (ready) {
+                                // "Audio ready" with play / pause, as 1:1 and groups (iOS 5d533a44)
+                                Icon(
+                                    if (voiceRecordingState.previewPlaying) Icons.Default.PauseCircle else Icons.Default.PlayCircle,
+                                    contentDescription = stringResource(if (voiceRecordingState.previewPlaying) R.string.kpui_pause else R.string.kpui_play),
+                                    tint = KaspaTeal,
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clickable { broadcastViewModel.toggleVoicePreview() },
+                                )
+                                // "00:12" for a ready note, "00:04/00:12" while its preview plays (iOS `previewLabel`)
+                                val label = if (voiceRecordingState.previewPlaying) {
+                                    "${voiceNoteClock(voiceRecordingState.previewPositionMs)}/${voiceNoteClock(voiceRecordingState.previewDurationMs)}"
+                                } else {
+                                    voiceNoteClock(voiceRecordingState.previewDurationMs)
+                                }
+                                Text(
+                                    text = "${stringResource(R.string.audio_ready)} • $label",
+                                    color = LocalAppColors.current.textPrimary,
+                                    fontSize = 17.sp,
+                                    maxLines = 1,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                )
+                            } else if (encoding) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
@@ -980,9 +1049,9 @@ fun BroadcastChannelScreen(
                                     } else 0f,
                                 )
                                 Text(
-                                    // After a call or another app took the microphone: stopped
-                                    // where it got to, still there to send or throw away (iOS b78fdb0).
-                                    text = "${stringResource(if (voiceRecordingState.wasInterrupted) R.string.pc_rooms54_recording_stopped else R.string.pc_room_voice_recording)} " +
+                                    // after a call took the microphone: stopped where it got to, still there to stop
+                                    // and send (iOS f5def5c8, audit 2026-12-05 L11)
+                                    text = "${stringResource(if (voiceRecordingState.interrupted) R.string.pc_rooms54_recording_stopped else R.string.pc_room_voice_recording)} " +
                                         "${formatRecordingTime(voiceRecordingState.elapsedMs)} / ${formatRecordingTime(voiceRecordingState.maxMs)}",
                                     color = LocalAppColors.current.textPrimary,
                                     fontSize = 17.sp,
@@ -997,16 +1066,24 @@ fun BroadcastChannelScreen(
                                 tint = LocalAppColors.current.danger,
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .clickable(enabled = !encoding) { broadcastViewModel.cancelVoiceRecording() },
+                                    // at any stage, an encode too (iOS 5d533a44)
+                                    .clickable { broadcastViewModel.cancelVoiceRecording() },
                             )
                         }
+                        // While recording it stops (so does 2:50), and once there's a preview it sends, as 1:1 and
+                        // groups (iOS 5d533a44); it says what it does (iOS 5d9bb760, audit 2026-12-01 L33).
                         RoomComposerSquareButton(
-                            // iOS 5d9bb760 (audit 2026-12-01 L33): says what it sends.
-                            contentDescription = stringResource(R.string.c54_send_voice_message),
+                            contentDescription = stringResource(if (recording) R.string.c54_stop_recording else R.string.c54_send_voice_message),
                             enabled = !encoding,
-                            onClick = { broadcastViewModel.stopAndSendVoiceRecording(channelName) },
+                            onClick = {
+                                when {
+                                    recording -> broadcastViewModel.stopVoiceRecording()
+                                    ready -> broadcastViewModel.sendVoiceRecording(channelName)
+                                    else -> {}
+                                }
+                            },
                         ) {
-                            RoomSendGlyph(enabled = !encoding)
+                            if (recording) RoomStopGlyph() else RoomSendGlyph(enabled = !encoding)
                         }
                     }
                 } else {
@@ -1070,6 +1147,7 @@ fun BroadcastChannelScreen(
                                     RoomComposerFieldDecoration(
                                         placeholder = stringResource(R.string.kpui_message_room_placeholder, channelName),
                                         showPlaceholder = composerText.isEmpty(),
+                                        text = composerText,
                                         innerTextField = inner,
                                     )
                                 },
@@ -1091,7 +1169,6 @@ fun BroadcastChannelScreen(
                                         showVoiceRouteSheet = false
                                         startVoiceRecordingIfPermitted(viaNextcloud)
                                     },
-                                    onBack = { showVoiceRouteSheet = false },
                                     onDismiss = { showVoiceRouteSheet = false },
                                 )
                             }
@@ -1110,6 +1187,8 @@ fun BroadcastChannelScreen(
                                         if (editing != null) {
                                             broadcastViewModel.sendEdit(channelName, editing.id, messageText)
                                         } else {
+                                            // its bubble flies from the text field, never for an edit (iOS 7e0a520b)
+                                            com.kachat.app.ui.components.SendFlight.expect()
                                             broadcastViewModel.sendBroadcast(channelName, messageText)
                                         }
                                         broadcastViewModel.setMessageText("")
@@ -1374,13 +1453,98 @@ fun BroadcastChannelScreen(
                         // 1:1's identical rule. Copy and the full-text dialog keep everything.
                         internalLinkMatch != null
                     val messageReactions = reactionsByTxIdState.roomEntry(message.id) ?: emptyList()
-                    var showMenu by remember { mutableStateOf(false) }
-                    // The link a long-press landed on, for its own Open / Copy sheet.
-                    var linkMenuUrl by remember { mutableStateOf<String?>(null) }
-                    // Who reacted to this message, when the reader asks from the long-press menu.
+                    // Who reacted to this message, when the reader asks from the hold's menu.
                     var showReactions by remember { mutableStateOf(false) }
                     val clipboardManager = LocalClipboardManager.current
                     val menuContext = LocalContext.current
+                    // A KaChat link opens its screen in the app, any other the browser.
+                    val openLinkAnywhere: (String) -> Unit = { url ->
+                        val internal = KaChatLink.parse(url)
+                        if (internal != null) openKaChatLink(menuContext, internal) else uriHandler.openUri(url)
+                    }
+                    // Held, the bubble lifts with its menu (iOS 345a03c3 `messageActions { bubbleActions }`;
+                    // a half sheet of tiles before).
+                    val hold = rememberMessageHold {
+                        buildList<com.kachat.app.ui.components.FloatingActionItem> {
+                            add(MessageActions.reply(menuContext) { broadcastViewModel.startReplyTo(message) })
+                            // Your own delivered text messages only - the same gate 1:1 and group chats use.
+                            if (isMine && message.deliveryStatus == "sent" &&
+                                com.kachat.app.util.MessageEdit.isEditable(message.content)) {
+                                add(
+                                    MessageActions.edit(menuContext) {
+                                        broadcastViewModel.startEditing(message)
+                                        broadcastViewModel.setMessageText(
+                                            com.kachat.app.util.MessageEdit.unwrappedText(message.content)
+                                        )
+                                    }
+                                )
+                            }
+                            // The message's first web link, opened or copied from here only - a plain tap on
+                            // it does nothing (iOS bubbleActions, `firstLink`).
+                            val firstLink = if (voiceContent != null) null
+                            else TextLinkify.findUrls(displayContent).firstOrNull {
+                                it.uri.startsWith("http://", ignoreCase = true) ||
+                                    it.uri.startsWith("https://", ignoreCase = true)
+                            }?.uri
+                            if (firstLink != null) {
+                                addAll(
+                                    MessageActions.forLink(
+                                        menuContext,
+                                        firstLink,
+                                        open = { openLinkAnywhere(firstLink) },
+                                        copy = { clipboardManager.setText(AnnotatedString(firstLink)) },
+                                    )
+                                )
+                            }
+                            // Not for a voice note: its text is the encoded audio (iOS offers it only with no
+                            // voice payload).
+                            if (voiceContent == null) {
+                                add(
+                                    MessageActions.copyMessage(menuContext) {
+                                        clipboardManager.setText(AnnotatedString(displayContent))
+                                        // iOS PublicChatChannelView: "Message copied." for 3 s.
+                                        IosToasts.show(com.kachat.app.util.tr(R.string.kpui_message_copied), durationMs = IosToastDuration.LONG)
+                                    }
+                                )
+                            }
+                            if (!isMine) {
+                                add(MessageActions.report(menuContext) { reportRoomMessage(message.id, message.senderAddress, displayContent) })
+                            }
+                            // Delete for Everyone (iOS 2026-11-25): your own delivered message, not a voice
+                            // note (a long one is several sends).
+                            if (isMine && message.deliveryStatus == "sent" && voiceNote == null && voiceContent == null &&
+                                com.kachat.app.repository.PushBannerFetch.isTxIdShaped(message.id) &&
+                                channelName !in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS) {
+                                add(MessageActions.deleteForEveryone(menuContext) { deleteTarget = message })
+                            }
+                            when (translationState) {
+                                is com.kachat.app.services.PostTranslationService.TranslationState.Translated ->
+                                    if (showsOriginal) {
+                                        add(MessageActions.showTranslation(menuContext) { broadcastViewModel.showTranslation(translationKey) })
+                                    } else {
+                                        add(MessageActions.showOriginal(menuContext) { broadcastViewModel.showOriginal(translationKey) })
+                                    }
+                                com.kachat.app.services.PostTranslationService.TranslationState.Translating,
+                                is com.kachat.app.services.PostTranslationService.TranslationState.Unavailable -> Unit
+                                null, com.kachat.app.services.PostTranslationService.TranslationState.Failed ->
+                                    if (considersTranslation && isTranslatable) {
+                                        add(
+                                            MessageActions.translate(menuContext, broadcastViewModel.readerLanguageName()) {
+                                                broadcastViewModel.translateMessage(translationKey, displayContent)
+                                            }
+                                        )
+                                    }
+                            }
+                            add(MessageActions.explorer(menuContext) { uriHandler.openUri(kaspaExplorer.txUrl(message.id)) })
+                            // Retry, then Reactions last, as iOS bubbleActions orders them.
+                            if (isMine && shownDeliveryStatus == "failed") add(MessageActions.retry(menuContext, retryMessage))
+                            // The pill on the bubble shows WHICH emoji; it has no room to say how many or from
+                            // whom. This does.
+                            if (messageReactions.isNotEmpty()) {
+                                add(MessageActions.reactions(menuContext, messageReactions.size) { showReactions = true })
+                            }
+                        }
+                    }
 
                     LaunchedEffect(message.senderAddress) {
                         broadcastViewModel.ensureSenderProfileFetched(message.senderAddress)
@@ -1405,6 +1569,11 @@ fun BroadcastChannelScreen(
                         if (message.id == highlightedMessageId) KaspaTeal.copy(alpha = 0.18f) else Color.Transparent,
                         label = "messageHighlight"
                     )
+                    // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
+                    com.kachat.app.ui.components.SentFlightRow(
+                        id = message.id, time = message.blockTimestamp, isOutgoing = isMine, body = message.content,
+                        arrivals = arrivals,
+                    ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1469,7 +1638,7 @@ fun BroadcastChannelScreen(
                                 val originalEdit = editsByTxIdState.roomEntry(original?.id)
                                 val quotePreview = remember(original, originalEdit, replyContent.replyToPreview) {
                                     if (original == null) {
-                                        strippingRoomBidiControls(replyContent.replyToPreview)
+                                        strippingRoomBidiControls(replyContent.shownPreview)
                                     } else {
                                         val edited = originalEdit?.let {
                                             com.kachat.app.util.MessageEdit.apply(it.text, original.content)
@@ -1517,14 +1686,15 @@ fun BroadcastChannelScreen(
                                     )
                                 }
                             }
-                            Box {
+                            // (a link's card has its own hold)
+                            Box(if (isEntirelyInternalLinkMessage || loneLinkPreviewUrl != null) Modifier else Modifier.messageHold(hold)) {
                                 if (voiceNote != null) {
                                     // One bubble for the whole note: gapless across its parts,
                                     // one scrubber, "Receiving… N of M" (iOS 1b15521).
                                     RoomVoiceNoteBubble(
                                         note = voiceNote,
                                         isMine = isMine,
-                                        onLongPress = { showMenu = true },
+                                        onLongPress = { hold.lift() },
                                         onDoubleClick = { QuickReactionBarState.activeId = message.id },
                                     )
                                 } else if (voiceContent != null) {
@@ -1538,7 +1708,7 @@ fun BroadcastChannelScreen(
                                     RoomVoiceNoteBubble(
                                         note = singlePart,
                                         isMine = isMine,
-                                        onLongPress = { showMenu = true },
+                                        onLongPress = { hold.lift() },
                                         onDoubleClick = { QuickReactionBarState.activeId = message.id },
                                     )
                                 } else if (displayContent.length > MESSAGE_TEXT_TRUNCATION_THRESHOLD) {
@@ -1556,7 +1726,7 @@ fun BroadcastChannelScreen(
                                                 com.kachat.app.util.UsernameMention.mentionsMe(shownText, myAddress))
                                             .combinedClickable(
                                                 onClick = { showFullText = true },
-                                                onLongClick = { showMenu = true },
+                                                onLongClick = { hold.lift() },
                                                 onDoubleClick = { QuickReactionBarState.activeId = message.id }
                                             )
                                             .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -1613,9 +1783,9 @@ fun BroadcastChannelScreen(
                                         autoFetch = true,
                                     )
                                 } else {
-                                    // A plain tap on a link here does nothing: a room's senders are
-                                    // anonymous, so a link opens only from the long-press menu's
-                                    // Open Link (iOS `tapOpensLink: false`, PublicChatChannelView).
+                                    // A tap or a hold on a link lifts the message with Open Link and
+                                    // Copy Link, as in every chat; a tap never opens it by itself
+                                    // (iOS e15d1503, owner 2026-12-06).
                                     // Sent bubbles are teal with black text/links for contrast —
                                     // matches 1:1/group chats' treatment of the same case.
                                     val linkColor = if (isMine) LocalAppColors.current.onOutgoingBubble else KaspaTeal
@@ -1669,215 +1839,47 @@ fun BroadcastChannelScreen(
                                             onTextLayout = { bodyLayout = it },
                                             modifier = Modifier
                                                 .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                .semantics { onLongClick { hold.lift(); true } }
                                                 .pointerInput(annotatedBody) {
                                                     detectTapGestures(
-                                                        // On a link: Open / Copy for that link (iOS
-                                                        // onLinkLongPress → LinkActionsSheet).
-                                                        // Anywhere else: the message's menu.
+                                                        // On a link: Open / Copy for that link (iOS 345a03c3
+                                                        // `linkActions`). Anywhere else: the message's menu.
                                                         onLongPress = { position ->
                                                             val url = bodyLayout?.let { layout -> linkAt(layout, annotatedBody, position) }
-                                                            if (url != null) linkMenuUrl = url else showMenu = true
+                                                            if (url == null) hold.lift()
+                                                            else hold.lift(
+                                                                MessageActions.forLink(
+                                                                    menuContext,
+                                                                    url,
+                                                                    open = { openLinkAnywhere(url) },
+                                                                    copy = { clipboardManager.setText(AnnotatedString(url)) },
+                                                                )
+                                                            )
                                                         },
                                                         onDoubleTap = { QuickReactionBarState.activeId = message.id },
-                                                        // On an @username: that person's profile.
+                                                        // On an @username: that person's profile. On a link (one
+                                                        // beside an @username too): its choices, as a hold, never
+                                                        // opened straight away (iOS e15d1503, owner 2026-12-06).
                                                         onTap = { position ->
                                                             val layout = bodyLayout ?: return@detectTapGestures
                                                             val name = annotationAt(layout, annotatedBody, position, ROOM_MENTION_TAG)
-                                                                ?: return@detectTapGestures
-                                                            com.kachat.app.ui.components.UsernameMentionLookup.openProfile(menuContext, name, onOpenKaPostProfile)
+                                                            if (name != null) {
+                                                                com.kachat.app.ui.components.UsernameMentionLookup.openProfile(menuContext, name, onOpenKaPostProfile)
+                                                                return@detectTapGestures
+                                                            }
+                                                            val url = linkAt(layout, annotatedBody, position) ?: return@detectTapGestures
+                                                            hold.lift(
+                                                                MessageActions.forLink(
+                                                                    menuContext,
+                                                                    url,
+                                                                    open = { openLinkAnywhere(url) },
+                                                                    copy = { clipboardManager.setText(AnnotatedString(url)) },
+                                                                )
+                                                            )
                                                         },
                                                     )
                                                 },
                                         )
-                                    }
-                                }
-
-                                linkMenuUrl?.let { url ->
-                                    // iOS PublicChatChannelView's link sheet: open it anywhere
-                                    // (a KaChat link opens its screen), or copy it.
-                                    LinkActionsSheet(
-                                        url = url,
-                                        onDismiss = { linkMenuUrl = null },
-                                        onOpen = {
-                                            val internal = KaChatLink.parse(url)
-                                            if (internal != null) openKaChatLink(menuContext, internal)
-                                            else uriHandler.openUri(url)
-                                        },
-                                        onCopy = { clipboardManager.setText(AnnotatedString(url)) },
-                                    )
-                                }
-
-                                if (showMenu) {
-                                    // The app's half sheet, as everywhere else (iOS 1bc6ba6).
-                                    MessageActionsSheet(
-                                        title = if (voiceContent != null) stringResource(R.string.composer_voice_message) else stringResource(R.string.message),
-                                        preview = displayContent.takeIf { voiceContent == null },
-                                        onDismiss = { showMenu = false },
-                                    ) {
-                                        ActionSheetRow(
-                                            icon = Icons.AutoMirrored.Filled.Reply,
-                                            title = stringResource(R.string.reply),
-                                            subtitle = stringResource(R.string.quotes_this_message_above_your_reply),
-                                        ) {
-                                            broadcastViewModel.startReplyTo(message)
-                                            showMenu = false
-                                        }
-                                        // Your own delivered text messages only - the same gate
-                                        // 1:1 and group chats use.
-                                        if (isMine && message.deliveryStatus == "sent" &&
-                                            com.kachat.app.util.MessageEdit.isEditable(message.content)) {
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Edit,
-                                                title = stringResource(R.string.ab_edit),
-                                                subtitle = stringResource(R.string.changes_the_text_everyone_sees_the_new),
-                                            ) {
-                                                broadcastViewModel.startEditing(message)
-                                                broadcastViewModel.setMessageText(
-                                                    com.kachat.app.util.MessageEdit.unwrappedText(message.content)
-                                                )
-                                                showMenu = false
-                                            }
-                                        }
-                                        // The message's first web link, opened or copied from here
-                                        // only - a plain tap on it does nothing (iOS bubbleActions,
-                                        // `firstLink`).
-                                        val firstLink = remember(displayContent, voiceContent) {
-                                            if (voiceContent != null) null
-                                            else TextLinkify.findUrls(displayContent).firstOrNull {
-                                                it.uri.startsWith("http://", ignoreCase = true) ||
-                                                    it.uri.startsWith("https://", ignoreCase = true)
-                                            }?.uri
-                                        }
-                                        if (firstLink != null) {
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Language,
-                                                title = stringResource(R.string.open_link),
-                                                subtitle = stringResource(R.string.kpui_opens_in_browser),
-                                            ) {
-                                                showMenu = false
-                                                val internal = KaChatLink.parse(firstLink)
-                                                if (internal != null) openKaChatLink(menuContext, internal)
-                                                else uriHandler.openUri(firstLink)
-                                            }
-                                            // Not for a Nextcloud share: the link is the address of
-                                            // someone's file, which the preview card won't hand out
-                                            // either (iOS, same classifier).
-                                            if (com.kachat.app.services.LinkPreviewService.nextcloudShareEndpoints(firstLink) == null) {
-                                                ActionSheetRow(
-                                                    icon = Icons.Default.Link,
-                                                    title = stringResource(R.string.copy_link),
-                                                    subtitle = stringResource(R.string.copy_link_subtitle),
-                                                ) {
-                                                    clipboardManager.setText(AnnotatedString(firstLink))
-                                                    showMenu = false
-                                                }
-                                            }
-                                        }
-                                        // Not for a voice note: its text is the encoded audio (iOS
-                                        // offers it only with no voice payload).
-                                        if (voiceContent == null) {
-                                        ActionSheetRow(
-                                            icon = Icons.Default.ContentCopy,
-                                            title = stringResource(R.string.copy_message),
-                                            subtitle = stringResource(R.string.copies_the_text_to_your_clipboard),
-                                        ) {
-                                            clipboardManager.setText(AnnotatedString(displayContent))
-                                            showMenu = false
-                                            // iOS PublicChatChannelView: "Message copied." for 3 s.
-                                            IosToasts.show(com.kachat.app.util.tr(R.string.kpui_message_copied), durationMs = IosToastDuration.LONG)
-                                        }
-                                        }
-                                        if (!isMine) {
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Flag,
-                                                title = stringResource(R.string.pc_report),
-                                                subtitle = stringResource(R.string.pc_report_subtitle),
-                                            ) {
-                                                showMenu = false
-                                                reportRoomMessage(message.id, message.senderAddress, displayContent)
-                                            }
-                                        }
-                                        // Delete for Everyone (iOS 2026-11-25): your own delivered
-                                        // message, not a voice note (a long one is several sends).
-                                        if (isMine && message.deliveryStatus == "sent" && voiceNote == null && voiceContent == null &&
-                                            com.kachat.app.repository.PushBannerFetch.isTxIdShaped(message.id) &&
-                                            channelName !in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS) {
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Delete,
-                                                title = stringResource(R.string.r55_delete_for_everyone),
-                                                subtitle = stringResource(R.string.r55_delete_for_everyone_subtitle),
-                                                tint = LocalAppColors.current.danger,
-                                            ) {
-                                                showMenu = false
-                                                deleteTarget = message
-                                            }
-                                        }
-                                        when (translationState) {
-                                            is com.kachat.app.services.PostTranslationService.TranslationState.Translated ->
-                                                if (showsOriginal) {
-                                                    ActionSheetRow(
-                                                        icon = Icons.Default.Translate,
-                                                        title = stringResource(R.string.pc_show_translation),
-                                                        subtitle = stringResource(R.string.pc_translation_show_translation_subtitle),
-                                                    ) {
-                                                        broadcastViewModel.showTranslation(translationKey)
-                                                        showMenu = false
-                                                    }
-                                                } else {
-                                                    ActionSheetRow(
-                                                        icon = Icons.AutoMirrored.Filled.Undo,
-                                                        title = stringResource(R.string.pc_show_original),
-                                                        subtitle = stringResource(R.string.pc_translation_show_original_subtitle),
-                                                    ) {
-                                                        broadcastViewModel.showOriginal(translationKey)
-                                                        showMenu = false
-                                                    }
-                                                }
-                                            com.kachat.app.services.PostTranslationService.TranslationState.Translating,
-                                            is com.kachat.app.services.PostTranslationService.TranslationState.Unavailable -> Unit
-                                            null, com.kachat.app.services.PostTranslationService.TranslationState.Failed ->
-                                                if (considersTranslation && isTranslatable) {
-                                                    ActionSheetRow(
-                                                        icon = Icons.Default.Translate,
-                                                        title = stringResource(R.string.pc_translate),
-                                                        subtitle = stringResource(R.string.kpui_shows_message_in, broadcastViewModel.readerLanguageName()),
-                                                    ) {
-                                                        broadcastViewModel.translateMessage(translationKey, displayContent)
-                                                        showMenu = false
-                                                    }
-                                                }
-                                        }
-                                        ActionSheetRow(
-                                            icon = Icons.Default.Public,
-                                            title = stringResource(R.string.view_in_explorer),
-                                            subtitle = stringResource(R.string.payment_explorer_subtitle),
-                                        ) {
-                                            uriHandler.openUri(kaspaExplorer.txUrl(message.id))
-                                            showMenu = false
-                                        }
-                                        // Retry, then Reactions last, as iOS bubbleActions orders them.
-                                        if (isMine && shownDeliveryStatus == "failed") {
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Refresh,
-                                                title = stringResource(R.string.retry_send),
-                                                subtitle = stringResource(R.string.sends_this_message_again),
-                                            ) {
-                                                retryMessage()
-                                                showMenu = false
-                                            }
-                                        }
-                                        // The pill on the bubble shows WHICH emoji; it has no
-                                        // room to say how many or from whom. This does.
-                                        if (messageReactions.isNotEmpty()) {
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Favorite,
-                                                title = stringResource(R.string.reactions, messageReactions.size),
-                                                subtitle = stringResource(R.string.who_reacted_and_with_what),
-                                            ) {
-                                                showMenu = false
-                                                showReactions = true
-                                            }
-                                        }
                                     }
                                 }
 
@@ -2017,6 +2019,7 @@ fun BroadcastChannelScreen(
                         }
                         }
                     }
+                    }
                 }
             }
         }
@@ -2048,31 +2051,27 @@ fun BroadcastChannelScreen(
 
 
     // Delete for Everyone's confirmation (iOS 2026-11-25): it goes for everyone using K, stays on
-    // chain, and costs a small fee. A failed send leaves the message, and says so.
-    deleteTarget?.let { target ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.r55_delete_for_everyone_q), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.r55_delete_for_everyone_message), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteTarget = null
+    // chain, and costs a small fee. A failed send leaves the message, and says so. In the app's panel
+    // (iOS b4ca4a7b, audit 2026-12-05-2 L18; a system alert before), the message captured as it is now.
+    val deleteNow = deleteTarget
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (deleteNow != null) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.r55_delete_for_everyone_q),
+            stringResource(R.string.r55_delete_for_everyone_message),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
+                if (deleteNow != null) {
                     val failed = com.kachat.app.util.tr(R.string.r55_delete_failed)
-                    broadcastViewModel.deleteForEveryone(target) {
+                    broadcastViewModel.deleteForEveryone(deleteNow) {
                         IosToasts.show(failed, durationMs = IosToastDuration.LONG)
                     }
-                }) {
-                    Text(stringResource(R.string.delete), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            },
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { deleteTarget = null },
+    )
 
     if (showFeeEditor) {
         com.kachat.app.ui.theme.IosAlertDialog(
@@ -2224,12 +2223,16 @@ private fun RoomComposerBanner(
 private fun RoomComposerFieldDecoration(
     placeholder: String,
     showPlaceholder: Boolean,
+    /** What the field holds: a message sent from it flies from its text (iOS 7e0a520b `SendFlight`). */
+    text: String,
     innerTextField: @Composable () -> Unit,
 ) {
     Box(
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
+        // once the bubble has lifted off it (iOS 7e0a520b)
+        val placeholderAlpha = com.kachat.app.ui.components.rememberComposerPlaceholderAlpha(text)
         if (showPlaceholder) {
             Text(
                 placeholder,
@@ -2237,9 +2240,10 @@ private fun RoomComposerFieldDecoration(
                 style = chatComposerTextStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer { alpha = placeholderAlpha() },
             )
         }
-        innerTextField()
+        Box(Modifier.sendFlightField(text)) { innerTextField() }
     }
 }
 
@@ -2283,6 +2287,24 @@ private fun RoomSendGlyph(enabled: Boolean) {
     }
 }
 
+/** SF Symbols' stop.circle.fill at title: an accent disc with a square stop cut out of it, the button while a voice
+ *  note records (iOS 5d533a44). */
+@Composable
+private fun RoomStopGlyph() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(28.dp)
+            .background(KaspaTeal, CircleShape),
+    ) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .background(LocalAppColors.current.surface, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
+        )
+    }
+}
+
 /** SF Symbols' chevron.down at 14 semibold in the label colour, drawn as a thin open chevron -
  *  the Material arrow carries padding iOS's glyph does not. */
 @Composable
@@ -2312,7 +2334,7 @@ private fun RoomChevronDown() {
  * The "URL" annotation under [position] in a message's text, or null when the press landed off
  * every link - past the end of a line counts as off, not as the line's last character.
  */
-private fun linkAt(layout: TextLayoutResult, text: AnnotatedString, position: Offset): String? =
+internal fun linkAt(layout: TextLayoutResult, text: AnnotatedString, position: Offset): String? =
     annotationAt(layout, text, position, "URL")
 
 /** The [tag] annotation under [position], or null off every one (see [linkAt]). */
@@ -2757,9 +2779,11 @@ private data class RoomSenderSheetTarget(
 )
 
 /**
- * A room sender's half sheet (iOS 148a5331 `PublicChatChannelView.senderSheet`): View Profile
- * (their User Info; yours, the Profile tab: iOS 5d9bb760), Send Kaspa, Copy Address, Hide User, Report and Block. No Open Chat, as
- * on iPhone. Where an option opens something of its own, it runs after [onDismiss].
+ * What a tapped avatar offers in a room (iOS 4b37172c `PublicChatChannelView.senderChoices`, owner
+ * 2026-12-05: the app's panel in the middle; a half sheet before, iOS 148a5331): View Profile (their
+ * User Info; yours, the Profile tab: iOS 5d9bb760), Send Kaspa, Copy Address, Hide User, Report and
+ * Block, each with a line saying what it does, Cancel last (a tap outside). The name and address are
+ * its title. No Open Chat, as on iPhone. [onDismiss] runs before the choice's own callback.
  */
 @Composable
 private fun RoomSenderActionsSheet(
@@ -2775,61 +2799,60 @@ private fun RoomSenderActionsSheet(
     onReport: () -> Unit,
     onBlock: () -> Unit,
 ) {
-    val colors = LocalAppColors.current
-    ActionSheetContainer(
-        title = if (isOwnMessage) stringResource(R.string.pc_you) else displayName,
-        subtitle = null,
-        onDismiss = onDismiss,
-    ) {
-        Text(
-            address,
-            color = colors.textSecondary,
-            fontSize = 11.sp,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+    val choices = buildList {
+        add(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.view_profile), Icons.Default.Person,
+                // iOS 5d9bb760: View Profile opens User Info now
+                hint = stringResource(R.string.their_profile_kachat_name_address), showsHint = true, action = onViewProfile,
+            )
         )
-        ActionSheetRow(
-            icon = Icons.Default.Person,
-            title = stringResource(R.string.view_profile),
-            // iOS 5d9bb760: View Profile opens User Info now
-            subtitle = stringResource(R.string.their_profile_kachat_name_address),
-        ) { onDismiss(); onViewProfile() }
         if (!isOwnMessage) {
-            ActionSheetRow(
-                icon = painterResource(R.drawable.ic_kaspa_logo),
-                title = stringResource(R.string.chats_send_kaspa),
-                subtitle = stringResource(R.string.pc_sender_send_kaspa_subtitle),
-            ) { onDismiss(); onPayInKaspa() }
+            add(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.chats_send_kaspa), Icons.Default.Person,
+                    hint = stringResource(R.string.pc_sender_send_kaspa_subtitle), image = R.drawable.ic_kaspa_logo,
+                    showsHint = true, action = onPayInKaspa,
+                )
+            )
         }
-        ActionSheetRow(
-            icon = Icons.Default.ContentCopy,
-            title = stringResource(R.string.copy_address),
-            subtitle = stringResource(R.string.pc_sender_copy_address_subtitle),
-        ) { onDismiss(); onCopyAddress() }
+        add(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.copy_address), Icons.Default.ContentCopy,
+                hint = stringResource(R.string.pc_sender_copy_address_subtitle), showsHint = true, action = onCopyAddress,
+            )
+        )
         if (!isOwnMessage) {
-            ActionSheetRow(
-                icon = Icons.Default.VisibilityOff,
-                title = stringResource(R.string.hide_user),
-                subtitle = hideSubtitle,
-                tint = colors.danger,
-            ) { onDismiss(); onHide() }
-            ActionSheetRow(
-                icon = Icons.Default.Flag,
-                title = stringResource(R.string.pc_report),
-                subtitle = stringResource(R.string.pc_report_subtitle),
-                tint = colors.danger,
-            ) { onDismiss(); onReport() }
-            ActionSheetRow(
-                icon = Icons.Default.Block,
-                title = stringResource(R.string.pc_block_name, displayName),
-                subtitle = stringResource(R.string.pc_block_subtitle),
-                tint = colors.danger,
-            ) { onDismiss(); onBlock() }
+            add(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.hide_user), Icons.Default.VisibilityOff,
+                    hint = hideSubtitle, isDestructive = true, showsHint = true, action = onHide,
+                )
+            )
+            add(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.pc_report), Icons.Default.Flag,
+                    hint = stringResource(R.string.pc_report_subtitle), isDestructive = true, showsHint = true, action = onReport,
+                )
+            )
+            add(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.pc_block_name, displayName), Icons.Default.Block,
+                    hint = stringResource(R.string.pc_block_subtitle), isDestructive = true, showsHint = true, action = onBlock,
+                )
+            )
         }
+        // a tap outside is the last choice
+        add(com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true))
     }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = com.kachat.app.ui.components.PanelMenu.Question(
+            if (isOwnMessage) stringResource(R.string.pc_you) else displayName,
+            address,
+        ),
+        choices = choices,
+        onDone = onDismiss,
+    )
 }
 
 /** One row's entry of a room-wide map, read so the row recomposes only when ITS entry changes,

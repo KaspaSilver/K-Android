@@ -291,6 +291,95 @@ object KsptCodec {
 
     private fun badHint(input: Int) = KsptException("KSPT input $input's hint doesn't fit its address")
 
+    /** A multisig key's place below `m/45'/111111'/0'` (records 0x44 and 0x45, iOS 345a03c3). */
+    data class GroupHint(val cosigner: Long, val chain: Long, val addrIndex: Long)
+
+    /** A multisig input: its redeem script, its place, and the signatures it holds so far. */
+    class GroupInput(
+        val input: UnsignedInput,
+        val redeem: ByteArray,
+        val hint: GroupHint,
+        val signatures: List<DecodedSignature> = emptyList(),
+    )
+
+    /**
+     * A multisig request or a partly signed one, **0x06**, as KasSigner's SDK writes it (iOS
+     * 345a03c3 `encodeGroup`): every input with its redeem script and signatures (ascending by key
+     * position), then a 0x44 hint per input, then a 0x45 hint for each output that is the group's
+     * own, which is what lets a unit holding the group show it as change. [decode] reads it back.
+     */
+    fun encodeGroup(inputs: List<GroupInput>, outputs: List<UnsignedOutput>, outputHints: List<GroupHint?>): ByteArray {
+        if (inputs.size !in 1..MAX_INPUTS_V6) throw KsptException("KSPT supports 1-$MAX_INPUTS inputs ($MAX_INPUTS_V6 on KasSigner v1.1), got ${inputs.size}")
+        if (outputs.size !in 1..MAX_OUTPUTS_V6) throw KsptException("KSPT supports 1-$MAX_OUTPUTS outputs ($MAX_OUTPUTS_V6 on KasSigner v1.1), got ${outputs.size}")
+        if (outputHints.size != outputs.size) throw KsptException("KSPT has ${outputs.size} outputs but ${outputHints.size} hints")
+
+        val out = ByteArrayOutputStream()
+        out.write(MAGIC)
+        out.write(VERSION_V6)
+        out.write(0x00) // flags: reserved in 0x06
+        out.writeU16Le(0) // transaction version
+        out.write(inputs.size)
+        out.write(outputs.size)
+        out.writeU64Le(0L) // lock time
+        out.write(ByteArray(20)) // the native subnetwork
+        out.writeU64Le(0L) // gas
+        out.writeU16Le(0) // no payload
+
+        var totalIn = 0L
+        inputs.forEachIndexed { i, item ->
+            val input = item.input
+            val txIdBytes = input.prevTxId.hexToBytes()
+            if (txIdBytes.size != 32) throw KsptException("prevTxId must be 32 bytes, got ${txIdBytes.size}")
+            val spkBytes = input.spkScriptHex.hexToBytes()
+            if (!isPayToScriptHash(spkBytes)) throw badHint(i)
+            if (!isHintLevel(item.hint.chain, item.hint.addrIndex) || item.hint.cosigner !in 0 until 0x8000_0000L) throw badHint(i)
+            if (item.redeem.size > MAX_REDEEM_V6) throw KsptException("KSPT redeem script must be <=$MAX_REDEEM_V6 bytes, got ${item.redeem.size}")
+            if (item.signatures.size > MAX_SIGS_PER_INPUT_V6) {
+                throw KsptException("KSPT input $i carries ${item.signatures.size} signatures, more than $MAX_SIGS_PER_INPUT_V6")
+            }
+            totalIn = addValue(totalIn, input.amountSompi)
+            out.write(txIdBytes)
+            out.writeU32Le(input.prevIndex.toLong() and 0xFFFF_FFFFL)
+            out.writeU64Le(input.amountSompi)
+            out.writeU64Le(input.sequence)
+            out.write(input.sigOpCount)
+            appendScript(out, input.spkVersion, spkBytes)
+            val signatures = item.signatures.sortedBy { it.pubkeyPos }
+            out.write(signatures.size)
+            signatures.forEachIndexed { k, signature ->
+                val bytes = signature.signatureHex.hexToBytes()
+                if (bytes.size != SIGNATURE_LENGTH) throw KsptException("signature must be $SIGNATURE_LENGTH bytes, got ${bytes.size}")
+                if (k > 0 && signatures[k - 1].pubkeyPos >= signature.pubkeyPos) {
+                    throw KsptException("KSPT input $i has two signatures at key position ${signature.pubkeyPos}")
+                }
+                out.write(signature.pubkeyPos)
+                out.write(signature.sighashType)
+                out.write(bytes)
+            }
+            out.writeU16Le(item.redeem.size)
+            out.write(item.redeem)
+        }
+
+        var totalOut = 0L
+        outputs.forEach { output ->
+            val spkBytes = output.spkScriptHex.hexToBytes()
+            totalOut = addValue(totalOut, output.valueSompi)
+            out.writeU64Le(output.valueSompi)
+            appendScript(out, output.spkVersion, spkBytes)
+        }
+
+        fun append(hint: GroupHint, marker: Int, index: Int) {
+            out.write(marker)
+            out.write(index)
+            out.writeU32Le(hint.cosigner)
+            out.writeU32Le(hint.chain)
+            out.writeU32Le(hint.addrIndex)
+        }
+        inputs.forEachIndexed { i, item -> append(item.hint, REC_HINT_IN, i) }
+        outputHints.forEachIndexed { i, hint -> if (hint != null) append(hint, REC_HINT_OUT, i) }
+        return out.toByteArray()
+    }
+
     data class DecodedSignature(
         val pubkeyPos: Int,
         val sighashType: Int,

@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Bahşiş</string>
     <string name="kaposts_tips">Bahşişler</string>
     <string name="kaposts_tips_from">Bahşiş Kaynağı</string>
-    <string name="kaposts_tips_from_footnote">Chatting Address\'inizden bahşişler gönderide sayılır ve bahşiş verenler arasında görünürsünüz. Başka bir adresten bahşiş gizlidir: yazar alır ve sohbetinizde görür, ama gönderide sayılmaz ve adınızı vermez. Sohbetteki bahşiş de buradan gönderilir.</string>
+    <string name="kaposts_tips_from_footnote">Chatting Address\'inizden bahşişler gönderide sayılır ve bahşiş verenler arasında görünürsünüz. Başka bir adresten bahşiş gizlidir: yazar alır ve sohbetinizde görür, ama gönderide sayılmaz ve adınızı vermez.</string>
     <string name="kaposts_tips_from_not_available">Kullanılamıyor</string>
     <string name="kaposts_who_tipped">Bu gönderiye kim bahşiş verdi</string>
     <string name="kn53_kaplay_beat_in_move">%1$s botunu %2$d hamlede yen</string>

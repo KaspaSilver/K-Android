@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">Отсканируйте адрес KCC-3 с экрана адреса KasSigner.</string>
     <string name="coldq_stop_watching">Перестать отслеживать</string>
     <string name="coldq_stop_watching_subtitle">Удаляет этот квантовый адрес из аккаунта. Отсканируйте его снова, чтобы вернуть.</string>
-    <string name="coldq_address_header">Квантово-устойчивый адрес</string>
-    <string name="coldq_address_footer">Откройте на KasSigner нужный адрес KCC-3 и отсканируйте его QR-код. Его ключ остаётся на устройстве, пока с адреса не будет трата.</string>
     <string name="coldq_number_header">Номер адреса на KasSigner</string>
     <string name="coldq_add_title">Добавить квантовый адрес</string>
     <string name="coldq_number_not_whole">Номер адреса должен быть целым числом.</string>
     <string name="coldq_needs_v11">Нужен KasSigner v1.1 или новее, который подписывает квантово-устойчивые (KCC-3) адреса.</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner не вернул скрипт ключа для этого квантово-устойчивого адреса, поэтому транзакция не будет отправлена в сеть. Проверьте, что на устройстве KasSigner v1.1 или новее и на нём есть этот адрес.</string>
     <string name="coldq_error_unexpected_covenant">Подписанная транзакция добавляет условия ковенанта, которые эта отправка не запрашивала, поэтому она не будет отправлена в сеть.</string>
     <string name="coldq_label_receive">Квантовый адрес</string>

@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">Qui peut démarrer une discussion avec vous. Les personnes avec qui vous discutez déjà ne sont pas concernées.</string>
     <string name="c54_who_anyone_footer">Tout le monde peut vous envoyer un premier message. Il attend dans Demandes de message jusqu\'à ce que vous l\'acceptiez.</string>
     <string name="c54_who_usernames_footer">Seules les personnes ayant un nom d\'utilisateur (un nom .kachat) peuvent atteindre vos Demandes de message. Les premiers messages des autres sont masqués et ne vous envoient pas de notification ; choisissez Tout le monde pour les revoir. Les personnes avec qui vous discutez déjà ne sont pas concernées.</string>
-    <string name="c54_tip_subtitle">Donner un pourboire à ce contact, comme défini dans Réglages &gt; Discussions et publications &gt; Pourboires.</string>
-    <string name="c54_send_tip">Envoyer un pourboire</string>
-    <string name="c54_send_deferred">En attente de la confirmation de vos pièces. L\'envoi se fera tout seul dans un instant, ne le renvoyez donc pas.</string>
     <string name="c54_failed_start_recording">Impossible de démarrer l\'enregistrement : %1$s</string>
     <string name="c54_failed_encode_audio">Impossible d\'encoder l\'audio : %1$s</string>
     <string name="c54_failed_prepare_audio">Impossible de préparer l\'audio : %1$s</string>

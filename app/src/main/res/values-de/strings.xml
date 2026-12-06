@@ -76,7 +76,6 @@
     <string name="from">Von</string>
     <string name="group_info">Gruppeninfo</string>
     <string name="group_name_2">Gruppenname</string>
-    <string name="hidden_addresses">Versteckte Adressen</string>
     <string name="hidden_users">Versteckte Nutzer</string>
     <string name="if_the_network_is_busy_a">Wenn das Netzwerk ausgelastet ist, kann eine höhere Gebühr deine Transaktion schneller bestätigen lassen.</string>
     <string name="import_account">Konto importieren</string>
@@ -93,7 +92,6 @@
     <string name="next">Weiter</string>
     <string name="no_conversations_yet">Noch keine Unterhaltungen</string>
     <string name="set_as_primary">Als Hauptnamen festlegen</string>
-    <string name="no_hidden_addresses">Keine versteckten Adressen.</string>
     <string name="no_hidden_users_in_this_group">Keine versteckten Nutzer in dieser Gruppe.</string>
     <string name="no_messages_yet">Noch keine Nachrichten</string>
     <string name="no_saved_addresses">Keine gespeicherten Adressen</string>
@@ -116,7 +114,6 @@
     <string name="remove">Entfernen</string>
     <string name="rename">Umbenennen</string>
     <string name="rename_account">Konto umbenennen</string>
-    <string name="rename_address">Adresse umbenennen</string>
     <string name="rename_group">Gruppe umbenennen</string>
     <string name="rename_utxo">UTXO umbenennen</string>
     <string name="resign">Aufgeben</string>
@@ -136,12 +133,9 @@
     <string name="sending">Wird gesendet</string>
     <string name="sent">Gesendet</string>
     <string name="show_more">Mehr anzeigen</string>
-    <string name="show_qr_code">QR-Code anzeigen</string>
     <string name="skip">Überspringen</string>
     <string name="start_a_new_chat_by_adding">Starte einen neuen Chat, indem du einen Kontakt hinzufügst</string>
     <string name="status">Status</string>
-    <string name="tap_an_address_below_to_swap">Tippe unten auf eine Adresse, um von ihr zu tauschen</string>
-    <string name="tap_an_address_below_to_use">Tippe unten auf eine Adresse, um sie zu verwenden</string>
     <string name="tap_to_reveal_seed_phrase">Tippe, um deine 12 oder 24 Wörter anzuzeigen</string>
     <string name="this_removes_the_group_and_its">Dies entfernt die Gruppe und ihre Nachrichten von diesem Gerät. Dies kann nicht rückgängig gemacht werden, und andere Mitglieder werden nicht benachrichtigt.</string>
     <string name="to">An</string>
@@ -616,7 +610,6 @@
     <string name="ab_import_file_sub">Kontakte aus einem Kontakte-Export hinzufügen.</string>
     <string name="ab_export_file_sub">Deine Kontakte mit ihren Fotos in einer Datei sichern.</string>
     <string name="ab_nc_import_sub">Wähle einen Kontakte-Export aus deiner Nextcloud.</string>
-    <string name="ab_nc_connect_hint">Verbinde Nextcloud unter Einstellungen &gt; Speicher, um es auch dort zu speichern und auf einem anderen Gerät zu importieren.</string>
     <string name="ab_couldnt_read_file">Die Datei konnte nicht gelesen werden.</string>
     <string name="ab_nothing_to_export">Noch nichts zu exportieren. Füge zuerst einen Kontakt hinzu.</string>
     <string name="ab_export_failed">Export fehlgeschlagen. Die Datei konnte nicht geschrieben werden.</string>
@@ -689,8 +682,6 @@
     <string name="pr_your_request_tap_to_view">Deine Zahlungsanforderung. Zum Ansehen tippen.</string>
     <string name="pr_paid_to_your_chatting">An deine Chat-Adresse</string>
     <string name="pr_paid_to_your_spending">An deine Ausgabenadresse</string>
-    <string name="pr_ask_contact_hint">Bitte diesen Kontakt um einen genauen Betrag, mit dem Zweck.</string>
-    <string name="pr_send_request">Zahlungsanforderung senden</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">Dadurch werden alle Nachrichten in diesem Chat dauerhaft von diesem Gerät gelöscht. Das kann nicht rückgängig gemacht werden.</string>
@@ -752,8 +743,6 @@
     <string name="wipe_resync_incoming">Eingehende Nachrichten löschen und neu synchronisieren</string>
     <string name="appearance">Darstellung</string>
     <string name="appearance_system">System</string>
-    <string name="appearance_light">Hell</string>
-    <string name="appearance_dark">Dunkel</string>
     <string name="storage_local_used">Belegter lokaler Speicher: %1$s</string>
     <string name="quick_reactions">Schnellreaktionen</string>
     <string name="reset_to_default">Auf Standard zurücksetzen</string>
@@ -763,7 +752,6 @@
     <string name="your_address">Deine Adresse</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">Quantensicher</string>
-    <string name="key_revealed_by_a_spend">Schlüssel durch eine Ausgabe offengelegt</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">Die nächste Adresse konnte nicht vorbereitet werden. Versuche es erneut.</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1063,8 +1051,6 @@
     <string name="received_amount_kas">%1$s KAS erhalten</string>
     <string name="delete_quoted_name">„%1$s“ löschen</string>
     <string name="my_account">Mein Konto</string>
-    <string name="group_notif_reacted_emoji_yours">%1$s hat mit %2$s auf deine Nachricht reagiert</string>
-    <string name="group_notif_reacted_emoji_other">%1$s hat mit %2$s auf eine Nachricht reagiert</string>
     <string name="sent_amount_kas_memo">%1$s KAS gesendet — %2$s</string>
     <string name="address_number">Adresse Nr. %1$d</string>
     <string name="current">Aktuell</string>
@@ -1163,7 +1149,6 @@
     <string name="hr_min">%1$d Std., %2$d Min.</string>
     <string name="min">%1$d Min.</string>
     <string name="could_not_check_addresses_try_again_when">Adressen konnten nicht geprüft werden. Versuche es erneut, sobald du verbunden bist.</string>
-    <string name="hidden">Ausgeblendet (%1$d)</string>
     <string name="address_hidden_re_enable_it_in_address">Adresse ausgeblendet. Du kannst sie unter Sichtbarkeit der Adresse wieder aktivieren.</string>
     <string name="this_address_cant_be_hidden">Diese Adresse kann nicht ausgeblendet werden.</string>
     <string name="previous_page">Vorherige Seite</string>
@@ -1179,10 +1164,6 @@
     <string name="opens_this_address_on_your_chosen_block">Öffnet diese Adresse in deinem gewählten Block-Explorer.</string>
     <string name="public_key_copied">Öffentlicher Schlüssel kopiert</string>
     <string name="private_key_copied_clipboard_will_clear_in">Privater Schlüssel kopiert. Die Zwischenablage wird in 30 s geleert.</string>
-    <string name="address_actions_2">Adressaktionen</string>
-    <string name="gives_this_address_a_label_of_your">Gib dieser Adresse eine eigene Bezeichnung.</string>
-    <string name="puts_the_full_address_on_the_clipboard">Kopiert die vollständige Adresse in die Zwischenablage.</string>
-    <string name="full_screen_for_scanning_with_another_device">Vollbild, zum Scannen mit einem anderen Gerät.</string>
     <string name="hide_address">Adresse ausblenden</string>
     <string name="removes_it_from_this_list_re_enable">Entfernt sie aus dieser Liste. Du kannst sie unter Sichtbarkeit der Adresse wieder aktivieren.</string>
     <string name="calculating">Wird berechnet...</string>
@@ -1249,9 +1230,6 @@
     <string name="n_days_ago">Vor %1$d Tagen</string>
     <string name="dm_notif_sent_voice">Hat eine Sprachnachricht gesendet</string>
     <string name="dm_notif_sent_photo">Hat ein Foto gesendet</string>
-    <string name="group_notif_sent_voice">%1$s hat eine Sprachnachricht gesendet</string>
-    <string name="group_notif_removed_reaction_emoji">%1$s hat die Reaktion %2$s entfernt</string>
-    <string name="group_notif_removed_reaction">%1$s hat die Reaktion entfernt</string>
     <string name="nfc_err_unavailable">Dieses Telefon kann keine NFC-Karten lesen.</string>
     <string name="nfc_err_nfc_off">NFC ist aus. Schalte es in den Einstellungen dieses Telefons ein und versuche es erneut.</string>
     <string name="nfc_err_timed_out">Es wurde nicht rechtzeitig eine Karte gefunden. Versuche es erneut und halte die Karte flach an die Rückseite deines Telefons.</string>
@@ -1273,7 +1251,6 @@
     <string name="nfc_tap_prompt">Halte deine Karte flach an die Rückseite deines Telefons.</string>
     <string name="copy_link_subtitle">Kopiert die Adresse in deine Zwischenablage.</string>
     <string name="link_menu_title">Link</string>
-    <string name="shared_file_menu_title">Geteilte Datei</string>
     <string name="message_action_select_subtitle">Wähle mehrere Nachrichten auf einmal aus.</string>
     <string name="tap_to_load_preview">Zum Laden der Vorschau tippen</string>
     <string name="something_went_wrong">Etwas ist schiefgelaufen</string>
@@ -1343,7 +1320,6 @@
     <string name="couldnt_look_up_name_try_again">%1$s konnte gerade nicht gesucht werden. Versuche es gleich noch einmal.</string>
     <string name="this_is_the_public_half_of_this_address">Dies ist der öffentliche Teil dieser Adresse. Damit kann nichts ausgegeben werden.</string>
     <string name="address_number_is_ready">Adresse #%1$d ist bereit.</string>
-    <string name="chess_menu_title">Schach</string>
     <string name="invite_this_contact_to_a_game_on_chain">Lade diesen Kontakt zu einer Partie auf der Blockchain ein.</string>
     <string name="asks_to_open_an_encrypted_conversation">Bittet darum, eine verschlüsselte Unterhaltung zu öffnen.</string>
     <string name="handshake_sent_send_again">Anfrage gesendet – erneut senden</string>
@@ -1365,7 +1341,6 @@
     <string name="cache_freed_detail">%1$s freigegeben. %2$s</string>
     <string name="clear_all_cache_title">Gesamten Cache leeren?</string>
     <string name="cache_frees_your_messages_are_not_touched">Gibt %1$s frei. Deine Nachrichten, Kontakte und Schlüssel bleiben unberührt.</string>
-    <string name="kachat_link_menu_title">KaChat-Link</string>
     <string name="open_in_kachat">In K öffnen</string>
     <string name="opens_it_right_here_in_the_app">Öffnet es direkt hier in der App.</string>
     <string name="nextcloud_upload_failed_sending_on_chain">Nextcloud-Upload fehlgeschlagen – wird stattdessen über die Blockchain gesendet</string>
@@ -1560,7 +1535,6 @@
     <string name="token_send_to_chatting_subtitle">Überweist kUSDT von dieser Adresse an deine Chat-Adresse.</string>
     <string name="token_swipe_up_to_combine">Zum Zusammenlegen nach oben wischen</string>
     <string name="token_total_kas">KAS gesamt</string>
-    <string name="token_view_address_in_explorer_subtitle">Diese Adresse im Kaspa-Explorer.</string>
     <string name="token_view_the_vault">Tresor ansehen</string>
     <string name="token_visibility_derive_failed">Diese Adressen konnten gerade nicht abgeleitet werden. Geh eine Seite zurück oder öffne diesen Bildschirm erneut, um es noch einmal zu versuchen.</string>
     <string name="token_waiting_for_kas">Warte, bis dein KAS ankommt …</string>

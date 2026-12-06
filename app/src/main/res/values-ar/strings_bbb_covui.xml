@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">امسحها في K عبر معاملات > استلام > استلام هدية Kaspa، أو أرسل الرابط: يعمل دون K أيضاً. من يفتحها أولاً يحصل على Kaspa.</string>
+    <string name="covuibb_no_gifts_yet">لا توجد هدايا بعد</string>
+    <string name="covuibb_no_gifts_note">قدّم هدية عبر إرسال. تظهر هنا حتى بعد فتحها أو عودتها إليك.</string>
+    <string name="covuibb_waiting_to_be_opened">بانتظار الفتح</string>
+    <string name="covuibb_kaspa_gifts">هدايا Kaspa</string>
+    <string name="covuibb_take_it_back">استرجاعها</string>
+    <string name="covuibb_take_back_title">استرجاع هذه الهدية؟</string>
+    <string name="covuibb_take_back_note">سيتوقف رابطها ورمز QR عن العمل، وتذهب Kaspa إلى عنوان المحادثة الخاص بك.</string>
+    <string name="covuibb_receive_kaspa_gift">استلام هدية Kaspa</string>
+    <string name="covuibb_scan_gift_hint">امسح رمز QR للهدية أو الصق رابطها</string>
+    <string name="covuibb_not_a_gift">هذه ليست هدية Kaspa.</string>
+    <string name="covuibb_on_its_way">في الطريق…</string>
+    <string name="covuibb_coming_back">لم تُفتح. إنها عائدة إليك.</string>
+    <string name="covuibb_not_opened_yet">لم تُفتح بعد. تعود لك في %1$s.</string>
+    <string name="covuibb_opened">فُتحت</string>
+    <string name="covuibb_yours_again">عادت لك</string>
+    <string name="covuibb_opening">جارٍ الفتح…</string>
+    <string name="covuibb_still_on_its_way">هذه الهدية لا تزال في الطريق. انتظر لحظة.</string>
+    <string name="covuibb_own_link">هذا رابط هديتك أنت. لم يفتحه أحد بعد.</string>
+    <string name="covuibb_someone_sent_you">أرسل لك أحدهم هدية Kaspa.</string>
+    <string name="covuibb_its_yours">إنها لك. وهي في عنوان المحادثة الخاص بك.</string>
+    <string name="covuibb_already_opened">فُتحت هذه الهدية بالفعل.</string>
+    <string name="covuibb_its_yours_again">عادت لك.</string>
+    <string name="covuibb_not_opened_in_time">لم تُفتح هذه الهدية في الوقت المحدد، فعادت.</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">إهداء Kaspa</string>
+    <string name="covuibb_gift_kaspa_note">رمز QR أو رابط يمكن لأي شخص فتحه. وإلا تعود لك.</string>
+    <string name="covuibb_gift_needs_at_least">تحتاج الهدية إلى %1$s على الأقل.</string>
+    <string name="covuibb_how_long_to_open">كم من الوقت لفتحها؟</string>
+    <string name="covuibb_choose_a_date">اختر تاريخاً</string>
+    <string name="covuibb_gift_is_ready">هديتك جاهزة</string>
+    <string name="covuibb_not_opened_by">إذا لم تُفتح حتى %1$s، تعود لك.</string>
+    <string name="covuibb_find_it_again">ستجدها مرة أخرى في المحفظة > هدايا Kaspa.</string>
+    <string name="covuibb_whoever_opens_it_first">من يفتحها أولاً</string>
+    <string name="covuibb_youre_giving">أنت تُهدي</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">ضع قاعدة لجزء من Kaspa لديك. شبكة Kaspa نفسها تطبقها، فلا يستطيع أحد الالتفاف عليها. ولا حتى أنت.</string>
+    <string name="covuibb_waiting_period">فترة انتظار</string>
+    <string name="covuibb_waiting_period_note">ينتظر الإرسال قبل أن يخرج، ليكون لديك وقت لإلغائه.</string>
+    <string name="covuibb_wait_title">انتظار %1$s</string>
+    <string name="covuibb_on_hold">قيد الانتظار</string>
+    <string name="covuibb_your_waiting_periods">فترات الانتظار لديك</string>
+    <string name="covuibb_set_up">إعداد فترة انتظار</string>
+    <string name="covuibb_cancel_this_send">إلغاء هذا الإرسال؟</string>
+    <string name="covuibb_cancel_this_send_note">تعود %1$s إلى قاعدة «%2$s» ولا تصل أبداً إلى %3$s.</string>
+    <string name="covuibb_cancel_the_send">إلغاء الإرسال</string>
+    <string name="covuibb_let_it_go_ahead">دعه يكمل</string>
+    <string name="covuibb_that_didnt_work">لم ينجح ذلك</string>
+    <string name="covuibb_time_to_change">وقت لتغيير رأيك</string>
+    <string name="covuibb_point_put">ضع بعض Kaspa في فترة انتظار: 10 دقائق، يوم، حتى أسبوع.</string>
+    <string name="covuibb_point_waits">كل إرسال منها ينتظر هذه المدة أولاً. لا شيء يتخطى الانتظار.</string>
+    <string name="covuibb_point_cancel">عنوان خاطئ، أو لم تكن أنت؟ ألغِه قبل خروجه وتعود Kaspa.</string>
+    <string name="covuibb_point_over">عند انتهاء الانتظار، يرسله K في المرة التالية التي يكون فيها مفتوحاً.</string>
+    <string name="covuibb_protects_note">يحميك من الأخطاء وممن يستخدم هاتفك. لا يمكنه حمايتك ممن لديه كلماتك الـ12 أو الـ24.</string>
+    <string name="covuibb_add_kaspa">إضافة Kaspa</string>
+    <string name="covuibb_take_out">سحب</string>
+    <string name="covuibb_wait_is_over">انتهى الانتظار. يرسله K الآن.</string>
+    <string name="covuibb_leaves_in">يخرج خلال %1$s</string>
+    <string name="covuibb_sent_to">أُرسل إلى %1$s</string>
+    <string name="covuibb_cancelled_was_for">أُلغي، كان لـ %1$s</string>
+    <string name="covuibb_how_long_to_wait">كم ينبغي أن ينتظر كل إرسال؟</string>
+    <string name="covuibb_wait_10_minutes">لاكتشاف عنوان أو مبلغ خاطئ.</string>
+    <string name="covuibb_wait_1_hour">وقت للنظر مرة أخرى.</string>
+    <string name="covuibb_wait_12_hours">فكّر فيها ليلة.</string>
+    <string name="covuibb_wait_1_day">مناسب للمدخرات.</string>
+    <string name="covuibb_wait_3_days">لـ Kaspa نادراً ما تحركها.</string>
+    <string name="covuibb_wait_1_week">لـ Kaspa تنوي تركها.</string>
+    <string name="covuibb_couldnt_reach">تعذّر الوصول إلى الشبكة. حاول مرة أخرى بعد قليل.</string>
+    <string name="covuibb_leaves">يخرج %1$s</string>
+    <string name="covuibb_changed_your_mind">غيّرت رأيك؟ ألغِه قبل ذلك في المحفظة > Covenants. بعد ذلك يرسله K عندما يكون مفتوحاً، ويذكّرك.</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">أضف %1$s على الأقل.</string>
+    <string name="covuibb_waits_first">ينتظر %1$s أولاً. حتى يخرج يمكنك إلغاؤه في المحفظة > Covenants.</string>
+    <string name="covuibb_from_then_on">من ذلك الحين لا يُرسل إلا من Covenants، وينتظر دائماً أولاً. وهذا ينطبق عليك أيضاً.</string>
+    <string name="covuibb_putting_on_hold">وضعه قيد الانتظار</string>
+</resources>

@@ -20,7 +20,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -192,6 +192,21 @@ internal fun trendLineOffsets(points: List<Pair<Long, Double>>, width: Float, he
     }
 }
 
+/** The price and the chart's line kept current: when the screen comes on, and when the app comes back
+ *  to it, the next day too (iOS 345a03c3 `willEnterForeground`, audit 2026-12-03 M20). An observer
+ *  added to a resumed owner hears ON_RESUME at once. */
+@Composable
+internal fun RefreshChartOnResume(viewModel: PortfolioViewModel) {
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner, viewModel) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) viewModel.refreshChartIfStale()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+}
+
 /** Kaspa's price at the top of the Wallet tab (iOS a512e744 `WalletPriceCard`, owner 2026-12-02; it
  *  was one of Portfolio's two squares). [viewModel] is the one the chart it opens reads. */
 @Composable
@@ -201,7 +216,7 @@ internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) 
     val history by viewModel.priceHistory.collectAsState()
     val rangeDays by viewModel.priceRangeDays.collectAsState()
     val currencyCode by viewModel.currency.collectAsState()
-    LaunchedEffect(Unit) { viewModel.refreshChartIfStale() }
+    RefreshChartOnResume(viewModel)
     TrendCard(
         icon = {
             Image(
@@ -212,12 +227,17 @@ internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) 
         },
         title = stringResource(R.string.a51wallet_kaspa_price),
         value = price?.let { formatUsdPrice(it, currencyCode) } ?: "—",
-        changePercent = PortfolioViewModel.computeRangeChange(history)?.second ?: change24h,
+        changePercent = PortfolioViewModel.priceCardChange(rangeDays, change24h, history),
         rangeLabel = if (history.size >= 2) rangeLabelFor(rangeDays, viewModel.yearToDateDays()) else "24h",
         points = history,
         onTap = onOpen,
     )
 }
+
+/** Worth nothing is only said with a price: without one ([value] null) it's a dash (iOS 345a03c3
+ *  `worth`, audit 2026-12-03 M21). */
+internal fun portfolioWorth(value: Double?, currencyCode: String): String =
+    value?.let { formatPortfolioFiat(it, currencyCode) } ?: "—"
 
 /** The portfolio's value over time, the whole width (iOS a512e744 `valueCard`); dots while the eye
  *  hides amounts. */
@@ -225,9 +245,12 @@ internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) 
 internal fun PortfolioValueCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) {
     val history by viewModel.valueHistory.collectAsState()
     val summary by viewModel.summary.collectAsState()
+    val price by viewModel.currentPriceUsd.collectAsState()
     val hidden by viewModel.valuesHidden.collectAsState()
     val rangeDays by viewModel.priceRangeDays.collectAsState()
     val currencyCode by viewModel.currency.collectAsState()
+    val activeId by viewModel.activePortfolioId.collectAsState()
+    val cardSummaries by viewModel.cardSummaries.collectAsState()
     TrendCard(
         icon = {
             Box(
@@ -236,8 +259,10 @@ internal fun PortfolioValueCard(viewModel: PortfolioViewModel, onOpen: () -> Uni
             ) { UptrendChartGlyph(size = 19.dp, color = KaspaTeal) }
         },
         title = stringResource(R.string.kp_value_8dce1),
-        value = if (hidden) MASKED_AMOUNT else formatPortfolioFiat(summary.currentValue, currencyCode),
-        changePercent = PortfolioViewModel.computeRangeChange(history)?.second,
+        value = if (hidden) MASKED_AMOUNT else portfolioWorth(summary.currentValue.takeIf { price != null }, currencyCode),
+        // at 24 hours, the cards' own figure: the value shown against 24 hours ago (iOS e15d1503; they disagreed before)
+        changePercent = (if (rangeDays == 1) activeId?.let { cardSummaries[it]?.todayChangePercent } else null)
+            ?: PortfolioViewModel.computeRangeChange(history)?.second,
         rangeLabel = rangeLabelFor(rangeDays, viewModel.yearToDateDays()),
         points = history,
         placeholder = stringResource(R.string.kp_not_enough_history_yet_check_back_7c2eb),

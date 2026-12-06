@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">打赏</string>
     <string name="kaposts_tips">打赏</string>
     <string name="kaposts_tips_from">打赏来源</string>
-    <string name="kaposts_tips_from_footnote">从你的 Chatting Address 打赏会计入帖子，你也会出现在打赏者名单中。从其他地址打赏是私密的：作者会收到，并在你们的聊天中看到，但不会计入帖子，也不会显示你的名字。聊天中的打赏也从这里发送。</string>
+    <string name="kaposts_tips_from_footnote">从你的 Chatting Address 打赏会计入帖子，你也会出现在打赏者名单中。从其他地址打赏是私密的：作者会收到，并在你们的聊天中看到，但不会计入帖子，也不会显示你的名字。</string>
     <string name="kaposts_tips_from_not_available">不可用</string>
     <string name="kaposts_who_tipped">谁打赏了这条帖子</string>
     <string name="kn53_kaplay_beat_in_move">%2$d 步内击败 %1$s</string>

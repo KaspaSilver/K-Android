@@ -124,6 +124,8 @@ data class TransactionInput(
     // As text, like [TransactionResponse.version] (iOS FlexibleUInt64 / FlexibleUInt8).
     val sequence: String? = null,
     @SerializedName("sig_op_count") val sigOpCount: String? = null,
+    /** The covenant of the coin it spends (kUSDT's, its pool's), when there is one (iOS e36493c5). */
+    @SerializedName("covenant_id") val covenantId: String? = null,
 )
 
 data class TransactionOutput(

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">Đó là khóa multisig. Kaspa gửi đến tài khoản tạo bằng khóa này sẽ không thể chi tiêu. Trên KasSigner, hãy chọn kpub as QR.</string>
+</resources>

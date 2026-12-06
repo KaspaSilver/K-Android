@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">Wenn Nachrichten bestehen bleiben und von jedem gesehen werden sollen, der beitritt, musst du deinen eigenen Indexer betreiben und die Nutzer ihn zum Raum hinzufügen lassen.</string>
     <string name="kpui_record_voice_message">Sprachnachricht aufnehmen</string>
     <string name="kpui_hide_sender_room_subtitle">Du siehst ihre Nachrichten in diesem Raum nicht mehr. Mach es rückgängig in der Rauminfo.</string>
-    <string name="kpui_blocked_undo_toast">Blockiert. Mach es rückgängig im Menü des Feeds unter Blockiert.</string>
+    <string name="kpui_blocked_undo_toast">Blockiert. Rückgängig unter Einstellungen &gt; Chats &amp; Posts &gt; Blockiert.</string>
     <string name="kpui_message_copied">Nachricht kopiert.</string>
     <string name="kpui_opens_in_browser">Öffnet es in deinem Browser.</string>
     <string name="kpui_play">Spielen</string>

@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">Bu gönderi sunucuda iptal edildi, bu yüzden gönderilmeyecek.</string>
     <string name="posts46_changes_in_drafts">Değişikliklerin Taslaklara kaydedildi.</string>
     <string name="posts46_changes_in_account_drafts">Değişikliklerin o hesabın Taslaklarına kaydedildi.</string>
-    <string name="posts46_turn_off_title">Gönderiler kapatılsın mı?</string>
-    <string name="posts46_turn_off_button">Gönderileri Kapat</string>
-    <string name="posts46_turn_off_one">1 zamanlanmış gönderi iptal edilecek. Metni Taslaklarda saklanır.</string>
-    <string name="posts46_turn_off_many">%1$d zamanlanmış gönderi iptal edilecek. Metinleri Taslaklarda saklanır.</string>
 </resources>

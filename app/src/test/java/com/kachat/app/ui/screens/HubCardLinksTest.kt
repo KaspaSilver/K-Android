@@ -36,8 +36,8 @@ class HubCardLinksTest {
     }
 
     @Test
-    fun `copy link writes the kachat app address`() {
-        assertEquals("https://kachat.app/hub/portfolio", HubCardLinks.shareUrl(AppTab.PORTFOLIO))
+    fun `copy link writes the share site's address`() {
+        assertEquals("https://share.kdigitalfreedom.app/hub/portfolio", HubCardLinks.shareUrl(AppTab.PORTFOLIO))
         for (tab in AppTab.entries) {
             val slug = HubCardLinks.slug(tab) ?: continue
             assertEquals(tab, HubCardLinks.tab(slug))

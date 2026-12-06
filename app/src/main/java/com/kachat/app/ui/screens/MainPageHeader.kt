@@ -252,7 +252,7 @@ fun MainPageHeader(
 // ---------------------------------------------------------------------------------------------
 
 /** True while drawing with the raised sheet palette ([com.kachat.app.ui.theme.IosSheetColors]):
- *  in dark mode that is the only palette whose background is not black. */
+ *  the only palette whose background is not black. */
 @Composable
 fun isInIosSheetPalette(): Boolean {
     val colors = LocalAppColors.current

@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">从 KasSigner 的地址界面扫描一个 KCC-3 地址。</string>
     <string name="coldq_stop_watching">停止监视</string>
     <string name="coldq_stop_watching_subtitle">从账户中移除这个量子地址。再次扫描即可重新添加。</string>
-    <string name="coldq_address_header">抗量子地址</string>
-    <string name="coldq_address_footer">在 KasSigner 上打开你要的 KCC-3 地址并扫描其二维码。在该地址花费之前，其密钥一直留在设备上。</string>
     <string name="coldq_number_header">KasSigner 上的地址编号</string>
     <string name="coldq_add_title">添加量子地址</string>
     <string name="coldq_number_not_whole">地址编号必须是整数。</string>
     <string name="coldq_needs_v11">需要 KasSigner v1.1 或更高版本，它可以签署抗量子（KCC-3）地址。</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">KasSigner 没有返回这个抗量子地址的密钥脚本，因此不会广播。请检查设备运行的是 KasSigner v1.1 或更高版本，并且持有这个地址。</string>
     <string name="coldq_error_unexpected_covenant">签名后的交易添加了这次发送从未要求的契约条款，因此不会广播。</string>
     <string name="coldq_label_receive">量子地址</string>

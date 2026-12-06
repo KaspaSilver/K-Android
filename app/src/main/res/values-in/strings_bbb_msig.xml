@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="msigbb_multisig_kpub">Itu kunci multisig. Kaspa yang dikirim ke akun yang dibuat dengannya tidak bisa dibelanjakan. Di KasSigner, pilih kpub as QR.</string>
+</resources>

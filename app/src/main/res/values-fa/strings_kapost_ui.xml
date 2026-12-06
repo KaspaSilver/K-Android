@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">اگر می‌خواهید پیام‌ها بمانند و هر کسی که می‌پیوندد آن‌ها را ببیند، باید ایندکسر خودتان را اجرا کنید و کاربران آن را به اتاق اضافه کنند.</string>
     <string name="kpui_record_voice_message">ضبط پیام صوتی</string>
     <string name="kpui_hide_sender_room_subtitle">دیگر پیام‌های آن‌ها را در این اتاق نبینید. از اطلاعات اتاق لغوش کنید.</string>
-    <string name="kpui_blocked_undo_toast">مسدود شد. از منوی فید، در بخش مسدودشده‌ها، لغوش کنید.</string>
+    <string name="kpui_blocked_undo_toast">مسدود شد. از تنظیمات &gt; گفتگوها و پست‌ها &gt; مسدودشده‌ها لغوش کنید.</string>
     <string name="kpui_message_copied">پیام کپی شد.</string>
     <string name="kpui_opens_in_browser">آن را در مرورگر شما باز می‌کند.</string>
     <string name="kpui_play">بازی</string>

@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Visibility
@@ -103,7 +104,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -145,6 +145,10 @@ import com.kachat.app.ui.components.FloatingActionMenu
 import com.kachat.app.models.PortfolioTransactionEntity
 import com.kachat.app.repository.isPricePending
 import com.kachat.app.ui.theme.KaspaTeal
+import com.kachat.app.ui.components.panelMenuPress
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.AttachMoney
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.ui.theme.iosGlass
 import com.kachat.app.util.currencySymbolFor
@@ -304,15 +308,9 @@ fun PortfolioScreen(
         }
     }
     // Coming back to the app with the Portfolio already on screen: a price left sitting for
-    // minutes is refetched, so the number being read is not one from before lunch (iOS 2c50823).
-    val priceLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    DisposableEffect(priceLifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) viewModel.refreshSpotPriceIfStale()
-        }
-        priceLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { priceLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    // minutes is refetched, so the number being read is not one from before lunch (iOS 2c50823), and
+    // the line with it.
+    RefreshChartOnResume(viewModel)
     LaunchedEffect(isRefreshing) {
         if (!isRefreshing && pullRefreshState.isRefreshing) {
             pullRefreshState.endRefresh()
@@ -334,6 +332,8 @@ fun PortfolioScreen(
     val createFirstScope = rememberCoroutineScope()
     val selectingState = remember { mutableStateOf(false) }
     val haptic = com.kachat.app.util.rememberHaptics()
+    /** A portfolio card's gear: its panel, over the whole page (iOS 4b37172c `cardMenu`). */
+    val cardMenu = remember { com.kachat.app.ui.components.PanelMenu() }
 
     val dockInset = LocalDockInset.current
     Box(Modifier.fillMaxSize()) {
@@ -401,7 +401,8 @@ fun PortfolioScreen(
                         onAdd = { viewModel.addPortfolio(it) },
                         onRename = { id, name -> viewModel.renamePortfolio(id, name) },
                         onDelete = { viewModel.deletePortfolio(it) },
-                        onReorder = { viewModel.reorderPortfolios(it) }
+                        onReorder = { viewModel.reorderPortfolios(it) },
+                        menu = cardMenu
                     )
                     Column(
                         modifier = Modifier
@@ -467,6 +468,8 @@ fun PortfolioScreen(
             },
         )
     }
+    // a portfolio card's gear panel (iOS 4b37172c)
+    com.kachat.app.ui.components.PanelMenuOverlay(cardMenu)
     }
 
     // No portfolio yet: name one, then the +'s choices open on it (iOS 5213b7a2, db9dc228).
@@ -519,7 +522,6 @@ private fun PortfolioTransactionsContent(
     val portfolios by viewModel.portfolios.collectAsState()
     var showAddAddressDialog by remember { mutableStateOf(false) }
     /** Set for "Add Chatting Address": the address sheet imports this one straight away. */
-    var addAddressPreset by remember { mutableStateOf<String?>(null) }
     // Multi-select over the ledger, matching iOS's EditMode on PortfolioTransactionsView. Deleting
     // one row has always been the row's own bin icon; deleting the forty rows a bad CSV import left
     // behind was forty taps and forty confirmations.
@@ -778,23 +780,16 @@ private fun PortfolioTransactionsContent(
     val nextcloudConnected = viewModel.nextcloud.isConnected
     // made again when what they say or offer changes, not on every redraw
     val language = androidx.compose.ui.platform.LocalConfiguration.current.locales
-    val items = remember(chattingAddress, nextcloudConnected, language, viewModel) {
+    val items = remember(nextcloudConnected, language, viewModel) {
         buildList {
             add(FloatingActionItem(context.getString(R.string.add_transaction), Icons.Default.Edit, context.getString(R.string.pf_add_transaction_sub)) {
                 showAddDialog = true
             })
+            // your own chatting address too, with the button on that screen (iOS 1de489f0, owner
+            // 2026-12-03: it was its own choice here, which did the same thing)
             add(FloatingActionItem(context.getString(R.string.add_kaspa_address), Icons.Default.SwapHoriz, context.getString(R.string.pf_add_kaspa_address_sub)) {
-                addAddressPreset = null
                 showAddAddressDialog = true
             })
-            // One tap for the address the wallet itself spends from: its buys and sells, and
-            // every network fee it paid for the Fees Spent card.
-            if (chattingAddress != null) {
-                add(FloatingActionItem(context.getString(R.string.portfolio_add_chatting_address), Icons.Default.Forum, context.getString(R.string.portfolio_add_chatting_address_sub)) {
-                    addAddressPreset = chattingAddress
-                    showAddAddressDialog = true
-                })
-            }
             add(FloatingActionItem(context.getString(R.string.import_csv), Icons.Default.FileDownload, context.getString(R.string.pf_import_csv_sub), startsGroup = true) {
                 importCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
             })
@@ -810,78 +805,69 @@ private fun PortfolioTransactionsContent(
     }
     LaunchedEffect(items) { actionItems.value = items }
 
-    // Hold a transaction: move it to another portfolio. The row itself sits on top so it's clear
-    // what is moving; a portfolio that already holds the same on-chain transaction is offered but
-    // disabled, since moving it there would count it twice (iOS b438f2d).
+    // Hold a transaction: move it to another portfolio, in the app's panel (iOS 4b37172c
+    // `moveChoices`, owner 2026-12-05; a half sheet before). A portfolio that already holds the same
+    // on-chain transaction is offered but does nothing, since moving it there would count it twice;
+    // it says so under its name. With no other portfolio, the panel only says so, with OK.
     movingTransaction?.let { tx ->
         val others = portfolios.filter { it.id != tx.portfolioId }
         val alreadyHolding = remember(tx.id) { viewModel.portfolioIdsContaining(tx.sourceTxId ?: "") }
-        ActionSheetContainer(
-            title = stringResource(R.string.portfolio_move_title),
-            subtitle = null,
-            onDismiss = { movingTransaction = null },
-        ) {
-            // iOS: the row padded 14 on the frosted card (16pt corners, hairline, no shadow).
-            TransactionRow(
-                tx = tx,
-                onClick = {},
-                onDelete = null,
-                currencyCode = currencyCode,
-                modifier = Modifier.iosGlass(16.dp, shadowAlpha = 0f),
-                contentPadding = PaddingValues(14.dp),
-            )
-            if (others.isEmpty()) {
-                Text(
-                    stringResource(R.string.portfolio_move_need_another),
-                    color = LocalAppColors.current.textSecondary,
-                    fontSize = 15.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                )
-            } else {
-                others.forEach { portfolio ->
-                    val duplicate = portfolio.id in alreadyHolding
-                    ActionSheetRow(
-                        icon = Icons.Default.Folder,
-                        title = portfolio.name,
-                        subtitle = stringResource(if (duplicate) R.string.portfolio_move_already_has else R.string.portfolio_move_here),
-                        enabled = !duplicate,
-                    ) {
+        val moveHaptic = com.kachat.app.util.rememberHaptics()
+        val choices = if (others.isEmpty()) {
+            listOf(FloatingActionItem(stringResource(R.string.ok), Icons.Default.Check))
+        } else {
+            others.map { portfolio ->
+                val duplicate = portfolio.id in alreadyHolding
+                FloatingActionItem(
+                    portfolio.name, Icons.Default.Folder,
+                    hint = stringResource(if (duplicate) R.string.portfolio_move_already_has else R.string.portfolio_move_here),
+                    showsHint = duplicate,
+                    isDisabled = duplicate, // audit 2026-12-05-2 L15
+                ) {
+                    if (!duplicate) {
                         viewModel.moveTransaction(tx.id, portfolio.id)
-                        movingTransaction = null
+                        moveHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
                         IosToasts.show(context.getString(R.string.portfolio_moved_to, portfolio.name))
                     }
                 }
-            }
+            } + FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true) // a tap outside is the last choice
         }
+        // which transaction is moving, as its row shows it (iOS b4ca4a7b `moveNote`, audit 2026-12-05-2 L17)
+        val moveNote = portfolioMoveNote(
+            typeName = when (tx.type) {
+                "transfer" -> stringResource(R.string.portfolio_type_transfer)
+                "buy" -> tr(R.string.kp_buy_7ceca)
+                else -> tr(R.string.kp_sell_fa3cf)
+            },
+            amount = if (LocalPortfolioValuesHidden.current) MASKED_AMOUNT else formatKasAmount(tx.amountSompi / 100_000_000.0),
+            date = com.kachat.app.util.IosDateStyle.mediumDateShortTime(tx.timestampMillis, com.kachat.app.util.is24HourClock()),
+            needAnother = if (others.isEmpty()) stringResource(R.string.portfolio_move_need_another) else null,
+        )
+        com.kachat.app.ui.components.PanelQuestion(
+            question = com.kachat.app.ui.components.PanelMenu.Question(stringResource(R.string.portfolio_move_title), moveNote),
+            choices = choices,
+            onDone = { movingTransaction = null },
+        )
     }
 
-    if (showDeleteSelected) {
+    // the app's panel (iOS b4ca4a7b, audit 2026-12-05-2 L18; a system alert before)
+    run {
         val count = selectedIds.size
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showDeleteSelected = false },
-            containerColor = LocalAppColors.current.surface,
-            title = {
+        com.kachat.app.ui.components.PanelQuestion(
+            question = if (showDeleteSelected) com.kachat.app.ui.components.PanelMenu.Question(
                 // In the app's language (iOS 3d126db PortfolioTransactionsView).
-                Text(
-                    if (count == 1) tr(R.string.kp_delete_1_transaction_6feec) else tr(R.string.kp_delete_lld_transactions_5c6da, count),
-                    color = LocalAppColors.current.textPrimary
-                )
-            },
-            text = { Text(tr(R.string.kp_this_can_t_be_undone_fe63a), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
+                if (count == 1) tr(R.string.kp_delete_1_transaction_6feec) else tr(R.string.kp_delete_lld_transactions_5c6da, count),
+                tr(R.string.kp_this_can_t_be_undone_fe63a),
+            ) else null,
+            choices = listOf(
+                FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
                     selectedIds.forEach { viewModel.deleteTransaction(it) }
                     selectedIds = emptySet()
                     selecting = false
-                    showDeleteSelected = false
-                }) { Text(stringResource(R.string.delete), color = LocalAppColors.current.danger) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteSelected = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
+                },
+                FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+            ),
+            onDone = { showDeleteSelected = false },
         )
     }
 
@@ -919,7 +905,7 @@ private fun PortfolioTransactionsContent(
 
     if (showAddAddressDialog) {
         AddressEntryDialog(
-            presetAddress = addAddressPreset,
+            chattingAddress = chattingAddress,
             onDismiss = { showAddAddressDialog = false },
             isImporting = isImportingAddress,
             progressText = importProgressText,
@@ -974,9 +960,9 @@ private fun shortenKaspaAddress(address: String): String =
 
 @Composable
 private fun AddressEntryDialog(
-    /** "Add Chatting Address": no field to fill - the import of this address starts as the
-     *  sheet opens, and the sheet shows only its progress. */
-    presetAddress: String? = null,
+    /** The address this account spends from, for Use My Chatting Address (iOS 1de489f0): its buys and
+     *  sells, and every network fee it paid for the Fees Spent card. */
+    chattingAddress: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
     /** Every service's answer for a typed name, .kachat first (iOS 6ac48a7). */
@@ -1052,18 +1038,14 @@ private fun AddressEntryDialog(
         )
     }
 
-    LaunchedEffect(presetAddress) {
-        if (presetAddress != null && !isImporting) onConfirm(presetAddress)
-    }
-
     ActionSheetContainer(
-        title = if (presetAddress == null) tr(R.string.kp_add_kaspa_address_5dd6b) else stringResource(R.string.portfolio_add_chatting_address),
+        title = tr(R.string.kp_add_kaspa_address_5dd6b),
         subtitle = null,
         // Held open while the import runs - dismissing mid-import would abandon the only
         // progress readout while the work carried on regardless.
         onDismiss = { if (!isImporting) onDismiss() },
     ) {
-            if (isImporting || presetAddress != null) {
+            if (isImporting) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     com.kachat.app.ui.theme.IosActivityIndicator(
                         color = KaspaTeal,
@@ -1131,6 +1113,17 @@ private fun AddressEntryDialog(
                         Icon(Icons.Default.QrCodeScanner, null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.scan_qr_code), color = KaspaTeal, fontSize = 12.sp)
+                    }
+                }
+                if (chattingAddress != null && addressText.trim() != chattingAddress) {
+                    val chattingHaptic = com.kachat.app.util.rememberHaptics()
+                    TextButton(onClick = {
+                        chattingHaptic(com.kachat.app.util.IosHaptic.SELECTION)
+                        addressText = chattingAddress
+                    }) {
+                        Icon(Icons.Default.Forum, null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.dock12_use_my_chatting_address), color = KaspaTeal, fontSize = 12.sp)
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -1644,10 +1637,23 @@ private fun MarketStatsCard(marketCap: Double?, rank: Int?, currencyCode: String
  * threaded through a dozen private composables: every amount on this screen already goes through
  * [money], and this is what that reads.
  */
-private val LocalPortfolioValuesHidden = compositionLocalOf { false }
+internal val LocalPortfolioValuesHidden = compositionLocalOf { false }
 
 /** What the eye shows instead of a number. */
 internal const val MASKED_AMOUNT = "••••••"
+
+/** Move to Portfolio's note (iOS b4ca4a7b `moveNote`, audit 2026-12-05-2 L17): which transaction is moving,
+ *  "Buy · 12.5 KAS · Sep 3, 2026 at 2:02 PM", then, with no other portfolio, that there's nowhere to move it. */
+internal fun portfolioMoveNote(
+    typeName: String,
+    amount: String,
+    date: String,
+    needAnother: String?,
+    symbol: String = KaspaUnit.symbol,
+): String {
+    val what = "$typeName · $amount $symbol · $date"
+    return if (needAnother == null) what else what + "\n\n" + needAnother
+}
 
 /** iOS chartMoney: an amount in whatever the chart counts in, masked by the eye. */
 private fun chartMoneyText(
@@ -1704,136 +1710,93 @@ internal fun formatChartAmount(value: Double, unitCode: String, pair: com.kachat
 }
 
 /**
- * Beside the big number on a chart: what it and the chart count in, and that a tap flips it.
- * Lit up while flipped to the pair; absent when no pair is picked (iOS ChartCurrencyChip).
+ * Beside the big number on a chart: what it and the chart count in. Tap it for the panel (owner,
+ * iOS 7e0a520b `ChartCurrencyChip`; a gear and a half sheet of switches before) with the app's
+ * currency, bitcoin, VOO, gold and silver, or hold and slide to one. The screen draws the panel
+ * with [com.kachat.app.ui.components.PanelMenuOverlay].
  */
 @Composable
-internal fun ChartUnitChip(unitCode: String, flipped: Boolean, modifier: Modifier = Modifier) {
+internal fun ChartCurrencyChip(
+    unitCode: String,
+    compared: Boolean,
+    pair: com.kachat.app.services.ChartPair,
+    currencyCode: String,
+    menu: com.kachat.app.ui.components.PanelMenu,
+    /** Picked: a pair, or null for the app's own currency. Only when it changes. */
+    onPick: (com.kachat.app.services.ChartPair?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalAppColors.current
-    val tint = if (flipped) Color(0xFFFF9500) else colors.textSecondary
+    val tint = if (compared) KaspaTeal else colors.textSecondary
+    val inBitcoin = currencyCode == "btc"
+    val currencyName = AppCurrency.fromCode(currencyCode).currencyName
+    val pairs = com.kachat.app.services.ChartPair.entries
+    val names = pairs.map { chartPairName(it, inBitcoin) }
+    val hints = pairs.map { chartPairHint(it, inBitcoin) }
+    val label = stringResource(R.string.kp_compare_against_786a7)
+    fun show(picked: com.kachat.app.services.ChartPair?) {
+        if (picked == (if (compared) pair else null)) return
+        onPick(picked)
+    }
     Row(
         modifier = modifier
+            .panelMenuPress(
+                menu = menu,
+                placement = com.kachat.app.ui.components.PanelMenu.Placement.BELOW,
+                label = label,
+                state = unitCode.uppercase(),
+                selected = if (compared) 1 + pairs.indexOf(pair) else 0,
+            ) {
+                listOf(
+                    com.kachat.app.ui.components.FloatingActionItem(
+                        currencyName,
+                        if (inBitcoin) Icons.Default.CurrencyBitcoin else Icons.Default.Payments,
+                    ) { show(null) }
+                ) + pairs.mapIndexed { index, option ->
+                    com.kachat.app.ui.components.FloatingActionItem(
+                        title = names[index],
+                        icon = chartPairIcon(option, inBitcoin),
+                        hint = hints[index],
+                        showsHint = hints[index].isNotEmpty(),
+                    ) { show(option) }
+                }
+            }
             .clip(RoundedCornerShape(50))
-            .background(tint.copy(alpha = 0.14f))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .background(tint.copy(alpha = 0.16f))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(unitCode.uppercase(), color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+        Text(unitCode.uppercase(), color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
     }
 }
 
-/**
- * What a tap on the big number flips the chart to: bitcoin, VOO, gold or silver. One at a time -
- * turning one on turns the others off - or none, and then the number is just a number. A row per
- * pair with its own switch, as on iOS (39adefe).
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A pair's row in the panel (iOS 7e0a520b `ChartPair.name(in:)`): an app that counts in bitcoin
+ *  compares against dollars. Bitcoin and VOO stay as they are. */
 @Composable
-internal fun ChartPairSheet(
-    selected: com.kachat.app.services.ChartPair?,
-    onSelect: (com.kachat.app.services.ChartPair?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalAppColors.current
-    com.kachat.app.ui.theme.IosSheetColors {
-        val colors = LocalAppColors.current
-        ModalBottomSheet(
-            scrimColor = com.kachat.app.ui.theme.IosSheetScrim,
-            shape = com.kachat.app.ui.theme.IosSheetShape,
-            tonalElevation = com.kachat.app.ui.theme.IosSheetTonalElevation,
-            windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
-            onDismissRequest = onDismiss,
-            containerColor = colors.background,
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-        ) {
-            // The sheet runs down behind the navigation bar, as iOS's does behind the home indicator;
-            // its content stays above it.
-            Column(Modifier.navigationBarsPadding()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(tr(R.string.kp_compare_against_786a7), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(
-                        tr(R.string.kp_tap_the_price_or_your_value_7e294),
-                        color = colors.textSecondary,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(colors.surface),
-                    ) {
-                        com.kachat.app.services.ChartPair.entries.forEachIndexed { index, pair ->
-                            if (index > 0) {
-                                HorizontalDivider(color = colors.divider, modifier = Modifier.padding(start = 56.dp))
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(
-                                    chartPairIcon(pair),
-                                    contentDescription = null,
-                                    tint = chartPairTint(pair),
-                                    modifier = Modifier.size(32.dp).padding(end = 6.dp),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(chartPairTitle(pair), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                    Text(chartPairSubtitle(pair), color = colors.textSecondary, fontSize = 12.sp)
-                                }
-                                com.kachat.app.ui.theme.IosSwitch(
-                                    checked = selected == pair,
-                                    onCheckedChange = { on -> onSelect(if (on) pair else null) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A pair's name in the app's language (iOS 01f71184 `ChartPair.title`): Bitcoin and VOO stay as
- *  they are. */
-@Composable
-private fun chartPairTitle(pair: com.kachat.app.services.ChartPair): String = when (pair) {
+private fun chartPairName(pair: com.kachat.app.services.ChartPair, inBitcoin: Boolean): String = when (pair) {
+    com.kachat.app.services.ChartPair.BITCOIN -> (if (inBitcoin) AppCurrency.USD else AppCurrency.BTC).currencyName
     com.kachat.app.services.ChartPair.GOLD -> stringResource(R.string.rel_wallet_gold)
     com.kachat.app.services.ChartPair.SILVER -> stringResource(R.string.rel_wallet_silver)
     else -> pair.title
 }
 
-/** What a pair's amounts are, in the app's language (iOS 01f71184 `ChartPair.subtitle`). */
+/** The line under a pair's name (iOS 7e0a520b `ChartPair.hint(in:)`): none for dollars. */
 @Composable
-private fun chartPairSubtitle(pair: com.kachat.app.services.ChartPair): String = stringResource(
-    when (pair) {
-        com.kachat.app.services.ChartPair.BITCOIN -> R.string.rel_wallet_pair_bitcoin
-        com.kachat.app.services.ChartPair.VOO -> R.string.rel_wallet_pair_voo
-        com.kachat.app.services.ChartPair.GOLD -> R.string.rel_wallet_pair_gold
-        com.kachat.app.services.ChartPair.SILVER -> R.string.rel_wallet_pair_silver
-    }
-)
-
-private fun chartPairIcon(pair: com.kachat.app.services.ChartPair) = when (pair) {
-    com.kachat.app.services.ChartPair.BITCOIN -> Icons.Default.CurrencyBitcoin
-    com.kachat.app.services.ChartPair.VOO -> Icons.Default.TrendingUp
-    com.kachat.app.services.ChartPair.GOLD, com.kachat.app.services.ChartPair.SILVER -> Icons.Default.Hexagon
+private fun chartPairHint(pair: com.kachat.app.services.ChartPair, inBitcoin: Boolean): String = when (pair) {
+    com.kachat.app.services.ChartPair.BITCOIN -> if (inBitcoin) "" else stringResource(R.string.rel_wallet_pair_bitcoin)
+    com.kachat.app.services.ChartPair.VOO -> stringResource(R.string.rel_wallet_pair_voo)
+    com.kachat.app.services.ChartPair.GOLD -> stringResource(R.string.rel_wallet_pair_gold)
+    com.kachat.app.services.ChartPair.SILVER -> stringResource(R.string.rel_wallet_pair_silver)
 }
 
-private fun chartPairTint(pair: com.kachat.app.services.ChartPair) = when (pair) {
-    com.kachat.app.services.ChartPair.BITCOIN -> Color(0xFFFF9500)
-    com.kachat.app.services.ChartPair.VOO -> KaspaTeal
-    com.kachat.app.services.ChartPair.GOLD -> Color(0xFFFFCC00)
-    com.kachat.app.services.ChartPair.SILVER -> Color(0xFFB0B7BF)
+/** iOS 7e0a520b `ChartPair.icon(in:)`: dollarsign / bitcoinsign, chart.line.uptrend.xyaxis,
+ *  circle.hexagongrid.fill. */
+private fun chartPairIcon(pair: com.kachat.app.services.ChartPair, inBitcoin: Boolean) = when (pair) {
+    com.kachat.app.services.ChartPair.BITCOIN -> if (inBitcoin) Icons.Default.AttachMoney else Icons.Default.CurrencyBitcoin
+    com.kachat.app.services.ChartPair.VOO -> Icons.Default.TrendingUp
+    com.kachat.app.services.ChartPair.GOLD, com.kachat.app.services.ChartPair.SILVER -> Icons.Default.Hexagon
 }
 
 @Composable
@@ -1883,6 +1846,7 @@ fun PortfolioPriceChartScreen(
     viewModel: PortfolioViewModel = hiltViewModel()
 ) {
     com.kachat.app.util.AppText.init(androidx.compose.ui.platform.LocalContext.current)
+    RefreshChartOnResume(viewModel)
     val currentPriceUsd by viewModel.currentPriceUsd.collectAsState()
     val priceHistory by viewModel.priceHistory.collectAsState()
     val priceRangeDays by viewModel.priceRangeDays.collectAsState()
@@ -1891,13 +1855,15 @@ fun PortfolioPriceChartScreen(
     val currencyCode by viewModel.currency.collectAsState()
     var scrubbed by remember { mutableStateOf<Pair<Long, Double>?>(null) }
     var selectedSpan by remember { mutableStateOf<Pair<Pair<Long, Double>, Pair<Long, Double>>?>(null) }
-    // Tap the price to see it in the pair picked under the gear (iOS c42e9a3).
+    // Tap the price to see it in what was last compared against; its chip opens the panel of
+    // what to compare against (iOS c42e9a3, 7e0a520b).
     val chartPair by viewModel.chartPair.collectAsState()
     val chartFlipped by viewModel.chartFlipped.collectAsState()
     val alternateHistory by viewModel.alternatePriceHistory.collectAsState()
     val alternatePrice by viewModel.alternatePrice.collectAsState()
-    var showPairSheet by remember { mutableStateOf(false) }
-    val flipped = chartFlipped && chartPair != null
+    // The panel of what to compare against, beside the number (iOS 7e0a520b `compareMenu`).
+    val compareMenu = remember { com.kachat.app.ui.components.PanelMenu() }
+    val flipped = chartFlipped
     val shownHistory = if (flipped) alternateHistory else priceHistory
     val shownPrice = if (flipped) alternatePrice else currentPriceUsd
     val shownUnit = viewModel.chartUnitCode()
@@ -1912,16 +1878,6 @@ fun PortfolioPriceChartScreen(
             CenterAlignedTopAppBar(
                 title = { Text(tr(R.string.kp_kas_price_bb9bb), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
                 navigationIcon = { SheetBarBackButton({ navController.popBackStack() }, Modifier.padding(start = 12.dp)) },
-                actions = {
-                    // iOS ChartPairSettingsButton: SF "gearshape" - the outlined gear - in the accent.
-                    SheetBarIconButton(
-                        Icons.Outlined.Settings,
-                        stringResource(R.string.shell54_chart_settings),
-                        onClick = { showPairSheet = true },
-                        modifier = Modifier.padding(end = 12.dp),
-                        iconSize = 22.dp,
-                    )
-                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background)
             )
         }
@@ -1972,14 +1928,9 @@ fun PortfolioPriceChartScreen(
                 // long change figure on one line had no room left at larger text sizes or in a
                 // currency with a wordy symbol, and something had to shrink or clip. Stacked,
                 // neither constrains the other whatever they say.
-                // The number and, beside it on its baseline, what it counts in - a tap of either
-                // flips the chart into the pair (iOS c42e9a3's chip + tap gesture).
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = chartPair != null) { scrubbed = null; selectedSpan = null; viewModel.flipChart() },
-                ) {
+                // The number and, beside it on its baseline, what it counts in: a tap of the
+                // number flips the chart, the chip opens the panel (iOS 7e0a520b).
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = when {
                             scrubbed != null -> formatChartAmount(scrubbed!!.second, shownUnit, chartPair)
@@ -1991,9 +1942,21 @@ fun PortfolioPriceChartScreen(
                         fontSize = 38.sp,
                         maxLines = 1,
                         softWrap = false,
+                        // Tap the number: the same chart in what was last compared against, and back.
+                        modifier = Modifier
+                            .alignByBaseline()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { scrubbed = null; selectedSpan = null; viewModel.flipChart() },
+                    )
+                    ChartCurrencyChip(
+                        unitCode = shownUnit,
+                        compared = flipped,
+                        pair = chartPair,
+                        currencyCode = currencyCode,
+                        menu = compareMenu,
+                        onPick = { scrubbed = null; selectedSpan = null; viewModel.showChart(it) },
                         modifier = Modifier.alignByBaseline(),
                     )
-                    if (chartPair != null) ChartUnitChip(unitCode = shownUnit, flipped = flipped, modifier = Modifier.alignByBaseline())
                 }
                 // Read off the series the chart is drawing, so the number and the line can never
                 // disagree - and so it answers whichever range button is selected rather than
@@ -2047,18 +2010,12 @@ fun PortfolioPriceChartScreen(
                 onSelect = { scrubbed = null; selectedSpan = null; viewModel.setPriceRangeDays(it) },
                 ytdDays = ytdDays,
             )
-            if (showPairSheet) {
-                ChartPairSheet(
-                    selected = chartPair,
-                    onSelect = { viewModel.setChartPair(it) },
-                    onDismiss = { showPairSheet = false },
-                )
-            }
 
             KasConverterCard(price = currentPriceUsd, currencyCode = currencyCode)
             MarketStatsCard(marketCap = marketCap, rank = marketCapRank, currencyCode = currencyCode)
         }
             PullToRefreshContainer(state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter))
+            com.kachat.app.ui.components.PanelMenuOverlay(compareMenu)
         }
     }
 }
@@ -2070,19 +2027,22 @@ fun PortfolioValueChartScreen(
     viewModel: PortfolioViewModel = hiltViewModel()
 ) {
     com.kachat.app.util.AppText.init(androidx.compose.ui.platform.LocalContext.current)
+    RefreshChartOnResume(viewModel)
+    val currentPrice by viewModel.currentPriceUsd.collectAsState()
     val valueHistory by viewModel.valueHistory.collectAsState()
     val summary by viewModel.summary.collectAsState()
     val priceRangeDays by viewModel.priceRangeDays.collectAsState()
     val currencyCode by viewModel.currency.collectAsState()
-    // Tap the value to see it in the pair picked under the gear: the holdings are the same, the
-    // unit changes (iOS c42e9a3).
+    // Tap the value to see it in what was last compared against, or pick in the chip's panel: the
+    // holdings are the same, the unit changes (iOS c42e9a3, 7e0a520b).
     val chartPair by viewModel.chartPair.collectAsState()
     val chartFlipped by viewModel.chartFlipped.collectAsState()
     val alternateHistory by viewModel.alternatePriceHistory.collectAsState()
     val priceHistoryForValue by viewModel.priceHistory.collectAsState()
     val alternatePrice by viewModel.alternatePrice.collectAsState()
-    var showPairSheet by remember { mutableStateOf(false) }
-    val flipped = chartFlipped && chartPair != null
+    // The panel of what to compare against, beside the number (iOS 7e0a520b `compareMenu`).
+    val compareMenu = remember { com.kachat.app.ui.components.PanelMenu() }
+    val flipped = chartFlipped
     val shownUnit = viewModel.chartUnitCode()
     val ytdDays = viewModel.yearToDateDays()
     // The holdings priced in the flipped unit: the same KAS, valued point by point against the
@@ -2119,16 +2079,6 @@ fun PortfolioValueChartScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(tr(R.string.kp_value_over_time_9c398), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
-                actions = {
-                    // iOS ChartPairSettingsButton: SF "gearshape" - the outlined gear - in the accent.
-                    SheetBarIconButton(
-                        Icons.Outlined.Settings,
-                        stringResource(R.string.shell54_chart_settings),
-                        onClick = { showPairSheet = true },
-                        modifier = Modifier.padding(end = 12.dp),
-                        iconSize = 22.dp,
-                    )
-                },
                 navigationIcon = { SheetBarBackButton({ navController.popBackStack() }, Modifier.padding(start = 12.dp)) },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background)
             )
@@ -2169,13 +2119,8 @@ fun PortfolioValueChartScreen(
                 // iOS chartCurrentValue: flipped, the holdings at the pair's latest price - nil,
                 // a dash, while that price is still on its way.
                 val shownValue = scrubbed?.second
-                    ?: (if (flipped) alternatePrice?.let { summary.holdingsKas * it } else summary.currentValue)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = chartPair != null) { scrubbed = null; selectedSpan = null; viewModel.flipChart() },
-                ) {
+                    ?: (if (flipped) alternatePrice?.let { summary.holdingsKas * it } else summary.currentValue.takeIf { currentPrice != null })
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         shownValue?.let { chartMoney(it) } ?: "—",
                         color = colors.textPrimary,
@@ -2183,9 +2128,21 @@ fun PortfolioValueChartScreen(
                         fontSize = 38.sp,
                         maxLines = 1,
                         softWrap = false,
+                        // Tap the number: the same chart in what was last compared against, and back.
+                        modifier = Modifier
+                            .alignByBaseline()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { scrubbed = null; selectedSpan = null; viewModel.flipChart() },
+                    )
+                    ChartCurrencyChip(
+                        unitCode = shownUnit,
+                        compared = flipped,
+                        pair = chartPair,
+                        currencyCode = currencyCode,
+                        menu = compareMenu,
+                        onPick = { scrubbed = null; selectedSpan = null; viewModel.showChart(it) },
                         modifier = Modifier.alignByBaseline(),
                     )
-                    if (chartPair != null) ChartUnitChip(unitCode = shownUnit, flipped = flipped, modifier = Modifier.alignByBaseline())
                 }
                 // The move across the SELECTED range, so pressing 1W answers "how did this do
                 // this week" rather than repeating the 24h figure under every button. Hidden
@@ -2255,19 +2212,13 @@ fun PortfolioValueChartScreen(
                 onSelect = { scrubbed = null; selectedSpan = null; viewModel.setPriceRangeDays(it) },
                 ytdDays = ytdDays,
             )
-            if (showPairSheet) {
-                ChartPairSheet(
-                    selected = chartPair,
-                    onSelect = { viewModel.setChartPair(it) },
-                    onDismiss = { showPairSheet = false },
-                )
-            }
 
             // The stats stay in the app currency whatever the chart is counting in - they are
             // what was paid and what it is worth, not a comparison (iOS keeps them put too).
-            PortfolioValueStatsCard(summary = summary, currencyCode = currencyCode)
+            PortfolioValueStatsCard(summary = summary, currencyCode = currencyCode, hasPrice = currentPrice != null)
         }
             PullToRefreshContainer(state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter))
+            com.kachat.app.ui.components.PanelMenuOverlay(compareMenu)
         }
     }
     }
@@ -2280,15 +2231,25 @@ fun PortfolioValueChartScreen(
  * (green or red), then Avg. Buy Price when there is one.
  */
 @Composable
-private fun PortfolioValueStatsCard(summary: PortfolioSummary, currencyCode: String) {
+private fun PortfolioValueStatsCard(
+    summary: PortfolioSummary,
+    currencyCode: String,
+    /** Without one, Current Value and Total P&L are a dash: they read $0.00 and a full loss (iOS
+     *  345a03c3, audit 2026-12-03 M21). */
+    hasPrice: Boolean,
+) {
     val colors = LocalAppColors.current
     val hidden = LocalPortfolioValuesHidden.current
     // Rows in another currency: the figures built from what was paid would add two currencies
     // together, so they read as a dash with a note (iOS e0ecf6ec, audit 2026-11-29).
     val mixed = summary.fiatCurrencyMismatch
+    // Rows still waiting for their price: what was paid isn't known yet, so neither is the
+    // profit. A dash, never the whole value as profit (iOS f5def5c8).
+    val pending = summary.pendingPriceCount > 0
+    val plUnknown = mixed || pending || !hasPrice
     val shownPL = portfolioDisplayed(summary.totalPL, currencyCode)
     val plColor = when {
-        mixed || shownPL == 0.0 -> colors.textPrimary
+        plUnknown || shownPL == 0.0 -> colors.textPrimary
         shownPL > 0 -> colors.success
         else -> colors.danger
     }
@@ -2304,14 +2265,14 @@ private fun PortfolioValueStatsCard(summary: PortfolioSummary, currencyCode: Str
             if (hidden) "$MASKED_AMOUNT ${KaspaUnit.symbol}" else formatPortfolioKas(summary.holdingsKas)
         )
         HorizontalDivider(color = colors.divider)
-        PortfolioStatRow(stringResource(R.string.current_value), money(summary.currentValue, currencyCode))
+        PortfolioStatRow(stringResource(R.string.current_value), if (hasPrice) money(summary.currentValue, currencyCode) else "—")
         HorizontalDivider(color = colors.divider)
-        PortfolioStatRow(stringResource(R.string.total_invested), if (mixed) "—" else money(summary.totalInvested, currencyCode))
+        PortfolioStatRow(stringResource(R.string.total_invested), if (mixed || pending) "—" else money(summary.totalInvested, currencyCode))
         HorizontalDivider(color = colors.divider)
         PortfolioStatRow(
             stringResource(R.string.total_p_l),
             when {
-                mixed -> "—"
+                plUnknown -> "—"
                 hidden -> plPercent
                 else -> "${formatPortfolioFiat(summary.totalPL, currencyCode)} ($plPercent)"
             },
@@ -2325,6 +2286,15 @@ private fun PortfolioValueStatsCard(summary: PortfolioSummary, currencyCode: Str
             HorizontalDivider(color = colors.divider)
             Text(
                 stringResource(R.string.portfolio_entries_other_currency),
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+            )
+        }
+        if (pending) {
+            HorizontalDivider(color = colors.divider)
+            Text(
+                stringResource(R.string.portfolio_prices_loading),
                 color = colors.textSecondary,
                 fontSize = 12.sp,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
@@ -2465,7 +2435,12 @@ private fun TransactionRow(
             }
             Text(dateStr, color = colors.textSecondary, fontSize = 12.sp)
             tx.notes?.takeIf { it.isNotEmpty() }?.let { notes ->
-                Text(notes, color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // a transaction ID is told apart by both its ends (iOS bbb15042)
+                if (notes == tx.sourceTxId) {
+                    com.kachat.app.ui.screens.MiddleEllipsisText(notes, color = colors.textSecondary, fontSize = 12.sp)
+                } else {
+                    Text(notes, color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         Spacer(Modifier.width(8.dp))

@@ -57,6 +57,10 @@ data class PendingRegistration(
     /** Every send of the commit, first to latest: a resend changes [commitTxId], and an earlier
      *  send can still be the one that lands (iOS `commitTxIds`). Null on claims from before. */
     val commitTxIds: List<String>? = null,
+    /** The coins ("txid:index") every send of the commit spent; null for claims from before it was
+     *  kept, whose coins are unknown. Once all are spent by something else, no send of the commit
+     *  can ever land ([KachatNamesActions.canDismissUnsent], iOS f5def5c8 `commitInputs`). */
+    val commitInputs: List<String>? = null,
     /** the commit's P2SH script, hex */
     val commitScript: String,
     /** the commit UTXO's DAA score once seen */
@@ -320,7 +324,7 @@ class KachatNamesActions @Inject constructor(
         val cold = runCatching { coldStorageManager.getAccounts() }.getOrNull().orEmpty()
         for (c in cold) {
             val root = com.kachat.app.util.KaspaExtendedPublicKey.parse(c.kpub).getOrNull()
-                ?.let { com.kachat.app.util.KaspaExtendedPublicKey.toDeterministicKey(it) } ?: continue
+                ?.let { runCatching { com.kachat.app.util.KaspaExtendedPublicKey.toDeterministicKey(it) }.getOrNull() } ?: continue
             for (index in 0..maxOf(0, c.maxDerivedIndex)) {
                 val address = runCatching { com.kachat.app.util.KaspaExtendedPublicKey.deriveChildAddress(root, chain = 0, index = index) }.getOrNull()
                     ?: continue
@@ -384,8 +388,8 @@ class KachatNamesActions @Inject constructor(
 
     /** The signer for whichever of this wallet's addresses holds [owner] (the chatting address or
      *  a spending address) - a claim in progress keeps the address it was started from (iOS
-     *  eb9b027 `ownerSigner`). */
-    private suspend fun ownerSigner(owner: ByteArray): Signer = when (val own = ownAddress(owner)) {
+     *  eb9b027 `ownerSigner`; not private since iOS 7e0a520b: invites sign with it). */
+    suspend fun ownerSigner(owner: ByteArray): Signer = when (val own = ownAddress(owner)) {
         OwnAddress.Chatting -> signer()
         is OwnAddress.Spending -> spendingSigner(own.index, own.address, expected = owner)
         else -> throw ActionError.KeyMismatch()
@@ -1395,7 +1399,8 @@ class KachatNamesActions @Inject constructor(
         var record = PendingRegistration(
             id = id, name = name, years = years, owner = hex(s.me), commitTxId = plan.unsignedTx.idHex,
             commitScript = hex(script), stage = PendingRegistration.Stage.COMMITTING, createdAt = now, updatedAt = now,
-            maxPrice = maxPrice, feeTier = feeTier.label, customFeerate = customFeerate
+            maxPrice = maxPrice, feeTier = feeTier.label, customFeerate = customFeerate,
+            commitInputs = inputKeys(plan),
         )
         // into this wallet's own claims, even if another account was loaded meanwhile (audit M3)
         store(record, walletAddress)
@@ -1490,6 +1495,55 @@ class KachatNamesActions @Inject constructor(
         val address = pendingWallet ?: return
         remove(p.id, address)
     }
+
+    /**
+     * Whether a failed claim whose commit never reached the chain can be dropped, salt and all:
+     * only once no send of its commit can ever land. No UTXO holds the commit, none of its sends
+     * is accepted or waiting in a mempool, no register or cancel was sent, and every coin any send
+     * of it spent is gone from the owner's UTXO set (spent by something else, so a send a node
+     * still keeps somewhere can never be mined). While those coins are still there, Try Again
+     * sends the commit again on them ([resendCommit]), so at most one lands. A claim from before
+     * [PendingRegistration.commitInputs] was kept can't be proven safe, so it isn't offered
+     * (iOS f5def5c8 `canDismissUnsent`).
+     */
+    suspend fun canDismissUnsent(p: PendingRegistration): Boolean {
+        if (p.stage != PendingRegistration.Stage.FAILED || p.commitDaa != null || p.cancelTxId != null) return false
+        if (registerSends(p).isNotEmpty()) return false
+        val inputs = p.commitInputs?.takeIf { it.isNotEmpty() } ?: return false
+        val owner = runCatching { unhex32(p.owner) }.getOrNull() ?: return false
+        val s = ownerSignerOrNull(owner) ?: return false
+        if (readCommit(p) != CommitRead.Gone) return false
+        for (tx in commitSends(p)) {
+            if (service.isInMempool(tx)) return false
+            if (registry.isAccepted(tx)) return false
+        }
+        // a node's answer only: a failed read proves nothing
+        val held = try {
+            service.utxosByAddresses(listOf(s.address), allowRestFallback = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return false
+        }
+        val unspent = held.map { "${hex(it.outpoint.txid).lowercase()}:${it.outpoint.index}" }.toSet()
+        return inputs.none { it in unspent }
+    }
+
+    /** Drops a failed claim whose commit never reached the chain, checked again right before
+     *  ([canDismissUnsent]). False when it can't be dropped yet (iOS f5def5c8 `dismissUnsent`). */
+    suspend fun dismissUnsent(p: PendingRegistration): Boolean {
+        val address = pendingWallet ?: return false
+        if (!canDismissUnsent(p) || pendingWallet != address) return false
+        val current = _pending.value.firstOrNull { it.id == p.id } ?: return false
+        if (current.stage != PendingRegistration.Stage.FAILED || current.updatedAt != p.updatedAt) return false
+        remove(p.id, address)
+        return true
+    }
+
+    /** Whether any send of [p]'s commit is still waiting in a node's mempool: it can still land,
+     *  so the claim's salt has to stay (iOS f5def5c8; audit: K Desktop, a second commit's 0.2 KAS). */
+    private suspend fun commitInMempool(p: PendingRegistration): Boolean =
+        commitSends(p).any { service.isInMempool(it) }
 
     /**
      * Brings this wallet's own profile up to date with the chain (every network), then loads its
@@ -1673,6 +1727,9 @@ class KachatNamesActions @Inject constructor(
                     if (p.commitDaa == null && commitStillPending(p)) return
                     // the commit is gone: registered by us (another device?), or never confirmed
                     val registers = registerSends(p)
+                    // another send of the commit still waiting in a mempool can still land: never
+                    // finish (and drop the salt that cancels it) until it has landed or gone (iOS f5def5c8)
+                    if (commitInMempool(p)) return
                     // a register sent earlier that landed late spent it: the network says so
                     // before a lagging registry does (iOS)
                     for (tx in registers) {
@@ -1723,7 +1780,7 @@ class KachatNamesActions @Inject constructor(
                 val spent = if (tx != null && !service.isInMempool(tx)) commitSpent(p) else false
                 // the node couldn't say: the driver backs off if that keeps up (audit 2026-11-25 B9)
                 if (spent == null) unansweredThisPass = true
-                if (tx != null && spent == true) {
+                if (tx != null && spent == true && !commitInMempool(p)) {
                     // Accepted is registered: the gap only accepts a register that mints this
                     // owner's name. The receipt shows now; the registry catches up in the
                     // background instead of first (a chain walk while the indexer follows
@@ -1786,7 +1843,8 @@ class KachatNamesActions @Inject constructor(
             if (script == null || hex(script) != p.commitScript) throw KachatNames.Failure("commit: a different script")
             val txId = service.signAndSubmit(plan, s.privateKey, c.env)
             Log.i(TAG, "commit for ${p.name} sent again: ${txId.take(12)}")
-            set(p) { commitResent(it, txId, System.currentTimeMillis()) }
+            // unknown stays unknown: the first send's coins weren't kept (iOS f5def5c8)
+            set(p) { commitResent(it, txId, System.currentTimeMillis()).let { r -> r.copy(commitInputs = r.commitInputs?.plus(inputKeys(plan))) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1848,7 +1906,8 @@ class KachatNamesActions @Inject constructor(
                 set(p) { it.copy(lastError = e.message) }
                 return
             }
-            val gap = when (val step = registerStep(registry.lookup(p.name), s.me, registry.graceMs)) {
+            val found = registry.lookup(p.name)
+            val gap = when (val step = registerStep(found, s.me, registry.graceMs)) {
                 // An expired name is free to claim: this registration frees the old record first
                 // (anyone may; its bond goes back to the old owner and the freed deposit comes to
                 // you), then registers on a later tick once the registry shows the gap (iOS eea52b2).
@@ -1874,15 +1933,25 @@ class KachatNamesActions @Inject constructor(
                     }
                 }
                 RegisterStep.Mine -> {
-                    // This claim's commit is still unspent (a node just showed it live), so its
-                    // salt must stay. One of its own registers landed (a lagging node): registered.
-                    // Otherwise the name is held by another claim or device, or the registry said so
-                    // wrongly: offer Cancel to spend the 0.2 KAS back (security audit M4).
-                    if (registerSends(p).any { runCatching { registry.isAccepted(it) }.getOrDefault(false) }) {
-                        finishRegistered(p)
-                    } else {
-                        set(p) { it.copy(stage = PendingRegistration.Stage.TAKEN, lastError = null) }
+                    // Ours already, yet this claim's commit is still unspent (a node just showed it
+                    // live): another send of it (or another claim of the name) registered it, and
+                    // this one is left over. Finishing would drop the salt and lock its 0.2 KAS for
+                    // good, so it is spent back instead: only once the chain holds the name for us,
+                    // and no register of this claim is waiting or accepted (a node behind the
+                    // registry; the next tick looks again). iOS f5def5c8.
+                    val n = (found as? Lookup.Registered)?.info ?: return
+                    try {
+                        registry.confirmOnChain(n)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        return
                     }
+                    for (tx in registerSends(p)) {
+                        if (service.isInMempool(tx)) return
+                        if (registry.isAccepted(tx)) return
+                    }
+                    cancel(p)
                     return
                 }
                 RegisterStep.Taken -> {
@@ -2222,6 +2291,10 @@ class KachatNamesActions @Inject constructor(
 
         /** Every send of [p]'s commit so far (a claim from before the list: its one commit). */
         fun commitSends(p: PendingRegistration): List<String> = p.commitTxIds ?: listOf(p.commitTxId)
+
+        /** The coins a commit send spends, as "txid:index" (lowercase; iOS f5def5c8 `inputKeys`). */
+        fun inputKeys(plan: Plan): List<String> =
+            plan.inputs.map { "${hex(it.utxo.outpoint.txid).lowercase()}:${it.utxo.outpoint.index}" }
 
         /** Every register [p] sent so far (a claim from before the list: its current one, if any). */
         fun registerSends(p: PendingRegistration): List<String> = p.registerTxIds ?: listOfNotNull(p.registerTxId)

@@ -3,7 +3,6 @@
 <resources>
     <string name="swap09c_where_selling_from">どこから売りますか？</string>
     <string name="swap09c_which_pays_kusdt">kUSDTの代金をどのアドレスから払いますか？</string>
-    <string name="swap09c_kaspa_sent_from">Kaspaはこのアドレスから送られます。</string>
     <string name="swap09c_kusdt_lands_same">Kaspaはこのアドレスから送られ、kUSDTは同じアドレスに届きます。</string>
     <string name="swap09c_buy_kusdt_sub">いずれかのアドレスのKaspaで支払います。kUSDTはそのアドレスに届きます。</string>
     <string name="swap09c_quantum_cant_use">量子保護アドレスはここでは使えません。</string>
@@ -11,6 +10,5 @@
     <string name="swap09c_buy_needs_more">%1$sの残高は%2$sです。kUSDTを買うにはこのアドレスに%3$sより多く必要なため、この購入はできません。</string>
     <string name="swap09c_row_needs_more">kUSDTを買うには%1$sより多く必要です。</string>
     <string name="swap09c_sell_kusdt_pick_regular">kUSDTに売るには通常のアドレスを選んでください。量子保護アドレスにはkUSDTを置けません。</string>
-    <string name="swap09c_less_than_sale">%1$s には %2$s しかなく、この売却額に足りません。</string>
     <string name="swap09c_not_this_account">このアドレスは、サインイン中のアカウントのものではありません。</string>
 </resources>

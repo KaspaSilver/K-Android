@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">Kaspa gift</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">Sent you a Kaspa gift</string>
+    <string name="covcorebb_your_gift_came_back">Your gift came back</string>
+    <string name="covcorebb_nobody_opened_your_gift">Nobody opened your gift link, so %1$s is yours again.</string>
+    <string name="covcorebb_gift_gone">This gift isn\'t there any more. It may have been opened or gone back.</string>
+    <string name="covcorebb_sign_in_again">Sign in again to do this.</string>
+    <string name="covcorebb_send_at_least">Send at least %1$s.</string>
+    <string name="covcorebb_leave_at_least">Leave at least %1$s, or send everything.</string>
+    <string name="covcorebb_more_than_rule_holds">This is more than this rule holds.</string>
+    <string name="covcorebb_one_send_can_carry">One send can carry %1$s from here. Send the rest after it.</string>
+    <string name="covcorebb_already_left_or_back">It has already left, or come back.</string>
+    <string name="covcorebb_your_send_left">Your send left</string>
+    <string name="covcorebb_on_its_way_to">%1$s is on its way to %2$s.</string>
+    <string name="covcorebb_your_send_can_leave">Your send can leave now</string>
+    <string name="covcorebb_open_k_for_a_moment">Open K for a moment and %1$s goes to %2$s.</string>
+    <string name="covcorebb_a_send_was_started">A send was started</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s is on hold for %2$s, and it wasn\'t started on this phone. Not you? Cancel it in Wallet > Covenants.</string>
+</resources>

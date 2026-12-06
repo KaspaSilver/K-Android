@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Search
@@ -105,8 +104,11 @@ import com.kachat.app.services.WalletManager
 import com.kachat.app.services.tokens.TokenAmount
 import com.kachat.app.services.tokens.TokenHolding
 import com.kachat.app.services.tokens.WalletToken
-import com.kachat.app.ui.screens.ActionSheetContainer
-import com.kachat.app.ui.screens.ActionSheetRow
+import com.kachat.app.ui.components.AddressOptions
+import com.kachat.app.ui.components.AddressOptionsButton
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelMenuOverlay
 import com.kachat.app.ui.screens.AddressBalanceCard
 import com.kachat.app.ui.screens.IosFullSheet
 import com.kachat.app.ui.screens.IosSheetNavBar
@@ -115,6 +117,7 @@ import com.kachat.app.ui.screens.LocalDockInset
 import com.kachat.app.ui.screens.InlineRename
 import com.kachat.app.ui.screens.InlineRenameRules
 import com.kachat.app.ui.screens.ManagedAddressCard
+import com.kachat.app.ui.screens.ManagedAddressMore
 import com.kachat.app.ui.screens.ManagedAddressUsed
 import com.kachat.app.ui.screens.SheetBarBackButton
 import com.kachat.app.ui.screens.SheetBarIconButton
@@ -184,8 +187,8 @@ fun TokenManageScreen(
      *  since iOS 46bde0ad, 2026-12-01): the address it should use, then Trestly's site inside K,
      *  for its pool and everything else there. */
     var showTrestly by remember { mutableStateOf(false) }
-    /** The ⋮ on an address card: Send to Chatting Address, Combine Coins and Hide. */
-    var rowActionsTarget by remember { mutableStateOf<TokenHolding?>(null) }
+    /** The cards' ⋮ panel (iOS e36493c5; a half sheet before). */
+    val cardMenu = remember { PanelMenu() }
     /** Bumped after a rename, so the rows read their names again. */
     var labelRevision by remember { mutableIntStateOf(0) }
     var qrTarget by remember { mutableStateOf<TokenHolding?>(null) }
@@ -244,9 +247,23 @@ fun TokenManageScreen(
         }
     }
 
-    /** How many rows a card's ⋮ has: Send to Chatting Address and Hide (not on the Chatting
-     *  Address), and Combine Coins with more than one coin. */
-    fun rowActionCount(holding: TokenHolding): Int = (if (holding.isChatting) 0 else 2) + (if (holding.coins > 1) 1 else 0)
+    /** What an address's ⋮ offers (iOS e36493c5 `moreItems`): Copy, Receive and Rename are on the card.
+     *  The Chatting Address has only Combine Coins: it can't be sent to itself or hidden. */
+    fun moreItems(holding: TokenHolding): List<FloatingActionItem> = listOfNotNull(
+        // as Kaspa's Manage Addresses: this address's kUSDT, the Chatting Address filled in
+        if (!holding.isChatting && holding.units > 0) FloatingActionItem(
+            context.getString(R.string.send_to_chatting_address), Icons.Outlined.ArrowCircleUp,
+            hint = context.getString(R.string.token_send_to_chatting_subtitle), showsHint = true,
+        ) { sendToChattingTarget = holding } else null,
+        combineCoinsItem(context, holding) { combineTarget = holding },
+        // as unchecking it in kUSDT Address Visibility; it still counts in the total
+        if (!holding.isChatting) FloatingActionItem(
+            context.getString(R.string.hide_address), Icons.Outlined.VisibilityOff,
+            hint = context.getString(R.string.token_hide_address_subtitle, token.symbol), showsHint = true,
+        ) {
+            if (tokenViewModel.isListed(holding, token)) tokenViewModel.toggleListed(holding, token)
+        } else null,
+    )
 
     /** Discover kUSDT Addresses, run by pulling down (iOS 824a30bb `discover`): walks the addresses
      *  for the token, showing how far it is, and says what it found in a toast. The pull's spinner
@@ -452,8 +469,10 @@ fun TokenManageScreen(
                                                 labelRevision++
                                             }
                                         },
-                                        // the Chatting Address's ⋮ has only Combine Coins
-                                        onActions = if (rowActionCount(holding) == 0) null else { { rowActionsTarget = holding } },
+                                        // the Chatting Address's ⋮ has only Combine Coins, so none
+                                        // with one coin
+                                        more = if (holding.isChatting && holding.coins <= 1) null
+                                        else ManagedAddressMore.Menu(cardMenu) { moreItems(holding) },
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                     )
                                 }
@@ -517,28 +536,8 @@ fun TokenManageScreen(
         }
     }
     BackHandler(enabled = openedHolding == null, onBack = onBack)
-
-    rowActionsTarget?.let { holding ->
-        TokenRowActionsSheet(
-            token = token,
-            holding = holding,
-            labelRevision = labelRevision,
-            tokenViewModel = tokenViewModel,
-            onDismiss = { rowActionsTarget = null },
-            onSendToChatting = {
-                rowActionsTarget = null
-                sendToChattingTarget = holding
-            },
-            onCombine = {
-                rowActionsTarget = null
-                combineTarget = holding
-            },
-            onHide = {
-                rowActionsTarget = null
-                if (tokenViewModel.isListed(holding, token)) tokenViewModel.toggleListed(holding, token)
-            },
-        )
-    }
+    // after the page's own Back, so Back closes it first
+    PanelMenuOverlay(cardMenu)
 
     if (showVisibility) {
         TokenAddressVisibilityScreen(token = token, onDismiss = { showVisibility = false }, tokenViewModel = tokenViewModel, walletViewModel = walletViewModel)
@@ -597,7 +596,7 @@ private fun TokenManageEmptyState(token: WalletToken) {
         TokenIcon(token, size = 48.dp)
         Text(stringResource(R.string.token_no_token_yet, token.symbol), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            stringResource(R.string.kp_token_empty_state_swap_kc),
+            stringResource(R.string.shell345_token_empty),
             color = colors.textSecondary,
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
@@ -623,7 +622,7 @@ private fun TokenManageAddressRow(
     /** An in-place rename's name, saved once when it ends (iOS d88891ea); null on the Chatting
      *  Address. */
     onRenameChange: ((String) -> Unit)?,
-    onActions: (() -> Unit)?,
+    more: ManagedAddressMore?,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalAppColors.current
@@ -666,64 +665,18 @@ private fun TokenManageAddressRow(
                 onChange = save,
             )
         },
-        onMore = onActions,
+        more = more,
         onOpen = onOpen,
         modifier = modifier,
     )
 }
 
-/** One address's ⋮ (iOS 824a30bb `rowActionsSheet`): Send to Chatting Address, Combine Coins and
- *  Hide; Copy, Receive and Rename are on the card. The Chatting Address has only Combine Coins: it
- *  can't be sent to itself or hidden. */
-@Composable
-private fun TokenRowActionsSheet(
-    token: WalletToken,
-    holding: TokenHolding,
-    labelRevision: Int,
-    tokenViewModel: TokenViewModel,
-    onDismiss: () -> Unit,
-    onSendToChatting: () -> Unit,
-    onCombine: () -> Unit,
-    onHide: () -> Unit,
-) {
-    val label = rememberHoldingLabel(holding, tokenViewModel, labelRevision)
-    ActionSheetContainer(
-        title = label,
-        subtitle = null,
-        detail = shortTokenAddress(holding.address),
-        onDismiss = onDismiss,
-    ) {
-        // as Kaspa's Manage Addresses: this address's kUSDT, the Chatting Address filled in
-        if (!holding.isChatting) {
-            ActionSheetRow(
-                icon = Icons.Outlined.ArrowCircleUp,
-                title = stringResource(R.string.send_to_chatting_address),
-                subtitle = stringResource(R.string.token_send_to_chatting_subtitle),
-                enabled = holding.units > 0,
-                onClick = onSendToChatting,
-            )
-        }
-        // more than one coin: each holds 1.5 KAS, merging them gives the extra back
-        if (holding.coins > 1) {
-            ActionSheetRow(
-                icon = Icons.Filled.Merge,
-                title = stringResource(R.string.token_combine_coins),
-                subtitle = stringResource(R.string.token_combine_coins_subtitle),
-                onClick = onCombine,
-            )
-        }
-        // as unchecking it in kUSDT Address Visibility; it still counts in the total
-        if (!holding.isChatting) {
-            ActionSheetRow(
-                icon = Icons.Outlined.VisibilityOff,
-                title = stringResource(R.string.hide_address),
-                subtitle = stringResource(R.string.token_hide_address_subtitle, token.symbol),
-                tint = LocalAppColors.current.warning,
-                onClick = onHide,
-            )
-        }
-    }
-}
+/** Combine Coins, with more than one coin: each holds 1.5 KAS, merging them gives the extra back. */
+private fun combineCoinsItem(context: android.content.Context, holding: TokenHolding, action: () -> Unit): FloatingActionItem? =
+    if (holding.coins > 1) FloatingActionItem(
+        context.getString(R.string.token_combine_coins), Icons.Filled.Merge,
+        hint = context.getString(R.string.token_combine_coins_subtitle), showsHint = true, action = action,
+    ) else null
 
 
 // MARK: - Address Visibility
@@ -1048,10 +1001,13 @@ fun TokenAddressScreen(
         tokenViewModel.holdings(token).firstOrNull { it.id == holding.id } ?: holding
     }
     val rows = remember(activityMap, holding) { tokenViewModel.activity(token, holding) }
-    var showOptions by remember { mutableStateOf(false) }
+    /** The options at the top right (iOS e36493c5; a half sheet before). */
+    val optionsMenu = remember { PanelMenu() }
     var showCombine by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     BackHandler(onBack = onBack)
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = colors.background,
         contentWindowInsets = WindowInsets(0),
@@ -1060,12 +1016,12 @@ fun TokenAddressScreen(
                 title = { Text(label, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { SheetBarBackButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp)) },
                 actions = {
-                    SheetBarIconButton(
-                        Icons.Filled.MoreHoriz,
-                        stringResource(R.string.address_actions),
-                        onClick = { showOptions = true },
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
+                    AddressOptionsButton(optionsMenu, Modifier.padding(end = 12.dp)) {
+                        listOfNotNull(
+                            combineCoinsItem(context, current) { showCombine = true },
+                            AddressOptions.explorer(context) { runCatching { uriHandler.openUri(explorer.addressUrl(holding.address)) } },
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background),
             )
@@ -1132,32 +1088,9 @@ fun TokenAddressScreen(
         }
     }
 
-    if (showOptions) {
-        ActionSheetContainer(
-            title = stringResource(R.string.address_actions),
-            subtitle = null,
-            onDismiss = { showOptions = false },
-        ) {
-            if (current.coins > 1) {
-                ActionSheetRow(
-                    icon = Icons.Filled.Merge,
-                    title = stringResource(R.string.token_combine_coins),
-                    subtitle = stringResource(R.string.token_combine_coins_subtitle),
-                ) {
-                    showOptions = false
-                    showCombine = true
-                }
-            }
-            ActionSheetRow(
-                icon = Icons.Filled.Explore,
-                title = stringResource(R.string.view_in_explorer),
-                subtitle = stringResource(R.string.token_view_address_in_explorer_subtitle),
-            ) {
-                showOptions = false
-                runCatching { uriHandler.openUri(explorer.addressUrl(holding.address)) }
-            }
-        }
+    PanelMenuOverlay(optionsMenu)
     }
+
     if (showCombine) {
         TokenCombineScreen(token = token, holding = current, onDismiss = { showCombine = false }, tokenViewModel = tokenViewModel)
     }

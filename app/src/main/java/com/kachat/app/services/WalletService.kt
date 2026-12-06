@@ -163,7 +163,8 @@ class WalletService @Inject constructor(
         }
         try {
             val total = walletEngine.nodeBalance(all)
-                ?: api.getBalances(BalancesRequest(all)).sumOf { it.balance }
+                // a REST server's figures, summed without wrapping (iOS f5def5c8 L19)
+                ?: com.kachat.app.util.UtxoMath.saturatedTotal(api.getBalances(BalancesRequest(all)).map { it.balance })
             if ((try { walletManager.currentSpendingAddress() } catch (e: Exception) { null }) != address) return
             _spendingTotalBalance.value = total
             spendingBalanceReadAt = address to System.currentTimeMillis()
@@ -198,6 +199,10 @@ class WalletService @Inject constructor(
          *  means the active account at the moment of the call. Passed together. */
         fromAddress: String? = null,
         signingPrivateKey: ByteArray? = null,
+        /** Asked once this send's turn comes behind other sends, before its coins are read: false
+         *  sends nothing ([SendAccountChangedException]). A room text queued behind slow sends never
+         *  goes out after Log Out or a switch (iOS f5def5c8 `expectedSender`, audit 2026-12-05 L12). */
+        stillWanted: (() -> Boolean)? = null,
     ): String {
         require((fromAddress == null) == (signingPrivateKey == null)) { "fromAddress and signingPrivateKey go together" }
         val from = fromAddress ?: walletManager.getAddress()
@@ -215,7 +220,8 @@ class WalletService @Inject constructor(
             extraFeeSompi = extraFeeSompi,
             excludeCoinbase = chatPayment,
             confirmedOnly = chatPayment,
-            greedyAmongManual = chatPayment
+            greedyAmongManual = chatPayment,
+            stillWanted = stillWanted,
         ) }
 
         if (result.isSuccess) {

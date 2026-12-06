@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">الاسم بس اللي بيتغير. المعاملات بتفضل مكانها.</string>
     <string name="kp_open_in_explorer">فتح في المستكشف</string>
     <string name="kp_open_trestly">افتح Trestly</string>
-    <string name="kp_opens_address_on_explorer">يفتح هذا العنوان في مستكشف الكتل الذي اخترته.</string>
     <string name="kp_opens_transaction_on_explorer">يفتح هذه المعاملة في مستكشف الكتل.</string>
     <string name="kp_pool_shares">حصص المجمع</string>
     <string name="kp_portfolio_name_6d123">اسم المحفظة</string>
     <string name="kp_portfolio_value_37958">قيمة المحفظة</string>
-    <string name="kp_public_half_for_anyone">النصف العام من هذا العنوان، لأي شخص يطلبه.</string>
     <string name="kp_range_1d">يوم</string>
     <string name="kp_range_1m">شهر</string>
     <string name="kp_range_1w">أسبوع</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">مستخدم</string>
     <string name="kp_value_8dce1">القيمة</string>
     <string name="kp_value_over_time_9c398">القيمة عبر الزمن</string>
-    <string name="kp_view_public_key">عرض المفتاح العام</string>
     <string name="kp_waiting_for_a_price_c88b2">مستنيين السعر...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">مراقبة فقط. ده مايقدرش يصرف، بس بيكشف كل عنوان في الحساب ده.</string>
     <string name="kp_which_address_should_trestly_use">Trestly يستخدم أنهي عنوان؟</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">اقرا المعاملات من ملف.</string>
     <string name="pnc_import_sub">اختر ملف CSV من Nextcloud الخاص بك.</string>
     <string name="portfolio">المحفظة</string>
-    <string name="portfolio_add_chatting_address">إضافة عنوان المحادثة</string>
-    <string name="portfolio_add_chatting_address_sub">عمليات شراء وبيع عنوان المحادثة الخاص بك، وكل رسوم شبكة دفعها.</string>
     <string name="portfolio_fees_count_loading">المعاملات: %1$d. لا تزال بعض الأسعار قيد التحميل.</string>
     <string name="portfolio_fees_count_priced">المعاملات: %1$d، بسعر كل يوم.</string>
     <string name="portfolio_fees_counted">. رسوم الشبكة المحسوبة: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">المعاملات</string>
     <string name="kp_compound_utxos_description_kc">بيدمج كل الـ UTXOs اللي في العنوان ده في واحدة، علشان يقلل عدد المدخلات اللي أي إرسال جاي محتاجها.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">تطبيقاتك التانية بنفس الكلمات بتظهر نفس kUSDT وتقدر تبعته. التبديل بيحصل هنا.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">علشان تبدّل KAS وkUSDT أو تضيف للمجمع، دوس «مبادلة العملات المستقرة» في تبويب المحفظة واختار kUSDT. موقع Trestly نفسه هيفتح جوه K، متوصل بالعنوان اللي تختاره.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">هتظهر هنا عملات مستقرة تانية لما K يضيفها.</string>
     <string name="kp_on_trestly_inside_kachat_kc">على Trestly، جوه K</string>
     <string name="kp_reveals_next_unused_address_account_kc">بيظهر العنوان اللي بعده اللي لسه ما اتستخدمش في الحساب ده.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">المختار: %1$s (%2$d UTXO)</string>
     <string name="kp_something_went_wrong_kc">حدث خطأ ما</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">هذا يزيله فقط من قائمة مراقبة K. لا تأثير له على جهاز KasSigner أو أي أموال يحتفظ بها.</string>
-    <string name="kp_token_empty_state_swap_kc">استلمه على عنوان جديد، أو اشتريه من «مبادلة العملات المستقرة» في تبويب المحفظة.</string>
     <string name="kp_trestly_asks_kachat_to_kc">يطلب Trestly من K:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">تعذّر تشغيل شيفرة مجمع Trestly في K.</string>
     <string name="kp_trestly_pool_note_kc">بُني وفُحص بشيفرة Trestly نفسها داخل K. إن تحرّك المجمع أولًا وأعطى أقل، يسألك K مجددًا؛ ولا يقبل أبدًا أقل من 99% من هذا السعر.</string>

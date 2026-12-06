@@ -1,11 +1,15 @@
 package com.kachat.app.ui.screens
 
+import com.kachat.app.ui.components.messageHold
+import com.kachat.app.ui.components.rememberMessageHold
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.outlined.ArrowCircleUp
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.ui.res.stringResource
@@ -34,14 +38,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -218,7 +220,7 @@ private fun NextcloudAudioBubble(
     var file by remember(download) { mutableStateOf<java.io.File?>(null) }
     var failed by remember(download) { mutableStateOf(false) }
     var attempt by remember(download) { mutableStateOf(0) }
-    var showMenu by remember { mutableStateOf(false) }
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect)
 
     LaunchedEffect(download, attempt) {
         if (file != null) return@LaunchedEffect
@@ -227,13 +229,13 @@ private fun NextcloudAudioBubble(
         if (fetched != null && fetched.length() > 0) file = fetched else failed = true
     }
 
-    Box {
+    Box(Modifier.messageHold(hold)) {
         val ready = file
         if (ready != null) {
             AudioFileBubble(
                 file = ready,
                 isSent = isOutgoing,
-                onLongPress = { showMenu = true },
+                onLongPress = { hold.lift() },
                 onDoubleClick = { onDoubleTap?.invoke() },
             )
         } else {
@@ -244,7 +246,7 @@ private fun NextcloudAudioBubble(
                     .pointerInput(failed, onDoubleTap != null) {
                         detectTapGestures(
                             onTap = { if (failed) attempt++ },
-                            onLongPress = { showMenu = true },
+                            onLongPress = { hold.lift() },
                             onDoubleTap = doubleTapIfSet(onDoubleTap),
                         )
                     }
@@ -264,10 +266,6 @@ private fun NextcloudAudioBubble(
                 }
             }
         }
-    }
-
-    if (showMenu) {
-        LinkMessageActions(url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDismiss = { showMenu = false })
     }
 }
 
@@ -330,8 +328,8 @@ object HeldPhotoReveals {
 
 /**
  * Stand-in for a Nextcloud share the server no longer serves. Deliberately carries no URL and no
- * host, and a tap does nothing; a long press offers what is left - View in Explorer and Select -
- * under iOS's "Shared File", never Copy Link. Mirrors iOS's `revokedShareTile`.
+ * host, and a tap does nothing; a hold offers what is left - View in Explorer and Select - never
+ * Copy Link. Mirrors iOS's `revokedShareTile`.
  */
 @Composable
 private fun RevokedShareTile(
@@ -340,15 +338,16 @@ private fun RevokedShareTile(
     onSelect: (() -> Unit)?,
     onDoubleTap: (() -> Unit)?,
 ) {
-    var showMenu by remember { mutableStateOf(false) }
+    val hold = rememberLinkHold(url = null, txId, kaspaExplorer, onSelect)
     Row(
         modifier = Modifier
+            .messageHold(hold)
             .clip(RoundedCornerShape(14.dp))
             // iOS: Color.primary at 5% - a faint tint of the text colour, not a card.
             .background(LocalAppColors.current.textPrimary.copy(alpha = 0.05f))
             .pointerInput(Unit, onDoubleTap != null) {
                 detectTapGestures(
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
                 )
             }
@@ -368,68 +367,35 @@ private fun RevokedShareTile(
             fontSize = 12.sp,
         )
     }
-    if (showMenu) {
-        LinkMessageActions(
-            url = null,
-            txId = txId,
-            kaspaExplorer = kaspaExplorer,
-            onSelect = onSelect,
-            onDismiss = { showMenu = false },
-            title = stringResource(R.string.shared_file_menu_title),
-        )
-    }
 }
 
 /**
- * A link's long-press menu - iOS's message actions sheet (tiles) titled "Link" with the address
- * under it: Copy Link, View in Explorer and Select. Copy Link is never offered for a Nextcloud
- * share, revoked or not: the link is the address of someone's photo or file, and the preview
- * exists so the recipient can SEE it - a long-press that hands out the URL to forward defeats the
- * sender's choice to share it in one place. Decided here from the URL, with the classifier the
- * preview pipeline uses, so it holds in every card state - the tap-to-load placeholder included.
- * A null [url] is the revoked share's menu: no address shown, no Copy Link. Mirrors iOS's
- * `LinkPreviewCardView.menuActions` behind `.messageActions(title: "Link", preview:)`.
+ * A link card's hold (iOS 345a03c3 `.messageActions { menuActions() }`): Copy Link, View in Explorer and
+ * Select. Copy Link is never offered for a Nextcloud share, revoked or not: the link is the address of
+ * someone's photo or file, and the preview exists so the recipient can SEE it - a hold that hands out the
+ * URL to forward defeats the sender's choice to share it in one place. Decided here from the URL, with the
+ * classifier the preview pipeline uses, so it holds in every card state - the tap-to-load placeholder
+ * included. A null [url] is the revoked share's menu: no Copy Link.
  */
 @Composable
-private fun LinkMessageActions(
+private fun rememberLinkHold(
     url: String?,
     txId: String,
     kaspaExplorer: KaspaExplorer,
     onSelect: (() -> Unit)?,
-    onDismiss: () -> Unit,
-    title: String = stringResource(R.string.link_menu_title),
-) {
+    cornerRadius: androidx.compose.ui.unit.Dp = 16.dp,
+): com.kachat.app.ui.components.MessageHold {
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
-    MessageActionsSheet(title = title, preview = url, onDismiss = onDismiss) {
-        if (url != null && LinkPreviewService.nextcloudShareEndpoints(url) == null) {
-            ActionSheetRow(
-                icon = Icons.Default.Link,
-                title = stringResource(R.string.copy_link),
-                subtitle = stringResource(R.string.copy_link_subtitle),
-            ) {
-                clipboardManager.setText(AnnotatedString(url))
-                onDismiss()
-            }
-        }
-        ActionSheetRow(
-            icon = Icons.Default.Public,
-            title = stringResource(R.string.view_in_explorer),
-            subtitle = stringResource(R.string.payment_explorer_subtitle),
-        ) {
-            uriHandler.openUri(kaspaExplorer.txUrl(txId))
-            onDismiss()
-        }
-        if (onSelect != null) {
-            ActionSheetRow(
-                icon = Icons.Default.CheckCircle,
-                title = stringResource(R.string.message_action_select),
-                subtitle = stringResource(R.string.message_action_select_subtitle),
-            ) {
-                onSelect()
-                onDismiss()
-            }
-        }
+    return rememberMessageHold(cornerRadius) {
+        listOfNotNull(
+            if (url != null && LinkPreviewService.nextcloudShareEndpoints(url) == null) {
+                MessageActions.copyLink(context) { clipboardManager.setText(AnnotatedString(url)) }
+            } else null,
+            MessageActions.explorer(context) { uriHandler.openUri(kaspaExplorer.txUrl(txId)) },
+            onSelect?.let { MessageActions.select(context, it) },
+        )
     }
 }
 
@@ -449,16 +415,17 @@ private fun TapToLoadPreviewBubble(
     onSelect: (() -> Unit)? = null,
     onDoubleTap: (() -> Unit)? = null
 ) {
-    var showMenu by remember { mutableStateOf(false) }
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 14.dp)
     val host = remember(url) { runCatching { android.net.Uri.parse(url).host }.getOrNull() }
 
     Row(
         modifier = Modifier
+            .messageHold(hold)
             .widthIn(max = 260.dp)
             .sendKaspaGlass(14.dp)
             .pointerInput(url, onDoubleTap != null) {
                 detectTapGestures(
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
                     onTap = { onLoad() }
                 )
@@ -489,38 +456,31 @@ private fun TapToLoadPreviewBubble(
             }
         }
     }
-
-    if (showMenu) {
-        LinkMessageActions(url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDismiss = { showMenu = false })
-    }
 }
 
 @Composable
 private fun LinkPreviewFallbackBubble(text: String, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null) {
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
-    var showMenu by remember { mutableStateOf(false) }
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect)
 
     Text(
         text,
         color = LocalAppColors.current.textPrimary,
         modifier = Modifier
+            .messageHold(hold)
             .widthIn(max = 280.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(LocalAppColors.current.incomingBubble) // iOS systemGray5
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .pointerInput(url, onDoubleTap != null) {
                 detectTapGestures(
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
                     onTap = { uriHandler.openUri(url) }
                 )
             }
     )
-
-    if (showMenu) {
-        LinkMessageActions(url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDismiss = { showMenu = false })
-    }
 }
 
 /**
@@ -537,15 +497,16 @@ private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: Strin
     val clipboardManager = LocalClipboardManager.current
     val isVideo = data.nextcloudMedia == "video"
 
-    var showMenu by remember { mutableStateOf(false) }
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 18.dp)
     var showPhotoViewer by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
+            .messageHold(hold)
             .clip(RoundedCornerShape(18.dp))
             .pointerInput(url, onDoubleTap != null) {
                 detectTapGestures(
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
                     onTap = {
                         val download = data.mediaDownloadUrl
@@ -614,10 +575,6 @@ private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: Strin
         }
     }
 
-    if (showMenu) {
-        LinkMessageActions(url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDismiss = { showMenu = false })
-    }
-
     if (showPhotoViewer && data.mediaDownloadUrl != null) {
         NextcloudPhotoViewerDialog(
             downloadUrl = data.mediaDownloadUrl,
@@ -639,7 +596,7 @@ private fun NextcloudAttachmentCard(data: LinkPreviewData, url: String, txId: St
     val clipboardManager = LocalClipboardManager.current
     val kind = data.nextcloudMedia ?: "file"
 
-    var showMenu by remember { mutableStateOf(false) }
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect)
     var showPdfViewer by remember { mutableStateOf(false) }
 
     val icon = when (kind) {
@@ -657,12 +614,13 @@ private fun NextcloudAttachmentCard(data: LinkPreviewData, url: String, txId: St
 
     Row(
         modifier = Modifier
+            .messageHold(hold)
             .widthIn(max = 260.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(LocalAppColors.current.surface)
             .pointerInput(url, onDoubleTap != null) {
                 detectTapGestures(
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
                     onTap = {
                         val download = data.mediaDownloadUrl
@@ -707,10 +665,6 @@ private fun NextcloudAttachmentCard(data: LinkPreviewData, url: String, txId: St
         }
     }
 
-    if (showMenu) {
-        LinkMessageActions(url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDismiss = { showMenu = false })
-    }
-
     if (showPdfViewer && data.mediaDownloadUrl != null) {
         NextcloudPdfViewerDialog(
             downloadUrl = data.mediaDownloadUrl,
@@ -729,16 +683,17 @@ private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: Str
         runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() in VIDEO_HOSTS
     }
 
-    var showMenu by remember { mutableStateOf(false) }
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 14.dp)
 
     Column(
         modifier = Modifier
+            .messageHold(hold)
             .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier.widthIn(max = 260.dp))
             .clip(RoundedCornerShape(14.dp))
             .background(LocalAppColors.current.surface)
             .pointerInput(url, onDoubleTap != null) {
                 detectTapGestures(
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
                     onTap = { uriHandler.openUri(url) }
                 )
@@ -831,10 +786,6 @@ private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: Str
             }
         }
     }
-
-    if (showMenu) {
-        LinkMessageActions(url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDismiss = { showMenu = false })
-    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -847,13 +798,16 @@ private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: Str
  * pasted with, and tapping one routes inside the app instead of handing the URL to a browser.
  *
  * Wire forms (identical on iOS):
- *   Profile        kachat://profile/<address>   https://kachat.app/u/<address>
- *   Payment req.   kachat://pay/<address>?...   https://kachat.app/pay/<address>?amount=<KAS>&memo=<text>[&chat=1]&by=<address>&sig=<hex>
+ *   Profile        kachat://profile/<address>   https://share.kdigitalfreedom.app/u/<address>
+ *   Payment req.   kachat://pay/<address>?...   https://share.kdigitalfreedom.app/pay/<address>?amount=<KAS>&memo=<text>[&chat=1]&by=<address>&sig=<hex>
  *                  (see [com.kachat.app.models.PaymentRequest], iOS c6851d6 / 7c71a98)
- *   KaPost post    kachat://kapost/<txid>       https://kachat.app/post/<txid>
+ *   KaPost post    kachat://kapost/<txid>       https://share.kdigitalfreedom.app/post/<txid>
  *                  (or KaPost's own kaposts://kapost/<txid>; iOS a8a5807a)
- *   Public chat    kachat://broadcast/<room>    https://kachat.app/broadcast/<room>
+ *   Public chat    kachat://broadcast/<room>    https://share.kdigitalfreedom.app/broadcast/<room>
  *                  (or kaposts://broadcast/<room>; iOS 148a5331)
+ *   Hub card       kachat://hub/<card>          https://share.kdigitalfreedom.app/hub/<card>
+ *   Kaspa gift     kachat://gift/open#<code>    https://share.kdigitalfreedom.app/gift/open#<code>
+ *                  (iOS bbb15042: the code opens the gift, so it's never fetched, logged or previewed)
  *   KaPay's own    kapay://profile/<address>, kapay://pay/<address>?... (and kachatwallet://):
  *                  registered here since KaPay retired (iOS 148a5331), same targets as kachat://
  *
@@ -861,8 +815,9 @@ private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: Str
  * `kaspa:` prefix (the app writes it without, so the link reads cleanly) and a missing prefix
  * means mainnet.
  *
- * Only kachat.app opens in the app: links from before it, on kachat.duckdns.org, are ordinary
- * web links.
+ * The web forms open on either of [KaChatLink.LINK_HOSTS]: share.kdigitalfreedom.app, the one K
+ * writes since 2026-12-04, and kachat.app, for every link shared before and the other apps' until
+ * they move (iOS bbb15042). Links from before those, on kachat.duckdns.org, are ordinary web links.
  *
  * A KaPost post link opens the post in KaPost, and a Public Chat room link the room: both are back
  * in KaChat (iOS 148a5331, 2026-11-21). A post card is the one internal link that reads the
@@ -886,52 +841,90 @@ sealed class KaChatLinkRef {
     data class PublicChatRoom(val channel: String) : KaChatLinkRef()
     /** A Kaspa Hub card (Explorer, KaPlay, Portfolio...): opens that section, wherever it lives
      *  (iOS 961fc05a `KaChatInternalLink.hubSection`, 2026-11-25: a hold on a Hub card copies it).
-     *  `https://kachat.app/hub/<slug>` or `kachat://hub/<slug>` ([HubCardLinks]). */
+     *  `https://share.kdigitalfreedom.app/hub/<slug>` or `kachat://hub/<slug>` ([HubCardLinks]). */
     data class HubSection(val tab: com.kachat.app.ui.AppTab) : KaChatLinkRef()
+    /** A Kaspa Gift anyone with the link can open (iOS bbb15042 `KaChatInternalLink.gift`). Held in
+     *  memory only, and never printed: the link is what opens it. */
+    data class Gift(val link: com.kachat.app.services.covenants.KaspaGiftLink) : KaChatLinkRef() {
+        override fun toString(): String = "Gift"
+    }
+    /** An invite for someone new (iOS 7e0a520b `KaChatInternalLink.invite`): the gift's link and page, told apart by its
+     *  code. Never printed either. */
+    data class Invite(val link: com.kachat.app.services.invites.InviteLink) : KaChatLinkRef() {
+        override fun toString(): String = "Invite"
+    }
+    /** Someone's gift request link (iOS b4ca4a7b `KaChatInternalLink.giftAsk`): someone new asks them for a gift.
+     *  `https://share.kdigitalfreedom.app/ask/<address>`; the address is checked as a profile link's is. */
+    data class GiftAsk(val link: com.kachat.app.services.covenants.GiftAskLink) : KaChatLinkRef()
 }
 
 /** [raw] is the exact link substring as it appears in the message, [range] where it sits in it. */
 data class KaChatLinkMatch(val range: IntRange, val raw: String, val ref: KaChatLinkRef)
 
 object KaChatLink {
-    /** The only host the app ever writes into a share. With KaChat installed the link opens
-     *  the app; without it the site shows the profile with download buttons - and it unfurls a
-     *  preview in every chat app, which a bare kachat:// line does nowhere. */
-    const val WEB_HOST = "kachat.app"
+    /** The only host the app ever writes into a share (owner, 2026-12-04; kachat.app before, iOS
+     *  bbb15042 `universalLinkHost`). With K installed the link opens the app; without it the site
+     *  shows the profile with download buttons - and it unfurls a preview in every chat app, which a
+     *  bare kachat:// line does nowhere. */
+    const val WEB_HOST = "share.kdigitalfreedom.app"
 
-    /** A KaPost post's link (iOS 148a5331 `KaChatInternalLink.kaPost`): the kachat.app form a
-     *  share writes. */
+    /** Read and opened as ours: kachat.app too, for every link shared before and the other apps'
+     *  until they move (iOS bbb15042 `linkHosts`). */
+    val LINK_HOSTS: Set<String> = setOf(WEB_HOST, "kachat.app")
+
+    /** [LINK_HOSTS] in a pattern, the old one with or without its `www.`, as iOS matches them. Always
+     *  followed by a path, so a port, a user name or a longer host never matches. */
+    const val LINK_HOST_PATTERN = """(?:(?:www\.)?kachat\.app|share\.kdigitalfreedom\.app)"""
+
+    /** Whether a web link's host is one K opens, with or without `www.`. */
+    fun isLinkHost(host: String?): Boolean {
+        val clean = host?.lowercase()?.removePrefix("www.") ?: return false
+        return clean in LINK_HOSTS
+    }
+
+    /** A KaPost post's link (iOS 148a5331 `KaChatInternalLink.kaPost`): the https form a share
+     *  writes. */
     fun kaPostWebUrl(txId: String) = "https://$WEB_HOST/post/$txId"
     /** The one builder both share buttons use - your own Profile and anyone's User Info - so the
-     *  two links cannot drift apart: kachat.app/u/<address>, trimmed and lowercased (iOS 44d5fa4). */
+     *  two links cannot drift apart: share.kdigitalfreedom.app/u/<address>, trimmed and lowercased (iOS 44d5fa4). */
     fun profileWebUrl(address: String) =
         "https://$WEB_HOST/u/${address.trim().lowercase().removePrefix("kaspa:")}"
 
     // The trailing segment deliberately excludes '/', '?' and '#' so a link can never carry a
     // second path component, a query string or a fragment into the app.
     private val LINK_REGEX = Regex(
-        """(?:(?:kachat|kapay)://(profile)/|https?://kachat\.app/(u)/)([^\s/?#]+)""",
+        """(?:(?:kachat|kapay)://(profile)/|https?://$LINK_HOST_PATTERN/(u)/)([^\s/?#]+)""",
         RegexOption.IGNORE_CASE
     )
     // A payment request carries a query, so it has its own pattern: everything up to whitespace
     // or a quote/angle bracket, as iOS matches it (the memo inside is percent-encoded).
     private val PAY_LINK_REGEX = Regex(
-        """(?:(?:kachat|kapay)://pay/|https?://(?:www\.)?kachat\.app/pay/)([^\s<>"']+)""",
+        """(?:(?:kachat|kapay)://pay/|https?://$LINK_HOST_PATTERN/pay/)([^\s<>"']+)""",
         RegexOption.IGNORE_CASE
     )
-    // A KaPost post link: KaChat's form, KaPost's own scheme, or the kachat.app page (iOS a8a5807a).
+    // A KaPost post link: KaChat's form, KaPost's own scheme, or the site's page (iOS a8a5807a).
     private val KAPOST_LINK_REGEX = Regex(
-        """(?:kachat://kapost/|kaposts://kapost/|https?://(?:www\.)?kachat\.app/post/)([^\s<>"']+)""",
+        """(?:kachat://kapost/|kaposts://kapost/|https?://$LINK_HOST_PATTERN/post/)([^\s<>"']+)""",
         RegexOption.IGNORE_CASE
     )
     // A Public Chats room link (iOS 148a5331): the name is checked by PublicChatLink.parse.
     private val ROOM_LINK_REGEX = Regex(
-        """(?:kachat://broadcast/|kaposts://broadcast/|https?://(?:www\.)?kachat\.app/broadcast/)[^\s<>"']+""",
+        """(?:kachat://broadcast/|kaposts://broadcast/|https?://$LINK_HOST_PATTERN/broadcast/)[^\s<>"']+""",
         RegexOption.IGNORE_CASE
     )
     // A Kaspa Hub card's link (iOS 961fc05a): one fixed word naming the card ([HubCardLinks]).
     private val HUB_LINK_REGEX = Regex(
-        """(?:kachat://hub/|https?://(?:www\.)?kachat\.app/hub/)([^\s<>"']+)""",
+        """(?:kachat://hub/|https?://$LINK_HOST_PATTERN/hub/)([^\s<>"']+)""",
+        RegexOption.IGNORE_CASE
+    )
+    // A Kaspa Gift's link (iOS bbb15042): one path word, the code after the "#".
+    private val GIFT_LINK_REGEX = Regex(
+        """(?:kachat://gift/|https?://$LINK_HOST_PATTERN/gift/)([^\s<>"']+)""",
+        RegexOption.IGNORE_CASE
+    )
+    // A gift request link (iOS b4ca4a7b): one address, as a profile link's.
+    private val ASK_LINK_REGEX = Regex(
+        """(?:kachat://ask/|https?://$LINK_HOST_PATTERN/ask/)([^\s<>"']+)""",
         RegexOption.IGNORE_CASE
     )
     private val TRAILING_PUNCTUATION = setOf('.', ',', '!', '?', ';', ':', '\'', '"', ')', ']', '}', '>')
@@ -949,20 +942,25 @@ object KaChatLink {
         PAY_LINK_REGEX.matchEntire(trimmed)?.let { return paymentRequestRef(it.groupValues[1]) }
         KAPOST_LINK_REGEX.matchEntire(trimmed)?.let { return kaPostRef(it.groupValues[1]) }
         HUB_LINK_REGEX.matchEntire(trimmed)?.let { return hubRef(it.groupValues[1]) }
+        GIFT_LINK_REGEX.matchEntire(trimmed)?.let { return giftRef(it.groupValues[1]) }
+        ASK_LINK_REGEX.matchEntire(trimmed)?.let { return giftAskRef(it.groupValues[1]) }
         val match = LINK_REGEX.matchEntire(trimmed) ?: return null
         return refFor(match)
     }
 
+    /** No form can appear without "kachat" (the scheme and the old host), "kaposts://", "kapay://" or
+     *  the new host - the cheap bail-out for nearly every message. */
+    fun mayHoldLink(text: String): Boolean =
+        text.contains("kachat", ignoreCase = true) || text.contains("kaposts://", ignoreCase = true) ||
+            text.contains("kapay://", ignoreCase = true) || text.contains(WEB_HOST, ignoreCase = true)
+
     /** The first valid KaChat link in [text], or null. Invalid ones are skipped, not accepted. */
     fun findFirst(text: String): KaChatLinkMatch? {
-        // No form can appear without "kachat", "kaposts://" or "kapay://" - the cheap bail-out
-        // for nearly every message.
-        if (!text.contains("kachat", ignoreCase = true) && !text.contains("kaposts://", ignoreCase = true) &&
-            !text.contains("kapay://", ignoreCase = true)
-        ) return null
+        if (!mayHoldLink(text)) return null
         // Every pattern, in the order the links appear in the text (iOS scans with one).
         val candidates = (LINK_REGEX.findAll(text) + PAY_LINK_REGEX.findAll(text) + KAPOST_LINK_REGEX.findAll(text) +
-            ROOM_LINK_REGEX.findAll(text) + HUB_LINK_REGEX.findAll(text))
+            ROOM_LINK_REGEX.findAll(text) + HUB_LINK_REGEX.findAll(text) + GIFT_LINK_REGEX.findAll(text) +
+            ASK_LINK_REGEX.findAll(text))
             .sortedBy { it.range.first }
         for (match in candidates) {
             var end = match.range.last
@@ -1020,6 +1018,59 @@ object KaChatLink {
         if (path.isEmpty() || '/' in path) return null
         val slug = runCatching { android.net.Uri.decode(path) }.getOrNull() ?: return null
         return HubCardLinks.tab(slug)?.let(KaChatLinkRef::HubSection)
+    }
+
+    /** A gift request link's path tail (iOS b4ca4a7b `giftAskLink(rawAddress:)`): exactly one segment (any query or
+     *  fragment ignored), a valid address on the network K runs on; null while Gift Requests are switched off. */
+    private fun giftAskRef(tail: String): KaChatLinkRef? {
+        if (!com.kachat.app.services.covenants.GiftRequests.IS_PREVIEW) return null
+        val path = tail.substringBefore('#').substringBefore('?')
+        if (path.isEmpty() || '/' in path) return null
+        // percent-decoding only when there is any (an address has no "%" of its own)
+        val raw = if ('%' in path) runCatching { android.net.Uri.decode(path) }.getOrNull() ?: return null else path
+        return com.kachat.app.services.covenants.GiftAskLink.fromRawAddress(raw)?.let(KaChatLinkRef::GiftAsk)
+    }
+
+    /** Any address under a gift link's path, one K can't read included: never fetched. */
+    fun isGiftAddress(url: String): Boolean = GIFT_LINK_REGEX.matchesAt(url.trim(), 0)
+
+    /** Audit 2026-12-05 L6: the one shape [giftRef] reads, shared with [KaspaGiftLink.isIn] /
+     *  [InviteLink.isIn] so every link drawn as a gift or invite card is also hidden in notifications,
+     *  quotes and the Chats preview: a gift link's path tail with exactly one segment (any case, any
+     *  word, a query allowed) and the code after the "#"; null when [tail] isn't that. */
+    internal fun giftCode(tail: String): String? {
+        if ('#' !in tail) return null
+        val path = tail.substringBefore('#').substringBefore('?')
+        if (path.isEmpty() || '/' in path) return null
+        return tail.substringAfter('#')
+    }
+
+    /** The code of the first gift- or invite-shaped link in [text] ([giftCode]), checked or not. */
+    fun giftLinkCode(text: String): String? =
+        if (!mayHoldLink(text)) null else GIFT_LINK_REGEX.findAll(text).firstNotNullOfOrNull { giftCode(it.groupValues[1]) }
+
+    /** A gift link's path tail: exactly one segment, and the code after the "#", which a browser never
+     *  sends. Read from the raw text, so nothing decodes or logs it on the way. */
+    private fun giftRef(tail: String): KaChatLinkRef? {
+        val code = giftCode(tail) ?: return null
+        val link = runCatching { com.kachat.app.services.covenants.KaspaGiftLink.fromCode(code) }.getOrNull()
+        // else an invite's (iOS 7e0a520b `giftLink`)
+        return link?.let(KaChatLinkRef::Gift)
+            ?: runCatching { com.kachat.app.services.invites.InviteLink.fromCode(code) }.getOrNull()?.let(KaChatLinkRef::Invite)
+    }
+
+    /**
+     * Links that other people's content (messages, posts, profiles) may open outside the app: a web
+     * link naming no user, and everything that isn't a web link, as before. No honest link has a user
+     * name in it: "https://share.kdigitalfreedom.app:...@evil.com" goes to evil.com (iOS bbb15042
+     * `isSafeExternalLink`, audit 2026-12-04 L26).
+     */
+    fun namesNoUser(url: String): Boolean {
+        val scheme = url.trim().substringBefore(':', missingDelimiterValue = "").lowercase()
+        if (scheme != "http" && scheme != "https") return true
+        // a browser reads "\\" as "/", and any number of them before the host
+        val authority = url.trim().substring(scheme.length + 1).trimStart('/', '\\').takeWhile { it !in "/?#\\" }
+        return '@' !in authority
     }
 
     /** A linked address is attacker-controlled like everything else in a link: it has to be a
@@ -1087,11 +1138,20 @@ fun openKaChatLink(context: android.content.Context, ref: KaChatLinkRef, fromCha
         is KaChatLinkRef.PublicChatRoom -> PublicChatLinkRouter.open(context, ref.channel)
         // That card, wherever it lives; KaPost's screens close first (iOS 961fc05a, audit L1).
         is KaChatLinkRef.HubSection -> HubLinkRouter.open(ref.tab)
+        // Kept until K is ready to show it, a new account's Welcome Guide included (iOS bbb15042).
+        is KaChatLinkRef.Gift -> com.kachat.app.services.covenants.KaspaGiftLinkRouter.pending.value =
+            com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Gift(ref.link)
+        // the same, an invite (iOS 7e0a520b)
+        is KaChatLinkRef.Invite -> com.kachat.app.services.covenants.KaspaGiftLinkRouter.pending.value =
+            com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Invite(ref.link)
+        // the same, a gift request link (iOS b4ca4a7b `.giftAsk`)
+        is KaChatLinkRef.GiftAsk -> com.kachat.app.services.covenants.KaspaGiftLinkRouter.pending.value =
+            com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Ask(ref.link)
     }
 }
 
 /**
- * A profile link waiting to be opened - from a tapped card, a system intent or a kachat.app link.
+ * A profile link waiting to be opened - from a tapped card, a system intent or a web link.
  * MainShell routes it: your own link shows your User Info, anyone else's opens their User Info
  * (iOS 81df734), or their 1:1 chat when the link asked for it with `chat=1` (iOS 724d477). The
  * address is always one [KaChatLink.profileAddress] already validated.
@@ -1124,8 +1184,7 @@ object ProfileDeepLink {
  * The link's host is never contacted, so there is no "tap to load" gate: a stranger's KaChat link
  * is as safe to render as your own.
  *
- * Long-press opens iOS's "KaChat Link" message menu: Open in KaChat, Copy Link, View in Explorer,
- * Select.
+ * A hold lifts it with its menu: Open in K, Copy Link, View in Explorer, Select (iOS 345a03c3).
  */
 @Composable
 fun KaChatInternalLinkCard(
@@ -1140,7 +1199,15 @@ fun KaChatInternalLinkCard(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val colors = LocalAppColors.current
-    var showMenu by remember { mutableStateOf(false) }
+    val hold = rememberMessageHold(cornerRadius = 14.dp) {
+        listOfNotNull(
+            // KaPost posts open in the app too since iOS 148a5331.
+            MessageActions.openInK(context) { openKaChatLink(context, ref, fromChat = true) },
+            MessageActions.copyLink(context) { clipboardManager.setText(AnnotatedString(url)) },
+            MessageActions.explorer(context) { uriHandler.openUri(kaspaExplorer.txUrl(txId)) },
+            onSelect?.let { MessageActions.select(context, it) },
+        )
+    }
 
     // A profile card names the person the way iOS does - what you saved them as (no KNS name
     // since 2026-11-23) - and says whether a tap opens your chat or starts one.
@@ -1153,6 +1220,16 @@ fun KaChatInternalLinkCard(
             val contact = resolver.contactFor(profileAddress)
             profileIsContact = contact != null
             profileName = contact?.alias?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    // A gift request link names its owner as K names anyone: your name for them first (iOS b4ca4a7b).
+    val askAddress = (ref as? KaChatLinkRef.GiftAsk)?.link?.address
+    var askOwnerName by remember(askAddress) { mutableStateOf<String?>(null) }
+    if (askAddress != null) {
+        val resolver: AddressResolutionViewModel = hiltViewModel()
+        LaunchedEffect(askAddress) {
+            askOwnerName = com.kachat.app.models.addressDisplayName(askAddress, resolver.contactFor(askAddress)?.alias)
         }
     }
 
@@ -1211,6 +1288,11 @@ fun KaChatInternalLinkCard(
         is KaChatLinkRef.PublicChatRoom -> Icons.Default.Tag
         // drawn as the card's own icon below ([AppTabIcon]), as the Hub grid draws it
         is KaChatLinkRef.HubSection -> ref.tab.hubIcon
+        is KaChatLinkRef.Gift -> Icons.Default.CardGiftcard
+        // envelope.fill (iOS 7e0a520b)
+        is KaChatLinkRef.Invite -> Icons.Default.Email
+        // hand.raised.fill (iOS b4ca4a7b)
+        is KaChatLinkRef.GiftAsk -> Icons.Default.PanTool
     }
     val eyebrow = when (ref) {
         // translated, and "Post" rather than the old "KaPost" (iOS d88891ea)
@@ -1218,7 +1300,10 @@ fun KaChatInternalLinkCard(
         is KaChatLinkRef.PaymentRequest -> payEyebrow
         is KaChatLinkRef.KaPost -> stringResource(R.string.kpui_post)
         is KaChatLinkRef.PublicChatRoom -> stringResource(R.string.link_card_public_chat_room)
-        is KaChatLinkRef.HubSection -> stringResource(ref.tab.home.labelRes)
+        is KaChatLinkRef.HubSection -> stringResource(ref.tab.homeNameRes)
+        is KaChatLinkRef.Gift -> stringResource(R.string.linksbb_gift_link)
+        is KaChatLinkRef.Invite -> stringResource(R.string.inv7e_invite_link)
+        is KaChatLinkRef.GiftAsk -> stringResource(R.string.grui_b4_link_label)
     }
     val title = when (ref) {
         is KaChatLinkRef.Profile -> profileName ?: com.kachat.app.util.KaspaAddress.shortDisplay(ref.address)
@@ -1226,6 +1311,10 @@ fun KaChatInternalLinkCard(
         is KaChatLinkRef.KaPost -> kaPostAuthorName ?: kaPostFallbackTitle
         is KaChatLinkRef.PublicChatRoom -> "#${ref.channel}"
         is KaChatLinkRef.HubSection -> stringResource(ref.tab.labelRes)
+        is KaChatLinkRef.Gift -> stringResource(R.string.linksbb_kaspa_gift)
+        is KaChatLinkRef.Invite -> stringResource(R.string.inv7e_invite_to_k)
+        // whose it is, as K names them (iOS `ContactsManager.displayName`)
+        is KaChatLinkRef.GiftAsk -> askOwnerName ?: com.kachat.app.models.addressDisplayName(ref.link.address)
     }
     val subtitle = when (ref) {
         is KaChatLinkRef.Profile ->
@@ -1245,17 +1334,21 @@ fun KaChatInternalLinkCard(
             HubCardLinks.blurbRes(ref.tab)?.let { stringResource(it) },
             stringResource(R.string.kp55_tap_to_open_in_k),
         ).joinToString("\n")
+        is KaChatLinkRef.Gift -> stringResource(R.string.linksbb_first_to_open_gets_it)
+        is KaChatLinkRef.Invite -> stringResource(R.string.inv7e_for_someone_new)
+        is KaChatLinkRef.GiftAsk -> stringResource(R.string.grui_b4_card_sub)
     }
     val subtitleMaxLines = 3
 
     Row(
         modifier = Modifier
+            .messageHold(hold)
             .widthIn(max = 280.dp)
             .fillMaxWidth()
             .sendKaspaGlass(14.dp)
             .pointerInput(url, onDoubleTap != null) {
                 detectTapGestures(
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
                     // This card only ever sits in a chat's bubble.
                     onTap = { openKaChatLink(context, ref, fromChat = true) }
@@ -1309,46 +1402,6 @@ fun KaChatInternalLinkCard(
             tint = colors.textSecondary,
             modifier = Modifier.size(16.dp),
         )
-    }
-
-    if (showMenu) {
-        MessageActionsSheet(title = stringResource(R.string.kachat_link_menu_title), preview = url, onDismiss = { showMenu = false }) {
-            // KaPost posts open in the app too since iOS 148a5331.
-            ActionSheetRow(
-                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                title = stringResource(R.string.open_in_kachat),
-                subtitle = stringResource(R.string.opens_it_right_here_in_the_app),
-            ) {
-                showMenu = false
-                openKaChatLink(context, ref, fromChat = true)
-            }
-            ActionSheetRow(
-                icon = Icons.Default.Link,
-                title = stringResource(R.string.copy_link),
-                subtitle = stringResource(R.string.copy_link_subtitle),
-            ) {
-                clipboardManager.setText(AnnotatedString(url))
-                showMenu = false
-            }
-            ActionSheetRow(
-                icon = Icons.Default.Public,
-                title = stringResource(R.string.view_in_explorer),
-                subtitle = stringResource(R.string.payment_explorer_subtitle),
-            ) {
-                uriHandler.openUri(kaspaExplorer.txUrl(txId))
-                showMenu = false
-            }
-            if (onSelect != null) {
-                ActionSheetRow(
-                    icon = Icons.Default.CheckCircle,
-                    title = stringResource(R.string.message_action_select),
-                    subtitle = stringResource(R.string.message_action_select_subtitle),
-                ) {
-                    onSelect()
-                    showMenu = false
-                }
-            }
-        }
     }
 }
 

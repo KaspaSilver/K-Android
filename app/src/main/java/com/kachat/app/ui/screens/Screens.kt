@@ -72,11 +72,13 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.Settings
@@ -126,6 +128,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -151,6 +154,11 @@ import com.kachat.app.models.ReactionEntity
 import com.kachat.app.repository.ChatRepository
 import com.kachat.app.services.AddressHistoryService
 import com.kachat.app.services.UtxoEntry
+import com.kachat.app.ui.components.messageHold
+import com.kachat.app.ui.components.sendFlightField
+import com.kachat.app.ui.components.panelMenuPress
+import com.kachat.app.ui.components.rememberMessageHold
+import com.kachat.app.ui.screens.covenants.KaspaGiftCalendar
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.ChatTimeFormat
@@ -209,7 +217,7 @@ fun ChatThreadScreen(
     // A bot only takes text and Kaspa: + offers only Send Kaspa (iOS d1844582).
     val isBotChat = com.kachat.app.models.KaChatBot.isBot(contactId)
     // Opened with the Chats filter hiding it (a notification): the filter goes back to All (iOS db9dc228).
-    LaunchedEffect(isBotChat) { ChatsFilterRoute.openedBot = isBotChat }
+    LaunchedEffect(isBotChat) { ChatsFilterRoute.opened = if (isBotChat) ChatsListFilter.BOTS else ChatsListFilter.CHATS }
     // The thread answered at least once, so an existing bot chat never flashes the prompt below
     // on the way in (iOS hasPerformedInitialSetup).
     var botThreadLoaded by remember(contactId) { mutableStateOf(false) }
@@ -222,26 +230,23 @@ fun ChatThreadScreen(
     val inboxSupported by chatViewModel.inboxSupported.collectAsState()
     LaunchedEffect(Unit) { chatViewModel.refreshInboxSupport() }
     var showRejectRequestConfirm by remember { mutableStateOf(false) }
-    if (showRejectRequestConfirm) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showRejectRequestConfirm = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.message_request_reject_confirm), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.message_request_reject_message), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRejectRequestConfirm = false
-                    chatViewModel.rejectChat(contactId)
-                    navController.popBackStack()
-                }) { Text(stringResource(R.string.message_request_reject), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold) }
+    // the app's panel (iOS b4ca4a7b, audit 2026-12-05-2 L18; a system alert before): Cancel last
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showRejectRequestConfirm) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.message_request_reject_confirm),
+            stringResource(R.string.message_request_reject_message),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.message_request_reject), Icons.Default.PanTool, isDestructive = true,
+            ) {
+                chatViewModel.rejectChat(contactId)
+                navController.popBackStack()
             },
-            dismissButton = {
-                TextButton(onClick = { showRejectRequestConfirm = false }) {
-                    Text(stringResource(R.string.cancel), color = KaspaTeal)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { showRejectRequestConfirm = false },
+    )
     // A window of the newest history plus whatever older pages have been scrolled into, not the
     // whole conversation - a two-year chat used to be mapped in full on every emission (iOS keeps
     // the same 160-row window and pages older history in from the store).
@@ -369,7 +374,7 @@ fun ChatThreadScreen(
     val fundingGate = rememberZeroBalanceFundingGate()
 
     // The "Send KAS" sheet (amount, encrypted memo, slide to send - iOS 8d208b2, afaad34). It
-    // replaced the composer's payment mode; every way into a payment opens it: the "+" sheet's Pay
+    // replaced the composer's payment mode; every way into a payment opens it: the "+" panel's Pay
     // in Kaspa, and the paymentMode chat route ("Pay in Kaspa" from a group or public chat's
     // sender sheet).
     // rememberSaveable (not remember) so the sheet survives a rotation.
@@ -440,141 +445,13 @@ fun ChatThreadScreen(
             openPaymentSheet()
         }
     }
-    var showComposerMenu by remember { mutableStateOf(false) }
-    // The "+" sheet's second step for Camera / Photo / Voice Message - on chain or via Nextcloud -
-    // shown only while a server is connected (iOS 8b13460 ComposerSheetStep.media).
-    var composerMediaStep by remember { mutableStateOf<ComposerMediaKind?>(null) }
-    var composerMenuAnchor by remember { mutableStateOf(Offset.Zero) }
-    // Second-step menu after tapping "Play Chess": pick a time control (3|2, 2|1, 1|1) or a
-    // casual untimed game (the pre-timer behavior).
-    var showChessTimeControlMenu by remember { mutableStateOf(false) }
-    /** + > Send Dollars: which dollar token (kUSDT today), a step of the same sheet (iOS 5b7c772c
-     *  `ComposerSheetStep.dollars`). */
-    var showDollarChooser by remember { mutableStateOf(false) }
+    /** The composer's + panel ([com.kachat.app.ui.components.PanelMenuOverlay] draws it; iOS 1de489f0,
+     *  owner 2026-12-03: a half sheet of tiles before). */
+    val plusPanel = remember { com.kachat.app.ui.components.PanelMenu() }
+    // What a + choice asks next (on chain or via Nextcloud, which dollars) is in the same panel
+    // now (iOS 4b37172c; half sheets before).
     /** Send Dollars' pick: the token's send sheet, to this chat (iOS `dollarSendToken`). */
     var dollarSendToken by remember { mutableStateOf<com.kachat.app.services.tokens.WalletToken?>(null) }
-    // + > Tip (iOS 2026-11-23, ChatTip.kt): the default Kaspa tip waits in the composer as a card
-    // until Send (never straight out of the + sheet); otherwise the tip screen.
-    var pendingTip by remember(contactId) { mutableStateOf<ChatTip.Pending?>(null) }
-    var isSendingInstantTip by remember { mutableStateOf(false) }
-    var chatTipTarget by remember { mutableStateOf<ChatTip.Target?>(null) }
-    val tipSettings: com.kachat.app.viewmodels.KaPostsSettingsViewModel = hiltViewModel()
-    val tipContext = LocalContext.current
-    val tipScope = rememberCoroutineScope()
-    val tipHaptic = com.kachat.app.util.rememberHaptics()
-    /** The + sheet's Tip (iOS `tipFromChat`): Tip In picks Kaspa, kUSDT or asking; a Kaspa tip
-     *  with a default amount (at most 10 KAS) waits in the composer; kUSDT is Send Dollars. */
-    fun tipFromChat() {
-        tipScope.launch {
-            when (tipSettings.loadKaPostsTipAssetInUse()) {
-                com.kachat.app.repository.KaPostsTipAsset.KUSDT -> {
-                    dollarSendToken = com.kachat.app.services.tokens.WalletToken.KUSDT
-                    return@launch
-                }
-                com.kachat.app.repository.KaPostsTipAsset.ASK -> {
-                    chatTipTarget = ChatTip.Target(com.kachat.app.repository.KaPostsTipAsset.ASK)
-                    return@launch
-                }
-                com.kachat.app.repository.KaPostsTipAsset.KASPA -> Unit
-            }
-            val fiat = tipSettings.kaPostsDefaultTipFiat.value
-            // No recent price in the tip's currency: one fetch is waited for before saying so
-            // (iOS audit 2026-11-29); it only puts the tip card in the composer, nothing is sent.
-            val tipAccount = tipSettings.activeAccountAddress()
-            val fiatPrice = fiat?.let { tipSettings.loadFreshPriceIn(it.second) }
-            if (tipSettings.activeAccountAddress() != tipAccount) return@launch
-            val decision = ChatTip.decide(
-                defaultSompi = tipSettings.kaPostsDefaultTipSompi.value,
-                fiatAmount = fiat?.first,
-                fiatText = fiat?.let { com.kachat.app.util.formatFiatAmount(it.first, it.second) },
-                fiatPrice = fiatPrice,
-                minimumSompi = KAPOST_INSTANT_TIP_MINIMUM_SOMPI,
-                limitSompi = KAPOST_INSTANT_TIP_LIMIT_SOMPI,
-                convert = ::kaPostTipSompi,
-            )
-            when (decision) {
-                ChatTip.Instant.None -> chatTipTarget = ChatTip.Target(com.kachat.app.repository.KaPostsTipAsset.KASPA)
-                ChatTip.Instant.OverLimit -> chatTipTarget = ChatTip.Target(com.kachat.app.repository.KaPostsTipAsset.KASPA, KAPOST_INSTANT_TIP_LIMIT_NOTICE)
-                ChatTip.Instant.TooSmall -> {
-                    tipHaptic(com.kachat.app.util.IosHaptic.ERROR)
-                    IosToasts.error(tipContext.getString(R.string.feed54_tip_too_small, kaPostInstantTipMinimumText()))
-                }
-                is ChatTip.Instant.NoPrice -> {
-                    tipHaptic(com.kachat.app.util.IosHaptic.ERROR)
-                    IosToasts.error(tipContext.getString(R.string.feed54_tip_no_price, decision.fiatText))
-                }
-                // waits in the composer until Send
-                is ChatTip.Instant.Send -> pendingTip = ChatTip.Pending(decision.sompi, decision.fiatText)
-            }
-        }
-    }
-    /** Send on a waiting tip (iOS `sendPendingTip`): it goes from Tips From, as an ordinary
-     *  payment in this chat; the card leaves once it has (a failure keeps it, to try again or
-     *  take back; an unknown outcome takes it too, so it can't go twice). */
-    fun sendPendingTip() {
-        val tip = pendingTip ?: return
-        if (isSendingInstantTip) return
-        isSendingInstantTip = true
-        tipHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-        val name = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId)
-        tipScope.launch {
-            // Tips From: one that can't be read must not quietly become a tip from somewhere else
-            val source = runCatching {
-                kaPostDefaultTipSource(tipSettings.kaPostsTipSourceIndex(), tipSettings, walletViewModel)
-            }.getOrElse { e -> if (e is kotlinx.coroutines.CancellationException) throw e else null }
-            if (source == null) {
-                isSendingInstantTip = false
-                tipHaptic(com.kachat.app.util.IosHaptic.ERROR)
-                IosToasts.error(tipContext.getString(R.string.feed54_tip_from_unreadable))
-                return@launch
-            }
-            chatViewModel.sendPayment(
-                contactId = contactId,
-                amount = KaspaUnit.plain(tip.sompi),
-                sourceSpendingIndex = source.spendingIndex,
-            ) { ok, error, txId ->
-                isSendingInstantTip = false
-                when {
-                    ok && txId == null -> {
-                        // put off until the coins confirm: the retry timer sends it
-                        IosToasts.show(tipContext.getString(R.string.c54_send_deferred))
-                        pendingTip = null
-                    }
-                    ok -> {
-                        tipHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                        IosToasts.show(tipContext.getString(R.string.feed54_tipped, ChatTip.amountText(tip.sompi, tip.fiatText), name))
-                        pendingTip = null
-                    }
-                    txId != null -> {
-                        // it may have gone: the card goes too, so it can't be sent twice
-                        IosToasts.error(tipContext.getString(R.string.l53_send_outcome_unknown))
-                        pendingTip = null
-                    }
-                    else -> {
-                        tipHaptic(com.kachat.app.util.IosHaptic.ERROR)
-                        IosToasts.error(
-                            tipContext.getString(
-                                R.string.kaposts_tip_didnt_send,
-                                com.kachat.app.util.UserFacingError.message(error, tipContext.getString(R.string.something_went_wrong)),
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    }
-    /** + > Request Payment: a payment request made for this contact and sent into this chat
-     *  (iOS 6594936). */
-    var showPaymentRequestSheet by remember { mutableStateOf(false) }
-    if (showPaymentRequestSheet) {
-        CreatePaymentRequestSheet(
-            walletViewModel = walletViewModel,
-            onDismissed = { showPaymentRequestSheet = false },
-            recipientContactId = contactId,
-            chatViewModel = chatViewModel,
-            priceViewModel = priceViewModel,
-        )
-    }
     // "Send from Nextcloud" — only offered when a Nextcloud account is connected (Settings >
     // Storage > Nextcloud). Picking a file sends its public share link as a normal text message,
     // which the recipient's link-preview feature renders as tappable media.
@@ -603,7 +480,7 @@ fun ChatThreadScreen(
         chatViewModel.refreshFeePreview()
     }
     val micContext = LocalContext.current
-    // Where the media chosen in the "+" sheet goes - on chain or via Nextcloud - kept across the
+    // Where the media chosen in the "+" panel goes - on chain or via Nextcloud - kept across the
     // permission prompt and the camera/picker round trip (iOS nextcloudVoiceRequested /
     // nextcloudPhotoRequested, 8b13460).
     var voiceViaNextcloud by remember { mutableStateOf(false) }
@@ -617,7 +494,7 @@ fun ChatThreadScreen(
     val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) chatViewModel.setPendingPhoto(uri, contactId = contactId)
     }
-    // The "+" sheet's GIF: the picker offers animated images (GIF, WebP, PNG, HEIF), and anything
+    // The "+" panel's GIF: the picker offers animated images (GIF, WebP, PNG, HEIF), and anything
     // that isn't animated is turned away (iOS d7c56280, PHPickerFilter imageAnimated). Always on
     // chain, as a GIF.
     val gifPickerLauncher = rememberLauncherForActivityResult(remember { com.kachat.app.util.PickAnimatedImage() }) { uri ->
@@ -663,16 +540,6 @@ fun ChatThreadScreen(
                 photoPickerLauncher.launch("image/*")
             }
             ComposerMediaKind.VOICE -> startVoiceRecordingIfPermitted(viaNextcloud)
-        }
-    }
-    // A "+" sheet media row: asks on chain or via Nextcloud when a server is connected, otherwise
-    // goes straight to the on-chain path (iOS chooseMedia).
-    val chooseMedia: (ComposerMediaKind) -> Unit = { kind ->
-        if (nextcloudAccount != null) {
-            composerMediaStep = kind
-        } else {
-            showComposerMenu = false
-            startMedia(kind, false)
         }
     }
 
@@ -806,6 +673,8 @@ fun ChatThreadScreen(
             // iOS: the messages scroll on up behind the bar - a fade, not an opaque band (as the
             // public room's and the group's).
             val headerBackground = LocalAppColors.current.background
+            // the header, then the slim funding banner under it (iOS 4b37172c)
+            Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -881,8 +750,7 @@ fun ChatThreadScreen(
                             },
                         )
                         if (activeChessGame != null) {
-                            // iOS: a 22pt circle of secondary at 15% holding the caption
-                            // checkerboard glyph.
+                            // iOS: a 22pt circle of secondary at 15% holding Arcade's chess icon (345a03c3).
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -896,7 +764,12 @@ fun ChatThreadScreen(
                                         .size(22.dp)
                                         .background(LocalAppColors.current.textSecondary.copy(alpha = 0.15f), CircleShape),
                                 ) {
-                                    Icon(Icons.Default.Apps, stringResource(R.string.play_chess), tint = KaspaTeal, modifier = Modifier.size(13.dp))
+                                    Icon(
+                                        com.kachat.app.ui.screens.chess.chessTabIconPainter(),
+                                        stringResource(R.string.play_chess),
+                                        tint = KaspaTeal,
+                                        modifier = com.kachat.app.ui.screens.chess.chessTabIconModifier(14.dp),
+                                    )
                                 }
                             }
                         }
@@ -920,12 +793,33 @@ fun ChatThreadScreen(
                     .statusBarsPadding(),
             )
             }
+            // Nothing on the Chatting Address (owner, 2026-12-05): a slim banner under the header,
+            // never a card over the chat; it stays while its Buy flow is open (iOS 4b37172c)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !isMessageRequest &&
+                    (fundingGate.active || com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence.isOpen),
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(250)) { -it } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250)),
+                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(250)) { -it } +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250)),
+            ) {
+                ChatFundingBanner()
+            }
+            }
         },
         bottomBar = {
             if (isMessageRequest) {
                 // Someone wrote first: read it all, then Accept or Reject.
                 MessageRequestBar(
-                    onAccept = { chatViewModel.acceptChat(contactId) },
+                    onAccept = {
+                        chatViewModel.acceptChat(contactId)
+                        // Opened from Message Requests: accepted, it's an ordinary chat, so Requests closes and the chat
+                        // opens in Chats, as any other does (iOS b5b43d9f `requestAccepted`).
+                        if (navController.previousBackStackEntry?.destination?.route == "message_requests") {
+                            navController.popBackStack("message_requests", inclusive = true)
+                            navController.navigate("chat/$contactId")
+                        }
+                    },
                     onReject = { showRejectRequestConfirm = true },
                 )
             } else {
@@ -960,13 +854,7 @@ fun ChatThreadScreen(
                         )
                     )
             ) {
-            // the card stays while its Buy Kaspa flow is open, or the flow closes with it (iOS 824a30bb)
-            if (fundingGate.active || com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence.isOpen) {
-                ZeroBalanceFundingCard(
-                    walletAddress = fundingGate.chattingAddress,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-                )
-            }
+            // the funding card over the composer is the slim banner under the header now (iOS 4b37172c)
             Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp).zeroBalanceComposerGate(fundingGate.active)) {
                 // Above everything else in the composer stack (including payment mode's fee /
                 // available pills) so it never collides with them, and visible the instant the
@@ -1143,7 +1031,8 @@ fun ChatThreadScreen(
                                                 mime.startsWith("video/") -> "🎬 Video"
                                                 else -> "📎 File"
                                             }
-                                        } ?: MessageReply.parseOrNull(body)?.text ?: (body ?: "")
+                                        } ?: (MessageReply.parseOrNull(body)?.text ?: body.orEmpty())
+                                            .let { MessageReply.giftPreview(it) ?: it }
                                     }
                                     Text(
                                         quotedPreview,
@@ -1182,40 +1071,9 @@ fun ChatThreadScreen(
                             )
                         }
 
-                        // The default tip waiting in place of the field, with the send button
-                        // beside it: the tip goes on Send, and only then (iOS `pendingTipRow`).
-                        pendingTip?.let { tip ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                ChatPendingTipRow(
-                                    tip = tip,
-                                    isSending = isSendingInstantTip,
-                                    onRemove = { pendingTip = null },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(
-                                    onClick = { sendPendingTip() },
-                                    enabled = !isSendingInstantTip,
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .iosGlass(cornerRadius = 14.dp)
-                                        .alpha(if (isSendingInstantTip) 0.5f else 1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowCircleUp,
-                                        contentDescription = stringResource(R.string.c54_send_tip),
-                                        tint = KaspaTeal,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                }
-                            }
-                        }
                         // iOS inputBar: the field and the 44pt "+" / send side by side,
                         // 12 apart.
-                        if (pendingTip == null) Row(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1258,7 +1116,7 @@ fun ChatThreadScreen(
                                 textStyle = chatComposerTextStyle(),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
                                 // The input bubble is the text field only: the camera, mic and
-                                // Kaspa logo moved into the "+" sheet (iOS 8b13460).
+                                // Kaspa logo moved into the "+" panel (iOS 8b13460).
                                 maxLines = 4,
                                 decorationBox = { inner ->
                                     ChatComposerFieldDecoration(
@@ -1272,6 +1130,7 @@ fun ChatThreadScreen(
                                                 chatViewModel.setMessageText(text, fromTyping = true)
                                             }
                                         },
+                                        text = composerField.text,
                                         innerTextField = inner,
                                     )
                                 },
@@ -1279,240 +1138,105 @@ fun ChatThreadScreen(
                             }
 
                             if (messageTextIsEmpty) {
-                                Box(
-                                    modifier = Modifier.onGloballyPositioned { coords ->
-                                        // Top edge, not bottom — this button sits near the bottom of the
-                                        // screen, so the menu opens upward from just above it instead of
-                                        // downward over the message field/tab bar.
-                                        composerMenuAnchor = coords.positionInWindow()
-                                    }
-                                ) {
-                                    // The same size as the group chat's + (iOS 2332d30) - the input
-                                    // bubble no longer carries the camera, mic and Kaspa logo, so it
-                                    // has the width to spare.
-                                    ChatComposerPlusButton(onClick = { showComposerMenu = true })
-                                }
-                                // Not while the chess or media step is up: they are steps of
-                                // ONE sheet, and rendering both would stack two sheets on screen.
-                                if (showComposerMenu && !showChessTimeControlMenu && composerMediaStep == null && !showDollarChooser) {
-                                    // A sheet, not a popup. Matches iOS's composerPlusSheet: five
-                                    // to seven square tiles, three to a row, each one's line its
-                                    // TalkBack hint (iOS d645d78). ActionSheetContainer opens
-                                    // expanded and wraps the grid, so the "Send" title always shows
-                                    // (iOS sizes its detent with ActionSheetTileMetrics for that).
-                                    TileActionSheet(
-                                        title = stringResource(R.string.send),
-                                        onDismiss = { showComposerMenu = false },
-                                        // iOS composerPlusSheetHeight: Kaspa, dollars, camera,
-                                        // photo, GIF, voice, request and chess, plus file and a
-                                        // handshake when they apply.
-                                        height = ActionSheetTileMetrics.sheetHeight(
-                                            tiles = if (isBotChat) 1 else 8 + (if (nextcloudAccount != null) 1 else 0) +
-                                                (if (contactId != myAddress && !inboxSupported) 1 else 0) +
-                                                // Tip, not in your own chat
-                                                (if (!contactId.equals(myAddress, ignoreCase = true)) 1 else 0)
-                                        ),
-                                        // iOS: [.height(composerPlusSheetHeight), .large].
-                                        largeDetent = true,
-                                    ) {
-                                            // Pay first: the Kaspa logo left the input bubble, so this
-                                            // is the way into a payment (iOS 8b13460) - it opens the
-                                            // Send KAS sheet (8d208b2).
-                                            ActionSheetRow(
-                                                icon = painterResource(R.drawable.ic_kaspa_logo),
-                                                title = stringResource(R.string.chats_send_kaspa),
-                                                subtitle = stringResource(R.string.composer_pay_subtitle),
-                                            ) {
-                                                showComposerMenu = false
-                                                openPaymentSheet()
-                                            }
-                                            // A bot only takes text and Kaspa.
-                                            if (!isBotChat) {
-                                            // Dollars (stablecoins): picks which one (kUSDT today),
-                                            // then Send Kaspa's steps (iOS 5b7c772c). Stays in the
-                                            // SAME sheet, as Play Chess does.
-                                            ActionSheetRow(
-                                                icon = Icons.Outlined.MonetizationOn,
-                                                title = stringResource(R.string.send_dollars),
-                                                subtitle = stringResource(R.string.composer_send_dollars_subtitle),
-                                            ) { showDollarChooser = true }
-                                            // Tip (iOS 2026-11-23): what Settings > Customization >
-                                            // Tipping sets, as on a KaPost. Not in your own chat.
-                                            if (!contactId.equals(myAddress, ignoreCase = true)) {
-                                                ActionSheetRow(
-                                                    icon = Icons.Outlined.CardGiftcard,
-                                                    title = stringResource(R.string.kaposts_tip_title),
-                                                    subtitle = stringResource(R.string.c54_tip_subtitle),
-                                                ) {
-                                                    showComposerMenu = false
-                                                    tipFromChat()
-                                                }
-                                            }
-                                            // Camera, Photo and Voice Message each ask on chain or via
-                                            // Nextcloud when a server is connected (that choice replaced
-                                            // the "Send Media via Nextcloud" setting), and go straight
-                                            // on chain when none is.
-                                            ActionSheetRow(
-                                                icon = Icons.Default.CameraAlt,
-                                                title = stringResource(R.string.camera),
-                                                subtitle = stringResource(R.string.composer_camera_subtitle),
-                                            ) { chooseMedia(ComposerMediaKind.CAMERA) }
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Image,
-                                                title = stringResource(R.string.photo),
-                                                subtitle = stringResource(R.string.composer_photo_subtitle),
-                                            ) { chooseMedia(ComposerMediaKind.PHOTO) }
-                                            // Always on chain: a GIF from your library, made to fit
-                                            // the quality you pick (iOS d7c56280).
-                                            ActionSheetRow(
-                                                icon = Icons.Default.VideoLibrary,
-                                                title = stringResource(R.string.gif),
-                                                subtitle = stringResource(R.string.composer_gif_subtitle),
-                                            ) {
-                                                showComposerMenu = false
+                                // The same size as the group chat's + (iOS 2332d30) - the input bubble no
+                                // longer carries the camera, mic and Kaspa logo, so it has the width to
+                                // spare. Tap it, or hold it and slide to a choice (iOS 1de489f0).
+                                // the + opening looks the dollar balances up (iOS b4ca4a7b, audit 2026-12-05-2 M10)
+                                val lookUpDollarBalances = com.kachat.app.ui.screens.tokens.rememberDollarBalanceLookup()
+                                ChatComposerPlusButton(
+                                    menu = plusPanel,
+                                    onOpen = {
+                                        chatFocusManager.clearFocus()
+                                        if (!isBotChat) lookUpDollarBalances()
+                                    },
+                                    items = buildList<com.kachat.app.ui.components.FloatingActionItem> {
+                                        fun add(title: String, hint: String, icon: ImageVector, image: Int? = null, action: () -> Unit) {
+                                            add(com.kachat.app.ui.components.FloatingActionItem(title, icon, hint, image = image, action = action))
+                                        }
+                                        // Pay first: the Kaspa logo left the input bubble, so this is the way into
+                                        // a payment (iOS 8b13460) - it opens the Send KAS sheet (8d208b2).
+                                        add(
+                                            stringResource(R.string.chats_send_kaspa), stringResource(R.string.composer_pay_subtitle),
+                                            Icons.Outlined.MonetizationOn, image = R.drawable.ic_kaspa_logo,
+                                        ) { openPaymentSheet() }
+                                        // A bot only takes text and Kaspa.
+                                        if (!isBotChat) {
+                                            // Dollars (stablecoins): picks which one (kUSDT today) in the same panel
+                                            // (iOS 4b37172c; a half sheet before), then Send Kaspa's steps (iOS 5b7c772c).
+                                            add(
+                                                com.kachat.app.ui.components.FloatingActionItem(
+                                                    stringResource(R.string.send_dollars),
+                                                    Icons.Default.AttachMoney,
+                                                    stringResource(R.string.composer_send_dollars_subtitle),
+                                                    next = com.kachat.app.ui.screens.tokens.dollarTokenItems(onPick = { token -> dollarSendToken = token }),
+                                                    nextNote = stringResource(R.string.token_which_stablecoin),
+                                                )
+                                            )
+                                            // Camera, Photo and Voice Message each ask on chain or via Nextcloud when a
+                                            // server is connected (that choice replaced the "Send Media via Nextcloud"
+                                            // setting), next in the same panel (iOS 4b37172c), and go straight on chain
+                                            // when none is. 1:1's on-chain voice cap, 2:50 (iOS 7c5c22e3 VoiceNotePolicy).
+                                            val voiceSeconds = com.kachat.app.util.VoiceNotePolicy.ONE_TO_ONE.maxSeconds.toInt()
+                                            add(
+                                                composerMediaItem(
+                                                    ComposerMediaKind.CAMERA, stringResource(R.string.camera), stringResource(R.string.composer_camera_subtitle),
+                                                    Icons.Default.CameraAlt, nextcloudAccount != null, voiceSeconds, startMedia,
+                                                )
+                                            )
+                                            add(
+                                                composerMediaItem(
+                                                    ComposerMediaKind.PHOTO, stringResource(R.string.photo), stringResource(R.string.composer_photo_subtitle),
+                                                    Icons.Default.Image, nextcloudAccount != null, voiceSeconds, startMedia,
+                                                )
+                                            )
+                                            // Always on chain: a GIF from your library, made to fit the quality you pick
+                                            // (iOS d7c56280).
+                                            add(stringResource(R.string.gif), stringResource(R.string.composer_gif_subtitle), Icons.Default.VideoLibrary) {
                                                 gifPickerLauncher.launch(com.kachat.app.util.PickAnimatedImage.request())
                                             }
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Mic,
-                                                title = stringResource(R.string.composer_voice_message),
-                                                subtitle = stringResource(R.string.composer_voice_subtitle),
-                                            ) { chooseMedia(ComposerMediaKind.VOICE) }
+                                            add(
+                                                composerMediaItem(
+                                                    ComposerMediaKind.VOICE, stringResource(R.string.composer_voice_message), stringResource(R.string.composer_voice_subtitle),
+                                                    Icons.Default.Mic, nextcloudAccount != null, voiceSeconds, startMedia,
+                                                )
+                                            )
                                             if (nextcloudAccount != null) {
-                                                ActionSheetRow(
-                                                    // iOS "doc": a plain page, no text lines
-                                                    icon = Icons.Outlined.InsertDriveFile,
-                                                    title = stringResource(R.string.composer_file),
-                                                    subtitle = stringResource(R.string.composer_file_subtitle),
-                                                ) {
-                                                    showComposerMenu = false
-                                                    showNextcloudPicker = true
-                                                }
+                                                // iOS "doc": a plain page, no text lines
+                                                add(
+                                                    stringResource(R.string.composer_file), stringResource(R.string.composer_file_subtitle),
+                                                    Icons.Outlined.InsertDriveFile,
+                                                ) { showNextcloudPicker = true }
                                             }
-                                            // Ask this contact for an exact amount; the signed
-                                            // request goes into this chat (iOS 6594936).
-                                            ActionSheetRow(
-                                                icon = RequestPaymentIcon,
-                                                title = stringResource(R.string.pr_request_payment),
-                                                subtitle = stringResource(R.string.pr_ask_contact_hint),
-                                            ) {
-                                                showComposerMenu = false
-                                                showPaymentRequestSheet = true
-                                            }
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Apps,
-                                                title = stringResource(R.string.play_chess),
-                                                subtitle = stringResource(R.string.invite_this_contact_to_a_game_on_chain),
-                                            ) {
-                                                // Stays in the SAME sheet - dismissing into a popup
-                                                // to answer one follow-up question loses the thread
-                                                // of the action.
-                                                showChessTimeControlMenu = true
-                                            }
-                                            // Always offered, exactly as iOS does - the only thing
-                                            // that rules it out is a chat with yourself, where there
-                                            // is nobody on the other side to accept it. It used to
-                                            // disappear once a handshake was outstanding or complete,
-                                            // which left no way to send another when the first never
-                                            // arrived; a handshake is an ordinary on-chain send and
-                                            // re-sending one is a normal thing to want.
-                                            // Only where first contact still needs one: an indexer
-                                            // without inbox lookups (iOS f7ca401).
-                                            if (contactId != myAddress && !inboxSupported) {
-                                                val handshakeOutstanding =
-                                                    ChatViewModel.hasUnansweredOutgoingHandshake(messages)
-                                                ActionSheetRow(
-                                                    icon = Icons.Default.BackHand,
-                                                    title = if (handshakeOutstanding) {
-                                                        stringResource(R.string.handshake_sent_send_again)
-                                                    } else {
-                                                        stringResource(R.string.send_handshake)
+                                            // Its time controls take the rows' place (iOS 345a03c3, owner 2026-12-03; a
+                                            // half sheet before).
+                                            add(
+                                                com.kachat.app.ui.components.FloatingActionItem(
+                                                    stringResource(R.string.play_chess),
+                                                    Icons.Default.Apps,
+                                                    stringResource(R.string.invite_this_contact_to_a_game_on_chain),
+                                                    isChess = true,
+                                                    next = chessTimeControlItems { minutes, increment ->
+                                                        chatViewModel.startChessGame(contactId, tcMinutes = minutes, tcIncSeconds = increment)
                                                     },
-                                                    subtitle = stringResource(R.string.asks_to_open_an_encrypted_conversation),
-                                                ) {
-                                                    showComposerMenu = false
-                                                    chatViewModel.sendHandshake(contactId)
-                                                }
-                                            }
-                                            }
-                                    }
-                                }
-                                composerMediaStep?.let { kind ->
-                                    // The sheet's other second step: where this camera shot /
-                                    // photo / voice note goes (iOS ComposerMediaRouteStep).
-                                    ComposerMediaRouteSheet(
-                                        kind = kind,
-                                        // 1:1's on-chain voice cap, 2:50 (iOS 7c5c22e3 VoiceNotePolicy).
-                                        onChainVoiceSeconds = com.kachat.app.util.VoiceNotePolicy.ONE_TO_ONE.maxSeconds.toInt(),
-                                        onChoose = { viaNextcloud ->
-                                            composerMediaStep = null
-                                            showComposerMenu = false
-                                            startMedia(kind, viaNextcloud)
-                                        },
-                                        onBack = { composerMediaStep = null },
-                                        onDismiss = {
-                                            composerMediaStep = null
-                                            showComposerMenu = false
-                                        },
-                                    )
-                                }
-                                if (showDollarChooser) {
-                                    // The sheet's Send Dollars step: which stablecoin; the pick
-                                    // opens its send sheet to this chat once this one is gone.
-                                    com.kachat.app.ui.screens.tokens.DollarTokenChooser(
-                                        onPick = { token ->
-                                            showDollarChooser = false
-                                            showComposerMenu = false
-                                            dollarSendToken = token
-                                        },
-                                        onBack = { showDollarChooser = false },
-                                        onDismiss = {
-                                            showDollarChooser = false
-                                            showComposerMenu = false
-                                        },
-                                    )
-                                }
-                                if (showChessTimeControlMenu) {
-                                    // The composer sheet's second step. Timed options carry the
-                                    // clock icon; Casual keeps the chess icon so it reads as
-                                    // today's plain game. Pairs match iOS exactly.
-                                    ActionSheetContainer(
-                                        title = stringResource(R.string.play_chess),
-                                        subtitle = stringResource(R.string.timed_games_count_down_only_while_board_open),
-                                        onDismiss = {
-                                            showChessTimeControlMenu = false
-                                            showComposerMenu = false
-                                        },
-                                    ) {
-                                        for ((control, labels) in listOf(
-                                            (3 to 2) to (R.string.chess_tc_3_2_blitz to R.string.chess_tc_3_2_subtitle),
-                                            (2 to 1) to (R.string.chess_tc_2_1_bullet to R.string.chess_tc_2_1_subtitle),
-                                            (1 to 1) to (R.string.chess_tc_1_1_bullet to R.string.chess_tc_1_1_subtitle),
-                                        )) {
-                                            val (minutes, increment) = control
-                                            ActionSheetRow(
-                                                icon = Icons.Default.Timer,
-                                                title = stringResource(labels.first),
-                                                subtitle = stringResource(labels.second),
-                                            ) {
-                                                showChessTimeControlMenu = false
-                                                showComposerMenu = false
-                                                chatViewModel.startChessGame(contactId, tcMinutes = minutes, tcIncSeconds = increment)
+                                                    nextNote = stringResource(R.string.timed_games_count_down_only_while_board_open),
+                                                )
+                                            )
+                                            // Only where first contact still needs one: an indexer without inbox lookups
+                                            // (iOS f7ca401). Always offered there but in a chat with yourself; once one is
+                                            // out it says so, so a second tap reads as a deliberate re-send.
+                                            if (contactId != myAddress && !inboxSupported) {
+                                                add(
+                                                    stringResource(
+                                                        if (ChatViewModel.hasUnansweredOutgoingHandshake(messages)) R.string.handshake_sent_send_again
+                                                        else R.string.send_handshake
+                                                    ),
+                                                    stringResource(R.string.asks_to_open_an_encrypted_conversation),
+                                                    Icons.Default.BackHand,
+                                                ) { chatViewModel.sendHandshake(contactId) }
                                             }
                                         }
-                                        // Omits the tc fields entirely, which is the exact legacy
-                                        // wire shape - casual games with older contacts stay
-                                        // byte-compatible.
-                                        ActionSheetRow(
-                                            icon = Icons.Default.Apps,
-                                            title = stringResource(R.string.chess_tc_casual),
-                                            subtitle = stringResource(R.string.chess_tc_no_timer),
-                                        ) {
-                                            showChessTimeControlMenu = false
-                                            showComposerMenu = false
-                                            chatViewModel.startChessGame(contactId)
-                                        }
-                                    }
-                                }
+                                    },
+                                )
                                 if (showNextcloudPicker) {
                                     NextcloudPickerDialog(
                                         service = chatViewModel.nextcloud,
@@ -1538,6 +1262,8 @@ fun ChatThreadScreen(
                                                 chatViewModel.reportSendFailure(contactId, reason)
                                             }
                                         } else {
+                                            // its bubble flies from the text field (iOS 7e0a520b), never for an edit
+                                            com.kachat.app.ui.components.SendFlight.expect()
                                             chatViewModel.sendComposerMessage(contactId, messageText)
                                         }
                                         chatViewModel.setMessageText("")
@@ -1646,6 +1372,10 @@ fun ChatThreadScreen(
         // The newest row's id as of the previous decision, so "a fresh own send" can be told
         // from "the same own send, with older history now loaded above it".
         var autoScrollNewestId by remember { mutableStateOf<String?>(null) }
+        // Someone's message that just came grows in as the list rises to it (iOS fb6829bf `ChatArrivals`).
+        val arrivals = remember(contactId) { com.kachat.app.ui.components.ChatArrivals() }
+        arrivals.see(messages.takeLast(12).map { it.id to (it.direction != "sent") })
+        val chatView = androidx.compose.ui.platform.LocalView.current
         LaunchedEffect(messages.size) {
             if (messages.isNotEmpty()) {
                 if (!hasScrolledToInitialPosition) {
@@ -1674,8 +1404,17 @@ fun ChatThreadScreen(
                     // Never fight an active finger drag - starting a programmatic animated
                     // scroll mid-drag both stutters and steals the gesture. Local sends are
                     // exempt: they come from the send button, not from a drag.
-                    if (sentFromThisDevice || (wasAtBottom && !userIsDraggingList)) {
-                        scrollState.animateScrollToItem(messages.size - 1 + olderSpinnerRows)
+                    val lastRow = messages.size - 1 + olderSpinnerRows
+                    if (sentFromThisDevice) {
+                        // its bubble flies in and the list goes with it; the plain scroll when it can't
+                        // (iOS 7e0a520b `SendFlight.land`)
+                        com.kachat.app.ui.components.SendFlight.land(scrollState) { scrollState.animateScrollToItem(lastRow) }
+                    } else if (wasAtBottom && !userIsDraggingList) {
+                        if (arrivals.hasNew) {
+                            com.kachat.app.ui.components.SendFlight.arrive(scrollState, chatView) { scrollState.animateScrollToItem(lastRow) }
+                        } else {
+                            scrollState.animateScrollToItem(lastRow)
+                        }
                     }
                 }
                 autoScrollBaselineCount = messages.size
@@ -1863,6 +1602,11 @@ fun ChatThreadScreen(
                         // part present, and the note's combined status. Reply and react target
                         // this, its first part (iOS 7c5c22e3).
                         val partGroupForRow = mediaPartGroups.groupsByAnchorTxId[msg.id]
+                        // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
+                        com.kachat.app.ui.components.SentFlightRow(
+                            id = msg.id, time = msg.blockTimestamp, isOutgoing = msg.direction == "sent", body = msg.plaintextBody,
+                            arrivals = arrivals,
+                        ) {
                         Box {
                             MessageBubble(
                                 message = if (partGroupForRow == null) msg else msg.copy(deliveryStatus = partGroupForRow.deliveryStatus),
@@ -1960,6 +1704,7 @@ fun ChatThreadScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -1989,6 +1734,8 @@ fun ChatThreadScreen(
             // composer, as on iOS - received messages stay readable and scrollable above it.
         }
     }
+    // the composer's + panel, over everything (iOS 1de489f0)
+    com.kachat.app.ui.components.PanelMenuOverlay(plusPanel)
 
     /** The fee pill's custom fee, as a rate: the fee shown divided back by the rate that priced it
      *  gives the message's mass. */
@@ -2173,6 +1920,7 @@ fun ChatThreadScreen(
         val paymentFromBalanceSompi = rememberSendSourceBalance(paymentFrom, walletViewModel)
         SendKasSheet(
             recipientName = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
+            recipientSavedName = conversation?.contact?.alias,
             amountSompi = amountSompi,
             onAmountKasChange = { chatViewModel.setPaymentAmount(it) },
             priceInCurrency = fiatPriceInCurrency,
@@ -2383,22 +2131,6 @@ fun ChatThreadScreen(
             chatRecipient = contactId,
             name = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
             onDismiss = { dollarSendToken = null },
-        )
-    }
-    chatTipTarget?.let { target ->
-        // + > Tip when it needs a screen (iOS `chatTipTarget`): the tip amount, or "What are you
-        // tipping in?"; kUSDT is this chat's Send Dollars, once the sheet is gone.
-        ChatTipFlow(
-            address = contactId,
-            displayName = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
-            target = target,
-            onPickKusdt = {
-                tipScope.launch {
-                    delay(450)
-                    dollarSendToken = com.kachat.app.services.tokens.WalletToken.KUSDT
-                }
-            },
-            onDismiss = { chatTipTarget = null },
         )
     }
 }
@@ -2760,7 +2492,6 @@ fun MessageBubble(
             com.kachat.app.util.ChessGameEngine.retryStillFits(message.plaintextBody, chessSummary)
     }
     val isSent = message.direction == "sent"
-    var showMenu by remember { mutableStateOf(false) }
     // Who reacted to this message, when asked from the long-press menu.
     var showReactions by remember { mutableStateOf(false) }
     
@@ -2831,6 +2562,67 @@ fun MessageBubble(
     // placeholder instead, so no request leaves the device just by reading the message.
     // Matches iOS (2026-08 audit, decision 5A).
     val linkPreviewAutoFetch = isSent || isHandshakeComplete
+
+    // iOS MessageBubbleView.handleCopy: a haptic and the chat's toast.
+    val copyHaptic = com.kachat.app.util.rememberHaptics()
+    fun copy(text: String, toast: Int) {
+        clipboardManager.setText(AnnotatedString(text))
+        copyHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
+        IosToasts.show(linkContext.getString(toast))
+    }
+    // Held, the bubble lifts with its menu (iOS 345a03c3 `messageActions`; a half sheet of tiles before).
+    val hold = rememberMessageHold(cornerRadius = if (message.type == "pay") 18.dp else 16.dp) {
+        buildList<com.kachat.app.ui.components.FloatingActionItem> {
+            if (chessEnvelope != null) {
+                // a chess envelope's own JSON is nothing to copy or quote (iOS `chessExplorerMenu`)
+                if (retryOffered) add(MessageActions.retry(linkContext, onRetry))
+                add(MessageActions.explorer(linkContext) { uriHandler.openUri(kaspaExplorer.txUrl(message.id)) })
+                return@buildList
+            }
+            // A held photo can't be had early by saving it, only once tapped open (iOS 2251f15c: the
+            // save is the opened photo's).
+            if (imageContent != null && (isSent || !photosBlocked || HeldPhotoReveals.isRevealed(message.id))) {
+                add(
+                    MessageActions.savePhoto(linkContext) {
+                        try {
+                            val bytes = android.util.Base64.decode(ImageMessage.base64Payload(imageContent), android.util.Base64.DEFAULT)
+                            onSavePhoto(bytes, "kachat_${message.id}.jpg")
+                        } catch (e: Exception) {
+                            android.util.Log.e("MessageBubble", "Could not decode photo for saving", e)
+                        }
+                    }
+                )
+            }
+            // Not for a photo or a voice note: its text is the encoded file.
+            if (imageContent == null && voiceContent == null && mediaPartsInput == null) {
+                add(MessageActions.copyMessage(linkContext) { copy(displayBody ?: "", R.string.message_copied_to_clipboard) })
+            }
+            add(MessageActions.explorer(linkContext) { uriHandler.openUri(kaspaExplorer.txUrl(message.id)) })
+            // The pill on the bubble shows WHICH emoji are on it; it has no room to say how many or
+            // from whom.
+            if (reactions.isNotEmpty()) add(MessageActions.reactions(linkContext, reactions.size) { showReactions = true })
+            if (onEdit != null) add(MessageActions.edit(linkContext, onEdit))
+            add(MessageActions.reply(linkContext, onReply))
+            if (retryOffered) add(MessageActions.retry(linkContext, onRetry))
+            if (onSelect != null) add(MessageActions.select(linkContext, onSelect))
+        }
+    }
+    val latestOnReply by rememberUpdatedState(onReply)
+    /** A link tapped or held in the text: its own choices (iOS `linkActions`). */
+    fun linkActions(url: String) = MessageActions.forLink(
+        linkContext,
+        url,
+        open = {
+            // An in-app KaChat link routes in-app; it must never be handed to a browser.
+            val internal = KaChatLink.parse(url)
+            if (internal != null) openKaChatLink(linkContext, internal, fromChat = true) else uriHandler.openUri(url)
+        },
+        copy = { copy(url, R.string.hold345_link_copied) },
+        reply = { latestOnReply() },
+    )
+    // a link's card and a photo still waiting for its tap have their own, or none
+    val holdsHere = !isEntirelyInternalLinkMessage && !isEntirelyLinkMessage &&
+        !(imageContent != null && !isSent && photosBlocked && !HeldPhotoReveals.isRevealed(message.id))
 
     if (isPendingRequest) {
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
@@ -2945,7 +2737,7 @@ fun MessageBubble(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        replyContent.replyToPreview,
+                        replyContent.shownPreview,
                         color = LocalAppColors.current.textSecondary,
                         fontSize = 12.sp,
                         maxLines = 2,
@@ -2954,7 +2746,7 @@ fun MessageBubble(
                 }
             }
         }
-        Box {
+        Box(if (holdsHere) Modifier.messageHold(hold) else Modifier) {
             if (message.type == "pay") {
                 // Apple-Pay-style payment card (ported from iOS's paymentCardBubble): teal
                 // gradient with the Kaspa logo in a SOLID WHITE circle on the sent side, neutral
@@ -2975,7 +2767,7 @@ fun MessageBubble(
                         isWarning = !isSent && message.deliveryStatus == "warning",
                         // One tap opens its details, two still react (iOS PaymentCardTaps).
                         onClick = onOpenPayment,
-                        onLongPress = { showMenu = true },
+                        onLongPress = { hold.lift() },
                         onDoubleClick = { QuickReactionBarState.activeId = message.id },
                         // "Received tip" / "Sent tip" for a KaPost tip (iOS PaymentCardHeading)
                         txId = message.id
@@ -2995,7 +2787,7 @@ fun MessageBubble(
                             shape = RoundedCornerShape(16.dp),
                             // Same off-screen-avatar risk as the plain text bubble — a long payment memo
                             // needs the same cap.
-                            modifier = Modifier.widthIn(max = 280.dp).combinedClickable(onClick = {}, onLongClick = { showMenu = true })
+                            modifier = Modifier.widthIn(max = 280.dp).combinedClickable(onClick = {}, onLongClick = { hold.lift() })
                         ) {
                             Text(
                                 text = com.kachat.app.util.PaymentDisplayText.readableBodyOrNull(message.type, message.plaintextBody) ?: stringResource(R.string.payment),
@@ -3034,7 +2826,7 @@ fun MessageBubble(
                     Surface(
                         color = if (isSent) LocalAppColors.current.outgoingBubble else LocalAppColors.current.incomingBubble,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { showMenu = true })
+                        modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { hold.lift() })
                     ) {
                         Text(
                             text = bodyText,
@@ -3053,14 +2845,14 @@ fun MessageBubble(
                     messageId = message.id,
                     onRespond = onRespondToChessInvite,
                     onOpen = { onOpenChessGame(chessEnvelope.gameId) },
-                    onLongPress = { showMenu = true }
+                    onLongPress = { hold.lift() }
                 )
             } else if (mediaPartsInput != null && mediaPartsInput.isPhoto && joinedPhoto == null) {
                 // A multi-part photo still arriving.
                 PhotoPartsPlaceholderBubble(
                     input = mediaPartsInput,
                     isSent = isSent,
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleClick = { QuickReactionBarState.activeId = message.id }
                 )
             } else if (mediaPartsInput != null && !mediaPartsInput.isPhoto) {
@@ -3068,21 +2860,21 @@ fun MessageBubble(
                 MultipartAudioBubble(
                     input = mediaPartsInput,
                     isSent = isSent,
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleClick = { QuickReactionBarState.activeId = message.id }
                 )
             } else if (voiceContent != null) {
                 AudioBubble(
                     voiceContent = voiceContent,
                     isSent = isSent,
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleClick = { QuickReactionBarState.activeId = message.id }
                 )
             } else if (imageContent != null) {
                 ImageBubble(
                     imageContent = imageContent,
                     isSent = isSent,
-                    onLongPress = { showMenu = true },
+                    onLongPress = { hold.lift() },
                     onDoubleClick = { QuickReactionBarState.activeId = message.id },
                     photosBlocked = !isSent && photosBlocked,
                     senderDisplayName = contactDisplayName.ifBlank { contactAvatarFallback },
@@ -3104,7 +2896,7 @@ fun MessageBubble(
                             .widthIn(max = 280.dp)
                             .combinedClickable(
                                 onClick = { showFullText = true },
-                                onLongClick = { showMenu = true },
+                                onLongClick = { hold.lift() },
                                 onDoubleClick = { QuickReactionBarState.activeId = message.id }
                             )
                     ) {
@@ -3195,20 +2987,23 @@ fun MessageBubble(
                             text = annotatedBody,
                             modifier = Modifier
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .semantics { onLongClick { hold.lift(); true } }
                                 .pointerInput(annotatedBody) {
                                     detectTapGestures(
-                                        onLongPress = { showMenu = true },
+                                        // on a link: that link's choices
+                                        onLongPress = { position ->
+                                            val url = textLayoutResult?.let { layout -> linkAt(layout, annotatedBody, position) }
+                                            if (url != null) hold.lift(linkActions(url)) else hold.lift()
+                                        },
                                         onDoubleTap = { QuickReactionBarState.activeId = message.id },
                                         onTap = { offset ->
                                             val layout = textLayoutResult ?: return@detectTapGestures
                                             val charOffset = layout.getOffsetForPosition(offset)
                                             annotatedBody.getStringAnnotations("URL", charOffset, charOffset)
                                                 .firstOrNull()?.let { annotation ->
-                                                    // An in-app KaChat link routes in-app; it
-                                                    // must never be handed to a browser.
-                                                    val internal = KaChatLink.parse(annotation.item)
-                                                    if (internal != null) openKaChatLink(linkContext, internal, fromChat = true)
-                                                    else uriHandler.openUri(annotation.item)
+                                                    // a link: its choices, as a hold; a tap never opens it
+                                                    // by itself (iOS e15d1503, owner 2026-12-06)
+                                                    hold.lift(linkActions(annotation.item))
                                                 }
                                         }
                                     )
@@ -3216,111 +3011,6 @@ fun MessageBubble(
                             onTextLayout = { textLayoutResult = it },
                             color = if (isSent) LocalAppColors.current.onOutgoingBubble else LocalAppColors.current.textPrimary
                         )
-                    }
-                }
-            }
-
-            if (showMenu) {
-                // The same half sheet every other menu in the app uses: what the message is at
-                // the top, then a row per action with a line saying what it does. The system-style
-                // popup of bare verbs was the one hold-out (iOS 1bc6ba6).
-                MessageActionsSheet(
-                    title = when {
-                        imageContent != null -> stringResource(R.string.photo)
-                        voiceContent != null -> stringResource(R.string.composer_voice_message)
-                        chessEnvelope != null -> stringResource(R.string.chess_menu_title)
-                        message.type == "pay" -> stringResource(R.string.payment)
-                        else -> stringResource(R.string.message)
-                    },
-                    preview = displayBody?.takeIf { imageContent == null && voiceContent == null },
-                    onDismiss = { showMenu = false },
-                ) {
-                    val copyHaptic = com.kachat.app.util.rememberHaptics()
-                    ActionSheetRow(
-                        icon = Icons.Default.ContentCopy,
-                        title = stringResource(R.string.copy_message),
-                        subtitle = stringResource(R.string.copies_the_text_to_your_clipboard),
-                    ) {
-                        clipboardManager.setText(AnnotatedString(displayBody ?: ""))
-                        showMenu = false
-                        // iOS MessageBubbleView.handleCopy: a haptic and the chat's toast.
-                        copyHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                        IosToasts.show(linkContext.getString(R.string.message_copied_to_clipboard))
-                    }
-                    ActionSheetRow(
-                        icon = Icons.AutoMirrored.Filled.Reply,
-                        title = stringResource(R.string.reply),
-                        subtitle = stringResource(R.string.quotes_this_message_above_your_reply),
-                    ) {
-                        onReply()
-                        showMenu = false
-                    }
-                    if (onEdit != null) {
-                        ActionSheetRow(
-                            icon = Icons.Default.Edit,
-                            title = stringResource(R.string.ab_edit),
-                            subtitle = stringResource(R.string.changes_the_text_everyone_sees_the_new),
-                        ) {
-                            onEdit()
-                            showMenu = false
-                        }
-                    }
-                    ActionSheetRow(
-                        icon = Icons.Default.Public,
-                        title = stringResource(R.string.view_in_explorer),
-                        subtitle = stringResource(R.string.payment_explorer_subtitle),
-                    ) {
-                        uriHandler.openUri(kaspaExplorer.txUrl(message.id))
-                        showMenu = false
-                    }
-                    // The pill on the bubble shows WHICH emoji are on it; it has no room to say
-                    // how many or from whom.
-                    if (reactions.isNotEmpty()) {
-                        ActionSheetRow(
-                            icon = Icons.Default.Favorite,
-                            title = stringResource(R.string.reactions, reactions.size),
-                            subtitle = stringResource(R.string.who_reacted_and_with_what),
-                        ) {
-                            showMenu = false
-                            showReactions = true
-                        }
-                    }
-                    // A held photo can't be had early by saving it, only once tapped open (iOS
-                    // 2251f15c: the save is the opened photo's).
-                    if (imageContent != null && (isSent || !photosBlocked || HeldPhotoReveals.isRevealed(message.id))) {
-                        ActionSheetRow(
-                            icon = Icons.Default.Download,
-                            title = stringResource(R.string.save_photo),
-                            subtitle = stringResource(R.string.rel5_saves_photo_to_gallery),
-                        ) {
-                            try {
-                                val bytes = android.util.Base64.decode(ImageMessage.base64Payload(imageContent), android.util.Base64.DEFAULT)
-                                onSavePhoto(bytes, "kachat_${message.id}.jpg")
-                            } catch (e: Exception) {
-                                android.util.Log.e("MessageBubble", "Could not decode photo for saving", e)
-                            }
-                            showMenu = false
-                        }
-                    }
-                    if (retryOffered) {
-                        ActionSheetRow(
-                            icon = Icons.Default.Refresh,
-                            title = stringResource(R.string.retry_send),
-                            subtitle = stringResource(R.string.sends_this_message_again),
-                        ) {
-                            onRetry()
-                            showMenu = false
-                        }
-                    }
-                    if (onSelect != null) {
-                        ActionSheetRow(
-                            icon = Icons.Default.CheckCircle,
-                            title = stringResource(R.string.message_action_select),
-                            subtitle = stringResource(R.string.message_action_select_subtitle),
-                        ) {
-                            onSelect()
-                            showMenu = false
-                        }
                     }
                 }
             }
@@ -3506,7 +3196,8 @@ private fun ChessInviteBubble(
                 if (!showsResponseButtons) {
                     Modifier.combinedClickable(onClick = onOpen, onLongClick = onLongPress)
                 } else {
-                    Modifier
+                    // its buttons keep their taps; a hold anywhere else lifts it
+                    Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onLongPress() }) }
                 }
             )
     ) {
@@ -4111,6 +3802,18 @@ private fun decodeIncomingPhotoBitmap(bytes: ByteArray): android.graphics.Bitmap
     com.kachat.app.util.SafeBitmapDecode.decode(bytes)
 
 /**
+ * One's own photo, decoded before its bubble shows, so that's what flies in and not the placeholder (iOS fb6829bf
+ * `MediaFile.prime`). [envelope] is the photo's message as sent; the bubble finds it by its content, whatever its id.
+ */
+internal suspend fun primeSentPhoto(envelope: String, bytes: ByteArray) {
+    // only ever a head start: nothing here may stop the send
+    val content = runCatching { ImageMessage.parseOrNull(envelope)?.content }.getOrNull() ?: return
+    if (runCatching { incomingPhotoBitmapCache.get(content) }.getOrNull() != null) return
+    val bitmap = withContext(Dispatchers.Default) { runCatching { decodeIncomingPhotoBitmap(bytes) }.getOrNull() } ?: return
+    runCatching { incomingPhotoBitmapCache.put(content, bitmap) }
+}
+
+/**
  * A photo message bubble — decodes the embedded base64 image to a [Bitmap] once, renders it inline
  * capped to a max width, and opens a tap-to-dismiss full-screen viewer on tap. Same interaction
  * contract as [AudioBubble] (long-press for the context menu, double-click to reply).
@@ -4405,9 +4108,7 @@ fun ManageAddressesScreen(
     onNavigateToTxHistory: (Int) -> Unit = {},
     /** The chatting address's own screen (history, UTXOs, Domains, Send / Receive). */
     onOpenChattingAddress: () -> Unit = {},
-    onNavigateToHidden: () -> Unit = {},
     onNavigateToVisibility: () -> Unit = {},
-    onAddressPicked: ((com.kachat.app.services.WalletService.SpendingAddressEntry) -> Unit)? = null,
     settingsViewModel: com.kachat.app.viewmodels.SettingsViewModel = hiltViewModel(),
     /** A regular address handed out here (Copy, Generate Non-Quantum Address) is watched for kUSDT
      *  like Receive's (iOS 961fc05a, audit 2026-11-25 M2). */
@@ -4421,21 +4122,14 @@ fun ManageAddressesScreen(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     var qrAddress by remember { mutableStateOf<String?>(null) }
-    var renamingEntry by remember { mutableStateOf<com.kachat.app.services.WalletService.SpendingAddressEntry?>(null) }
-    var renameInput by remember { mutableStateOf("") }
-    /** The floating +'s half sheet: a regular or a quantum-protected address (iOS 824a30bb
-     *  `showNewAddressSheet`, in place of the Address Actions sheet). */
-    var showNewAddressSheet by remember { mutableStateOf(false) }
+    /** The cards' ⋮ panel (iOS e36493c5; a half sheet before). */
+    val cardMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     val isDiscoveringAddresses by viewModel.discoveringAddresses.collectAsState()
     /** Generate is working: the floating button spins (iOS `isGenerating`). */
     var isGeneratingAddress by remember { mutableStateOf(false) }
     val discoveryProgress by viewModel.spendingDiscoveryProgress.collectAsState()
     /** A card's Send: Send Kaspa from that address (iOS 824a30bb `sendTarget`). */
     var sendTarget by remember { mutableStateOf<com.kachat.app.services.WalletService.SpendingAddressEntry?>(null) }
-    /** The half sheet behind a card's ⋮: Send to Chatting Address, its Received switch and Hide. */
-    var addressActionsTarget by remember { mutableStateOf<com.kachat.app.services.WalletService.SpendingAddressEntry?>(null) }
-    /** The Chatting Address's ⋮: its Received switch (iOS b2d6775c `showChattingActions`). */
-    var showChattingActions by remember { mutableStateOf(false) }
     // Each address's Received switch and the cards' Notifies / Silent tags (iOS b2d6775c, owner
     // 2026-11-28): notifications and Address Activity on, the spending switch for a spending
     // address, and the address's own switch.
@@ -4472,7 +4166,6 @@ fun ManageAddressesScreen(
                 .thenBy { if (it.everUsed || it.balanceSompi > 0) it.index else -it.index }
         )
     }
-    val hiddenAddresses = remember(addresses) { addresses.filter { it.hidden } }
     /** A row's ⋮ > Send to Chatting Address: Send Kaspa from that address, the Chatting Address
      *  filled in as the recipient (iOS 5b7c772c `sendToChattingTarget`). */
     var sendToChattingTarget by remember { mutableStateOf<com.kachat.app.services.WalletService.SpendingAddressEntry?>(null) }
@@ -4490,7 +4183,7 @@ fun ManageAddressesScreen(
     LaunchedEffect(Unit) {
         viewModel.loadManageAddresses()
         // its own coroutine: the Used / Unused probes don't wait on Trestly (audit #19)
-        if (onAddressPicked == null) viewModel.showKusdtListedAddresses()
+        viewModel.showKusdtListedAddresses()
         kusdtListed = viewModel.kusdtListedSpendingIndices()
     }
 
@@ -4505,17 +4198,18 @@ fun ManageAddressesScreen(
     // tab's pull does. The spinner stays until the scan is done, and a toast says what it found.
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
-            if (onAddressPicked != null) {
-                viewModel.loadManageAddressesAndAwait()
-            } else {
-                awaitManageAddressesDiscovery(viewModel) { count ->
-                    // One string per plural form, translated (audit 2026-11-24 #34, #36).
-                    IosToasts.show(
-                        if (count == 0) context.getString(R.string.names54_no_addresses_balance_or_username_found)
-                        else if (count == 1) context.getString(R.string.names54_found_one_address_balance_username)
-                        else context.getString(R.string.names54_found_n_addresses_balance_username, count)
-                    )
+            awaitManageAddressesDiscovery(viewModel) { count ->
+                // A balance read failed: the scan stopped short, so never "nothing found" (iOS f5def5c8).
+                if (count == com.kachat.app.services.SpendingAddressDiscovery.BALANCES_UNAVAILABLE) {
+                    IosToasts.error(context.getString(R.string.send_failure_network_hint))
+                    return@awaitManageAddressesDiscovery
                 }
+                // One string per plural form, translated (audit 2026-11-24 #34, #36).
+                IosToasts.show(
+                    if (count == 0) context.getString(R.string.names54_no_addresses_balance_or_username_found)
+                    else if (count == 1) context.getString(R.string.names54_found_one_address_balance_username)
+                    else context.getString(R.string.names54_found_n_addresses_balance_username, count)
+                )
             }
             pullRefreshState.endRefresh()
         }
@@ -4535,7 +4229,53 @@ fun ManageAddressesScreen(
         }
     }
 
+    /** The floating +'s choice: a regular address or a quantum-resistant one, each chosen on purpose
+     *  (iOS 5b7c772c `generateNew(quantum:)`). */
+    val generateNew: (Boolean) -> Unit = { quantum ->
+        isGeneratingAddress = true
+        viewModel.generateNewSpendingAddress(quantum = quantum) { index ->
+            isGeneratingAddress = false
+            // A new regular address is about to be handed out: watched for kUSDT like
+            // Receive's (M2). Quantum addresses never hold tokens.
+            if (!quantum && index != null) viewModel.spendingAddressAt(index)?.let { tokenViewModel.noteReceiveAddressShown(it) }
+            // The chain-local number, never the raw public index (1000000+ for a quantum slot).
+            if (index != null) IosToasts.show(context.getString(R.string.address_number_is_ready, com.kachat.app.services.WalletManager.addressNumber(index)))
+            else IosToasts.error(context.getString(R.string.could_not_check_addresses_try_again_when))
+        }
+    }
+
+    /** Its Received notification off or on (iOS b2d6775c). */
+    val receiveItem: (String, Boolean) -> com.kachat.app.ui.components.FloatingActionItem = { address, isChatting ->
+        receiveSwitchItem(
+            context,
+            on = receiveSwitchOn(address),
+            ringsNow = ringsOnReceive(address, isChatting),
+            isChatting = isChatting,
+        ) { on ->
+            viewModel.setAddressReceiveNotify(address, on)
+            swipeHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
+        }
+    }
+
+    /** What an address's ⋮ offers: what isn't on the card itself (iOS e36493c5 `moreItems`). */
+    val moreItems: (com.kachat.app.services.WalletService.SpendingAddressEntry) -> List<com.kachat.app.ui.components.FloatingActionItem> = { entry ->
+        listOfNotNull(
+            if (entry.balanceSompi > 0L) com.kachat.app.ui.components.FloatingActionItem(
+                context.getString(R.string.send_to_chatting_address), Icons.Default.ArrowCircleUp,
+                hint = context.getString(R.string.moves_kaspa_to_your_chatting_address), showsHint = true,
+            ) { sendToChattingTarget = entry } else null,
+            receiveItem(entry.address, false),
+            // As unchecking it in Address Visibility. Any address, funded too: it comes back from
+            // there (iOS 245a5d2).
+            com.kachat.app.ui.components.FloatingActionItem(
+                context.getString(R.string.hide_address), Icons.Default.VisibilityOff,
+                hint = context.getString(R.string.removes_it_from_this_list_re_enable), showsHint = true,
+            ) { hideAddress(entry) },
+        )
+    }
+
     val dockInset = LocalDockInset.current
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // Runs on under the dock, as iOS's list runs on under its tab bar.
@@ -4549,45 +4289,21 @@ fun ManageAddressesScreen(
                 // Address Visibility at the top right (iOS 824a30bb, owner 2026-11-26), not in a
                 // sheet behind the floating button.
                 actions = {
-                    if (onAddressPicked == null) {
-                        val haptic = com.kachat.app.util.rememberHaptics()
-                        SheetBarIconButton(
-                            Icons.Default.Checklist,
-                            stringResource(R.string.address_visibility),
-                            onClick = {
-                                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                                onNavigateToVisibility()
-                            },
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
-                    }
+                    val haptic = com.kachat.app.util.rememberHaptics()
+                    SheetBarIconButton(
+                        Icons.Default.Checklist,
+                        stringResource(R.string.address_visibility),
+                        onClick = {
+                            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                            onNavigateToVisibility()
+                        },
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = LocalAppColors.current.background)
             )
         },
     ) { padding ->
-        // The floating +'s half sheet (iOS 824a30bb `newAddressSheet`): a regular address or a
-        // quantum-protected one, with the kUSDT warning.
-        if (showNewAddressSheet) {
-            ManageAddressesNewAddressSheet(
-                onGenerate = { quantum ->
-                    showNewAddressSheet = false
-                    isGeneratingAddress = true
-                    // A regular address or a quantum-resistant one, each chosen on purpose (iOS
-                    // 5b7c772c `generateNew(quantum:)`).
-                    viewModel.generateNewSpendingAddress(quantum = quantum) { index ->
-                        isGeneratingAddress = false
-                        // A new regular address is about to be handed out: watched for kUSDT like
-                        // Receive's (M2). Quantum addresses never hold tokens.
-                        if (!quantum && index != null) viewModel.spendingAddressAt(index)?.let { tokenViewModel.noteReceiveAddressShown(it) }
-                        // The chain-local number, never the raw public index (1000000+ for a quantum slot).
-                        if (index != null) IosToasts.show(context.getString(R.string.address_number_is_ready, com.kachat.app.services.WalletManager.addressNumber(index)))
-                        else IosToasts.error(context.getString(R.string.could_not_check_addresses_try_again_when))
-                    }
-                },
-                onDismiss = { showNewAddressSheet = false },
-            )
-        }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
         Box(
             modifier = Modifier
@@ -4612,43 +4328,41 @@ fun ManageAddressesScreen(
             // address, hidden ones too (iOS 245a5d2) - in the same card as an address's own page,
             // with its worth in your currency on mainnet; a dash until it's known (iOS 5b7c772c
             // `accountSummary`). Notify on receive moved to Settings > Notifications > Wallet.
-            if (onAddressPicked == null) {
-                item {
-                    val known = knownChattingSompi
-                    if (known != null) {
-                        // what makes it up, under it (iOS 09c9e601, owner 2026-11-28): the
-                        // Chatting Address, then the rest
-                        // nil while any spending address's balance is unknown: the Total and
-                        // Spending read "--", never a partial sum (iOS e0ecf6ec, audit 2026-11-29)
-                        val spendingSum = com.kachat.app.viewmodels.knownSpendingSompi(addresses)
-                        if (spendingSum != null) {
-                            KaspaAddressBalanceCard(
-                                label = stringResource(R.string.total_balance),
-                                sompi = com.kachat.app.services.explorer.ExplorerMath.add(known, spendingSum),
-                                parts = listOf(
-                                    stringResource(R.string.wallet_chatting) to known,
-                                    stringResource(R.string.wallet_spending) to spendingSum,
-                                ),
-                            )
-                        } else {
-                            AddressBalanceCard(label = stringResource(R.string.total_balance), amount = "-- ${KaspaUnit.symbol}", detail = null)
-                        }
+            item {
+                val known = knownChattingSompi
+                if (known != null) {
+                    // what makes it up, under it (iOS 09c9e601, owner 2026-11-28): the
+                    // Chatting Address, then the rest
+                    // nil while any spending address's balance is unknown: the Total and
+                    // Spending read "--", never a partial sum (iOS e0ecf6ec, audit 2026-11-29)
+                    val spendingSum = com.kachat.app.viewmodels.knownSpendingSompi(addresses)
+                    if (spendingSum != null) {
+                        KaspaAddressBalanceCard(
+                            label = stringResource(R.string.total_balance),
+                            sompi = com.kachat.app.services.explorer.ExplorerMath.add(known, spendingSum),
+                            parts = listOf(
+                                stringResource(R.string.wallet_chatting) to known,
+                                stringResource(R.string.wallet_spending) to spendingSum,
+                            ),
+                        )
                     } else {
                         AddressBalanceCard(label = stringResource(R.string.total_balance), amount = "-- ${KaspaUnit.symbol}", detail = null)
                     }
+                } else {
+                    AddressBalanceCard(label = stringResource(R.string.total_balance), amount = "-- ${KaspaUnit.symbol}", detail = null)
                 }
             }
             // While a pull-down scan runs: how far it is, under the Total Balance (iOS 824a30bb
             // `discoveryStatus`).
             val progressNow = discoveryProgress
-            if (onAddressPicked == null && isDiscoveringAddresses && progressNow != null) {
+            if (isDiscoveringAddresses && progressNow != null) {
                 item { ManageAddressesDiscoveryStatus(progressNow) }
             }
             // The chatting address, first in the list, on the same card as the others (iOS
             // 824a30bb `chattingAddressRow`): no rename; it opens its own screen (history, UTXOs,
             // Usernames).
             val chatting = chattingAddress
-            if (onAddressPicked == null && chatting != null) {
+            if (chatting != null) {
                 item {
                     ManagedAddressCard(
                         name = stringResource(R.string.chatting_address),
@@ -4672,50 +4386,15 @@ fun ManageAddressesScreen(
                         onSend = { showChattingSend = true },
                         onReceive = { showChattingReceive = true },
                         rename = null,
-                        // its Received switch (iOS b2d6775c, owner 2026-11-28)
-                        onMore = { showChattingActions = true },
+                        // only its Received switch (iOS b2d6775c, owner 2026-11-28): it can't be
+                        // hidden or sent to itself
+                        more = ManagedAddressMore.Menu(cardMenu) { listOf(receiveItem(chatting, true)) },
                         notifies = ringsOnReceive(chatting, true),
                         onOpen = onOpenChattingAddress,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     )
                 }
             }
-            if (onAddressPicked != null) {
-                item {
-                    Text(
-                        stringResource(R.string.tap_an_address_below_to_swap),
-                        color = KaspaTeal,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                    )
-                }
-            }
-            // The Hidden (n) sub-screen survives only for Swap's address picker — the normal
-            // screen manages visibility through the checklist button instead (iOS parity).
-            if (hiddenAddresses.isNotEmpty() && onAddressPicked != null) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onNavigateToHidden)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.VisibilityOff, null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.hidden, hiddenAddresses.size),
-                            color = LocalAppColors.current.textSecondary,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.mirrorInRtl())
-                    }
-                }
-            }
-
             if (loading && addresses.isEmpty()) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth().padding(top = 20.dp), contentAlignment = Alignment.Center) {
@@ -4742,88 +4421,65 @@ fun ManageAddressesScreen(
                 }
             } else {
                 items(visibleAddresses, key = { it.index }) { entry ->
-                    // iOS hideAddress, for the ⋮'s Hide Address and the swipe below.
-                    val hideEntry: () -> Unit = { hideAddress(entry) }
                     // Swipe left to hide (iOS 2026-11-22 `.swipeActions(edge: .trailing,
                     // allowsFullSwipe: true)`), like marking mail read: a partial swipe shows an
                     // orange Hide, a full swipe hides at once. The row springs back first, so a
-                    // refused hide (kUSDT list) leaves it closed. Not in Swap's picker.
-                    val swipeable = onAddressPicked == null
+                    // refused hide (kUSDT list) leaves it closed.
                     SwipeActionsRow(
                         key = entry.index,
                         openKey = openSwipeRow,
                         onOpenKeyChange = { openSwipeRow = it },
-                        enabled = swipeable,
+                        enabled = true,
                         leadingActions = emptyList(),
-                        trailingActions = if (swipeable) listOf(
+                        trailingActions = listOf(
                             SwipeAction(Icons.Filled.VisibilityOff, stringResource(R.string.hide), LocalAppColors.current.warning) {
                                 swipeHaptic(com.kachat.app.util.IosHaptic.IMPACT_MEDIUM)
-                                hideEntry()
+                                hideAddress(entry)
                             },
-                        ) else emptyList(),
+                        ),
                         trailingFullSwipe = true,
                     ) {
-                        if (onAddressPicked == null) {
-                            // Each address on a card like the Total Balance card (iOS 824a30bb
-                            // `addressRow`): Copy, Send, Receive and Rename on it, the ⋮ keeps
-                            // Send to Chatting Address and Hide, and the card opens the history.
-                            // A row painted from the snapshot, or whose probe failed, isn't known
-                            // to be unused: "Checking", never a guess (claiming "Unused" could
-                            // invite address reuse). Pull to refresh re-checks.
-                            val usedNow = entry.everUsed || entry.balanceSompi > 0
-                            // a balance the read couldn't learn reads "--", never 0 (iOS e0ecf6ec)
-                            val knownBalance = entry.balanceSompi.takeUnless { entry.balanceUnknown }
-                            ManagedAddressCard(
-                                name = entry.displayLabel,
-                                amount = managedKasAmount(knownBalance),
-                                canSend = entry.balanceSompi > 0L,
-                                used = if (usedNow) ManagedAddressUsed.USED else if (entry.liveChecked) ManagedAddressUsed.UNUSED else ManagedAddressUsed.CHECKING,
-                                ownsUsername = entry.address in domainOwningAddresses,
-                                quantum = QuantumProtection.of(entry.isQuantum, entry.address.lowercase() in quantumSpentAddresses, entry.balanceSompi),
-                                detail = {
-                                    knownBalance?.let { sompi ->
-                                        kaspaFiatText(sompi)?.let { Text(it, color = LocalAppColors.current.textSecondary, fontSize = 15.sp) }
-                                    }
-                                },
-                                onCopy = {
-                                    clipboardManager.setText(AnnotatedString(entry.address))
-                                    // A copied address can be handed out for kUSDT like Receive's
-                                    // (audit 2026-11-25 M2). Quantum addresses never hold tokens.
-                                    if (!entry.isQuantum) tokenViewModel.noteReceiveAddressShown(entry.address)
-                                    showAddressCopiedToast(context, entry.address)
-                                },
-                                onSend = { sendTarget = entry },
-                                onReceive = { qrAddress = entry.address },
-                                // In place (iOS b49a021d, owner 2026-11-27), saved once when the
-                                // rename ends (iOS d88891ea, audit 2026-11-27 L20), the row's label
-                                // kept in step so the list and the address's page agree; empty goes
-                                // back to "Address #n". No pop-up.
-                                rename = InlineRename(current = entry.label ?: "", placeholder = entry.displayTitle) { text ->
-                                    viewModel.setManageAddressLabel(entry.index, text)
-                                },
-                                // The rest (Send to Chatting Address, its Received switch, Hide) in
-                                // a half sheet.
-                                onMore = { addressActionsTarget = entry },
-                                notifies = ringsOnReceive(entry.address, false),
-                                onOpen = { onNavigateToTxHistory(entry.index) },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            )
-                        } else ManageAddressRow(
-                            entry = entry,
-                            showsDomainTag = entry.address in domainOwningAddresses,
-                            quantumSpent = entry.address.lowercase() in quantumSpentAddresses,
-                            onClick = { if (onAddressPicked != null) onAddressPicked(entry) else onNavigateToTxHistory(entry.index) },
-                            onCopyClick = {
+                        // Each address on a card like the Total Balance card (iOS 824a30bb
+                        // `addressRow`): Copy, Send, Receive and Rename on it, the ⋮ keeps
+                        // Send to Chatting Address and Hide, and the card opens the history.
+                        // A row painted from the snapshot, or whose probe failed, isn't known
+                        // to be unused: "Checking", never a guess (claiming "Unused" could
+                        // invite address reuse). Pull to refresh re-checks.
+                        val usedNow = entry.everUsed || entry.balanceSompi > 0
+                        // a balance the read couldn't learn reads "--", never 0 (iOS e0ecf6ec)
+                        val knownBalance = entry.balanceSompi.takeUnless { entry.balanceUnknown }
+                        ManagedAddressCard(
+                            name = entry.displayLabel,
+                            amount = managedKasAmount(knownBalance),
+                            canSend = entry.balanceSompi > 0L,
+                            used = if (usedNow) ManagedAddressUsed.USED else if (entry.liveChecked) ManagedAddressUsed.UNUSED else ManagedAddressUsed.CHECKING,
+                            ownsUsername = entry.address in domainOwningAddresses,
+                            quantum = QuantumProtection.of(entry.isQuantum, entry.address.lowercase() in quantumSpentAddresses, entry.balanceSompi),
+                            detail = {
+                                knownBalance?.let { sompi ->
+                                    kaspaFiatText(sompi)?.let { Text(it, color = LocalAppColors.current.textSecondary, fontSize = 15.sp) }
+                                }
+                            },
+                            onCopy = {
                                 clipboardManager.setText(AnnotatedString(entry.address))
-                                // A copied address can be handed out for kUSDT like Receive's (M2).
-                                // Quantum addresses never hold tokens.
+                                // A copied address can be handed out for kUSDT like Receive's
+                                // (audit 2026-11-25 M2). Quantum addresses never hold tokens.
                                 if (!entry.isQuantum) tokenViewModel.noteReceiveAddressShown(entry.address)
                                 showAddressCopiedToast(context, entry.address)
                             },
-                            onQrClick = { qrAddress = entry.address },
-                            onRenameClick = { renamingEntry = entry; renameInput = entry.label ?: "" },
-                            onSendToChattingClick = { sendToChattingTarget = entry },
-                            onHideClick = hideEntry,
+                            onSend = { sendTarget = entry },
+                            onReceive = { qrAddress = entry.address },
+                            // In place (iOS b49a021d, owner 2026-11-27), saved once when the
+                            // rename ends (iOS d88891ea, audit 2026-11-27 L20), the row's label
+                            // kept in step so the list and the address's page agree; empty goes
+                            // back to "Address #n". No pop-up.
+                            rename = InlineRename(current = entry.label ?: "", placeholder = entry.displayTitle) { text ->
+                                viewModel.setManageAddressLabel(entry.index, text)
+                            },
+                            // The rest: Send to Chatting Address, its Received switch, Hide.
+                            more = ManagedAddressMore.Menu(cardMenu) { moreItems(entry) },
+                            notifies = ringsOnReceive(entry.address, false),
+                            onOpen = { onNavigateToTxHistory(entry.index) },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         )
                     }
@@ -4835,22 +4491,6 @@ fun ManageAddressesScreen(
                 // under the floating button.
                 Spacer(Modifier.height(16.dp + dockInset + 72.dp))
             }
-        }
-
-        // The floating +, over the list and clear of the dock (iOS 824a30bb `newAddressButton`):
-        // asks which kind of address. Not while a pull-down Discover is still writing the list
-        // (audit 2026-11-26).
-        if (onAddressPicked == null) {
-            NewAddressFloatingButton(
-                isBusy = isGeneratingAddress,
-                enabled = !isGeneratingAddress && !isDiscoveringAddresses,
-                contentDescription = stringResource(R.string.addrcard_new_address),
-                onClick = { showNewAddressSheet = true },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 16.dp + dockInset)
-                    .alpha(if (isDiscoveringAddresses) 0.5f else 1f),
-            )
         }
 
         // Hard guarantee on top of the clipToBounds above: the indicator is only ever composed
@@ -4887,57 +4527,29 @@ fun ManageAddressesScreen(
         }
     }
 
-    // A card's ⋮ (iOS 824a30bb `addressRowActionsSheet`): Send to Chatting Address and Hide; Copy,
-    // Send, Receive and Rename are on the card itself.
-    addressActionsTarget?.let { entry ->
-        ManageAddressActionsSheet(
-            title = entry.displayLabel,
-            subtitle = "${entry.address.take(14)}...${entry.address.takeLast(6)}",
-            onDismiss = { addressActionsTarget = null },
-        ) {
-            // Send Kaspa from this address with the Chatting Address already the recipient
-            ActionSheetRow(
-                icon = Icons.Default.ArrowCircleUp,
-                title = stringResource(R.string.send_to_chatting_address),
-                subtitle = stringResource(R.string.moves_kaspa_to_your_chatting_address),
-                enabled = entry.balanceSompi > 0L,
-            ) { addressActionsTarget = null; sendToChattingTarget = entry }
-            // Its Received notification off or on (iOS b2d6775c)
-            ReceiveSwitchActionRow(
-                on = receiveSwitchOn(entry.address),
-                ringsNow = ringsOnReceive(entry.address, false),
-                isChatting = false,
-                onToggle = { on -> viewModel.setAddressReceiveNotify(entry.address, on) },
-                close = { addressActionsTarget = null },
-            )
-            // Same effect as unchecking it in Address Visibility. Any address, funded too: it
-            // comes back from there (iOS 245a5d2).
-            ActionSheetRow(
-                icon = Icons.Default.VisibilityOff,
-                title = stringResource(R.string.hide_address),
-                subtitle = stringResource(R.string.removes_it_from_this_list_re_enable),
-                tint = LocalAppColors.current.warning,
-            ) { addressActionsTarget = null; hideAddress(entry) }
-        }
-    }
-
-    // The Chatting Address's ⋮ (iOS b2d6775c `chattingActionsSheet`): only its Received switch (it
-    // can't be hidden or sent to itself).
-    val chattingForActions = chattingAddress
-    if (showChattingActions && chattingForActions != null) {
-        ActionSheetContainer(
-            title = stringResource(R.string.chatting_address),
-            subtitle = null,
-            onDismiss = { showChattingActions = false },
-        ) {
-            ReceiveSwitchActionRow(
-                on = receiveSwitchOn(chattingForActions),
-                ringsNow = ringsOnReceive(chattingForActions, true),
-                isChatting = true,
-                onToggle = { on -> viewModel.setAddressReceiveNotify(chattingForActions, on) },
-                close = { showChattingActions = false },
-            )
-        }
+    // The floating +, clear of the dock: which kind of address, in its own panel (iOS e36493c5, owner
+    // 2026-12-03; a half sheet before), saying plainly that kUSDT can't go to or from a
+    // quantum-protected one. Not while a pull-down Discover is still writing the list (audit
+    // 2026-11-26).
+    com.kachat.app.ui.components.FloatingActionMenu(
+        label = stringResource(R.string.addrcard_new_address),
+        width = 312.dp,
+        bottomInset = dockInset,
+        items = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.addrcard_regular_address), Icons.Default.Add,
+                hint = stringResource(R.string.addrcard_regular_address_subtitle), showsHint = true,
+            ) { generateNew(false) },
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.addrcard_quantum_protected_address), Icons.Outlined.Shield,
+                hint = stringResource(R.string.addrcard_quantum_protected_address_subtitle), showsHint = true,
+            ) { generateNew(true) },
+        ),
+        warning = stringResource(R.string.addrcard_no_kusdt_on_quantum),
+        isBusy = isGeneratingAddress,
+        isDisabled = isDiscoveringAddresses,
+    )
+    com.kachat.app.ui.components.PanelMenuOverlay(cardMenu)
     }
 
     // Send and Receive on a card (iOS 824a30bb): from that address, and the Chatting Address's.
@@ -5014,18 +4626,6 @@ fun ManageAddressesScreen(
         }
     }
 
-    renamingEntry?.let { entry ->
-        RenameAddressDialog(
-            index = entry.index,
-            nameInput = renameInput,
-            onNameChange = { renameInput = it },
-            onDismiss = { renamingEntry = null },
-            onSave = {
-                viewModel.setManageAddressLabel(entry.index, renameInput)
-                renamingEntry = null
-            }
-        )
-    }
 }
 
 /** Manage Addresses' floating + (iOS 824a30bb `newAddressButton`): a spinner while an address is
@@ -5110,170 +4710,6 @@ private fun ManageAddressesDiscoveryStatus(progress: com.kachat.app.services.Spe
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** Rename dialog shared by [ManageAddressesScreen] and [ManageAddressesHiddenScreen] — an empty/blank name clears back to the default "Address #N". */
-@Composable
-private fun RenameAddressDialog(
-    index: Int,
-    nameInput: String,
-    onNameChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSave: () -> Unit
-) {
-    com.kachat.app.ui.theme.IosAlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = LocalAppColors.current.surface,
-        title = { Text(stringResource(R.string.rename_address), color = LocalAppColors.current.textPrimary) },
-        text = {
-            Column {
-                Text(com.kachat.app.services.WalletManager.spendingAddressTitle(index), color = LocalAppColors.current.textSecondary, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(12.dp))
-                com.kachat.app.ui.theme.IosTextField(
-                    value = nameInput,
-                    onValueChange = onNameChange,
-                    label = { Text(stringResource(R.string.name)) },
-                    placeholder = { Text(com.kachat.app.services.WalletManager.spendingAddressTitle(index)) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = LocalAppColors.current.textPrimary,
-                        unfocusedTextColor = LocalAppColors.current.textPrimary,
-                        focusedBorderColor = KaspaTeal,
-                        unfocusedBorderColor = LocalAppColors.current.textSecondary,
-                        focusedLabelColor = KaspaTeal,
-                        unfocusedLabelColor = LocalAppColors.current.textSecondary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onSave) {
-                Text(stringResource(R.string.save), color = KaspaTeal, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-            }
-        }
-    )
-}
-
-/**
- * Every hidden spending address, reached via the "Hidden (N)" link on [ManageAddressesScreen] —
- * the only place a hidden address can be unhidden again. Shares [viewModel]'s own `manageAddresses`
- * list rather than loading a separate one, so it's always in sync with the main screen.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ManageAddressesHiddenScreen(
-    viewModel: WalletViewModel,
-    onBack: () -> Unit,
-    onNavigateToTxHistory: (Int) -> Unit = {},
-    onAddressPicked: ((com.kachat.app.services.WalletService.SpendingAddressEntry) -> Unit)? = null
-) {
-    val addresses by viewModel.manageAddresses.collectAsState()
-    val quantumSpentAddresses by viewModel.quantumSpentAddresses.collectAsState()
-    val clipboardManager = LocalClipboardManager.current
-    val context = LocalContext.current
-    var qrAddress by remember { mutableStateOf<String?>(null) }
-    var renamingEntry by remember { mutableStateOf<com.kachat.app.services.WalletService.SpendingAddressEntry?>(null) }
-    var renameInput by remember { mutableStateOf("") }
-
-    val hiddenAddresses = remember(addresses) {
-        addresses.filter { it.hidden }
-            .sortedWith(compareByDescending<com.kachat.app.services.WalletService.SpendingAddressEntry> { it.balanceSompi > 0 }.thenByDescending { it.index })
-    }
-
-    Scaffold(
-        containerColor = LocalAppColors.current.background,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.hidden_addresses), color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    SheetBarBackButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp))
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = LocalAppColors.current.background)
-            )
-        }
-    ) { padding ->
-        if (hiddenAddresses.isEmpty()) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(Icons.Default.VisibilityOff, null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.size(48.dp))
-                Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.no_hidden_addresses), color = LocalAppColors.current.textSecondary, textAlign = TextAlign.Center)
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (onAddressPicked != null) {
-                        item {
-                            Text(
-                                stringResource(R.string.tap_an_address_below_to_use),
-                                color = KaspaTeal,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                    items(hiddenAddresses, key = { it.index }) { entry ->
-                        ManageAddressRow(
-                            entry = entry,
-                            onClick = { if (onAddressPicked != null) onAddressPicked(entry) else onNavigateToTxHistory(entry.index) },
-                            onCopyClick = {
-                                clipboardManager.setText(AnnotatedString(entry.address))
-                                showAddressCopiedToast(context, entry.address)
-                            },
-                            onQrClick = { qrAddress = entry.address },
-                            onRenameClick = { renamingEntry = entry; renameInput = entry.label ?: "" },
-                            quantumSpent = entry.address.lowercase() in quantumSpentAddresses,
-                        )
-                    }
-                }
-                qrAddress?.let { address ->
-                    // the shared receive screen, as Manage Addresses' rows (iOS 709ab132: one look
-                    // for every QR)
-                    val entry = addresses.firstOrNull { it.address == address }
-                    val quantum = entry?.isQuantum == true
-                    QrPageSheet(onDismiss = { qrAddress = null }, white = false) {
-                        AddressReceivePage(dismiss = QrPageDismiss.CLOSE, onDismiss = { qrAddress = null }) {
-                            AddressReceiveView(
-                                title = stringResource(R.string.receive_kaspa),
-                                address = address,
-                                addressLabel = entry?.displayLabel,
-                                privacyNote = if (quantum) ReceiveNotes.quantumAddress() else ReceiveNotes.spendingAddress(),
-                                notes = if (quantum) listOf(ReceiveNotes.kaspaOnly(), ReceiveNotes.noKusdtOnQuantum()) else listOf(ReceiveNotes.kaspaAndKusdt()),
-                                icon = { KaspaLogoIcon() },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    renamingEntry?.let { entry ->
-        RenameAddressDialog(
-            index = entry.index,
-            nameInput = renameInput,
-            onNameChange = { renameInput = it },
-            onDismiss = { renamingEntry = null },
-            onSave = {
-                viewModel.setManageAddressLabel(entry.index, renameInput)
-                renamingEntry = null
-            }
         )
     }
 }
@@ -5806,6 +5242,9 @@ private fun AddressVisibilityChattingRow(address: String, balanceSompi: Long) {
  * ([WalletViewModel.withdrawFromSpendingAddress]); a payment request to a chatting address is a
  * chat payment from the chosen address. Never the external-QR-signer round trip [ColdSendFlow]
  * uses for watch-only keys.
+ *
+ * Two more ways to send (iOS bbb15042): [isGift] gives Kaspa behind a link, opening on the amount and
+ * ending on its QR code; [rule] sends from a covenant, which puts it on hold first.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -5849,6 +5288,22 @@ fun SpendingAddressSendFlow(
      *  host. The send opens on the Review (address, amount and From are fixed), says who asked,
      *  and hands the txid back through [onSent]. */
     siteHost: String? = null,
+    /** A swap's deposit to ChangeNOW (iOS bbb15042): address, amount and From were all settled on
+     *  the order, so it opens on the Review. */
+    isSwapDeposit: Boolean = false,
+    /** Gift Kaspa (Wallet's Send, iOS bbb15042, owner 2026-12-04): no one to name. It opens on the
+     *  amount, with how long there is to open it, the Kaspa goes to a contract address made for the
+     *  link, and it ends on its QR code. */
+    isGift: Boolean = false,
+    /** Covenants (iOS bbb15042): what's sent leaves from this rule (its wait in seconds), which puts it
+     *  on hold first. There is no From to pick, and the fee is the network's. */
+    rule: Int? = null,
+    /** The pre-filled recipient can't be changed (Kaspa put under a rule, iOS bbb15042). */
+    recipientIsFixed: Boolean = false,
+    /** The fixed recipient is everyone's invite pot (iOS 7e0a520b `isForInvites`, Invites' Add). */
+    isForInvites: Boolean = false,
+    /** Right before it leaves (iOS bbb15042). */
+    onWillSend: (() -> Unit)? = null,
     /** The txid of the send that went out (iOS 48f5c357 `onSent`). */
     onSent: ((String) -> Unit)? = null,
     /** The send went out but the network's answer was lost ([com.kachat.app.services.SendOutcomeUnknownException]):
@@ -5929,13 +5384,52 @@ fun SpendingAddressSendFlow(
         fiatAmountState.setExactKas(request.amountText, fiatPriceInCurrency)
     }
 
+    // Kaspa Gifts and Covenants (iOS bbb15042)
+    val giftManager = if (isGift) hiltViewModel<com.kachat.app.viewmodels.KaspaGiftViewModel>().manager else null
+    val ruleManager = if (rule != null) hiltViewModel<com.kachat.app.viewmodels.WaitingPeriodViewModel>().manager else null
+    /** The gift's link and address, made again whenever its day changes. */
+    var gift by remember { mutableStateOf<com.kachat.app.services.covenants.KaspaGiftDraft?>(null) }
+    val giftJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    /** Its Kaspa went out: straight to its QR code and link, no Sent in between. */
+    var giftSent by remember { mutableStateOf(false) }
+    /** How long they have to open it, in milliseconds, or the day picked instead. */
+    var giftLifetime by remember { mutableStateOf<Long?>(com.kachat.app.services.covenants.KaspaGift.USUAL_LIFETIME_MS) }
+    var giftDayMs by remember { mutableStateOf(com.kachat.app.ui.screens.covenants.CovenantTime.earliestGiftDay(System.currentTimeMillis())) }
+    /** The send a rule put on hold (what the last screen says about it), and who it's for. */
+    var ruleHold by remember { mutableStateOf<com.kachat.app.services.covenants.WaitingPeriodHold?>(null) }
+    var ruleSentTo by remember { mutableStateOf<String?>(null) }
+    val covenantHaptic = com.kachat.app.util.rememberHaptics()
+    /** The link and its address, for the time picked, counted from now; [then] once they're there. The
+     *  last one asked for is the one. */
+    fun makeGift(then: () -> Unit = {}) {
+        val manager = giftManager ?: return
+        giftJob[0]?.cancel()
+        giftJob[0] = coroutineScope.launch {
+            val draft = try {
+                manager.draft(com.kachat.app.ui.screens.covenants.CovenantTime.giftUntil(giftLifetime, giftDayMs, System.currentTimeMillis()))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (draft == null) {
+                covenantHaptic(com.kachat.app.util.IosHaptic.ERROR)
+                sendError = context.getString(R.string.covcorebb_sign_in_again)
+            } else {
+                sendError = null
+                gift = draft
+                then()
+            }
+        }
+    }
+
     // Where the Kaspa leaves from (the From step, iOS 6333dd3): the chatting address by default.
     // Compound UTXOs has no From - it merges [fromAddress] ([spendingIndex]) itself.
     var source by remember { mutableStateOf<SendSource>(lockedSource ?: SendSource.Chatting) }
     /** The From step's Choose an Address is on (its list shows), before or after a pick. */
     var choosingFrom by remember { mutableStateOf(false) }
     /** The From address's balance: the amount's Available and its check. */
-    val sourceBalanceSompi = rememberSendSourceBalance(source, viewModel)
+    val sourceBalanceSompi = if (rule != null && ruleManager != null) com.kachat.app.ui.screens.covenants.rememberRuleBalance(rule, ruleManager) else rememberSendSourceBalance(source, viewModel)
     val chattingAddress by viewModel.address.collectAsState()
     val sourceIndex = if (isCompoundMode) spendingIndex else source.spendingIndex
     val sourceAddress = if (isCompoundMode) fromAddress else (source.address(chattingAddress) ?: fromAddress)
@@ -5985,7 +5479,7 @@ fun SpendingAddressSendFlow(
     var feeRefresh by remember { mutableStateOf(0) }
     // The recipient's real script length when it is known (a P2SH or ECDSA address is a byte
     // longer than the standard one), so the base priced here is the base the send is priced at.
-    val feeRecipient = (knsResolvedAddress ?: recipientInput).trim()
+    val feeRecipient = (gift?.address ?: knsResolvedAddress ?: recipientInput).trim()
     val recipientScriptLen = remember(feeRecipient) {
         if (KaspaAddress.isValid(feeRecipient)) {
             runCatching { KaspaAddress.getScriptPublicKey(feeRecipient).length / 2 }
@@ -6040,6 +5534,7 @@ fun SpendingAddressSendFlow(
     }
 
     LaunchedEffect(Unit) {
+        if (isGift && gift == null) makeGift()
         if (isCompoundMode) {
             recipientInput = fromAddress
         } else if (paymentRequest != null && activeRequest == null) {
@@ -6052,27 +5547,30 @@ fun SpendingAddressSendFlow(
         if (result.isSuccess) {
             result.getOrNull()?.let { txId ->
                 onComplete?.invoke()
-                onSent?.invoke(txId)
-                sentTransaction = SentTransaction(
+                // a swap's deposit is written down by its own watcher, whatever has become of this screen
+                if (!isSwapDeposit) onSent?.invoke(txId)
+                if (isGift) giftSent = true
+                else sentTransaction = SentTransaction(
                     txId = txId,
-                    amountSompi = KaspaUnit.sompiFromUserText(amountInput)?.takeIf { it > 0 },
+                    amountSompi = ruleHold?.sompi ?: KaspaUnit.sompiFromUserText(amountInput)?.takeIf { it > 0 },
                     // The domain when one was resolved, otherwise the address itself. A spending
                     // address's compound is a self-send: naming this address as the recipient
                     // reads as a mistake, so it just says how much moved (iOS
                     // SpendingAddressWithdrawView; the chatting address's names it, iOS
                     // WithdrawKaspaView).
-                    recipient = if (isCompoundMode && spendingIndex != null) null else knsResolvedDomain ?: feeRecipient,
+                    recipient = if (isCompoundMode && spendingIndex != null) null else ruleSentTo ?: knsResolvedDomain ?: feeRecipient,
                 )
             }
         } else {
             val error = result.exceptionOrNull()
             sendOutcomeUnknown = error is com.kachat.app.services.SendOutcomeUnknownException
-            if (error is com.kachat.app.services.SendOutcomeUnknownException) onOutcomeUnknown?.invoke(error.txId)
+            if (error is com.kachat.app.services.SendOutcomeUnknownException && !isSwapDeposit) onOutcomeUnknown?.invoke(error.txId)
             sendError = when (error) {
                 is com.kachat.app.services.SendOutcomeUnknownException -> context.getString(R.string.send_outcome_unknown)
                 is com.kachat.app.services.SendFeeChangedException ->
                     KaspaUnit.label(context.getString(R.string.send_fee_changed, KaspaUnit.plain(error.feeSompi)))
-                else -> error?.message ?: context.getString(R.string.withdrawal_failed)
+                else -> error?.takeIf { isGift || rule != null || recipientIsFixed }?.let { UserFacingError.message(it, context.getString(R.string.withdrawal_failed)) }
+                    ?: error?.message ?: context.getString(R.string.withdrawal_failed)
             }
             // Nothing went out: the Review works the fee out again from today's coins (iOS
             // d23e6f7a), and the next swipe sends at that one.
@@ -6085,8 +5583,21 @@ fun SpendingAddressSendFlow(
     // Only an address of the network the app runs on: the other network's is the same key on
     // another chain, refused with its own reason under the field (iOS ce20e87).
     val isValidAddress = remember(recipientInput) { KaspaAddress.isValidOnActiveNetwork(recipientInput.trim()) }
-    val effectiveAddress = knsResolvedAddress ?: recipientInput
-    val hasValidRecipient = if (knsResolvedAddress != null) true else (isValidAddress && !isResolvingKns)
+    val effectiveAddress = gift?.address ?: knsResolvedAddress ?: recipientInput
+    val hasValidRecipient = if (isGift) gift != null else if (knsResolvedAddress != null) true else (isValidAddress && !isResolvingKns)
+    /** Too little to be given as a gift, or put under a rule (iOS bbb15042 `giftProblem`). */
+    // the pot takes no less than its own least (iOS 7e0a520b)
+    val leastAdded = if (isForInvites) com.kachat.app.services.invites.InviteContracts.LEAST_ADDED_SOMPI
+        else com.kachat.app.services.covenants.WaitingPeriod.MINIMUM_DEPOSIT_SOMPI
+    val giftProblem: String? = amountSompi?.takeIf { it > 0 }?.let { sompi ->
+        when {
+            recipientIsFixed && sompi < leastAdded ->
+                stringResource(R.string.covuibb_add_at_least, com.kachat.app.ui.screens.covenants.WaitingPeriodText.amount(leastAdded))
+            isGift && sompi < com.kachat.app.services.covenants.KaspaGift.MINIMUM_SOMPI ->
+                stringResource(R.string.covuibb_gift_needs_at_least, com.kachat.app.ui.screens.covenants.WaitingPeriodText.amount(com.kachat.app.services.covenants.KaspaGift.MINIMUM_SOMPI))
+            else -> null
+        }
+    }
 
     // What this amount costs at the chosen speed (iOS `.task(id: feeEstimationKey)`): re-estimated
     // when the recipient, the amount, the coins, From, the speed or a custom fee change. A bigger
@@ -6107,6 +5618,24 @@ fun SpendingAddressSendFlow(
         }
         isEstimatingFee = true
         kotlinx.coroutines.delay(400)
+        // a rule's send: the fee is the network's, and the rule may not be able to make it (iOS bbb15042)
+        if (rule != null && ruleManager != null) {
+            try {
+                val quote = ruleManager.quote(rule, estimatedAmount, feeRecipient)
+                normalFeeSompi = quote.fee
+                builtFeeSompi = quote.fee
+                feeError = null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                normalFeeSompi = null
+                builtFeeSompi = null
+                feeError = UserFacingError.message(e, context.getString(R.string.could_not_work_out_the_network_fee))
+            }
+            coinsLeftBehind = 0
+            isEstimatingFee = false
+            return@LaunchedEffect
+        }
         val tier = feeTier
         val customExtra = customExtraFeeSompi
         // A request to a chatting address goes out as a chat payment, its memo encrypted inside:
@@ -6157,6 +5686,14 @@ fun SpendingAddressSendFlow(
         maxRequest = request
         coroutineScope.launch {
             try {
+                // everything one send from the rule can carry (iOS bbb15042)
+                if (rule != null && ruleManager != null) {
+                    val most = ruleManager.quote(rule, null, feeRecipient)
+                    if (maxRequest != request) return@launch
+                    fiatAmountState.setExactKas(KaspaUnit.plain(most.amount), fiatPriceInCurrency)
+                    maxCapped = false
+                    return@launch
+                }
                 // Room for the base fee and the Fast / Priority / custom extra, the extra derived
                 // from Max's own base - never from a fee estimated for whatever amount was typed
                 // before, which is how Max used to leave too little room for the extra.
@@ -6185,7 +5722,9 @@ fun SpendingAddressSendFlow(
                         chatPayment = maxChatRequest != null,
                     )
                     if (maxRequest != request) return@launch
-                    fiatAmountState.setExactKas(KaspaUnit.plain(max.amountSompi), fiatPriceInCurrency)
+                    // a gift leaves enough behind for the note that brings it back from the words (iOS bbb15042)
+                    val maxSompi = if (isGift) com.kachat.app.ui.screens.covenants.CovenantTime.giftMax(max.amountSompi, source is SendSource.Chatting, max.cappedAtInputLimit) else max.amountSompi
+                    fiatAmountState.setExactKas(KaspaUnit.plain(maxSompi), fiatPriceInCurrency)
                     maxCapped = max.cappedAtInputLimit && !(isCompoundMode && coinsPickedByHand)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -6227,7 +5766,7 @@ fun SpendingAddressSendFlow(
     // The swipe waits for the amount and the fee it shows to be the ones that will be sent: not
     // while Max or the fee is being worked out again, and not when the fee couldn't be (iOS
     // `canSend`). The send passes the extra derived from that fee.
-    val canSend = !isSending && hasValidRecipient && (amountSompi ?: 0) > 0 &&
+    val canSend = !isSending && hasValidRecipient && (amountSompi ?: 0) > 0 && giftProblem == null &&
         !isEstimatingMax && !isEstimatingFee && feeError == null && totalFeeSompi != null
     val send: () -> Unit = send@{
         // the source is acted on by index: refuse if that index isn't the address shown (an
@@ -6248,6 +5787,90 @@ fun SpendingAddressSendFlow(
             }
             val request = activeRequest
             val recipient = effectiveAddress.trim()
+            if (rule != null) {
+                // The rule puts it on hold (iOS bbb15042). It goes on whatever becomes of this screen, and it's
+                // on Covenants' list from before it leaves.
+                val manager = ruleManager ?: return@let
+                val name = knsResolvedDomain
+                    ?: com.kachat.app.services.AddressBookManager.shared?.entry(recipient)?.customName
+                    ?: prefillName?.takeIf { recipient == prefillAddress }
+                val sompi = it
+                // what the Review showed: one that would pay more doesn't go
+                val expectedFee = totalFeeSompi
+                viewModel.sends.start(sendId)
+                coroutineScope.launch {
+                    val result: Result<String> = try {
+                        val hold = manager.start(rule, sompi, recipient, name, expectedFee)
+                        ruleHold = hold
+                        ruleSentTo = name ?: recipient
+                        Result.success(hold.txId)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        viewModel.sends.finish(sendId, Result.failure(com.kachat.app.services.SendOutcomeUnknownException("", e)))
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                    viewModel.sends.finish(sendId, result)
+                }
+                return@let
+            }
+            if (isGift) {
+                // A gift only ever goes to the address made for it, and is written down before its Kaspa moves
+                // (iOS bbb15042 `willSend`): whatever happens next, K knows where it went.
+                val manager = giftManager ?: return@let
+                var draft = gift ?: return@let
+                val lifetime = giftLifetime
+                val pickedDay = giftDayMs
+                val sompi = it
+                val extra = extraFeeSompi
+                val utxos = manualUtxos
+                val fromIndex = sourceIndex
+                val payingAddress = sourceAddress
+                val expectedFee = totalFeeSompi
+                viewModel.sends.start(sendId)
+                // heard even if this screen is gone by then: its address says whether a lost one went
+                viewModel.sends.whenFinished(sendId) { ended ->
+                    ended.onSuccess { txId -> manager.didSend(draft, txId) }
+                        .onFailure { error -> if (error is com.kachat.app.services.SendOutcomeUnknownException) manager.didLose(draft) }
+                }
+                coroutineScope.launch {
+                    try {
+                        val now = System.currentTimeMillis()
+                        if (com.kachat.app.ui.screens.covenants.CovenantTime.isNearlyOver(draft.link.expiresAt, now)) {
+                            // left on the Review until a gift for a few minutes was nearly over: its time starts again (iOS ecf192bc)
+                            draft = manager.draft(com.kachat.app.ui.screens.covenants.CovenantTime.giftUntil(lifetime, pickedDay, now))
+                                ?: throw com.kachat.app.services.covenants.KaspaGiftException(com.kachat.app.services.covenants.KaspaGiftManager.Failure.SIGNED_OUT)
+                            gift = draft
+                        }
+                        // never to an address with a history (iOS f5def5c8, audit 2026-12-05 M1, L1)
+                        draft = manager.withoutHistory(draft, com.kachat.app.ui.screens.covenants.CovenantTime.giftUntil(lifetime, pickedDay, now))
+                        gift = draft
+                        manager.willSend(draft, sompi)
+                        // made for the account that pays it, or nothing goes
+                        if (!draft.owner.equals(viewModel.address.value, ignoreCase = true)) throw com.kachat.app.services.SendAccountChangedException()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        viewModel.sends.finish(sendId, Result.failure(e))
+                        throw e
+                    } catch (e: Exception) {
+                        viewModel.sends.finish(sendId, Result.failure(e))
+                        return@launch
+                    }
+                    if (fromIndex != null) {
+                        viewModel.withdrawFromSpendingAddress(sendId, fromIndex, draft.address, sompi, feeRateOverride = null, manualUtxos = utxos, extraFeeSompi = extra, expectedFeeSompi = expectedFee, expectedAddress = payingAddress)
+                    } else {
+                        viewModel.onSendClicked(sendId, draft.address, sompi, feeRateOverride = null, manualUtxos = utxos, extraFeeSompi = extra, expectedFeeSompi = expectedFee)
+                    }
+                }
+                return@let
+            }
+            onWillSend?.invoke()
+            if (isSwapDeposit) {
+                // heard even if this screen is gone by then: an exchange already paid never asks to be paid again
+                viewModel.sends.whenFinished(sendId) { ended ->
+                    ended.onSuccess { txId -> onSent?.invoke(txId) }
+                        .onFailure { error -> if (error is com.kachat.app.services.SendOutcomeUnknownException) onOutcomeUnknown?.invoke(error.txId) }
+                }
+            }
             // No rate override: the engine prices the base at the network minimum, and the speed
             // or custom fee goes on top as the flat extra shown (SendFeeModel).
             if (request != null && !isCompoundMode && request.toChattingAddress && request.address.equals(recipient, ignoreCase = true) &&
@@ -6320,9 +5943,10 @@ fun SpendingAddressSendFlow(
     /** The step a send opens on: Compound UTXOs and a website's send straight to the Review (its
      *  recipient and amount are set), a payment request or a pre-filled recipient to From (or
      *  Amount, when From is fixed). */
-    val afterRecipient = if (lockedSource == null) SendKaspaStep.FROM else SendKaspaStep.AMOUNT
+    val afterRecipient = if (lockedSource == null && rule == null) SendKaspaStep.FROM else SendKaspaStep.AMOUNT
     val initialStep = when {
-        isCompoundMode || siteHost != null -> SendKaspaStep.REVIEW
+        isCompoundMode || siteHost != null || isSwapDeposit -> SendKaspaStep.REVIEW
+        isGift -> SendKaspaStep.AMOUNT
         paymentRequest != null || prefillAddress != null -> afterRecipient
         else -> SendKaspaStep.RECIPIENT
     }
@@ -6332,14 +5956,17 @@ fun SpendingAddressSendFlow(
      *  has no To step (its address is fixed). */
     fun backStep(from: SendKaspaStep): SendKaspaStep? = when (from) {
         SendKaspaStep.RECIPIENT -> null
-        SendKaspaStep.FROM -> if (paymentRequest != null) null else SendKaspaStep.RECIPIENT
+        SendKaspaStep.EXPIRY -> SendKaspaStep.AMOUNT
+        SendKaspaStep.FROM -> if (isGift) SendKaspaStep.AMOUNT else if (paymentRequest != null || recipientIsFixed) null else SendKaspaStep.RECIPIENT
         SendKaspaStep.AMOUNT -> when {
-            lockedSource == null -> SendKaspaStep.FROM
+            isGift -> null
+            lockedSource == null && rule == null -> SendKaspaStep.FROM
             isCompoundMode || paymentRequest != null -> null
             else -> SendKaspaStep.RECIPIENT
         }
-        SendKaspaStep.REVIEW -> if (isCompoundMode || siteHost != null) null else SendKaspaStep.AMOUNT
+        SendKaspaStep.REVIEW -> if (isCompoundMode || siteHost != null || isSwapDeposit) null else SendKaspaStep.AMOUNT
         SendKaspaStep.FEE -> SendKaspaStep.REVIEW
+        SendKaspaStep.LINK -> null
     }
     fun go(next: SendKaspaStep) {
         dismissKeyboard()
@@ -6353,13 +5980,18 @@ fun SpendingAddressSendFlow(
         }
         step = next
     }
+    LaunchedEffect(giftSent) { if (giftSent) go(SendKaspaStep.LINK) }
 
     /** The amount is more than the From address holds. */
     val exceedsBalance = amountSompi != null && sourceBalanceSompi != null && amountSompi > sourceBalanceSompi
-    val canContinueFromAmount = hasValidRecipient && (amountSompi ?: 0) > 0 && !exceedsBalance && !isEstimatingMax
+    val canContinueFromAmount = hasValidRecipient && (amountSompi ?: 0) > 0 && !exceedsBalance && !isEstimatingMax &&
+        giftProblem == null && (rule == null || feeError == null)
     val screenTitle = when {
+        isGift -> stringResource(R.string.covuibb_gift_kaspa)
+        isForInvites -> stringResource(R.string.invui7e_add_to_the_pot)
+        recipientIsFixed -> stringResource(R.string.covuibb_add_kaspa)
         isCompoundMode -> stringResource(R.string.compound_utxos)
-        activeRequest != null && siteHost == null -> stringResource(R.string.pr_payment_request)
+        activeRequest != null && siteHost == null && !isSwapDeposit -> stringResource(R.string.pr_payment_request)
         else -> title
     }
     /** The request's card: a payment request's, or the website that asked for this send (iOS
@@ -6372,9 +6004,11 @@ fun SpendingAddressSendFlow(
     val savedRecipientName = remember(trimmedRecipient) {
         com.kachat.app.services.AddressBookManager.shared?.entry(trimmedRecipient)?.customName
     }
+    // a resolved username shows on Review only once verified, as "@name" (SendReviewParty, iOS f5def5c8)
     val recipientName = knsResolvedDomain ?: savedRecipientName
-        ?: prefillName?.takeIf { trimmedRecipient == prefillAddress }
-    val sourceName = if (isCompoundMode) stringResource(R.string.send_this_address) else sendSourceTitle(source)
+        ?: prefillName?.takeIf { trimmedRecipient == prefillAddress || isSwapDeposit }
+    val ruleName = remember(rule) { rule?.let { com.kachat.app.ui.screens.covenants.WaitingPeriodText.title(it) } }
+    val sourceName = if (isCompoundMode) stringResource(R.string.send_this_address) else ruleName ?: sendSourceTitle(source)
     val feeText = totalFeeSompi?.let { "${KaspaUnit.plain(it)} ${KaspaUnit.symbol}" }
     val openFeeEditor: () -> Unit = {
         totalFeeSompi?.let {
@@ -6386,6 +6020,10 @@ fun SpendingAddressSendFlow(
     // Back is the step's Back, else Cancel; Cancel closes the send at any time, as iOS's does -
     // mid-send too.
     BackHandler {
+        // a swap's deposit on its way stays until it's answered: closed, nothing would mark it sent
+        // and the swap would offer to pay again (iOS's sheet can't be closed there either). So does a
+        // website's, which waits for the txid, a gift's, whose QR code comes next, and a rule's.
+        if ((isSwapDeposit || siteHost != null || isGift || rule != null || recipientIsFixed) && (isSending || sendResult != null)) return@BackHandler
         val back = backStep(currentStep)
         if (back != null) go(back) else onDone()
     }
@@ -6416,7 +6054,8 @@ fun SpendingAddressSendFlow(
 
     val stepFromLabel = stringResource(R.string.from)
     val stepToLabel = stringResource(R.string.to)
-    SendStepTransition(currentStep, order = { it.ordinal }) { shown ->
+    // a gift's From and its calendar are opened from the amount, and go back to it (iOS bbb15042)
+    SendStepTransition(currentStep, order = { if (isGift) giftStepOrder(it) else it.ordinal }) { shown ->
         when (shown) {
             // Step 1 - To
             SendKaspaStep.RECIPIENT -> SendStepScreen(
@@ -6440,7 +6079,11 @@ fun SpendingAddressSendFlow(
                             // A payment request pasted in fills in everything it carries (iOS
                             // c6851d6), as iOS's WithdrawKaspaView, and moves on.
                             val pasted = (KaChatLink.findFirst(input.trim())?.ref as? KaChatLinkRef.PaymentRequest)?.request
-                            if (pasted != null) {
+                            if (pasted != null && rule != null) {
+                                // a send on hold only pays an address: nothing of the request goes with it
+                                // (iOS bbb15042, audit 2026-12-04 L5)
+                                recipientInput = pasted.address
+                            } else if (pasted != null) {
                                 applyRequest(pasted)
                                 go(afterRecipient)
                             } else {
@@ -6461,6 +6104,21 @@ fun SpendingAddressSendFlow(
                         focusOnAppear = true,
                     )
                 }
+            }
+
+            // A gift's last day (iOS bbb15042 `expiryStep`)
+            SendKaspaStep.EXPIRY -> SendStepScreen(
+                title = screenTitle,
+                onBack = { go(SendKaspaStep.AMOUNT) },
+                onCancel = onDone,
+                canContinue = true,
+                onContinue = {
+                    giftLifetime = null
+                    makeGift()
+                    go(SendKaspaStep.AMOUNT)
+                },
+            ) {
+                KaspaGiftCalendar(initialMs = giftDayMs, endsOn = { until -> giftManager?.freeExpiry(until) }, onChange = { giftDayMs = it })
             }
 
             // Step 2 - From
@@ -6495,9 +6153,25 @@ fun SpendingAddressSendFlow(
                 onCancel = onDone,
                 continueTitle = stringResource(R.string.review),
                 canContinue = canContinueFromAmount,
-                onContinue = { go(SendKaspaStep.REVIEW) },
+                // a gift's time counts from now, not from when this opened
+                onContinue = { if (isGift) makeGift { go(SendKaspaStep.REVIEW) } else go(SendKaspaStep.REVIEW) },
             ) {
-                Column(
+                if (isGift) com.kachat.app.ui.screens.covenants.KaspaGiftSetup(
+                    sourceName = sourceName,
+                    onFrom = { go(SendKaspaStep.FROM) },
+                    lifetimeMs = giftLifetime,
+                    onLifetime = {
+                        giftLifetime = it
+                        makeGift()
+                    },
+                    dayTitle = if (giftLifetime != null) stringResource(R.string.covuibb_choose_a_date)
+                        else com.kachat.app.ui.screens.covenants.KaspaGiftText.shortDay(gift?.link?.expiresAt ?: giftDayMs),
+                    onDay = {
+                        // no date picked yet: the calendar opens on today (iOS ecf192bc)
+                        if (giftLifetime != null) giftDayMs = com.kachat.app.ui.screens.covenants.CovenantTime.earliestGiftDay(System.currentTimeMillis())
+                        go(SendKaspaStep.EXPIRY)
+                    },
+                ) else Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
@@ -6530,6 +6204,8 @@ fun SpendingAddressSendFlow(
                 } else {
                     val footnote = sendError
                         ?: if (exceedsBalance) stringResource(R.string.send_exceeds_balance)
+                        else if (giftProblem != null) giftProblem
+                        else if (rule != null && (amountSompi ?: 0) > 0 && feeError != null) feeError
                         else if (usedMax && maxCapped) maxCappedNote
                         else sourceBalanceSompi?.let { KaspaUnit.label(stringResource(R.string.send_available, KaspaUnit.plain(it))) }
                     KaspaKeypadAmountEntry(
@@ -6540,7 +6216,7 @@ fun SpendingAddressSendFlow(
                         isEstimatingMax = isEstimatingMax,
                         maxEnabled = hasValidRecipient,
                         footnote = footnote,
-                        footnoteIsError = exceedsBalance || sendError != null,
+                        footnoteIsError = exceedsBalance || sendError != null || giftProblem != null || (rule != null && feeError != null),
                         onKeyTyped = {
                             usedMax = false
                             maxCapped = false
@@ -6564,7 +6240,7 @@ fun SpendingAddressSendFlow(
                 isBusy = isSending,
                 isEnabled = canSend,
                 amountSompi = amountSompi?.takeIf { it > 0 },
-                recipient = if (isCompoundMode) null else (knsResolvedDomain ?: trimmedRecipient),
+                recipient = if (isCompoundMode || isGift) null else (knsResolvedDomain ?: trimmedRecipient),
                 sent = sentTransaction,
                 failureMessage = sendError,
                 outcomeUnknown = sendError != null && sendOutcomeUnknown,
@@ -6574,6 +6250,12 @@ fun SpendingAddressSendFlow(
                     onDone()
                 },
                 action = send,
+                // a covenant's send waits first (iOS bbb15042 `SwipeUpLabels.hold`)
+                workingLabel = if (rule != null) stringResource(R.string.covuibb_putting_on_hold) else null,
+                doneLabel = if (rule != null) stringResource(R.string.covuibb_on_hold) else null,
+                recipientLine = if (rule != null) R.string.kcn_swipe_for_recipient else R.string.payment_to_name,
+                outcome = ruleHold?.let { hold -> @Composable { com.kachat.app.ui.screens.covenants.WaitingPeriodOutcome(hold) } },
+                goesOn = giftSent,
             ) {
                 Column(
                     modifier = Modifier
@@ -6622,7 +6304,7 @@ fun SpendingAddressSendFlow(
                         }
                     } else {
                         SendReviewAmount(
-                            label = stringResource(if (isCompoundMode) R.string.send_consolidating else R.string.send_youre_sending),
+                            label = stringResource(if (isCompoundMode) R.string.send_consolidating else if (isGift) R.string.covuibb_youre_giving else R.string.send_youre_sending),
                             amountSompi = amountSompi?.takeIf { it > 0 },
                             priceInCurrency = fiatPriceInCurrency,
                             currencyCode = fiatCurrencyCode,
@@ -6636,11 +6318,19 @@ fun SpendingAddressSendFlow(
                                 SendReviewRow(stepToLabel) {
                                     SendReviewValue(stringResource(R.string.send_this_address_consolidating))
                                 }
+                            } else if (isGift) {
+                                SendReviewRow(stepToLabel) {
+                                    SendReviewValue(stringResource(R.string.covuibb_whoever_opens_it_first))
+                                }
                             } else {
                                 SendReviewParty(label = stepToLabel, address = trimmedRecipient, name = recipientName, isRecipient = true)
                             }
                             HorizontalDivider(color = LocalAppColors.current.divider)
-                            SendReviewParty(label = stepFromLabel, address = sourceAddress, fallbackName = sourceName)
+                            if (rule != null) {
+                                SendReviewRow(stepFromLabel) { SendReviewValue(sourceName) }
+                            } else {
+                                SendReviewParty(label = stepFromLabel, address = sourceAddress, fallbackName = sourceName)
+                            }
                             HorizontalDivider(color = LocalAppColors.current.divider)
                             SendReviewRow(stringResource(R.string.total)) {
                                 SendReviewTotal(
@@ -6652,10 +6342,28 @@ fun SpendingAddressSendFlow(
                         }
                     }
 
-                    activeRequest?.let { requestSummary(it) }
+                    activeRequest?.takeIf { !isSwapDeposit }?.let { requestSummary(it) }
 
-                    // The only things that can still change: the fee and the coins it spends.
-                    SendFeeControls(
+                    gift?.let { draft ->
+                        com.kachat.app.ui.screens.covenants.SendReviewNote(
+                            Icons.Default.CardGiftcard,
+                            stringResource(R.string.covuibb_not_opened_by, remember(draft) { com.kachat.app.ui.screens.covenants.KaspaGiftText.day(draft.link.expiresAt) }),
+                        )
+                    }
+                    if (rule != null) {
+                        com.kachat.app.ui.screens.covenants.SendReviewNote(
+                            Icons.Default.HourglassEmpty,
+                            stringResource(R.string.covuibb_waits_first, remember(rule) { com.kachat.app.ui.screens.covenants.WaitingPeriodText.length(rule) }),
+                        )
+                    } else if (isForInvites) {
+                        com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, stringResource(R.string.invui7e_becomes_invites))
+                    } else if (recipientIsFixed) {
+                        com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, stringResource(R.string.covuibb_from_then_on))
+                    }
+
+                    // The only things that can still change: the fee and the coins it spends. A rule's send
+                    // has neither: the fee is the network's, and it takes every coin.
+                    if (rule == null) SendFeeControls(
                         feeTier = feeTier,
                         onFeeTierChange = {
                             feeTier = it
@@ -6716,16 +6424,30 @@ fun SpendingAddressSendFlow(
                     go(SendKaspaStep.REVIEW)
                 },
             )
+
+            // A gift's QR code and link: what it all was for (iOS bbb15042 `giftLinkStep`).
+            SendKaspaStep.LINK -> gift?.let { draft ->
+                com.kachat.app.ui.screens.covenants.KaspaGiftReady(draft.link, amountSompi?.takeIf { it > 0 }, onDone = onDone)
+            }
         }
     }
 }
 
 /** The steps of Send Kaspa, in order (iOS bc3e1ff3 `WithdrawKaspaView.Step`). */
-private enum class SendKaspaStep { RECIPIENT, FROM, AMOUNT, REVIEW, FEE }
+private enum class SendKaspaStep { RECIPIENT, EXPIRY, FROM, AMOUNT, REVIEW, FEE, LINK }
+
+/** A gift's steps: From and the calendar are a step past the amount they're opened from. */
+private fun giftStepOrder(step: SendKaspaStep): Int = when (step) {
+    SendKaspaStep.RECIPIENT, SendKaspaStep.AMOUNT -> 0
+    SendKaspaStep.EXPIRY, SendKaspaStep.FROM -> 1
+    SendKaspaStep.REVIEW -> 2
+    SendKaspaStep.FEE -> 3
+    SendKaspaStep.LINK -> 4
+}
 
 /**
  * On-chain transaction history + UTXOs for one spending address, with direct Send/Receive —
- * reached by tapping an address row in [ManageAddressesScreen]/[ManageAddressesHiddenScreen].
+ * reached by tapping an address's card in [ManageAddressesScreen].
  * Visually mirrors [ColdStorageTxHistoryScreen], but Send goes through [SpendingAddressSendFlow]
  * (direct signing with the address's own already-held private key via
  * [WalletViewModel.withdrawFromSpendingAddress]) rather than Cold Storage's external-QR-signer
@@ -6776,9 +6498,10 @@ fun SpendingAddressTxHistoryScreen(
     val biometricSpendingKeyEnabled by viewModel.biometricSpendingKeyEnabled.collectAsState()
     val uriHandler = LocalUriHandler.current
     // The tapped transaction, while its action chooser is up.
-    var transactionActionTarget by remember { mutableStateOf<AddressHistoryService.AddressTransaction?>(null) }
-    // The transaction being filed into a portfolio, if any - see [AddToPortfolioSheet] (iOS 9e6d97bf).
-    var portfolioCandidate by remember { mutableStateOf<AddressHistoryService.AddressTransaction?>(null) }
+    var transactionActionTarget by remember { mutableStateOf<Pair<AddressHistoryService.AddressTransaction, TransactionRow>?>(null) }
+    // The transaction being filed into a portfolio, with its row's own figures - see
+    // [AddToPortfolioSheet] (iOS 9e6d97bf, 7d1617b9 M16).
+    var portfolioCandidate by remember { mutableStateOf<com.kachat.app.ui.screens.portfolio.PortfolioCandidateTransaction?>(null) }
     // Name of the portfolio just added to, for the confirmation capsule.
     var addedPortfolioName by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -6788,8 +6511,8 @@ fun SpendingAddressTxHistoryScreen(
     var showWithdraw by remember { mutableStateOf(false) }
     var showCompoundFlow by remember { mutableStateOf(false) }
     var showPrivateKey by remember { mutableStateOf(false) }
-    // The "Address Actions" sheet, and the public-key screen it can open.
-    var showAddressActions by remember { mutableStateOf(false) }
+    /** The options at the top right (iOS e36493c5; a half sheet before). */
+    val optionsMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     var showPublicKey by remember { mutableStateOf(false) }
     var utxoLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var labelingUtxoKey by remember { mutableStateOf<String?>(null) }
@@ -6870,6 +6593,27 @@ fun SpendingAddressTxHistoryScreen(
 
     val displayName = entry?.label?.takeIf { it.isNotBlank() } ?: com.kachat.app.services.WalletManager.spendingAddressTitle(index)
 
+    val optionItems: () -> List<com.kachat.app.ui.components.FloatingActionItem> = {
+        val options = com.kachat.app.ui.components.AddressOptions
+        listOfNotNull(
+            options.privateKey(context) {
+                if (biometricSpendingKeyEnabled) {
+                    context.authenticateWithDeviceCredential(
+                        title = context.getString(R.string.unlock_to_view_private_key),
+                        onSuccess = { showPrivateKey = true }
+                    )
+                } else {
+                    showPrivateKey = true
+                }
+            },
+            // A quantum address keeps its key hidden until it spends: that's the point of it.
+            if (com.kachat.app.services.WalletManager.isQuantumIndex(index)) null
+            else options.publicKey(context) { showPublicKey = true },
+            options.explorer(context) { uriHandler.openUri(kaspaExplorer.addressUrl(address)) },
+        )
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // Runs on under Receive / Send and the dock, as iOS's list runs on under its
@@ -6888,7 +6632,11 @@ fun SpendingAddressTxHistoryScreen(
                     }
                 },
                 // The one options button every address page has (iOS 4f8e14bb).
-                actions = { AddressOptionsButton(enabled = address.isNotEmpty(), onClick = { showAddressActions = true }) },
+                actions = {
+                    com.kachat.app.ui.components.AddressOptionsButton(
+                        optionsMenu, Modifier.padding(end = 12.dp), enabled = address.isNotEmpty(), items = optionItems,
+                    )
+                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = LocalAppColors.current.background)
             )
         },
@@ -6928,7 +6676,7 @@ fun SpendingAddressTxHistoryScreen(
                     isLoading = isLoadingTxHistory,
                     failed = txHistoryFailed,
                     onRetry = { viewModel.loadSpendingAddressHistoryPage(address) },
-                    onTransactionClick = { transactionActionTarget = it },
+                    onTransactionClick = { tx, row -> transactionActionTarget = tx to row },
                     bottomPadding = barInset,
                     ownerAddress = address,
                     ownAddressLabel = viewModel::ownAddressLabel,
@@ -6951,6 +6699,9 @@ fun SpendingAddressTxHistoryScreen(
         }
     }
 
+    com.kachat.app.ui.components.PanelMenuOverlay(optionsMenu)
+    }
+
     // Receive: this address on the shared receive screen, in a sheet with Close leading (iOS
     // 5b7c772c SpendingAddressQRView). A quantum-resistant one says it's for Kaspa only.
     if (showQr && address.isNotEmpty()) {
@@ -6968,33 +6719,6 @@ fun SpendingAddressTxHistoryScreen(
                 )
             }
         }
-    }
-
-    if (showAddressActions) {
-        AddressActionsSheet(
-            // A quantum address keeps its key hidden until it spends: that's the point of it.
-            showsPublicKey = !com.kachat.app.services.WalletManager.isQuantumIndex(index),
-            onPrivateKey = {
-                showAddressActions = false
-                if (biometricSpendingKeyEnabled) {
-                    context.authenticateWithDeviceCredential(
-                        title = context.getString(R.string.unlock_to_view_private_key),
-                        onSuccess = { showPrivateKey = true }
-                    )
-                } else {
-                    showPrivateKey = true
-                }
-            },
-            onPublicKey = {
-                showAddressActions = false
-                showPublicKey = true
-            },
-            onExplorer = {
-                showAddressActions = false
-                uriHandler.openUri(kaspaExplorer.addressUrl(address))
-            },
-            onDismiss = { showAddressActions = false },
-        )
     }
 
     if (showPublicKey) {
@@ -7048,9 +6772,11 @@ fun SpendingAddressTxHistoryScreen(
         )
     }
 
-    transactionActionTarget?.let { tapped ->
-        TransactionActionsSheet(
+    // a tapped transaction's actions, in the app's panel (iOS 4b37172c)
+    transactionActionTarget?.let { (tapped, row) ->
+        TransactionActionsPanel(
             tx = tapped,
+            row = row,
             onOpenExplorer = {
                 transactionActionTarget = null
                 uriHandler.openUri(kaspaExplorer.txUrl(tapped.txId))
@@ -7059,22 +6785,26 @@ fun SpendingAddressTxHistoryScreen(
             // Add to Portfolio, as Cold Storage's history has it (iOS 9e6d97bf).
             onAddToPortfolio = {
                 transactionActionTarget = null
-                portfolioCandidate = tapped
+                portfolioCandidate = row.recorded(tapped.sent, tapped.amountSompi)?.let {
+                    com.kachat.app.ui.screens.portfolio.PortfolioCandidateTransaction.of(
+                        // as the list shows it, in the sheet's transaction shape
+                        com.kachat.app.services.ColdStorageAddressDiscovery.AddressTransaction(
+                            txId = tapped.txId,
+                            sent = it.isOutgoing,
+                            amountSompi = it.sompi,
+                            blockTimeMillis = tapped.blockTimeMillis,
+                            feeSompi = tapped.feeSompi,
+                        ),
+                        address,
+                    )
+                }
             },
         )
     }
 
     portfolioCandidate?.let { candidate ->
         com.kachat.app.ui.screens.portfolio.AddToPortfolioSheet(
-            // the row as the list shows it, in the sheet's transaction shape
-            tx = com.kachat.app.services.ColdStorageAddressDiscovery.AddressTransaction(
-                txId = candidate.txId,
-                sent = candidate.sent,
-                amountSompi = candidate.amountSompi,
-                blockTimeMillis = candidate.blockTimeMillis,
-                feeSompi = candidate.feeSompi,
-            ),
-            address = address,
+            candidate = candidate,
             viewModel = portfolioViewModel,
             onDismiss = { portfolioCandidate = null },
             onAdded = { addedPortfolioName = it },
@@ -7128,7 +6858,8 @@ fun IdentityAddressDetailScreen(
     val biometricSeedPhraseEnabled by viewModel.biometricSeedPhraseEnabled.collectAsState()
     val uriHandler = LocalUriHandler.current
     // The tapped transaction, while its action chooser is up.
-    var transactionActionTarget by remember { mutableStateOf<AddressHistoryService.AddressTransaction?>(null) }
+    // with its row: the panel tells what the row says (audit 2026-12-05-2 M9)
+    var transactionActionTarget by remember { mutableStateOf<Pair<AddressHistoryService.AddressTransaction, TransactionRow>?>(null) }
     val context = LocalContext.current
 
     var selectedTab by remember { mutableStateOf(0) }
@@ -7136,8 +6867,8 @@ fun IdentityAddressDetailScreen(
     var showWithdraw by remember { mutableStateOf(false) }
     var showCompoundFlow by remember { mutableStateOf(false) }
     var showPrivateKey by remember { mutableStateOf(false) }
-    // The "Address Actions" sheet, and the public-key screen it can open.
-    var showAddressActions by remember { mutableStateOf(false) }
+    /** The options at the top right (iOS e36493c5; a half sheet before). */
+    val optionsMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     var showPublicKey by remember { mutableStateOf(false) }
     var utxoLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var labelingUtxoKey by remember { mutableStateOf<String?>(null) }
@@ -7207,6 +6938,25 @@ fun IdentityAddressDetailScreen(
         }
     }
 
+    val optionItems: () -> List<com.kachat.app.ui.components.FloatingActionItem> = {
+        val options = com.kachat.app.ui.components.AddressOptions
+        listOf(
+            options.privateKey(context) {
+                if (biometricSeedPhraseEnabled) {
+                    context.authenticateWithDeviceCredential(
+                        title = context.getString(R.string.unlock_to_view_private_key),
+                        onSuccess = { showPrivateKey = true }
+                    )
+                } else {
+                    showPrivateKey = true
+                }
+            },
+            options.publicKey(context) { showPublicKey = true },
+            options.explorer(context) { address?.let { uriHandler.openUri(kaspaExplorer.addressUrl(it)) } },
+        )
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // Runs on under Receive / Send and the dock, as iOS's list runs on under its
@@ -7225,7 +6975,11 @@ fun IdentityAddressDetailScreen(
                     }
                 },
                 // The one options button every address page has (iOS 4f8e14bb).
-                actions = { AddressOptionsButton(enabled = !address.isNullOrEmpty(), onClick = { showAddressActions = true }) },
+                actions = {
+                    com.kachat.app.ui.components.AddressOptionsButton(
+                        optionsMenu, Modifier.padding(end = 12.dp), enabled = !address.isNullOrEmpty(), items = optionItems,
+                    )
+                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = LocalAppColors.current.background)
             )
         },
@@ -7266,7 +7020,7 @@ fun IdentityAddressDetailScreen(
                     isLoading = isLoadingTxHistory,
                     failed = txHistoryFailed,
                     onRetry = { address?.let { viewModel.loadSpendingAddressTxHistory(it) } },
-                    onTransactionClick = { transactionActionTarget = it },
+                    onTransactionClick = { tx, row -> transactionActionTarget = tx to row },
                     bottomPadding = barInset,
                     // As Manage Addresses' history (iOS ChattingAddressManageView, 2026-11-22).
                     ownerAddress = address,
@@ -7290,6 +7044,9 @@ fun IdentityAddressDetailScreen(
         }
     }
 
+    com.kachat.app.ui.components.PanelMenuOverlay(optionsMenu)
+    }
+
     val qrAddress = address
     if (showQr && !qrAddress.isNullOrEmpty()) {
         // iOS ChattingAddressManageView shows ChattingAddressQRView with its default caption -
@@ -7303,31 +7060,6 @@ fun IdentityAddressDetailScreen(
                 onDismiss = { showQr = false },
             )
         }
-    }
-
-    if (showAddressActions) {
-        AddressActionsSheet(
-            onPrivateKey = {
-                showAddressActions = false
-                if (biometricSeedPhraseEnabled) {
-                    context.authenticateWithDeviceCredential(
-                        title = context.getString(R.string.unlock_to_view_private_key),
-                        onSuccess = { showPrivateKey = true }
-                    )
-                } else {
-                    showPrivateKey = true
-                }
-            },
-            onPublicKey = {
-                showAddressActions = false
-                showPublicKey = true
-            },
-            onExplorer = {
-                showAddressActions = false
-                address?.let { uriHandler.openUri(kaspaExplorer.addressUrl(it)) }
-            },
-            onDismiss = { showAddressActions = false },
-        )
     }
 
     if (showPublicKey) {
@@ -7382,9 +7114,12 @@ fun IdentityAddressDetailScreen(
         )
     }
 
-    transactionActionTarget?.let { tapped ->
-        TransactionActionsSheet(
+    // a tapped transaction's actions, in the app's panel (iOS 4b37172c)
+    transactionActionTarget?.let { (tapped, row) ->
+        TransactionActionsPanel(
             tx = tapped,
+            // the amount and direction its row shows (iOS b4ca4a7b `shown`, audit 2026-12-05-2 M9)
+            row = row,
             onOpenExplorer = {
                 transactionActionTarget = null
                 uriHandler.openUri(kaspaExplorer.txUrl(tapped.txId))
@@ -7393,91 +7128,6 @@ fun IdentityAddressDetailScreen(
         )
     }
 
-}
-
-/**
- * The options button at the top right of every address page (the chatting address and each
- * spending address). Opens [AddressActionsSheet]. iOS 4f8e14bb `AddressOptionsButton`.
- */
-@Composable
-private fun AddressOptionsButton(enabled: Boolean, onClick: () -> Unit) {
-    val haptic = com.kachat.app.util.rememberHaptics()
-    SheetBarIconButton(
-        Icons.Default.MoreHoriz,
-        stringResource(R.string.address_actions),
-        onClick = {
-            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-            onClick()
-        },
-        modifier = Modifier.padding(end = 12.dp),
-        enabled = enabled,
-    )
-}
-
-/**
- * The same half sheet on every address page (iOS 4f8e14bb `AddressActionsSheet`). Same shape as
- * Manage Addresses' and Cold Storage's sheets of the same name, so all of them read as one object.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddressActionsSheet(
-    showsPublicKey: Boolean = true,
-    onPrivateKey: () -> Unit,
-    onPublicKey: () -> Unit,
-    onExplorer: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalAppColors.current
-    com.kachat.app.ui.theme.IosSheetColors {
-        val colors = LocalAppColors.current
-        ModalBottomSheet(
-            scrimColor = com.kachat.app.ui.theme.IosSheetScrim,
-            shape = com.kachat.app.ui.theme.IosSheetShape,
-            tonalElevation = com.kachat.app.ui.theme.IosSheetTonalElevation,
-            windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
-            onDismissRequest = onDismiss,
-            // Expanded, not half-height: a partially-expanded sheet cuts the last row off.
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.background,
-        ) {
-            // The sheet runs down behind the navigation bar, as iOS's does behind the home indicator;
-            // its content stays above it.
-            Column(Modifier.navigationBarsPadding()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(R.string.address_actions),
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                    )
-                    ActionSheetRow(
-                        icon = Icons.Default.Key,
-                        title = stringResource(R.string.view_private_key),
-                        subtitle = stringResource(R.string.the_key_that_spends_this_address_never),
-                        onClick = onPrivateKey,
-                    )
-                    if (showsPublicKey) {
-                        ActionSheetRow(
-                            icon = Icons.Default.Numbers,
-                            title = stringResource(R.string.view_public_key),
-                            subtitle = stringResource(R.string.the_public_half_of_this_address_for),
-                            onClick = onPublicKey,
-                        )
-                    }
-                    ActionSheetRow(
-                        icon = Icons.Default.Public,
-                        title = stringResource(R.string.view_in_explorer),
-                        subtitle = stringResource(R.string.opens_this_address_on_your_chosen_block),
-                        onClick = onExplorer,
-                    )
-                }
-            }
-        }
-    }
 }
 
 /**
@@ -7739,7 +7389,8 @@ private fun SpendingAddressPrivateKeyOverlay(privateKeyHex: String, onDismiss: (
 @Composable
 private fun SpendingAddressTxHistoryRow(
     tx: AddressHistoryService.AddressTransaction,
-    onClick: () -> Unit,
+    /** Tapped, with what the row says of it (iOS 7d1617b9, audit 2026-12-04 M16). */
+    onClick: (TransactionRow) -> Unit,
     modifier: Modifier = Modifier,
     /** The page's own address (a spending address, iOS `SpendingAddressTransactionHistoryView`, or
      *  the Chatting Address, iOS `ChattingAddressManageView`) and how to name the wallet's own
@@ -7778,11 +7429,8 @@ private fun SpendingAddressTxHistoryRow(
     val moved = sentShown && breakdown?.moved == true
     // A split row waits for its breakdown rather than flash the old total first.
     val shownAmountSompi = if (splits) (cameOutAhead ?: breakdown?.amountSompi) else tx.amountSompi
-    val directionColor = when {
-        !directionKnown -> colors.textSecondary
-        sentShown -> colors.danger
-        else -> colors.success
-    }
+    val directionColor = if (sentShown) colors.danger else colors.success
+    val row = rememberAddressHistoryKind(tx.kind, if (directionKnown) sentShown else null, moved, directionColor)
     // iOS `.formatted(date: .abbreviated, time: .shortened)`: "Sep 24, 2026 at 2:25 PM".
     val dateStr = tx.blockTimeMillis?.let {
         java.text.SimpleDateFormat("MMM d, yyyy 'at' h:mm a", java.util.Locale.US).format(java.util.Date(it))
@@ -7790,22 +7438,22 @@ private fun SpendingAddressTxHistoryRow(
 
     Row(
         modifier = modifier
-            .clickable(onClick = onClick)
+            .clickable {
+                onClick(
+                    // its labels aren't in yet: nothing to record, rather than the whole send
+                    if (splits && breakdown == null) TransactionRow.Moved
+                    else TransactionRow.of(if (directionKnown) sentShown else null, shownAmountSompi ?: 0L, moved)
+                )
+            }
             .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // "arrow.up.circle.fill" / "arrow.down.circle.fill" at title2: a 22 disc, the arrow cut
-        // out of it in the card's colour.
-        FilledCircleArrow(up = directionKnown && sentShown, color = directionColor, cutout = Color(0xFF1C1C1E), size = 22.dp)
+        row.Icon()
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                when {
-                    !directionKnown -> stringResource(R.string.transaction)
-                    sentShown -> if (moved) stringResource(R.string.history_moved) else stringResource(R.string.sent)
-                    else -> stringResource(R.string.payment_received)
-                },
-                color = directionColor,
+                row.title,
+                color = row.color,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -7836,12 +7484,12 @@ private fun SpendingAddressTxHistoryRow(
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (directionKnown && shownAmountSompi != null) {
-                Text(
+                KachatFitText(
                     "${if (sentShown) "-" else "+"}%.8f ${KaspaUnit.symbol}".format(java.util.Locale.US, shownAmountSompi / 100_000_000.0),
                     color = directionColor,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    minScale = 0.7f,
                 )
             }
             // What this transaction paid the network (iOS 9839906).
@@ -7993,7 +7641,7 @@ private fun AddressHistoryList(
     isLoading: Boolean,
     failed: Boolean,
     onRetry: () -> Unit,
-    onTransactionClick: (AddressHistoryService.AddressTransaction) -> Unit,
+    onTransactionClick: (AddressHistoryService.AddressTransaction, TransactionRow) -> Unit,
     /** Extra room at the list's end for what floats over the page's foot (Receive / Send, the dock). */
     bottomPadding: Dp = 0.dp,
     /** The page's own address: Sent rows show their change (see [SpendingAddressTxHistoryRow]). */
@@ -8034,9 +7682,9 @@ private fun AddressHistoryList(
                     // Tapping a transaction asks what to do with it. It used to open the
                     // explorer outright, which left "Add to Portfolio" on a button most people
                     // never looked for.
-                    onClick = { onTransactionClick(tx) },
-                    // The separator starts under the text, past the 26 icon and its 12 gap.
-                    modifier = Modifier.insetGroupedCell(i, txHistory.size, separatorStart = 54.dp),
+                    onClick = { row -> onTransactionClick(tx, row) },
+                    // The separator starts under the text, past the 24 icon and its 12 gap.
+                    modifier = Modifier.insetGroupedCell(i, txHistory.size, separatorStart = 52.dp),
                     ownerAddress = ownerAddress,
                     ownAddressLabel = ownAddressLabel,
                 )
@@ -8212,218 +7860,6 @@ fun ContainsDomainTag() {
             .background(KaspaTeal.copy(alpha = 0.15f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp)
     )
-}
-
-/**
- * One spending address row in [ManageAddressesScreen]. Hiding is the row menu's Hide Address and,
- * in [ManageAddressesScreen], a swipe left on the row ([SwipeActionsRow]: a partial swipe shows an
- * orange Hide, a full swipe hides at once - iOS 2026-11-22), both through [onHideClick]: an address
- * on Manage kUSDT's list refuses with a toast, any other one hides, funded too, and comes back from
- * Address Visibility. Swap's picker variant has no swipe.
- *
- * Everything besides hide (copy, QR, rename, send to chatting) lives behind a single overflow
- * button's actions sheet rather than a row of icons, so the address itself has room to sit
- * on its own line instead of being squeezed by four icon buttons. Send/receive for a specific
- * address live in [SpendingAddressTxHistoryScreen] instead (reached via `onClick`).
- */
-@Composable
-private fun ManageAddressRow(
-    entry: com.kachat.app.services.WalletService.SpendingAddressEntry,
-    onClick: () -> Unit,
-    onCopyClick: () -> Unit,
-    onQrClick: () -> Unit,
-    onRenameClick: () -> Unit,
-    /** Row-menu "Send to Chatting Address" (iOS 5b7c772c): Send Kaspa from this address, the
-     *  Chatting Address the recipient. Null leaves it out (the picker variant of this row). */
-    onSendToChattingClick: (() -> Unit)? = null,
-    /** Row-menu "Hide Address" (iOS parity) — same flag the Address Visibility checklist edits.
-     *  Null hides the menu entry (e.g. the picker variant of this row). */
-    onHideClick: (() -> Unit)? = null,
-    /** "Contains domain" tag — this address owns at least one KNS domain (batched lookup). */
-    showsDomainTag: Boolean = false,
-    /** A quantum-safe (KIP-22) row whose key a spend has put on chain - see [QuantumShield]. */
-    quantumSpent: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    var showMenu by remember { mutableStateOf(false) }
-    var menuAnchor by remember { mutableStateOf(Offset.Zero) }
-
-    // Swipe-to-hide is back (iOS 2026-11-22): the caller wraps this row in a SwipeActionsRow.
-    // iOS `addressRow`: a glass card (radius 18), padding 16, the text stacked 6 apart.
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .manageAddressGlass()
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // iOS: the label and, on a quantum row, its shield, 6 apart.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = entry.displayLabel,
-                    color = LocalAppColors.current.textSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                if (entry.isQuantum) {
-                    QuantumShield(spent = quantumSpent, funded = entry.balanceSompi > 0L)
-                }
-            }
-            Text(
-                text = "${entry.address.take(14)}...${entry.address.takeLast(6)}",
-                color = LocalAppColors.current.textPrimary,
-                fontSize = 15.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1
-            )
-            Text(
-                // a balance the read couldn't learn reads "--", never 0 (iOS e0ecf6ec)
-                text = if (entry.balanceUnknown) "-- ${KaspaUnit.symbol}"
-                    else "%.8f ${KaspaUnit.symbol}".format(java.util.Locale.US, entry.balanceSompi / 100_000_000.0),
-                color = LocalAppColors.current.textPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Three honest states, never a guess: "Used" is monotonic (persisted used-memory
-                // plus live probes, so a confirmed-used address can never flip back) and a
-                // balance counts as used, "Unused" only when THIS load's live check actually
-                // confirmed it, and a neutral "Checking" (iOS's word) when the probe failed or
-                // the row was painted from the snapshot - a failed check must not masquerade as
-                // a fresh address.
-                val (usedTagText, usedTagColor) = when {
-                    entry.everUsed || entry.balanceSompi > 0 -> stringResource(R.string.pr_used) to LocalAppColors.current.warning
-                    entry.liveChecked -> stringResource(R.string.pr_unused) to LocalAppColors.current.success
-                    else -> stringResource(R.string.pr_checking) to LocalAppColors.current.textSecondary
-                }
-                Text(
-                    text = usedTagText,
-                    color = usedTagColor,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (showsDomainTag) {
-                    ContainsDomainTag()
-                }
-            }
-        }
-        // iOS: a bold "ellipsis" turned upright, secondary, in a 24 frame.
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clickable(onClick = { showMenu = true })
-                .onGloballyPositioned { coords ->
-                    menuAnchor = coords.positionInWindow() + Offset(0f, coords.size.height.toFloat())
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Default.MoreVert, stringResource(R.string.address_actions_2), tint = LocalAppColors.current.textSecondary, modifier = Modifier.requiredSize(28.dp))
-        }
-    }
-
-    // Half sheet rather than a popup menu (Cold Storage parity): the rows have room to say what
-    // each one does, which a menu of bare verbs cannot.
-    if (showMenu) {
-        ManageAddressActionsSheet(
-            title = entry.displayLabel,
-            subtitle = "${entry.address.take(14)}...${entry.address.takeLast(6)}",
-            onDismiss = { showMenu = false },
-        ) {
-            ActionSheetRow(
-                icon = Icons.Default.Edit,
-                title = stringResource(R.string.rename_address),
-                subtitle = stringResource(R.string.gives_this_address_a_label_of_your),
-            ) { showMenu = false; onRenameClick() }
-            ActionSheetRow(
-                icon = Icons.Default.ContentCopy,
-                title = stringResource(R.string.copy_address),
-                subtitle = stringResource(R.string.puts_the_full_address_on_the_clipboard),
-            ) { showMenu = false; onCopyClick() }
-            ActionSheetRow(
-                icon = Icons.Default.QrCode,
-                title = stringResource(R.string.show_qr_code),
-                subtitle = stringResource(R.string.full_screen_for_scanning_with_another_device),
-            ) { showMenu = false; onQrClick() }
-            // Send Kaspa from this address with the Chatting Address already the recipient
-            if (onSendToChattingClick != null) {
-                ActionSheetRow(
-                    icon = Icons.Default.ArrowCircleUp,
-                    title = stringResource(R.string.send_to_chatting_address),
-                    subtitle = stringResource(R.string.moves_kaspa_to_your_chatting_address),
-                    enabled = entry.balanceSompi > 0L,
-                ) { showMenu = false; onSendToChattingClick() }
-            }
-            // Hide straight from the row - same effect as unchecking it in Address Visibility,
-            // without opening that screen. Any address, funded too: it comes back from there
-            // (iOS 245a5d2).
-            if (onHideClick != null) {
-                ActionSheetRow(
-                    icon = Icons.Default.VisibilityOff,
-                    title = stringResource(R.string.hide_address),
-                    subtitle = stringResource(R.string.removes_it_from_this_list_re_enable),
-                    tint = LocalAppColors.current.warning,
-                ) { showMenu = false; onHideClick() }
-            }
-        }
-    }
-}
-
-/**
- * The quantum (KIP-22) state of a Manage Addresses row, told honestly (iOS `quantumShield`):
- * - shield: the key has never been on chain (receiving reveals nothing) - quantum-safe.
- * - slashed shield: this address SPENT once, so its key is public forever; orange when funds sit
- *   on it again (move them to a fresh address), gray when it is empty.
- * iOS draws SF Symbols "shield.fill" / "shield.slash.fill" at .caption2 (11 pt).
- */
-@Composable
-private fun QuantumShield(spent: Boolean, funded: Boolean) {
-    if (spent) {
-        Icon(
-            Icons.Filled.RemoveModerator,
-            contentDescription = stringResource(R.string.key_revealed_by_a_spend),
-            tint = if (funded) LocalAppColors.current.warning else LocalAppColors.current.textSecondary,
-            modifier = Modifier.size(11.dp),
-        )
-    } else {
-        Icon(
-            Icons.Filled.Shield,
-            contentDescription = stringResource(R.string.quantum_safe),
-            tint = LocalAppColors.current.success,
-            modifier = Modifier.size(11.dp),
-        )
-    }
-}
-
-/** Shared shell for Manage Addresses' per-row half sheets - name and address on top, then rows. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ManageAddressActionsSheet(
-    title: String,
-    subtitle: String,
-    onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    ActionSheetContainer(title = title, subtitle = null, onDismiss = onDismiss, detail = subtitle, content = content)
-}
-
-/**
- * iOS ManageAddressesView `glassBackground(cornerRadius: 18)` behind the address cards:
- * `.regularMaterial` (it reads #202020 on the black list), a 0.8 white hairline at 18% and a soft
- * shadow (black 12%, radius 10, 5 down).
- */
-@Composable
-private fun Modifier.manageAddressGlass(): Modifier {
-    val colors = LocalAppColors.current
-    val shape = RoundedCornerShape(18.dp)
-    val fill = if (colors.isDark) Color(0xFF202020) else colors.surface
-    return this
-        .iosShadow(18.dp, Color.Black.copy(alpha = 0.12f), 10.dp, 5.dp)
-        .clip(shape)
-        .background(fill)
-        .border(0.8.dp, Color.White.copy(alpha = 0.18f), shape)
 }
 
 /** Default tapback-style set, not a full emoji keyboard - user-customizable via Settings > Chats
@@ -8953,7 +8389,12 @@ fun SettingsScreen(
     walletViewModel: WalletViewModel = hiltViewModel(),
     connectionViewModel: ConnectionViewModel = hiltViewModel(),
     chatViewModel: ChatViewModel = hiltViewModel(),
-    settingsViewModel: SettingsViewModel = hiltViewModel()
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+    /** The hub's back arrow: Settings is pushed from Profile's gear (iOS 1de489f0). */
+    onBack: () -> Unit = { navController.popBackStack() },
+    /** Account > Switch Account: the accounts saved on this phone ([AccountMenu]), as holding Profile on the
+     *  dock shows them. */
+    onSwitchAccount: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     /** Donate to K's Send Kaspa is up (iOS a512e744). */
@@ -9050,9 +8491,9 @@ fun SettingsScreen(
                     onBack = { navController.popBackStack() },
                 )
             } else {
-            // iOS's Settings tab toolbar: the connection dot in glass and the balance, with no Done
-            // since Settings became a tab (iOS d54ea87), and the title fixed under it, so it can't
-            // scroll away (iOS d063b897 PinnedListHeader).
+            // Pushed from Profile's gear (iOS 1de489f0, owner 2026-12-03; a dock tab before): the back
+            // arrow, the balance and, top right, the connection dot in glass, with the title fixed under
+            // them, so it can't scroll away (iOS d063b897 PinnedListHeader).
             Column(Modifier.background(LocalAppColors.current.background).statusBarsPadding()) {
             Row(
                 modifier = Modifier
@@ -9061,6 +8502,8 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                SheetBarBackButton(onClick = onBack)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BalanceLabelRow(balance, copyOnTap = true) }
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -9071,9 +8514,6 @@ fun SettingsScreen(
                 ) {
                     Box(Modifier.size(12.dp).background(Color(dotColorHex), CircleShape))
                 }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BalanceLabelRow(balance, copyOnTap = true) }
-                // Balances the dot, so the balance stays centred.
-                Spacer(Modifier.size(44.dp))
             }
             // No backup strip over the title: it's on Profile only (iOS 518fdc8c
             // PinnedListHeader, owner 2026-11-23).
@@ -9155,6 +8595,20 @@ fun SettingsScreen(
                 // backup (Complete Your Backup while it's owed, the words behind the biometric gate
                 // when enabled, and the card), the biometric switches, and Delete Account.
                 AccountNameSection(viewModel = walletViewModel)
+                // Holding Profile on the dock does it from anywhere; this is the way for who doesn't know it
+                // (iOS 345a03c3, audit 2026-12-03 M11).
+                SettingsFormSection(title = null) {
+                    val switchHaptic = com.kachat.app.util.rememberHaptics()
+                    SettingsActionItem(
+                        stringResource(R.string.shell345_switch_account),
+                        Icons.Outlined.Group,
+                        KaspaTeal,
+                        labelColor = LocalAppColors.current.textPrimary,
+                    ) {
+                        switchHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                        onSwitchAccount()
+                    }
+                }
                 val accountAddress by walletViewModel.address.collectAsState()
                 val backupPendingAddresses by walletViewModel.accountBackupStatus.pendingAddresses.collectAsState()
                 val backupOwed = accountAddress != null && accountAddress in backupPendingAddresses
@@ -9255,10 +8709,10 @@ fun SettingsScreen(
             }
 
             if (sectionKey == "appearance") {
-                // iOS customizationPage: one section - the three pickers, Show Fee Estimate and Show
+                // iOS customizationPage: one section - the two pickers, Show Fee Estimate and Show
                 // Profile Badge (no ending switch since iOS 522fd9f4: names are always bare).
                 SettingsFormSection(title = null, first = true) {
-                    // Theme / Language / Currency are shared with the accounts screen's App
+                    // Language / Currency are shared with the accounts screen's App
                     // Settings (iOS AppWideCustomizationPickers); the fee estimate belongs to this
                     // account's Settings only.
                     AppWideCustomizationPickers(walletViewModel)
@@ -9355,10 +8809,8 @@ fun SettingsScreen(
                 // Posts before). Chats, groups and public chats are switched on their own screens.
                 SoundNotificationSection(settingsViewModel)
                 WalletNotificationSection(settingsViewModel)
-                // Posts' kinds (iOS 148a5331); public chats keep their own bells, in each room. Gone
-                // with Posts switched off (iOS 09c9e601).
-                val notificationsPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
-                if (notificationsPostsOn) PostsNotificationSection()
+                // Posts' kinds (iOS 148a5331); public chats keep their own bells, in each room.
+                PostsNotificationSection()
             }
 
             if (sectionKey == "chats") {
@@ -9386,10 +8838,8 @@ fun SettingsScreen(
                 if (showTippingSettings) {
                     KaPostsTippingSettingsScreen(onBack = { showTippingSettings = false })
                 }
-                // The cool down, Muted and Blocked; gone with Posts switched off (Appearance > Kaspa
-                // Hub), and Posts from the page's name with them (iOS a512e744 `postsOn`).
-                val chatsPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
-                if (chatsPostsOn) PostsSettingsSections()
+                // The cool down, Muted and Blocked. No switch for Posts itself (iOS 345a03c3, owner 2026-12-03).
+                PostsSettingsSections()
             }
 
             if (sectionKey == "storage") {
@@ -9426,31 +8876,38 @@ fun SettingsScreen(
                 val exportInFlight = exportChatHistoryState.status == ChatViewModel.ChatHistoryOpStatus.IN_PROGRESS
                 val importInFlight = importChatHistoryState.status == ChatViewModel.ChatHistoryOpStatus.IN_PROGRESS
                 // iOS reports these as toasts (the import's result in its modal), not as lines
-                // under the rows. Only results of a run started on this page are reported.
-                var exportArmed by remember { mutableStateOf(false) }
-                var importArmed by remember { mutableStateOf(false) }
-                LaunchedEffect(exportChatHistoryState.status) {
-                    when (exportChatHistoryState.status) {
-                        ChatViewModel.ChatHistoryOpStatus.IN_PROGRESS -> exportArmed = true
-                        ChatViewModel.ChatHistoryOpStatus.FAILED -> if (exportArmed) {
-                            exportArmed = false
-                            IosToasts.error(exportChatHistoryState.message ?: context.getString(R.string.export_failed))
+                // under the rows. Only results of a run started on this page are reported. Collected, not
+                // read from the drawn state: a file that fails at once (or while the file picker still
+                // covers K) went from running to failed between two draws and said nothing (iOS 345a03c3,
+                // audit 2026-12-03 L21).
+                LaunchedEffect(chatViewModel) {
+                    var exportArmed = false
+                    chatViewModel.exportState.collect { state ->
+                        when (state.status) {
+                            ChatViewModel.ChatHistoryOpStatus.IN_PROGRESS -> exportArmed = true
+                            ChatViewModel.ChatHistoryOpStatus.FAILED -> if (exportArmed) {
+                                exportArmed = false
+                                IosToasts.error(state.message ?: context.getString(R.string.export_failed))
+                            }
+                            else -> exportArmed = false
                         }
-                        else -> exportArmed = false
                     }
                 }
-                LaunchedEffect(importChatHistoryState.status) {
-                    when (importChatHistoryState.status) {
-                        ChatViewModel.ChatHistoryOpStatus.IN_PROGRESS -> importArmed = true
-                        ChatViewModel.ChatHistoryOpStatus.SUCCESS -> if (importArmed) {
-                            importArmed = false
-                            IosToasts.show(importChatHistoryState.message ?: context.getString(R.string.import_complete))
+                LaunchedEffect(chatViewModel) {
+                    var importArmed = false
+                    chatViewModel.importState.collect { state ->
+                        when (state.status) {
+                            ChatViewModel.ChatHistoryOpStatus.IN_PROGRESS -> importArmed = true
+                            ChatViewModel.ChatHistoryOpStatus.SUCCESS -> if (importArmed) {
+                                importArmed = false
+                                IosToasts.show(state.message ?: context.getString(R.string.import_complete))
+                            }
+                            ChatViewModel.ChatHistoryOpStatus.FAILED -> if (importArmed) {
+                                importArmed = false
+                                IosToasts.error(state.message ?: context.getString(R.string.import_failed))
+                            }
+                            else -> importArmed = false
                         }
-                        ChatViewModel.ChatHistoryOpStatus.FAILED -> if (importArmed) {
-                            importArmed = false
-                            IosToasts.error(importChatHistoryState.message ?: context.getString(R.string.import_failed))
-                        }
-                        else -> importArmed = false
                     }
                 }
                 // iOS chatHistorySection: two buttons, a spinner at the end of the one running, both
@@ -9489,7 +8946,7 @@ fun SettingsScreen(
                     })
                 }
 
-                // For when messages are missing. Tapping only opens the half sheet that asks; nothing
+                // For when messages are missing. Tapping only opens the panel that asks; nothing
                 // is wiped until a choice there (iOS 76aec44f; here from Settings, iOS a512e744).
                 val resyncPhase by chatViewModel.restoreCoordinator.phase.collectAsState()
                 val resyncInFlight = resyncPhase is com.kachat.app.services.BackupRestoreCoordinator.Phase.Running
@@ -9533,54 +8990,36 @@ fun SettingsScreen(
         }
     }
 
-    // Wipe-and-resync overlays, over the whole Storage page: its half sheet, the scoped-resync
+    // Wipe-and-resync overlays, over the whole Storage page: its panel, the scoped-resync
     // chat picker, and the same blocking progress modal the storage pages use for restores (the
     // coordinator owns the job in its own scope; the overlay is un-leavable while it runs).
     if (sectionKey == "storage") {
-        // A half sheet, like every other chooser in the app - and a destructive action is exactly
-        // where the consequence deserves a line of its own beside it. Three outcomes rather than a
-        // yes/no, so this builds its own rows instead of reusing ConfirmActionSheet.
-        if (showResyncScopeDialog) {
-            val syncTrouble by chatViewModel.syncTrouble.collectAsState()
-            ActionSheetContainer(
-                title = stringResource(R.string.wipe_resync_incoming) + "?",
-                subtitle = null,
-                onDismiss = { showResyncScopeDialog = false },
-            ) {
-                // Only while a sync is failing. It clears on its own after the next complete sync.
-                if (syncTrouble) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = LocalAppColors.current.warning, modifier = Modifier.size(18.dp))
-                        Text(
-                            stringResource(R.string.kachat_is_having_trouble_syncing_right_now),
-                            color = LocalAppColors.current.warning,
-                            fontSize = 13.sp,
-                        )
-                    }
-                }
-                ActionSheetRow(
-                    icon = Icons.Default.Sync,
-                    title = stringResource(R.string.resync_all_chats),
-                    subtitle = stringResource(R.string.resync_all_chats_subtitle),
-                ) {
-                    showResyncScopeDialog = false
-                    chatViewModel.wipeAndResyncIncomingMessages(null)
-                }
-                ActionSheetRow(
-                    icon = Icons.Default.Checklist,
-                    title = stringResource(R.string.resync_select_chats),
-                    subtitle = stringResource(R.string.resync_select_chats_subtitle),
-                ) {
-                    showResyncScopeDialog = false
-                    showResyncChatPicker = true
-                }
-                ActionSheetRow(
-                    icon = Icons.Default.Close,
-                    title = stringResource(R.string.cancel),
-                    subtitle = stringResource(R.string.resync_cancel_subtitle),
-                ) { showResyncScopeDialog = false }
-            }
-        }
+        // The app's panel, over the whole page (iOS 4b37172c `resyncChoices`; a half sheet before).
+        // Three outcomes rather than a yes/no, each saying what it does; a tap outside is Cancel.
+        val syncTrouble by chatViewModel.syncTrouble.collectAsState()
+        com.kachat.app.ui.components.PanelQuestion(
+            question = if (showResyncScopeDialog) com.kachat.app.ui.components.PanelMenu.Question(
+                stringResource(R.string.wipe_resync_incoming) + "?",
+                "",
+                // only while a sync is failing, in orange (audit 2026-12-05-2 L20); it clears on its own after the next complete sync
+                warning = if (syncTrouble) stringResource(R.string.kachat_is_having_trouble_syncing_right_now) else "",
+            ) else null,
+            choices = listOf(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.resync_all_chats), Icons.Default.Sync,
+                    hint = stringResource(R.string.resync_all_chats_subtitle), showsHint = true,
+                ) { chatViewModel.wipeAndResyncIncomingMessages(null) },
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.resync_select_chats), Icons.Default.Checklist,
+                    hint = stringResource(R.string.resync_select_chats_subtitle), showsHint = true,
+                ) { showResyncChatPicker = true },
+                com.kachat.app.ui.components.FloatingActionItem(
+                    stringResource(R.string.cancel), Icons.Default.Close,
+                    hint = stringResource(R.string.resync_cancel_subtitle), showsHint = true,
+                ),
+            ),
+            onDone = { showResyncScopeDialog = false },
+        )
         if (showResyncChatPicker) {
             ResyncChatPickerOverlay(
                 chatViewModel = chatViewModel,
@@ -9597,16 +9036,12 @@ fun SettingsScreen(
 
 }
 
-/** A Settings category page's inline title - iOS's `.navigationTitle` of each page. "Chats & Posts"
- *  is "Chats" with Posts switched off (iOS a512e744 `chatsPageTitle`). */
+/** A Settings category page's inline title - iOS's `.navigationTitle` of each page. */
 @Composable
 private fun settingsSectionTitle(sectionKey: String): String = when (sectionKey) {
     "account" -> stringResource(R.string.a51settings_account)
     "notifications" -> stringResource(R.string.notifications)
-    "chats" -> {
-        val postsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
-        stringResource(if (postsOn) R.string.a51settings_chats_and_posts else R.string.chats)
-    }
+    "chats" -> stringResource(R.string.a51settings_chats_and_posts)
     "appearance" -> stringResource(R.string.appearance)
     "storage" -> stringResource(R.string.storage)
     "advanced" -> stringResource(R.string.a51settings_advanced)
@@ -10044,29 +9479,14 @@ fun <T> SettingsPickerItem(
 }
 
 /**
- * iOS's `AppWideCustomizationPickers`: Theme, Language and Currency as menu Pickers, shared by
+ * iOS's `AppWideCustomizationPickers`: Language and Currency as menu Pickers, shared by
  * Settings > Appearance and the accounts screen's App Settings (one source of truth).
  */
 @Composable
 fun AppWideCustomizationPickers(walletViewModel: WalletViewModel) {
-    val appearance by walletViewModel.appearance.collectAsState()
     val currencyCode by walletViewModel.currency.collectAsState()
     var language by remember { mutableStateOf(currentAppLanguage()) }
 
-    SettingsPickerItem(
-        label = stringResource(R.string.a51settings_theme),
-        options = com.kachat.app.models.AppAppearance.entries,
-        selected = appearance,
-        optionLabel = {
-            when (it) {
-                com.kachat.app.models.AppAppearance.SYSTEM -> stringResource(R.string.appearance_system)
-                com.kachat.app.models.AppAppearance.LIGHT -> stringResource(R.string.appearance_light)
-                com.kachat.app.models.AppAppearance.DARK -> stringResource(R.string.appearance_dark)
-            }
-        },
-        onSelect = { walletViewModel.setAppearance(it) },
-    )
-    SettingsDivider()
     SettingsPickerItem(
         label = stringResource(R.string.language),
         options = AppLanguage.entries,
@@ -10149,7 +9569,7 @@ private fun AccountAboutDivider() {
 }
 
 @Composable
-fun SettingsSwitchItem(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit = {}) {
+fun SettingsSwitchItem(label: String, checked: Boolean, icon: ImageVector? = null, onCheckedChange: (Boolean) -> Unit = {}) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -10158,6 +9578,10 @@ fun SettingsSwitchItem(label: String, checked: Boolean, onCheckedChange: (Boolea
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+            Spacer(modifier = Modifier.width(16.dp))
+        }
         Text(
             text = label,
             color = LocalAppColors.current.textPrimary,
@@ -11868,11 +11292,6 @@ fun QrPageSheet(onDismiss: () -> Unit, white: Boolean, content: @Composable () -
     }
 }
 
-/** True while a white page shows over a tab - the dock draws its glass light then. */
-object DockOverLightPage {
-    var active by mutableStateOf(false)
-}
-
 /** How many pages iOS presents over its tab bar (a sheet, a fullScreenCover) are drawn in place on
  *  a route with the dock - see [CoverDock]. The dock steps aside while there are any. */
 object DockCover {
@@ -11896,13 +11315,6 @@ fun CoverDock() {
  */
 @Composable
 fun PushedQrPage(visible: Boolean, white: Boolean, onBack: () -> Unit, content: @Composable () -> Unit) {
-    // The dock's glass goes light over the white page, as iOS's tab bar does.
-    if (visible && white) {
-        DisposableEffect(Unit) {
-            DockOverLightPage.active = true
-            onDispose { DockOverLightPage.active = false }
-        }
-    }
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
         enter = androidx.compose.animation.slideInHorizontally { it },
@@ -12101,26 +11513,29 @@ fun CreateChatScreen(
     // when that sheet's Done is tapped (iOS AddContactView, owner 2026-11-24).
     var groupProgress by remember { mutableStateOf<com.kachat.app.models.GroupActionProgress?>(null) }
     var createdGroupId by remember { mutableStateOf<String?>(null) }
+    // The app's panel (iOS b4ca4a7b `createGroupNote`, audit 2026-12-05-2 L18; a half sheet before):
+    // the name, the members and the fee, then the progress of every step.
     if (showCreateGroupConfirm) {
         val k = selectedMemberAddresses.size
         val txCount = k + 1
         val fee = chatViewModel.estimateGroupControlTxFeeSompi(1600) * txCount
-        // A half sheet in place of the alert; the group is made once it has gone down.
-        GroupActionConfirmSheet(
-            title = stringResource(R.string.create_group),
-            message = LocalContext.current.resources.getQuantityString(R.plurals.create_group_and_invite, k, groupName.trim(), k),
-            feeLine = stringResource(R.string.create_group_fee_estimate, com.kachat.app.repository.ChatRepository.formatKas(fee), KaspaUnit.symbol, txCount),
-            confirmTitle = stringResource(R.string.create),
-            onConfirm = {
-                createdGroupId = null
-                chatViewModel.createGroupChat(
-                    groupName,
-                    selectedMemberAddresses.toList(),
-                    photoHex = groupPhotoHex,
-                    onProgress = { groupProgress = it },
-                ) { groupId -> createdGroupId = groupId }
-            },
-            onDismiss = { showCreateGroupConfirm = false },
+        val message = LocalContext.current.resources.getQuantityString(R.plurals.create_group_and_invite, k, groupName.trim(), k)
+        val feeLine = stringResource(R.string.create_group_fee_estimate, com.kachat.app.repository.ChatRepository.formatKas(fee), KaspaUnit.symbol, txCount)
+        com.kachat.app.ui.components.PanelQuestion(
+            question = com.kachat.app.ui.components.PanelMenu.Question(stringResource(R.string.create_group), message + "\n\n" + feeLine),
+            choices = listOf(
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.create), Icons.Default.Groups) {
+                    createdGroupId = null
+                    chatViewModel.createGroupChat(
+                        groupName,
+                        selectedMemberAddresses.toList(),
+                        photoHex = groupPhotoHex,
+                        onProgress = { groupProgress = it },
+                    ) { groupId -> createdGroupId = groupId }
+                },
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+            ),
+            onDone = { showCreateGroupConfirm = false },
         )
     }
     groupProgress?.let { progress ->
@@ -12941,6 +12356,12 @@ fun ChatInfoScreen(
     // iOS presents User Info as a sheet holding a Form: the grouped sheet palette (#1C1C1E behind
     // #2C2C2E cards in dark), rounded top corners 10 below the status bar, the screen behind it
     // dimmed - see IosSheetPage.
+    // The Notifications choice, in the app's panel beside its row (iOS 4b37172c, owner 2026-12-05;
+    // a half sheet before); the overlay over the page draws it.
+    val notificationsMenu = remember { com.kachat.app.ui.components.PanelMenu() }
+    // where the Notifications row is, in the window: the panel grows out of it
+    val notificationsCardFrame = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
+    Box(Modifier.fillMaxSize()) {
     IosSheetPage(grouped = true) {
         // The sheet's inline bar: the title in headline, centred 38 below the sheet's top, its
         // buttons on 44pt glass capsules 16 in from each side. One screen for anyone's profile -
@@ -13043,7 +12464,7 @@ fun ChatInfoScreen(
                 },
                 savedContact = addressBookEntry != null,
                 onEditContact = { infoSheet = "addressBook" },
-                // This person's kachat.app profile link, the same link-only share your own Profile
+                // This person's https profile link, the same link-only share your own Profile
                 // uses: it previews with their name and avatar, opens a chat with them in KaChat,
                 // and offers the download to anyone without the app.
                 onShare = {
@@ -13138,15 +12559,67 @@ fun ChatInfoScreen(
                             icon = Icons.Default.Tag,
                         ) { infoSheet = "aliases" }
 
-                        InfoSectionCard(
-                            title = stringResource(R.string.notifications),
-                            icon = if (com.kachat.app.models.ContactNotificationMode.fromName(conversation?.contact?.notificationOverride) == com.kachat.app.models.ContactNotificationMode.OFF) {
-                                Icons.Outlined.NotificationsOff
-                            } else {
-                                Icons.Default.NotificationsNone
-                            },
-                            showDivider = false,
-                        ) { infoSheet = "notifications" }
+                        // Incoming Notifications for this person: the default, Off, No Sound or Sound,
+                        // the one in effect checked, in the app's panel beside the row (iOS 4b37172c
+                        // `openNotificationsMenu`; a half sheet before). Takes effect as it's picked.
+                        val notificationOverride = com.kachat.app.models.ContactNotificationMode
+                            .fromName(conversation?.contact?.notificationOverride)
+                        val notifSettings: com.kachat.app.viewmodels.SettingsViewModel = hiltViewModel()
+                        val defaultNotificationsOn by notifSettings.notificationsEnabled.collectAsState()
+                        val defaultSoundOn by notifSettings.notificationSoundEnabled.collectAsState()
+                        val defaultMode = com.kachat.app.models.ContactNotificationMode.globalDefault(defaultNotificationsOn, defaultSoundOn)
+                        // Written only when the choice changed (a room member's Default writes no
+                        // contact), and a refused add (one of your own accounts) says so (iOS
+                        // 5d9bb760 `applyNotificationMode`, audit 2026-12-01 M6).
+                        val notificationRefusal = stringResource(R.string.msg_own_account_not_saved)
+                        val pickNotificationMode: (com.kachat.app.models.ContactNotificationMode?) -> Unit = { mode ->
+                            if (mode != notificationOverride) {
+                                chatViewModel.updateContactNotificationOverride(contactId, mode) { saved ->
+                                    if (!saved) saveRefusal = notificationRefusal
+                                }
+                            }
+                        }
+                        val notificationChoices: List<Pair<com.kachat.app.models.ContactNotificationMode?, com.kachat.app.ui.components.FloatingActionItem>> = listOf(
+                            // iOS ChatInfoView: "Default (Sound)" - the row names what Default means now
+                            null to com.kachat.app.ui.components.FloatingActionItem(
+                                stringResource(R.string.notification_mode_default, stringResource(defaultMode.labelRes)), Icons.Default.Settings,
+                            ) { pickNotificationMode(null) },
+                            com.kachat.app.models.ContactNotificationMode.OFF to com.kachat.app.ui.components.FloatingActionItem(
+                                stringResource(R.string.notification_mode_off), Icons.Outlined.NotificationsOff,
+                            ) { pickNotificationMode(com.kachat.app.models.ContactNotificationMode.OFF) },
+                            com.kachat.app.models.ContactNotificationMode.NO_SOUND to com.kachat.app.ui.components.FloatingActionItem(
+                                stringResource(R.string.notification_mode_no_sound), Icons.Default.NotificationsNone,
+                            ) { pickNotificationMode(com.kachat.app.models.ContactNotificationMode.NO_SOUND) },
+                            com.kachat.app.models.ContactNotificationMode.SOUND to com.kachat.app.ui.components.FloatingActionItem(
+                                stringResource(R.string.notification_mode_sound), Icons.AutoMirrored.Filled.VolumeUp,
+                            ) { pickNotificationMode(com.kachat.app.models.ContactNotificationMode.SOUND) },
+                        )
+                        Box(
+                            Modifier.onGloballyPositioned {
+                                val at = it.positionInWindow()
+                                notificationsCardFrame[0] = androidx.compose.ui.geometry.Rect(
+                                    at.x, at.y, at.x + it.size.width, at.y + it.size.height,
+                                )
+                            }
+                        ) {
+                            InfoSectionCard(
+                                title = stringResource(R.string.notifications),
+                                icon = if (notificationOverride == com.kachat.app.models.ContactNotificationMode.OFF) {
+                                    Icons.Outlined.NotificationsOff
+                                } else {
+                                    Icons.Default.NotificationsNone
+                                },
+                                showDivider = false,
+                            ) {
+                                infoHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                notificationsMenu.open(
+                                    notificationChoices.map { it.second },
+                                    notificationChoices.indexOfFirst { it.first == notificationOverride }.takeIf { it >= 0 },
+                                    notificationsCardFrame[0],
+                                    com.kachat.app.ui.components.PanelMenu.Placement.CARD,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -13223,6 +12696,9 @@ fun ChatInfoScreen(
 
             Spacer(modifier = Modifier.height(100.dp))
         }
+    }
+    // the Notifications choice's panel, over the page (iOS 4b37172c)
+    com.kachat.app.ui.components.PanelMenuOverlay(notificationsMenu)
     }
 
     // Every section's half sheet, declared here so each can close over the locals the
@@ -13372,44 +12848,7 @@ fun ChatInfoScreen(
                 )
             }
 
-            if (infoSheet == "notifications") {
-                ActionSheetContainer(
-                    title = stringResource(R.string.notifications),
-                    subtitle = null,
-                    onDismiss = { infoSheet = null },
-                ) {
-                    val notificationOverride = com.kachat.app.models.ContactNotificationMode
-                        .fromName(conversation?.contact?.notificationOverride)
-                    val notifSettings: com.kachat.app.viewmodels.SettingsViewModel = hiltViewModel()
-                    val defaultNotificationsOn by notifSettings.notificationsEnabled.collectAsState()
-                    val defaultSoundOn by notifSettings.notificationSoundEnabled.collectAsState()
-                    val defaultMode = com.kachat.app.models.ContactNotificationMode.globalDefault(defaultNotificationsOn, defaultSoundOn)
-                    // iOS ChatInfoView: "Default (Sound)" - the row names what Default means now.
-                    // Written only when the choice changed (a room member's Default writes no
-                    // contact), and a refused add (one of your own accounts) says so (iOS
-                    // 5d9bb760 `applyNotificationMode`, audit 2026-12-01 M6).
-                    val notificationRefusal = stringResource(R.string.msg_own_account_not_saved)
-                    val pickNotificationMode: (com.kachat.app.models.ContactNotificationMode?) -> Unit = { mode ->
-                        if (mode != notificationOverride) {
-                            chatViewModel.updateContactNotificationOverride(contactId, mode) { saved ->
-                                if (!saved) saveRefusal = notificationRefusal
-                            }
-                        }
-                        infoSheet = null
-                    }
-                    SheetChoiceRow(label = stringResource(R.string.notification_mode_default, stringResource(defaultMode.labelRes)), selected = notificationOverride == null) {
-                        pickNotificationMode(null)
-                    }
-                    com.kachat.app.models.ContactNotificationMode.entries.forEach { mode ->
-                        SheetChoiceRow(
-                            label = stringResource(mode.labelRes),
-                            selected = notificationOverride == mode,
-                        ) {
-                            pickNotificationMode(mode)
-                        }
-                    }
-                }
-            }
+            // The Notifications choice is the app's panel beside its row now (iOS 4b37172c).
 
             // Why Save (or a notification choice) wasn't kept: one of your own accounts is never a
             // contact (iOS 5d9bb760 "Not Saved", audit 2026-12-01 M6).
@@ -13661,7 +13100,7 @@ internal fun ChatHeaderChipLayout(
                     .clip(pillShape)
                     // .ultraThinMaterial as it reads over the thread (sampled on the iPhone:
                     // #202020 on black); a solid stand-in, as Android cannot blur what lies under.
-                    .background(if (colors.isDark) Color(0xFF202020) else com.kachat.app.ui.theme.IosRegularMaterialLight)
+                    .background(Color(0xFF202020))
                     .border(0.5.dp, colors.textPrimary.copy(alpha = 0.12f), pillShape)
                     // Messages' header (iOS, owner 2026-11-24): a slim pill tucked just under a
                     // big photo
@@ -13780,6 +13219,8 @@ internal fun ChatComposerFieldDecoration(
     showPlaceholder: Boolean,
     /** Beside the text, on its last line, inside the bubble: the emoji button (iOS d1844582). */
     trailing: (@Composable () -> Unit)? = null,
+    /** What the field holds: a message sent from it flies from its text (iOS 7e0a520b `SendFlight`). */
+    text: String? = null,
     innerTextField: @Composable () -> Unit,
 ) {
     Row(
@@ -13789,15 +13230,22 @@ internal fun ChatComposerFieldDecoration(
     ) {
         // At least the button's height, so one line of text sits level with it.
         Box(modifier = Modifier.weight(1f).heightIn(min = if (trailing != null) 28.dp else 0.dp), contentAlignment = Alignment.CenterStart) {
+            // once the bubble has lifted off it (iOS 7e0a520b)
+            val placeholderAlpha = com.kachat.app.ui.components.rememberComposerPlaceholderAlpha(text)
             if (showPlaceholder) {
                 Text(
                     stringResource(R.string.message),
                     color = LocalAppColors.current.textTertiary,
                     style = chatComposerTextStyle(),
                     maxLines = 1,
+                    modifier = Modifier.graphicsLayer { alpha = placeholderAlpha() },
                 )
             }
-            innerTextField()
+            if (text != null) {
+                Box(Modifier.sendFlightField(text)) { innerTextField() }
+            } else {
+                innerTextField()
+            }
         }
         trailing?.invoke()
     }
@@ -13813,19 +13261,54 @@ internal fun chatComposerTextStyle(): androidx.compose.ui.text.TextStyle =
 internal fun Modifier.chatComposerFieldModifier(): Modifier = this.iosGlass(cornerRadius = 20.dp)
 
 /** The composer's "+" (iOS composerPlusMenu / plusMenu): a title3 plus in the accent colour on
- *  a 44 x 44 glassBackground(cornerRadius: 14). */
+ *  a 44 x 44 glassBackground(cornerRadius: 14). It opens the action button's panel above it (iOS
+ *  1de489f0): tap it, or hold it, slide to a choice and let go. [onOpen] puts the keyboard down first. */
 @Composable
-internal fun ChatComposerPlusButton(onClick: () -> Unit) {
+internal fun ChatComposerPlusButton(
+    menu: com.kachat.app.ui.components.PanelMenu,
+    onOpen: () -> Unit,
+    items: List<com.kachat.app.ui.components.FloatingActionItem>,
+) {
+    val label = stringResource(R.string.composer_more_options)
+    // A row's line changed while the panel is up (Send Dollars' balance came in): the open panel's rows
+    // are drawn again (iOS b4ca4a7b `PanelMenu.refresh`, audit 2026-12-05-2 M10).
+    val latestItems by rememberUpdatedState(items)
+    val rowLines = items.flatMap { item -> listOf(item.hint) + item.next.orEmpty().map { it.hint } }
+    LaunchedEffect(rowLines) { menu.refresh(latestItems) }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .panelMenuPress(menu, com.kachat.app.ui.components.PanelMenu.Placement.ABOVE, label = label, onOpen = onOpen) { items }
             .size(44.dp)
-            .iosGlass(cornerRadius = 14.dp)
-            .clickable(onClick = onClick),
+            .iosGlass(cornerRadius = 14.dp),
     ) {
-        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.composer_more_options), tint = KaspaTeal, modifier = Modifier.size(26.dp))
+        Icon(Icons.Default.Add, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(26.dp))
     }
 }
+
+/** Play Chess' time controls, in the + panel itself (iOS 345a03c3 `chessItems`). Casual starts with none:
+ *  the invite then leaves the clock's fields out, which is the exact legacy wire shape, so casual games
+ *  with older contacts stay byte-compatible. */
+@Composable
+private fun chessTimeControlItems(start: (minutes: Int?, increment: Int?) -> Unit): List<com.kachat.app.ui.components.FloatingActionItem> =
+    listOf(
+        com.kachat.app.ui.components.FloatingActionItem(
+            stringResource(R.string.chess_tc_3_2_blitz), Icons.Default.Timer, stringResource(R.string.chess_tc_3_2_subtitle),
+            startsGroup = true, showsHint = true,
+        ) { start(3, 2) },
+        com.kachat.app.ui.components.FloatingActionItem(
+            stringResource(R.string.chess_tc_2_1_bullet), Icons.Default.Timer, stringResource(R.string.chess_tc_2_1_subtitle),
+            showsHint = true,
+        ) { start(2, 1) },
+        com.kachat.app.ui.components.FloatingActionItem(
+            stringResource(R.string.chess_tc_1_1_bullet), Icons.Default.Timer, stringResource(R.string.chess_tc_1_1_subtitle),
+            showsHint = true,
+        ) { start(1, 1) },
+        com.kachat.app.ui.components.FloatingActionItem(
+            stringResource(R.string.chess_tc_casual), Icons.Default.Apps, stringResource(R.string.chess_tc_no_timer),
+            isChess = true, showsHint = true,
+        ) { start(null, null) },
+    )
 
 /** One selectable value inside a half sheet - the picker rows that used to be a pushed screen. */
 @Composable
@@ -13844,74 +13327,3 @@ private fun SheetChoiceRow(label: String, selected: Boolean, onClick: () -> Unit
         if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = KaspaTeal)
     }
 }
-
-/**
- * The floating +'s half sheet on Manage Addresses (iOS 824a30bb `newAddressSheet`, owner
- * 2026-11-26, in place of the Address Actions sheet): Regular Address or Quantum-Protected Address,
- * both saying what they're for, and the warning repeats that kUSDT can't go to or from a
- * quantum-protected one.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ManageAddressesNewAddressSheet(
-    /** Regular (false) or quantum-protected (true). */
-    onGenerate: (quantum: Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    com.kachat.app.ui.theme.IosSheetColors {
-        val colors = LocalAppColors.current
-        ModalBottomSheet(
-            scrimColor = com.kachat.app.ui.theme.IosSheetScrim,
-            modifier = Modifier.iosFloatingSheet(),
-            shape = IosFloatingSheetShape,
-            tonalElevation = com.kachat.app.ui.theme.IosSheetTonalElevation,
-            windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
-            onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.background,
-        ) {
-            // The sheet runs down behind the navigation bar, as iOS's does behind the home indicator;
-            // its content stays above it.
-            Column(Modifier.navigationBarsPadding()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(R.string.addrcard_new_address),
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                    )
-                    ActionSheetRow(
-                        icon = Icons.Default.AddCircleOutline,
-                        title = stringResource(R.string.addrcard_regular_address),
-                        subtitle = stringResource(R.string.addrcard_regular_address_subtitle),
-                        onClick = { onGenerate(false) },
-                    )
-                    ActionSheetRow(
-                        icon = Icons.Outlined.Shield,
-                        title = stringResource(R.string.addrcard_quantum_protected_address),
-                        subtitle = stringResource(R.string.addrcard_quantum_protected_address_subtitle),
-                        onClick = { onGenerate(true) },
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = colors.warning, modifier = Modifier.size(16.dp).padding(top = 1.dp))
-                        Text(
-                            stringResource(R.string.addrcard_no_kusdt_on_quantum),
-                            color = colors.warning,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-

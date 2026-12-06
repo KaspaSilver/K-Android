@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift Requests, the pot and its services (iOS b4ca4a7b GiftRequestPot.swift, ExplorerModels.swift). -->
+<resources>
+    <string name="grcoreb4_message_too_long">Tin nhắn của bạn quá dài. Hãy rút ngắn và thử lại.</string>
+    <string name="grcoreb4_busy">Hiện có rất nhiều người đang xin. Hãy thử lại sau một phút.</string>
+    <string name="grcoreb4_own_link">Đây là liên kết xin quà của chính bạn.</string>
+    <string name="grcoreb4_already_asked">Bạn đã xin quà bằng liên kết này rồi.</string>
+    <string name="grcoreb4_phone_records">K không đọc được dữ liệu của điện thoại này. Hãy mở khóa điện thoại và thử lại.</string>
+    <string name="grcoreb4_request_sent">Đã gửi yêu cầu quà</string>
+    <string name="grcoreb4_request_went_out">Yêu cầu quà của bạn đã được gửi. Nếu họ gửi Kaspa cho bạn, bạn sẽ nhận được thông báo.</string>
+    <string name="grcoreb4_taken_out_of_a_request_pot">Đã rút khỏi một quỹ yêu cầu</string>
+</resources>

@@ -79,9 +79,7 @@ class Swap5d9Test {
     @Test
     fun `Swap's address steps can go back, with keys of their own`() {
         assertTrue(SwapStep.KusdtAddress.canGoBack)
-        assertTrue(SwapStep.SellFrom.canGoBack)
         assertEquals("kusdtAddress", SwapStep.KusdtAddress.key)
-        assertEquals("sellFrom", SwapStep.SellFrom.key)
     }
 
     // M3: a K send still going out is waited out, at most 4 times

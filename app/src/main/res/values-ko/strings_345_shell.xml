@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > Account > Switch Account, the kUSDT guide (iOS 345a03c3, audit 2026-12-03 M11, L18) -->
+    <string name="shell345_switch_account">계정 전환</string>
+    <string name="shell345_kusdt_guide_swapping">KAS와 kUSDT를 스왑하려면 지갑 탭에서 거래, 스왑을 차례로 누르세요. 풀에 추가하려면 kUSDT 관리 화면에서 Trestly 열기를 누르세요. 선택한 주소에 연결된 Trestly 사이트가 K 안에서 열립니다.</string>
+    <string name="shell345_token_empty">새 주소로 받거나 지갑 탭에서 거래, 스왑을 차례로 누르세요.</string>
+</resources>

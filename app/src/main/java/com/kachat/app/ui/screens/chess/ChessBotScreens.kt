@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
@@ -80,6 +81,9 @@ import com.kachat.app.ui.screens.ChessPieceGlyph
 import com.kachat.app.ui.screens.ChessLightSquareColor
 import com.kachat.app.ui.screens.ChessDarkSquareColor
 import com.kachat.app.ui.screens.ActionSheetContainer
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelQuestion
 
 // Play > Bots (iOS ChessBotsView / ChessBotGameView, c3c04a1, ddec987): the ladder of five bots, one
 // bot's page, and a game against it. The rules and the stamp on chain are ChessBotGame's.
@@ -722,52 +726,31 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
         )
     }
 
-    // One sheet behind Resign - and behind the back button while the game is on, where leaving
-    // means resigning.
-    if (showResignConfirm || showLeaveWarning) {
-        val leaving = showLeaveWarning
+    // Resign, and the back button while the game is on, ask in the app's panel (iOS 4b37172c; half
+    // sheets before); a tap outside stays.
+    for (leaving in listOf(false, true)) {
+        val shown = if (leaving) showLeaveWarning else showResignConfirm
         // One whole text per case, so a translation can order it as its language needs (iOS 077d777).
         val consequence = if (leaving) {
             ChessText.format("If you leave, you resign the game. It counts as a loss against %s, and the result goes on Kaspa in one transaction.", bot.name)
         } else {
             ChessText.format("It counts as a loss against %s, and the result goes on Kaspa in one transaction.", bot.name)
         }
-        val dismiss = { showResignConfirm = false; showLeaveWarning = false }
-        ActionSheetContainer(
-            title = ChessText.string(if (leaving) "Leave the game?" else "Resign this game?"),
-            subtitle = null,
-            onDismiss = dismiss,
-        ) {
-            Icon(
-                if (leaving) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.Flag,
-                contentDescription = null, tint = colors.danger,
-                modifier = Modifier.size(34.dp).align(Alignment.CenterHorizontally),
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                consequence,
-                color = colors.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.danger)
-                    .clickable {
-                        dismiss()
-                        game.resign()
-                        if (leaving) navController.popBackStack()
-                    }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(ChessText.string(if (leaving) "Resign and leave" else "Resign"), color = Color.White, fontWeight = FontWeight.SemiBold) }
-            Spacer(Modifier.height(10.dp))
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surfaceVariant)
-                    .clickable { dismiss() }.padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(ChessText.string(if (leaving) "Stay" else "Keep playing"), color = colors.textPrimary, fontWeight = FontWeight.SemiBold) }
-            Spacer(Modifier.height(8.dp))
-        }
+        PanelQuestion(
+            question = if (shown) PanelMenu.Question(ChessText.string(if (leaving) "Leave the game?" else "Resign this game?"), consequence) else null,
+            choices = listOf(
+                FloatingActionItem(
+                    ChessText.string(if (leaving) "Resign and leave" else "Resign"),
+                    if (leaving) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.Flag,
+                    isDestructive = true,
+                ) {
+                    game.resign()
+                    if (leaving) navController.popBackStack()
+                },
+                FloatingActionItem(ChessText.string(if (leaving) "Stay" else "Keep playing"), Icons.Default.Close),
+            ),
+            onDone = { if (leaving) showLeaveWarning = false else showResignConfirm = false },
+        )
     }
 }
 

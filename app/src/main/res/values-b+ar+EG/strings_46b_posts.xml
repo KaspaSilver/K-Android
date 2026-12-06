@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">البوست ده اتلغى على السيرفر، علشان كده مش هيتنشر.</string>
     <string name="posts46_changes_in_drafts">تغييراتك اتحفظت في المسودات.</string>
     <string name="posts46_changes_in_account_drafts">تغييراتك اتحفظت في مسودات الحساب ده.</string>
-    <string name="posts46_turn_off_title">تقفل البوستات؟</string>
-    <string name="posts46_turn_off_button">اقفل البوستات</string>
-    <string name="posts46_turn_off_one">هيتلغى بوست واحد متجدول. نصه هيتحفظ في المسودات.</string>
-    <string name="posts46_turn_off_many">هيتلغى %1$d بوستات متجدولة. نصوصها هتتحفظ في المسودات.</string>
 </resources>

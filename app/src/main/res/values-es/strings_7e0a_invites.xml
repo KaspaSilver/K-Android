@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">Aún no hay ninguna invitación lista.</string>
+    <string name="inv7e_pot_too_low">El fondo común está muy bajo ahora. Tus invitaciones siguen guardadas.</string>
+    <string name="inv7e_network_busy">La red está ocupada. Tus invitaciones están a salvo. Inténtalo de nuevo en un momento.</string>
+    <string name="inv7e_invite_gone">Esta invitación ya no existe. Puede que se haya abierto o que haya vuelto al fondo.</string>
+    <string name="inv7e_own_invite">Esta es tu propia invitación. Envíasela a alguien nuevo.</string>
+    <string name="inv7e_opened_one">Ya se abrió una invitación en este teléfono. Son para gente nueva.</string>
+    <string name="inv7e_your_invite_was_opened">Tu invitación se abrió</string>
+    <string name="inv7e_someone_new_is_on_k">Alguien nuevo está en K gracias a ti.</string>
+    <string name="inv7e_invite_to_k">Invitación a K</string>
+    <string name="inv7e_sent_you_an_invite">Te envió una invitación</string>
+    <string name="inv7e_invite_link">Enlace de invitación</string>
+    <string name="inv7e_for_someone_new">Para alguien nuevo. El primero en abrirla la recibe.</string>
+    <string name="inv7e_invites">Invitaciones</string>
+    <string name="inv7e_history_invite_added">Añadido al fondo de invitaciones</string>
+    <string name="inv7e_history_invite_opened">Invitación abierta</string>
+    <string name="inv7e_not_new">Las invitaciones son para gente nueva. Ya tienes un nombre de usuario.</string>
+</resources>

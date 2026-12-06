@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">শুধু নাম বদলায়। লেনদেনগুলো যেখানে আছে সেখানেই থাকে।</string>
     <string name="kp_open_in_explorer">এক্সপ্লোরারে খুলুন</string>
     <string name="kp_open_trestly">Trestly খুলুন</string>
-    <string name="kp_opens_address_on_explorer">আপনার বেছে নেওয়া ব্লক এক্সপ্লোরারে এই ঠিকানাটি খোলে।</string>
     <string name="kp_opens_transaction_on_explorer">এই লেনদেনটি ব্লক এক্সপ্লোরারে খোলে।</string>
     <string name="kp_pool_shares">পুল শেয়ার</string>
     <string name="kp_portfolio_name_6d123">পোর্টফোলিওর নাম</string>
     <string name="kp_portfolio_value_37958">পোর্টফোলিওর মূল্য</string>
-    <string name="kp_public_half_for_anyone">এই ঠিকানার পাবলিক অংশ, যে চায় তার জন্য।</string>
     <string name="kp_range_1d">1D</string>
     <string name="kp_range_1m">1M</string>
     <string name="kp_range_1w">1W</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">ব্যবহৃত</string>
     <string name="kp_value_8dce1">মূল্য</string>
     <string name="kp_value_over_time_9c398">সময়ের সাথে মূল্য</string>
-    <string name="kp_view_public_key">পাবলিক কী দেখুন</string>
     <string name="kp_waiting_for_a_price_c88b2">দামের জন্য অপেক্ষা করা হচ্ছে...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">শুধু পর্যবেক্ষণ। এটি খরচ করতে পারে না, তবে এই অ্যাকাউন্টের প্রতিটি ঠিকানা প্রকাশ করে।</string>
     <string name="kp_which_address_should_trestly_use">Trestly কোন ঠিকানা ব্যবহার করবে?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">একটি ফাইল থেকে লেনদেন পড়ুন।</string>
     <string name="pnc_import_sub">আপনার Nextcloud থেকে একটি CSV ফাইল বেছে নিন।</string>
     <string name="portfolio">পোর্টফোলিও</string>
-    <string name="portfolio_add_chatting_address">চ্যাট ঠিকানা যোগ করুন</string>
-    <string name="portfolio_add_chatting_address_sub">আপনার চ্যাট ঠিকানার কেনা-বেচা এবং এর দেওয়া প্রতিটি নেটওয়ার্ক ফি।</string>
     <string name="portfolio_fees_count_loading">লেনদেন: %1$d। কিছু দাম এখনো লোড হচ্ছে।</string>
     <string name="portfolio_fees_count_priced">লেনদেন: %1$d, প্রতিদিনের দামে।</string>
     <string name="portfolio_fees_counted">. গণনা করা নেটওয়ার্ক ফি: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">লেনদেন</string>
     <string name="kp_compound_utxos_description_kc">এই ঠিকানার সব UTXO একটিতে মিলিয়ে দেয়, যাতে ভবিষ্যতে পাঠানোর সময় কম ইনপুট লাগে।</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">একই শব্দের আপনার অন্য অ্যাপগুলো একই kUSDT দেখায় ও পাঠাতে পারে। সোয়াপ এখানেই হয়।</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">KAS ও kUSDT অদলবদল করতে বা পুলে যোগ করতে ওয়ালেট ট্যাবে স্টেবলকয়েন সোয়াপ করুন ট্যাপ করে kUSDT বেছে নিন। Trestly-র নিজস্ব সাইট K-এর ভেতরে আপনার বেছে নেওয়া ঠিকানার সাথে যুক্ত হয়ে খোলে।</string>
     <string name="kp_more_stablecoins_will_show_here_kc">K আরও স্টেবলকয়েন যোগ করলে সেগুলো এখানে দেখাবে।</string>
     <string name="kp_on_trestly_inside_kachat_kc">Trestly-তে, K-এর ভেতরে</string>
     <string name="kp_reveals_next_unused_address_account_kc">এই অ্যাকাউন্টের পরের অব্যবহৃত ঠিকানাটি দেখায়।</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">বাছাই করা: %1$s (%2$dটি UTXO)</string>
     <string name="kp_something_went_wrong_kc">কিছু ভুল হয়েছে</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">এটি শুধুমাত্র K-এর ওয়াচ তালিকা থেকে এটি সরায়। এর KasSigner ডিভাইস বা এতে থাকা কোনো তহবিলের উপর কোনো প্রভাব নেই।</string>
-    <string name="kp_token_empty_state_swap_kc">নতুন ঠিকানায় নিন, অথবা ওয়ালেট ট্যাবের স্টেবলকয়েন সোয়াপ করুন থেকে কিনুন।</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly, K-কে বলছে:</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Trestly-র পুল কোড K-তে চালু হতে পারেনি।</string>
     <string name="kp_trestly_pool_note_kc">K-এর ভেতরে Trestly-র নিজস্ব কোড দিয়ে তৈরি ও যাচাই। পুল আগে বদলে কম দিলে K আবার জিজ্ঞেস করে; এই দামের 99%-এর কম কখনো নয়।</string>

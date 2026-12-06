@@ -42,7 +42,6 @@ import com.kachat.app.util.redactedForLog
 import com.kachat.app.util.MessageReaction
 import com.kachat.app.util.MessageReply
 import com.kachat.app.util.Schnorr
-import com.kachat.app.util.VoiceMessage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -352,6 +351,7 @@ class GroupRepository @Inject constructor(
 
     /** Best display name for a membership system line: live contact alias → Address Book name → roster snapshot name → short address. */
     private suspend fun groupMemberLabel(address: String, walletAddress: String, fallbackDisplayName: String?): String {
+        com.kachat.app.models.KaChatBot.name(address)?.let { return it } // a bot's own name (iOS 7e0a520b)
         val alias = try { database.contactDao().getContact(address, walletAddress)?.alias?.trim() } catch (e: Exception) { null }
         if (!alias.isNullOrEmpty()) return alias
         // A name saved in the Address Book, right after the contact alias (iOS 9ba6c8c).
@@ -375,6 +375,7 @@ class GroupRepository @Inject constructor(
      *  the group thread's sender labels resolve with, so a banner never regresses to a raw
      *  address for someone the UI names. */
     private suspend fun groupSenderLabel(senderAddress: String, walletAddress: String, group: GroupEntity): String {
+        com.kachat.app.models.KaChatBot.name(senderAddress)?.let { return it } // a bot's own name (iOS 7e0a520b)
         val alias = try { database.contactDao().getContact(senderAddress, walletAddress)?.alias?.trim() } catch (e: Exception) { null }
         if (!alias.isNullOrEmpty()) return alias
         val snap = membersOf(group).firstOrNull { it.address == senderAddress }?.displayName?.trim()
@@ -539,6 +540,12 @@ class GroupRepository @Inject constructor(
      * plaintext columns) and only the single preview message is ever decrypted.
      */
     data class GroupSummary(val latestMessage: GroupMessage?, val unreadCount: Int)
+
+    /** When something last happened in [group]: its newest stored message, else when it was made or
+     *  joined. The push registration puts the liveliest groups first (iOS 345a03c3, audit
+     *  2026-12-03 M14). */
+    suspend fun latestActivityAt(group: GroupEntity): Long =
+        database.groupDao().getLatestMessage(group.groupId, group.walletAddress).first()?.blockTimestamp ?: group.createdAt
 
     fun getGroupSummary(groupId: String, lastReadAt: Long?, isAdmin: Boolean): Flow<GroupSummary> {
         return walletManager.activeAddressFlow.flatMapLatest { address ->
@@ -1054,14 +1061,24 @@ class GroupRepository @Inject constructor(
      * Reusing the exact envelope shape means [com.kachat.app.ui.screens.ImageBubble]/
      * [com.kachat.app.util.ImageMessage] render it with no changes.
      */
-    suspend fun sendGroupImage(imageBytes: ByteArray, groupId: String, fileName: String = "photo.jpg", mimeType: String = "image/jpeg"): String {
+    suspend fun sendGroupImage(
+        imageBytes: ByteArray,
+        groupId: String,
+        fileName: String = "photo.jpg",
+        mimeType: String = "image/jpeg",
+        owner: String? = null,
+        /** The reply it's sent in, around the one message a small photo goes as; parts never are one. */
+        wrap: (String) -> String = { it },
+    ): String {
         // Bigger than one transaction carries (Medium, High): its chunks, as one multi-part
         // photo (iOS 7c5c22e3).
         val chunks = com.kachat.app.util.PhotoPolicy.chunks(imageBytes, forGroup = true)
-        if (chunks.size > 1) return sendGroupMediaParts(chunks, groupId, mimeType)
+        if (chunks.size > 1) return sendGroupMediaParts(chunks, groupId, mimeType, owner)
         val base64 = android.util.Base64.encodeToString(imageBytes, android.util.Base64.NO_WRAP)
         val json = com.kachat.app.util.ImageMessage.encode(fileName = fileName, sizeBytes = imageBytes.size.toLong(), base64Image = base64, mimeType = mimeType)
-        return sendGroupMessage(json, groupId)
+        // decoded first, so the photo flies in and not its placeholder (iOS fb6829bf `MediaFile.prime`)
+        com.kachat.app.ui.screens.primeSentPhoto(json, imageBytes)
+        return sendGroupMessage(wrap(json), groupId, owner = owner)
     }
 
     /**
@@ -1077,10 +1094,11 @@ class GroupRepository @Inject constructor(
      *   resends only the failed parts.
      * Returns the first part's txId.
      */
-    suspend fun sendGroupMediaParts(parts: List<ByteArray>, groupId: String, mimeType: String): String {
+    suspend fun sendGroupMediaParts(parts: List<ByteArray>, groupId: String, mimeType: String, owner: String? = null): String {
         if (parts.size !in 2..com.kachat.app.util.VoicePartTag.MAX_PARTS || parts.any { it.isEmpty() }) {
             throw IllegalStateException("Audio file is empty")
         }
+        owner?.let(::refuseIfAccountChanged)
         val walletAddress = walletManager.getAddress()
         database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
         val isPhoto = mimeType.lowercase().startsWith("image/")
@@ -1104,6 +1122,10 @@ class GroupRepository @Inject constructor(
             val available = walletService.balance.value
             if (available < required) throw IllegalStateException("Insufficient funds: Needed $required, have $available")
         }
+        // After the group messages sent before it (audit 2026-12-05 L10); that, and the work above,
+        // took a while: never this account's parts in another's group (iOS f5def5c8, audit M5).
+        waitForShownSends()
+        refuseIfAccountChanged(owner ?: walletAddress)
         val privateKey = walletManager.getPrivateKeyBytes()
         val senderXOnlyPub = Schnorr.publicKeyXOnly(privateKey)
         val senderId = GroupCipher.deriveSenderId(walletAddress)
@@ -1156,16 +1178,43 @@ class GroupRepository @Inject constructor(
     }
 
     /** Sends a voice message to the group - same envelope/reuse rationale as [sendGroupImage]. */
-    suspend fun sendGroupAudio(audioBytes: ByteArray, groupId: String, fileName: String = "voice.webm", mimeType: String = "audio/webm"): String {
+    suspend fun sendGroupAudio(
+        audioBytes: ByteArray,
+        groupId: String,
+        fileName: String = "voice.webm",
+        mimeType: String = "audio/webm",
+        owner: String? = null,
+        wrap: (String) -> String = { it },
+    ): String {
         val base64 = android.util.Base64.encodeToString(audioBytes, android.util.Base64.NO_WRAP)
         val json = com.kachat.app.util.VoiceMessage.encode(fileName = fileName, sizeBytes = audioBytes.size.toLong(), base64Audio = base64, mimeType = mimeType)
-        return sendGroupMessage(json, groupId)
+        return sendGroupMessage(wrap(json), groupId, owner = owner)
     }
 
     /** One group message: sealed, on screen as pending, then sent. [feeRateOverride]: the fee
-     *  pill's custom fee, text only (iOS `sendGroupMessage(feeOverride:)`). */
-    suspend fun sendGroupMessage(text: String, groupId: String, feeRateOverride: Long? = null): String =
-        sealAndSendGroupMessage(text, groupId, walletManager.getAddress(), retryOfTxId = null, feeRateOverride = feeRateOverride)
+     *  pill's custom fee, text only (iOS `sendGroupMessage(feeOverride:)`). [owner]: the account it
+     *  was sent from, where something slow came first; refused from any other (iOS 7d1617b9, audit
+     *  2026-12-04 M9). Throws [GroupNotSealedException] when it was never sealed (nothing sent or
+     *  kept). Goes out in the order it was sent, after the ones before it ([shownSends]). */
+    suspend fun sendGroupMessage(text: String, groupId: String, feeRateOverride: Long? = null, owner: String? = null): String {
+        val from = owner ?: walletManager.getAddress()
+        return shownSends.withLock {
+            sealAndSendGroupMessage(text, groupId, from, retryOfTxId = null, feeRateOverride = feeRateOverride)
+        }
+    }
+
+    /**
+     * The group messages sent from the chat (texts, photos, voice notes), one at a time in the
+     * order they were sent: whatever waits before one is sealed, the next never overtakes it. The
+     * long notes, reactions and edits sent after one wait for it ([waitForShownSends]). Fair, so
+     * first come, first served (iOS f5def5c8 `shownSends`, audit 2026-12-05 L10).
+     */
+    private val shownSends = kotlinx.coroutines.sync.Mutex()
+
+    /** Once every group message sent before now has gone out, or failed (iOS f5def5c8). */
+    private suspend fun waitForShownSends() {
+        shownSends.withLock { }
+    }
 
     /** Group rows being resent right now ("wallet|txId"), so a second Retry tap does nothing
      *  (iOS 83806b3d `retryingGroupMessageIds`). */
@@ -1225,14 +1274,16 @@ class GroupRepository @Inject constructor(
         }
     }
 
-    /**
-     * [retryOfTxId]: the failed row a Retry is re-sending, already claimed back to pending
-     * ([retryGroupMessages]). It is reused as the placeholder, then swapped for the real row on
-     * success or flipped to failed again - so a retry never leaves the failed bubble behind next
-     * to a new one. The message is re-encrypted under a fresh msg_id either way; a msg_id is never
-     * reused. [walletAddress] is the account the send was made in.
-     */
-    private suspend fun sealAndSendGroupMessage(text: String, groupId: String, walletAddress: String, retryOfTxId: String?, feeRateOverride: Long?): String {
+    /** One group message sealed under a freshly reserved msg_id, not yet stored or sent. */
+    private class SealedGroupMessage(
+        val bag: GroupBag,
+        val senderId: ByteArray,
+        val msgId: ByteArray,
+        val ciphertext: ByteArray,
+        val payloadString: String,
+    )
+
+    private suspend fun sealGroupMessage(text: String, groupId: String, walletAddress: String): SealedGroupMessage {
         refuseIfAccountChanged(walletAddress)
         database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
         // Reserve the next counter BEFORE building/sending, atomically against every other send
@@ -1256,6 +1307,32 @@ class GroupRepository @Inject constructor(
         val signature = GroupCipher.sign(GroupCipher.buildMessageSigningPayload(aad, ciphertext), privateKey)
         val blindedGroupId = GroupCipher.deriveBlindedGroupId(blindingKey, senderXOnlyPub)
         val payloadString = GroupCipher.buildGroupMessagePayload(blindedGroupId, bag.currentEpoch, senderId, senderXOnlyPub, msgId, ciphertext, signature)
+        return SealedGroupMessage(bag, senderId, msgId, ciphertext, payloadString)
+    }
+
+    /**
+     * [retryOfTxId]: the failed row a Retry is re-sending, already claimed back to pending
+     * ([retryGroupMessages]). It is reused as the placeholder, then swapped for the real row on
+     * success or flipped to failed again - so a retry never leaves the failed bubble behind next
+     * to a new one. The message is re-encrypted under a fresh msg_id either way; a msg_id is never
+     * reused. [walletAddress] is the account the send was made in.
+     */
+    private suspend fun sealAndSendGroupMessage(text: String, groupId: String, walletAddress: String, retryOfTxId: String?, feeRateOverride: Long?): String {
+        // A new message that wasn't sealed was neither sent nor kept: the composer can have it
+        // back (iOS f5def5c8 `NotSealedError`, audit 2026-12-05 L9). A Retry's row stays as it was.
+        val sealed = try {
+            sealGroupMessage(text, groupId, walletAddress)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (retryOfTxId != null) throw e
+            throw GroupNotSealedException(e)
+        }
+        val bag = sealed.bag
+        val senderId = sealed.senderId
+        val msgId = sealed.msgId
+        val ciphertext = sealed.ciphertext
+        val payloadString = sealed.payloadString
 
         val nowMs = System.currentTimeMillis()
         val pendingId: String
@@ -1311,6 +1388,10 @@ class GroupRepository @Inject constructor(
      */
     suspend fun sendGroupReaction(targetTxId: String, groupId: String, emoji: String, action: String) {
         val walletAddress = walletManager.getAddress()
+        // after the group messages sent before it (iOS f5def5c8, audit 2026-12-05 L10), never
+        // from an account switched to meanwhile
+        waitForShownSends()
+        refuseIfAccountChanged(walletAddress)
         database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
         // Reserve the next counter BEFORE building/sending, atomically against every other send
         // (GroupSecretStore.reserveNextCounter): a msg_id must never be reused, even if the send
@@ -1387,7 +1468,13 @@ class GroupRepository @Inject constructor(
         val clean = text.trim()
         if (clean.isEmpty()) return
         val walletAddress = walletManager.getAddress()
+        // after the group messages sent before it (iOS f5def5c8, audit 2026-12-05 L10), never
+        // from an account switched to meanwhile
+        waitForShownSends()
+        refuseIfAccountChanged(walletAddress)
         database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
+        // only a message of this very group (iOS 7d1617b9, audit 2026-12-04 H2)
+        if (database.groupDao().getMessage(targetTxId, walletAddress).let { it != null && it.groupId != groupId }) return
         // Reserve the next counter BEFORE building/sending, atomically against every other send
         // (GroupSecretStore.reserveNextCounter): a msg_id must never be reused, even if the send
         // itself later fails, and the bag it returns is the one to encrypt under.
@@ -1729,7 +1816,9 @@ class GroupRepository @Inject constructor(
                                 groupId = group.groupId,
                                 title = group.name,
                                 text = bannerText,
-                                dedupeTxId = txId
+                                dedupeTxId = txId,
+                                sender = senderAddress,
+                                senderName = groupSenderLabel(senderAddress, walletAddress, group),
                             )
                         } else {
                             // Deliberate silence (muted reactor, or mentions-only group with a
@@ -1828,7 +1917,10 @@ class GroupRepository @Inject constructor(
                     val laterPart = partKey != null && !notificationHelper.claimPartBanner(partKey, txId)
                     val bannerText = if (laterPart) null else groupMessageBannerText(group, senderAddress, walletAddress, plaintext)
                     if (bannerText != null) {
-                        notificationHelper.showGroup(group.groupId, group.name, bannerText, dedupeTxId = txId)
+                        notificationHelper.showGroup(
+                            group.groupId, group.name, bannerText, dedupeTxId = txId,
+                            sender = senderAddress, senderName = groupSenderLabel(senderAddress, walletAddress, group),
+                        )
                     } else {
                         // Deliberate silence (muted sender, or mentions-only group and this message
                         // neither mentions us nor replies to us). Claim the txId anyway so a racing
@@ -1845,7 +1937,8 @@ class GroupRepository @Inject constructor(
 
     /**
      * What a group message's banner says, or null when this group's notification rules keep it
-     * quiet - one rule for both banner sources, the FCM handler and (with no push) the sync.
+     * quiet - one rule for both banner sources, the FCM handler and (with no push) the sync. Its
+     * title is the sender, so it doesn't name them (iOS bbb15042, owner 2026-12-03).
      */
     private suspend fun groupMessageBannerText(group: GroupEntity, senderAddress: String, walletAddress: String, plaintext: String): String? {
         // Muting still lets the message show up in the thread (getMessages isn't filtered on mute,
@@ -1864,19 +1957,12 @@ class GroupRepository @Inject constructor(
         val isReplyToMe = MessageReply.parseOrNull(plaintext)?.replyToSender == walletAddress
         // Silent wins over everything else.
         if (silent || isMuted || (mentionsOnly && !mentionsMe && !isReplyToMe)) return null
-        // alias > KNS primary domain > roster snapshot > short address - see groupSenderLabel;
-        // same chain the reaction banner and the chat cards use.
-        val senderLabel = groupSenderLabel(senderAddress, walletAddress, group)
-        return when {
-            VoiceMessage.parseOrNull(plaintext) != null -> com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_sent_voice, senderLabel)
-            ImageMessage.parseOrNull(plaintext) != null -> com.kachat.app.util.tr(com.kachat.app.R.string.sent_a_photo, senderLabel)
-            // A reply says its own words, a payment request link is a card in the chat, and any
-            // other envelope gets its placeholder: the same rule as a 1:1 banner (iOS
-            // NotificationService.unwrapReplyText).
-            // "@kaspa:qq…" mentions (the group wire format) read as names (iOS NotificationService
-            // `mentionsAsNames`, 2026-11-24).
-            else -> "$senderLabel: ${mentionsAsNames(com.kachat.app.util.dmNotificationText(plaintext, notificationHelper.dmNotificationLabels()), walletAddress)}"
-        }
+        // A reply says its own words, a payment request or gift link is a card in the chat, and any
+        // other envelope gets its placeholder: the same rule as a 1:1 banner (iOS
+        // NotificationService.unwrapReplyText).
+        // "@kaspa:qq…" mentions (the group wire format) read as names (iOS NotificationService
+        // `mentionsAsNames`, 2026-11-24).
+        return mentionsAsNames(com.kachat.app.util.dmNotificationText(plaintext, notificationHelper.dmNotificationLabels()), walletAddress)
     }
 
     /** Group text's `@<address>` mentions as the name this phone knows each one by: a contact's
@@ -1884,16 +1970,17 @@ class GroupRepository @Inject constructor(
      *  (iOS NotificationService `mentionsAsNames`). */
     private suspend fun mentionsAsNames(text: String, walletAddress: String): String =
         com.kachat.app.util.UsernameMention.mentionsAsNames(text) { address ->
-            val alias = try { database.contactDao().getContact(address, walletAddress)?.alias?.trim() } catch (e: Exception) { null }
+            val alias = com.kachat.app.models.KaChatBot.name(address) // iOS 7e0a520b
+                ?: try { database.contactDao().getContact(address, walletAddress)?.alias?.trim() } catch (e: Exception) { null }
             alias?.takeIf { it.isNotEmpty() }
                 ?: com.kachat.app.services.KnownKachatNames.name(context, address)
                 ?: KaspaAddress.shortDisplay(address)
         }
 
     /**
-     * What a group reaction's banner says, or null when the rules keep it quiet: "Alice reacted 👍
-     * to your message" / "... to a message" (iOS: title is the group name, emoji omitted when
-     * absent). Muted members stay silent. In a mentions-only group, only a reaction to YOUR OWN
+     * What a group reaction's banner says, or null when the rules keep it quiet: "Reacted 👍 to
+     * your message" / "... to a message", under the sender's name (iOS NotificationService
+     * `reactionPreviewText(inGroup:)`). Muted members stay silent. In a mentions-only group, only a reaction to YOUR OWN
      * message notifies - it's as personal as a reply to you - while reactions to others' messages
      * stay silent there.
      */
@@ -1906,27 +1993,27 @@ class GroupRepository @Inject constructor(
         val silent = group.groupId in settings.groupSilent.first()
         val mentionsOnly = group.groupId in settings.groupMentionsOnlyApplied.first()
         if (silent || isMuted || (mentionsOnly && !targetIsMine)) return null
-        // alias > KNS primary domain > roster snapshot > short address - see groupSenderLabel;
-        // decodes the reactor the same way the chat cards and thread do.
-        val senderLabel = groupSenderLabel(senderAddress, walletAddress, group)
         val emoji = reaction.emoji.trim().takeIf { it.isNotEmpty() }
-        if (reaction.action != "add") {
-            return if (emoji != null) com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_removed_reaction_emoji, senderLabel, emoji)
-            else com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_removed_reaction, senderLabel)
-        }
-        return when {
-            targetIsMine && emoji != null -> com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_reacted_emoji_yours, senderLabel, emoji)
-            targetIsMine -> com.kachat.app.util.tr(com.kachat.app.R.string.reacted_to_your_message_2, senderLabel)
-            emoji != null -> com.kachat.app.util.tr(com.kachat.app.R.string.group_notif_reacted_emoji_other, senderLabel, emoji)
-            else -> com.kachat.app.util.tr(com.kachat.app.R.string.reacted_to_a_message, senderLabel)
-        }
+            ?: return com.kachat.app.util.tr(com.kachat.app.R.string.dm_notif_new_message)
+        return com.kachat.app.util.tr(
+            when {
+                reaction.action != "add" -> com.kachat.app.R.string.rel_bell_removed_reaction
+                targetIsMine -> com.kachat.app.R.string.rel_bell_reacted_to_your_message
+                else -> com.kachat.app.R.string.notifbb_reacted_to_a_message
+            },
+            emoji,
+        )
     }
 
     /** What the FCM handler learned from a `group_message` push by reading it (see [readGroupMessagePush]). */
     sealed class GroupMessagePush {
         /** [partKey]: set on a part of a long voice note or multi-part photo, keyed (group,
-         *  sender, tag id, count) - only the first part to arrive rings (iOS 7c5c22e3). */
-        data class Banner(val groupId: String, val title: String, val text: String, val partKey: String? = null) : GroupMessagePush()
+         *  sender, tag id, count) - only the first part to arrive rings (iOS 7c5c22e3).
+         *  [title] is the group's name; [sender] wrote it, named [senderName]. */
+        data class Banner(
+            val groupId: String, val title: String, val text: String, val partKey: String? = null,
+            val sender: String? = null, val senderName: String? = null,
+        ) : GroupMessagePush()
         /** Read, and nothing to announce: an edit, a member's answer, or this group's rules. */
         object Silent : GroupMessagePush()
         /** No payload, a group this device doesn't hold yet, or it failed its checks. */
@@ -1980,7 +2067,11 @@ class GroupRepository @Inject constructor(
                     groupMessageBannerText(group, senderAddress, walletAddress, plaintext)
                 }
                 val partKey = com.kachat.app.util.VoicePartGrouping.partKey(plaintext, "${group.groupId}|${parsed.senderId.toHexString()}")
-                return if (text != null) GroupMessagePush.Banner(group.groupId, group.name, text, partKey) else GroupMessagePush.Silent
+                if (text == null) return GroupMessagePush.Silent
+                return GroupMessagePush.Banner(
+                    group.groupId, group.name, text, partKey,
+                    sender = senderAddress, senderName = groupSenderLabel(senderAddress, walletAddress, group),
+                )
             }
             GroupMessagePush.Unreadable
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2257,6 +2348,12 @@ class GroupRepository @Inject constructor(
 
     private suspend fun holdGroupInvite(walletAddress: String, payload: GroupCipher.GroupRootPayload, blockTime: Long?, txId: String?) {
         if (groupSecretStore.isTombstoned(walletAddress, payload.groupId, payload.adminSigningPub)) return
+        // Audit 2026-12-05 M4: a name, members list or field far past what any client makes isn't
+        // held (128 members, 256 bytes a field, as iOS f5def5c8).
+        if (!com.kachat.app.services.GroupInviteLimits.rootFits(payload)) {
+            Log.w("GroupRepository", "Refused an oversized invite root for ${payload.groupId.take(12)}")
+            return
+        }
         val me = walletAddress.lowercase()
         val includesMe = payload.members.any { it.lowercase() == me }
         val adminAddress = try {
@@ -2281,7 +2378,8 @@ class GroupRepository @Inject constructor(
                     takenBack = true
                     invites - existing
                 } else {
-                    val roots = (existing.roots.filterNot { it.epoch == payload.epoch } + payload).sortedBy { it.epoch }
+                    // Only the newest few roots by epoch (audit 2026-12-05 M4).
+                    val roots = com.kachat.app.services.GroupInviteLimits.keptRoots(existing.roots.filterNot { it.epoch == payload.epoch } + payload)
                     val updated = existing.copy(roots = roots, invitedAt = maxOf(existing.invitedAt, blockTime ?: existing.invitedAt))
                     invites.map { if (it === existing) updated else it }
                 }
@@ -3878,6 +3976,10 @@ internal class GroupDeepBackfillMarks(
 /** A queued group send whose turn came after another account was signed in (iOS 83806b3d
  *  `GroupSendAccountChangedError`): refused, and nothing more about it is written. */
 class GroupSendAccountChangedException(message: String) : IllegalStateException(message)
+
+/** A group message that wasn't sealed, so nothing was sent or kept: the composer can have it back
+ *  (iOS f5def5c8 `GroupChatService.NotSealedError`, audit 2026-12-05 L9). Its text is the cause's. */
+class GroupNotSealedException(cause: Exception) : IllegalStateException(cause.message, cause)
 
 /** A live group pass starts this far before its cursor, for indexer clock skew and reorgs (iOS). */
 private const val LIVE_POLL_REWIND_MS = 10_000L

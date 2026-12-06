@@ -68,7 +68,16 @@ private fun routeNotificationEntry(
         // 95e2cba). Entries recorded before receipts carried their address just close the
         // list, on Wallet, which shows the wallet's addresses.
         "wallet" -> close {
-            if (target.isNotEmpty()) com.kachat.app.ui.OwnAddressRoute.pending.value = target
+            // Gift Requests and Kaspa Gifts rows (iOS b4ca4a7b, audit 2026-12-05-2 L8): Wallet opens that screen
+            if (target == com.kachat.app.services.covenants.GiftsRoute.BELL_TARGET) {
+                com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+            } else if (target == com.kachat.app.services.covenants.GiftRequestManager.BELL_TARGET) {
+                com.kachat.app.services.covenants.GiftRequestRoute.pending.value = true
+            } else if (target.startsWith("route:")) {
+                // a route this build doesn't know: Wallet, never an address
+            } else if (target.isNotEmpty()) {
+                com.kachat.app.ui.OwnAddressRoute.pending.value = target
+            }
         }
         // A room or group @mention of you: the room at the message, or the group (iOS d089011f).
         GlobalNotificationCenterStore.SOURCE_MENTION -> openMentionEntry(entry, close)
@@ -82,6 +91,8 @@ private fun routeNotificationEntry(
         "token" -> close {
             walletViewModel.openTokenRoute(target.ifEmpty { com.kachat.app.services.tokens.WalletToken.KUSDT.id })
             com.kachat.app.ui.navigateToTab(navController, com.kachat.app.ui.Screen.Wallet)
+            // whatever was left open there makes room (iOS 345a03c3, audit 2026-12-03 L9)
+            navController.popBackStack(com.kachat.app.ui.Screen.Wallet.route, inclusive = false)
         }
     }
 }

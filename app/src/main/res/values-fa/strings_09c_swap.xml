@@ -3,7 +3,6 @@
 <resources>
     <string name="swap09c_where_selling_from">از کجا می‌فروشید؟</string>
     <string name="swap09c_which_pays_kusdt">هزینهٔ kUSDT از کدام آدرس پرداخت شود؟</string>
-    <string name="swap09c_kaspa_sent_from">کاسپای شما از این آدرس ارسال می‌شود.</string>
     <string name="swap09c_kusdt_lands_same">کاسپای شما از این آدرس ارسال می‌شود و kUSDT شما به همین آدرس می‌رسد.</string>
     <string name="swap09c_buy_kusdt_sub">با کاسپا از یکی از آدرس‌هایتان پرداخت کنید. kUSDT به همان آدرس می‌رسد.</string>
     <string name="swap09c_quantum_cant_use">از آدرس محافظت‌شده کوانتومی اینجا نمی‌توان استفاده کرد.</string>
@@ -11,6 +10,5 @@
     <string name="swap09c_buy_needs_more">%1$s دارای %2$s است. خرید kUSDT به بیش از %3$s روی این آدرس نیاز دارد، پس این خرید انجام نمی‌شود.</string>
     <string name="swap09c_row_needs_more">برای خرید kUSDT به بیش از %1$s نیاز است.</string>
     <string name="swap09c_sell_kusdt_pick_regular">برای فروش در برابر kUSDT یک آدرس معمولی انتخاب کنید: kUSDT روی آدرس مقاوم در برابر کوانتوم نگه داشته نمی‌شود.</string>
-    <string name="swap09c_less_than_sale">%1$s دارای %2$s است، کمتر از این فروش.</string>
     <string name="swap09c_not_this_account">این آدرس جزو حسابی که با آن وارد شده‌اید نیست.</string>
 </resources>

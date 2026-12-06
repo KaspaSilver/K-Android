@@ -171,6 +171,28 @@ class ShareShortcutsManager @Inject constructor(
         }
     }
 
+    /**
+     * Delete Account: every share target of its chats the phone still has, also those no longer
+     * among its newest - the system keeps long-lived ones it suggested, and the ones pinned to the
+     * home screen, by itself (iOS 7d1617b9 `INInteraction.deleteAll`, audit 2026-12-04 L23).
+     */
+    suspend fun forgetAccount(address: String) {
+        publishLock.withLock {
+            val kept = ShortcutManagerCompat.getShortcuts(
+                context,
+                ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED or ShortcutManagerCompat.FLAG_MATCH_PINNED,
+            )
+            val ids = idsOfAccount(kept.map { it.id }, address)
+            // published again if the account comes back in this run
+            if (lastPublished?.any { KaspaNetwork.isSameAccount(it.owner, address) } == true) lastPublished = null
+            if (ids.isEmpty()) return@withLock
+            ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
+            runCatching { ShortcutManagerCompat.removeLongLivedShortcuts(context, ids) }
+            // one pinned to the home screen can only be switched off
+            runCatching { ShortcutManagerCompat.disableShortcuts(context, ids, null) }
+        }
+    }
+
     /** Every published share target gone, cached long-lived copies included. */
     private fun removeAll(ids: List<String>) {
         lastPublished = null
@@ -217,7 +239,8 @@ class ShareShortcutsManager @Inject constructor(
             .take(MAX_SHORTCUTS)
             .map { convo ->
                 // A name you gave the chat, else the Address Book's (iOS 00767a4).
-                val label = convo.contact.alias?.takeIf { it.isNotBlank() }
+                val label = com.kachat.app.models.KaChatBot.name(convo.contact.id) // iOS 7e0a520b
+                    ?: convo.contact.alias?.takeIf { it.isNotBlank() }
                     ?: AddressBookManager.nameFor(convo.contact.id)
                     ?: KaspaAddress.shortDisplay(convo.contact.id)
                 ShortcutEntry(
@@ -339,6 +362,13 @@ class ShareShortcutsManager @Inject constructor(
             val contactId = raw.substring(cut + 1).trim()
             if (contactId.isEmpty()) return null
             return ShortcutTarget(owner = owner.takeIf { it.isNotEmpty() }, contactId = contactId)
+        }
+
+        /** Which of [ids] are [address]'s chats. One from before ids named their account could be
+         *  anybody's, so it goes too. Pure. */
+        internal fun idsOfAccount(ids: List<String>, address: String): List<String> = ids.filter { id ->
+            val target = parseShortcutId(id) ?: return@filter false
+            if (target.owner == null) KaspaAddress.isValid(target.contactId) else KaspaNetwork.isSameAccount(target.owner, address)
         }
 
         /** The chat a shared item may be routed to: the shortcut's contact, only when it is a

@@ -49,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -118,7 +117,7 @@ object PaymentRequestPaste {
     /** Opens [text] when it is someone else's payment request and nothing more; true if it did. */
     fun openIfRequest(text: String?): Boolean {
         val pasted = text ?: return false
-        if (!pasted.contains("kachat", ignoreCase = true)) return false
+        if (!KaChatLink.mayHoldLink(pasted)) return false
         val match = KaChatLink.findFirst(pasted) ?: return false
         if (pasted.trim() != match.raw) return false
         val request = (match.ref as? KaChatLinkRef.PaymentRequest)?.request ?: return false
@@ -165,7 +164,12 @@ fun PaymentRequestSheetHost(walletViewModel: WalletViewModel, chatViewModel: Cha
     key(current.id) {
         var isOwn by remember { mutableStateOf<Boolean?>(null) }
         LaunchedEffect(Unit) {
-            isOwn = withContext(Dispatchers.Default) { current.request.isOwn }
+            // A post, profile or Posts search over the tabs closes first: it would sit on top of this
+            // (iOS 7d1617b9, audit 2026-12-04 M11).
+            KaPostsDock.closeCovers.tryEmit(Unit)
+            val own = withContext(Dispatchers.Default) { current.request.isOwn }
+            kotlinx.coroutines.delay(350)
+            isOwn = own
         }
         when (isOwn) {
             null -> Unit
@@ -220,71 +224,13 @@ private fun PaymentRequestShareButton(enabled: Boolean = true, onClick: () -> Un
     }
 }
 
-// MARK: - Request Payment (Chats > + > Request Payment, and a 1:1 chat's + sheet)
+// MARK: - Request Payment (Wallet > Transact > Request Payment)
 
 private enum class PaymentRequestDestination {
     /** A brand-new spending address, never revealed, used or handed out. */
     FRESH,
     /** One of your addresses, picked from the list: the chatting address or a spending one. */
     CHOSEN,
-}
-
-/**
- * Request Payment's tile icon, for the New sheet and a 1:1 chat's + sheet: iOS's SF Symbol
- * "doc.text" (semibold) drawn to its proportions - a rounded page with its top-right corner folded
- * down and two short lines of text in the middle. Material's Description reads as a different,
- * squarer page with longer lines, and is already the File tile's icon next to this one.
- */
-val RequestPaymentIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
-    val ink = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black)
-    androidx.compose.ui.graphics.vector.ImageVector.Builder(
-        name = "RequestPaymentDocText",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        // the page, the fold's diagonal closing it
-        path(
-            stroke = ink,
-            strokeLineWidth = 2f,
-            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
-            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
-        ) {
-            moveTo(12.86f, 3.36f)
-            lineTo(7.04f, 3.36f)
-            arcTo(1.7f, 1.7f, 0f, false, false, 5.34f, 5.06f)
-            lineTo(5.34f, 18.94f)
-            arcTo(1.7f, 1.7f, 0f, false, false, 7.04f, 20.64f)
-            lineTo(16.96f, 20.64f)
-            arcTo(1.7f, 1.7f, 0f, false, false, 18.66f, 18.94f)
-            lineTo(18.66f, 9.17f)
-            close()
-        }
-        // the folded corner
-        path(
-            stroke = ink,
-            strokeLineWidth = 2f,
-            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
-            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
-        ) {
-            moveTo(11.96f, 3.36f)
-            lineTo(11.96f, 9.16f)
-            arcTo(1f, 1f, 0f, false, false, 12.96f, 10.16f)
-            lineTo(18.66f, 10.16f)
-        }
-        // the two lines of text
-        path(
-            stroke = ink,
-            strokeLineWidth = 1.1f,
-            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
-        ) {
-            moveTo(8.8f, 13.8f)
-            lineTo(15.02f, 13.8f)
-            moveTo(8.8f, 16.68f)
-            lineTo(15.02f, 16.68f)
-        }
-    }.build()
 }
 
 /**
@@ -296,21 +242,19 @@ val RequestPaymentIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy 
  *
  * Fresh Address (the default) is a brand-new spending address, never revealed, used or handed out:
  * the screen shows the next unrevealed slot (derived, not reserved) and reserves it only when the
- * request is copied, shared or sent - opening the screen and cancelling uses none up. Once per
- * screen: Copy, Share and Send all reuse it, so no two requests share an address. Choose an
+ * request is copied or shared - opening the screen and cancelling uses none up. Once per
+ * screen: Copy and Share reuse it, so no two requests share an address. Choose an
  * Address picks one of yours: a request to the chatting address is a chat payment with the memo;
  * any other is a plain send.
  *
- * From Chats > + it gives the link: Copy Payment Request or Share. Made from a 1:1 chat's + sheet
- * ([recipientContactId]) it is for that person: Send Payment Request sends it into the chat.
+ * It gives the link: Copy Payment Request, Share or a QR code. A chat's + has no Request Payment since
+ * 2026-12-04 (owner, iOS bbb15042): the link is pasted there.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreatePaymentRequestSheet(
     walletViewModel: WalletViewModel,
     onDismissed: () -> Unit,
-    recipientContactId: String? = null,
-    chatViewModel: ChatViewModel? = null,
     priceViewModel: com.kachat.app.viewmodels.KasPriceViewModel = hiltViewModel(),
     /** A regular address picked here is watched for kUSDT like Receive's (iOS 961fc05a, M2). */
     tokenViewModel: com.kachat.app.viewmodels.TokenViewModel = hiltViewModel(),
@@ -326,7 +270,7 @@ fun CreatePaymentRequestSheet(
         val chattingAddress by walletViewModel.address.collectAsState()
 
         var destination by remember { mutableStateOf(PaymentRequestDestination.FRESH) }
-        /** The brand-new address reserved for this request - only once it's copied, shared or sent. */
+        /** The brand-new address reserved for this request - only once it's copied or shared. */
         var freshAddress by remember { mutableStateOf<String?>(null) }
         /** The next brand-new address, shown before it's reserved (the slot after the last revealed one). */
         var nextFreshAddress by remember { mutableStateOf<String?>(null) }
@@ -379,10 +323,9 @@ fun CreatePaymentRequestSheet(
             PaymentRequestDestination.FRESH -> freshAddress ?: nextFreshAddress
             PaymentRequestDestination.CHOSEN -> chosenAddress
         }
-        val isForChat = recipientContactId != null && chatViewModel != null
         val dismissKeyboard = rememberDismissSystemKeyboard()
         // Like a send, in steps (iOS bc3e1ff3): where to be paid, how much (on the app's keypad),
-        // then the review with the memo, Copy and Share (Send Payment Request for a chat).
+        // then the review with the memo, Copy and Share.
         var step by remember { mutableStateOf(PaymentRequestStep.DESTINATION) }
         fun go(next: PaymentRequestStep) {
             dismissKeyboard()
@@ -426,34 +369,6 @@ fun CreatePaymentRequestSheet(
                     }
                 } finally {
                     isWorking = false
-                }
-            }
-        }
-        val sendRequest: () -> Unit = send@{
-            // two taps in one frame would each reserve a fresh address (iOS d7c56280)
-            if (isWorking) return@send
-            val contactId = recipientContactId
-            val chat = chatViewModel
-            if (contactId != null && chat != null) {
-                isWorking = true
-                sendError = null
-                scope.launch {
-                    val unsigned = makeRequest()
-                    if (unsigned == null) {
-                        isWorking = false
-                        return@launch
-                    }
-                    // Sent into the chat as a message: it shows there as a Payment Request card,
-                    // which they tap to pay.
-                    chat.sendPaymentRequest(contactId, unsigned) { ok, error ->
-                        if (ok) {
-                            haptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                            close()
-                        } else {
-                            isWorking = false
-                            sendError = error
-                        }
-                    }
                 }
             }
         }
@@ -573,18 +488,12 @@ fun CreatePaymentRequestSheet(
                     title = stringResource(R.string.review),
                     onBack = { go(PaymentRequestStep.AMOUNT) },
                     onCancel = close,
-                    continueTitle = stringResource(
-                        when {
-                            isForChat -> R.string.pr_send_request
-                            copied -> R.string.ab_copied
-                            else -> R.string.pr_copy
-                        }
-                    ),
+                    continueTitle = stringResource(if (copied) R.string.ab_copied else R.string.pr_copy),
                     canContinue = canMake && !isWorking,
-                    secondaryTitle = if (isForChat) null else stringResource(R.string.show_request_as_qr),
+                    secondaryTitle = stringResource(R.string.show_request_as_qr),
                     secondaryIcon = Icons.Default.QrCode,
-                    onSecondary = if (isForChat) null else showQr,
-                    onContinue = { if (isForChat) sendRequest() else copyRequest() },
+                    onSecondary = showQr,
+                    onContinue = { copyRequest() },
                 ) {
                     Column(
                         modifier = Modifier
@@ -655,20 +564,18 @@ fun CreatePaymentRequestSheet(
                             Text(it, color = colors.danger, fontSize = 13.sp, textAlign = TextAlign.Center)
                         }
 
-                        if (!isForChat) {
-                            // Share waits for the fresh address before the share sheet opens.
-                            PaymentRequestShareButton(enabled = canMake && !isWorking) share@{
-                                // two taps in one frame would each reserve a fresh address (iOS d7c56280)
-                                if (isWorking) return@share
-                                isWorking = true
-                                sendError = null
-                                scope.launch {
-                                    try {
-                                        val unsigned = makeRequest() ?: return@launch
-                                        sharePaymentRequestLink(context, signedLink(unsigned))
-                                    } finally {
-                                        isWorking = false
-                                    }
+                        // Share waits for the fresh address before the share sheet opens.
+                        PaymentRequestShareButton(enabled = canMake && !isWorking) share@{
+                            // two taps in one frame would each reserve a fresh address (iOS d7c56280)
+                            if (isWorking) return@share
+                            isWorking = true
+                            sendError = null
+                            scope.launch {
+                                try {
+                                    val unsigned = makeRequest() ?: return@launch
+                                    sharePaymentRequestLink(context, signedLink(unsigned))
+                                } finally {
+                                    isWorking = false
                                 }
                             }
                         }
@@ -688,7 +595,7 @@ fun CreatePaymentRequestSheet(
 }
 
 /**
- * A payment request as a QR (iOS 413f6d6d `PaymentRequestQRSheet`): its kachat.app link, so a
+ * A payment request as a QR (iOS 413f6d6d `PaymentRequestQRSheet`): its https link, so a
  * phone's camera opens KaChat on Send, filled in. (Until iOS 148a5331 a request to a spending
  * address held a `kapay://pay/` link for KaPay; KaPay is retired and KaChat pays every request
  * itself, and still opens those links.)
@@ -859,6 +766,13 @@ fun PaymentRequestSummary(request: PaymentRequest, modifier: Modifier = Modifier
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
         )
+        // above the memo, which is whatever its maker typed (iOS 7d1617b9, audit 2026-12-04 L27)
+        if (request.creator == null) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).padding(top = 1.dp))
+                Text(stringResource(R.string.pr_not_signed), color = colors.warning, fontSize = 12.sp)
+            }
+        }
         if (request.memo.isNotEmpty()) {
             Text(request.memo, color = colors.textPrimary, fontSize = 15.sp)
         }
@@ -878,11 +792,6 @@ fun PaymentRequestSummary(request: PaymentRequest, modifier: Modifier = Modifier
             AddressResolutionCard(address = creator)
             if (!creator.equals(request.address, ignoreCase = true)) {
                 Text(stringResource(R.string.pr_signed_by_their_chatting), color = colors.textSecondary, fontSize = 12.sp)
-            }
-        } else {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).padding(top = 1.dp))
-                Text(stringResource(R.string.pr_not_signed), color = colors.warning, fontSize = 12.sp)
             }
         }
     }

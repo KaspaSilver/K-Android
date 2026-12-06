@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">No invite is ready yet.</string>
+    <string name="inv7e_pot_too_low">The shared pot is too low right now. Your invites stay saved.</string>
+    <string name="inv7e_network_busy">The network is busy. Your invites are safe. Try again in a moment.</string>
+    <string name="inv7e_invite_gone">This invite isn\'t there any more. It may have been opened or gone back.</string>
+    <string name="inv7e_own_invite">This is your own invite. Send it to someone new.</string>
+    <string name="inv7e_opened_one">An invite was already opened on this phone. They\'re for people who are new.</string>
+    <string name="inv7e_your_invite_was_opened">Your invite was opened</string>
+    <string name="inv7e_someone_new_is_on_k">Someone new is on K because of you.</string>
+    <string name="inv7e_invite_to_k">Invite to K</string>
+    <string name="inv7e_sent_you_an_invite">Sent you an invite</string>
+    <string name="inv7e_invite_link">Invite Link</string>
+    <string name="inv7e_for_someone_new">For someone new. The first to open it gets it.</string>
+    <string name="inv7e_invites">Invites</string>
+    <string name="inv7e_history_invite_added">Added to the Invite Pot</string>
+    <string name="inv7e_history_invite_opened">Invite Opened</string>
+    <string name="inv7e_not_new">Invites are for people who are new. You already have a username.</string>
+</resources>

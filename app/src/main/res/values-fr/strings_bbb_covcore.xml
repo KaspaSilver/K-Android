@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">Cadeau Kaspa</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">Vous a envoyé un cadeau Kaspa</string>
+    <string name="covcorebb_your_gift_came_back">Votre cadeau est revenu</string>
+    <string name="covcorebb_nobody_opened_your_gift">Personne n\'a ouvert votre lien cadeau : %1$s sont de nouveau à vous.</string>
+    <string name="covcorebb_gift_gone">Ce cadeau n\'est plus là. Il a peut-être été ouvert ou est reparti.</string>
+    <string name="covcorebb_sign_in_again">Reconnectez-vous pour faire cela.</string>
+    <string name="covcorebb_send_at_least">Envoyez au moins %1$s.</string>
+    <string name="covcorebb_leave_at_least">Laissez au moins %1$s, ou envoyez tout.</string>
+    <string name="covcorebb_more_than_rule_holds">C\'est plus que ce que contient cette règle.</string>
+    <string name="covcorebb_one_send_can_carry">Un envoi peut emporter %1$s d\'ici. Envoyez le reste après.</string>
+    <string name="covcorebb_already_left_or_back">Il est déjà parti, ou revenu.</string>
+    <string name="covcorebb_your_send_left">Votre envoi est parti</string>
+    <string name="covcorebb_on_its_way_to">%1$s sont en route vers %2$s.</string>
+    <string name="covcorebb_your_send_can_leave">Votre envoi peut partir</string>
+    <string name="covcorebb_open_k_for_a_moment">Ouvrez K un instant et %1$s partent vers %2$s.</string>
+    <string name="covcorebb_a_send_was_started">Un envoi a été lancé</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s sont en attente pour %2$s, et cela n\'a pas été lancé sur ce téléphone. Pas vous ? Annulez dans Portefeuille > Covenants.</string>
+</resources>

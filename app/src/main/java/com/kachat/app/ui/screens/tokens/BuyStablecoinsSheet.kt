@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -431,3 +432,60 @@ internal fun SwapStablecoinsButton(walletViewModel: WalletViewModel) {
     }
     if (showSheet) SwapStablecoinsSheet(walletViewModel = walletViewModel, onDismissed = { showSheet = false })
 }
+
+/**
+ * Buy kUSDT with Debit Card under it, on mainnet (iOS 345a03c3 TokenSendView `debitCardButton`, owner
+ * 2026-12-03): the same flow as the Wallet tab's Buy. It closes back to the send, where the kUSDT shows once
+ * it has landed; an order still on its way says so under the button.
+ */
+@Composable
+internal fun KusdtDebitCardButton() {
+    val haptic = rememberHaptics()
+    val tracker = rememberCardBuyTracker()
+    val followed by tracker.buy.collectAsState()
+    var opened by remember { mutableStateOf<KusdtCardBuyOpened?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .clip(CircleShape)
+                .background(KaspaTeal.copy(alpha = 0.15f))
+                .clickable {
+                    haptic(IosHaptic.IMPACT_LIGHT)
+                    opened = KusdtCardBuyOpened(DebitCardBuy.kusdtOnlyResume(tracker))
+                }
+                .padding(horizontal = 12.dp),
+        ) {
+            // SF Symbols "creditcard"
+            Icon(Icons.Outlined.CreditCard, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+            com.kachat.app.ui.screens.KachatFitText(
+                stringResource(R.string.wallet_buy_kusdt_card),
+                color = KaspaTeal,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                minScale = 0.7f,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+        DebitCardBuy.kusdtOrderLine(followed)?.let {
+            Text(it, color = LocalAppColors.current.textSecondary, fontSize = 13.sp)
+        }
+    }
+    opened?.let { open ->
+        FullScreenCoverDialog(onDismiss = { opened = null }) {
+            BuyKaspaScreen(
+                resume = open.resume,
+                onClose = { opened = null },
+                // never offered in kUSDT-only mode (Done ends it)
+                onSwapToKaspa = { _, _ -> opened = null },
+                kusdtOnly = true,
+            )
+        }
+    }
+}
+
+/** The card purchase opened, with the order it picks up ([DebitCardBuy.kusdtOnlyResume]; null: a new one). */
+private class KusdtCardBuyOpened(val resume: com.kachat.app.services.tokens.CardBuy?)

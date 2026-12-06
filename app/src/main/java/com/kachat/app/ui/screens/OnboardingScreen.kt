@@ -33,7 +33,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -58,9 +62,9 @@ import com.kachat.app.R
 import com.kachat.app.models.ImportAccountCandidate
 import com.kachat.app.models.ImportAccountChoice
 import com.kachat.app.services.WalletManager
+import com.kachat.app.ui.components.panelMenuPress
 import com.kachat.app.ui.theme.KaspaSubtext
 import com.kachat.app.ui.theme.KaspaTeal
-import com.kachat.app.ui.theme.DarkAppColors
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.CreateAccountSteps
 import com.kachat.app.util.authenticateWithDeviceCredential
@@ -246,12 +250,10 @@ fun WelcomeScreen(
     onNavigateToImport: () -> Unit,
     onOpenAppSettings: () -> Unit = {}
 ) {
-    // The background is dark in both themes, so the colors drawn on top of it have to be the
-    // dark set too - otherwise textPrimary renders near-black on near-black in light mode.
-    // Scoped to this screen.
-    CompositionLocalProvider(LocalAppColors provides DarkAppColors) {
     // Smaller logo, glow higher up, when saved accounts share the page (iOS 58cfbf6f).
     val hasSavedAccounts = viewModel.accounts.collectAsState().value.isNotEmpty()
+    // The pencil's panel: Rename or Delete for one saved account, over the whole screen (iOS 4b37172c).
+    val accountMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     Surface(
         color = KaChatSignInBackground,
         modifier = Modifier.fillMaxSize()
@@ -292,6 +294,16 @@ fun WelcomeScreen(
                 .padding(start = 32.dp, end = 32.dp, top = 48.dp, bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Someone new who came from a gift link: it's still there, and what to do for it (iOS
+            // bbb15042). Under the gear's bar.
+            val giftWaiting by com.kachat.app.services.covenants.KaspaGiftLinkRouter.pending.collectAsState()
+            giftWaiting?.let { waiting ->
+                // a solid card in the Create New Account button's color (iOS b5b43d9f: the tinted line could be missed)
+                LinkWaitingCard(
+                    link = waiting,
+                    modifier = Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 8.dp),
+                )
+            }
             // Top spacer to help center the middle content
             Spacer(modifier = Modifier.weight(1f))
 
@@ -379,6 +391,7 @@ fun WelcomeScreen(
                         accounts.forEach { account ->
                             SavedAccountCard(
                                 account = account,
+                                accountMenu = accountMenu,
                                 requireBiometricLogin = biometricAccountLoginEnabled,
                                 notBackedUp = account.address in backupPending,
                                 // one account action at a time: each replaces the active account
@@ -497,14 +510,16 @@ fun WelcomeScreen(
                 .navigationBarsPadding()
                 .padding(bottom = 10.dp)
         )
+        com.kachat.app.ui.components.PanelMenuOverlay(accountMenu)
         }
     }
-}
 }
 
 @Composable
 fun SavedAccountCard(
     account: WalletManager.Account,
+    /** The screen's panel the pencil opens (iOS 4b37172c), drawn over the whole screen there. */
+    accountMenu: com.kachat.app.ui.components.PanelMenu,
     requireBiometricLogin: Boolean = false,
     /** This account hasn't finished the backup steps: the Delete warning says so. */
     notBackedUp: Boolean = false,
@@ -517,7 +532,6 @@ fun SavedAccountCard(
      *  what carries the contacts to the account's other devices (iOS d23e6f7a). */
     onDelete: () -> Unit,
 ) {
-    var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var nameInput by remember { mutableStateOf(account.name) }
@@ -575,12 +589,36 @@ fun SavedAccountCard(
 
         Spacer(modifier = Modifier.width(12.dp))
 
+        // The app's panel, growing out of the pencil (tap, or hold and slide; iOS 4b37172c, a half
+        // sheet before); Delete keeps a line saying what it takes with it.
+        val renameTitle = stringResource(R.string.rename)
+        val renameHint = stringResource(R.string.gives_this_account_a_name_of_your)
+        val deleteTitle = stringResource(R.string.delete)
+        val deleteHint = stringResource(R.string.removes_this_account_and_its_local_data)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(32.dp)
-                .clip(CircleShape)
-                .clickable(enabled = enabled) { showMenu = true },
+                .then(
+                    if (enabled) Modifier.panelMenuPress(
+                        accountMenu, com.kachat.app.ui.components.PanelMenu.Placement.CARD,
+                        label = stringResource(R.string.edit_account),
+                        // the saved accounts scroll past four
+                        inList = true,
+                    ) {
+                        listOf(
+                            com.kachat.app.ui.components.FloatingActionItem(
+                                renameTitle, Icons.Default.Edit, hint = renameHint, showsHint = true,
+                            ) {
+                                nameInput = account.name
+                                showRenameDialog = true
+                            },
+                            com.kachat.app.ui.components.FloatingActionItem(
+                                deleteTitle, Icons.Default.Delete, hint = deleteHint, isDestructive = true, showsHint = true,
+                            ) { showDeleteConfirm = true },
+                        )
+                    } else Modifier.alpha(0.4f)
+                ),
         ) {
             Icon(
                 imageVector = Icons.Default.Edit,
@@ -588,35 +626,6 @@ fun SavedAccountCard(
                 tint = KaspaTeal,
                 modifier = Modifier.size(17.dp)
             )
-        }
-    }
-
-    // Half sheet rather than a dropdown, like every other chooser in the app - and Delete gets a
-    // line saying what it takes with it, which a menu of bare verbs cannot.
-    if (showMenu) {
-        ActionSheetContainer(
-            title = displayAlias,
-            subtitle = shortAddress,
-            onDismiss = { showMenu = false },
-        ) {
-            ActionSheetRow(
-                icon = Icons.Default.Edit,
-                title = stringResource(R.string.rename),
-                subtitle = stringResource(R.string.gives_this_account_a_name_of_your),
-            ) {
-                showMenu = false
-                nameInput = account.name
-                showRenameDialog = true
-            }
-            ActionSheetRow(
-                icon = Icons.Default.Delete,
-                title = stringResource(R.string.delete),
-                subtitle = stringResource(R.string.removes_this_account_and_its_local_data),
-                tint = LocalAppColors.current.danger,
-            ) {
-                showMenu = false
-                showDeleteConfirm = true
-            }
         }
     }
 
@@ -2142,7 +2151,7 @@ private fun PassphraseInputField(
 
 /**
  * The near-black of the K app icon's dark version, with its green cast, rather than the app's
- * usual true black (iOS 58cfbf6f). Scoped to the sign-in screen, and the same in both themes on
+ * usual true black (iOS 58cfbf6f). Scoped to the sign-in screen on
  * purpose - it is the one place the product introduces itself.
  */
 internal val KaChatSignInBackground = Color(0xFF070D0E)
@@ -2187,6 +2196,91 @@ private object SecureWindowCount {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             counts[window] = n
+        }
+    }
+}
+
+/**
+ * The sign-in screen's notice for someone who came from a gift, invite or gift request link (iOS b5b43d9f `LinkWaitingCard`):
+ * a solid card in the Create New Account button's color, with a title and what to do.
+ */
+@Composable
+private fun LinkWaitingCard(
+    link: com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link,
+    modifier: Modifier = Modifier,
+) {
+    val ask = link as? com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Ask
+    var askName by remember(link) { mutableStateOf<String?>(null) }
+    if (ask != null) {
+        val names = androidx.hilt.navigation.compose.hiltViewModel<com.kachat.app.viewmodels.GiftRequestViewModel>().names
+        LaunchedEffect(ask.link.address) {
+            if (!com.kachat.app.services.kachatnames.KachatNamesService.isEnabled) return@LaunchedEffect
+            // asked again a few times: null is both "no username" and "couldn't check" (K opening from the link, the
+            // network not up yet), so one miss doesn't leave the card nameless (iOS e15d1503)
+            for (attempt in 0 until 6) {
+                val name = try {
+                    names.verifiedUsername(ask.link.address)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (name != null) {
+                    askName = name
+                    return@LaunchedEffect
+                }
+                kotlinx.coroutines.delay((5L + attempt * 5L) * 1_000L)
+            }
+        }
+    }
+    val icon = when (link) {
+        is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Gift -> Icons.Default.CardGiftcard
+        is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Invite -> Icons.Default.Email
+        is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Ask -> Icons.Default.PanTool
+    }
+    val title = when (link) {
+        is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Gift -> stringResource(R.string.lwb5_gift_title)
+        is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Invite -> stringResource(R.string.lwb5_invite_title)
+        is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Ask ->
+            askName?.let { stringResource(R.string.lwb5_ask_name_title, "@$it") } ?: stringResource(R.string.grui_b4_ask_for_gift)
+    }
+    val detail = stringResource(
+        when (link) {
+            is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Gift -> R.string.linksbb_gift_is_waiting
+            is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Invite -> R.string.invui7e_onboarding_banner
+            is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Ask -> R.string.grui_b4_onboarding_ask
+        }
+    )
+    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "linkWaiting").animateFloat(
+        initialValue = 1f, targetValue = 1.08f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "pulse",
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(18.dp, RoundedCornerShape(20.dp), ambientColor = KaspaTeal.copy(alpha = 0.45f), spotColor = KaspaTeal.copy(alpha = 0.45f))
+            .background(KaspaTeal, RoundedCornerShape(20.dp))
+            .padding(16.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer { scaleX = pulse; scaleY = pulse }
+                .size(48.dp)
+                .background(Color.Black.copy(alpha = 0.85f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = Color.Black.copy(alpha = 0.8f), fontSize = 15.sp)
         }
     }
 }

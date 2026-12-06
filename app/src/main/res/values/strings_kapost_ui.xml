@@ -68,7 +68,7 @@
     <string name="kpui_record_voice_message">Record voice message</string>
     <string name="kpui_be_first_to_post_in">Be the first to post in #%1$s.</string>
     <string name="kpui_hide_sender_room_subtitle">Stop seeing their messages in this room. Undo it in Room Info.</string>
-    <string name="kpui_blocked_undo_toast">Blocked. Undo it in the Feed\'s menu, under Blocked.</string>
+    <string name="kpui_blocked_undo_toast">Blocked. Undo it in Settings &gt; Chats &amp; Posts &gt; Blocked.</string>
     <string name="kpui_message_copied">Message copied.</string>
     <string name="kpui_opens_in_browser">Opens it in your browser.</string>
     <string name="kpui_shows_message_in">Shows this message in %1$s.</string>

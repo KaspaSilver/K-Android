@@ -76,7 +76,6 @@
     <string name="from">Từ</string>
     <string name="group_info">Thông tin nhóm</string>
     <string name="group_name_2">Tên nhóm</string>
-    <string name="hidden_addresses">Địa chỉ đã ẩn</string>
     <string name="hidden_users">Người dùng đã ẩn</string>
     <string name="if_the_network_is_busy_a">Nếu mạng bận, phí cao hơn có thể giúp giao dịch của bạn xác nhận nhanh hơn.</string>
     <string name="import_account">Nhập tài khoản</string>
@@ -93,7 +92,6 @@
     <string name="next">Tiếp theo</string>
     <string name="no_conversations_yet">Chưa có cuộc trò chuyện nào</string>
     <string name="set_as_primary">Đặt làm tên chính</string>
-    <string name="no_hidden_addresses">Không có địa chỉ ẩn.</string>
     <string name="no_hidden_users_in_this_group">Không có người dùng ẩn trong nhóm này.</string>
     <string name="no_messages_yet">Chưa có tin nhắn</string>
     <string name="no_saved_addresses">Không có địa chỉ đã lưu</string>
@@ -116,7 +114,6 @@
     <string name="remove">Xóa</string>
     <string name="rename">Đổi tên</string>
     <string name="rename_account">Đổi tên tài khoản</string>
-    <string name="rename_address">Đổi tên địa chỉ</string>
     <string name="rename_group">Đổi tên nhóm</string>
     <string name="rename_utxo">Đổi tên UTXO</string>
     <string name="resign">Đầu hàng</string>
@@ -136,12 +133,9 @@
     <string name="sending">Đang gửi</string>
     <string name="sent">Đã gửi</string>
     <string name="show_more">Hiện thêm</string>
-    <string name="show_qr_code">Hiện mã QR</string>
     <string name="skip">Bỏ qua</string>
     <string name="start_a_new_chat_by_adding">Bắt đầu cuộc trò chuyện mới bằng cách thêm liên hệ</string>
     <string name="status">Trạng thái</string>
-    <string name="tap_an_address_below_to_swap">Chạm vào một địa chỉ bên dưới để hoán đổi từ đó</string>
-    <string name="tap_an_address_below_to_use">Chạm vào một địa chỉ bên dưới để sử dụng nó</string>
     <string name="tap_to_reveal_seed_phrase">Chạm để hiện 12 hoặc 24 từ của bạn</string>
     <string name="this_removes_the_group_and_its">Điều này xóa nhóm và tin nhắn của nhóm khỏi thiết bị này. Điều này không thể hoàn tác, và các thành viên khác sẽ không được thông báo.</string>
     <string name="to">Đến</string>
@@ -617,7 +611,6 @@
     <string name="ab_import_file_sub">Thêm liên hệ từ một tệp xuất danh bạ.</string>
     <string name="ab_export_file_sub">Lưu danh bạ của bạn, kèm ảnh, vào một tệp.</string>
     <string name="ab_nc_import_sub">Chọn một tệp xuất danh bạ từ Nextcloud của bạn.</string>
-    <string name="ab_nc_connect_hint">Kết nối Nextcloud trong Cài đặt &gt; Lưu trữ để lưu ở đó và nhập trên thiết bị khác.</string>
     <string name="ab_couldnt_read_file">Không đọc được tệp đó.</string>
     <string name="ab_nothing_to_export">Chưa có gì để xuất. Hãy thêm một liên hệ trước.</string>
     <string name="ab_export_failed">Xuất thất bại. Không ghi được tệp.</string>
@@ -690,8 +683,6 @@
     <string name="pr_your_request_tap_to_view">Yêu cầu thanh toán của bạn. Nhấn để xem.</string>
     <string name="pr_paid_to_your_chatting">Trả vào địa chỉ trò chuyện của bạn</string>
     <string name="pr_paid_to_your_spending">Trả vào địa chỉ chi tiêu của bạn</string>
-    <string name="pr_ask_contact_hint">Yêu cầu người này một số tiền chính xác, kèm mục đích.</string>
-    <string name="pr_send_request">Gửi yêu cầu thanh toán</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">Thao tác này xóa vĩnh viễn mọi tin nhắn trong cuộc trò chuyện này khỏi thiết bị này. Không thể hoàn tác.</string>
@@ -753,8 +744,6 @@
     <string name="wipe_resync_incoming">Xóa và đồng bộ lại tin nhắn đến</string>
     <string name="appearance">Giao diện</string>
     <string name="appearance_system">Hệ thống</string>
-    <string name="appearance_light">Sáng</string>
-    <string name="appearance_dark">Tối</string>
     <string name="storage_local_used">Bộ nhớ cục bộ đã dùng: %1$s</string>
     <string name="quick_reactions">Cảm xúc nhanh</string>
     <string name="reset_to_default">Đặt lại về mặc định</string>
@@ -764,7 +753,6 @@
     <string name="your_address">Địa chỉ của bạn</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">An toàn lượng tử</string>
-    <string name="key_revealed_by_a_spend">Khóa đã lộ do một lần chi tiêu</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">Không thể chuẩn bị địa chỉ tiếp theo. Hãy thử lại.</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1065,8 +1053,6 @@
     <string name="received_amount_kas">Đã nhận %1$s KAS</string>
     <string name="delete_quoted_name">Xóa \"%1$s\"</string>
     <string name="my_account">Tài khoản của tôi</string>
-    <string name="group_notif_reacted_emoji_yours">%1$s đã thả %2$s vào tin nhắn của bạn</string>
-    <string name="group_notif_reacted_emoji_other">%1$s đã thả %2$s vào một tin nhắn</string>
     <string name="sent_amount_kas_memo">Đã gửi %1$s KAS — %2$s</string>
     <string name="address_number">Địa chỉ #%1$d</string>
     <string name="current">Hiện tại</string>
@@ -1164,7 +1150,6 @@
     <string name="hr_min">%1$d giờ, %2$d phút</string>
     <string name="min">%1$d phút</string>
     <string name="could_not_check_addresses_try_again_when">Không thể kiểm tra địa chỉ. Hãy thử lại khi đã kết nối.</string>
-    <string name="hidden">Đã ẩn (%1$d)</string>
     <string name="address_hidden_re_enable_it_in_address">Đã ẩn địa chỉ. Bật lại trong Hiển thị địa chỉ.</string>
     <string name="this_address_cant_be_hidden">Không thể ẩn địa chỉ này.</string>
     <string name="previous_page">Trang trước</string>
@@ -1180,10 +1165,6 @@
     <string name="opens_this_address_on_your_chosen_block">Mở địa chỉ này trên trình khám phá khối bạn đã chọn.</string>
     <string name="public_key_copied">Đã sao chép khóa công khai</string>
     <string name="private_key_copied_clipboard_will_clear_in">Đã sao chép khóa riêng. Bộ nhớ tạm sẽ xóa sau 30 giây.</string>
-    <string name="address_actions_2">Thao tác với địa chỉ</string>
-    <string name="gives_this_address_a_label_of_your">Đặt cho địa chỉ này một nhãn do bạn chọn.</string>
-    <string name="puts_the_full_address_on_the_clipboard">Đưa toàn bộ địa chỉ vào bộ nhớ tạm.</string>
-    <string name="full_screen_for_scanning_with_another_device">Toàn màn hình, để quét bằng thiết bị khác.</string>
     <string name="hide_address">Ẩn địa chỉ</string>
     <string name="removes_it_from_this_list_re_enable">Xóa nó khỏi danh sách này. Bật lại trong Hiển thị địa chỉ.</string>
     <string name="calculating">Đang tính...</string>
@@ -1250,9 +1231,6 @@
     <string name="n_days_ago">%1$d ngày trước</string>
     <string name="dm_notif_sent_voice">Đã gửi một tin nhắn thoại</string>
     <string name="dm_notif_sent_photo">Đã gửi một ảnh</string>
-    <string name="group_notif_sent_voice">%1$s đã gửi một tin nhắn thoại</string>
-    <string name="group_notif_removed_reaction_emoji">%1$s đã gỡ cảm xúc %2$s của họ</string>
-    <string name="group_notif_removed_reaction">%1$s đã gỡ cảm xúc của họ</string>
     <string name="nfc_err_unavailable">Điện thoại này không đọc được thẻ NFC.</string>
     <string name="nfc_err_nfc_off">NFC đang tắt. Hãy bật trong cài đặt của điện thoại này rồi thử lại.</string>
     <string name="nfc_err_timed_out">Không tìm thấy thẻ kịp lúc. Hãy thử lại và giữ thẻ áp phẳng vào mặt sau điện thoại.</string>
@@ -1274,7 +1252,6 @@
     <string name="nfc_tap_prompt">Giữ thẻ áp phẳng vào mặt sau điện thoại.</string>
     <string name="copy_link_subtitle">Sao chép địa chỉ vào bộ nhớ tạm.</string>
     <string name="link_menu_title">Liên kết</string>
-    <string name="shared_file_menu_title">Tệp được chia sẻ</string>
     <string name="message_action_select_subtitle">Chọn nhiều tin nhắn cùng lúc.</string>
     <string name="tap_to_load_preview">Chạm để tải bản xem trước</string>
     <string name="something_went_wrong">Đã xảy ra lỗi</string>
@@ -1343,7 +1320,6 @@
     <string name="couldnt_look_up_name_try_again">Hiện không thể tra cứu %1$s. Hãy thử lại sau giây lát.</string>
     <string name="this_is_the_public_half_of_this_address">Đây là phần công khai của địa chỉ này. Nó không thể chi tiêu gì.</string>
     <string name="address_number_is_ready">Địa chỉ #%1$d đã sẵn sàng.</string>
-    <string name="chess_menu_title">Cờ vua</string>
     <string name="invite_this_contact_to_a_game_on_chain">Mời liên hệ này chơi một ván trên chuỗi.</string>
     <string name="asks_to_open_an_encrypted_conversation">Đề nghị mở một cuộc trò chuyện được mã hóa.</string>
     <string name="handshake_sent_send_again">Đã gửi yêu cầu liên lạc - gửi lại</string>
@@ -1365,7 +1341,6 @@
     <string name="cache_freed_detail">Đã giải phóng %1$s. %2$s</string>
     <string name="clear_all_cache_title">Xóa toàn bộ bộ nhớ đệm?</string>
     <string name="cache_frees_your_messages_are_not_touched">Giải phóng %1$s. Tin nhắn, danh bạ và khóa của bạn không bị ảnh hưởng.</string>
-    <string name="kachat_link_menu_title">Liên kết KaChat</string>
     <string name="open_in_kachat">Mở trong K</string>
     <string name="opens_it_right_here_in_the_app">Mở ngay tại đây trong ứng dụng.</string>
     <string name="nextcloud_upload_failed_sending_on_chain">Tải lên Nextcloud thất bại, chuyển sang gửi trên chuỗi</string>
@@ -1559,7 +1534,6 @@
     <string name="token_send_to_chatting_subtitle">Chuyển kUSDT từ địa chỉ này sang địa chỉ trò chuyện của bạn.</string>
     <string name="token_swipe_up_to_combine">Vuốt lên để gộp</string>
     <string name="token_total_kas">Tổng KAS</string>
-    <string name="token_view_address_in_explorer_subtitle">Địa chỉ này trên trình khám phá Kaspa.</string>
     <string name="token_view_the_vault">Xem kho</string>
     <string name="token_visibility_derive_failed">Hiện chưa thể tạo các địa chỉ này. Hãy quay lại một trang hoặc mở lại màn hình này để thử lại.</string>
     <string name="token_waiting_for_kas">Đang chờ KAS của bạn đến…</string>

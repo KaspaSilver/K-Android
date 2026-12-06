@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.outlined.Circle
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,18 +47,18 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CallMerge
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Numbers
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RemoveModerator
 import androidx.compose.material.icons.filled.Shield
@@ -73,7 +72,6 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
@@ -89,6 +87,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -110,6 +109,12 @@ import com.kachat.app.services.ColdStorageManager
 import com.kachat.app.util.ColdQuantumNumber
 import com.kachat.app.services.ColdStorageSendEngine
 import com.kachat.app.services.UtxoEntry
+import com.kachat.app.ui.components.AddressOptions
+import com.kachat.app.ui.components.AddressOptionsButton
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.FloatingActionMenu
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelMenuOverlay
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.KaspaAddress
@@ -122,6 +127,9 @@ import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Multisig setup on screen: from the start, or with a descriptor's [group] already read. */
+private class MultisigSetupTarget(val group: com.kachat.app.util.MultisigGroup?)
 
 /** "What is KasSigner?" on Cold Storage with no account (iOS a512e744). */
 private const val KASSIGNER_VIDEO_URL = "https://youtu.be/eTplBPaoUH8"
@@ -144,8 +152,22 @@ fun ColdStorageListScreen(
     viewModel: ColdStorageViewModel = hiltViewModel(),
     /** Pushed from the Wallet tab: a back button (iOS a512e744). */
     onBack: (() -> Unit)? = null,
+    /** Opens one multisig wallet ([MultisigWalletScreen]). */
+    onOpenMultisig: (String) -> Unit = {},
+    multisigViewModel: com.kachat.app.viewmodels.MultisigViewModel = hiltViewModel(),
 ) {
     val accounts by viewModel.accounts.collectAsState()
+    // KasSigner multisig wallets, under the single-key accounts (iOS 345a03c3, owner 2026-12-03); a
+    // KasSigner signs them on mainnet only.
+    val multisigIsAvailable = com.kachat.app.services.MultisigManager.isAvailable
+    val multisigManager = multisigViewModel.manager
+    val heldMultisigWallets by multisigManager.wallets.collectAsState()
+    val multisigWallets = if (multisigIsAvailable) heldMultisigWallets else emptyList()
+    val multisigBalances by multisigManager.balances.collectAsState()
+    val multisigSpends by multisigManager.spends.collectAsState()
+    var multisigSetup by remember { mutableStateOf<MultisigSetupTarget?>(null) }
+    /** The wallet whose Keys are on screen. */
+    var multisigKeysId by remember { mutableStateOf<String?>(null) }
     val importState by viewModel.importState.collectAsState()
     var showScanner by remember { mutableStateOf(false) }
     // Paste kpub reads it from here at once (iOS pasteKpub); there is no entry sheet any more.
@@ -158,8 +180,8 @@ fun ColdStorageListScreen(
     val kpubHaptic = com.kachat.app.util.rememberHaptics()
     /** Account whose kpub QR is on screen. */
     var kpubQrAccount by remember { mutableStateOf<ColdStorageManager.ColdAccount?>(null) }
-    /** The card's trash: the account waiting on "Remove Cold Storage Account" (iOS b49a021d). */
-    var removeTarget by remember { mutableStateOf<ColdStorageManager.ColdAccount?>(null) }
+    /** The cards' trash asks in the app's panel (iOS e36493c5; an alert before). */
+    val removeMenu = remember { PanelMenu() }
     /** Each account's balance (its addresses summed), the last known first, then read live. */
     val balances by viewModel.accountBalances.collectAsState()
     val balanceScope = rememberCoroutineScope()
@@ -167,7 +189,15 @@ fun ColdStorageListScreen(
 
     // Each card's balance: the last known at once, then the live read. Only while the list shows
     // (kept hidden in Kaspa Hub, it reads nothing) (iOS b49a021d `onScreenPresence`).
-    com.kachat.app.ui.screens.OnScreenPresence(appear = { balanceScope.launch { viewModel.loadAccountBalances() } }, disappear = {})
+    // A multisig wallet reads a hundred addresses and more, so each is read on its own and no account
+    // waits for it (iOS 345a03c3, audit 2026-12-03 L3).
+    com.kachat.app.ui.screens.OnScreenPresence(
+        appear = {
+            multisigViewModel.refreshAll()
+            balanceScope.launch { viewModel.loadAccountBalances() }
+        },
+        disappear = {},
+    )
     // An account added or removed: read again (iOS `.onChange(of: manager.accounts.map(\.id))`).
     val accountIds = accounts.map { it.id }
     var seenAccountIds by remember { mutableStateOf<List<String>?>(null) }
@@ -179,6 +209,7 @@ fun ColdStorageListScreen(
     // Pulling down reads them again (iOS `.refreshable`).
     LaunchedEffect(listPullState.isRefreshing) {
         if (listPullState.isRefreshing) {
+            multisigViewModel.refreshAll()
             viewModel.loadAccountBalances()
             listPullState.endRefresh()
         }
@@ -192,18 +223,36 @@ fun ColdStorageListScreen(
         }
     }
 
+    // A whole multisig wallet's descriptor scanned or pasted where a kpub goes is added as one (iOS
+    // 345a03c3 `openMultisig`); anything else goes on as a kpub.
+    val openMultisigOr: (String, () -> Unit) -> Unit = { text, asKpub ->
+        if (!multisigIsAvailable || !text.contains(com.kachat.app.util.MultisigGroup.DESCRIPTOR_PREFIX)) {
+            asKpub()
+        } else {
+            balanceScope.launch {
+                val read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.kachat.app.util.MultisigImport.read(text).getOrNull() as? com.kachat.app.util.MultisigImport.Group
+                }
+                if (read != null) multisigSetup = MultisigSetupTarget(read.group) else asKpub()
+            }
+        }
+    }
+
     // A sheet over the list, as iOS's ColdStorageView presents its QRScannerView.
     if (showScanner) {
         QrScannerSheet(
             onScanned = { scanned ->
-                pendingKpub = scanned
-                nameInput = tr(R.string.rel_wallet_cold_storage_n, accounts.size + 1)
+                openMultisigOr(scanned) {
+                    pendingKpub = scanned
+                    nameInput = tr(R.string.rel_wallet_cold_storage_n, accounts.size + 1)
+                }
             },
             onDismiss = { showScanner = false }
         )
     }
 
     val dockInset = LocalDockInset.current
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // Runs on under the dock, as iOS's content runs on under its tab bar.
@@ -220,9 +269,33 @@ fun ColdStorageListScreen(
             // Matches iOS's ColdStorageListView: "Paste kpub" (outlined, secondary) and "Scan"
             // (filled, primary) side by side at the bottom, instead of a single centered FAB.
             // Above the dock the list runs under.
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = dockInset)
+            ) {
+            // Multisig Wallet over the two (iOS 345a03c3).
+            if (multisigIsAvailable) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(LocalAppColors.current.surface)
+                        .border(1.dp, KaspaTeal.copy(alpha = 0.35f), CircleShape)
+                        .clickable {
+                            kpubHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                            multisigSetup = MultisigSetupTarget(null)
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(Icons.Default.Groups, null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.mview345_multisig_wallet), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = dockInset)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Button(
                     // Takes what's on the clipboard at once (iOS pasteKpub, owner 2026-11-22): a
@@ -230,13 +303,15 @@ fun ColdStorageListScreen(
                     // is a toast. Validated by the same parser the import uses.
                     onClick = {
                         val text = kpubClipboard.getText()?.text.orEmpty().trim()
-                        if (text.isEmpty() || !com.kachat.app.util.KaspaExtendedPublicKey.isValidKpub(text)) {
-                            kpubHaptic(com.kachat.app.util.IosHaptic.ERROR)
-                            IosToasts.show(tr(R.string.cold_not_a_valid_kpub))
-                        } else {
-                            kpubHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                            pendingKpub = text
-                            nameInput = tr(R.string.rel_wallet_cold_storage_n, accounts.size + 1)
+                        openMultisigOr(text) {
+                            if (text.isEmpty() || !com.kachat.app.util.KaspaExtendedPublicKey.isValidKpub(text)) {
+                                kpubHaptic(com.kachat.app.util.IosHaptic.ERROR)
+                                IosToasts.show(tr(R.string.cold_not_a_valid_kpub))
+                            } else {
+                                kpubHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                pendingKpub = text
+                                nameInput = tr(R.string.rel_wallet_cold_storage_n, accounts.size + 1)
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f).height(56.dp),
@@ -264,9 +339,10 @@ fun ColdStorageListScreen(
                     )
                 }
             }
+            }
         }
     ) { padding ->
-        if (accounts.isEmpty()) {
+        if (accounts.isEmpty() && multisigWallets.isEmpty()) {
             // iOS ColdStorageView.emptyState: at the top of the list, 40 down - a 40pt shield, a
             // headline, the subheadline note in the secondary colour, 12 apart.
             Column(
@@ -325,9 +401,14 @@ fun ColdStorageListScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    // The last account scrolls clear of the dock it runs under, and of Paste kpub
-                    // and Scan over it.
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + dockInset + 72.dp),
+                    // The last account scrolls clear of the dock it runs under, and of Multisig Wallet,
+                    // Paste kpub and Scan over it.
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = 16.dp,
+                        end = 16.dp,
+                        bottom = 16.dp + dockInset + (if (multisigIsAvailable) 130.dp else 72.dp),
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Each account on Manage Addresses' card look (iOS b49a021d `accountCard`, owner
@@ -354,9 +435,31 @@ fun ColdStorageListScreen(
                             },
                             // Saved once when the rename ends; an empty name keeps the old one.
                             onRename = { viewModel.renameAccount(account.id, it) },
+                            removeMenu = removeMenu,
                             onRemove = {
-                                kpubHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                                removeTarget = account
+                                viewModel.deleteAccount(account.id)
+                                kpubHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                            },
+                        )
+                    }
+                    items(multisigWallets, key = { "multisig ${it.id}" }) { wallet ->
+                        MultisigWalletCard(
+                            wallet = wallet,
+                            sompi = multisigBalances[wallet.id],
+                            waiting = multisigSpends.count { it.walletId == wallet.id },
+                            onOpen = { onOpenMultisig(wallet.id) },
+                            onShowKeys = { multisigKeysId = wallet.id },
+                            onToggleAlerts = {
+                                val on = !wallet.notifyOnReceive
+                                multisigManager.update(wallet.id) { it.copy(notifyOnReceive = on) }
+                                kpubHaptic(com.kachat.app.util.IosHaptic.SELECTION)
+                                IosToasts.show(tr(if (on) R.string.cold_alerts_on_toast else R.string.cold_alerts_off_toast))
+                            },
+                            onRename = { name -> multisigManager.update(wallet.id) { it.copy(label = name) } },
+                            removeMenu = removeMenu,
+                            onRemove = {
+                                multisigManager.remove(wallet.id)
+                                kpubHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
                             },
                         )
                     }
@@ -371,6 +474,9 @@ fun ColdStorageListScreen(
         }
     }
 
+    PanelMenuOverlay(removeMenu)
+    }
+
     kpubQrAccount?.let { account ->
         // Laid out as every receive screen (iOS b49a021d `ColdStorageKpubQRView`, owner
         // 2026-11-27): no kpub text, only the QR, for scanning; a tap anywhere copies it.
@@ -381,34 +487,17 @@ fun ColdStorageListScreen(
         }
     }
 
-    removeTarget?.let { account ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { removeTarget = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.remove_cold_storage_account), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Text(
-                    // K's watch list (iOS 148a5331)
-                    tr(R.string.kp_this_only_removes_it_from_kachat_watch_list_kc),
-                    color = LocalAppColors.current.textSecondary
-                )
+    multisigSetup?.let { target ->
+        MultisigSetupView(
+            group = target.group,
+            onDismiss = { multisigSetup = null },
+            onAdded = { wallet ->
+                IosToasts.show(tr(R.string.mview345_added, wallet.label))
+                multisigViewModel.refresh(wallet.id)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteAccount(account.id)
-                    removeTarget = null
-                    kpubHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                }) {
-                    Text(stringResource(R.string.remove), color = Color.Red, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { removeTarget = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
         )
     }
+    multisigKeysId?.let { id -> MultisigKeysView(walletId = id, onDismiss = { multisigKeysId = null }) }
 
     if (pendingKpub != null) {
         val kpub = pendingKpub!!
@@ -445,6 +534,14 @@ fun ColdStorageListScreen(
                         Text(
                             tr(R.string.kp_give_this_account_a_name_so_18d55),
                             color = colors.textSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                        // the two kpubs look the same, and an account made with the multisig one can't
+                        // be spent from (iOS 7d1617b9, audit 2026-12-04 M18)
+                        Text(
+                            stringResource(R.string.panelsbb_kpub_as_qr),
+                            color = colors.warning,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -528,12 +625,10 @@ fun ColdStorageDetailScreen(
     val context = LocalContext.current
     var sendFromRow by remember { mutableStateOf<ColdStorageViewModel.AddressRow?>(null) }
     var qrRow by remember { mutableStateOf<ColdStorageViewModel.AddressRow?>(null) }
-    /** The floating +'s sheet: the next regular address, or a quantum one scanned from the unit. */
-    var showNewAddressSheet by remember { mutableStateOf(false) }
     var isGenerating by remember { mutableStateOf(false) }
-    /** A quantum card's ⋮: Hide, Edit Address Number, Stop Watching. */
-    var addressActionsRow by remember { mutableStateOf<ColdStorageViewModel.AddressRow?>(null) }
-    /** Add Quantum-Resistant Address's sheet (iOS 961fc05a `ColdQuantumAddressAddSheet`). */
+    /** The quantum cards' ⋮ panel (iOS e36493c5; a half sheet before). */
+    val cardMenu = remember { PanelMenu() }
+    /** Add Quantum Address: the camera, then its name (iOS e36493c5 `ColdQuantumAddressAddSheet`). */
     var showAddQuantum by remember { mutableStateOf(false) }
     /** The quantum row whose number and chain on the unit are being edited. */
     var editNumberRow by remember { mutableStateOf<ColdStorageViewModel.AddressRow?>(null) }
@@ -596,7 +691,10 @@ fun ColdStorageDetailScreen(
                     answered.await().also { watcher.cancel() }
                 }
             }
-            if (count != null && count >= 0) {
+            if (count == com.kachat.app.services.ColdStorageAddressDiscovery.BALANCES_UNAVAILABLE) {
+                // a failed balance read found nothing for sure: never "No addresses found" (iOS f5def5c8)
+                IosToasts.show(tr(R.string.send_failure_network_hint))
+            } else if (count != null && count >= 0) {
                 IosToasts.show(
                     when (count) {
                         0 -> tr(R.string.names54_no_addresses_balance_or_username_found)
@@ -637,6 +735,35 @@ fun ColdStorageDetailScreen(
         }
     }
 
+    /** What a quantum address's ⋮ offers (iOS e36493c5 `quantumItems`). */
+    val quantumItems: (ColdStorageViewModel.AddressRow) -> List<FloatingActionItem> = { row ->
+        listOf(
+            // A wrong number (or a change address given as a receive one) makes the unit refuse the
+            // request: the person can put it right, or clear it to let the unit search (Q4).
+            FloatingActionItem(
+                context.getString(R.string.coldq_edit_number), Icons.Default.Numbers,
+                hint = context.getString(R.string.coldq_edit_number_subtitle), showsHint = true,
+            ) { editNumberRow = row },
+            // As unchecking it in Address Visibility. Never an address holding Kaspa (`hideRow` says so).
+            FloatingActionItem(
+                tr(R.string.kp_hide_address), Icons.Default.VisibilityOff,
+                hint = if (row.balanceSompi > 0L) tr(R.string.cold_hide_funded_refused) else tr(R.string.kp_address_row_hide_subtitle),
+                showsHint = true,
+            ) { hideRow(row) },
+            // One added by mistake, or no longer wanted, goes from the account; its coins stay on chain
+            // and it can be added again. With coins on it, only after saying so; an unknown balance may
+            // be coins too (iOS e0ecf6ec).
+            FloatingActionItem(
+                context.getString(R.string.coldq_stop_watching), Icons.Default.RemoveCircleOutline,
+                hint = context.getString(R.string.coldq_stop_watching_subtitle),
+                startsGroup = true, isDestructive = true, showsHint = true,
+            ) {
+                if (row.balanceSompi > 0 || row.balanceUnknown) stopWatchingRow = row
+                else viewModel.stopWatchingQuantumAddress(accountId, row.address)
+            },
+        )
+    }
+
     // A sheet over the list, as iOS presents ColdSendFlowView; a swipe down closes it, except
     // while the signed transaction is going out.
     sendFromRow?.let { row ->
@@ -657,6 +784,7 @@ fun ColdStorageDetailScreen(
     }
 
     val dockInset = LocalDockInset.current
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // Runs on under the dock, as iOS's content runs on under its tab bar.
@@ -767,7 +895,8 @@ fun ColdStorageDetailScreen(
                             // Chatting Address isn't for Cold Storage), so the button hides it at
                             // once; a quantum one keeps the ⋮ for Edit Address Number and Stop
                             // Watching.
-                            onMore = { if (row.isQuantum) addressActionsRow = row else hideRow(row) },
+                            more = if (row.isQuantum) ManagedAddressMore.Menu(cardMenu) { quantumItems(row) }
+                            else ManagedAddressMore.Hide { hideRow(row) },
                             onOpen = { onOpenAddress(row.address) },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         )
@@ -775,18 +904,6 @@ fun ColdStorageDetailScreen(
                 }
             }
         }
-        // The floating +, as on Manage Addresses: asks which kind of address. Not while a
-        // pull-down Discover is still writing the list.
-        NewAddressFloatingButton(
-            isBusy = isGenerating,
-            enabled = !isGenerating && !isUserDiscovering,
-            contentDescription = stringResource(R.string.addrcard_new_address),
-            onClick = { showNewAddressSheet = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 16.dp + dockInset)
-                .alpha(if (isUserDiscovering) 0.5f else 1f),
-        )
         if (pullRefreshState.verticalOffset > 0f || pullRefreshState.isRefreshing) {
             PullToRefreshContainer(
                 state = pullRefreshState,
@@ -809,21 +926,19 @@ fun ColdStorageDetailScreen(
         }
     }
 
-    // Regular (the next unused address of the kpub) or quantum-protected (KasSigner never exports
-    // its quantum kpub, since it would show every key those addresses hide, so each is scanned
-    // from the unit) (iOS b49a021d `newAddressSheet`).
-    if (showNewAddressSheet) {
-        ActionSheetContainer(
-            title = stringResource(R.string.addrcard_new_address),
-            subtitle = null,
-            onDismiss = { showNewAddressSheet = false },
-        ) {
-            ActionSheetRow(
-                icon = Icons.Default.AddCircleOutline,
-                title = stringResource(R.string.addrcard_regular_address),
-                subtitle = tr(R.string.kp_reveals_next_unused_address_account_kc),
+    // The floating +, as on Manage Addresses: regular (the next unused address of the kpub) or
+    // quantum-protected (KasSigner never exports its quantum kpub, since it would show every key those
+    // addresses hide, so each is scanned from the unit) (iOS e36493c5; a half sheet before). Not while a
+    // pull-down Discover is still writing the list.
+    FloatingActionMenu(
+        label = stringResource(R.string.addrcard_new_address),
+        width = 312.dp,
+        bottomInset = dockInset,
+        items = listOf(
+            FloatingActionItem(
+                stringResource(R.string.addrcard_regular_address), Icons.Default.Add,
+                hint = tr(R.string.kp_reveals_next_unused_address_account_kc), showsHint = true,
             ) {
-                showNewAddressSheet = false
                 if (!isGenerating) {
                     isGenerating = true
                     viewModel.generateMoreAddresses(accountId) { index ->
@@ -831,98 +946,38 @@ fun ColdStorageDetailScreen(
                         if (index != null) IosToasts.show(tr(R.string.kp_address_number_ready, index)) else IosToasts.error(tr(R.string.shell54_new_address_failed))
                     }
                 }
-            }
-            ActionSheetRow(
-                icon = Icons.Outlined.Shield,
-                title = stringResource(R.string.addrcard_quantum_protected_address),
-                subtitle = stringResource(R.string.coldq_add_action_subtitle),
-            ) {
-                showNewAddressSheet = false
-                showAddQuantum = true
-            }
-        }
-    }
-
-    // The ⋮ on a quantum card: what isn't on the card itself.
-    addressActionsRow?.let { row ->
-        ActionSheetContainer(
-            title = row.displayLabel,
-            subtitle = com.kachat.app.services.AddressActivityNotifier.shortAddress(row.address),
-            onDismiss = { addressActionsRow = null },
-        ) {
-            // Same effect as unchecking it in Address Visibility. Never an address holding Kaspa.
-            ActionSheetRow(
-                icon = Icons.Default.VisibilityOff,
-                title = tr(R.string.kp_hide_address),
-                subtitle = if (row.balanceSompi > 0L) tr(R.string.cold_hide_funded_refused) else tr(R.string.kp_address_row_hide_subtitle),
-                tint = LocalAppColors.current.warning,
-                enabled = row.balanceSompi == 0L,
-            ) {
-                addressActionsRow = null
-                hideRow(row)
-            }
-            // A wrong number (or a change address given as a receive one) makes the unit refuse
-            // the request: the person can put it right, or clear it to let the unit search (Q4).
-            ActionSheetRow(
-                icon = Icons.Default.Numbers,
-                title = stringResource(R.string.coldq_edit_number),
-                subtitle = stringResource(R.string.coldq_edit_number_subtitle),
-            ) {
-                addressActionsRow = null
-                editNumberRow = row
-            }
-            // A quantum address added by mistake (or no longer wanted) goes from the account; its
-            // coins stay on chain and it can be added again. With coins on it, only after saying so.
-            ActionSheetRow(
-                icon = Icons.Default.RemoveCircleOutline,
-                title = stringResource(R.string.coldq_stop_watching),
-                subtitle = stringResource(R.string.coldq_stop_watching_subtitle),
-                tint = Color.Red,
-            ) {
-                addressActionsRow = null
-                // an unknown balance may be coins: asked first too (iOS e0ecf6ec)
-                if (row.balanceSompi > 0 || row.balanceUnknown) stopWatchingRow = row
-                else viewModel.stopWatchingQuantumAddress(accountId, row.address)
-            }
-        }
+            },
+            FloatingActionItem(
+                stringResource(R.string.addrcard_quantum_protected_address), Icons.Outlined.Shield,
+                hint = stringResource(R.string.coldq_add_action_subtitle), showsHint = true,
+            ) { showAddQuantum = true },
+        ),
+        isBusy = isGenerating,
+        isDisabled = isUserDiscovering,
+    )
+    PanelMenuOverlay(cardMenu)
     }
 
     if (showAddQuantum) {
-        ColdQuantumAddressSheet(
-            title = stringResource(R.string.coldq_add_title),
-            confirmTitle = stringResource(R.string.add),
-            address = null,
-            initialNumber = null,
-            initialChain = ColdStorageManager.ColdQuantumAddress.CHAIN_RECEIVE,
+        ColdQuantumAddressAddSheet(
+            accountId = accountId,
+            viewModel = viewModel,
+            onAdded = { IosToasts.show(tr(R.string.coldq_added_toast)) },
             onDismiss = { showAddQuantum = false },
-            onConfirm = { text, number, chain ->
-                viewModel.addQuantumAddress(accountId, text, number, chain).fold(
-                    onSuccess = {
-                        showAddQuantum = false
-                        IosToasts.show(tr(R.string.coldq_added_toast))
-                        null
-                    },
-                    // through UserFacingError, in the app's language (iOS 5d9bb760, audit 2026-12-01 M11)
-                    onFailure = { com.kachat.app.util.UserFacingError.message(it, tr(R.string.coldq_error_not_quantum)) },
-                )
-            },
         )
     }
 
     editNumberRow?.let { row ->
         // the stored record, not the row, which may be from before an earlier edit
         val stored = remember(row.address) { viewModel.quantumRecord(row.address) }
-        ColdQuantumAddressSheet(
-            title = stringResource(R.string.coldq_edit_number),
-            confirmTitle = stringResource(R.string.save),
+        ColdQuantumNumberSheet(
             address = row.address,
             initialNumber = stored?.unitIndex ?: row.unitIndex,
             initialChain = stored?.chain ?: row.quantumChain,
             onDismiss = { editNumberRow = null },
-            onConfirm = { _, number, chain ->
+            onSave = { number, chain ->
                 viewModel.updateQuantumAddress(accountId, row.address, number, chain)
                 editNumberRow = null
-                null
             },
         )
     }
@@ -1231,7 +1286,7 @@ fun ColdStorageAddressVisibilityScreen(
  * One address of a Cold Storage account on Manage Addresses' card (iOS b49a021d `addressRow`, owner
  * 2026-11-27): name, quantum tag, balance, worth, Used / Unused, then Copy, Send, Receive and Rename
  * (in place, [onRenameChange] once when the rename ends), and Tap to View History ([onOpen]). The top right
- * is [onMore]: an eye with a slash that hides a regular address at once, a ⋮ on a quantum one.
+ * is [more]: an eye with a slash that hides a regular address at once, a ⋮ on a quantum one.
  * Used is a history, a balance or a username; "Unused" only when this session's live pass
  * confirmed the row, else "Checking" (a failed check must not pass for a fresh address).
  */
@@ -1244,7 +1299,7 @@ private fun ColdAddressCard(
     onSend: () -> Unit,
     onReceive: () -> Unit,
     onRenameChange: (String) -> Unit,
-    onMore: () -> Unit,
+    more: ManagedAddressMore,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1273,8 +1328,7 @@ private fun ColdAddressCard(
         onSend = onSend,
         onReceive = onReceive,
         rename = InlineRename(current = row.label ?: "", placeholder = row.defaultLabel, onChange = onRenameChange),
-        onMore = onMore,
-        moreIsHide = !row.isQuantum,
+        more = more,
         onOpen = onOpen,
         modifier = modifier,
     )
@@ -1311,47 +1365,140 @@ private fun ColdDiscoveryStatus(progress: ColdStorageAddressDiscovery.DiscoveryP
 }
 
 /**
- * Adds one of a KasSigner's quantum-resistant (KCC-3) addresses to a Cold Storage account, or
- * edits one's number ([address] given): scanned from the unit's address screen or pasted, with
- * the address's number and chain on the unit when known (iOS 961fc05a `ColdQuantumAddressAddSheet`,
- * `ColdQuantumAddressNumberSheet`, `ColdQuantumNumberFields`). [onConfirm] answers an error to
- * show, or null when it is done.
+ * Adds one of a KasSigner's quantum-resistant (KCC-3) addresses to a Cold Storage account: the camera at
+ * once, then its name (iOS e36493c5 `ColdQuantumAddressAddSheet`, owner 2026-12-03; a form before). Its
+ * number on the unit is in the card's ⋮. The unit never hands over a kpub for these (it would show the
+ * keys the addresses hide), so K watches each address it is given and the unit supplies the key's script
+ * when it signs.
  */
 @Composable
-private fun ColdQuantumAddressSheet(
-    title: String,
-    confirmTitle: String,
-    address: String?,
+private fun ColdQuantumAddressAddSheet(
+    accountId: String,
+    viewModel: ColdStorageViewModel,
+    onAdded: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val dismissKeyboard = rememberDismissSystemKeyboard()
+    /** The checked address, once scanned or pasted: its naming step. */
+    var address by remember { mutableStateOf<String?>(null) }
+    var name by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    val notQuantum = stringResource(R.string.coldq_error_not_quantum)
+    val title = stringResource(R.string.coldq_add_title)
+
+    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
+        SendStepTransition(step = address, order = { if (it == null) 0 else 1 }, modifier = Modifier.fillMaxSize()) { named ->
+            if (named == null) {
+                QrScannerStep(
+                    title = title,
+                    hint = stringResource(R.string.panelsbb_scan_kcc3_qr),
+                    // through UserFacingError, in the app's language (iOS 5d9bb760, audit 2026-12-01 M11)
+                    refusal = { text ->
+                        viewModel.checkQuantumAddress(accountId, text).exceptionOrNull()
+                            ?.let { com.kachat.app.util.UserFacingError.message(it, notQuantum) }
+                    },
+                    onScanned = { text -> address = viewModel.checkQuantumAddress(accountId, text).getOrNull() },
+                    onCancel = close,
+                )
+            } else {
+                val back: () -> Unit = {
+                    dismissKeyboard()
+                    errorText = null
+                    address = null
+                }
+                val add: () -> Unit = {
+                    viewModel.addQuantumAddress(accountId, named, name).fold(
+                        onSuccess = {
+                            haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                            onAdded()
+                            close()
+                        },
+                        onFailure = {
+                            haptic(com.kachat.app.util.IosHaptic.ERROR)
+                            errorText = com.kachat.app.util.UserFacingError.message(it, notQuantum)
+                        },
+                    )
+                }
+                val nameFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(450)
+                    runCatching { nameFocus.requestFocus() }
+                }
+                BackHandler(onBack = back)
+                SendStepScreen(
+                    title = title,
+                    onCancel = close,
+                    canContinue = true,
+                    onContinue = add,
+                    onBack = back,
+                    continueTitle = stringResource(R.string.add),
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        SendStepQuestion(stringResource(R.string.panelsbb_name_this_address))
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 17.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                            ),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { add() }),
+                            modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth().sendKaspaGlass(16.dp).padding(14.dp)) {
+                                    if (name.isEmpty()) {
+                                        Text(
+                                            ColdStorageManager.ColdQuantumAddress.defaultLabel(ColdStorageManager.ColdQuantumAddress.CHAIN_RECEIVE, null),
+                                            color = colors.textSecondary, fontSize = 17.sp, maxLines = 1,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                        Box(Modifier.fillMaxWidth().sendKaspaGlass(16.dp).padding(14.dp)) { SendReviewAddress(named) }
+                        errorText?.let { Text(it, color = colors.danger, fontSize = 13.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Edit Address Number: a quantum address's number and chain on the unit, when known (iOS 961fc05a
+ * `ColdQuantumAddressNumberSheet`, `ColdQuantumNumberFields`).
+ */
+@Composable
+private fun ColdQuantumNumberSheet(
+    address: String,
     initialNumber: Long?,
     initialChain: Int,
     onDismiss: () -> Unit,
-    onConfirm: (text: String, number: Long?, chain: Int) -> String?,
+    onSave: (number: Long?, chain: Int) -> Unit,
 ) {
     val colors = LocalAppColors.current
-    val clipboard = LocalClipboardManager.current
     val haptic = com.kachat.app.util.rememberHaptics()
-    var addressText by remember { mutableStateOf("") }
     var numberText by remember { mutableStateOf(initialNumber?.toString() ?: "") }
     var chain by remember { mutableStateOf(initialChain) }
     var errorText by remember { mutableStateOf<String?>(null) }
-    var showScanner by remember { mutableStateOf(false) }
     val notWhole = stringResource(R.string.coldq_number_not_whole)
     val tooLarge = stringResource(R.string.coldq_number_too_large)
 
-    if (showScanner) {
-        QrScannerSheet(
-            onScanned = { scanned -> addressText = scanned; showScanner = false },
-            onDismiss = { showScanner = false }
-        )
-    }
-
-    val confirm: () -> Unit = {
+    val save: () -> Unit = {
         when (val parsed = ColdQuantumNumber.parse(numberText)) {
             is ColdQuantumNumber.Parsed.Invalid -> errorText = if (parsed.tooLarge) tooLarge else notWhole
             is ColdQuantumNumber.Parsed.Value -> {
-                val error = onConfirm(addressText, parsed.number, chain)
-                if (error == null) haptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                errorText = error
+                onSave(parsed.number, chain)
+                haptic(com.kachat.app.util.IosHaptic.SUCCESS)
             }
         }
     }
@@ -1364,7 +1511,7 @@ private fun ColdQuantumAddressSheet(
             ) {
                 SheetBarButton(stringResource(R.string.cancel), onClick = close)
                 Text(
-                    title,
+                    stringResource(R.string.coldq_edit_number),
                     color = colors.textPrimary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
@@ -1372,12 +1519,7 @@ private fun ColdQuantumAddressSheet(
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
-                SheetBarButton(
-                    confirmTitle,
-                    onClick = confirm,
-                    emphasized = true,
-                    enabled = address != null || addressText.isNotBlank(),
-                )
+                SheetBarButton(stringResource(R.string.save), onClick = save, emphasized = true)
             }
             Column(
                 Modifier
@@ -1387,56 +1529,13 @@ private fun ColdQuantumAddressSheet(
                     .padding(top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (address == null) {
-                    ColdQuantumSectionHeader(stringResource(R.string.coldq_address_header))
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surface).padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.foundation.text.BasicTextField(
-                                value = addressText,
-                                onValueChange = { addressText = it; errorText = null },
-                                textStyle = androidx.compose.ui.text.TextStyle(
-                                    color = colors.textPrimary, fontSize = 13.sp, fontFamily = FontFamily.Monospace
-                                ),
-                                cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                    autoCorrect = false,
-                                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
-                                ),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { inner ->
-                                    if (addressText.isEmpty()) {
-                                        Text(stringResource(R.string.coldq_address_placeholder), color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-                                    }
-                                    inner()
-                                },
-                            )
-                            IconButton(onClick = { showScanner = true }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.QrCodeScanner, stringResource(R.string.scan_qr), tint = KaspaTeal)
-                            }
-                        }
-                        HorizontalDivider(color = colors.divider)
-                        Text(
-                            stringResource(R.string.paste),
-                            color = KaspaTeal,
-                            fontSize = 15.sp,
-                            modifier = Modifier.clickable {
-                                clipboard.getText()?.text?.let { addressText = it; errorText = null }
-                            },
-                        )
-                    }
-                    ColdQuantumSectionFooter(stringResource(R.string.coldq_address_footer))
-                } else {
-                    Text(
-                        address,
-                        color = colors.textSecondary,
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surface).padding(14.dp),
-                    )
-                }
+                Text(
+                    address,
+                    color = colors.textSecondary,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surface).padding(14.dp),
+                )
 
                 ColdQuantumSectionHeader(stringResource(R.string.coldq_number_header))
                 Column(
@@ -1492,7 +1591,7 @@ private fun ColdQuantumAddressSheet(
 /** iOS's segmented Picker (as Portfolio draws it): the segments on a tinted track, the chosen one
  *  on a raised thumb. */
 @Composable
-private fun ColdSegmentedPicker(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun ColdSegmentedPicker(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalAppColors.current
     val track = Color(0xFF767680).copy(alpha = if (colors.isDark) 0.24f else 0.12f)
     val thumb = if (colors.isDark) Color(0xFF636366) else Color.White
@@ -2556,6 +2655,9 @@ fun ColdStorageTxHistoryScreen(
     /** Opened as the root of the "Received" History sheet (iOS 13046ad `OwnAddressHistorySheet`):
      *  Done closes it, top left, in place of the back arrow. */
     closesWithDone: Boolean = false,
+    /** Set (its id) for a multisig wallet's address (iOS e36493c5): no public key to show, and its coins are
+     *  merged by a send. */
+    multisigWallet: String? = null,
 ) {
     val txHistory by viewModel.txHistory.collectAsState()
     val isLoading by viewModel.isLoadingTxHistory.collectAsState()
@@ -2598,8 +2700,9 @@ fun ColdStorageTxHistoryScreen(
 
     var selectedTab by remember { mutableStateOf(0) }
     var showCompoundFlow by remember { mutableStateOf(false) }
-    // The "Address Actions" sheet, and the public-key screen it can open (iOS 2da5f4b).
-    var showAddressActions by remember { mutableStateOf(false) }
+    /** The options at the top right (iOS e36493c5; a half sheet before). */
+    val optionsMenu = remember { PanelMenu() }
+    val context = LocalContext.current
     var showPublicKey by remember { mutableStateOf(false) }
     var utxoLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var labelingUtxoKey by remember { mutableStateOf<String?>(null) }
@@ -2613,7 +2716,7 @@ fun ColdStorageTxHistoryScreen(
     key(address) {
         com.kachat.app.ui.screens.OnScreenPresence(appear = {
             historyScope.launch {
-                viewModel.loadTxHistory(address)
+                viewModel.loadTxHistory(address, multisigWallet)
                 viewModel.loadUtxos(address)
                 utxoLabels = viewModel.getUtxoLabels(address)
             }
@@ -2637,7 +2740,7 @@ fun ColdStorageTxHistoryScreen(
         IosFullSheet(
             onDismissed = {
                 showCompoundFlow = false
-                viewModel.loadTxHistory(address)
+                viewModel.loadTxHistory(address, multisigWallet)
                 viewModel.loadUtxos(address)
             },
             swipeToDismiss = !isSending,
@@ -2655,6 +2758,7 @@ fun ColdStorageTxHistoryScreen(
     }
 
     val dockInset = LocalDockInset.current
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
         // Runs on under the dock, as iOS's list runs on under its tab bar.
@@ -2673,10 +2777,13 @@ fun ColdStorageTxHistoryScreen(
                     }
                 },
                 actions = {
-                    ColdAddressOptionsButton(
-                        onClick = { showAddressActions = true },
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
+                    AddressOptionsButton(optionsMenu, Modifier.padding(end = 12.dp)) {
+                        // no View Private Key: a cold address's key stays on the signer
+                        listOfNotNull(
+                            if (multisigWallet == null) AddressOptions.publicKey(context) { showPublicKey = true } else null,
+                            AddressOptions.explorer(context) { uriHandler.coldOpenUriOrToast(kaspaExplorer.addressUrl(address)) },
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = LocalAppColors.current.background)
             )
@@ -2726,7 +2833,7 @@ fun ColdStorageTxHistoryScreen(
                                     color = KaspaTeal,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clickable { viewModel.loadTxHistory(address) },
+                                    modifier = Modifier.clickable { viewModel.loadTxHistory(address, multisigWallet) },
                                 )
                             }
                         }
@@ -2741,7 +2848,7 @@ fun ColdStorageTxHistoryScreen(
                         val historyPullState = rememberPullToRefreshState()
                         LaunchedEffect(historyPullState.isRefreshing) {
                             if (historyPullState.isRefreshing) {
-                                viewModel.loadTxHistory(address)
+                                viewModel.loadTxHistory(address, multisigWallet)
                                 historyPullState.endRefresh()
                             }
                         }
@@ -2796,7 +2903,7 @@ fun ColdStorageTxHistoryScreen(
                         ) {
                             // Compound on a quantum address moves its coins to another quantum
                             // address of the account, so only when it has another (iOS 961fc05a).
-                            if (utxos.size > 1 && viewModel.canCompound(address)) {
+                            if (utxos.size > 1 && multisigWallet == null && viewModel.canCompound(address)) {
                                 item {
                                     Column(
                                         modifier = Modifier
@@ -2844,6 +2951,9 @@ fun ColdStorageTxHistoryScreen(
         }
     }
 
+    PanelMenuOverlay(optionsMenu)
+    }
+
     labelingUtxoKey?.let { key ->
         ActionSheetContainer(
             title = stringResource(R.string.rename_utxo),
@@ -2863,21 +2973,6 @@ fun ColdStorageTxHistoryScreen(
         }
     }
 
-    if (showAddressActions) {
-        // no View Private Key: a cold address's key stays on the signer
-        ColdAddressActionsSheet(
-            onViewPublicKey = {
-                showAddressActions = false
-                showPublicKey = true
-            },
-            onViewInExplorer = {
-                showAddressActions = false
-                uriHandler.coldOpenUriOrToast(kaspaExplorer.addressUrl(address))
-            },
-            onDismiss = { showAddressActions = false },
-        )
-    }
-
     if (showPublicKey) {
         com.kachat.app.ui.screens.AddressPublicKeyOverlay(
             address = address,
@@ -2893,9 +2988,12 @@ fun ColdStorageTxHistoryScreen(
                 transactionActionTarget = null
                 uriHandler.coldOpenUriOrToast(kaspaExplorer.txUrl(tapped.txId))
             },
-            onAddToPortfolio = {
-                transactionActionTarget = null
-                portfolioCandidate = tapped
+            // never for what only moved between the account's addresses (iOS 7d1617b9, audit 2026-12-04 M16)
+            onAddToPortfolio = if (tapped.moved || tapped.amountSompi <= 0L) null else {
+                {
+                    transactionActionTarget = null
+                    portfolioCandidate = tapped
+                }
             },
             onDismiss = { transactionActionTarget = null },
         )
@@ -2977,12 +3075,15 @@ private fun ColdTxHistoryRow(tx: ColdStorageAddressDiscovery.AddressTransaction,
     val dateStr = tx.blockTimeMillis?.let {
         SimpleDateFormat("MMM d, yyyy, h:mm a", Locale.US).format(Date(it))
     } ?: "Pending"
+    // Nothing left the address but the fee (a message, a name): told by its kind, with no amount.
+    val directionKnown = tx.amountSompi > 0L
     // Moved: all of it went to the account's own addresses (iOS 961fc05a, L3).
     val directionColor = when {
-        tx.moved -> LocalAppColors.current.textSecondary
+        tx.moved || !directionKnown -> LocalAppColors.current.textSecondary
         tx.sent -> LocalAppColors.current.danger
         else -> LocalAppColors.current.success
     }
+    val row = rememberAddressHistoryKind(tx.kind, if (directionKnown) tx.sent else null, tx.moved, directionColor)
 
     Row(
         modifier = Modifier
@@ -2993,35 +3094,10 @@ private fun ColdTxHistoryRow(tx: ColdStorageAddressDiscovery.AddressTransaction,
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(directionColor.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                when {
-                    tx.moved -> Icons.Default.SwapHoriz
-                    tx.sent -> Icons.AutoMirrored.Filled.Send
-                    else -> Icons.AutoMirrored.Filled.CallReceived
-                },
-                null,
-                tint = directionColor,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        row.Icon()
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                when {
-                    tx.moved -> stringResource(R.string.history_moved)
-                    tx.sent -> tr(R.string.kp_sent_35f49)
-                    else -> tr(R.string.kp_received_27548)
-                },
-                color = LocalAppColors.current.textPrimary,
-                fontWeight = FontWeight.Bold
-            )
+            Text(row.title, color = row.color, fontWeight = FontWeight.Bold)
             Text(dateStr, color = LocalAppColors.current.textSecondary, style = MaterialTheme.typography.bodySmall)
             // What this transaction paid the network (iOS 9839906).
             coldTransactionFeeText(tx.feeSompi)?.let {
@@ -3035,91 +3111,59 @@ private fun ColdTxHistoryRow(tx: ColdStorageAddressDiscovery.AddressTransaction,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "${if (tx.moved) "" else if (tx.sent) "-" else "+"}${KaspaUnit.groupedExact(tx.amountSompi)} ${KaspaUnit.symbol}",
-            color = directionColor,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.bodySmall
-        )
+        if (directionKnown) {
+            Spacer(Modifier.width(8.dp))
+            KachatFitText(
+                "${if (tx.moved) "" else if (tx.sent) "-" else "+"}${KaspaUnit.groupedExact(tx.amountSompi)} ${KaspaUnit.symbol}",
+                color = directionColor,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                fontWeight = FontWeight.Bold,
+                minScale = 0.7f,
+            )
+        }
     }
 }
 
 
 // MARK: - KaPay's address pieces, which KaChat's own screens keep private
 
-/** The options button at the top right of a Cold Storage address's page (KaPay's
- *  `AddressOptionsButton`, iOS 2da5f4b). */
-@Composable
-private fun ColdAddressOptionsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val haptic = com.kachat.app.util.rememberHaptics()
-    SheetBarIconButton(
-        Icons.Default.MoreHoriz,
-        stringResource(R.string.address_actions),
-        onClick = {
-            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-            onClick()
-        },
-        modifier = modifier,
-    )
-}
-
-/** Address Actions on a Cold Storage address (iOS 2da5f4b `AddressActionsSheet`): no View Private
- *  Key - a cold address's key stays on the signer. */
-@Composable
-private fun ColdAddressActionsSheet(
-    onViewPublicKey: () -> Unit,
-    onViewInExplorer: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ActionSheetContainer(
-        title = stringResource(R.string.address_actions),
-        subtitle = null,
-        onDismiss = onDismiss,
-    ) {
-        ActionSheetRow(
-            icon = Icons.Default.Numbers,
-            title = tr(R.string.kp_view_public_key),
-            subtitle = tr(R.string.kp_public_half_for_anyone),
-            onClick = onViewPublicKey,
-        )
-        ActionSheetRow(
-            icon = Icons.Default.Public,
-            title = stringResource(R.string.view_in_explorer),
-            subtitle = tr(R.string.kp_opens_address_on_explorer),
-            onClick = onViewInExplorer,
-        )
-    }
-}
-
-/** What to do with a tapped transaction: look at it, or record it in Portfolio (KaPay's
- *  `TransactionActionsSheet`). */
+/** What to do with a tapped transaction: look at it, or record it in Portfolio. The app's panel in
+ *  the middle, Cancel last (iOS 4b37172c `transactionActionsPanel`; a half sheet before). */
 @Composable
 private fun ColdTransactionActionsSheet(
     tx: ColdStorageAddressDiscovery.AddressTransaction,
     onOpenExplorer: () -> Unit,
-    onAddToPortfolio: () -> Unit,
+    /** Null where there's nothing to record. */
+    onAddToPortfolio: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    ActionSheetContainer(
-        title = tr(R.string.kp_transaction_1a7b7),
-        subtitle = coldTransactionSummary(tx, com.kachat.app.util.is24HourClock()),
-        detail = com.kachat.app.services.AddressActivityNotifier.shortAddress(tx.txId),
-        onDismiss = onDismiss,
-    ) {
-        ActionSheetRow(
-            icon = Icons.AutoMirrored.Filled.OpenInNew,
-            title = tr(R.string.kp_open_in_explorer),
-            subtitle = tr(R.string.kp_opens_transaction_on_explorer),
-            onClick = onOpenExplorer,
+    val note = transactionActionsNote(
+        if (onAddToPortfolio == null) null else coldTransactionSummary(tx, com.kachat.app.util.is24HourClock()),
+        tx.txId,
+    )
+    val choices = buildList {
+        add(
+            FloatingActionItem(
+                tr(R.string.kp_open_in_explorer), Icons.AutoMirrored.Filled.OpenInNew,
+                hint = tr(R.string.kp_opens_transaction_on_explorer), showsHint = true, action = onOpenExplorer,
+            )
         )
-        ActionSheetRow(
-            icon = Icons.Default.PieChart,
-            title = tr(R.string.kp_add_to_portfolio_9eb23),
-            subtitle = tr(R.string.kp_records_buy_or_sell_in_portfolio),
-            onClick = onAddToPortfolio,
-        )
+        if (onAddToPortfolio != null) {
+            add(
+                FloatingActionItem(
+                    tr(R.string.kp_add_to_portfolio_9eb23), Icons.Default.PieChart,
+                    hint = tr(R.string.kp_records_buy_or_sell_in_portfolio), showsHint = true, action = onAddToPortfolio,
+                )
+            )
+        }
+        // a tap outside is the last choice
+        add(FloatingActionItem(tr(R.string.cancel), Icons.Default.Close, startsGroup = true))
     }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = PanelMenu.Question(tr(R.string.kp_transaction_1a7b7), note),
+        choices = choices,
+        onDone = onDismiss,
+    )
 }
 
 /** "Sent 12.5 KAS on Sep 3, 2026, 2:02 PM" - what is about to be acted on, in one line. */

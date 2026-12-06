@@ -59,7 +59,7 @@
     <string name="kpui_own_room_explainer_2">Si quieres que los mensajes persistan y los vea cualquiera que se una, tienes que ejecutar tu propio indexador y hacer que los usuarios lo añadan a la sala.</string>
     <string name="kpui_record_voice_message">Grabar mensaje de voz</string>
     <string name="kpui_hide_sender_room_subtitle">Deja de ver sus mensajes en esta sala. Deshazlo en Info de la sala.</string>
-    <string name="kpui_blocked_undo_toast">Bloqueado. Deshazlo en el menú del Feed, en Bloqueados.</string>
+    <string name="kpui_blocked_undo_toast">Bloqueado. Deshazlo en Ajustes &gt; Chats y publicaciones &gt; Bloqueados.</string>
     <string name="kpui_message_copied">Mensaje copiado.</string>
     <string name="kpui_opens_in_browser">Lo abre en tu navegador.</string>
     <string name="kpui_play">Jugar</string>

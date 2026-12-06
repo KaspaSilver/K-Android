@@ -7,9 +7,6 @@
     <string name="c54_who_row_footer">Siapa yang bisa memulai obrolan dengan Anda. Orang yang sudah mengobrol dengan Anda tidak terpengaruh.</string>
     <string name="c54_who_anyone_footer">Siapa saja bisa mengirimi Anda pesan pertama. Pesan itu menunggu di Permintaan Pesan sampai Anda menerimanya.</string>
     <string name="c54_who_usernames_footer">Hanya orang dengan nama pengguna (nama .kachat) yang bisa masuk ke Permintaan Pesan Anda. Pesan pertama dari orang lain disembunyikan dan tidak memberi pemberitahuan; pilih Siapa Saja untuk melihatnya lagi. Orang yang sudah mengobrol dengan Anda tidak terpengaruh.</string>
-    <string name="c54_tip_subtitle">Beri tip ke kontak ini, sesuai yang diatur di Pengaturan &gt; Chat &amp; Postingan &gt; Tip.</string>
-    <string name="c54_send_tip">Kirim Tip</string>
-    <string name="c54_send_deferred">Menunggu koin Anda dikonfirmasi. Ini akan terkirim sendiri sebentar lagi, jadi jangan kirim lagi.</string>
     <string name="c54_failed_start_recording">Gagal memulai rekaman: %1$s</string>
     <string name="c54_failed_encode_audio">Gagal mengodekan audio: %1$s</string>
     <string name="c54_failed_prepare_audio">Gagal menyiapkan audio: %1$s</string>

@@ -8,13 +8,10 @@
     <string name="coldq_add_action_subtitle">امسح عنوان KCC-3 من شاشة العناوين في KasSigner.</string>
     <string name="coldq_stop_watching">إيقاف المراقبة</string>
     <string name="coldq_stop_watching_subtitle">يزيل هذا العنوان الكمّي من الحساب. امسحه مرة أخرى لإعادة إضافته.</string>
-    <string name="coldq_address_header">عنوان مقاوم للحوسبة الكمّية</string>
-    <string name="coldq_address_footer">على KasSigner، افتح عنوان KCC-3 الذي تريده وامسح رمز QR الخاص به. يبقى مفتاحه على الجهاز حتى يُنفَق من العنوان.</string>
     <string name="coldq_number_header">رقم العنوان على KasSigner</string>
     <string name="coldq_add_title">إضافة عنوان كمّي</string>
     <string name="coldq_number_not_whole">يجب أن يكون رقم العنوان عددًا صحيحًا.</string>
     <string name="coldq_needs_v11">يتطلب KasSigner الإصدار 1.1 أو أحدث، الذي يوقّع العناوين المقاومة للحوسبة الكمّية (KCC-3).</string>
-    <string name="coldq_address_placeholder">kaspa:pq...</string>
     <string name="coldq_error_script_mismatch">لم يُرجع KasSigner سكربت المفتاح لهذا العنوان المقاوم للحوسبة الكمّية، لذا لن تُبث المعاملة. تأكد أن الجهاز يعمل بـ KasSigner الإصدار 1.1 أو أحدث وأنه يحمل هذا العنوان.</string>
     <string name="coldq_error_unexpected_covenant">المعاملة الموقّعة تضيف شروط عقد لم يطلبها هذا الإرسال، لذا لن تُبث.</string>
     <string name="coldq_label_receive">عنوان كمّي</string>

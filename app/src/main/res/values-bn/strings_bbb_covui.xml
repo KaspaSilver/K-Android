@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">K-তে লেনদেন > গ্রহণ করুন > Kaspa উপহার নিন দিয়ে এটি স্ক্যান করুন, অথবা লিংক পাঠান: K ছাড়াও চলে। যে আগে খুলবে সে Kaspa পাবে।</string>
+    <string name="covuibb_no_gifts_yet">এখনও কোনো উপহার নেই</string>
+    <string name="covuibb_no_gifts_note">পাঠান দিয়ে একটি দিন। খোলা হলে বা আবার আপনার হলেও এটি এখানে থাকে।</string>
+    <string name="covuibb_waiting_to_be_opened">খোলার অপেক্ষায়</string>
+    <string name="covuibb_kaspa_gifts">Kaspa উপহার</string>
+    <string name="covuibb_take_it_back">ফিরিয়ে নিন</string>
+    <string name="covuibb_take_back_title">এই উপহার ফিরিয়ে নেবেন?</string>
+    <string name="covuibb_take_back_note">এর লিংক ও QR কোড আর কাজ করবে না, আর Kaspa আপনার চ্যাটিং ঠিকানায় যাবে।</string>
+    <string name="covuibb_receive_kaspa_gift">Kaspa উপহার নিন</string>
+    <string name="covuibb_scan_gift_hint">উপহারের QR কোড স্ক্যান করুন, অথবা লিংক পেস্ট করুন</string>
+    <string name="covuibb_not_a_gift">এটি Kaspa উপহার নয়।</string>
+    <string name="covuibb_on_its_way">পথে আছে…</string>
+    <string name="covuibb_coming_back">খোলা হয়নি। আপনার কাছে ফিরে আসছে।</string>
+    <string name="covuibb_not_opened_yet">এখনও খোলা হয়নি। %1$s তারিখে আবার আপনার।</string>
+    <string name="covuibb_opened">খোলা হয়েছে</string>
+    <string name="covuibb_yours_again">আবার আপনার</string>
+    <string name="covuibb_opening">খোলা হচ্ছে…</string>
+    <string name="covuibb_still_on_its_way">এই উপহার এখনও পথে। একটু অপেক্ষা করুন।</string>
+    <string name="covuibb_own_link">এটি আপনার নিজের উপহারের লিংক। এখনও কেউ খোলেনি।</string>
+    <string name="covuibb_someone_sent_you">কেউ আপনাকে একটি Kaspa উপহার পাঠিয়েছে।</string>
+    <string name="covuibb_its_yours">এটি আপনার। এটি আপনার চ্যাটিং ঠিকানায় আছে।</string>
+    <string name="covuibb_already_opened">এই উপহার আগেই খোলা হয়েছে।</string>
+    <string name="covuibb_its_yours_again">এটি আবার আপনার।</string>
+    <string name="covuibb_not_opened_in_time">এই উপহার সময়মতো খোলা হয়নি, তাই ফিরে গেছে।</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">Kaspa উপহার দিন</string>
+    <string name="covuibb_gift_kaspa_note">QR কোড বা লিংক যা যে কেউ খুলতে পারে। না খুললে আবার আপনার।</string>
+    <string name="covuibb_gift_needs_at_least">উপহারে অন্তত %1$s থাকতে হবে।</string>
+    <string name="covuibb_how_long_to_open">খোলার জন্য কত সময় থাকবে?</string>
+    <string name="covuibb_choose_a_date">তারিখ বেছে নিন</string>
+    <string name="covuibb_gift_is_ready">আপনার উপহার তৈরি</string>
+    <string name="covuibb_not_opened_by">%1$s এর মধ্যে না খুললে এটি আবার আপনার।</string>
+    <string name="covuibb_find_it_again">ওয়ালেট > Kaspa উপহার এ এটি আবার পাবেন।</string>
+    <string name="covuibb_whoever_opens_it_first">যে আগে খুলবে</string>
+    <string name="covuibb_youre_giving">আপনি দিচ্ছেন</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">আপনার কিছু Kaspa-র জন্য নিয়ম দিন। Kaspa নেটওয়ার্ক নিজেই তা মানায়, তাই কেউ এড়াতে পারে না। আপনিও না।</string>
+    <string name="covuibb_waiting_period">অপেক্ষার সময়</string>
+    <string name="covuibb_waiting_period_note">পাঠানোর আগে এটি অপেক্ষা করে, যাতে বাতিল করার সময় পান।</string>
+    <string name="covuibb_wait_title">%1$s অপেক্ষা</string>
+    <string name="covuibb_on_hold">অপেক্ষায়</string>
+    <string name="covuibb_your_waiting_periods">আপনার অপেক্ষার সময়গুলো</string>
+    <string name="covuibb_set_up">অপেক্ষার সময় ঠিক করুন</string>
+    <string name="covuibb_cancel_this_send">এই পাঠানো বাতিল করবেন?</string>
+    <string name="covuibb_cancel_this_send_note">%1$s আবার “%2$s” নিয়মে ফিরবে এবং %3$s এর কাছে পৌঁছাবে না।</string>
+    <string name="covuibb_cancel_the_send">পাঠানো বাতিল করুন</string>
+    <string name="covuibb_let_it_go_ahead">যেতে দিন</string>
+    <string name="covuibb_that_didnt_work">এটি হয়নি</string>
+    <string name="covuibb_time_to_change">মত বদলানোর সময়</string>
+    <string name="covuibb_point_put">কিছু Kaspa অপেক্ষার সময়ে রাখুন: ১০ মিনিট, এক দিন, এক সপ্তাহ পর্যন্ত।</string>
+    <string name="covuibb_point_waits">সেখান থেকে প্রতিটি পাঠানো আগে ততক্ষণ অপেক্ষা করে। কিছুই তা এড়াতে পারে না।</string>
+    <string name="covuibb_point_cancel">ভুল ঠিকানা, নাকি আপনি ছিলেন না? যাওয়ার আগে বাতিল করুন, Kaspa ফিরে আসবে।</string>
+    <string name="covuibb_point_over">অপেক্ষা শেষ হলে, পরের বার খোলা হলেই K এটি পাঠায়।</string>
+    <string name="covuibb_protects_note">এটি ভুল থেকে এবং আপনার ফোন ব্যবহারকারী কারও থেকে রক্ষা করে। যার কাছে আপনার ১২ বা ২৪টি শব্দ আছে, তার থেকে রক্ষা করতে পারে না।</string>
+    <string name="covuibb_add_kaspa">Kaspa যোগ করুন</string>
+    <string name="covuibb_take_out">তুলুন</string>
+    <string name="covuibb_wait_is_over">অপেক্ষা শেষ। K এটি পাঠাচ্ছে।</string>
+    <string name="covuibb_leaves_in">%1$s পরে যাবে</string>
+    <string name="covuibb_sent_to">%1$s কে পাঠানো হয়েছে</string>
+    <string name="covuibb_cancelled_was_for">বাতিল, %1$s এর জন্য ছিল</string>
+    <string name="covuibb_how_long_to_wait">প্রতিটি পাঠানো কতক্ষণ অপেক্ষা করবে?</string>
+    <string name="covuibb_wait_10_minutes">ভুল ঠিকানা বা পরিমাণ ধরতে।</string>
+    <string name="covuibb_wait_1_hour">আবার দেখার সময়।</string>
+    <string name="covuibb_wait_12_hours">এক রাত ভাবুন।</string>
+    <string name="covuibb_wait_1_day">সঞ্চয়ের জন্য ভালো।</string>
+    <string name="covuibb_wait_3_days">যে Kaspa আপনি কমই সরান।</string>
+    <string name="covuibb_wait_1_week">যে Kaspa আপনি রেখে দিতে চান।</string>
+    <string name="covuibb_couldnt_reach">নেটওয়ার্কে পৌঁছানো যায়নি। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="covuibb_leaves">যাবে %1$s</string>
+    <string name="covuibb_changed_your_mind">মত বদলেছেন? তার আগে ওয়ালেট > Covenants এ বাতিল করুন। এরপর K খোলা থাকলে এটি পাঠায়, আর আপনাকে মনে করায়।</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">অন্তত %1$s যোগ করুন।</string>
+    <string name="covuibb_waits_first">এটি আগে %1$s অপেক্ষা করে। যাওয়ার আগ পর্যন্ত ওয়ালেট > Covenants এ বাতিল করতে পারবেন।</string>
+    <string name="covuibb_from_then_on">এরপর এটি শুধু Covenants থেকে পাঠানো যায়, আর সবসময় আগে অপেক্ষা করে। আপনার জন্যও।</string>
+    <string name="covuibb_putting_on_hold">অপেক্ষায় রাখা হচ্ছে</string>
+</resources>

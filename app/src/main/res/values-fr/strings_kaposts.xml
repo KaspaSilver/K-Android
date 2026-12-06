@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Pourboire</string>
     <string name="kaposts_tips">Pourboires</string>
     <string name="kaposts_tips_from">Pourboires depuis</string>
-    <string name="kaposts_tips_from_footnote">Les pourboires depuis votre Chatting Address comptent sur la publication et vous apparaissez parmi les donateurs. Depuis une autre adresse, un pourboire est privé : l\'auteur le reçoit et le voit dans votre chat, mais il ne compte pas sur la publication et ne vous nomme pas. Un pourboire dans un chat part aussi d\'ici.</string>
+    <string name="kaposts_tips_from_footnote">Les pourboires depuis votre Chatting Address comptent sur la publication et vous apparaissez parmi les donateurs. Depuis une autre adresse, un pourboire est privé : l\'auteur le reçoit et le voit dans votre chat, mais il ne compte pas sur la publication et ne vous nomme pas.</string>
     <string name="kaposts_tips_from_not_available">Non disponible</string>
     <string name="kaposts_who_tipped">Qui a donné un pourboire à ce post</string>
     <string name="kn53_kaplay_beat_in_move">Battez %1$s en %2$d coup</string>

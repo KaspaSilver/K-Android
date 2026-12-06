@@ -1403,7 +1403,8 @@ class NodePoolManager @Inject constructor(
         val hold = OutpointReservations.shared.hold(spent)
         // Which nodes answered this submit with a rejection: their own mempool answer isn't taken
         // as proof that it went out (iOS 83806b3d `SubmitAnswers`).
-        val answers = SubmitAnswers()
+        // Audit 2026-12-05 M1: carries the local id, so the connection refuses a success naming another.
+        val answers = SubmitAnswers(expectedTxId = txId)
         val sent = try {
             SubmitConfirmation.submitOrConfirmKnown(
                 txId = txId,
@@ -1411,8 +1412,11 @@ class NodePoolManager @Inject constructor(
                 onRecovered = { e ->
                     Log.w("NodePoolManager", "Submit of ${txId.take(12)} reported \"${e.message}\" but the network has it: treated as sent")
                 },
-                // After a lost answer any verified node counts (iOS `confirmAfterLostAnswer`).
-                isKnownAfterLostAnswer = { id -> isTransactionKnown(id, rest, afterRejection = false) },
+                // After a lost answer any verified node counts (iOS `confirmAfterLostAnswer`), except
+                // one that answered success with the wrong id (audit 2026-12-05 M1).
+                isKnownAfterLostAnswer = { id ->
+                    isTransactionKnown(id, rest, afterRejection = false, answers = answers.takeIf { it.sawMisanswer })
+                },
                 submit = { kotlinx.coroutines.withContext(answers) { submit() } },
             )
         } catch (e: Throwable) {
@@ -1445,6 +1449,30 @@ class NodePoolManager @Inject constructor(
                 Log.i("NodePoolManager", "${id.take(12)} submitted as an orphan: its parent hadn't reached that node yet")
             },
         ) { orphan -> getBroadcastConnection().submitTransaction(transaction, allowOrphan = orphan) }
+
+    /**
+     * [submitWaitingForParent], once more on a freshly dialled connection when nothing answered (gifts, covenants,
+     * multisig): a stream can die silently and is only
+     * noticed by the next probe (iOS hedges a submit over several nodes). The same transaction both times, so
+     * it can't pay twice, and a lost answer stays one. A node's refusal isn't retried.
+     */
+    suspend fun submitReconnectingOnce(transaction: RawTransaction, escalateOrphan: Boolean): String = try {
+        submitWaitingForParent(transaction, escalateOrphan = escalateOrphan)
+    } catch (e: Exception) {
+        if (!isTransportFailure(e)) throw e
+        Log.w("NodePoolManager", "Submit got no answer, reconnecting and trying once more: ${e.javaClass.simpleName}")
+        refreshBroadcastConnection()
+        try {
+            submitWaitingForParent(transaction, escalateOrphan = escalateOrphan)
+        } catch (again: Exception) {
+            if (again is kotlinx.coroutines.CancellationException && again !is kotlinx.coroutines.TimeoutCancellationException) throw again
+            throw SubmitConfirmation.keepLostAnswer(e, again)
+        }
+    }
+
+    /** Nothing answered: not a node's word on what was asked. */
+    fun isTransportFailure(e: Exception): Boolean = e is kotlinx.coroutines.TimeoutCancellationException ||
+        e is io.grpc.StatusException || e is io.grpc.StatusRuntimeException || e is java.io.IOException
 
     /** One fee bucket from a node: sompi per gram, and the seconds a transaction paying it is
      *  expected to wait. */

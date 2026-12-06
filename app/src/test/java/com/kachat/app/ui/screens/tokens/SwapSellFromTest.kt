@@ -18,7 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** iOS 09c9e601: Sell picks the address first, Buy kUSDT, funded quantum addresses in choosers,
+/** iOS 09c9e601: Buy kUSDT's address step, funded quantum addresses in choosers,
  *  and audit 2026-11-28 L5 / L6 / L7 / L12. */
 class SwapSellFromTest {
     private val q = WalletManager.QUANTUM_INDEX_BASE
@@ -39,55 +39,44 @@ class SwapSellFromTest {
     )
 
     @Test
-    fun `Sell lists the Chatting Address, funded regular ones, then funded quantum ones`() {
-        val choices = sellFromChoices(true, "kaspa:chat", "Chatting Address", 100L, entries, held, spentQuantum = setOf("kaspa:q0"))
-        assertEquals(listOf("kaspa:chat", "kaspa:a1", "kaspa:a2", "kaspa:q0"), choices.map { it.id })
-        assertEquals(1_000_000L, choices[0].target.units)
-        assertNull(choices[0].target.spendingIndex)
-        // the one holding only kUSDT is listed too, a hidden one holding Kaspa too
-        assertEquals(2_000_000L, choices[2].target.units)
-        assertEquals(QuantumProtection.REVEALED_WITH_FUNDS, choices[3].quantum)
-        // Sell can go from a quantum address (for a ChangeNOW coin)
-        assertFalse(choices[3].blocked)
-    }
-
-    @Test
     fun `Buy kUSDT lists the Chatting Address after the regular ones and locks quantum ones`() {
-        val choices = sellFromChoices(false, "kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
+        val choices = sellFromChoices("kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
         assertEquals(listOf("kaspa:a1", "kaspa:a2", "kaspa:chat", "kaspa:q0"), choices.map { it.id })
         assertFalse(choices[2].blocked)
         assertTrue(choices.last().blocked)
+        // the one holding only kUSDT is listed too, a hidden one holding Kaspa too
+        assertEquals(1_000_000L, choices[2].target.units)
+        assertNull(choices[2].target.spendingIndex)
+        assertEquals(2_000_000L, choices[1].target.units)
         assertEquals(QuantumProtection.PROTECTED, choices.last().quantum)
     }
 
     @Test
     fun `a pick is valid when listed and not quantum, the Chatting Address too (efebfbf2)`() {
-        val sell = sellFromChoices(true, "kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
-        val buy = sellFromChoices(false, "kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
+        val buy = sellFromChoices("kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
         val chatting = TrestlyTarget("Chatting Address", "kaspa:chat", null)
-        assertTrue(sellFromHasValidPick(sell, chatting))
         assertTrue(sellFromHasValidPick(buy, chatting))
         assertFalse(sellFromHasValidPick(buy, TrestlyTarget("Q", "kaspa:q0", q)))
         assertTrue(sellFromHasValidPick(buy, TrestlyTarget("#2", "kaspa:a1", 1)))
-        assertFalse(sellFromHasValidPick(sell, null))
+        assertFalse(sellFromHasValidPick(buy, null))
     }
 
     @Test
     fun `Buy kUSDT picks the first address that can buy, else the first usable one`() {
-        val buy = sellFromChoices(false, "kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
+        val buy = sellFromChoices("kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
         // #1 holds 5 KAS, more than the 1.8 a buy keeps back: chosen over the Chatting Address
         // that kusdtTarget falls back to when nothing was picked
         val chatting = TrestlyTarget("Chatting Address", "kaspa:chat", null)
-        assertEquals("kaspa:a1", sellFromDefaultPick(false, buy, chatting, pickedByPerson = false)?.address)
+        assertEquals("kaspa:a1", sellFromDefaultPick(buy, chatting, pickedByPerson = false)?.address)
         // the Chatting Address picked by the person stays
-        assertNull(sellFromDefaultPick(false, buy, chatting, pickedByPerson = true))
+        assertNull(sellFromDefaultPick(buy, chatting, pickedByPerson = true))
         // a valid pick stays
-        assertNull(sellFromDefaultPick(false, buy, TrestlyTarget("#3", "kaspa:a2", 2)))
+        assertNull(sellFromDefaultPick(buy, TrestlyTarget("#3", "kaspa:a2", 2)))
         // none can buy: the first regular one
-        val poor = sellFromChoices(false, null, "", 0L, listOf(entry(2, "kaspa:a2", 100L)), emptyList(), emptySet())
-        assertEquals("kaspa:a2", sellFromDefaultPick(false, poor, null)?.address)
+        val poor = sellFromChoices(null, "", 0L, listOf(entry(2, "kaspa:a2", 100L)), emptyList(), emptySet())
+        assertEquals("kaspa:a2", sellFromDefaultPick(poor, null)?.address)
         // nothing usable: nothing picked
-        assertNull(sellFromDefaultPick(false, emptyList(), null))
+        assertNull(sellFromDefaultPick(emptyList(), null))
     }
 
     @Test
@@ -101,16 +90,13 @@ class SwapSellFromTest {
     @Test
     fun `the order's note under You Pay`() {
         val kept = SwapService.kasKeptForBuy
-        assertEquals(SwapFormKasNote.CANT_BUY, swapFormKasNote(true, true, kept, null))
-        assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, kept + 1, null))
-        assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, null, null))
-        // a ChangeNOW sale bigger than the address holds is said on the address step now, not
-        // under You Pay before an address is picked (iOS 46bde0ad, audit 2026-12-01-2 L6)
-        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(false, true, 100L, 101L))
-        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(false, true, 100L, 100L))
-        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(false, true, null, 101L))
+        assertEquals(SwapFormKasNote.CANT_BUY, swapFormKasNote(true, true, kept))
+        assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, kept + 1))
+        assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, null))
+        // a ChangeNOW sale has its own note, under its From row (iOS bbb15042)
+        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(false, true, 100L))
         // buying Kaspa: nothing
-        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(true, false, 0L, null))
+        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(true, false, 0L))
     }
 
     @Test
@@ -182,8 +168,6 @@ class SwapSellFromTest {
     @Test
     fun `Swap's address steps can go back`() {
         // iOS 5d9bb760: Sell's coin step is gone; Swap's address steps go back
-        assertTrue(SwapStep.SellFrom.canGoBack)
-        assertEquals("sellFrom", SwapStep.SellFrom.key)
         assertTrue(SwapStep.KusdtAddress.canGoBack)
         assertEquals(SwapStep.Form, swapPairPlan(SwapCoin.KAS, SwapCoin.KUSDT, buyToChatting = false).next)
     }

@@ -76,7 +76,6 @@
     <string name="from">发件人</string>
     <string name="group_info">群组信息</string>
     <string name="group_name_2">群组名称</string>
-    <string name="hidden_addresses">隐藏的地址</string>
     <string name="hidden_users">隐藏的用户</string>
     <string name="if_the_network_is_busy_a">如果网络繁忙,更高的手续费可以帮助您的交易更快确认。</string>
     <string name="import_account">导入账户</string>
@@ -93,7 +92,6 @@
     <string name="next">下一步</string>
     <string name="no_conversations_yet">暂无会话</string>
     <string name="set_as_primary">设为主名称</string>
-    <string name="no_hidden_addresses">没有隐藏的地址。</string>
     <string name="no_hidden_users_in_this_group">此群组中没有隐藏的用户。</string>
     <string name="no_messages_yet">暂无消息</string>
     <string name="no_saved_addresses">没有已保存的地址</string>
@@ -116,7 +114,6 @@
     <string name="remove">移除</string>
     <string name="rename">重命名</string>
     <string name="rename_account">重命名账户</string>
-    <string name="rename_address">重命名地址</string>
     <string name="rename_group">重命名群组</string>
     <string name="rename_utxo">重命名 UTXO</string>
     <string name="resign">认输</string>
@@ -136,12 +133,9 @@
     <string name="sending">正在发送</string>
     <string name="sent">发送</string>
     <string name="show_more">显示更多</string>
-    <string name="show_qr_code">显示二维码</string>
     <string name="skip">跳过</string>
     <string name="start_a_new_chat_by_adding">添加联系人以开始新聊天</string>
     <string name="status">状态</string>
-    <string name="tap_an_address_below_to_swap">点击下面的地址即可从该地址兑换</string>
-    <string name="tap_an_address_below_to_use">点击下面的地址即可使用它</string>
     <string name="tap_to_reveal_seed_phrase">轻点以显示你的 12 或 24 个单词</string>
     <string name="this_removes_the_group_and_its">这将从此设备中移除该群组及其消息。此操作无法撤销,其他成员不会收到通知。</string>
     <string name="to">至</string>
@@ -617,7 +611,6 @@
     <string name="ab_import_file_sub">从联系人导出文件中添加联系人。</string>
     <string name="ab_export_file_sub">将你的联系人连同照片保存到文件。</string>
     <string name="ab_nc_import_sub">从你的 Nextcloud 中选择一个联系人导出文件。</string>
-    <string name="ab_nc_connect_hint">在 设置 &gt; 存储 中连接 Nextcloud，即可同时保存到那里并在其他设备上导入。</string>
     <string name="ab_couldnt_read_file">无法读取该文件。</string>
     <string name="ab_nothing_to_export">还没有可导出的内容。请先添加一个联系人。</string>
     <string name="ab_export_failed">导出失败。无法写入文件。</string>
@@ -690,8 +683,6 @@
     <string name="pr_your_request_tap_to_view">你的付款请求。点按查看。</string>
     <string name="pr_paid_to_your_chatting">付到你的聊天地址</string>
     <string name="pr_paid_to_your_spending">付到你的支出地址</string>
-    <string name="pr_ask_contact_hint">向此联系人请求确切金额，并注明用途。</string>
-    <string name="pr_send_request">发送付款请求</string>
     <!-- Chat list: delete one chat (iOS ChatListView rowDeleteContact) -->
     <string name="delete_chat_q">Delete Chat?</string>
     <string name="delete_chat_alert_message">这将从此设备永久删除此聊天中的所有消息。此操作无法撤销。</string>
@@ -753,8 +744,6 @@
     <string name="wipe_resync_incoming">清除并重新同步接收消息</string>
     <string name="appearance">外观</string>
     <string name="appearance_system">跟随系统</string>
-    <string name="appearance_light">浅色</string>
-    <string name="appearance_dark">深色</string>
     <string name="storage_local_used">已用本地存储：%1$s</string>
     <string name="quick_reactions">快捷回应</string>
     <string name="reset_to_default">恢复默认</string>
@@ -764,7 +753,6 @@
     <string name="your_address">你的地址</string>
     <!-- Quantum-safe (KIP-22) addresses: the shield's two states in Manage Addresses (iOS bba1b1e) -->
     <string name="quantum_safe">抗量子</string>
-    <string name="key_revealed_by_a_spend">密钥已因支出而公开</string>
     <!-- KNS domain transfers and quantum-safe (script) addresses (iOS 2a8ca5a) -->
     <string name="quantum_next_address_failed">无法准备下一个地址。请重试。</string>
     <!-- Address Visibility: a card per chain (iOS d7e6dd1) -->
@@ -1063,8 +1051,6 @@
     <string name="received_amount_kas">收到 %1$s KAS</string>
     <string name="delete_quoted_name">删除“%1$s”</string>
     <string name="my_account">我的账户</string>
-    <string name="group_notif_reacted_emoji_yours">%1$s 对你的消息回应了 %2$s</string>
-    <string name="group_notif_reacted_emoji_other">%1$s 对一条消息回应了 %2$s</string>
     <string name="sent_amount_kas_memo">已发送 %1$s KAS — %2$s</string>
     <string name="address_number">地址 #%1$d</string>
     <string name="current">当前</string>
@@ -1162,7 +1148,6 @@
     <string name="hr_min">%1$d 小时 %2$d 分钟</string>
     <string name="min">%1$d 分钟</string>
     <string name="could_not_check_addresses_try_again_when">无法检查地址。请在连接后重试。</string>
-    <string name="hidden">已隐藏（%1$d）</string>
     <string name="address_hidden_re_enable_it_in_address">地址已隐藏。可在“地址可见性”中重新启用。</string>
     <string name="this_address_cant_be_hidden">此地址无法隐藏。</string>
     <string name="previous_page">上一页</string>
@@ -1178,10 +1163,6 @@
     <string name="opens_this_address_on_your_chosen_block">在你选择的区块浏览器中打开此地址。</string>
     <string name="public_key_copied">公钥已复制</string>
     <string name="private_key_copied_clipboard_will_clear_in">私钥已复制。剪贴板将在 30 秒后清除。</string>
-    <string name="address_actions_2">地址操作</string>
-    <string name="gives_this_address_a_label_of_your">为此地址添加一个你自己的标签。</string>
-    <string name="puts_the_full_address_on_the_clipboard">将完整地址复制到剪贴板。</string>
-    <string name="full_screen_for_scanning_with_another_device">全屏显示，便于用其他设备扫描。</string>
     <string name="hide_address">隐藏地址</string>
     <string name="removes_it_from_this_list_re_enable">从此列表中移除。可在“地址可见性”中重新启用。</string>
     <string name="calculating">正在计算...</string>
@@ -1250,9 +1231,6 @@
     <string name="n_days_ago">%1$d 天前</string>
     <string name="dm_notif_sent_voice">发送了一条语音消息</string>
     <string name="dm_notif_sent_photo">发送了一张照片</string>
-    <string name="group_notif_sent_voice">%1$s 发送了一条语音消息</string>
-    <string name="group_notif_removed_reaction_emoji">%1$s 移除了 %2$s 回应</string>
-    <string name="group_notif_removed_reaction">%1$s 移除了回应</string>
     <string name="nfc_err_unavailable">此手机无法读取 NFC 卡。</string>
     <string name="nfc_err_nfc_off">NFC 已关闭。请在此手机的设置中打开后重试。</string>
     <string name="nfc_err_timed_out">未能及时找到卡片。请重试，并将卡片平贴在手机背面。</string>
@@ -1274,7 +1252,6 @@
     <string name="nfc_tap_prompt">将卡片平贴在手机背面。</string>
     <string name="copy_link_subtitle">将地址复制到剪贴板。</string>
     <string name="link_menu_title">链接</string>
-    <string name="shared_file_menu_title">共享的文件</string>
     <string name="message_action_select_subtitle">一次选择多条消息。</string>
     <string name="tap_to_load_preview">轻点加载预览</string>
     <string name="something_went_wrong">出错了</string>
@@ -1343,7 +1320,6 @@
     <string name="couldnt_look_up_name_try_again">目前无法查询 %1$s。请稍后再试。</string>
     <string name="this_is_the_public_half_of_this_address">这是此地址的公开部分，无法用它花费任何资金。</string>
     <string name="address_number_is_ready">地址 #%1$d 已准备好。</string>
-    <string name="chess_menu_title">国际象棋</string>
     <string name="invite_this_contact_to_a_game_on_chain">邀请此联系人进行一局链上对弈。</string>
     <string name="asks_to_open_an_encrypted_conversation">请求开启加密会话。</string>
     <string name="handshake_sent_send_again">通信请求已发送 - 请再发一次</string>
@@ -1365,7 +1341,6 @@
     <string name="cache_freed_detail">已释放 %1$s。%2$s</string>
     <string name="clear_all_cache_title">清除全部缓存？</string>
     <string name="cache_frees_your_messages_are_not_touched">释放 %1$s。你的消息、联系人和密钥不受影响。</string>
-    <string name="kachat_link_menu_title">KaChat 链接</string>
     <string name="open_in_kachat">在 K 中打开</string>
     <string name="opens_it_right_here_in_the_app">直接在应用内打开。</string>
     <string name="nextcloud_upload_failed_sending_on_chain">Nextcloud 上传失败，改为链上发送</string>
@@ -1559,7 +1534,6 @@
     <string name="token_send_to_chatting_subtitle">将此地址的 kUSDT 转到你的聊天地址。</string>
     <string name="token_swipe_up_to_combine">上滑以合并</string>
     <string name="token_total_kas">KAS 总计</string>
-    <string name="token_view_address_in_explorer_subtitle">在 Kaspa 浏览器中查看此地址。</string>
     <string name="token_view_the_vault">查看金库</string>
     <string name="token_visibility_derive_failed">暂时无法推导出这些地址。请返回上一页，或重新打开此页面再试。</string>
     <string name="token_waiting_for_kas">正在等待你的 KAS 到账…</string>

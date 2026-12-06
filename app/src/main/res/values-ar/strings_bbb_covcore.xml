@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">هدية Kaspa</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">أرسل إليك هدية Kaspa</string>
+    <string name="covcorebb_your_gift_came_back">عادت هديتك</string>
+    <string name="covcorebb_nobody_opened_your_gift">لم يفتح أحد رابط هديتك، لذا عادت %1$s لك.</string>
+    <string name="covcorebb_gift_gone">لم تعد هذه الهدية موجودة. ربما فُتحت أو عادت.</string>
+    <string name="covcorebb_sign_in_again">سجّل الدخول مجدداً للقيام بذلك.</string>
+    <string name="covcorebb_send_at_least">أرسل %1$s على الأقل.</string>
+    <string name="covcorebb_leave_at_least">اترك %1$s على الأقل، أو أرسل الكل.</string>
+    <string name="covcorebb_more_than_rule_holds">هذا أكثر مما في هذه القاعدة.</string>
+    <string name="covcorebb_one_send_can_carry">يمكن لإرسال واحد أن يحمل %1$s من هنا. أرسل الباقي بعده.</string>
+    <string name="covcorebb_already_left_or_back">لقد خرج بالفعل، أو عاد.</string>
+    <string name="covcorebb_your_send_left">خرج إرسالك</string>
+    <string name="covcorebb_on_its_way_to">%1$s في الطريق إلى %2$s.</string>
+    <string name="covcorebb_your_send_can_leave">يمكن لإرسالك الخروج الآن</string>
+    <string name="covcorebb_open_k_for_a_moment">افتح K للحظة وتذهب %1$s إلى %2$s.</string>
+    <string name="covcorebb_a_send_was_started">بدأ إرسال</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s قيد الانتظار لـ %2$s، ولم يبدأ ذلك على هذا الهاتف. لست أنت؟ ألغِه في المحفظة > Covenants.</string>
+</resources>

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">Pindai di K lewat Transaksi > Terima > Terima Hadiah Kaspa, atau kirim tautannya: bisa juga tanpa K. Yang pertama membuka mendapat Kaspa.</string>
+    <string name="covuibb_no_gifts_yet">Belum Ada Hadiah</string>
+    <string name="covuibb_no_gifts_note">Beri lewat Kirim. Hadiah tampil di sini, juga setelah dibuka atau kembali menjadi milik Anda.</string>
+    <string name="covuibb_waiting_to_be_opened">Menunggu Dibuka</string>
+    <string name="covuibb_kaspa_gifts">Hadiah Kaspa</string>
+    <string name="covuibb_take_it_back">Ambil Kembali</string>
+    <string name="covuibb_take_back_title">Ambil Kembali Hadiah Ini?</string>
+    <string name="covuibb_take_back_note">Tautan dan kode QR-nya berhenti berfungsi, dan Kaspa masuk ke alamat obrolan Anda.</string>
+    <string name="covuibb_receive_kaspa_gift">Terima Hadiah Kaspa</string>
+    <string name="covuibb_scan_gift_hint">Pindai kode QR hadiah, atau tempel tautannya</string>
+    <string name="covuibb_not_a_gift">Ini bukan hadiah Kaspa.</string>
+    <string name="covuibb_on_its_way">Dalam perjalanan…</string>
+    <string name="covuibb_coming_back">Tidak dibuka. Sedang kembali ke Anda.</string>
+    <string name="covuibb_not_opened_yet">Belum dibuka. Milik Anda lagi pada %1$s.</string>
+    <string name="covuibb_opened">Dibuka</string>
+    <string name="covuibb_yours_again">Milik Anda lagi</string>
+    <string name="covuibb_opening">Membuka…</string>
+    <string name="covuibb_still_on_its_way">Hadiah ini masih dalam perjalanan. Tunggu sebentar.</string>
+    <string name="covuibb_own_link">Ini tautan hadiah Anda sendiri. Belum ada yang membukanya.</string>
+    <string name="covuibb_someone_sent_you">Seseorang mengirimi Anda hadiah Kaspa.</string>
+    <string name="covuibb_its_yours">Ini milik Anda. Ada di alamat obrolan Anda.</string>
+    <string name="covuibb_already_opened">Hadiah ini sudah dibuka.</string>
+    <string name="covuibb_its_yours_again">Kembali menjadi milik Anda.</string>
+    <string name="covuibb_not_opened_in_time">Hadiah ini tidak dibuka tepat waktu, jadi kembali.</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">Hadiahkan Kaspa</string>
+    <string name="covuibb_gift_kaspa_note">Kode QR atau tautan yang bisa dibuka siapa saja. Jika tidak, kembali menjadi milik Anda.</string>
+    <string name="covuibb_gift_needs_at_least">Hadiah minimal %1$s.</string>
+    <string name="covuibb_how_long_to_open">Berapa lama waktu untuk membukanya?</string>
+    <string name="covuibb_choose_a_date">Pilih Tanggal</string>
+    <string name="covuibb_gift_is_ready">Hadiah Anda Siap</string>
+    <string name="covuibb_not_opened_by">Jika tidak dibuka sampai %1$s, kembali menjadi milik Anda.</string>
+    <string name="covuibb_find_it_again">Temukan lagi di Dompet > Hadiah Kaspa.</string>
+    <string name="covuibb_whoever_opens_it_first">Yang Pertama Membuka</string>
+    <string name="covuibb_youre_giving">Anda menghadiahkan</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">Buat aturan untuk sebagian Kaspa Anda. Jaringan Kaspa yang menjaganya, jadi tak seorang pun bisa mengakalinya. Anda pun tidak.</string>
+    <string name="covuibb_waiting_period">Masa Tunggu</string>
+    <string name="covuibb_waiting_period_note">Kiriman menunggu sebelum berangkat, jadi Anda sempat membatalkannya.</string>
+    <string name="covuibb_wait_title">Tunggu %1$s</string>
+    <string name="covuibb_on_hold">Menunggu</string>
+    <string name="covuibb_your_waiting_periods">Masa Tunggu Anda</string>
+    <string name="covuibb_set_up">Atur Masa Tunggu</string>
+    <string name="covuibb_cancel_this_send">Batalkan Kiriman Ini?</string>
+    <string name="covuibb_cancel_this_send_note">%1$s kembali ke aturan “%2$s” dan tidak pernah sampai ke %3$s.</string>
+    <string name="covuibb_cancel_the_send">Batalkan Kiriman</string>
+    <string name="covuibb_let_it_go_ahead">Biarkan Berjalan</string>
+    <string name="covuibb_that_didnt_work">Tidak Berhasil</string>
+    <string name="covuibb_time_to_change">Waktu untuk Berubah Pikiran</string>
+    <string name="covuibb_point_put">Taruh sebagian Kaspa di masa tunggu: 10 menit, sehari, hingga seminggu.</string>
+    <string name="covuibb_point_waits">Setiap kiriman dari sana menunggu selama itu dulu. Tak ada yang bisa melewatinya.</string>
+    <string name="covuibb_point_cancel">Salah alamat, atau bukan Anda? Batalkan sebelum berangkat dan Kaspa kembali.</string>
+    <string name="covuibb_point_over">Setelah masa tunggu selesai, K mengirimnya saat berikutnya dibuka.</string>
+    <string name="covuibb_protects_note">Ini melindungi dari kesalahan dan dari orang yang memakai ponsel Anda. Ini tidak bisa melindungi dari orang yang punya 12 atau 24 kata Anda.</string>
+    <string name="covuibb_add_kaspa">Tambah Kaspa</string>
+    <string name="covuibb_take_out">Ambil</string>
+    <string name="covuibb_wait_is_over">Masa tunggu selesai. K sedang mengirimnya.</string>
+    <string name="covuibb_leaves_in">Berangkat dalam %1$s</string>
+    <string name="covuibb_sent_to">Dikirim ke %1$s</string>
+    <string name="covuibb_cancelled_was_for">Dibatalkan, tadinya untuk %1$s</string>
+    <string name="covuibb_how_long_to_wait">Berapa lama setiap kiriman harus menunggu?</string>
+    <string name="covuibb_wait_10_minutes">Menangkap alamat atau jumlah yang salah.</string>
+    <string name="covuibb_wait_1_hour">Waktu untuk memeriksa lagi.</string>
+    <string name="covuibb_wait_12_hours">Pikirkan semalam.</string>
+    <string name="covuibb_wait_1_day">Cocok untuk tabungan.</string>
+    <string name="covuibb_wait_3_days">Untuk Kaspa yang jarang Anda pindahkan.</string>
+    <string name="covuibb_wait_1_week">Untuk Kaspa yang ingin Anda biarkan.</string>
+    <string name="covuibb_couldnt_reach">Tidak dapat menjangkau jaringan. Coba lagi sebentar lagi.</string>
+    <string name="covuibb_leaves">Berangkat %1$s</string>
+    <string name="covuibb_changed_your_mind">Berubah pikiran? Batalkan sebelum itu di Dompet > Covenants. Setelahnya, K mengirimnya saat dibuka, dan mengingatkan Anda.</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">Tambah minimal %1$s.</string>
+    <string name="covuibb_waits_first">Kiriman menunggu %1$s dulu. Sebelum berangkat, Anda bisa membatalkannya di Dompet > Covenants.</string>
+    <string name="covuibb_from_then_on">Sejak itu hanya bisa dikirim dari Covenants, dan selalu menunggu dulu. Itu berlaku untuk Anda juga.</string>
+    <string name="covuibb_putting_on_hold">Menaruh di Masa Tunggu</string>
+</resources>

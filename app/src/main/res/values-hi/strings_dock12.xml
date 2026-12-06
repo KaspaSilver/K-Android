@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dock with Posts, accounts on a hold of Profile, the message + panel (iOS 1de489f0) -->
+    <string name="dock12_hub_sections_footer">एक सेक्शन चालू हो तो Kaspa Hub उसे सीधे खोलता है। कोई न हो तो Kaspa Hub डॉक से हट जाता है।</string>
+    <string name="dock12_use_my_chatting_address">मेरा चैट पता इस्तेमाल करें</string>
+    <string name="dock12_last_24_hours">पिछले 24 घंटे</string>
+</resources>

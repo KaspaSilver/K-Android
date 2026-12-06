@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Address pages and cards (iOS e36493c5, bbb15042) -->
+    <string name="panelsbb_kind_message">Kメッセージ</string>
+    <string name="panelsbb_kind_post">投稿</string>
+    <string name="panelsbb_kind_public_chat">パブリックチャット</string>
+    <string name="panelsbb_kind_kusdt">kUSDT送金</string>
+    <string name="panelsbb_kind_swap">スワップ</string>
+    <string name="panelsbb_kind_chess">チェスの手</string>
+    <string name="panelsbb_kind_arcade">アーケードスコア</string>
+    <string name="panelsbb_kind_mining">マイニング報酬</string>
+    <string name="panelsbb_kind_gift_sent">Kaspaギフトを送信</string>
+    <string name="panelsbb_kind_gift_opened">Kaspaギフトを開封</string>
+    <string name="panelsbb_kind_gift_returned">Kaspaギフトが返却</string>
+    <string name="panelsbb_name_this_address">このアドレスに名前を付ける</string>
+    <string name="panelsbb_scan_kcc3_qr">KasSignerに表示されたKCC-3アドレスのQRをスキャンしてください</string>
+    <string name="panelsbb_kpub_as_qr">KasSigner の kpub as QR のコードを使ってください。kpub Multisig QR ではありません。</string>
+</resources>

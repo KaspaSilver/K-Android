@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -260,5 +262,96 @@ fun ZeroBalanceFundingCard(walletAddress: String?, modifier: Modifier = Modifier
 fun ZeroBalanceFundingDialog(walletAddress: String?, onDismiss: () -> Unit, title: String? = null) {
     Dialog(onDismissRequest = onDismiss) {
         ZeroBalanceFundingCard(walletAddress = walletAddress, modifier = Modifier.fillMaxWidth(), title = title)
+    }
+}
+
+/**
+ * A chat with nothing on the Chatting Address (iOS 4b37172c `ChatFundingBanner`, owner 2026-12-05:
+ * the card over the composer gated too much): a slim banner under the chat's header, so every
+ * message stays in view and tappable, with Show QR (the Chatting Address's QR, a tap anywhere copies
+ * it) and Buy Kaspa (landing on the Chatting Address). 1:1 chats, groups and public chats; the
+ * composer stays off until there's Kaspa, and the banner goes by itself then. Hosts keep it while its
+ * Buy flow is open ([com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence]).
+ */
+@Composable
+fun ChatFundingBanner(modifier: Modifier = Modifier) {
+    val walletViewModel: WalletViewModel = hiltViewModel()
+    val address by walletViewModel.address.collectAsState()
+    val balanceSompi by walletViewModel.balanceSompi.collectAsState()
+    val colors = LocalAppColors.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val buyKaspa = com.kachat.app.ui.screens.tokens.rememberBuyKaspaFlowState()
+    com.kachat.app.ui.screens.tokens.BuyKaspaFlow(buyKaspa, toChatting = true)
+    var showQr by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp)
+            .clip(shape)
+            .background(colors.surface)
+            .border(0.8.dp, Color.White.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            stringResource(R.string.fund_your_chatting_address_to_start),
+            color = colors.textPrimary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            textAlign = TextAlign.Center,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            // Show QR: accent on the accent at 16%
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(KaspaTeal.copy(alpha = 0.16f))
+                    .clickable {
+                        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                        showQr = true
+                    },
+            ) {
+                Icon(Icons.Filled.QrCode, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+                Text(stringResource(R.string.s709_show_qr), color = KaspaTeal, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+            }
+            // Buy Kaspa: black on the accent
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(KaspaTeal)
+                    .clickable {
+                        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                        buyKaspa.open()
+                    },
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                Text(stringResource(R.string.buysell_buy_kaspa), color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+            }
+        }
+    }
+    val qrAddress = address
+    // The QR up holds the banner as its Buy flow does: Kaspa landing under it no longer takes the banner,
+    // and the QR with it, away (iOS b4ca4a7b `ChatFundingQRPresence`, audit 2026-12-05-2 L21).
+    com.kachat.app.ui.screens.tokens.BuyKaspaFlowPresence.Hold(showQr && !qrAddress.isNullOrEmpty())
+    if (showQr && !qrAddress.isNullOrEmpty()) {
+        // the Chatting Address's QR with Done, as the Buy flow's Receive shows it
+        QrPageSheet(onDismiss = { showQr = false }, white = false) {
+            ChattingAddressQrPage(
+                address = qrAddress,
+                balanceSompi = balanceSompi,
+                dismiss = QrPageDismiss.DONE,
+                onDismiss = { showQr = false },
+            )
+        }
     }
 }

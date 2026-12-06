@@ -123,12 +123,10 @@
     <string name="kp_only_the_name_changes_transactions_stay_69f93">Chỉ tên thay đổi. Các giao dịch vẫn giữ nguyên chỗ.</string>
     <string name="kp_open_in_explorer">Mở trong trình khám phá</string>
     <string name="kp_open_trestly">Mở Trestly</string>
-    <string name="kp_opens_address_on_explorer">Mở địa chỉ này trên trình khám phá khối bạn đã chọn.</string>
     <string name="kp_opens_transaction_on_explorer">Mở giao dịch này trên trình khám phá khối.</string>
     <string name="kp_pool_shares">Phần của pool</string>
     <string name="kp_portfolio_name_6d123">Tên danh mục đầu tư</string>
     <string name="kp_portfolio_value_37958">Giá trị danh mục đầu tư</string>
-    <string name="kp_public_half_for_anyone">Nửa công khai của địa chỉ này, cho bất kỳ ai yêu cầu.</string>
     <string name="kp_range_1d">1D</string>
     <string name="kp_range_1m">1M</string>
     <string name="kp_range_1w">1W</string>
@@ -189,7 +187,6 @@
     <string name="kp_used_02c0e">Đã dùng</string>
     <string name="kp_value_8dce1">Giá trị</string>
     <string name="kp_value_over_time_9c398">Giá trị theo thời gian</string>
-    <string name="kp_view_public_key">Xem khóa công khai</string>
     <string name="kp_waiting_for_a_price_c88b2">Đang chờ giá...</string>
     <string name="kp_watch_only_this_cannot_spend_but_95314">Chỉ theo dõi. Không thể chi tiêu, nhưng sẽ hiển thị mọi địa chỉ trong tài khoản này.</string>
     <string name="kp_which_address_should_trestly_use">Trestly nên dùng địa chỉ nào?</string>
@@ -212,8 +209,6 @@
     <string name="pf_import_csv_sub">Đọc các giao dịch từ một tệp.</string>
     <string name="pnc_import_sub">Chọn một tệp CSV từ Nextcloud của bạn.</string>
     <string name="portfolio">Danh mục đầu tư</string>
-    <string name="portfolio_add_chatting_address">Thêm địa chỉ trò chuyện</string>
-    <string name="portfolio_add_chatting_address_sub">Các lần mua, bán của địa chỉ trò chuyện và mọi phí mạng nó đã trả.</string>
     <string name="portfolio_fees_count_loading">Giao dịch: %1$d. Một số giá vẫn đang tải.</string>
     <string name="portfolio_fees_count_priced">Giao dịch: %1$d, theo giá từng ngày.</string>
     <string name="portfolio_fees_counted">. Phí mạng đã tính: %1$d</string>
@@ -252,7 +247,6 @@
     <string name="transactions">Giao dịch</string>
     <string name="kp_compound_utxos_description_kc">Gộp tất cả UTXO tại địa chỉ này thành một, để giảm số đầu vào mà lần gửi sau cần.</string>
     <string name="kp_kusdt_guide_other_apps_detail_kc">Các ứng dụng khác của bạn dùng cùng bộ từ sẽ hiển thị cùng kUSDT và có thể gửi. Hoán đổi diễn ra ở đây.</string>
-    <string name="kp_kusdt_guide_swapping_detail_kc">Để hoán đổi KAS và kUSDT, hoặc thêm vào pool, hãy chạm Hoán đổi stablecoin ở tab Ví và chọn kUSDT. Trang của Trestly mở ngay trong K, kết nối với địa chỉ bạn chọn.</string>
     <string name="kp_more_stablecoins_will_show_here_kc">Các stablecoin khác sẽ hiện ở đây khi K thêm vào.</string>
     <string name="kp_on_trestly_inside_kachat_kc">Trên Trestly, ngay trong K</string>
     <string name="kp_reveals_next_unused_address_account_kc">Hiện địa chỉ chưa dùng tiếp theo của tài khoản này.</string>
@@ -262,7 +256,6 @@
     <string name="kp_selected_utxos_kc">Đã chọn: %1$s (%2$d UTXO)</string>
     <string name="kp_something_went_wrong_kc">Đã xảy ra lỗi</string>
     <string name="kp_this_only_removes_it_from_kachat_watch_list_kc">Điều này chỉ xóa nó khỏi danh sách theo dõi của K. Nó không ảnh hưởng đến thiết bị KasSigner hoặc bất kỳ khoản tiền nào nó nắm giữ.</string>
-    <string name="kp_token_empty_state_swap_kc">Nhận vào một địa chỉ mới, hoặc mua bằng Hoán đổi stablecoin ở tab Ví.</string>
     <string name="kp_trestly_asks_kachat_to_kc">Trestly yêu cầu K</string>
     <string name="kp_trestly_pool_code_couldnt_start_kc">Mã pool của Trestly không thể khởi động trong K.</string>
     <string name="kp_trestly_pool_note_kc">Được tạo và kiểm tra bởi chính mã của Trestly trong K. Nếu pool thay đổi trước và cho ít hơn, K sẽ hỏi lại; không bao giờ dưới 99% mức báo giá này.</string>

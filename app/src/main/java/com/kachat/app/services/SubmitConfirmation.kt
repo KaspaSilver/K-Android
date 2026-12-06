@@ -16,17 +16,33 @@ class SendOutcomeUnknownException(val txId: String, cause: Exception) : IllegalS
 )
 
 /**
+ * Audit 2026-12-05 M1: a node answered a submit with success but named another transaction, or
+ * none. Not proof the send went out (a node can say yes and not relay it), so it is handled as a
+ * lost answer - an [java.io.IOException], see [SubmitConfirmation.isLostAnswer] - and the network
+ * is asked whether it has the locally computed id.
+ */
+class SubmitAnswerMismatchException(val localTxId: String, val answeredTxId: String) : java.io.IOException(
+    "The node answered the submit with ${answeredTxId.take(16).ifEmpty { "no id" }} for ${localTxId.take(16)}",
+)
+
+/**
  * The nodes that answered a submit with a rejection, and whether any of those was a verdict
  * against the transaction itself (iOS 83806b3d `SubmitAnswers`). Carried in the submit's
  * coroutine context, where [com.kachat.app.services.grpc.KaspadConnection.submitRpcTransaction]
  * notes every rejection. The "did it go out anyway" look-up then never takes those nodes' own
  * mempool answer as proof, and after a verdict asks for two other nodes holding it.
  */
-class SubmitAnswers : kotlin.coroutines.AbstractCoroutineContextElement(SubmitAnswers) {
+class SubmitAnswers(
+    /** Audit 2026-12-05 M1: the locally computed id of the transaction being submitted ("" when
+     *  unknown). A node whose success names another id is noted ([noteMisanswer]) and the answer
+     *  is not taken as success. */
+    val expectedTxId: String = "",
+) : kotlin.coroutines.AbstractCoroutineContextElement(SubmitAnswers) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<SubmitAnswers>
 
     private val keys = mutableSetOf<String>()
     private var verdict = false
+    private var misanswer = false
 
     val answeredKeys: Set<String>
         @Synchronized get() = keys.toSet()
@@ -34,10 +50,22 @@ class SubmitAnswers : kotlin.coroutines.AbstractCoroutineContextElement(SubmitAn
     val sawVerdict: Boolean
         @Synchronized get() = verdict
 
+    /** Whether a node answered success with the wrong id (audit 2026-12-05 M1). */
+    val sawMisanswer: Boolean
+        @Synchronized get() = misanswer
+
     @Synchronized
     fun note(key: String, verdict: Boolean) {
         keys += key
         if (verdict) this.verdict = true
+    }
+
+    /** A node answered success naming another transaction: its own mempool answer is no proof
+     *  either (audit 2026-12-05 M1). */
+    @Synchronized
+    fun noteMisanswer(key: String) {
+        keys += key
+        misanswer = true
     }
 
     /** How many nodes must hold the transaction for it to count as sent: two once a node gave a
@@ -151,7 +179,12 @@ object SubmitConfirmation {
         submit: suspend () -> String,
     ): String {
         try {
-            return submit()
+            val answered = submit()
+            if (txId.isEmpty()) return answered
+            // Audit 2026-12-05 M1: a success naming another id (or none) is a lost answer, and
+            // callers always get the local id.
+            if (!answeredIdMatches(txId, answered)) throw SubmitAnswerMismatchException(txId, answered)
+            return txId
         } catch (e: Exception) {
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             currentCoroutineContext().ensureActive()
@@ -174,6 +207,14 @@ object SubmitConfirmation {
             throw SendOutcomeUnknownException(txId, e)
         }
     }
+
+    /**
+     * Whether a node's success answer [answeredTxId] names the transaction whose locally computed
+     * id is [localTxId] (audit 2026-12-05 M1). Hex case is ignored; an empty id on either side
+     * never matches.
+     */
+    fun answeredIdMatches(localTxId: String, answeredTxId: String?): Boolean =
+        localTxId.isNotEmpty() && !answeredTxId.isNullOrEmpty() && answeredTxId.equals(localTxId, ignoreCase = true)
 
     /**
      * The connection failed once the transaction may already have reached a node, as opposed to the

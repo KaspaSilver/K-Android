@@ -41,6 +41,16 @@ class WalletManager @Inject constructor(
 
         internal fun noteSpendingListChanged() { spendingListChanges++ }
 
+        /** Fresh slots (owner, indices) just handed out as receive addresses: set by
+         *  [AddressActivityNotifier], which starts their baselines at 0 (iOS f5def5c8
+         *  `noteFreshAddressesHandedOut`). */
+        @Volatile
+        var freshAddressesHandedOut: ((owner: String, indices: List<Int>) -> Unit)? = null
+
+        /** Audit 2026-12-05 M2: how far [chattingPrivateKey] looks for an earlier chatting address switched from before
+         *  its index was saved. */
+        private const val CHATTING_KEY_SEARCH = 500
+
         // Gson type tokens, resolved once. `object : TypeToken<...>() {}` allocates a fresh
         // anonymous class instance and walks reflection every time it is evaluated, and these sat
         // inside functions called on nearly every screen.
@@ -783,6 +793,16 @@ class WalletManager @Inject constructor(
     fun hideWaitingReceiveAddress(walletAddress: String, index: Int) {
         setSpendingAddressHidden(walletAddress, index, hidden = true)
         noteWaitingReceive(walletAddress, index)
+        noteFreshHandedOut(walletAddress, listOf(index))
+    }
+
+    /** Its first payment rings and goes in the bell, even if it lands before the catch-up's first
+     *  look at it (that look would otherwise take the paid balance as its start). The active
+     *  account's only, at most 50 at once (iOS f5def5c8 `noteFreshAddressesHandedOut`). */
+    private fun noteFreshHandedOut(walletAddress: String, indices: Collection<Int>) {
+        if (indices.isEmpty() || indices.size > 50) return
+        if (getActiveAccount()?.address != walletAddress) return
+        freshAddressesHandedOut?.invoke(walletAddress, indices.toList())
     }
 
     /** [hideWaitingReceiveAddress] for several slots in one write of each set (iOS 46bde0ad
@@ -792,6 +812,7 @@ class WalletManager @Inject constructor(
         if (indices.isEmpty()) return
         setSpendingAddressesHidden(walletAddress, getHiddenSpendingIndices(walletAddress) + indices)
         setWaitingReceiveIndices(walletAddress, waitingReceiveIndices(walletAddress) + indices)
+        noteFreshHandedOut(walletAddress, indices)
         val regular = indices.filterNot { isQuantumIndex(it) }
         val handedOut = handedOutReceiveIndices(walletAddress)
         if (!handedOut.containsAll(regular)) {
@@ -1148,6 +1169,8 @@ class WalletManager @Inject constructor(
             onSaveFailed(address)
             throw e
         }
+        // new words: no gift or waiting period of theirs to look for (iOS bbb15042)
+        com.kachat.app.services.covenants.CovenantStore.markNew(context, address)
         stampAccountAddedAt(address)
         setActiveAccount(address)
     }
@@ -1660,6 +1683,8 @@ class WalletManager @Inject constructor(
 
     private fun clearIdentityKeyCache() {
         cachedIdentityKey = null
+        // what gifts' and covenants' keys come from (iOS bbb15042 `resetCovenants`, audit 2026-12-04 L20)
+        com.kachat.app.services.covenants.CovenantKeys.reset()
     }
 
     // --- Spending address (accountIndex=1 branch) ---------------------------------------
@@ -2300,7 +2325,10 @@ class WalletManager @Inject constructor(
         } ?: return@synchronized false
         val (hidden, waits) = result
         setSpendingAddressesHidden(owner, hidden)
-        if (waits) noteWaitingReceive(owner, index)
+        if (waits) {
+            noteWaitingReceive(owner, index)
+            noteFreshHandedOut(owner, listOf(index))
+        }
         true
     }
 
@@ -2502,6 +2530,8 @@ class WalletManager @Inject constructor(
         // Never made active without its record: the stored list couldn't be read.
         if (!saved) throw IllegalStateException("The saved accounts couldn't be read, so the chatting address wasn't changed.")
         movePreviousChattingAddresses(from = account.address, to = newAddress)
+        // Audit 2026-12-05 M2: where the old key is, for gifts it made ([chattingPrivateKey])
+        sharedPrefs.edit().putInt(chattingIndexKey(account.address), account.chattingAddressIndex).apply()
         setActiveAccount(newAddress)
         return newAddress
     }
@@ -2536,6 +2566,46 @@ class WalletManager @Inject constructor(
      *  this account's local data is. Read it before the account is removed. */
     fun addressesHoldingLocalData(ofAccount: String): List<String> =
         (listOf(ofAccount) + previousChattingAddresses(ofAccount)).flatMap { com.kachat.app.util.KaspaNetwork.accountAddressVariants(it) }
+
+    // Audit 2026-12-05 M2: Kaspa Gifts and invites made from an earlier chatting address stay listed and come back.
+
+    private fun chattingIndexKey(address: String) =
+        "chatting_address_index_" + com.kachat.app.util.KaspaNetwork.reencode(address, "kaspa").lowercase()
+
+    /** [ofAccount]'s earlier chatting addresses, on the network this launch runs on. */
+    fun previousChattingAddressesOnNetwork(ofAccount: String): List<String> =
+        previousChattingAddresses(ofAccount).map { com.kachat.app.util.KaspaNetwork.reencode(it) }.distinctBy { it.lowercase() }
+
+    /**
+     * The private key of [address] when it's a chatting address of the signed-in [ofAccount]'s own words (any index of
+     * its family's identity chain); null otherwise. The words take a moment: never on the main thread.
+     */
+    fun chattingPrivateKey(ofAccount: String, address: String): ByteArray? {
+        if (isLoggedOut) return null
+        val account = getActiveAccount() ?: return null
+        if (!com.kachat.app.util.KaspaNetwork.isSameAccount(account.address, ofAccount)) return null
+        if (com.kachat.app.util.KaspaNetwork.isSameAccount(address, account.address)) return runCatching { getPrivateKeyBytes() }.getOrNull()
+        if (account.mnemonic.isBlank()) return null
+        val target = runCatching { KaspaAddress.decode(address.trim()) }.getOrNull()
+            ?.takeIf { (version, key) -> version.toInt() == 0 && key.size == 32 }?.second ?: return null
+        val family = WalletSourceFamily.fromRaw(account.sourceFamily)
+        val base = try {
+            identityBaseNode(account.mnemonic.split(" "), account.passphrase ?: "", family, passphraseFormOf(account))
+        } catch (e: Exception) {
+            return null
+        }
+        val saved = sharedPrefs.getInt(chattingIndexKey(address), -1)
+        val order = (if (saved >= 0) sequenceOf(saved) else emptySequence()) + (0 until CHATTING_KEY_SEARCH).asSequence()
+        for (index in order) {
+            val key = identityPrivateKeyBytes(base, index, family) ?: continue
+            val xOnly = runCatching { com.kachat.app.util.Schnorr.publicKeyXOnly(key) }.getOrNull() ?: continue
+            if (xOnly.contentEquals(target)) {
+                if (index != saved) sharedPrefs.edit().putInt(chattingIndexKey(address), index).apply()
+                return key
+            }
+        }
+        return null
+    }
 
     /** [from] is now behind [to]: its list moves over with it, under both networks' encodings.
      *  Coming back to an old address takes it off. */

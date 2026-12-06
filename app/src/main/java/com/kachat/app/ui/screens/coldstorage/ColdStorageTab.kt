@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.kachat.app.util.AppText
+import com.kachat.app.util.MultisigPlace
 import com.kachat.app.viewmodels.ColdStorageViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 
@@ -19,7 +20,7 @@ import com.kachat.app.viewmodels.WalletViewModel
  * address's history, coins and domains, Address Visibility, and the send round trip through the
  * KasSigner device (Sign with KasSigner, then the signed one scanned back and swiped up).
  *
- * The tab keeps its own little stack - list, account, address, visibility - with one
+ * The tab keeps its own little stack - list, account, address, visibility, or a multisig wallet - with one
  * [ColdStorageViewModel] for all of it (KaPay shared one across its routes for the same reason: an
  * address's page reads the account's rows for its "Address #N" title). Android Back walks back
  * down that stack; at the list it is left to whatever hosts it.
@@ -39,11 +40,19 @@ fun ColdStorageTab(
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
     var address by rememberSaveable { mutableStateOf<String?>(null) }
     var showsVisibility by rememberSaveable { mutableStateOf(false) }
+    /** An open multisig wallet (iOS 345a03c3). */
+    var multisigId by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Its open address's page, by `MultisigPlace.key` (iOS e36493c5). */
+    var multisigPlace by rememberSaveable { mutableStateOf<String?>(null) }
 
     val openAccount = accountId
     val openAddress = address
-    BackHandler(enabled = openAccount != null) {
+    val openMultisig = multisigId
+    val openPlace = multisigPlace?.let { MultisigPlace.fromKey(it) }
+    BackHandler(enabled = openAccount != null || openMultisig != null) {
         when {
+            multisigPlace != null -> multisigPlace = null
+            multisigId != null -> multisigId = null
             showsVisibility -> showsVisibility = false
             address != null -> address = null
             else -> accountId = null
@@ -51,12 +60,19 @@ fun ColdStorageTab(
     }
 
     when {
+        openMultisig != null && openPlace != null -> MultisigAddressHistory(
+            walletId = openMultisig, place = openPlace, onBack = { multisigPlace = null }, coldViewModel = viewModel,
+        )
+        openMultisig != null -> MultisigWalletScreen(
+            walletId = openMultisig, onBack = { multisigId = null }, onOpenAddress = { multisigPlace = it.key },
+        )
         openAccount == null -> ColdStorageListScreen(
             onOpenAccount = { accountId = it },
             onOpenAccountBackup = onOpenAccountBackup,
             walletViewModel = walletViewModel,
             viewModel = viewModel,
             onBack = onBack,
+            onOpenMultisig = { multisigId = it },
         )
         showsVisibility -> ColdStorageAddressVisibilityScreen(
             accountId = openAccount,

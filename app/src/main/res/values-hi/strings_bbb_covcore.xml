@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Gifts and Covenants, the core: errors, notifications and previews (iOS bbb15042). -->
+<resources>
+    <string name="covcorebb_kaspa_gift">Kaspa उपहार</string>
+    <string name="covcorebb_sent_you_a_kaspa_gift">आपको Kaspa उपहार भेजा</string>
+    <string name="covcorebb_your_gift_came_back">आपका उपहार वापस आ गया</string>
+    <string name="covcorebb_nobody_opened_your_gift">आपका उपहार लिंक किसी ने नहीं खोला, इसलिए %1$s फिर आपका है।</string>
+    <string name="covcorebb_gift_gone">यह उपहार अब यहाँ नहीं है। शायद खोला गया या वापस चला गया।</string>
+    <string name="covcorebb_sign_in_again">यह करने के लिए फिर से साइन इन करें।</string>
+    <string name="covcorebb_send_at_least">कम से कम %1$s भेजें।</string>
+    <string name="covcorebb_leave_at_least">कम से कम %1$s छोड़ें, या सब भेजें।</string>
+    <string name="covcorebb_more_than_rule_holds">यह इस नियम में रखे से ज़्यादा है।</string>
+    <string name="covcorebb_one_send_can_carry">एक बार में यहाँ से %1$s जा सकता है। बाकी उसके बाद भेजें।</string>
+    <string name="covcorebb_already_left_or_back">यह पहले ही निकल चुका है, या वापस आ गया है।</string>
+    <string name="covcorebb_your_send_left">आपका भेजा हुआ निकल गया</string>
+    <string name="covcorebb_on_its_way_to">%1$s, %2$s की ओर जा रहा है।</string>
+    <string name="covcorebb_your_send_can_leave">आपका भेजा हुआ अब निकल सकता है</string>
+    <string name="covcorebb_open_k_for_a_moment">K को थोड़ी देर खोलें और %1$s, %2$s को चला जाएगा।</string>
+    <string name="covcorebb_a_send_was_started">भेजना शुरू हुआ</string>
+    <string name="covcorebb_not_started_on_this_phone">%1$s, %2$s के लिए रुका है, और यह इस फ़ोन पर शुरू नहीं हुआ। आप नहीं थे? वॉलेट > Covenants में रद्द करें।</string>
+</resources>

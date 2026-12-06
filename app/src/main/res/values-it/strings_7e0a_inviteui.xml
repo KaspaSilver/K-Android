@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">I tuoi inviti</string>
+    <string name="invui7e_couldnt_make">Impossibile creare l\'invito</string>
+    <string name="invui7e_shared_pot">Fondo comune</string>
+    <string name="invui7e_pot_note">Ogni invito esce da qui. Chiunque può aggiungere, e la rete lascia uscire solo inviti: uno a settimana per ogni nome utente, fino a 5 salvati. Un invito che nessuno apre in 30 giorni torna indietro. Rinnovare, mettere in vendita o spostare un nome utente azzera il suo conteggio.</string>
+    <string name="invui7e_invites_ready">Inviti pronti</string>
+    <string name="invui7e_each_gives">Ognuno dà a un nuovo utente %1$s per iniziare, dal fondo comune.</string>
+    <string name="invui7e_own_a_username">Serve un nome utente per crearli: uno a settimana, fino a 5 salvati.</string>
+    <string name="invui7e_next_one_comes">Il prossimo arriva %1$s.</string>
+    <string name="invui7e_add_to_the_pot">Aggiungi al fondo</string>
+    <string name="invui7e_making">Creazione…</string>
+    <string name="invui7e_invite_someone">Invita qualcuno</string>
+    <string name="invui7e_keep_note">Inviti pronti: %1$s. Rinnovare, mettere in vendita o spostare questo nome utente azzera il suo conteggio, quindi mettili da parte prima.</string>
+    <string name="invui7e_keeping">Salvataggio…</string>
+    <string name="invui7e_keep_them">Tienili</string>
+    <string name="invui7e_invite">Invita</string>
+    <string name="invui7e_going_back">Non aperto. Torna al fondo.</string>
+    <string name="invui7e_not_opened_yet">Non ancora aperto. Torna al fondo il %1$s.</string>
+    <string name="invui7e_back_in_the_pot">Tornato al fondo</string>
+    <string name="invui7e_for_someone_new">%1$s per un nuovo utente</string>
+    <string name="invui7e_qr_note">Manda il link a qualcuno che non è ancora su K, o fallo scansionare. Il primo ad aprirlo riceve i Kaspa, quindi non pubblicarlo.</string>
+    <string name="invui7e_cancel_this_invite">Annulla questo invito</string>
+    <string name="invui7e_cancel_this_invite_q">Annullare questo invito?</string>
+    <string name="invui7e_cancel_note">Il suo link e il suo codice QR smettono di funzionare, e i Kaspa tornano al fondo comune, non a te.</string>
+    <string name="invui7e_say_hi">Saluta</string>
+    <string name="invui7e_still_on_its_way">Questo invito è ancora in arrivo. Dagli un momento.</string>
+    <string name="invui7e_invited_you_by">%1$s ti ha invitato su K, con %2$s per iniziare.</string>
+    <string name="invui7e_invited_you">Sei invitato su K, con %1$s per iniziare.</string>
+    <string name="invui7e_its_yours">È tuo. Si trova sul tuo indirizzo di chat e paga i tuoi primi messaggi.</string>
+    <string name="invui7e_already_opened">Questo invito è già stato aperto.</string>
+    <string name="invui7e_went_back">Questo invito non è stato aperto in tempo, quindi è tornato al fondo.</string>
+    <string name="invui7e_onboarding_banner">Sei invitato su K, con un po\' di Kaspa per iniziare. Crea un account per aprirlo.</string>
+    <string name="invui7e_becomes_invites">Diventa inviti per i nuovi utenti. Nessuno può ritirarlo, nemmeno tu.</string>
+</resources>

@@ -18,6 +18,7 @@ import com.kachat.app.services.GroupScanningService
 import com.kachat.app.services.SyncWorker
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -170,6 +171,22 @@ class KaChatApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var tokenWallet: dagger.Lazy<com.kachat.app.services.tokens.TokenWallet>
 
+    /** Kaspa Gifts nobody opened come back, and one whose note is owed gets it; Covenants' sends on
+     *  hold whose time is over leave (iOS bbb15042, on app-active). */
+    @Inject
+    lateinit var kaspaGiftManager: dagger.Lazy<com.kachat.app.services.covenants.KaspaGiftManager>
+
+    @Inject
+    lateinit var waitingPeriodManager: dagger.Lazy<com.kachat.app.services.covenants.WaitingPeriodManager>
+
+    /** Invites nobody opened go back to the shared pot (iOS 7e0a520b, on app-active). */
+    @Inject
+    lateinit var inviteManager: dagger.Lazy<com.kachat.app.services.invites.InviteManager>
+
+    /** A gift request that was waiting its turn when K closed goes out (iOS b4ca4a7b, on app-active). */
+    @Inject
+    lateinit var giftRequestAsker: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestAsker>
+
     /** Finishes a KNS reveal an older version left unfinished, on every return to the app (iOS
      *  `KNSRevealRecovery.resumeIfNeeded` on app-active, audit 2026-11-24 #4). */
     @Inject
@@ -270,6 +287,22 @@ class KaChatApplication : Application(), Configuration.Provider {
         // Reserve the coins every still-waiting scheduled post is going to spend, before any
         // send can pick them.
         startupStep("scheduled KaPosts reload") { kaPostsScheduledStore.get().reloadIfNeeded() }
+        // Kaspa Gifts and Covenants, on every app-active and whenever an account signs in (iOS bbb15042
+        // `startForegroundContactSweep`): each on its own, after the first screen has had its moment.
+        ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.Default + logOnly) {
+            combine(notificationHelper.get().appForegroundFlow, walletManager.get().signedInAddressFlow) { open, address -> address?.takeIf { open } }
+                .distinctUntilChanged()
+                .collectLatest { address ->
+                    if (address == null) return@collectLatest
+                    kotlinx.coroutines.delay(2_000L)
+                    kotlinx.coroutines.supervisorScope {
+                        launch(logOnly) { kaspaGiftManager.get().run() }
+                        launch(logOnly) { giftRequestAsker.get().resumePending() }
+                        launch(logOnly) { inviteManager.get().run() }
+                        launch(logOnly) { waitingPeriodManager.get().run() }
+                    }
+                }
+        }
         // The portfolio's wallet-load price backfill: off the main thread, so a portfolio store
         // that will not open can never keep the app from opening.
         ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.Default + logOnly) {
@@ -396,6 +429,11 @@ class KaChatApplication : Application(), Configuration.Provider {
                 startupStep("kUSDT poll: background") { tokenWallet.get().stopPolling() }
                 // KaPost's in-app activity poller runs only while the app is active (iOS 148a5331).
                 startupStep("KaPost notifications: stop") { kaPostsNotificationPoller.get().stop() }
+                // A send on hold: a wake-up for when it can leave, and its reminder as things are now (iOS bbb15042).
+                owner.lifecycleScope.launch(Dispatchers.IO + logOnly) {
+                    if (walletManager.get().loggedOutFlow.value) return@launch
+                    waitingPeriodManager.get().remindAll(again = true)
+                }
                 // Backgrounding is the natural "done chatting" moment — run the Nextcloud
                 // automatic sync then: a catch-up when the last upload is an hour old or the
                 // persisted dirty flag says a sync is owed (NEXTCLOUD_SYNC.md §6). autoBackupIfDue

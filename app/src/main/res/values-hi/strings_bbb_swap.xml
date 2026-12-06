@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Swap: From on a Kaspa sale; Import Address (iOS bbb15042) -->
+<resources>
+    <string name="swapbb_another_wallet">दूसरा वॉलेट</string>
+    <string name="swapbb_another_wallet_sub">Kaspa, K के बाहर किसी वॉलेट में है। आप वहीं से एक पते और QR कोड पर भुगतान करते हैं।</string>
+    <string name="swapbb_most_can_send">नेटवर्क शुल्क के बाद %1$s ज़्यादा से ज़्यादा %2$s भेज सकता है।</string>
+    <string name="swapbb_another_wallet_note">स्वैप आपको दूसरे वॉलेट से भुगतान करने के लिए पता और QR कोड देता है। अगर ChangeNOW को Kaspa लौटाना पड़े, तो वह आपके चैट पते पर आता है।</string>
+    <string name="swapbb_send_at_least">कम से कम %1$s भेजें।</string>
+    <string name="swapbb_fetching_transactions_n">लेन-देन लाए जा रहे हैं… (%1$d)</string>
+</resources>

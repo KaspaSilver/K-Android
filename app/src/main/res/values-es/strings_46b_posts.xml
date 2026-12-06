@@ -5,8 +5,4 @@
     <string name="posts46_cancelled_on_server">Esta publicación se canceló en el servidor, así que no se enviará.</string>
     <string name="posts46_changes_in_drafts">Tus cambios están guardados en Borradores.</string>
     <string name="posts46_changes_in_account_drafts">Tus cambios están guardados en los Borradores de esa cuenta.</string>
-    <string name="posts46_turn_off_title">¿Desactivar Publicaciones?</string>
-    <string name="posts46_turn_off_button">Desactivar Publicaciones</string>
-    <string name="posts46_turn_off_one">Se cancelará 1 publicación programada. Su texto se guarda en Borradores.</string>
-    <string name="posts46_turn_off_many">Se cancelarán %1$d publicaciones programadas. Su texto se guarda en Borradores.</string>
 </resources>

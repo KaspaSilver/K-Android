@@ -21,7 +21,7 @@ import com.kachat.app.ui.theme.IosActivityIndicator
 /**
  * What a cold launch shows while the account loads (iOS 518fdc8c `LoadingView`): the splash
  * screen's K globe (`drawable/splash_globe`: `k_logo` at 120 dp, centred on the launch colour,
- * white or black with the app's appearance), in the same place and size, so the splash screen
+ * black), in the same place and size, so the splash screen
  * hands over without a jump. The spinner sits 100 under the globe's centre. Centred on the whole
  * window, not inside the system bars, as the splash screen centres it.
  */

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift and invite opened notices (iOS d866f750). -->
+<resources>
+    <string name="giftd8_your_gift_was_opened">선물이 열렸어요</string>
+    <string name="giftd8_opened_your_gift">%1$s 님이 선물을 열었어요: %2$s</string>
+    <string name="giftd8_someone_opened_your_gift">누군가 선물을 열었어요: %1$s</string>
+    <string name="giftd8_joined_k_with_your_invite">%1$s 님이 초대로 K에 가입했어요.</string>
+</resources>

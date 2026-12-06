@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">チップ</string>
     <string name="kaposts_tips">チップ</string>
     <string name="kaposts_tips_from">チップの送信元</string>
-    <string name="kaposts_tips_from_footnote">Chatting Addressからのチップは投稿にカウントされ、チップを送った人として表示されます。別のアドレスからのチップは非公開です。投稿者は受け取り、チャットで確認できますが、投稿にはカウントされず、あなたの名前も出ません。チャットでのチップもここから送られます。</string>
+    <string name="kaposts_tips_from_footnote">Chatting Addressからのチップは投稿にカウントされ、チップを送った人として表示されます。別のアドレスからのチップは非公開です。投稿者は受け取り、チャットで確認できますが、投稿にはカウントされず、あなたの名前も出ません。</string>
     <string name="kaposts_tips_from_not_available">利用不可</string>
     <string name="kaposts_who_tipped">この投稿にチップを送った人</string>
     <string name="kn53_kaplay_beat_in_move">%1$s に%2$d手で勝つ</string>

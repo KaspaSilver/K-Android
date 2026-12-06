@@ -57,6 +57,17 @@ class VoiceRecorderService @Inject constructor(
 
     val isRecording: Boolean get() = recorder != null || opusRecorder != null || pcmRecorder != null
 
+    /** A call or another app has the microphone, and the recording takes in silence until it's back (iOS f5def5c8,
+     *  audit 2026-12-05 L11 `isInterrupted`). */
+    val isInterrupted: Boolean
+        get() {
+            pcmRecorder?.let { return it.isSilenced }
+            opusRecorder?.let { return it.isSilenced }
+            val current = recorder ?: return false
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                runCatching { current.activeRecordingConfiguration?.isClientSilenced == true }.getOrDefault(false)
+        }
+
     /**
      * Starts an on-chain voice note on [path] (iOS 7c5c22e3 `VoiceNotePolicy`): up to its note
      * length, encoded into parts on stop. Without the platform Opus encoder (the parts need it) it

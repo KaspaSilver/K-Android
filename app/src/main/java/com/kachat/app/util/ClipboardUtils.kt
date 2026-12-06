@@ -52,7 +52,13 @@ internal fun addressCopiedDisplay(address: String): String {
  * The recovery phrase goes through here too (iOS f9beba1): copying it is how it reaches a
  * password manager, and the same sensitive marking and 30-second wipe apply.
  */
-fun copyPrivateKeyWithAutoWipe(context: Context, value: String, label: String = "private key") {
+fun copyPrivateKeyWithAutoWipe(
+    context: Context,
+    value: String,
+    label: String = "private key",
+    /** What multisig copies stays half an hour (iOS 7d1617b9, audit 2026-12-04 L13): it has to be pasted in a chat. */
+    wipeAfterMs: Long = CLIPBOARD_WIPE_DELAY_MS,
+) {
     val appContext = context.applicationContext
     val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val clip = ClipData.newPlainText(SENSITIVE_CLIP_LABEL_PREFIX + label, value)
@@ -71,13 +77,28 @@ fun copyPrivateKeyWithAutoWipe(context: Context, value: String, label: String = 
         CLIPBOARD_WIPE_WORK,
         androidx.work.ExistingWorkPolicy.REPLACE,
         androidx.work.OneTimeWorkRequestBuilder<ClipboardWipeWorker>()
-            .setInitialDelay(CLIPBOARD_WIPE_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .setInitialDelay(wipeAfterMs, java.util.concurrent.TimeUnit.MILLISECONDS)
             .build(),
     )
     Handler(Looper.getMainLooper()).postDelayed({
         wipeSensitiveClip(appContext)
         workManager.cancelUniqueWork(CLIPBOARD_WIPE_WORK)
-    }, CLIPBOARD_WIPE_DELAY_MS)
+    }, wipeAfterMs)
+}
+
+/**
+ * Copies [value] marked sensitive, so the system's clipboard preview doesn't show it (Android 13+), and
+ * leaves it there: a Kaspa Gift's link, which is copied to be pasted in some chat later.
+ */
+fun copySensitiveText(context: Context, value: String, label: String) {
+    val clipboard = context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = ClipData.newPlainText(label, value)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    clipboard.setPrimaryClip(clip)
 }
 
 private const val SENSITIVE_CLIP_LABEL_PREFIX = "KaChat secret: "

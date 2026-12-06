@@ -128,7 +128,8 @@ class BroadcastViewModel @Inject constructor(
      *  changes (iOS 360e5d2, keyed "room:<name>"). Replaced outright, so nothing carries over. */
     fun openDraft(channelName: String) {
         activeDraftRoom = channelName
-        _messageText.value = draftStore.draft(com.kachat.app.services.DraftStore.roomKey(channelName))
+        // Back from a screen over the room with an edit still open: its text is still here.
+        if (_editingMessage.value == null) _messageText.value = draftStore.draft(com.kachat.app.services.DraftStore.roomKey(channelName))
         _feePreviewForce.value++
     }
 
@@ -145,7 +146,9 @@ class BroadcastViewModel @Inject constructor(
     fun setMessageText(text: String, fromTyping: Boolean = false) {
         _messageText.value = text
         if (!fromTyping) _feePreviewForce.value++
-        activeDraftRoom?.let { draftStore.setDraft(com.kachat.app.services.DraftStore.roomKey(it), text) }
+        // An unfinished edit's text isn't a message to send: never kept as a draft, as in 1:1 (iOS
+        // 7d1617b9, audit 2026-12-04 H2).
+        activeDraftRoom?.let { draftStore.setDraft(com.kachat.app.services.DraftStore.roomKey(it), if (_editingMessage.value != null) "" else text) }
         // The red failure line above the composer would otherwise sit there for the entire next
         // message being typed (it only cleared on the next send attempt). The failed bubble keeps
         // its own red icon + Retry, so once the user starts typing again the banner has done its
@@ -172,21 +175,11 @@ class BroadcastViewModel @Inject constructor(
     // "Voice messages" section further down — combine()'s flow arguments are evaluated
     // immediately when the enclosing val initializes, in textual property-declaration order, so
     // voiceRecordingState must already exist by the time previewPayloadSize is constructed.
-    /** ENCODING: a room voice note stopped and being encoded into its parts (iOS 1b15521
-     *  `PublicChatAudioRecorder.State.encoding`, "Encoding…" in the recording bar). */
-    enum class VoiceRecordingStatus { IDLE, RECORDING, ENCODING }
-    /** [maxMs]: the recording's ceiling, the bar's "/ 02:50" and its ring's full turn (iOS 1b15521). */
-    data class VoiceRecordingState(
-        val status: VoiceRecordingStatus = VoiceRecordingStatus.IDLE,
-        val elapsedMs: Long = 0L,
-        val maxMs: Long = 0L,
-        /** A call or another app took the microphone: the recording stopped where it got to, and
-         *  Send and the trash still work ("Recording stopped", iOS b78fdb0 `wasInterrupted`). */
-        val wasInterrupted: Boolean = false,
-    )
-
-    private val _voiceRecordingState = MutableStateFlow(VoiceRecordingState())
-    val voiceRecordingState: StateFlow<VoiceRecordingState> = _voiceRecordingState.asStateFlow()
+    /** A room's voice note, recorded as 1:1 and groups record it (iOS 5d533a44: `VoiceNoteRecorder` with public
+     *  chats' limits): the button stops it (so does 2:50), "Encoding…", then "Audio ready" with play / pause, and the
+     *  button sends ([voiceNote]). */
+    private val _voiceRecordingState = MutableStateFlow(ChatViewModel.VoiceRecordingState())
+    val voiceRecordingState: StateFlow<ChatViewModel.VoiceRecordingState> = _voiceRecordingState.asStateFlow()
 
     /** This recording was started "via Nextcloud" from the mic's route step - the room then
      *  carries only the share link. Replaced the "Send Media via Nextcloud" setting (iOS 8b13460).
@@ -235,9 +228,15 @@ class BroadcastViewModel @Inject constructor(
      *  recording on chain each part's (iOS 1b15521 `updateRecordingFeeEstimate`: the parts a
      *  recording this long goes as, 16 kbps CBR making their sizes exact to a few bytes). */
     private val previewPayloadSize = combine(typedTextPreviewBytes, voiceRecordingState, _nextcloudVoiceRequested) { textBytes, recording, voiceNextcloud ->
-        if (recording.status != VoiceRecordingStatus.IDLE) {
-            if (voiceNextcloud && nextcloudService.isConnected) listOf(NEXTCLOUD_LINK_PREVIEW_BYTES)
-            else voiceNotePayloadSizes(recordingChannelName, maxOf(1.0, recording.elapsedMs / 1000.0))
+        if (recording.status != ChatViewModel.VoiceRecordingStatus.IDLE) {
+            val readySizes = recording.readyPartSizes
+            when {
+                recording.viaNextcloud || (voiceNextcloud && nextcloudService.isConnected) -> listOf(NEXTCLOUD_LINK_PREVIEW_BYTES)
+                // ready: the exact fee of the parts it goes as (iOS 5d533a44)
+                recording.status == ChatViewModel.VoiceRecordingStatus.READY && readySizes != null ->
+                    voicePartPayloadSizes(recordingChannelName, readySizes)
+                else -> voiceNotePayloadSizes(recordingChannelName, maxOf(1.0, recording.elapsedMs / 1000.0))
+            }
         } else {
             if (textBytes == 0) emptyList() else listOf(textBytes)
         }
@@ -286,6 +285,12 @@ class BroadcastViewModel @Inject constructor(
             frameMs = com.kachat.app.util.VoiceNotePolicy.FRAME_MS,
             maxBytes = policy.maxBytes,
         )
+        return voicePartPayloadSizes(channelName, partSizes)
+    }
+
+    /** Each part's payload bytes for a room voice note whose parts are [partSizes] WebM bytes (iOS 5d533a44: a ready
+     *  note's exact fee, `estimatePublicChatVoiceFee(partSizes:)`). */
+    private fun voicePartPayloadSizes(channelName: String, partSizes: List<Int>): List<Int> {
         val prefixBytes = MessageProtocol.buildBcastPayload(channelName, "").size
         return partSizes.mapIndexed { offset, size ->
             val tag = if (partSizes.size > 1) com.kachat.app.util.VoicePartTag.of("0".repeat(32), offset + 1, partSizes.size) else null
@@ -346,11 +351,8 @@ class BroadcastViewModel @Inject constructor(
         roomClosed = true
         stopLiveViewing()
         acquiredRoom?.let { releaseRoom(it) }
-        // Avoid leaking a live MediaRecorder if the screen/ViewModel is torn down mid-recording.
-        // (One being encoded finishes and sends: it was already sent from the bar.)
-        if (_voiceRecordingState.value.status == VoiceRecordingStatus.RECORDING) {
-            voiceRecorderService.cancelRecording()
-        }
+        // Nothing of a voice note outlives the room: the recording, its encode and its preview go (iOS 5d533a44).
+        if (_voiceRecordingState.value.isActive) voiceNote.release()
     }
 
     // Rooms the app uses as machinery (the chess arena) are never chats: out of the list, the
@@ -398,7 +400,7 @@ class BroadcastViewModel @Inject constructor(
 
     /**
      * "Delete" from the room list: the room is left ([leaveChannel]), default rooms too since iOS
-     * 824a30bb. One the indexer keeps can be added again from Add Room.
+     * 824a30bb. One the indexer keeps can be added again from Add Public Chat.
      */
     fun removeFromList(channelName: String) {
         leaveChannel(channelName)
@@ -447,7 +449,7 @@ class BroadcastViewModel @Inject constructor(
     }
 
     /**
-     * Add Room opened: the app-wide indexer's rooms are asked for again if the last answer is over
+     * Add Public Chat opened: the app-wide indexer's rooms are asked for again if the last answer is over
      * a minute old, so a room just added there shows within a minute (iOS 824a30bb
      * `refreshIndexerTrackedRooms(maxAge: 60)`).
      */
@@ -650,7 +652,7 @@ class BroadcastViewModel @Inject constructor(
     }
 
     /**
-     * Add Room's Join (iOS 824a30bb `PublicRoomBrowserView.roomRow`): the room joins with its bell
+     * Add Public Chat's Join (iOS 824a30bb `PublicRoomBrowserView.roomRow`): the room joins with its bell
      * on, as every room the person adds; [onJoined] once it is in the list.
      */
     fun joinFromRoomBrowser(name: String, onJoined: () -> Unit = {}) {
@@ -852,12 +854,7 @@ class BroadcastViewModel @Inject constructor(
     fun getMessageWindow(channelName: String): Flow<BroadcastRepository.RoomWindow> =
         roomWindowSize(channelName)
             .flatMapLatest { limit ->
-                // More to load: in the store behind the window, or on the indexer (iOS a512e744
-                // `hasOlderMessages`).
-                combine(
-                    broadcastRepository.getMessageWindow(channelName, limit),
-                    broadcastRepository.hasOlderHistory(channelName),
-                ) { window, older -> if (older && !window.hasMore) window.copy(hasMore = true) else window }
+                broadcastRepository.getMessageWindow(channelName, limit)
                     .map { window -> settleEarlierLoad(channelName, limit, window) }
                     .onEach { lastRoomWindows[channelName] = it }
             }
@@ -1244,104 +1241,61 @@ class BroadcastViewModel @Inject constructor(
     // -------------------------------------------------------------------------
     // Voice messages — same VoiceMessage codec and VoiceRecorderService as 1:1 chats, embedded
     // directly as the broadcast's plaintext content (never encrypted, matching how broadcasts
-    // work generally) rather than needing a separate transport. VoiceRecordingStatus/State and
-    // _voiceRecordingState itself are declared further up, ahead of the previewPayloadSize
+    // work generally) rather than needing a separate transport.
+    // _voiceRecordingState itself is declared further up, ahead of the previewPayloadSize
     // combine() that needs them.
     // -------------------------------------------------------------------------
 
-    private var recordingTickerJob: Job? = null
+    /** The room's voice note, recorded as groups record theirs, with public chats' limits (iOS 5d533a44
+     *  `VoiceNoteRecorder(policy: .publicChat)`): on chain up to 2:50 as parts of at most 14.5 s, via Nextcloud up to
+     *  5:00. The length limit stops it into its preview; it isn't sent. */
+    private val voiceNote by lazy {
+        VoiceNoteComposer(
+            scope = viewModelScope,
+            recorder = voiceRecorderService,
+            context = appContext,
+            cacheDir = appContext.cacheDir,
+            path = com.kachat.app.util.PublicChatVoiceNotePolicy.PUBLIC_CHAT,
+            state = _voiceRecordingState,
+            onFailure = { message -> if (!roomClosed) com.kachat.app.ui.screens.IosToasts.show(message, durationMs = com.kachat.app.ui.screens.IosToastDuration.LONG) },
+            // after a call took the microphone: "Recording stopped" (iOS f5def5c8, audit 2026-12-05 L11)
+            showsInterruption = true,
+        )
+    }
 
     /** Recording (not playback) needs Android 10+ — the mic button should be disabled below that. */
     val voiceRecordingSupported: Boolean get() = voiceRecorderService.isSupported
 
     fun startVoiceRecording(channelName: String, viaNextcloud: Boolean = false) {
-        if (_voiceRecordingState.value.status != VoiceRecordingStatus.IDLE) return
+        if (_voiceRecordingState.value.isActive) return
         _nextcloudVoiceRequested.value = viaNextcloud
         recordingChannelName = channelName
-        // On chain, KaChat's long voice notes (iOS 1b15521 `VoiceNotePolicy.publicChat`): 16 kbps
-        // CBR Opus in 60 ms frames, up to 2:50, sent as parts of at most 14.5 s. A "Record via
-        // Nextcloud" note only needs to fit the server, so it runs to the app-wide Nextcloud ceiling.
-        try {
-            if (voiceViaNextcloud) {
-                voiceRecorderService.startRecording(VoiceRecorderService.MAX_NEXTCLOUD_RECORDING_DURATION_MS)
-            } else {
-                voiceRecorderService.startOnChainRecording(com.kachat.app.util.PublicChatVoiceNotePolicy.PUBLIC_CHAT)
-            }
-        } catch (e: Exception) {
-            Log.e("BroadcastViewModel", "Could not start voice recording", e)
-            return
-        }
-        _voiceRecordingState.value = VoiceRecordingState(
-            status = VoiceRecordingStatus.RECORDING,
-            maxMs = if (voiceViaNextcloud) VoiceRecorderService.MAX_NEXTCLOUD_RECORDING_DURATION_MS
-            else com.kachat.app.util.PublicChatVoiceNotePolicy.PUBLIC_CHAT.maxMs,
-        )
-        val startedAt = System.currentTimeMillis()
-        recordingTickerJob = viewModelScope.launch {
-            while (isActive && _voiceRecordingState.value.status == VoiceRecordingStatus.RECORDING) {
-                val wallClock = System.currentTimeMillis() - startedAt
-                // Only forward. The recorder stops itself at the note's length (its own sample
-                // count, [VoiceRecorderService.reachedLimit]), the wall clock as a backstop.
-                val elapsed = maxOf(wallClock, _voiceRecordingState.value.elapsedMs)
-                _voiceRecordingState.value = _voiceRecordingState.value.copy(elapsedMs = elapsed)
-                if (voiceRecorderService.reachedLimit(wallClock)) {
-                    stopAndSendVoiceRecording(channelName)
-                    break
-                }
-                delay(200)
-            }
-        }
+        if (!voiceNote.start(viaNextcloud = voiceViaNextcloud)) _nextcloudVoiceRequested.value = false
     }
 
-    /** Stops recording and sends it — unless it was too short to be a real message (a stray tap), in which case it's discarded silently, same as a cancel. */
-    fun stopAndSendVoiceRecording(channelName: String) {
-        if (_voiceRecordingState.value.status != VoiceRecordingStatus.RECORDING) return
-        // Snapshot once, so a disconnect mid-send can't change the route (iOS
-        // PublicChatChannelView.stopAndSendRecording).
-        val viaNextcloud = voiceViaNextcloud
-        _nextcloudVoiceRequested.value = false
-        val elapsed = _voiceRecordingState.value.elapsedMs
-        recordingTickerJob?.cancel()
-        recordingTickerJob = null
+    /** The button while recording: stops it into "Audio ready" (iOS 5d533a44, as 1:1 and groups). A stray tap
+     *  (under half a second) is discarded silently. */
+    fun stopVoiceRecording() = voiceNote.stop()
 
-        if (!viaNextcloud) {
-            // A room voice note: "Encoding…" while it becomes its parts, then the send (iOS
-            // 1b15521 `stopAndSendRecording`). The encode and the send outlive the room (see
-            // [BroadcastRepository.sendScope]).
-            _voiceRecordingState.value = _voiceRecordingState.value.copy(status = VoiceRecordingStatus.ENCODING)
-            broadcastRepository.sendScope.launch {
-                val tooShort = elapsed < VoiceRecorderService.MIN_RECORDING_DURATION_MS
-                val parts = try {
-                    encodeRecordedNote()
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // A failed encode is said, never lost silently (iOS PublicChatChannelView
-                    // stopAndSendRecording's toast); a stray tap still goes quietly.
-                    Log.e("BroadcastViewModel", "Error encoding voice note", e)
-                    if (!tooShort) showFailureToast("Failed to send voice message", e)
-                    return@launch
-                } finally {
-                    _voiceRecordingState.value = VoiceRecordingState()
-                }
-                if (tooShort) return@launch
-                if (parts.isEmpty()) {
+    /** Play or pause the ready note's preview. */
+    fun toggleVoicePreview() = voiceNote.togglePreview()
+
+    /** The button once there's a preview: sends the note as it was encoded (iOS 5d533a44 `sendRecording`). The upload
+     *  and the send outlive the room (see [BroadcastRepository.sendScope]). */
+    fun sendVoiceRecording(channelName: String) {
+        val ready = voiceNote.take() ?: return
+        _nextcloudVoiceRequested.value = false
+        when (ready) {
+            is VoiceNoteComposer.Ready.Nextcloud -> sendVoiceMessage(channelName, ready.file, viaNextcloud = true)
+            is VoiceNoteComposer.Ready.OnChain -> broadcastRepository.sendScope.launch {
+                if (ready.parts.isEmpty()) {
                     // iOS's encoder throws for this (WebMOpusEncodingError.noSamples), word for word.
                     showFailureToast("Failed to send voice message", IllegalStateException(appContext.getString(com.kachat.app.R.string.misc09c_no_audio_samples)))
                     return@launch
                 }
-                sendVoiceNote(channelName, parts)
+                sendVoiceNote(channelName, ready.parts)
             }
-            return
         }
-        _voiceRecordingState.value = VoiceRecordingState()
-
-        val file = voiceRecorderService.stopRecording()
-        if (file == null || elapsed < VoiceRecorderService.MIN_RECORDING_DURATION_MS) {
-            file?.delete()
-            return
-        }
-        sendVoiceMessage(channelName, file, viaNextcloud)
     }
 
     /**
@@ -1374,28 +1328,6 @@ class BroadcastViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Stops the on-chain recording and encodes it as the parts it goes as (iOS 1b15521
-     * `stopAndEncodeParts`, [VoiceNoteCodec.encodeParts] at the room's 14.5 s parts): each a
-     * complete WebM-Opus file, one when the note is that short. A device without the platform Opus
-     * encoder recorded one part's length as a single file instead. Empty when nothing usable was
-     * captured; a failed encode throws.
-     */
-    private suspend fun encodeRecordedNote(): List<ByteArray> =
-        when (val recording = voiceRecorderService.stop()) {
-            null -> emptyList()
-            is VoiceRecorderService.Recording.Pcm -> withContext(Dispatchers.Default) {
-                com.kachat.app.services.VoiceNoteCodec.encodeParts(recording.samples, com.kachat.app.util.PublicChatVoiceNotePolicy.PUBLIC_CHAT)
-            }
-            is VoiceRecorderService.Recording.SingleFile -> withContext(Dispatchers.IO) {
-                try {
-                    listOf(recording.file.readBytes())
-                } finally {
-                    recording.file.delete()
-                }
-            }
-        }
-
     /** One voice note on chain, as iOS `sendPublicChatAudio` writes it: [BroadcastMediaFileEnvelope]'s
      *  field order, "voice.webm", the file base64'd in a data URL. */
     private fun sendOnChainVoice(channelName: String, bytes: ByteArray) {
@@ -1424,20 +1356,16 @@ class BroadcastViewModel @Inject constructor(
         }
     }
 
-    /** Leaving the room mid-recording: nothing is sent, the file goes, and the audio is given
-     *  back (iOS b78fdb0 `onDisappear`). One being encoded is already on its way. */
+    /** Leaving the room with a voice note recording, encoding or ready: nothing is sent, the files go, and the audio
+     *  is given back (iOS 5d533a44 `onDisappear`: `if isVoiceNoteActive { recorder.cancel() }`). */
     fun cancelVoiceRecordingOnLeave() {
-        if (_voiceRecordingState.value.status == VoiceRecordingStatus.RECORDING) cancelVoiceRecording()
+        if (_voiceRecordingState.value.isActive) cancelVoiceRecording()
     }
 
+    /** The trash, at any stage (iOS 5d533a44 `recorder.cancel()`). */
     fun cancelVoiceRecording() {
-        // Being encoded, it is already on its way.
-        if (_voiceRecordingState.value.status == VoiceRecordingStatus.ENCODING) return
         _nextcloudVoiceRequested.value = false
-        recordingTickerJob?.cancel()
-        recordingTickerJob = null
-        _voiceRecordingState.value = VoiceRecordingState()
-        voiceRecorderService.cancelRecording()
+        voiceNote.cancel()
     }
 
     /** Recorded "via Nextcloud" (the mic's on-chain-or-Nextcloud step, iOS 8b13460) and still
@@ -1567,6 +1495,7 @@ class BroadcastViewModel @Inject constructor(
         fun replyPreviewText(content: String): String {
             val unwrapped = MessageReply.parseOrNull(content)?.text ?: content
             MessageReaction.parseOrNull(unwrapped)?.let { return "Reacted ${it.emoji}" }
+            MessageReply.giftPreview(unwrapped)?.let { return it }
             val mime = com.kachat.app.util.InlineMediaSniff.mimeType(unwrapped)?.lowercase()
             if (mime != null && mime.startsWith("audio/")) return "🎤 Audio message"
             if (mime != null && mime.startsWith("image/")) return "📷 Photo"

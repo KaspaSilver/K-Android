@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Address pages and cards (iOS e36493c5, bbb15042) -->
+    <string name="panelsbb_kind_message">K 消息</string>
+    <string name="panelsbb_kind_post">帖子</string>
+    <string name="panelsbb_kind_public_chat">公共聊天</string>
+    <string name="panelsbb_kind_kusdt">kUSDT 转账</string>
+    <string name="panelsbb_kind_swap">兑换</string>
+    <string name="panelsbb_kind_chess">国际象棋走棋</string>
+    <string name="panelsbb_kind_arcade">街机得分</string>
+    <string name="panelsbb_kind_mining">挖矿奖励</string>
+    <string name="panelsbb_kind_gift_sent">已送出 Kaspa 礼物</string>
+    <string name="panelsbb_kind_gift_opened">已打开 Kaspa 礼物</string>
+    <string name="panelsbb_kind_gift_returned">Kaspa 礼物已退回</string>
+    <string name="panelsbb_name_this_address">为此地址命名</string>
+    <string name="panelsbb_scan_kcc3_qr">扫描 KasSigner 上的 KCC-3 地址二维码</string>
+    <string name="panelsbb_kpub_as_qr">必须是 KasSigner 上 kpub as QR 的二维码，而不是 kpub Multisig QR。</string>
+</resources>

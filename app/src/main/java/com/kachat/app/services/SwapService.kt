@@ -133,10 +133,10 @@ class SwapService @Inject constructor(
      *  shown). */
     private var freshPayoutIndex: Int? = null
 
-    /** A sale's address, picked on Sell's first step, by ChangeNOW exchange id: "Send KAS from K"
-     *  on its deposit screen sends from it (iOS 09c9e601 `sellSourceBySwapId`). In memory: a sale
-     *  reopened from the history after K restarts asks for the address again. Cleared on an account
-     *  switch (audit 2026-11-28 L7). */
+    /** A sale's address, picked on the order's From row, by ChangeNOW exchange id: its deposit
+     *  screen sends from it (iOS bbb15042 `sellSourceBySwapId`, owner 2026-12-04). A sale paid from
+     *  another wallet has none, and K offers no send for it. In memory: only the deposit screen
+     *  right after the exchange reads it. Cleared on an account switch (audit 2026-11-28 L7). */
     val sellSourceBySwapId: MutableMap<String, TrestlyTarget> = HashMap()
 
     var estimateState by mutableStateOf(EstimateUiState())
@@ -157,6 +157,15 @@ class SwapService @Inject constructor(
      *  comes in with the live list (release audit 2026-11-29 N1). Kept here, not in the step, so
      *  it lasts through the step going and coming back, as iOS's NavigationStack keeps it. */
     var kusdtFromPickedByPerson by mutableStateOf(false)
+        private set
+    /** Selling Kaspa for another network's coin: it comes from a wallet outside K (From > Another
+     *  Wallet, iOS bbb15042 `saleFromAnotherWallet`). Otherwise From is [kusdtFrom], and nothing is
+     *  picked while both are unset. */
+    var saleFromAnotherWallet by mutableStateOf(false)
+        private set
+    /** The most the From address can send in one transaction after the network fee: Max (iOS
+     *  bbb15042 `saleMaxSompi`). Null while it isn't known. */
+    var saleMaxSompi by mutableStateOf<Long?>(null)
         private set
     /** The pool's quote for what was typed, in the received side's base units. */
     var kusdtQuote by mutableStateOf<Long?>(null)
@@ -234,6 +243,8 @@ class SwapService @Inject constructor(
         estimateJob?.cancel()
         kusdtFrom = null
         kusdtFromPickedByPerson = false
+        saleFromAnotherWallet = false
+        saleMaxSompi = null
         kusdtQuote = null
         toAddressOverrideIndex = null
         toChatting = false
@@ -310,6 +321,11 @@ class SwapService @Inject constructor(
             return kusdtFromUnits
         }
 
+    /** Raised as each read of it ends, the same number or not: a sale's Max is worked out again after every
+     *  one (iOS bbb15042 `refreshKusdtBalances`). */
+    var kusdtBalanceReads by mutableStateOf(0)
+        private set
+
     /** The address [kusdtFromKasSompi] was read for. */
     private var kusdtFromKasAddress: String? = null
 
@@ -318,8 +334,54 @@ class SwapService @Inject constructor(
     fun resetPickedAddress() {
         kusdtFrom = null
         kusdtFromPickedByPerson = false
+        saleFromAnotherWallet = false
+        saleMaxSompi = null
         refreshKusdtBalances()
         rescheduleEstimate()
+    }
+
+    /** Kaspa sold through ChangeNOW (Swap > Other Cryptos), the one order with a From row (iOS
+     *  bbb15042 `isCoinSale`). */
+    val isCoinSale: Boolean get() = kasIsSendSide && !isKusdt
+
+    /** From is settled: an address of K's, or another wallet. */
+    val hasSaleSource: Boolean get() = saleFromAnotherWallet || kusdtFrom != null
+
+    /** From: one of K's addresses, or another wallet (null) (iOS bbb15042 `setSaleSource`). The
+     *  quote is the same from anywhere, so it stays. */
+    fun setSaleSource(target: TrestlyTarget?) {
+        clearSwapFailure()
+        saleFromAnotherWallet = target == null
+        if (target?.address != kusdtFrom?.address) saleMaxSompi = null
+        kusdtFrom = target
+        kusdtFromPickedByPerson = target != null
+        refreshKusdtBalances()
+    }
+
+    /** The From address can't send what's typed ([saleExceeds], iOS bbb15042 `saleIsShort`). */
+    val saleIsShort: Boolean
+        get() = isCoinSale && !saleFromAnotherWallet && kusdtFrom != null &&
+            saleExceeds(KaspaUnit.sompiFromUserText(amountText), saleMaxSompi, kusdtFromKasSompi)
+
+    /**
+     * Max for a sale: what one transaction can send from the address after its fee (iOS bbb15042
+     * `readSaleMax`), once its balance is known. [read] is the wallet's own Max, with the sale's
+     * own address standing in for ChangeNOW's deposit address, which isn't known until the exchange
+     * is made. The order calls it as From or its balance changes; an answer for an address no
+     * longer picked is dropped.
+     */
+    suspend fun readSaleMax(read: suspend (TrestlyTarget) -> Long) {
+        if (!isCoinSale) return
+        val target = kusdtFrom ?: return
+        val held = kusdtFromKasSompi ?: return
+        val most: Long? = if (held == 0L) 0L else try {
+            read(target)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (isCoinSale && kusdtFrom?.address == target.address) saleMaxSompi = most
     }
 
     /** Reads the Swap From address's KAS (its plain coins; kUSDT coins live at the token's own
@@ -327,6 +389,14 @@ class SwapService @Inject constructor(
      *  L5): what the picked address holds is checked on the form. */
     fun refreshKusdtBalances() {
         balanceJob?.cancel()
+        if (isCoinSale && kusdtFrom == null) {
+            // From another wallet, or nothing picked yet: no balance of K's stands for it (iOS
+            // bbb15042)
+            kusdtFromKasSompi = null
+            kusdtFromKasAddress = null
+            saleMaxSompi = null
+            return
+        }
         val address = kusdtTarget?.address
         if (!(isKusdt || kasIsSendSide) || address == null) {
             kusdtFromKasSompi = null
@@ -343,12 +413,13 @@ class SwapService @Inject constructor(
             val utxos = withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddress(address) } ?: return@launch
             if (kusdtTarget?.address != address) return@launch
             kusdtFromKasSompi = utxos.sumOf { it.utxoEntry.amount }
+            kusdtBalanceReads++
         }
     }
 
     /** Max: "You Send" becomes all that can go. */
     fun setMaxAmount() {
-        val max = kusdtMaxSend?.takeIf { it > 0 } ?: return
+        val max = (if (isCoinSale) saleMaxSompi else kusdtMaxSend)?.takeIf { it > 0 } ?: return
         if (kasIsSendSide) {
             val whole = max / 100_000_000L
             val frac = String.format(Locale.US, "%08d", max % 100_000_000L).trimEnd('0')
@@ -521,6 +592,10 @@ class SwapService @Inject constructor(
         val to = toCoin
         val side = editedSide
         val amountStr = KaspaUnit.sanitizeAmountInput(editedAmountText)
+        // The last quote was for another amount or pair: it stops counting now, not once the
+        // debounce ends. Left "success" for the debounce, Swap could ask ChangeNOW for an amount
+        // never quoted (iOS f5def5c8, audit 2026-12-05, from K Desktop's port).
+        estimateState = EstimateUiState(status = EstimateStatus.LOADING)
         estimateJob = scope.launch {
             delay(ESTIMATE_DEBOUNCE_MS)
             estimateState = EstimateUiState(status = EstimateStatus.LOADING)
@@ -539,9 +614,17 @@ class SwapService @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                estimateState = EstimateUiState(status = EstimateStatus.FAILED, errorMessage = e.message)
+                estimateState = EstimateUiState(status = EstimateStatus.FAILED, errorMessage = changeNowMessage(e, from))
             }
         }
+    }
+
+    /** ChangeNOW's refusal of too small an amount as a sentence with its minimum ("Send at least
+     *  8.59 KAS."), not its raw answer; anything else as it is (iOS bbb15042 `changeNowMessage`). */
+    private fun changeNowMessage(error: Exception, from: SwapCoin): String? {
+        val least = (error as? ChangeNowError.Http)?.let { depositMinimum(it.body) } ?: return error.message
+        val amount = com.kachat.app.ui.screens.KaspaAmountGrouping.grouped(formatQuotedAmount(least))
+        return context.getString(R.string.swapbb_send_at_least, "$amount ${if (from == SwapCoin.KAS) "KAS" else from.displayName}")
     }
 
     /** kUSDT: Trestly's `prepare` for what was typed (nothing signed), with no minimum, so the pool's
@@ -559,6 +642,8 @@ class SwapService @Inject constructor(
             return
         }
         val buying = kasIsSendSide
+        // the last quote no longer counts (as above, iOS f5def5c8)
+        estimateState = EstimateUiState(status = EstimateStatus.LOADING)
         estimateJob = scope.launch {
             delay(ESTIMATE_DEBOUNCE_MS)
             estimateState = EstimateUiState(status = EstimateStatus.LOADING)
@@ -653,9 +738,39 @@ class SwapService @Inject constructor(
         // The exchange is always made from the send amount: typed, or the reverse quote's answer.
         val amountStr = KaspaUnit.sanitizeAmountInput(amountText)
         val amount = decimalValue(amountStr)?.takeIf { it > 0 } ?: return
+        // Only an amount ChangeNOW has just quoted (iOS f5def5c8, audit 2026-12-05, from K
+        // Desktop's port): the exchange is checked against this quote's rate. A quote still coming
+        // leaves the tap unanswered for the moment; a failed one says why on this step.
+        when (estimateState.status) {
+            EstimateStatus.SUCCESS -> Unit
+            EstimateStatus.FAILED -> {
+                createSwapState = CreateSwapUiState(
+                    CreateSwapStatus.FAILED,
+                    errorMessage = estimateState.errorMessage ?: context.getString(R.string.swap_unavailable),
+                )
+                return
+            }
+            EstimateStatus.IDLE, EstimateStatus.LOADING -> return
+        }
+        val quotedRate = quotedRateFor(estimateState.fromAmount, estimateState.toAmount, amount)
+        if (quotedRate == null) {
+            // not this amount's quote after all: a new one is asked for, and Swap waits for it
+            rescheduleEstimate()
+            return
+        }
         val from = fromCoin
         val to = toCoin
         val startedOn = account
+        // A sale's address as it is now, when the exchange is asked for: its refund address and the
+        // address its deposit screen sends from, whatever is picked while ChangeNOW answers (iOS
+        // 46bde0ad, audit 2026-12-01-2 L8). None when the Kaspa comes from another wallet (iOS
+        // bbb15042, owner 2026-12-04).
+        val saleSource: TrestlyTarget? = if (from == SwapCoin.KAS && !saleFromAnotherWallet) kusdtFrom else null
+        // nothing picked under From: no exchange (the order's Swap is off too)
+        if (from == SwapCoin.KAS && !saleFromAnotherWallet && saleSource == null) return
+        // The most that address can send in one transaction (its Max), when known: the deposit
+        // ChangeNOW asks for must fit it, or Send KAS from K would refuse (iOS f5def5c8, audit 2026-12-05)
+        val saleMost: Long? = if (saleSource == null) null else (saleMaxSompi ?: kusdtFromKasSompi)
         // the payout's tag, for a coin that may need one (iOS audit 2026-11-24 #1)
         val extraId = if (to.needsMemo) payoutExtraIdText.trim().takeIf { it.isNotEmpty() } else null
         if (extraId != null && !to.isValidMemo(extraId)) {
@@ -673,17 +788,10 @@ class SwapService @Inject constructor(
         // a Kaspa sale is sent from, and refunded to, the picked address: only one of this
         // account's (an account switched under a listed pick, release audit 2026-11-29 S1), as
         // Send's sendSourceMatchesAccount
-        if (from == SwapCoin.KAS) {
-            val soldFrom = kusdtTarget
-            if (soldFrom == null || !trestlyTargetIsThisAccount(walletManager, soldFrom)) {
-                createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.swap09c_not_this_account))
-                return
-            }
+        if (saleSource != null && !trestlyTargetIsThisAccount(walletManager, saleSource)) {
+            createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.swap09c_not_this_account))
+            return
         }
-        // A sale's address as it is now, when the exchange is asked for: its refund address and the
-        // address Send KAS from K pays from, whatever is picked while ChangeNOW answers (iOS
-        // 46bde0ad, audit 2026-12-01-2 L8)
-        val saleSource: TrestlyTarget? = if (from == SwapCoin.KAS) kusdtTarget else null
         // only an address of the signed-in account is a refund address (iOS e0ecf6ec)
         val soldFromIsOwn = saleSource?.let { t -> t.spendingIndex?.let { walletManager.isOwnRegularAddress(t.address, it) } } ?: false
         val refund = saleRefundAddress(from, saleSource, chattingAddress, soldFromIsOwn)
@@ -765,10 +873,21 @@ class SwapService @Inject constructor(
                     return@launch
                 }
                 // ChangeNOW's answer must be the exchange asked for (iOS audit 2026-11-24 #6)
-                if (!answerMatches(response, from, to, amount, payoutAddress, extraId)) {
+                if (!answerMatches(response, from, to, amount, payoutAddress, extraId, refundAddress = refund)) {
                     if (changeNowSession != session) return@launch
                     changeNowSession = null
                     createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.swap_answer_mismatch))
+                    return@launch
+                }
+                // What the exchange says you get, against the quote shown (iOS f5def5c8, audit
+                // 2026-12-05): the deposit's Review opens by itself, so ChangeNOW's own "You Get"
+                // is never read before paying. More than 2% under the quote's rate is refused, and
+                // a new quote is asked for, so Swap again goes at today's rate, shown.
+                if (!rateHolds(response, amount, quotedRate)) {
+                    if (changeNowSession != session) return@launch
+                    changeNowSession = null
+                    createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.swap_answer_mismatch))
+                    if (startedOn == account) rescheduleEstimate()
                     return@launch
                 }
                 val payinExtraId = response.payinExtraId?.trim()?.takeIf { it.isNotEmpty() }
@@ -776,6 +895,20 @@ class SwapService @Inject constructor(
                 // `fromAmount`, which [answerMatches] allows within 1% of the one typed. The card,
                 // Copy Amount and Send KAS from K all use this, never the typed figure.
                 val depositAmount = depositAmountText(response.fromAmount, amountStr, amount, from)
+                // Sold from one of K's addresses: the deposit ChangeNOW asks for (up to 1% over
+                // what was typed, rounded up to the sompi) must fit that address's Max, else Send
+                // KAS from K refuses it after the exchange is made (iOS f5def5c8, audit 2026-12-05).
+                val depositSompi = KaspaUnit.sompiFromUserText(depositAmount)
+                if (saleMost != null && depositSompi != null && depositSompi > saleMost) {
+                    if (changeNowSession != session) return@launch
+                    changeNowSession = null
+                    val label = saleSource?.label ?: context.getString(R.string.chatting_address)
+                    createSwapState = CreateSwapUiState(
+                        CreateSwapStatus.FAILED,
+                        errorMessage = context.getString(R.string.swapbb_most_can_send, label, "${KaspaUnit.plain(saleMost)} ${KaspaUnit.symbol}"),
+                    )
+                    return@launch
+                }
                 val transaction = SwapTransaction(
                     id = response.id,
                     fromTicker = from.ticker,
@@ -802,8 +935,8 @@ class SwapService @Inject constructor(
                 }
                 history = listOf(transaction) + history
                 saveHistory()
-                // a sale: its Kaspa goes from the address it was asked from (Send KAS from K; iOS
-                // 46bde0ad, audit 2026-12-01-2 L8)
+                // a sale: its Kaspa goes from the address it was asked from (iOS 46bde0ad, audit
+                // 2026-12-01-2 L8)
                 if (saleSource != null) sellSourceBySwapId[transaction.id] = saleSource
                 // Swap closed (or a newer swap started) while ChangeNOW answered: the exchange is in
                 // Buy/Sell History, where its deposit can still be paid, and the screen now open
@@ -824,7 +957,7 @@ class SwapService @Inject constructor(
                 if (changeNowSession != session) return@launch
                 changeNowSession = null
                 createSwapState = if (startedOn != account) CreateSwapUiState()
-                else CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = e.message)
+                else CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = changeNowMessage(e, from))
             }
         }
     }
@@ -1165,11 +1298,13 @@ class SwapService @Inject constructor(
          * Whether ChangeNOW made the exchange K asked for (iOS audit 2026-11-24 #6): the same payout
          * address (letter case aside), the same coins and networks where it names them, a send amount
          * within 1% of the one asked, and the payout tag if it echoes one. The payout address must be
-         * in the answer.
+         * in the answer. A refund address it echoes must be the one K sent (iOS f5def5c8, audit
+         * 2026-12-05): a refund elsewhere is Kaspa lost.
          */
         fun answerMatches(
             response: ChangeNowTransaction, from: SwapCoin, to: SwapCoin,
             amount: Double, payoutAddress: String, extraId: String?,
+            refundAddress: String? = null,
         ): Boolean {
             fun same(answered: String?, asked: String): Boolean {
                 val a = answered?.trim()?.takeIf { it.isNotEmpty() } ?: return true
@@ -1185,7 +1320,32 @@ class SwapService @Inject constructor(
                 val echoed = response.payoutExtraId
                 if (!echoed.isNullOrEmpty() && echoed != extraId) return false
             }
+            if (refundAddress != null) {
+                val echoed = response.refundAddress?.trim()
+                if (!echoed.isNullOrEmpty() && !echoed.equals(refundAddress, ignoreCase = true)) return false
+            }
             return true
+        }
+
+        /** The created exchange gives at least 98% of the quote's rate for what it takes, when it
+         *  names what you get (iOS f5def5c8 `rateHolds`, audit 2026-12-05). Rates, not amounts:
+         *  ChangeNOW's send amount may differ from the one typed by up to 1%. */
+        fun rateHolds(response: ChangeNowTransaction, amount: Double, quotedRate: Double): Boolean {
+            // no figure (or a zero, which no real exchange gives) names nothing to check
+            val got = response.toAmount?.takeIf { it > 0 } ?: return true
+            val sent = response.fromAmount ?: amount
+            if (!got.isFinite() || !sent.isFinite() || sent <= 0 || !quotedRate.isFinite() || quotedRate <= 0) return false
+            return got / sent >= quotedRate * 0.98
+        }
+
+        /** The rate of a quote for exactly [amount] (within 0.1%): null when the last quote isn't a
+         *  usable one for it (iOS f5def5c8 `executeSwap`'s guard). */
+        fun quotedRateFor(quotedFrom: Double?, quotedTo: Double?, amount: Double): Double? {
+            val f = quotedFrom ?: return null
+            val t = quotedTo ?: return null
+            if (!(f > 0) || !(t > 0) || !f.isFinite() || !t.isFinite()) return null
+            if (!(abs(f - amount) <= amount * 0.001)) return null
+            return t / f
         }
 
         /** What a finished swap adds to Portfolio (iOS `portfolioPrefill`): a buy when KAS came in,
@@ -1258,10 +1418,41 @@ class SwapService @Inject constructor(
 
         private val END_STATUSES = setOf("finished", "failed", "refunded", "expired")
 
+        /** What's typed ([typedSompi]) is more than the From address can send: more than its Max,
+         *  or than it holds while Max isn't known; unknown is never short (iOS bbb15042
+         *  `saleIsShort`). Pure, for tests. */
+        fun saleExceeds(typedSompi: Long?, maxSompi: Long?, heldSompi: Long?): Boolean {
+            val typed = typedSompi ?: return false
+            val most = maxSompi ?: heldSompi ?: return false
+            return typed > most
+        }
+
+        /** The least ChangeNOW takes, from its "deposit_too_small" refusal's body; null for any
+         *  other answer (iOS bbb15042 `changeNowMessage`). */
+        fun depositMinimum(body: String): Double? = try {
+            val answer = com.google.gson.JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject
+            fun JsonObject.child(key: String): JsonObject? = get(key)?.takeIf { it.isJsonObject }?.asJsonObject
+            val error = answer?.get("error")?.takeIf { it.isJsonPrimitive }?.asString
+            if (error != "deposit_too_small") null
+            else answer?.child("payload")?.child("range")?.get("minAmount")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                ?.asDouble?.takeIf { it.isFinite() && it > 0 }
+        } catch (e: Exception) {
+            null
+        }
+
         /** "Send KAS from K" shows only while ChangeNOW still waits for the deposit and K hasn't
          *  sent it: a second tap paid it twice (iOS d88891ea, audit 2026-11-27 M1). */
         fun offersDepositSend(status: String, kasSendTxId: String?): Boolean =
             kasSendTxId == null && status.lowercase() in setOf("new", "waiting")
+
+        /** The Kaspa K itself can send for [swap]: sold from one of K's addresses ([soldFrom]) and
+         *  not paid yet, and its amount reads; null otherwise, as when it's paid from another wallet
+         *  (iOS bbb15042 `canSendFromK`). Pure, for tests. */
+        fun depositSendSompi(swap: SwapTransaction, soldFrom: TrestlyTarget?): Long? {
+            if (swap.fromTicker != "kas" || soldFrom == null || !offersDepositSend(swap.status, swap.kasSendTxId)) return null
+            return KaspaUnit.sompiFromUserText(swap.fromAmount)?.takeIf { it > 0 }
+        }
 
         /** The key a ChangeNOW swap is recorded under in Portfolio (iOS `swapSourceTxId`). */
         fun swapSourceTxId(swapId: String): String = "changenow:$swapId"

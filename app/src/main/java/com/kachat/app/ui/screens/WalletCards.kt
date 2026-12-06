@@ -63,9 +63,9 @@ internal fun CardChevron() {
 }
 
 /**
- * One of Wallet's squares (iOS a512e744 `WalletSquare`, owner 2026-12-02; full-width rows before): the
+ * One of Wallet's squares, three across (iOS bbb15042 `WalletSquare`, owner 2026-12-03; two before): the
  * icon at the top, the name at the bottom and a figure under it, what it's worth or how many it holds
- * ([detail], null: its line is kept, so the names stay level). [badge] sits at the top right. Two in a
+ * ([detail], null: its line is kept, so the names stay level). [badge] sits at the top right. Those in a
  * Row of `height(IntrinsicSize.Min)` with `weight(1f).fillMaxHeight()` are as tall as each other.
  */
 @Composable
@@ -81,42 +81,43 @@ fun WalletSquare(
     val haptic = com.kachat.app.util.rememberHaptics()
     Column(
         modifier = modifier
-            .heightIn(min = 144.dp)
+            .heightIn(min = 116.dp)
             .iosGlass(18.dp)
             .clickable {
                 haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                 onClick()
             }
-            .padding(14.dp),
+            .padding(11.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(KaspaTeal.copy(alpha = 0.18f)),
+                Modifier.size(34.dp).clip(CircleShape).background(KaspaTeal.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+                Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(19.dp))
             }
             Box(Modifier.weight(1f).padding(start = 6.dp), contentAlignment = Alignment.TopEnd) { badge?.invoke() }
         }
-        Spacer(Modifier.height(14.dp).weight(1f))
+        Spacer(Modifier.height(8.dp).weight(1f))
         var titleScale by remember(title) { mutableFloatStateOf(1f) }
         Text(
             title,
             color = colors.textPrimary,
-            fontSize = 17.sp * titleScale,
+            fontSize = 15.sp * titleScale,
             fontWeight = FontWeight.SemiBold,
-            lineHeight = 22.sp * titleScale,
+            lineHeight = 20.sp * titleScale,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            // two lines at four fifths at the least (iOS `minimumScaleFactor(0.8)`)
-            onTextLayout = { if (it.hasVisualOverflow && titleScale > 0.85f) titleScale -= 0.1f },
+            // two lines at seven tenths at the least (iOS `minimumScaleFactor(0.7)`)
+            onTextLayout = { if (it.hasVisualOverflow && titleScale > 0.75f) titleScale -= 0.1f },
         )
         Spacer(Modifier.height(2.dp))
         KachatFitText(
             detail ?: " ",
             color = colors.textSecondary,
-            fontSize = 15.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Normal,
+            minScale = 0.6f,
         )
     }
 }

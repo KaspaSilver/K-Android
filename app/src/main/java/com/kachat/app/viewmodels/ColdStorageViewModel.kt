@@ -45,6 +45,8 @@ class ColdStorageViewModel @Inject constructor(
     /** Whether a quantum address has spent (the slashed shield, iOS 961fc05a): the same probe
      *  the hot wallet's quantum addresses use. */
     private val walletServiceLazy: dagger.Lazy<com.kachat.app.services.WalletService>,
+    /** Only for what's a multisig wallet's own in an address's history. */
+    private val multisigManager: dagger.Lazy<com.kachat.app.services.MultisigManager>,
 ) : ViewModel() {
 
     /** Own addresses whose balance just changed (cold ones included): the detail screen reloads
@@ -357,7 +359,8 @@ class ColdStorageViewModel @Inject constructor(
                 if (balances == null) {
                     // Nothing could be checked live. Keep whatever is painted (snapshot or
                     // previous rows) — a stale list beats a blank screen claiming no addresses.
-                    onResult(0)
+                    // Nothing was found for sure: never "No addresses found" (iOS f5def5c8).
+                    onResult(ColdStorageAddressDiscovery.BALANCES_UNAVAILABLE)
                     return@launch
                 }
                 _addresses.value = derived.map { (index, address) ->
@@ -388,11 +391,14 @@ class ColdStorageViewModel @Inject constructor(
                 // already known meant a rescan could only ever report nothing, which is exactly
                 // what it did - and an address that gains a balance later would never be seen.
                 // The scan derives a thousand-address window locally: off the main thread too.
+                // A balance read failed: what it covered is unknown, not empty (iOS f5def5c8).
+                var balancesUnavailable = false
                 val beyond = withContext(Dispatchers.Default) {
                     addressDiscovery.discoverAddresses(
                         rootKey,
                         startIndex = 0,
                         onProgress = { if (userInitiated) _discoveryProgress.value = it },
+                        onBalancesUnavailable = { balancesUnavailable = true },
                     )
                 }
                 if (beyond.isNotEmpty()) {
@@ -451,7 +457,7 @@ class ColdStorageViewModel @Inject constructor(
                 // rescan of an account whose addresses were already listed said "found none" -
                 // true of the list, useless as an answer to "what did the scan find?", and the
                 // other half of why the two phones disagreed on the same kpub.
-                onResult(beyond.size)
+                onResult(if (balancesUnavailable) ColdStorageAddressDiscovery.BALANCES_UNAVAILABLE else beyond.size)
                 // "Contains domain" tags: batched cached KNS lookups after the rows are visible.
                 refreshDomainOwningAddresses(_addresses.value.map { it.address })
             } catch (e: Exception) {
@@ -625,9 +631,12 @@ class ColdStorageViewModel @Inject constructor(
     // Quantum-resistant (KCC-3) addresses (iOS 961fc05a)
     // -------------------------------------------------------------------------
 
-    /** Adds a scanned or pasted KCC-3 address; the error's message is the localized reason. */
-    fun addQuantumAddress(accountId: String, text: String, unitIndex: Long?, chain: Int): Result<ColdStorageManager.ColdQuantumAddress> {
-        val result = coldStorageManager.addQuantumAddress(text, unitIndex, chain, accountId)
+    /** The address in a scanned or pasted text, when [accountId] can add it (iOS e36493c5). */
+    fun checkQuantumAddress(accountId: String, text: String): Result<String> = coldStorageManager.checkQuantumAddress(text, accountId)
+
+    /** Adds a scanned or pasted KCC-3 address by name; the error's message is the localized reason. */
+    fun addQuantumAddress(accountId: String, text: String, label: String): Result<ColdStorageManager.ColdQuantumAddress> {
+        val result = coldStorageManager.addQuantumAddress(text, label, accountId)
         if (result.isSuccess) {
             _accounts.value = coldStorageManager.getAccounts()
             refreshAddresses(accountId)
@@ -731,7 +740,8 @@ class ColdStorageViewModel @Inject constructor(
         rootKeyCache[accountId]?.let { return it }
         val account = coldStorageManager.getAccounts().find { it.id == accountId } ?: return null
         return KaspaExtendedPublicKey.parse(account.kpub).getOrNull()
-            ?.let { KaspaExtendedPublicKey.toDeterministicKey(it) }
+            // a broken one already saved reads as no key, never a crash (iOS 345a03c3, audit 2026-12-03 L2)
+            ?.let { runCatching { KaspaExtendedPublicKey.toDeterministicKey(it) }.getOrNull() }
             ?.also { rootKeyCache[accountId] = it }
     }
 
@@ -1069,7 +1079,17 @@ class ColdStorageViewModel @Inject constructor(
             Triple(account.id, account.maxDerivedIndex, account.quantumList.map { it.address })
         }.hashCode()
 
-    fun loadTxHistory(address: String) {
+    /** The address whose history, and whose coins, are the ones shown. */
+    private var historyOf: String? = null
+    private var utxosOf: String? = null
+
+    /** [multisigWallet]: the id of the multisig wallet [address] is of, if any (iOS e36493c5). */
+    fun loadTxHistory(address: String, multisigWallet: String? = null) {
+        // another address's rows never stand in for this one's
+        if (historyOf != address) {
+            historyOf = address
+            _txHistory.value = emptyList()
+        }
         // the last list read for this address, drawn at once while a fresh read runs (iOS 9e6d97bf)
         val account = walletManager.activeAddressFlow.value
         val cached = AddressHistoryMemory.cold(address, account)
@@ -1080,13 +1100,18 @@ class ColdStorageViewModel @Inject constructor(
             if (cached == null) _isLoadingTxHistory.value = true
             try {
                 // The account's own addresses: change to another of them isn't Sent (L3).
+                val shared = multisigWallet?.let { multisigManager.get().ownAddresses(it) }
                 val stamp = ownAddressesStampNow()
                 if (stamp != ownAddressesStamp) {
                     ownAddressesCache.clear()
                     ownAddressesStamp = stamp
                 }
-                val own = ownAddressesCache[address] ?: accountAddresses(address).also { ownAddressesCache[address] = it }
+                val own = shared ?: ownAddressesCache[address] ?: accountAddresses(address).also { ownAddressesCache[address] = it }
                 val result = addressDiscovery.getTransactionHistoryResult(address, ownAddresses = own)
+                if (historyOf != address) {
+                    if (result.complete) AddressHistoryMemory.storeCold(result.transactions, address, account)
+                    return@launch
+                }
                 _txHistoryIncomplete.value = !result.complete
                 // A fetch that got nothing at all leaves what was already shown (the last list
                 // read); only a complete read is remembered (iOS 9e6d97bf).
@@ -1110,6 +1135,10 @@ class ColdStorageViewModel @Inject constructor(
     val utxosLoadError: StateFlow<String?> = _utxosLoadError.asStateFlow()
 
     fun loadUtxos(address: String) {
+        if (utxosOf != address) {
+            utxosOf = address
+            _utxos.value = emptyList()
+        }
         val cached = utxoCache[address]
         if (cached != null) {
             _utxos.value = cached
@@ -1122,6 +1151,7 @@ class ColdStorageViewModel @Inject constructor(
             try {
                 val fresh = addressDiscovery.getUtxosOrThrow(address)
                 utxoCache[address] = fresh
+                if (utxosOf != address) return@launch
                 _utxos.value = fresh
                 _utxosLoadError.value = null
             } catch (e: kotlinx.coroutines.CancellationException) {

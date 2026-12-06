@@ -36,8 +36,8 @@ import javax.inject.Inject
 
 /**
  * Every tab KaChat has (iOS `AppTab`). Since 2026-11-21 KaChat is the all-in-one app again: the
- * dock is fixed (iOS 518fdc8c: Kaspa Hub, Wallet, KaChat, Profile, Settings), and every other tab
- * is a tile in Kaspa Hub's grid, where it opens full screen ([DockLayout]). A tab's screen is the
+ * dock is fixed (iOS 1de489f0, owner 2026-12-03: Kaspa Hub, Wallet, Chats, Posts, Profile), and every
+ * other tab is a section of Kaspa Hub's menu, where it opens full screen ([DockLayout]). A tab's screen is the
  * same in either place, and routes open a tab wherever it lives (`MainShell.show`). A new feature
  * is a new case; it lands in Kaspa Hub.
  *
@@ -58,6 +58,7 @@ enum class AppTab(
     ADDRESS_BOOK("addressBook", "address_book", R.string.ab_address_book, com.kachat.app.ui.screens.ContactsFilledIcon, com.kachat.app.ui.screens.ContactsFilledIcon),
     // Your KaPost profile since 2026-11-21 (iOS `KaPostsView(rootMode: .myProfile)`).
     PROFILE("profile", "profile", R.string.profile, Icons.Default.AccountCircle, Icons.Outlined.AccountCircle),
+    // Behind Profile's gear at the top right (iOS 1de489f0, owner 2026-12-03; its own tab before).
     SETTINGS("settings", "settings", R.string.settings_title, Icons.Default.Settings, Icons.Outlined.Settings),
     // Drawn as the Kaspa mark (iOS `KaspaDockIcon` / `AppTabIcon`); the vectors are fallbacks.
     HUB("hub", "kaspa_hub", R.string.shell_kaspa_hub, Icons.Default.GridView, Icons.Default.GridView),
@@ -66,7 +67,8 @@ enum class AppTab(
     // "Usernames"; its Hub icon is the "@" symbol (owner, iOS 522fd9f4; the .kachat wordmark
     // until then).
     KACHAT_NAMES("kachatNames", "kachat_names", R.string.shell54_usernames, Icons.Filled.AlternateEmail, Icons.Filled.AlternateEmail),
-    // iOS square.text.square (KaPost's Feed tab)
+    // iOS square.text.square (KaPost's Feed tab). On the dock since iOS 1de489f0 (owner 2026-12-03; a
+    // Kaspa Hub section before).
     KAPOSTS("kaposts", "kaposts", R.string.tab_posts, Icons.AutoMirrored.Filled.Article, Icons.AutoMirrored.Outlined.Article),
     // KaPlay's Play tab. Its leaderboards are inside KaPlay > Chess since iOS 428a797b (owner's
     // call 2026-11-22): the old "leaderboard" tab is gone, and a saved arrangement naming it drops
@@ -81,8 +83,12 @@ enum class AppTab(
     // KAS, in the in-app browser. Its own card, no longer one of the Websites. iOS "play.rectangle.fill".
     KASSHI("kasshi", "kasshi", R.string.kasshi, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay);
 
-    /** Where a screen lives: its dock tab, else Kaspa Hub (iOS a512e744 `home`). */
-    val home: AppTab get() = INSIDE_TABS[this] ?: HUB
+    /** Where a screen lives: its dock tab (itself, when it is one), else Kaspa Hub (iOS a512e744 `home`). */
+    val home: AppTab get() = INSIDE_TABS[this] ?: if (this in DEFAULT_DOCK) this else HUB
+
+    /** What a link's card says above its name: where it lives (iOS 1de489f0 `homeName`). */
+    @get:StringRes
+    val homeNameRes: Int get() = if (home == this) R.string.app_name else home.labelRes
 
     /** The page a screen inside a dock tab is pushed as there; null for any other tab. */
     val insideRoute: String?
@@ -90,12 +96,16 @@ enum class AppTab(
             PORTFOLIO -> "wallet_portfolio"
             COLD_STORAGE -> "wallet_cold_storage"
             ADDRESS_BOOK -> CONTACTS_ROUTE
+            SETTINGS -> SETTINGS_ROUTE
             else -> null
         }
 
     companion object {
         /** Contacts, pushed from Chats' top left. */
         const val CONTACTS_ROUTE = "chats_contacts"
+
+        /** Settings, pushed from Profile's top right. */
+        const val SETTINGS_ROUTE = "profile_settings"
 
         /** The most tabs the dock shows (iOS `AppTab.maxDockItems`). */
         const val MAX_DOCK_ITEMS = 5
@@ -104,14 +114,15 @@ enum class AppTab(
          *  `AppTab.pinnedToDock`, owner's call 2026-11-21). */
         val PINNED_TO_DOCK: List<AppTab> = listOf(HUB, PROFILE)
 
-        /** The dock, always, in this order (iOS `AppTab.defaultDock`; no Customize Dock since
-         *  iOS 518fdc8c). */
-        val DEFAULT_DOCK: List<AppTab> = listOf(HUB, WALLET, CHATS, PROFILE, SETTINGS)
+        /** The dock, in this order (iOS 1de489f0 `AppTab.defaultDock`, owner 2026-12-03: Posts in,
+         *  Profile far right, Settings behind Profile). New features land in Kaspa Hub, never here. */
+        val DEFAULT_DOCK: List<AppTab> = listOf(HUB, WALLET, CHATS, KAPOSTS, PROFILE)
 
         /** Screens reached from inside a dock tab (iOS a512e744 `insideTabs`, owner 2026-12-02), so
          *  neither in the dock nor in Kaspa Hub: Portfolio and Cold Storage on Wallet, Contacts on
-         *  Chats. A link to one (`kachat.app/hub/portfolio`) opens it there. */
-        val INSIDE_TABS: Map<AppTab, AppTab> = mapOf(PORTFOLIO to WALLET, COLD_STORAGE to WALLET, ADDRESS_BOOK to CHATS)
+         *  Chats, Settings on Profile. A link to one (`.../hub/portfolio`) opens it there. */
+        val INSIDE_TABS: Map<AppTab, AppTab> =
+            mapOf(PORTFOLIO to WALLET, COLD_STORAGE to WALLET, ADDRESS_BOOK to CHATS, SETTINGS to PROFILE)
 
         fun fromKey(key: String): AppTab? = entries.firstOrNull { it.key == key }
         fun fromRoute(route: String?): AppTab? = route?.let { r -> entries.firstOrNull { it.route == r } }
@@ -121,8 +132,7 @@ enum class AppTab(
 /**
  * What the dock holds and the order of Kaspa Hub's grid, on this device (iOS `DockLayout`). The
  * dock is fixed (owner's call, iOS 518fdc8c, 2026-11-23: no Customize Dock): Kaspa Hub, Wallet,
- * KaChat, Profile, Settings ([AppTab.DEFAULT_DOCK]), so the connection dot on Settings is always
- * there. An arrangement saved before keeps only its Hub order (`kachat_hub_tabs_v2`); the saved
+ * Chats, Posts, Profile ([AppTab.DEFAULT_DOCK]). An arrangement saved before keeps only its Hub order (`kachat_hub_tabs_v2`); the saved
  * dock (`kachat_dock_tabs_v2`) is dropped as it is read.
  */
 object DockLayout {
@@ -133,7 +143,7 @@ object DockLayout {
     private var prefs: android.content.SharedPreferences? = null
 
     private val _dock = MutableStateFlow(normalized(AppTab.DEFAULT_DOCK, emptyList()).first)
-    /** The dock, in order: always [AppTab.DEFAULT_DOCK]. */
+    /** The dock, in order: [AppTab.DEFAULT_DOCK], without Kaspa Hub when every section is off. */
     val dock: StateFlow<List<AppTab>> = _dock.asStateFlow()
 
     private val _hub = MutableStateFlow(normalized(AppTab.DEFAULT_DOCK, emptyList()).second)
@@ -141,8 +151,8 @@ object DockLayout {
     val hub: StateFlow<List<AppTab>> = _hub.asStateFlow()
 
     /** Sections switched off in Settings > Appearance > Kaspa Hub (iOS 09c9e601
-     *  `DockLayout.hidden`, owner 2026-11-28), comma-separated keys: left out of the menu. Posts
-     *  off is the whole feature off ([KaPostsFeature]). */
+     *  `DockLayout.hidden`, owner 2026-11-28), comma-separated keys: left out of the menu. Never
+     *  Posts: it can't be turned off (iOS 345a03c3, owner 2026-12-03). */
     private const val HIDDEN_KEY = "kachat_hub_hidden_sections"
     /** The menu's order as set in Settings > Appearance > Kaspa Hub (iOS `kachat_hub_order_v1`).
      *  Absent until someone reorders: alphabetical by the name shown, as before. */
@@ -177,7 +187,6 @@ object DockLayout {
         _profileBadgeShown.value = p.getBoolean(PROFILE_BADGE_KEY, true)
         _hub.value = h
         _dock.value = dockFor(d, h, hiddenTabs)
-        KaPostsFeature.noteHidden(hiddenTabs)
         // The dock Customize Dock saved is gone for good (iOS removes `dockKey` as it loads).
         if (p.contains(DOCK_KEY)) p.edit().remove(DOCK_KEY).apply()
     }
@@ -205,7 +214,6 @@ object DockLayout {
         val newDock = dockFor(AppTab.DEFAULT_DOCK, _hub.value, updated)
         if (newDock != _dock.value) _dock.value = newDock
         HubRouter.openSection.value?.let { if (it in updated) HubRouter.close() }
-        KaPostsFeature.noteHidden(updated)
     }
 
     /** Settings > Appearance > Show Profile Badge. */
@@ -215,9 +223,10 @@ object DockLayout {
         prefs?.edit()?.putBoolean(PROFILE_BADGE_KEY, shown)?.apply()
     }
 
-    /** The hidden sections from their saved form (unknown keys dropped). Pure. */
+    /** The hidden sections from their saved form (unknown keys dropped), without Posts: it was switched
+     *  off here before 2026-12-03, and is on for everyone since (iOS 345a03c3). Pure. */
     internal fun hiddenSet(raw: String): Set<AppTab> =
-        raw.split(',').mapNotNull { AppTab.fromKey(it.trim()) }.toSet()
+        raw.split(',').mapNotNull { AppTab.fromKey(it.trim()) }.toSet() - AppTab.KAPOSTS
 
     /** The hidden sections' saved form: their keys, sorted, comma-separated (as iOS). Pure. */
     internal fun hiddenRaw(hidden: Set<AppTab>): String = hidden.map { it.key }.sorted().joinToString(",")
@@ -225,10 +234,9 @@ object DockLayout {
     /** [hub] without the switched-off sections. Pure. */
     internal fun visible(hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> = hub.filter { it !in hidden }
 
-    /** Every section switched off: Kaspa Hub leaves the dock (Wallet, Chats, Profile, Settings;
-     *  iOS `DockLayout.dock(_:hub:hidden:)`). Pure. */
+    /** Every section switched off: Kaspa Hub leaves the dock (iOS `DockLayout.dock(_:hub:hidden:)`). Pure. */
     internal fun dockFor(dock: List<AppTab>, hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> =
-        if (hub.any { it !in hidden }) dock else dock.filter { it != AppTab.HUB }
+        dock.filter { tab -> tab != AppTab.HUB || hub.any { it !in hidden } }
 
     /** The sections in the saved order (any not in it at the end, in [alphabetical]'s order), or
      *  [alphabetical] when none is saved (iOS `DockLayout.ordered`). Pure. */
@@ -350,26 +358,14 @@ object HubRouter {
 }
 
 /**
- * Posts as a feature (iOS 09c9e601 `KaPostsFeature`, owner 2026-11-28): Settings > Appearance >
- * Kaspa Hub turning Posts off turns the feature off. Gone from the Hub and from Profile (its posts,
- * follows, compose), and none of its notifications: no poll, no push (the registration leaves out
- * the KaPost key and sends every kind off, audit 2026-11-28 M3), no bell rows or counts, and its
- * links don't open (M2). Read from the saved switches ([DockLayout.init] runs as the app starts).
+ * Posts can't be turned off (iOS 345a03c3, owner 2026-12-03; it could from 2026-11-28), so this is
+ * always true: [DockLayout.hiddenSet] never holds Posts. The paths that asked still ask, and refuse if
+ * it were off.
  */
 object KaPostsFeature {
-    private val _enabled = MutableStateFlow(true)
-    /** Follows the switch: the poller, the push registration and the badges watch it. */
-    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+    val enabled: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
 
-    val isEnabled: Boolean get() = _enabled.value
-
-    internal fun noteHidden(hidden: Set<AppTab>) {
-        val on = AppTab.KAPOSTS !in hidden
-        if (on == _enabled.value) return
-        _enabled.value = on
-        // nothing waits to open when it's turned back on
-        if (!on) clearPending()
-    }
+    val isEnabled: Boolean get() = enabled.value
 
     /** Posts switched off, or a Posts target arriving while it's off: nothing waits to open
      *  (iOS `KaPostsDeepLink.clearPending`, audit 2026-11-28 M2). */

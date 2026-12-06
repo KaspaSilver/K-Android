@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A group notification's text, under its sender's name (iOS bbb15042 NotificationService) -->
+    <string name="notifbb_reacted_to_a_message">メッセージに %1$s でリアクションしました</string>
+</resources>

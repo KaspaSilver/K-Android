@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">دعوت‌های شما</string>
+    <string name="invui7e_couldnt_make">دعوت ساخته نشد</string>
+    <string name="invui7e_shared_pot">صندوق مشترک</string>
+    <string name="invui7e_pot_note">هر دعوت از اینجا می‌آید. هر کسی می‌تواند به آن اضافه کند و شبکه چیزی جز دعوت اجازه خروج نمی‌دهد: هفته‌ای یکی برای هر نام کاربری، تا ۵ تا ذخیره می‌شود. دعوتی که ۳۰ روز کسی باز نکند به صندوق برمی‌گردد. تمدید، فهرست کردن یا انتقال یک نام کاربری شمارشش را از اول شروع می‌کند.</string>
+    <string name="invui7e_invites_ready">دعوت‌ها آماده‌اند</string>
+    <string name="invui7e_each_gives">هر کدام از صندوق مشترک %1$s برای شروع به یک نفر تازه‌وارد می‌دهد.</string>
+    <string name="invui7e_own_a_username">برای ساختنشان باید نام کاربری داشته باشید: هفته‌ای یکی، تا ۵ تا ذخیره می‌شود.</string>
+    <string name="invui7e_next_one_comes">بعدی %1$s می‌رسد.</string>
+    <string name="invui7e_add_to_the_pot">افزودن به صندوق</string>
+    <string name="invui7e_making">در حال ساخت…</string>
+    <string name="invui7e_invite_someone">دعوت از یک نفر</string>
+    <string name="invui7e_keep_note">دعوت‌های آماده: %1$s. تمدید، فهرست کردن یا انتقال این نام کاربری شمارشش را از اول شروع می‌کند، پس اول آن‌ها را کنار بگذارید.</string>
+    <string name="invui7e_keeping">در حال کنار گذاشتن…</string>
+    <string name="invui7e_keep_them">کنار گذاشتن</string>
+    <string name="invui7e_invite">دعوت</string>
+    <string name="invui7e_going_back">باز نشده. به صندوق برمی‌گردد.</string>
+    <string name="invui7e_not_opened_yet">هنوز باز نشده. %1$s به صندوق برمی‌گردد.</string>
+    <string name="invui7e_back_in_the_pot">به صندوق برگشت</string>
+    <string name="invui7e_for_someone_new">%1$s برای یک تازه‌وارد</string>
+    <string name="invui7e_qr_note">لینک را برای کسی بفرستید که هنوز در K نیست، یا بگذارید اسکنش کند. اولین کسی که باز کند Kaspa را می‌گیرد، پس آن را عمومی منتشر نکنید.</string>
+    <string name="invui7e_cancel_this_invite">لغو این دعوت</string>
+    <string name="invui7e_cancel_this_invite_q">این دعوت لغو شود؟</string>
+    <string name="invui7e_cancel_note">لینک و کد QR آن از کار می‌افتد و Kaspa به صندوق مشترک برمی‌گردد، نه به شما.</string>
+    <string name="invui7e_say_hi">سلام کنید</string>
+    <string name="invui7e_still_on_its_way">این دعوت هنوز در راه است. کمی صبر کنید.</string>
+    <string name="invui7e_invited_you_by">%1$s شما را به K دعوت کرد، با %2$s برای شروع.</string>
+    <string name="invui7e_invited_you">شما به K دعوت شده‌اید، با %1$s برای شروع.</string>
+    <string name="invui7e_its_yours">مال شماست. روی آدرس گفتگوی شماست و هزینه پیام‌های اولتان را می‌پردازد.</string>
+    <string name="invui7e_already_opened">این دعوت قبلاً باز شده است.</string>
+    <string name="invui7e_went_back">این دعوت به‌موقع باز نشد و به صندوق برگشت.</string>
+    <string name="invui7e_onboarding_banner">شما به K دعوت شده‌اید، با مقداری Kaspa برای شروع. برای باز کردن آن یک حساب بسازید.</string>
+    <string name="invui7e_becomes_invites">به دعوت برای تازه‌واردها تبدیل می‌شود. هیچ‌کس نمی‌تواند آن را پس بگیرد، شما هم نمی‌توانید.</string>
+</resources>

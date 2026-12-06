@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' screens (iOS 7e0a520b InviteViews.swift and their hunks elsewhere). -->
+<resources>
+    <string name="invui7e_your_invites">Ваши приглашения</string>
+    <string name="invui7e_couldnt_make">Не удалось создать приглашение</string>
+    <string name="invui7e_shared_pot">Общая копилка</string>
+    <string name="invui7e_pot_note">Все приглашения берутся отсюда. Пополнять её может любой, а сеть не выпускает из неё ничего, кроме приглашений: одно в неделю на каждое имя пользователя, до 5 в запасе. Приглашение, которое никто не открыл за 30 дней, возвращается в копилку. Продление, продажа или перенос имени пользователя начинают отсчёт заново.</string>
+    <string name="invui7e_invites_ready">Приглашения готовы</string>
+    <string name="invui7e_each_gives">Каждое даёт новичку %1$s на старт из общей копилки.</string>
+    <string name="invui7e_own_a_username">Чтобы создавать их, нужно имя пользователя: одно в неделю, до 5 в запасе.</string>
+    <string name="invui7e_next_one_comes">Следующее появится %1$s.</string>
+    <string name="invui7e_add_to_the_pot">Пополнить копилку</string>
+    <string name="invui7e_making">Создаём…</string>
+    <string name="invui7e_invite_someone">Пригласить кого-нибудь</string>
+    <string name="invui7e_keep_note">Готовых приглашений: %1$s. Продление, продажа или перенос этого имени пользователя начинают отсчёт заново, поэтому сначала отложите их.</string>
+    <string name="invui7e_keeping">Откладываем…</string>
+    <string name="invui7e_keep_them">Отложить</string>
+    <string name="invui7e_invite">Пригласить</string>
+    <string name="invui7e_going_back">Не открыто. Возвращается в копилку.</string>
+    <string name="invui7e_not_opened_yet">Ещё не открыто. Вернётся в копилку %1$s.</string>
+    <string name="invui7e_back_in_the_pot">Вернулось в копилку</string>
+    <string name="invui7e_for_someone_new">%1$s для новичка</string>
+    <string name="invui7e_qr_note">Отправьте ссылку тому, кого ещё нет в K, или дайте отсканировать. Kaspa получит тот, кто откроет первым, поэтому не публикуйте её.</string>
+    <string name="invui7e_cancel_this_invite">Отменить это приглашение</string>
+    <string name="invui7e_cancel_this_invite_q">Отменить это приглашение?</string>
+    <string name="invui7e_cancel_note">Ссылка и QR-код перестанут работать, а Kaspa вернутся в общую копилку, не к вам.</string>
+    <string name="invui7e_say_hi">Поздороваться</string>
+    <string name="invui7e_still_on_its_way">Это приглашение ещё в пути. Подождите немного.</string>
+    <string name="invui7e_invited_you_by">%1$s приглашает вас в K, с %2$s на старт.</string>
+    <string name="invui7e_invited_you">Вас пригласили в K, с %1$s на старт.</string>
+    <string name="invui7e_its_yours">Это ваше. Оно на вашем адресе для чата и оплатит первые сообщения.</string>
+    <string name="invui7e_already_opened">Это приглашение уже открыто.</string>
+    <string name="invui7e_went_back">Это приглашение не открыли вовремя, и оно вернулось в копилку.</string>
+    <string name="invui7e_onboarding_banner">Вас пригласили в K, с небольшим количеством Kaspa на старт. Создайте аккаунт, чтобы открыть.</string>
+    <string name="invui7e_becomes_invites">Эти деньги превратятся в приглашения для новичков. Забрать их обратно не сможет никто, и вы тоже.</string>
+</resources>

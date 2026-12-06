@@ -67,6 +67,8 @@ class AddressActivityNotifier @Inject constructor(
     private val notificationHelper: NotificationHelper,
     private val notificationCenter: GlobalNotificationCenterStore,
     private val coldStorageManager: ColdStorageManager,
+    /** KasSigner multisig wallets (iOS 345a03c3). Lazy: it marks its own sends here. */
+    private val multisigManager: dagger.Lazy<MultisigManager>,
     /** Whether the push service is this device's notice source ([activeSinceMs]). */
     private val pushState: PushState,
 ) {
@@ -81,6 +83,50 @@ class AddressActivityNotifier @Inject constructor(
      *  pill, Manage Addresses, Cold Storage screens) refresh regardless of notification prefs. */
     private val _utxoActivityEvents = MutableSharedFlow<Set<String>>(extraBufferCapacity = 8)
     val utxoActivityEvents: SharedFlow<Set<String>> = _utxoActivityEvents
+
+    /** Kaspa of one's own has just moved by K's own hand (a gift opened, a send on hold over): the
+     *  screens showing a balance read it again (iOS bbb15042 posts `.ownAddressActivity`). */
+    fun noteOwnActivity(addresses: Set<String>) {
+        _utxoActivityEvents.tryEmit(addresses)
+    }
+
+    init {
+        WalletManager.freshAddressesHandedOut = { owner, indices -> noteFreshAddressesHandedOut(owner, indices) }
+    }
+
+    /**
+     * A fresh, never-used address just handed out (Receive, Request Payment's Fresh Address, a card
+     * buy, a swap payout): its baseline starts at 0 and its floor now, so the first payment counts
+     * even when it lands before the catch-up's first look. Without this, that first look took the
+     * paid balance as the baseline and the receive was never filed (K Android's audit; iOS f5def5c8
+     * `noteFreshAddressesHandedOut`). Only for addresses with no baseline yet; one already tracked
+     * keeps its own. Called from [WalletManager.hideWaitingReceiveAddresses].
+     */
+    private fun noteFreshAddressesHandedOut(owner: String, indices: List<Int>) {
+        if (indices.isEmpty()) return
+        scope.launch {
+            val addresses = runCatching { walletManager.deriveSpendingAddresses(indices).values.toList() }.getOrDefault(emptyList())
+            if (addresses.isEmpty()) return@launch
+            runMutex.withLock {
+                if (!isStillCurrent(owner)) return@withLock
+                val baselines = loadBaselines(owner).toMutableMap()
+                // a wallet's very first catch-up seeds everything silently anyway
+                if (baselines.isEmpty()) return@withLock
+                val nowMs = System.currentTimeMillis()
+                var changed = false
+                for (address in addresses) {
+                    if (address.isEmpty() || address == owner || baselines[address] != null) continue
+                    baselines[address] = 0L
+                    if (catchUpFloor(address, owner) == null) setCatchUpFloor(nowMs, address, owner, persist = false)
+                    changed = true
+                }
+                if (changed) {
+                    persistFloors(owner)
+                    saveBaselines(baselines, owner)
+                }
+            }
+        }
+    }
 
     // --- Lifecycle --------------------------------------------------------------------
 
@@ -183,6 +229,10 @@ class AddressActivityNotifier @Inject constructor(
      *  428a797b `coldNotifySet`): accounts with Receive Notifications on, hidden slots left out. */
     @Volatile private var coldNotifyAddresses: Set<String> = emptySet()
     @Volatile private var coldFingerprint: String = ""
+    /** Which multisig wallet (by id) each of its addresses belongs to, every one it watches: ours for
+     *  the self-send check ([isOwnTransfer]). Only those whose receives are announced are in
+     *  [coldNotifyAddresses], and only those have their balances read here (iOS 345a03c3). */
+    @Volatile private var multisigWalletOf: Map<String, String> = emptyMap()
 
     /** Re-derives the cold address sets only when the wallet, network or an account's bound or
      *  switch changed - EC math per address, so never on every pass. */
@@ -192,10 +242,15 @@ class AddressActivityNotifier @Inject constructor(
         val hiddenByAccount = accounts.associate { account ->
             account.id to (runCatching { coldStorageManager.getHiddenIndices(account.id) }.getOrNull() ?: emptySet())
         }
+        // KasSigner multisig wallets, mainnet only
+        val multisig = if (MultisigManager.isAvailable) runCatching { multisigManager.get().currentWallets() }.getOrDefault(emptyList()) else emptyList()
         val fingerprint = walletAddress + "|" + com.kachat.app.util.KaspaNetwork.hrp + "|" +
             accounts.joinToString(",") {
                 "${it.id}:${it.maxDerivedIndex}:${it.notifyOnReceive}:${hiddenByAccount[it.id].orEmpty().sorted().joinToString("+")}" +
                     ":${it.quantumList.joinToString("+") { q -> q.address }}"
+            } + "|" + multisig.joinToString(",") {
+                "${it.group.descriptor}:${it.notifyOnReceive}:${it.label}:${it.branch}:${it.lastReceive}:${it.nextChange}:" +
+                    it.highest.entries.sortedBy { e -> e.key }.joinToString("+") { e -> "${e.key}=${e.value}" }
             }
         if (fingerprint == coldFingerprint) return
         val labels = HashMap<String, String>()
@@ -222,6 +277,18 @@ class AddressActivityNotifier @Inject constructor(
                 else if (ColdStorageManager.QUANTUM_INDEX_BASE + position !in hidden) notify.add(address)
             }
         }
+        val walletOf = HashMap<String, String>()
+        for (wallet in multisig) {
+            for (place in wallet.places) {
+                val address = runCatching { wallet.group.address(place) }.getOrNull() ?: continue
+                walletOf[address] = wallet.id
+                labels[address] = wallet.label
+                // any cosigner's receive addresses, a few past the last one seen; change never rings
+                if (wallet.notifyOnReceive && place.chain == com.kachat.app.util.MultisigPlace.RECEIVE && wallet.notifies(place)) notify.add(address)
+                else muted.add(address)
+            }
+        }
+        multisigWalletOf = walletOf
         coldLabelByAddress = labels
         coldMutedAddresses = muted
         coldNotifyAddresses = notify
@@ -233,9 +300,21 @@ class AddressActivityNotifier @Inject constructor(
      * (`watch_only_addresses`, iOS 428a797b `pushWatchOnlyAddresses`): the spending ones while
      * their switch is on and the Cold Storage ones whose account notifies; none with Address
      * Activity off or signed out. Not the chatting address: its receives come as chat pushes.
+     * At most [MAX_PUSH_WATCHED], K's own pick ([pickPushWatched]).
      * Derives Cold Storage addresses, so off the main thread.
      */
     suspend fun pushWatchOnlyAddresses(): Set<String> {
+        val all = notifyingWatchOnlyAddresses()
+        if (all.size <= MAX_PUSH_WATCHED) return all
+        val walletAddress = walletAddressOrNull() ?: return emptySet()
+        return pickPushWatched(
+            all, walletManager.allSpendingAddresses(), loadBaselines(walletAddress), multisig = multisigWalletOf.keys,
+        )
+    }
+
+    /** Every address [pushWatchOnlyAddresses] picks from: those whose switches are on. What a push
+     *  that arrived is checked against - the pick moves with the balances. */
+    suspend fun notifyingWatchOnlyAddresses(): Set<String> {
         if (!settingsRepository.addressActivityNotificationsEnabled.first()) return emptySet()
         if (walletManager.isLoggedOut) return emptySet()
         val walletAddress = walletAddressOrNull() ?: return emptySet()
@@ -384,7 +463,10 @@ class AddressActivityNotifier @Inject constructor(
         // address notifies per its account's switch (iOS ba352a2).
         refreshColdAddresses(walletAddress)
         noteWatchOnlyMaybeChanged(walletAddress, spending)
-        val cold = coldLabelByAddress.keys - spending - walletAddress
+        // A multisig wallet watches a hundred addresses and more (every signer's, 20 ahead): only those
+        // whose receives are announced are read here; the rest still count as ours (iOS 345a03c3).
+        val multisig = multisigWalletOf
+        val cold = coldLabelByAddress.keys.filterTo(HashSet()) { it !in multisig || it in coldNotifyAddresses } - spending - walletAddress
         val watched = spending + walletAddress + cold
 
         // NOTIFIABLE = watched, the chatting address included (only its plain transfers count -
@@ -397,7 +479,7 @@ class AddressActivityNotifier @Inject constructor(
         // and each address's own switch (iOS b2d6775c): quiet, still in the bell
         val notifiable = withoutMuted(watched - spendingMuted - coldMutedAddresses, mutedForCurrentWallet())
         // "Ours" for the self-send input test includes the chatting address too.
-        val ownAll = watched
+        val ownAll = watched + multisig.keys
 
         // Balances - one batch request per 100 addresses (spending and chatting first, then
         // cold), not one request per address (audit 2026-11-25 B7); any failure keeps every
@@ -447,11 +529,14 @@ class AddressActivityNotifier @Inject constructor(
                 // (0 -> more) do count: they end the zero-balance funding gate (audit 2026-11-25 R2).
                 if (address != walletAddress || previous == 0L) changedAddresses.add(address)
             }
-            if (balance > previous && !isFirstRun) {
+            // A drop is looked at too, but for the chatting address (every message moves it): a
+            // receive followed by sends that took more than it brought left the balance lower, and
+            // was never filed (K Android's audit; iOS f5def5c8). The floor keeps old receives out.
+            if (balance != previous && !isFirstRun && (balance > previous || address != walletAddress)) {
                 if (floorsSeeded) { persistFloors(walletAddress); floorsSeeded = false }
-                attributeAndMaybeNotifyIncrease(
+                val settled = attributeAndMaybeNotifyIncrease(
                     address = address,
-                    delta = balance - previous,
+                    delta = if (balance > previous) balance - previous else 0L,
                     walletAddress = walletAddress,
                     ownAll = ownAll,
                     rings = ringsAllowed && address in notifiable,
@@ -460,6 +545,9 @@ class AddressActivityNotifier @Inject constructor(
                 // Switched account meanwhile: stop, and save nothing more for this one now; the
                 // next catch-up for it starts from the saved baseline (iOS 83806b3d).
                 if (!isStillCurrent(walletAddress)) return@withLock
+                // A transaction whose senders REST hasn't named yet: the baseline stays, so the
+                // next catch-up looks again (iOS f5def5c8).
+                if (!settled) continue
             }
             baselines[address] = balance
         }
@@ -479,6 +567,10 @@ class AddressActivityNotifier @Inject constructor(
      * means self-transfer, suppressed silently; otherwise a bell row for the tx's summed outputs
      * to this address, and a banner when [rings]. If history can't attribute the delta at all, a
      * neutral "Balance increased" row goes in the bell instead (never silently missing real funds).
+     *
+     * [delta] is the rise in balance, 0 when it fell (a spending or Cold Storage address only).
+     * False when a recent transaction paying the address still has inputs REST hasn't named: the
+     * caller keeps the old baseline so the next catch-up looks again (iOS f5def5c8).
      */
     private suspend fun attributeAndMaybeNotifyIncrease(
         address: String,
@@ -487,12 +579,12 @@ class AddressActivityNotifier @Inject constructor(
         ownAll: Set<String>,
         rings: Boolean,
         api: KaspaRestApi
-    ) {
+    ): Boolean {
         ensureHandledLoaded(walletAddress)
         val isChatting = address == walletAddress
         // Three: a catch-up runs every foreground, and the chatting address's newest are mostly
         // your own photos and voice notes, each a large read (iOS audit 2026-11-27 B6).
-        val transactions = try {
+        var transactions = try {
             api.getTransactions(address, limit = CATCH_UP_TX_LIMIT)
         } catch (e: Exception) {
             emptyList()
@@ -500,7 +592,21 @@ class AddressActivityNotifier @Inject constructor(
         // That read can take a while: if the account changed meanwhile, this receive isn't the
         // current account's news. Left unmarked, so the catch-up finds it on the way back (iOS
         // 4f8e14bb).
-        if (walletAddressOrNull() != walletAddress) return
+        if (walletAddressOrNull() != walletAddress) return true
+        // Three all newer than the floor may not be all that's new: a receive followed by three
+        // sends whose change came back here was never seen, and the change "explained" the rise
+        // (K Android's audit; iOS f5def5c8). Another address looks deeper, up to ten.
+        if (needsDeeperLook(transactions, isChatting, catchUpFloor(address, walletAddress) ?: 0L)) {
+            val deeper = try {
+                api.getTransactions(address, limit = CATCH_UP_DEEP_TX_LIMIT)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            if (walletAddressOrNull() != walletAddress) return true
+            if (deeper.size > transactions.size) transactions = deeper
+        }
         // Every address has a floor: only transactions newer than what was already looked at
         // count. The chatting address has had one all along. Any other address gets its own the
         // first time it's attributed (iOS audit 2026-11-27 R2): since every own address is
@@ -511,15 +617,24 @@ class AddressActivityNotifier @Inject constructor(
         val storedFloor = catchUpFloor(address, walletAddress)
         val floor = storedFloor ?: 0L
         val nowMs = System.currentTimeMillis()
-        setCatchUpFloor(nextChattingFloor(transactions, floor, nowMs), address, walletAddress)
+        // A recent payment here whose inputs REST hasn't named, with none of them yours: whether
+        // it's your own change can't be told yet, so it waits (not filed, not marked handled) and
+        // the floor stays below it. Older than ten minutes it's judged on what is named, as before
+        // (iOS f5def5c8).
+        val undecided = undecidedTransactions(
+            transactions, address, isChatting, floor, nowMs,
+            isHandled = { isHandled(it, walletAddress) },
+            isOwn = { named -> isOwnTransfer(named, address, ownAll, multisigWalletOf) },
+        )
+        setCatchUpFloor(nextChattingFloor(transactions, floor, nowMs, undecided), address, walletAddress)
         // the first look only sets where it starts (the chatting address's always; another's
-        // while it's quiet)
-        if (isFirstLookOnly(storedFloor, isChatting, rings)) return
+        // while it's quiet, or when its balance fell: never old receives)
+        if (isFirstLookOnly(storedFloor, isChatting, rings, fell = delta == 0L)) return true
         if (transactions.isEmpty()) {
             // The history read failed: the coins themselves say what came (not for the chatting
             // address, whose balance moves with every chat payment too; iOS 46bde0ad).
-            if (!isChatting) announceUnattributedCoins(address, delta, floor, ownAll, rings, walletAddress, api)
-            return
+            if (!isChatting && delta > 0L) announceUnattributedCoins(address, delta, floor, ownAll, rings, walletAddress, api)
+            return true
         }
         // Receives the push service announced while the app was away (see [activeSinceMs]).
         val pushWatched = !isChatting && pushState.isActive &&
@@ -543,10 +658,12 @@ class AddressActivityNotifier @Inject constructor(
                 attributedAny = true
                 continue
             }
-            val inputAddresses = tx.inputs.mapNotNull { it.previousOutpointAddress }.filter { it.isNotEmpty() }
-            val isSelfSend = inputAddresses.isNotEmpty() && inputAddresses.any { it in ownAll }
-            markHandled(tx.transactionId, walletAddress)
             attributedAny = true
+            // its senders aren't named yet: the next catch-up decides (iOS f5def5c8)
+            if (tx.transactionId in undecided) continue
+            val inputAddresses = tx.inputs.mapNotNull { it.previousOutpointAddress }.filter { it.isNotEmpty() }
+            val isSelfSend = isOwnTransfer(inputAddresses, address, ownAll, multisigWalletOf)
+            markHandled(tx.transactionId, walletAddress)
             if (isSelfSend) {
                 Log.i(TAG, "Suppressed self-send ${tx.transactionId.take(12)}")
                 continue
@@ -569,11 +686,12 @@ class AddressActivityNotifier @Inject constructor(
                 )
             }
         }
-        if (!attributedAny && !isChatting) {
+        if (!attributedAny && !isChatting && delta > 0L) {
             // Balance grew but none of the fetched recent txs pays this address (deep history
             // page or indexer lag): the coins themselves say what came (iOS 46bde0ad).
             announceUnattributedCoins(address, delta, floor, ownAll, rings, walletAddress, api)
         }
+        return undecided.isEmpty()
     }
 
     /**
@@ -639,7 +757,7 @@ class AddressActivityNotifier @Inject constructor(
             // at or below the floor: already looked at, or from before the address was watched (N1)
             if (floor > 0L && blockTime > 0L && blockTime <= floor) continue
             val inputAddresses = tx.inputs.mapNotNull { it.previousOutpointAddress }.filter { it.isNotEmpty() }
-            if (inputAddresses.any { it in ownAll }) continue
+            if (isOwnTransfer(inputAddresses, address, ownAll, multisigWalletOf)) continue
             val toAddress = saturatingSum(tx.outputs.filter { it.scriptPublicKeyAddress == address }.map { it.amount })
             if (toAddress <= 0L) continue
             val pushWasTheNotice = pushWatched && blockTime > 0L && blockTime < awayBeforeMs
@@ -953,8 +1071,45 @@ class AddressActivityNotifier @Inject constructor(
          * the chatting address's first look always; another's while it's quiet. One that rings
          * looks as it did before floors.
          */
-        internal fun isFirstLookOnly(storedFloor: Long?, isChatting: Boolean, rings: Boolean): Boolean =
-            storedFloor == null && (isChatting || !rings)
+        internal fun isFirstLookOnly(storedFloor: Long?, isChatting: Boolean, rings: Boolean, fell: Boolean = false): Boolean =
+            storedFloor == null && (isChatting || !rings || fell)
+
+        /** How deep a catch-up looks when the first [CATCH_UP_TX_LIMIT] are all new (iOS f5def5c8). */
+        internal const val CATCH_UP_DEEP_TX_LIMIT = 10
+
+        /** Whether REST left any of a transaction's inputs without an address (not resolved yet;
+         *  iOS f5def5c8 `hasUnresolvedInputs`). */
+        internal fun hasUnresolvedInputs(tx: TransactionResponse): Boolean =
+            tx.inputs.any { it.previousOutpointAddress.isNullOrEmpty() }
+
+        /** Whether an address other than the chatting one reads up to [CATCH_UP_DEEP_TX_LIMIT]: the
+         *  newest [CATCH_UP_TX_LIMIT] are all newer than its floor, so more may be new (iOS f5def5c8). */
+        internal fun needsDeeperLook(transactions: List<TransactionResponse>, isChatting: Boolean, knownFloor: Long): Boolean =
+            !isChatting && knownFloor > 0L && transactions.size >= CATCH_UP_TX_LIMIT &&
+                transactions.all { (it.blockTime ?: Long.MAX_VALUE) > knownFloor }
+
+        /**
+         * The recent payments to [address] that can't be judged yet (iOS f5def5c8 `undecided`): from
+         * the last ten minutes, newer than [floor], not handled, with inputs REST hasn't named, and
+         * none of those named [isOwn]. For the chatting address, plain transfers only.
+         */
+        internal fun undecidedTransactions(
+            transactions: List<TransactionResponse>,
+            address: String,
+            isChatting: Boolean,
+            floor: Long,
+            nowMs: Long,
+            isHandled: (String) -> Boolean,
+            isOwn: (List<String>) -> Boolean,
+        ): Set<String> = transactions.filter { tx ->
+            val time = tx.blockTime
+            tx.belongsInHistory && (!isChatting || tx.payload.isNullOrEmpty()) && hasUnresolvedInputs(tx) &&
+                (time == null || nowMs - minOf(nowMs, time) < 10 * 60 * 1000L) &&
+                !isHandled(tx.transactionId) &&
+                (time ?: nowMs) > floor &&
+                tx.outputs.any { it.scriptPublicKeyAddress == address } &&
+                !isOwn(tx.inputs.mapNotNull { it.previousOutpointAddress }.filter { it.isNotEmpty() })
+        }.mapTo(HashSet()) { it.transactionId }
 
         /** A transaction at or below the floor was already looked at (or is from before the
          *  address was watched): it explains the balance without being filed again (iOS R2). An
@@ -999,16 +1154,68 @@ class AddressActivityNotifier @Inject constructor(
          * be, so the next look sees it again. An empty answer (the read failed) moves it only on
          * the first look.
          */
-        internal fun nextChattingFloor(transactions: List<TransactionResponse>, floor: Long, nowMs: Long): Long {
+        internal fun nextChattingFloor(
+            transactions: List<TransactionResponse>,
+            floor: Long,
+            nowMs: Long,
+            // payments waiting for REST to name their senders ([undecidedTransactions]): held like
+            // a reward, an unknown block time as now (iOS f5def5c8)
+            undecided: Set<String> = emptySet(),
+        ): Long {
             val held = transactions
-                .filter { !it.belongsInHistory }
-                .mapNotNull { it.blockTime }
+                .filter { !it.belongsInHistory || it.transactionId in undecided }
+                .mapNotNull { it.blockTime ?: if (it.transactionId in undecided) nowMs else null }
                 .filter { it > floor && nowMs - minOf(nowMs, it) < 10 * 60 * 1000L }
                 .minOrNull()
             var newest = transactions.mapNotNull { it.blockTime }.maxOrNull() ?: (if (floor == 0L) nowMs else floor)
             if (held != null) newest = minOf(newest, held - 1)
             return maxOf(newest, floor)
         }
+
+        /** The most Received KAS addresses the push service watches: it keeps the first this many
+         *  it's given. */
+        internal const val MAX_PUSH_WATCHED = 200
+
+        /**
+         * Which of [all] the push service watches when there are more than [max] (iOS 345a03c3
+         * `pushWatchOnlyAddresses`, audit 2026-12-03 M15): what holds Kaspa, then each kind's newest
+         * in turn - everyday, quantum-safe, Cold Storage, multisig. Sorted by address, the everyday
+         * ones were the ones dropped. [spending] is the wallet's own, oldest first; [multisig] the
+         * multisig wallets' addresses, the rest of [all] is Cold Storage.
+         */
+        internal fun pickPushWatched(
+            all: Set<String>,
+            spending: List<String>,
+            balances: Map<String, Long>,
+            multisig: Set<String> = emptySet(),
+            max: Int = MAX_PUSH_WATCHED,
+        ): Set<String> {
+            if (all.size <= max) return all
+            val (quantum, everyday) = spending.asReversed().filter { it in all }.partition { it.substringAfter(':').startsWith("p") }
+            val (shared, cold) = (all - spending.toSet()).sorted().partition { it in multisig }
+            val lanes = listOf(everyday, quantum, cold, shared)
+            val picked = LinkedHashSet(all.filter { (balances[it] ?: 0L) > 0L }.sorted().take(max))
+            var at = 0
+            while (picked.size < max && lanes.any { at < it.size }) {
+                for (lane in lanes) if (at < lane.size && picked.size < max) picked.add(lane[at])
+                at++
+            }
+            return picked
+        }
+
+        /**
+         * Whether what [address] got comes from the same person: anything spent from an address of
+         * theirs ([ownAll]). A multisig wallet is shared, so what it sends is only its own when it stays
+         * inside it (what this phone sends from one is marked handled by [markOwnTransaction]): a
+         * cosigner paying you from it is a receive (iOS 345a03c3 `isOwnTransfer`, audit 2026-12-03 M7).
+         * [multisigWalletOf]: each multisig address's wallet.
+         */
+        internal fun isOwnTransfer(inputs: List<String>, address: String, ownAll: Set<String>, multisigWalletOf: Map<String, String>): Boolean =
+            inputs.any { input ->
+                if (input !in ownAll) return@any false
+                val wallet = multisigWalletOf[input] ?: return@any true
+                multisigWalletOf[address] == wallet
+            }
 
         /** Where an address's own switches are kept, per wallet (iOS b2d6775c `mutedKey`). */
         internal fun mutedKey(wallet: String): String = "kachat_receive_notify_muted_${wallet.replace(":", "_")}"

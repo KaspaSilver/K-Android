@@ -44,10 +44,11 @@ data class OutgoingBreakdown(
                 val label = ownLabel(address)
                 if (label != null) {
                     val at = change.indexOfFirst { it.first == label }
-                    if (at >= 0) change[at] = label to change[at].second + amount
+                    // a server's figures, summed without wrapping (iOS f5def5c8 L19)
+                    if (at >= 0) change[at] = label to com.kachat.app.util.UtxoMath.addingSaturated(change[at].second, amount)
                     else change += label to amount
                 } else {
-                    toOthers += amount
+                    toOthers = com.kachat.app.util.UtxoMath.addingSaturated(toOthers, amount)
                 }
             }
             return OutgoingBreakdown(toOthers, change)

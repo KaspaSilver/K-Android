@@ -59,4 +59,18 @@ class PresentationSendsTest {
         sends.close("a")
         assertTrue(sends.results.value.isEmpty())
     }
+
+    @Test
+    fun `whoever has to know how a send ended hears it once, its screen gone or not`() {
+        val sends = PresentationSends<String>()
+        val heard = mutableListOf<String?>()
+        sends.open("a")
+        sends.whenFinished("a") { heard += it.getOrNull() }
+        sends.start("a")
+        sends.close("a")
+        sends.finish("a", Result.success("tx1"))
+        sends.finish("a", Result.success("tx2"))
+        assertEquals(listOf<String?>("tx1"), heard)
+        assertTrue(sends.results.value.isEmpty())
+    }
 }

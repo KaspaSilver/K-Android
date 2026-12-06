@@ -66,14 +66,6 @@ data class KaPostScheduledEntry(
     }
 }
 
-/** The scheduled store from a screen outside Posts (Settings > Customization > Kaspa Hub asks
- *  how many posts turning Posts off would cancel; iOS 46bde0ad, audit 2026-12-01-2 M6). */
-@dagger.hilt.EntryPoint
-@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
-interface KaPostsScheduledStoreDeps {
-    fun kaPostsScheduledStore(): KaPostsScheduledStore
-}
-
 /**
  * This wallet's scheduled posts, and the keeper of the coins they will spend.
  *
@@ -687,13 +679,6 @@ class KaPostsScheduledStore @Inject constructor(
         }
         ids.forEach { reminder.cancel(it) }
         flushPendingCancels()
-    }
-
-    /** How many posts of the open account are still scheduled: what turning Posts off would
-     *  cancel (Settings > Customization > Kaspa Hub asks first; iOS 46bde0ad, audit 2026-12-01-2 M6). */
-    fun scheduledCountForCurrentAccount(): Int {
-        reloadIfNeeded()
-        return _entries.value.count { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }
     }
 
     /**

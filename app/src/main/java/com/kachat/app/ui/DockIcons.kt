@@ -35,9 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The dock's icons (iOS 518fdc8c `MainTabView.dockTabView`): Kaspa Hub is the Kaspa mark, Settings
- * the gear with the connection dot (`SettingsDockIcon`: green connected, orange connecting, red
- * after 8 s disconnected; the only place besides the top of Settings it shows), Profile your own
+ * The dock's icons (iOS 518fdc8c `MainTabView.dockTabView`): Kaspa Hub is the Kaspa mark, Profile your own
  * picture (`DockAvatar`, the person glyph until you have one) with a yellow dot while the account's
  * backup is owed (`ProfileDockIcon`), and every other tab its symbol.
  *
@@ -59,10 +57,6 @@ internal fun DockTabIcon(
             DockProfilePicture(walletViewModel = walletViewModel, label = label, tint = tint)
             ProfileBackupDot(walletViewModel, Modifier.align(Alignment.TopEnd))
         }
-        AppTab.SETTINGS -> Box {
-            Icon(rememberVectorPainter(tab.dockIcon), contentDescription = label, tint = tint, modifier = Modifier.size(DOCK_SYMBOL_SIZE))
-            SettingsConnectionDot(Modifier.align(Alignment.TopEnd))
-        }
         else -> Icon(
             painter = if (tab == AppTab.HUB) hubPainter else rememberVectorPainter(tab.dockIcon),
             contentDescription = label,
@@ -80,26 +74,51 @@ private val DOCK_SYMBOL_SIZE = 28.dp
 private val BackupDotYellow = Color(0xFFFFCC00)
 
 /**
- * A status dot on a dock icon's top right (iOS `DockDotIcon`): 9 across, ringed 1.5 in the dock's
- * own black or white so it stands off the symbol under it.
+ * A status dot on a dock icon's top right (iOS `DockDotIcon`): 9 across, ringed 1.5 in
+ * black so it stands off the symbol under it.
  */
 @Composable
 private fun DockDot(color: Color, modifier: Modifier = Modifier) {
-    val ring = if (LocalAppColors.current.isDark) Color.Black else Color.White
     Box(
         modifier = modifier
             .offset(x = 3.dp, y = (-3).dp)
             .size(12.dp)
-            .background(ring, CircleShape),
+            .background(Color.Black, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(9.dp).background(color, CircleShape))
     }
 }
 
-/** The connection's color on the dock's Settings icon (iOS `ConnectionHealth`, `SettingsDockIcon`). */
+/**
+ * Profile's way into Settings (top right): the gear with the connection dot, as it had on the dock (iOS
+ * 1de489f0 `ProfileSettingsButton`, owner 2026-12-03): green connected, orange connecting, red after 8 s
+ * disconnected. The dot shows here and at the top of Settings, on no other screen.
+ */
 @Composable
-private fun SettingsConnectionDot(modifier: Modifier) {
+fun ProfileSettingsButton(onClick: () -> Unit) {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    Box {
+        com.kachat.app.ui.screens.ToolbarGlassGroup {
+            com.kachat.app.ui.screens.ToolbarIconButton(
+                AppTab.SETTINGS.dockIcon,
+                contentDescription = androidx.compose.ui.res.stringResource(AppTab.SETTINGS.labelRes),
+                onClick = {
+                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                    onClick()
+                },
+            )
+        }
+        // on the gear's own corner (its 22 in the 44 button)
+        Box(Modifier.align(Alignment.Center).size(22.dp)) {
+            ConnectionDot(Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
+
+/** The connection's color (iOS `ConnectionHealth`), redrawing the dot alone as it changes. */
+@Composable
+private fun ConnectionDot(modifier: Modifier) {
     val dotColorHex by hiltViewModel<com.kachat.app.viewmodels.ConnectionViewModel>().dotColorHex.collectAsState()
     DockDot(Color(dotColorHex), modifier)
 }

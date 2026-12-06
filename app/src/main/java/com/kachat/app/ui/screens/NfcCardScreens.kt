@@ -21,10 +21,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.SdCard
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
@@ -67,6 +69,9 @@ import com.kachat.app.services.NfcCardBackupPayload
 import com.kachat.app.services.NfcCardConnection
 import com.kachat.app.services.NfcCardException
 import com.kachat.app.services.NfcCardStatus
+import com.kachat.app.ui.components.FloatingActionItem
+import com.kachat.app.ui.components.PanelMenu
+import com.kachat.app.ui.components.PanelQuestion
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.util.findFragmentActivity
@@ -307,26 +312,27 @@ fun NfcCardBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
         }
     }
 
-    if (showEraseConfirmation) {
-        ConfirmActionSheet(
-            title = stringResource(R.string.erase_the_backup_on_this_card),
-            confirmTitle = stringResource(R.string.erase_backup),
-            confirmSubtitle = stringResource(R.string.this_cant_be_undone),
-            confirmIcon = Icons.Filled.Delete,
-            onConfirm = { erase() },
-            onDismiss = { showEraseConfirmation = false },
-        )
-    }
-    if (showReplaceConfirmation) {
-        ConfirmActionSheet(
-            title = stringResource(R.string.replace_the_backup_on_this_card),
-            confirmTitle = stringResource(R.string.replace_backup),
-            confirmSubtitle = stringResource(R.string.the_old_backup_is_removed_once_the),
-            confirmIcon = Icons.Filled.Nfc,
-            onConfirm = { save() },
-            onDismiss = { showReplaceConfirmation = false },
-        )
-    }
+    // the app's panel (audit 2026-12-05-2 L18; half sheets before)
+    PanelQuestion(
+        question = if (showEraseConfirmation) PanelMenu.Question(
+            stringResource(R.string.erase_the_backup_on_this_card), stringResource(R.string.this_cant_be_undone),
+        ) else null,
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.erase_backup), Icons.Filled.Delete, isDestructive = true) { erase() },
+            FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close, startsGroup = true),
+        ),
+        onDone = { showEraseConfirmation = false },
+    )
+    PanelQuestion(
+        question = if (showReplaceConfirmation) PanelMenu.Question(
+            stringResource(R.string.replace_the_backup_on_this_card), stringResource(R.string.the_old_backup_is_removed_once_the),
+        ) else null,
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.replace_backup), Icons.Filled.Sync, isDestructive = true) { save() },
+            FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close, startsGroup = true),
+        ),
+        onDone = { showReplaceConfirmation = false },
+    )
     NfcScanPrompt(scanMessage) { scanJob?.cancel() }
     NfcErrorAlert(errorMessage) { errorMessage = null }
 }

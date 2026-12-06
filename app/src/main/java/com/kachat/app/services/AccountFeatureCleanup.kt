@@ -34,10 +34,19 @@ class AccountFeatureCleanup @Inject constructor(
     private val kusdtStoreRelay: dagger.Lazy<com.kachat.app.services.tokens.KusdtStoreRelay>,
     // Every ported store goes too (iOS 428a797b `removeLocalData`, audit 2026-11-21 #9).
     private val coldStorageManager: dagger.Lazy<ColdStorageManager>,
+    private val multisigManager: dagger.Lazy<MultisigManager>,
+    private val kaspaGiftManager: dagger.Lazy<com.kachat.app.services.covenants.KaspaGiftManager>,
+    private val waitingPeriodManager: dagger.Lazy<com.kachat.app.services.covenants.WaitingPeriodManager>,
+    // Invites (iOS 7e0a520b `InviteManager.madeKey` ... `lookedKey`)
+    private val inviteManager: dagger.Lazy<com.kachat.app.services.invites.InviteManager>,
+    // Gift Requests (iOS b4ca4a7b `GiftRequestManager.key`, `potKey`, `GiftRequestAsker.pending`)
+    private val giftRequestManager: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestManager>,
+    private val giftRequestAsker: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestAsker>,
     private val portfolioLedgerStore: dagger.Lazy<PortfolioLedgerStore>,
     private val kaPostsNotificationPoller: dagger.Lazy<KaPostsNotificationPoller>,
     // KaPlay's arcade (iOS 518fdc8c `ArcadeProgress.removeAll(forAddress:)`).
     private val arcadeProgress: dagger.Lazy<com.kachat.app.services.arcade.ArcadeProgress>,
+    private val shareShortcuts: dagger.Lazy<ShareShortcutsManager>,
 ) {
     /**
      * [variant] is one of the deleted account's addresses (any network's form). [allDeleted] is
@@ -45,6 +54,8 @@ class AccountFeatureCleanup @Inject constructor(
      */
     suspend fun removeAccount(variant: String, allDeleted: Collection<String>) {
         step("KaPost") { kaPostsAccountCleanup.get().removeAccount(variant) }
+        // who it wrote to, as the share sheet suggests them (iOS 7d1617b9, audit 2026-12-04 L23)
+        step("share targets") { shareShortcuts.get().forgetAccount(variant) }
         // its bot games' records and stamped wins (both networks' addresses, any case)
         step("chess bot records") { chessBotProgress.get().removeAll(variant) }
         // its arcade scores, stamped and waiting (Snake, 2048; iOS 518fdc8c WalletManager)
@@ -84,6 +95,21 @@ class AccountFeatureCleanup @Inject constructor(
         // hidden addresses, snapshots) and Portfolio (portfolios, rows, fees). Importing the same
         // seed no longer brings them back.
         step("Cold Storage") { coldStorageManager.get().removeAllData(variant) }
+        // KasSigner multisig wallets, the spends waiting and the keys it shared (iOS 345a03c3
+        // `MultisigManager.removeAllData`)
+        step("Multisig") { multisigManager.get().removeAllData(variant) }
+        // Kaspa Gifts and Covenants: what's saved, and nothing kept in memory to be written back (iOS
+        // bbb15042, audit 2026-12-04 M23, L20). The words bring both back, as they do the account.
+        step("Kaspa Gifts") { kaspaGiftManager.get().removeAllData(variant) }
+        step("Covenants") { waitingPeriodManager.get().removeAllData(variant) }
+        step("Invites") { inviteManager.get().removeAllData(variant) }
+        // its requests and pot, and a request of its own still waiting its turn (iOS b4ca4a7b WalletManager)
+        step("Gift Requests") {
+            giftRequestManager.get().removeAllData(variant)
+            giftRequestAsker.get().removeAllData(variant)
+        }
+        // the push handler's list of gift and invite links (iOS b4ca4a7b `GiftLinkWatch.forget`, audit 2026-12-05-2 L11)
+        step("gift links") { com.kachat.app.services.covenants.GiftLinkWatch.forget(context) }
         step("Portfolio") { portfolioLedgerStore.get().removeAllData(variant) }
         // KaPost: whose posts ring (`KaPostsWatchStore`) and the last notification already
         // surfaced (iOS `kachat_kaposts_watch_`, `kaposts_notifications_last_seen_`).
@@ -145,7 +171,14 @@ class AccountFeatureCleanup @Inject constructor(
             HiddenRequestSenders.clear(context)
         }
         // Which chat payments were KaPost tips (iOS 2026-11-22 `KaPostTipLedger.clear`).
-        step("KaPost tips") { KaPostTipLedger.clear(context) }
+        // Shared by every account on the phone, so only with the last of them (iOS f5def5c8, audit
+        // 2026-12-05 L22).
+        step("KaPost tips") {
+            val othersLeft = walletManager.getAllAccounts().any { account ->
+                allDeleted.none { KaspaNetwork.isSameAccount(it, account.address) }
+            }
+            if (!othersLeft) KaPostTipLedger.clear(context)
+        }
         // Swap: its history (ChangeNOW ids, payout addresses) and the accepted agreements, both
         // filed under the lowercased address (iOS 518fdc8c `SwapService.removeAllData`, audit
         // 2026-11-24 #5).
@@ -174,7 +207,10 @@ class AccountFeatureCleanup @Inject constructor(
         context.getSharedPreferences(KACHAT_NOTIFIER_PREFS, Context.MODE_PRIVATE).edit()
             .remove("kachatNamesNotifier.$wallet").remove("kachatNamesNotifier.$lowered").apply()
         context.getSharedPreferences(KACHAT_EXPIRED_BANNER_PREFS, Context.MODE_PRIVATE).edit()
-            .remove("kachatExpiredBannerDismissed.$wallet").remove("kachatExpiredBannerDismissed.$lowered").apply()
+            .remove("kachatExpiredBannerDismissed.$wallet").remove("kachatExpiredBannerDismissed.$lowered")
+            // whether it holds a username, for Chats' Invite (iOS 7e0a520b `KachatExpiredNamesModel.ownsKey`)
+            .remove(com.kachat.app.services.kachatnames.KachatExpiredNamesModel.ownsKey(wallet))
+            .apply()
         val owned = context.getSharedPreferences(KACHAT_OWNED_NAMES_PREFS, Context.MODE_PRIVATE).edit()
         for (address in (listOf(lowered) + (addresses + marketAddresses).map { it.lowercase() }).distinct()) {
             for (network in listOf("mainnet", "testnet")) owned.remove("kachat_owned_names_${network}_$address")

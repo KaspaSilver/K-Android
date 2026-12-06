@@ -62,7 +62,12 @@ class ColdStorageAddressDiscovery @Inject constructor(
      * lookup failed are simply absent from the result. Returns null when the API is unreachable
      * outright, so callers can tell "could not check" apart from "zero balance".
      */
-    suspend fun fetchBalances(addresses: List<String>): Map<String, Long>? {
+    suspend fun fetchBalances(
+        addresses: List<String>,
+        /** Discover's reads (iOS f5def5c8): any address the fallback couldn't read makes the whole
+         *  answer null - a funded address read as absent was taken for empty. */
+        allOrNothing: Boolean = false,
+    ): Map<String, Long>? {
         if (addresses.isEmpty()) return emptyMap()
         val api = readyApi() ?: return null
         return try {
@@ -70,14 +75,15 @@ class ColdStorageAddressDiscovery @Inject constructor(
         } catch (e: Exception) {
             Log.w("ColdStorageAddressDiscovery", "Batched balances unavailable, falling back to per-address sweep", e)
             val out = mutableMapOf<String, Long>()
+            var missed = false
             coroutineScope {
                 for (chunk in addresses.chunked(8)) {
                     chunk.map { address ->
                         async { address to (try { api.getBalance(address).balance } catch (e: Exception) { null }) }
-                    }.awaitAll().forEach { (address, balance) -> if (balance != null) out[address] = balance }
+                    }.awaitAll().forEach { (address, balance) -> if (balance != null) out[address] = balance else missed = true }
                 }
             }
-            if (out.isEmpty()) null else out
+            if (out.isEmpty() || (allOrNothing && missed)) null else out
         }
     }
 
@@ -104,6 +110,10 @@ class ColdStorageAddressDiscovery @Inject constructor(
         gapLimit: Int = 20,
         startIndex: Int = 0,
         onProgress: ((DiscoveryProgress) -> Unit)? = null,
+        /** A balance read failed (iOS f5def5c8): what it covered is left as it was (nothing
+         *  matched, so nothing hidden), the sweep stops, and the screen says the scan didn't finish
+         *  rather than "nothing found". */
+        onBalancesUnavailable: (() -> Unit)? = null,
     ): List<DiscoveredAddress> {
         readyApi() ?: return emptyList()
         val results = mutableListOf<DiscoveredAddress>()
@@ -156,12 +166,19 @@ class ColdStorageAddressDiscovery @Inject constructor(
         val activity = if (window.isEmpty()) emptyMap() else addressActivity.lastActivity(window.map { it.second })
         if (activity != null) {
             val touched = window.filter { activity.containsKey(it.second) }
-            val balances = if (touched.isEmpty()) emptyMap() else (fetchBalances(touched.map { it.second }) ?: emptyMap())
+            val read = if (touched.isEmpty()) emptyMap() else fetchBalances(touched.map { it.second }, allOrNothing = true)
+            // Not "nothing funded": with no matches the write-back hides nothing and raises
+            // nothing, so what is revealed stays as it was (iOS f5def5c8).
+            if (read == null) {
+                Log.w("ColdStorageAddressDiscovery", "Discovery: balances unavailable, stopping")
+                onBalancesUnavailable?.invoke()
+            }
+            val balances = read ?: emptyMap()
             onProgress?.invoke(DiscoveryProgress(checkingIndex = touched.lastOrNull()?.first ?: startIndex, foundCount = 0))
 
             // KNS only for touched, unfunded addresses inside the probe depth - typically none,
             // and concurrent, because there is no reason for them to wait on each other.
-            val knsCandidates = touched.filter { (i, address) ->
+            val knsCandidates = if (read == null) emptyList() else touched.filter { (i, address) ->
                 i < KNS_PROBE_DEPTH && (balances[address] ?: 0L) <= 0L
             }
             val domainOwners = if (knsCandidates.isEmpty()) emptySet() else coroutineScope {
@@ -210,9 +227,11 @@ class ColdStorageAddressDiscovery @Inject constructor(
                 }
                 if (derived.isEmpty()) break
 
-                val balances = fetchBalances(derived.map { it.second })
+                val balances = fetchBalances(derived.map { it.second }, allOrNothing = true)
                 if (balances == null) {
+                    // Only batches read so far decide anything; this one and later are unknown.
                     Log.w("ColdStorageAddressDiscovery", "Balances unavailable at $index, stopping scan")
+                    onBalancesUnavailable?.invoke()
                     break
                 }
 
@@ -313,6 +332,14 @@ class ColdStorageAddressDiscovery @Inject constructor(
          *  to a fresh quantum address, a compound): "Moved", [amountSompi] what moved (iOS
          *  961fc05a, audit 2026-11-25 L3). */
         val moved: Boolean = false,
+        /** What it is in K, told as the Explorer tells it ([historyKind]). */
+        val kind: com.kachat.app.services.explorer.ExplorerTxKind? = null,
+        /** Every input's address as the REST API resolved it, lowercased ("" when it didn't), and
+         *  every output's address (lowercased) and amount: Portfolio's import reads change to the
+         *  account's own addresses from them (iOS f5def5c8 `PortfolioAddressImporter.direction`).
+         *  Filled by [getFullTransactionHistoryPaginated] only. */
+        val inputAddresses: List<String> = emptyList(),
+        val outputs: List<Pair<String, Long>> = emptyList(),
     )
 
     /**
@@ -389,7 +416,7 @@ class ColdStorageAddressDiscovery @Inject constructor(
             val sent = tx.inputs.any { it.previousOutpointAddress?.lowercase() == self }
             if (!sent) {
                 val received = tx.outputs.filter { it.scriptPublicKeyAddress?.lowercase() == self }.sumOf { it.amount }
-                return AddressTransaction(tx.transactionId, false, received, tx.blockTime, tx.feeSompi)
+                return AddressTransaction(tx.transactionId, false, received, tx.blockTime, tx.feeSompi, kind = tx.historyKind)
             }
             var toOthers = 0L
             var ownChange = 0L
@@ -413,9 +440,9 @@ class ColdStorageAddressDiscovery @Inject constructor(
                 amount = sompi
             }
             if (outgoing && toOthers == 0L && ownChange > 0L) {
-                return AddressTransaction(tx.transactionId, true, ownChange, tx.blockTime, tx.feeSompi, moved = true)
+                return AddressTransaction(tx.transactionId, true, ownChange, tx.blockTime, tx.feeSompi, moved = true, kind = tx.historyKind)
             }
-            return AddressTransaction(tx.transactionId, outgoing, amount, tx.blockTime, tx.feeSompi)
+            return AddressTransaction(tx.transactionId, outgoing, amount, tx.blockTime, tx.feeSompi, kind = tx.historyKind)
         }
     }
 
@@ -425,7 +452,8 @@ class ColdStorageAddressDiscovery @Inject constructor(
      * loops [KaspaRestApi.getTransactions]' `offset` until a page returns fewer than [pageSize]
      * rows or [maxTransactions] is hit, for callers that need a complete history rather than a
      * recent-activity list (currently only "Add Kaspa Address" portfolio auto-import). Mirrors
-     * iOS's `ChatService.fetchFullTransactionsPaginated`'s loop shape.
+     * iOS's `ChatService.fetchFullTransactionsPaginated`'s loop shape. A history longer than
+     * [maxTransactions] isn't called complete (iOS 7d1617b9, audit 2026-12-04 L18).
      */
     suspend fun getFullTransactionHistoryPaginated(
         address: String,
@@ -433,7 +461,9 @@ class ColdStorageAddressDiscovery @Inject constructor(
         // (~0.7s) - cuts a full 500-tx history down to 1 round trip instead of 10 sequential
         // limit=50 ones, without changing anything else about this loop's shape/correctness.
         pageSize: Int = 500,
-        maxTransactions: Int = 500
+        maxTransactions: Int = 10_000,
+        /** How many are in so far, after each page. */
+        onProgress: (Int) -> Unit = {},
     ): HistoryResult {
         val api = networkService.kaspaRestApi.value ?: return HistoryResult(emptyList(), complete = false)
         val all = mutableListOf<AddressTransaction>()
@@ -474,12 +504,19 @@ class ColdStorageAddressDiscovery @Inject constructor(
                     } else {
                         tx.outputs.filter { it.scriptPublicKeyAddress == address }.sumOf { it.amount }
                     }
-                    AddressTransaction(tx.transactionId, sent, amount, tx.blockTime, tx.feeSompi)
+                    AddressTransaction(
+                        tx.transactionId, sent, amount, tx.blockTime, tx.feeSompi,
+                        inputAddresses = tx.inputs.map { it.previousOutpointAddress?.lowercase().orEmpty() },
+                        outputs = tx.outputs.map { (it.scriptPublicKeyAddress?.lowercase().orEmpty()) to it.amount },
+                    )
                 }
             )
 
+            onProgress(all.size)
             if (page.size < pageSize) break
             offset += pageSize
+            // more than this much history: what's here goes in, and it isn't called all of it
+            if (all.size >= maxTransactions) complete = false
         }
 
         return HistoryResult(all.sortedBy { it.blockTimeMillis ?: 0L }, complete)
@@ -493,6 +530,10 @@ class ColdStorageAddressDiscovery @Inject constructor(
     )
 
     companion object {
+        /** What a user's Discover answers instead of a count when a balance read failed (iOS
+         *  f5def5c8): the screen says "Please check your network connection and try again.". */
+        const val BALANCES_UNAVAILABLE = -2
+
         /** One address's history page: the 200 iOS asks for on Manage Addresses, the address
          *  book and Cold Storage (pageSize 200, maxTransactions 200). */
         const val HISTORY_PAGE_SIZE = 200

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- iOS 824a30bb: Public Chats starts empty, Add Room -->
 <resources>
-    <string name="roomsoptin_add_room">Добавить комнату</string>
+    <string name="roomsoptin_add_room">Добавить публичный чат</string>
     <string name="roomsoptin_indexer_rooms_footer">Комнаты, которые хранит индексатор: их история сохраняется, и они могут присылать уведомления, даже когда K закрыт.</string>
     <string name="roomsoptin_other_languages">Другие языки</string>
     <string name="roomsoptin_create_title">Как работает созданная вами комната</string>
@@ -13,8 +13,8 @@
     <string name="roomsoptin_name_your_room">Назовите комнату</string>
     <string name="roomsoptin_empty_title">Публичных чатов пока нет</string>
     <string name="roomsoptin_empty_body">Добавьте комнаты, которые хранит индексатор, например #kaspa, или создайте свою. Ничего не добавляется без вашего выбора.</string>
-    <string name="roomsoptin_removed_toast">#%1$s удалена. Добавьте её снова в любой момент через «Добавить комнату».</string>
-    <string name="roomsoptin_bulk_delete_message">Комнаты, которые хранит индексатор, можно снова добавить через «Добавить комнату». Созданные вами комнаты удаляются с этого устройства вместе с сообщениями.</string>
+    <string name="roomsoptin_removed_toast">#%1$s удалена. Добавьте её снова в любой момент через «Добавить публичный чат».</string>
+    <string name="roomsoptin_bulk_delete_message">Комнаты, которые хранит индексатор, можно снова добавить через «Добавить публичный чат». Созданные вами комнаты удаляются с этого устройства вместе с сообщениями.</string>
     <string name="roomsoptin_not_in_list_add">Этой комнаты нет в ваших публичных чатах. Добавить?</string>
     <string name="roomsoptin_room_info_curated">Комната, которую хранит индексатор. Вы её добавили, и писать в ней может любой в K.</string>
 </resources>

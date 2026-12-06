@@ -69,7 +69,7 @@
     <string name="kaposts_tip_title">Trinkgeld</string>
     <string name="kaposts_tips">Trinkgelder</string>
     <string name="kaposts_tips_from">Trinkgeld von</string>
-    <string name="kaposts_tips_from_footnote">Trinkgeld von deiner Chatting Address zählt beim Beitrag, und du stehst in der Liste der Trinkgeldgeber. Von einer anderen Adresse ist ein Trinkgeld privat: Der Autor erhält es und sieht es in eurem Chat, aber es zählt nicht beim Beitrag und nennt dich nicht. Ein Trinkgeld in einem Chat kommt auch von hier.</string>
+    <string name="kaposts_tips_from_footnote">Trinkgeld von deiner Chatting Address zählt beim Beitrag, und du stehst in der Liste der Trinkgeldgeber. Von einer anderen Adresse ist ein Trinkgeld privat: Der Autor erhält es und sieht es in eurem Chat, aber es zählt nicht beim Beitrag und nennt dich nicht.</string>
     <string name="kaposts_tips_from_not_available">Nicht verfügbar</string>
     <string name="kaposts_who_tipped">Wer diesem Beitrag Trinkgeld gab</string>
     <string name="kn53_kaplay_beat_in_move">Besiege %1$s in %2$d Zug</string>

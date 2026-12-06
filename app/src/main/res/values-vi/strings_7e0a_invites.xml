@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invites' core (iOS 7e0a520b): its failures, its notification, its link's card and preview, histories. -->
+<resources>
+    <string name="inv7e_no_invite_ready">Chưa có lời mời nào sẵn sàng.</string>
+    <string name="inv7e_pot_too_low">Quỹ chung hiện đang quá ít. Lời mời của bạn vẫn được lưu.</string>
+    <string name="inv7e_network_busy">Mạng đang bận. Lời mời của bạn vẫn an toàn. Hãy thử lại sau giây lát.</string>
+    <string name="inv7e_invite_gone">Lời mời này không còn nữa. Có thể nó đã được mở hoặc đã quay về quỹ.</string>
+    <string name="inv7e_own_invite">Đây là lời mời của chính bạn. Hãy gửi cho người mới.</string>
+    <string name="inv7e_opened_one">Một lời mời đã được mở trên điện thoại này. Lời mời dành cho người mới.</string>
+    <string name="inv7e_your_invite_was_opened">Lời mời của bạn đã được mở</string>
+    <string name="inv7e_someone_new_is_on_k">Nhờ bạn mà có người mới trên K.</string>
+    <string name="inv7e_invite_to_k">Lời mời vào K</string>
+    <string name="inv7e_sent_you_an_invite">Đã gửi cho bạn một lời mời</string>
+    <string name="inv7e_invite_link">Liên kết mời</string>
+    <string name="inv7e_for_someone_new">Dành cho người mới. Ai mở đầu tiên sẽ nhận.</string>
+    <string name="inv7e_invites">Lời mời</string>
+    <string name="inv7e_history_invite_added">Đã góp vào quỹ lời mời</string>
+    <string name="inv7e_history_invite_opened">Lời mời đã mở</string>
+    <string name="inv7e_not_new">Lời mời dành cho người mới. Bạn đã có tên người dùng rồi.</string>
+</resources>

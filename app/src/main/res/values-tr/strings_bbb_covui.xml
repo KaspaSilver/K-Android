@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
+<resources>
+    <!-- Kaspa Gifts -->
+    <string name="covuibb_scan_or_send">K\'de İşlem > Al > Kaspa Hediyesi Al ile tarat ya da bağlantıyı gönder: K olmadan da çalışır. Kaspa\'yı ilk açan alır.</string>
+    <string name="covuibb_no_gifts_yet">Henüz Hediye Yok</string>
+    <string name="covuibb_no_gifts_note">Gonder ile bir tane ver. Açılsa da yeniden senin olsa da burada görünür.</string>
+    <string name="covuibb_waiting_to_be_opened">Açılmayı Bekleyen</string>
+    <string name="covuibb_kaspa_gifts">Kaspa Hediyeleri</string>
+    <string name="covuibb_take_it_back">Geri Al</string>
+    <string name="covuibb_take_back_title">Bu Hediye Geri Alınsın mı?</string>
+    <string name="covuibb_take_back_note">Bağlantısı ve QR kodu çalışmaz olur, Kaspa sohbet adresine gider.</string>
+    <string name="covuibb_receive_kaspa_gift">Kaspa Hediyesi Al</string>
+    <string name="covuibb_scan_gift_hint">Hediyenin QR kodunu tarat ya da bağlantısını yapıştır</string>
+    <string name="covuibb_not_a_gift">Bu bir Kaspa hediyesi değil.</string>
+    <string name="covuibb_on_its_way">Yolda…</string>
+    <string name="covuibb_coming_back">Açılmadı. Sana geri dönüyor.</string>
+    <string name="covuibb_not_opened_yet">Henüz açılmadı. %1$s tarihinde yeniden senin.</string>
+    <string name="covuibb_opened">Açıldı</string>
+    <string name="covuibb_yours_again">Yeniden senin</string>
+    <string name="covuibb_opening">Açılıyor…</string>
+    <string name="covuibb_still_on_its_way">Bu hediye hâlâ yolda. Biraz bekle.</string>
+    <string name="covuibb_own_link">Bu senin hediye bağlantın. Henüz kimse açmadı.</string>
+    <string name="covuibb_someone_sent_you">Biri sana Kaspa hediyesi gönderdi.</string>
+    <string name="covuibb_its_yours">Artık senin. Sohbet adresinde.</string>
+    <string name="covuibb_already_opened">Bu hediye zaten açılmış.</string>
+    <string name="covuibb_its_yours_again">Yeniden senin.</string>
+    <string name="covuibb_not_opened_in_time">Bu hediye zamanında açılmadı, geri döndü.</string>
+    <!-- Gift Kaspa, in Send Kaspa -->
+    <string name="covuibb_gift_kaspa">Kaspa Hediye Et</string>
+    <string name="covuibb_gift_kaspa_note">Herkesin açabileceği bir QR kodu ya da bağlantı. Açılmazsa yeniden senin.</string>
+    <string name="covuibb_gift_needs_at_least">Bir hediye en az %1$s olmalı.</string>
+    <string name="covuibb_how_long_to_open">Açmak için ne kadar süresi olsun?</string>
+    <string name="covuibb_choose_a_date">Tarih Seç</string>
+    <string name="covuibb_gift_is_ready">Hediyen Hazır</string>
+    <string name="covuibb_not_opened_by">%1$s tarihine kadar açılmazsa yeniden senin olur.</string>
+    <string name="covuibb_find_it_again">Cüzdan > Kaspa Hediyeleri içinde yeniden bulabilirsin.</string>
+    <string name="covuibb_whoever_opens_it_first">İlk Açan</string>
+    <string name="covuibb_youre_giving">Hediye ediyorsun</string>
+    <!-- Covenants -->
+    <string name="covuibb_covenants">Covenants</string>
+    <string name="covuibb_covenants_note">Kaspa\'nın bir kısmı için kural koy. Kuralı Kaspa ağı uygular, kimse etrafından dolaşamaz. Sen bile.</string>
+    <string name="covuibb_waiting_period">Bekleme Süresi</string>
+    <string name="covuibb_waiting_period_note">Gönderim çıkmadan önce bekler, iptal etmeye vaktin olur.</string>
+    <string name="covuibb_wait_title">%1$s Bekleme</string>
+    <string name="covuibb_on_hold">Beklemede</string>
+    <string name="covuibb_your_waiting_periods">Bekleme Sürelerin</string>
+    <string name="covuibb_set_up">Bekleme Süresi Kur</string>
+    <string name="covuibb_cancel_this_send">Bu Gönderim İptal Edilsin mi?</string>
+    <string name="covuibb_cancel_this_send_note">%1$s, “%2$s” kuralına geri döner ve %3$s almaz.</string>
+    <string name="covuibb_cancel_the_send">Gönderimi İptal Et</string>
+    <string name="covuibb_let_it_go_ahead">Devam Etsin</string>
+    <string name="covuibb_that_didnt_work">Bu İşe Yaramadı</string>
+    <string name="covuibb_time_to_change">Fikrini Değiştirecek Zaman</string>
+    <string name="covuibb_point_put">Biraz Kaspa\'yı bekleme süresine koy: 10 dakika, bir gün, en çok bir hafta.</string>
+    <string name="covuibb_point_waits">Oradan her gönderim önce bu kadar bekler. Hiçbir şey beklemeyi atlayamaz.</string>
+    <string name="covuibb_point_cancel">Yanlış adres mi, yoksa sen değil miydin? Çıkmadan iptal et, Kaspa geri gelir.</string>
+    <string name="covuibb_point_over">Bekleme bitince K bir sonraki açılışında gönderir.</string>
+    <string name="covuibb_protects_note">Hatalara ve telefonunu kullanan birine karşı korur. 12 ya da 24 kelimen elinde olan birine karşı koruyamaz.</string>
+    <string name="covuibb_add_kaspa">Kaspa Ekle</string>
+    <string name="covuibb_take_out">Çıkar</string>
+    <string name="covuibb_wait_is_over">Bekleme bitti. K gönderiyor.</string>
+    <string name="covuibb_leaves_in">%1$s içinde çıkacak</string>
+    <string name="covuibb_sent_to">Gönderildi: %1$s</string>
+    <string name="covuibb_cancelled_was_for">İptal edildi, alıcı: %1$s</string>
+    <string name="covuibb_how_long_to_wait">Her gönderim ne kadar beklesin?</string>
+    <string name="covuibb_wait_10_minutes">Yanlış adresi ya da tutarı yakala.</string>
+    <string name="covuibb_wait_1_hour">Yeniden bakmaya zaman.</string>
+    <string name="covuibb_wait_12_hours">Üstüne bir uyu.</string>
+    <string name="covuibb_wait_1_day">Birikim için uygun.</string>
+    <string name="covuibb_wait_3_days">Nadiren oynattığın Kaspa için.</string>
+    <string name="covuibb_wait_1_week">Dokunmayı düşünmediğin Kaspa için.</string>
+    <string name="covuibb_couldnt_reach">Ağa ulaşılamadı. Biraz sonra tekrar dene.</string>
+    <string name="covuibb_leaves">Çıkış: %1$s</string>
+    <string name="covuibb_changed_your_mind">Fikrini mi değiştirdin? Ondan önce Cüzdan > Covenants içinde iptal et. Sonrasında K açıkken gönderir ve sana hatırlatır.</string>
+    <!-- A send from a covenant, and Kaspa put under one -->
+    <string name="covuibb_add_at_least">En az %1$s ekle.</string>
+    <string name="covuibb_waits_first">Önce %1$s bekler. Çıkana kadar Cüzdan > Covenants içinde iptal edebilirsin.</string>
+    <string name="covuibb_from_then_on">O andan sonra yalnızca Covenants içinden gönderilir ve hep önce bekler. Bu senin için de geçerli.</string>
+    <string name="covuibb_putting_on_hold">Beklemeye Alınıyor</string>
+</resources>
