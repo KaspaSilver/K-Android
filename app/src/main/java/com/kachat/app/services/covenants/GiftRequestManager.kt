@@ -403,6 +403,30 @@ class GiftRequestManager @Inject constructor(
     @Volatile private var lastGiftScan = 0L
 
     /**
+     * A payment of this account's to [person] was just filed in their chat (a gift from another device, read back, or
+     * one sent here): their waiting request reads Gifted at once rather than at the next scan (iOS 25ffbd54, as K Desktop
+     * 14055b4). Its amount, when not known, comes from their history ([fillGiftAmounts]). Off the caller's thread.
+     */
+    fun noteGift(person: String, txId: String, sompi: Long = 0L, atMs: Long) {
+        if (!GiftRequestGifts.isTxId(txId)) return
+        scope.launch {
+            val owner = load() ?: return@launch
+            if (!giftRequestChat.get().hasAny) return@launch
+            val who = person.lowercase()
+            val marked = ifStill(owner) {
+                if (_requests.value.none { it.isWaiting && it.address.lowercase() == who }) return@ifStill false
+                val (list, marked) = GiftRequestGifts.answer(_requests.value, who, listOf(GiftRequestGifts.Payment(txId.lowercase(), sompi, atMs)))
+                if (marked) {
+                    _requests.value = list
+                    save()
+                }
+                marked
+            } ?: return@launch
+            if (marked && isStill(owner)) runCatching { chatRepository.get().acceptChat(who) }
+        }
+    }
+
+    /**
      * Gifted on another device (K Desktop, another phone): read from the chain, so every device's card says so (iOS
      * bcd0ca51, owner 2026-12-07 "on both", as K Desktop d8f1b44). For requests still waiting and under 30 days old, at
      * most 10 people a read: their newest 20 transactions, and a payment is one spending any of this account's addresses
@@ -423,13 +447,11 @@ class GiftRequestManager @Inject constructor(
             if (!isStill(owner)) return
             val payments = GiftRequestGifts.payments(history, person, mine, used)
             ifStill(owner) {
-                var list = _requests.value
-                for (payment in payments) {
-                    val at = GiftRequestGifts.requestAnswered(list, person, payment.atMs) ?: continue
-                    list = list.toMutableList().also { it[at] = it[at].copy(answer = Request.Answer.Gifted(payment.sompi, payment.txId)) }
+                val (list, marked) = GiftRequestGifts.answer(_requests.value, person, payments)
+                if (marked) {
+                    _requests.value = list
                     gifted += person
                 }
-                _requests.value = list
             } ?: return
         }
         if (gifted.isEmpty()) return
@@ -925,6 +947,34 @@ internal object GiftRequestGifts {
             val at = tx.blockTime ?: return@mapNotNull null
             if (sompi <= 0L) null else Payment(id, sompi, at)
         }.sortedBy { it.atMs }
+
+    /** A transaction id as the chain writes one: 64 hex digits (a provisional row's id is never one). */
+    fun isTxId(txId: String): Boolean = txId.length == 64 && txId.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
+
+    /**
+     * Payments to [person], oldest first: each answers the newest still-waiting request of theirs made before it, and a
+     * transaction already answering one is never used again (iOS 25ffbd54 `answer(_:with:)`). The list, and whether
+     * anything was marked.
+     */
+    fun answer(
+        requests: List<GiftRequestManager.Request>,
+        person: String,
+        payments: List<Payment>,
+    ): Pair<List<GiftRequestManager.Request>, Boolean> {
+        val who = person.lowercase()
+        val used = requests.mapNotNull { (it.answer as? GiftRequestManager.Request.Answer.Gifted)?.txId?.lowercase() }.toHashSet()
+        var list = requests
+        var marked = false
+        for (payment in payments.sortedBy { it.atMs }) {
+            if (!used.add(payment.txId.lowercase())) continue
+            val at = requestAnswered(list, who, payment.atMs) ?: continue
+            list = list.toMutableList().also {
+                it[at] = it[at].copy(answer = GiftRequestManager.Request.Answer.Gifted(payment.sompi, payment.txId.lowercase()))
+            }
+            marked = true
+        }
+        return list to marked
+    }
 
     /** The newest still-waiting request of [person]'s made before [paidAtMs]; null for none. */
     fun requestAnswered(requests: List<GiftRequestManager.Request>, person: String, paidAtMs: Long): Int? =

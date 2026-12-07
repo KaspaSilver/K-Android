@@ -59,6 +59,26 @@ class GiftRequestGiftsTest {
     }
 
     @Test
+    fun `each transaction answers one request once, oldest payment first`() {
+        val requests = listOf(request("first", 10L), request("second", 20L))
+        val tx = "a".repeat(64)
+        val (once, marked) = GiftRequestGifts.answer(requests, asker, listOf(GiftRequestGifts.Payment(tx, 500, 30L)))
+        assertTrue(marked)
+        assertEquals(GiftRequestManager.Request.Answer.Gifted(500, tx), once[1].answer)
+        // the same transaction again marks nothing more
+        val (again, markedAgain) = GiftRequestGifts.answer(once, asker, listOf(GiftRequestGifts.Payment(tx, 500, 30L)))
+        assertTrue(!markedAgain)
+        assertEquals(GiftRequestManager.Request.Answer.Waiting, again[0].answer)
+        // two payments, oldest first: the older answers the request before it, the newer the next one still waiting
+        val (both, _) = GiftRequestGifts.answer(requests, asker,
+            listOf(GiftRequestGifts.Payment("b".repeat(64), 2, 25L), GiftRequestGifts.Payment("c".repeat(64), 1, 15L)))
+        assertEquals(GiftRequestManager.Request.Answer.Gifted(1, "c".repeat(64)), both[0].answer)
+        assertEquals(GiftRequestManager.Request.Answer.Gifted(2, "b".repeat(64)), both[1].answer)
+        assertTrue(GiftRequestGifts.isTxId("0123456789abcdef".repeat(4)))
+        assertTrue(!GiftRequestGifts.isTxId("pending_123"))
+    }
+
+    @Test
     fun `a payment answers the newest waiting request made before it`() {
         val requests = listOf(request("first", 10L), request("second", 20L), request("after", 40L), request("other", 15L, "kaspa:x"))
         assertEquals(1, GiftRequestGifts.requestAnswered(requests, asker, 30L))

@@ -865,6 +865,9 @@ class ChatRepository @Inject constructor(
                 deliveryStatus = "sent"
             )
         )
+        // a payment to someone with a gift request waiting: Gifted at once (iOS 25ffbd54); one Send a Gift marked already
+        // is never counted twice
+        runCatching { giftRequestsLazy.get().noteGift(destination, txId, amountSompi, System.currentTimeMillis()) }
     }
 
     /**
@@ -3834,7 +3837,11 @@ class ChatRepository @Inject constructor(
             if (inserted == -1L) return
         }
         Log.i("ChatRepository", "Payment ${txId.take(12)} filed in its chat from a payment_notice ($status)")
-        if (isOutgoing) return
+        if (isOutgoing) {
+            // our payment to someone with a gift request waiting: Gifted at once (iOS 25ffbd54)
+            if (status == "sent") runCatching { giftRequestsLazy.get().noteGift(contact.id, txId, notice.amountSompi, blockTime) }
+            return
+        }
 
         // Only a payment newly shown counts: one the payment sync already put in the self-chat
         // rang then. "Received payment" without the claimed amount, the push's wording (IOS-080);
@@ -4746,6 +4753,9 @@ class ChatRepository @Inject constructor(
             return true
         }
         Log.i("ChatRepository", "Restored sent payment ${tx.transactionId.take(12)} in its chat")
+        // our payment to someone with a gift request waiting (made on another device, read back): Gifted at once (iOS
+        // 25ffbd54, as K Desktop 14055b4)
+        runCatching { giftRequestsLazy.get().noteGift(recipient, tx.transactionId, amountSompi, blockTime) }
         // A chat with no handshake gets its contact note, so the next import finds it again
         // (iOS addMessageToConversation -> ensureContactStash for a sent message).
         contactNotesLazy.get().onMessageDelivered(recipient)
