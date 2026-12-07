@@ -90,7 +90,6 @@ import com.kachat.app.services.explorer.ExplorerIO
 import com.kachat.app.services.explorer.ExplorerRoute
 import com.kachat.app.services.explorer.ExplorerTransaction
 import com.kachat.app.services.explorer.ExplorerTxKind
-import com.kachat.app.services.tokens.WalletToken
 import com.kachat.app.ui.components.PageCycleBar
 import com.kachat.app.ui.screens.ContactAvatar
 import com.kachat.app.ui.screens.IosToasts
@@ -100,7 +99,6 @@ import com.kachat.app.ui.screens.SheetBarBackButton
 import com.kachat.app.ui.screens.ToolbarGlassGroup
 import com.kachat.app.ui.screens.ToolbarIconButton
 import com.kachat.app.ui.screens.rememberQrBitmapPainter
-import com.kachat.app.ui.screens.tokens.TokenIcon
 import com.kachat.app.ui.theme.IosActivityIndicator
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
@@ -820,13 +818,6 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                     Text(stringResource(R.string.balance).uppercase(), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     KachatFitText(ExplorerFormat.kas(info.balance), color = colors.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Rounded, minScale = 0.5f)
                     Text(ExplorerFormat.usd(info.balance, price), color = colors.textSecondary, fontSize = 15.sp)
-                    info.kusdtUnits?.let { units ->
-                        ExplorerDivider(0.dp)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TokenIcon(WalletToken.KUSDT, size = 20.dp)
-                            Text(ExplorerFormat.kusdt(units), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular)
-                        }
-                    }
                 }
             }
         }
@@ -879,7 +870,7 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                 }
             }
             AddressPage.ASSETS -> {
-                // Kaspa and kUSDT, always both: kUSDT shows at 0 too (owner, 2026-11-25)
+                // Kaspa (kUSDT was beside it until Trestly closed, iOS cf8b57dd)
                 explorerSection("assets") {
                     val price = rememberExplorerPrice(viewModel)
                     ExplorerCard(Modifier.padding(horizontal = 16.dp)) {
@@ -890,16 +881,6 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                             value = ExplorerFormat.usd(info.balance, price),
                         ) {
                             Image(painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(36.dp))
-                        }
-                        ExplorerDivider(62.dp)
-                        val units = info.kusdtUnits ?: 0L
-                        AssetRow(
-                            name = "kUSDT",
-                            detail = stringResource(R.string.ex_kusdt_coin),
-                            amount = ExplorerFormat.kusdt(units),
-                            value = ExplorerFormat.usdValue(units / 1_000_000.0),
-                        ) {
-                            TokenIcon(WalletToken.KUSDT, size = 36.dp)
                         }
                     }
                 }

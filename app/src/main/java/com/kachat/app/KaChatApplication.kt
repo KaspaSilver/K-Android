@@ -166,10 +166,7 @@ class KaChatApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var walletManager: dagger.Lazy<com.kachat.app.services.WalletManager>
 
-    /** kUSDT balances checked every 30 s while the app is open, so a token that arrives is
-     *  announced (iOS 5b7c772c `TokenWallet.startPolling`, MainTabView). */
-    @Inject
-    lateinit var tokenWallet: dagger.Lazy<com.kachat.app.services.tokens.TokenWallet>
+    // (kUSDT's 30 s poll, TokenWallet, left with Trestly: iOS cf8b57dd.)
 
     /** Kaspa Gifts nobody opened come back, and one whose note is owed gets it; Covenants' sends on
      *  hold whose time is over leave (iOS bbb15042, on app-active). */
@@ -426,7 +423,6 @@ class KaChatApplication : Application(), Configuration.Provider {
                 // a bell save still waiting is written before Android may end the process
                 startupStep("bell: save") { globalNotificationCenter.get().flushPendingSave() }
                 startupStep("profile rescans: background") { contactProfileRescanner.get().stop() }
-                startupStep("kUSDT poll: background") { tokenWallet.get().stopPolling() }
                 // KaPost's in-app activity poller runs only while the app is active (iOS 148a5331).
                 startupStep("KaPost notifications: stop") { kaPostsNotificationPoller.get().stop() }
                 // A send on hold: a wake-up for when it can leave, and its reminder as things are now (iOS bbb15042).
@@ -456,8 +452,6 @@ class KaChatApplication : Application(), Configuration.Provider {
                 startupStep("address activity: foreground") { addressActivityNotifier.get().onAppForeground() }
                 // While the app is open, everyone's profile once an hour (iOS d1844582).
                 startupStep("profile rescans: foreground") { contactProfileRescanner.get().start() }
-                // kUSDT received while the app is open is announced (only with Address Activity on)
-                startupStep("kUSDT poll: foreground") { tokenWallet.get().startPolling() }
                 // KaPost activity while the app is active (iOS 148a5331).
                 startupStep("KaPost notifications: start") { kaPostsNotificationPoller.get().start() }
                 // A KNS commit an older version left without its reveal: finished now, which

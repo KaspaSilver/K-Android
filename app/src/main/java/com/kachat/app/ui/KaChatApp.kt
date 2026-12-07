@@ -111,8 +111,6 @@ private val settingsPushedRoutes = setOf(
     "quick_reaction_settings",
     // Settings > Chats & Posts > Who Can Message You? (iOS 2026-11-23)
     com.kachat.app.ui.screens.WhoCanMessageRoutes.SETTINGS,
-    // Settings > Help & About > kUSDT Guide
-    SettingsShellRoutes.TOKEN_GUIDE,
     // Settings > Appearance > Kaspa Hub (iOS 09c9e601)
     SettingsShellRoutes.KASPA_HUB,
     // Profile's Referral Link, a NavigationLink on Profile's stack (iOS cbf88b2d): Profile lit, the dock kept
@@ -139,8 +137,7 @@ internal const val SPENDING_ADDRESS_DETAIL_ROUTE = "spending_address_detail/{ind
 
 /** Routes the shell adds for Settings' new rows (iOS 148a5331 SettingsView). */
 object SettingsShellRoutes {
-    /** Settings > Help & About > kUSDT Guide ([com.kachat.app.ui.screens.tokens.TokenGuideScreen]). */
-    const val TOKEN_GUIDE = "token_guide"
+    // TOKEN_GUIDE ("token_guide", Settings > Help & About > kUSDT Guide) left with kUSDT (iOS cf8b57dd).
     /** Settings > Help & About > .kachat Names Guide ([KachatSetupGuideScreen]), full screen. */
     const val KACHAT_NAMES_GUIDE = "kachat_names_guide"
     /** Settings > Help & About > Terms of Use ([TermsOfUseScreen]). */
@@ -150,10 +147,9 @@ object SettingsShellRoutes {
     const val KASPA_HUB = "kaspa_hub_settings"
 }
 
-/** Wallet's pushed pages: Assets, Manage Addresses and its address pages, Portfolio, Cold Storage and
+/** Wallet's pushed pages: Manage Addresses and its address pages, Portfolio, Cold Storage and
  *  the two charts (iOS a512e744, owner 2026-12-02: they left Kaspa Hub for here), Your Usernames. */
 private val walletPushedRoutes = setOf(
-    com.kachat.app.ui.screens.WalletRoutes.ASSETS,
     com.kachat.app.ui.screens.WalletRoutes.PORTFOLIO,
     com.kachat.app.ui.screens.WalletRoutes.COLD_STORAGE,
     com.kachat.app.ui.screens.WalletRoutes.GIFTS,
@@ -516,18 +512,10 @@ fun MainShell(
     LaunchedEffect(pendingWalletActivityKind) {
         val kind = pendingWalletActivityKind
         if (kind != null) {
-            // "Received kUSDT": that token's Manage screen, on the Wallet tab (iOS 5b7c772c
-            // TokenRoute / .openToken). The Wallet screen opens it once it is up.
-            if (kind == com.kachat.app.services.tokens.TokenWallet.NOTIFICATION_KIND) {
-                walletViewModel.openTokenRoute(com.kachat.app.services.tokens.WalletToken.KUSDT.id)
-            }
+            // A "Received kUSDT" notification an older build left (kind "token"): just the Wallet tab,
+            // as any other receipt - kUSDT has no screen since it left with Trestly (iOS cf8b57dd).
             closePostsScreens()
             show(AppTab.WALLET)
-            // Portfolio, Cold Storage or Assets left open there makes room: the Wallet screen under it
-            // opens the token (iOS 345a03c3, audit 2026-12-03 L9)
-            if (kind == com.kachat.app.services.tokens.TokenWallet.NOTIFICATION_KIND) {
-                navController.popBackStack(AppTab.WALLET.route, inclusive = false)
-            }
             onPendingWalletActivityHandled()
         }
     }
@@ -581,6 +569,34 @@ fun MainShell(
             show(AppTab.CHATS)
         }
         com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value = null
+    }
+
+    // A gift or invite of yours someone opened, tapped (iOS 46d49917, owner 2026-12-07): the chat holding the opening's row,
+    // where Accept or Reject is, once the gifts have been read (a few seconds at most); a gift come back, or no chat yet,
+    // still opens Kaspa Gifts. Cleared only once taken, as the request's route is.
+    val pendingGiftOpenedChat by com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.collectAsState()
+    LaunchedEffect(pendingGiftOpenedChat) {
+        val txId = pendingGiftOpenedChat ?: return@LaunchedEffect
+        var chat: String? = null
+        for (attempt in 0 until 12) {
+            chat = runCatching { chatViewModel.chatHoldingRow(txId) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
+            if (chat != null) break
+            kotlinx.coroutines.delay(500L)
+        }
+        closePostsScreens()
+        if (chat != null) {
+            val current = navController.currentBackStackEntry
+            val inThatChat = com.kachat.app.util.ConversationOwnership.isChatWith(current?.destination?.route, current?.arguments?.getString("contactId"), chat)
+            if (!inThatChat) {
+                show(AppTab.CHATS)
+                navController.navigate("chat/$chat")
+            }
+        } else {
+            com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+        }
+        com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = null
     }
 
     // ---------------------------------------------------------------------------------------
@@ -697,16 +713,6 @@ fun MainShell(
     LaunchedEffect(Unit) {
         com.kachat.app.ui.screens.KaPostsDock.tabRequests.collect { route ->
             AppTab.fromRoute(route)?.let { show(it) }
-        }
-    }
-    // Done in Trestly: back to the top of the Wallet tab (iOS: Manage kUSDT, Manage Addresses and
-    // the sheet close). WalletScreen closes its own; a page pushed over Wallet goes here.
-    LaunchedEffect(Unit) {
-        com.kachat.app.ui.screens.tokens.TrestlyRoute.done.collect {
-            if (navController.currentDestination?.route in walletPushedRoutes) {
-                val home = if (AppTab.WALLET in DockLayout.dock.value) AppTab.WALLET.route else AppTab.HUB.route
-                navController.popBackStack(home, inclusive = false)
-            }
         }
     }
     // KaPost is on screen (its dock slot, or open in Kaspa Hub): its background sweep pages only then.
@@ -1612,17 +1618,10 @@ fun MainShell(
             }
 
             // ---- Back since iOS 148a5331 -------------------------------------------------
-            // Pushed on the Wallet tab since iOS a512e744 (owner 2026-12-02): Assets, Portfolio and Cold
-            // Storage, each with a back button; then the charts, on the Wallet tab's view model.
-            composable(com.kachat.app.ui.screens.WalletRoutes.ASSETS) {
-                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
-                    com.kachat.app.ui.screens.WalletAssetsScreen(
-                        viewModel = walletViewModel,
-                        navController = navController,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-            }
+            // Pushed on the Wallet tab since iOS a512e744 (owner 2026-12-02): Portfolio and Cold
+            // Storage, each with a back button; then the charts, on the Wallet tab's view model. (Assets,
+            // Kaspa and kUSDT a row each, left with kUSDT: Wallet's Kaspa row opens Manage Addresses,
+            // iOS cf8b57dd.)
             composable(com.kachat.app.ui.screens.WalletRoutes.PORTFOLIO) {
                 val portfolioVm = sharedPortfolioViewModel(navController)
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
@@ -1805,11 +1804,6 @@ fun MainShell(
             // KaPlay's and the Leaderboard tab's pages.
             kaPlayGraph(navController, dockInset)
             // Settings > Help & About's guides and Terms of Use, Settings > Appearance > Kaspa Hub.
-            composable(SettingsShellRoutes.TOKEN_GUIDE) {
-                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
-                    com.kachat.app.ui.screens.tokens.TokenGuideScreen(onBack = { navController.popBackStack() })
-                }
-            }
             composable(SettingsShellRoutes.KACHAT_NAMES_GUIDE) {
                 KachatSetupGuideScreen(onClose = { navController.popBackStack() })
             }

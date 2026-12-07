@@ -350,12 +350,12 @@ class ColdStorageSendEngine @Inject constructor(
 
     /** The coin an automatic send from [utxos] must spend first: the largest one a "Not
      *  confirmed" send also spent (iOS 3d126db `ChatService.conflictingOutpoint`; KaChat keeps
-     *  those coins in [com.kachat.app.services.tokens.UnknownOutcomeOutpoints]); null if none. */
+     *  those coins in [com.kachat.app.services.UnknownOutcomeOutpoints]); null if none. */
     private fun conflictingOutpoint(utxos: List<UtxoEntry>): String? {
-        val keys = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.keys()
+        val keys = com.kachat.app.services.UnknownOutcomeOutpoints.shared.keys()
         if (keys.isEmpty()) return null
         return utxos
-            .filter { com.kachat.app.services.tokens.UnknownOutcomeOutpoints.key(it.outpoint.transactionId, it.outpoint.index) in keys }
+            .filter { com.kachat.app.services.UnknownOutcomeOutpoints.key(it.outpoint.transactionId, it.outpoint.index) in keys }
             .maxByOrNull { it.utxoEntry.amount }
             ?.let { KaspaWalletEngine.outpointKey(it.outpoint) }
     }

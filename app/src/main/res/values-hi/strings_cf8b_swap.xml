@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trestly closed (iOS cf8b57dd): Swap is ChangeNOW only, Buy is Buy Kaspa with Crypto. -->
+<resources>
+    <string name="swapcf8b_agreements_intro">स्वैप एक ऐसी सेवा का इस्तेमाल करता है जिसे K नहीं चलाता। आगे बढ़ने से पहले इसे पढ़ें और सहमति दें।</string>
+    <string name="swapcf8b_buy_with_crypto_sub">किसी दूसरे कॉइन से भुगतान करें, जैसे बिटकॉइन या USDT।</string>
+</resources>

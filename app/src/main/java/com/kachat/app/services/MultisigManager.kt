@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.annotation.StringRes
 import com.kachat.app.R
 import com.kachat.app.services.kachatnames.KachatNamesRegistry
-import com.kachat.app.services.tokens.UnknownOutcomeOutpoints
 import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KaspaMass
 import com.kachat.app.util.KaspaNetwork

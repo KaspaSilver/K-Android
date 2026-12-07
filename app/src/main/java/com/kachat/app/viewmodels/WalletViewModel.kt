@@ -32,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
@@ -75,10 +76,8 @@ class WalletViewModel @Inject constructor(
     private val notificationHelper: dagger.Lazy<com.kachat.app.services.NotificationHelper>,
     /** Delete Account empties the profile image and record caches too (iOS 5b7c772c). */
     private val cacheManager: dagger.Lazy<com.kachat.app.services.CacheManager>,
-    /** Delete Account forgets the account's kUSDT too (iOS 5b7c772c `TokenWallet.forgetLocalData`). */
-    private val tokenWallet: dagger.Lazy<com.kachat.app.services.tokens.TokenWallet>,
     /** Delete Account removes KaPost's, Public Chats', KaPlay's, Cold Storage's, the Portfolio's
-     *  and Trestly's data too (iOS 148a5331 `removeLocalData`). */
+     *  data too (iOS 148a5331 `removeLocalData`), and what kUSDT and Trestly left behind (iOS cf8b57dd). */
     private val accountFeatureCleanup: dagger.Lazy<com.kachat.app.services.AccountFeatureCleanup>,
     /** Manage Addresses after a spending address's send (iOS 46bde0ad `settleSpendingChange`). */
     private val changeSettler: com.kachat.app.services.SpendingChangeSettler,
@@ -477,19 +476,24 @@ class WalletViewModel @Inject constructor(
     }
 
     /**
-     * The address to show on the Receive QR: one that has never been used, on the regular chain
-     * (iOS 5b7c772c: a regular address takes kUSDT as well as Kaspa).
+     * The address to show on the Receive QR: one that has never been used, on the quantum-protected
+     * (KIP-22) chain (iOS cf8b57dd, owner 2026-12-07: with kUSDT gone nothing needs a regular one;
+     * its key stays hidden until the address spends). Regular addresses are made on purpose, in
+     * Manage Addresses.
      *
      * Reusing an address across payments links them to each other and to you, so the QR must
-     * never hand out one that has already appeared on chain. Two rules, in order:
+     * never hand out one that has already appeared on chain. Two rules, in order, both on the
+     * quantum chain:
      *
-     * 1. The address it handed out last time, while that is still unused - and regular. It does
-     *    NOT mint a new address per tap - an unused address is still unused the second time you
-     *    open it, and minting one per tap would balloon the address list and lengthen every
-     *    future gap-limit scan for no privacy gained.
-     * 2. Otherwise the lowest regular slot never used: the lowest hidden, live-confirmed unused
-     *    one (recycling it), else a brand-new slot past the regular chain's end - remembered as
-     *    the receive pointer for next time.
+     * 1. The address it handed out last time, while that is still unused, quantum, not a send's
+     *    change in flight and its key never revealed. It does NOT mint a new address per tap - an
+     *    unused address is still unused the second time you open it, and minting one per tap would
+     *    balloon the address list and lengthen every future gap-limit scan for no privacy gained.
+     * 2. Otherwise a fresh quantum slot past the chain's end and past every slot handed out (a
+     *    send's change, a request's), checked on chain - never a recycled one - remembered as the
+     *    receive pointer for next time. Until it's revealed, the quantum chain's next fresh index
+     *    goes past the pointer, keeping change and requests off it. An older build's regular
+     *    pointer is retired: kept as handed out, never given out again.
      *
      * Picking has no side effects (iOS 24c2094): nothing is un-hidden or revealed, and the chain
      * is not extended. With [revealing] - the Receive QR is actually being shown - the address goes
@@ -508,7 +512,10 @@ class WalletViewModel @Inject constructor(
      * Matches iOS's WalletManager.freshReceiveAddress(revealing:).
      */
     fun resolveFreshReceiveAddress(revealing: Boolean = false, onResult: (String?) -> Unit) {
-        viewModelScope.launch {
+        // One pick at a time: Rule 2 takes a new quantum slot per call (iOS cf8b57dd), so the
+        // Wallet tab's warm-up and the sheet's own look racing each other would hand out two
+        // slots and swap the QR; queued, the second keeps the first's pointer (Rule 1).
+        viewModelScope.launch { receivePickLock.withLock {
             val walletAddress = try { walletManager.getAddress() } catch (e: Exception) { null }
             val current = try { walletManager.currentSpendingAddress() } catch (e: Exception) { null }
             val account = walletManager.getActiveAccount()
@@ -534,40 +541,30 @@ class WalletViewModel @Inject constructor(
 
             val storedIndex = walletManager.getReceiveAddressIndex(walletAddress)
             val stored = storedIndex?.let { try { walletManager.deriveSpendingAddress(it) } catch (e: Exception) { null } }
-            // Receive hands out REGULAR addresses (iOS 5b7c772c, as in KaPay): a regular address
-            // takes kUSDT as well as Kaspa, and a quantum-resistant one can't trade it, so nobody
-            // ends up with tokens on one by mistake. Quantum-resistant addresses are made on
-            // purpose, in Manage Addresses' Address Actions. Change only ever goes to quantum
-            // slots, so a regular one is never a send's change.
-            val chosen: Pair<Int, String> = if (storedIndex != null && stored != null &&
-                !WalletManager.isQuantumIndex(storedIndex) && !confirmedUsed(stored)
-            ) {
-                // Rule 1: the pointer from last time, while it is still untouched - and regular.
+            // Receive hands out QUANTUM-PROTECTED addresses (iOS cf8b57dd, owner 2026-12-07).
+            // Rule 1: the pointer from last time, while it is still untouched, quantum, not a send's
+            // change and its key never revealed.
+            val keeps = storedIndex != null && stored != null && WalletManager.keepsReceivePointer(
+                storedIndex,
+                changeInFlight = WalletManager.isQuantumIndex(storedIndex) && walletManager.isQuantumChangeInFlight(walletAddress, storedIndex),
+                spentLocally = walletManager.isQuantumAddressSpentLocally(stored),
+                knownUsed = WalletManager.isQuantumIndex(storedIndex) && confirmedUsed(stored),
+            )
+            val chosen: Pair<Int, String> = if (keeps && storedIndex != null && stored != null) {
                 storedIndex to stored
             } else {
-                // Rule 2: the lowest regular slot never used (iOS lowestUnusedRegularAddress): a
-                // hidden, live-confirmed unused regular row (recycling it), else a brand-new slot
-                // past the regular chain's end.
-                // A receive address still waiting for its first payment is hidden too (iOS
-                // 09c9e601) but already handed out: never offered again (release audit
-                // 2026-11-29 M1; iOS needs the same in lowestUnusedRegularAddress).
-                // Nor any slot handed out elsewhere (waiting or handed-out receive addresses, a
-                // fresh one a screen holds) or one whose balance is unknown; the fresh path goes
-                // past all of them (iOS e0ecf6ec `lowestUnusedRegularAddress`, audit 2026-11-29).
-                val index = receiveRecyclePick(entries, takenRegularIndices(entries, walletAddress))
-                    ?.takeUnless { walletManager.isFreshRegularIndexTaken(it, walletAddress) }
-                    ?: walletManager.nextFreshRegularIndex()
-                if (switched()) {
+                // Rule 2: a new slot past the quantum chain's end and past every slot handed out
+                // (a send's change, a request's), checked on chain. Never a recycled one. An older
+                // build's regular pointer is kept as handed out first (iOS cf8b57dd
+                // `retireRegularReceivePointer`).
+                walletManager.retireRegularReceivePointer(walletAddress)
+                val slot = walletManager.verifiedFreshReceiveQuantumSlot(walletAddress) { walletService.spendingAddressUsedState(it) }
+                if (slot == null || switched()) {
                     onResult(null)
                     return@launch
                 }
-                val address = try { walletManager.deriveSpendingAddress(index) } catch (e: Exception) { null }
-                if (address == null) {
-                    onResult(current)
-                    return@launch
-                }
-                walletManager.setReceiveAddressIndex(walletAddress, index)
-                index to address
+                walletManager.setReceiveAddressIndex(walletAddress, slot.first)
+                slot
             }
             if (switched()) {
                 onResult(null)
@@ -578,8 +575,11 @@ class WalletViewModel @Inject constructor(
             // it's empty: it shows the moment something lands (iOS 09c9e601, owner 2026-11-28).
             if (revealing) revealSpendingAddress(chosen.first, owner = walletAddress, shown = false)
             onResult(chosen.second)
-        }
+        } }
     }
+
+    /** Serializes [resolveFreshReceiveAddress]'s picks (iOS cf8b57dd follow-up, Android's own). */
+    private val receivePickLock = kotlinx.coroutines.sync.Mutex()
 
     /**
      * iOS parity (lowestUnusedSpendingAddress): Generate recycles the LOWEST truly-unused
@@ -627,7 +627,7 @@ class WalletViewModel @Inject constructor(
             val pick = generateRecyclePick(
                 entries, quantum, primaryIndex,
                 inFlight = walletManager.inFlightQuantumChange(),
-                taken = takenRegularIndices(entries, walletAddress),
+                taken = takenFreshIndices(entries, walletAddress),
             )
             val readyIndex = if (pick != null) {
                 walletService.setSpendingAddressHidden(pick.index, false)
@@ -686,10 +686,10 @@ class WalletViewModel @Inject constructor(
         }
     }
 
-    /** The listed regular slots handed out elsewhere (iOS e0ecf6ec `isFreshRegularIndexTaken`):
-     *  never recycled as fresh. */
-    private fun takenRegularIndices(entries: List<WalletService.SpendingAddressEntry>, owner: String): Set<Int> =
-        entries.filter { !it.isQuantum && walletManager.isFreshRegularIndexTaken(it.index, owner) }.map { it.index }.toSet()
+    /** The listed slots handed out elsewhere, on either chain (iOS cf8b57dd `isFreshIndexTaken`:
+     *  Receive hands out quantum slots too): never recycled as fresh. */
+    private fun takenFreshIndices(entries: List<WalletService.SpendingAddressEntry>, owner: String): Set<Int> =
+        entries.filter { walletManager.isFreshIndexTaken(it.index, owner) }.map { it.index }.toSet()
 
     /** [resolveOwnSpendingAddress]'s answer for one of this wallet's spending addresses. */
     sealed interface OwnSpendingAddress {
@@ -1248,7 +1248,7 @@ class WalletViewModel @Inject constructor(
         // After a "Not confirmed" send the selector leads with one of its coins, wherever it
         // ranks, so the chunk does too (iOS 46bde0ad, audit 2026-12-01-2 L1, as Cold Storage's
         // Max): without it Max was the 80 largest, a sum the lead plus 79 others can't reach.
-        val lead = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(spendable)
+        val lead = com.kachat.app.services.UnknownOutcomeOutpoints.shared.leading(spendable)
         return KaspaUtxoSelector.leadingWith(lead, spendable.sortedByDescending { it.utxoEntry.amount })
             .take(KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION)
     }
@@ -1527,9 +1527,9 @@ class WalletViewModel @Inject constructor(
     /**
      * The sweep half of pulling Wallet (iOS 5b7c772c `WalletView.scanAndRefresh`, audit #18): the
      * caller reads the balances first and ends the spinner; then this runs Kaspa's Discover (the
-     * spending chain swept for balances and domains, any found put on Manage Addresses) and
-     * kUSDT's Discover side by side, and reads the balances again when both finish - if the
-     * account is still the one it started for. A sweep already going is left to finish.
+     * spending chain swept for balances and domains, any found put on Manage Addresses), and reads
+     * the balances again when it finishes - if the account is still the one it started for. A sweep
+     * already going is left to finish. (kUSDT's Discover ran beside it until kUSDT left, iOS cf8b57dd.)
      */
     fun scanAddressesForBalances() {
         if (_isScanningAddresses.value) return
@@ -1550,13 +1550,6 @@ class WalletViewModel @Inject constructor(
                         }
                         discoveringAddresses.first { !it }
                     }
-                    launch {
-                        // An address that doesn't answer is skipped, not the whole sweep (#18).
-                        val tokens = tokenWallet.get()
-                        for (token in tokens.tokens) {
-                            runCatching { tokens.discoverHoldings(token) }
-                        }
-                    }
                 }
                 if (walletManager.getActiveAccount()?.address == account) {
                     refreshBalanceAndAwait()
@@ -1566,85 +1559,6 @@ class WalletViewModel @Inject constructor(
                 _isScanningAddresses.value = false
             }
         }
-    }
-
-    private val _pendingTokenRoute = MutableStateFlow<String?>(null)
-    /** The token a tapped "Received kUSDT" notification or Notifications row asked to open: its
-     *  Manage screen, on the Wallet tab (iOS 5b7c772c `TokenRoute.pending`). */
-    val pendingTokenRoute: StateFlow<String?> = _pendingTokenRoute.asStateFlow()
-
-    fun openTokenRoute(tokenId: String) {
-        _pendingTokenRoute.value = tokenId
-    }
-
-    /** The pending token route, taken once (iOS `WalletView.takeTokenRoute`). */
-    fun takeTokenRoute(): String? = _pendingTokenRoute.value.also { _pendingTokenRoute.value = null }
-
-    /** The spending slots Manage kUSDT lists (iOS 5b7c772c `TokenWallet.listedSpendingIndices`):
-     *  Manage Addresses always shows them. Derives addresses, so off the main thread. */
-    suspend fun kusdtListedSpendingIndices(): Set<Int> = withContext(Dispatchers.Default) {
-        runCatching { tokenWallet.get().listedSpendingIndices() }.getOrDefault(emptySet())
-    }
-
-    /**
-     * Every address Manage kUSDT lists is shown in Manage Addresses too (iOS 5b7c772c
-     * `ManageAddressesView.showKusdtListedAddresses`): one hidden there (Hide, Hide All, an older
-     * choice) is shown again. Its own coroutine, started after the list's load, so the Used /
-     * Unused probes never wait on Trestly (audit #19).
-     */
-    fun showKusdtListedAddresses() {
-        val owner = walletManager.getActiveAccount()?.address ?: return
-        viewModelScope.launch {
-            runCatching { tokenWallet.get().refreshIfStale() }
-            val listed = kusdtListedSpendingIndices()
-            if (listed.isEmpty() || walletManager.getActiveAccount()?.address != owner) return@launch
-            val hidden = walletManager.getHiddenSpendingIndices(owner)
-            val toShow = listed.filter { it in hidden }.toSet()
-            if (toShow.isEmpty()) return@launch
-            toShow.forEach { walletManager.setSpendingAddressHidden(owner, it, false) }
-            _manageAddressesRaw.value = _manageAddressesRaw.value.map {
-                if (it.index in toShow) it.copy(hidden = false) else it
-            }
-        }
-    }
-
-    /** Address Visibility > Hide All (iOS 5b7c772c `hideAll`): every revealed address hidden,
-     *  except what Manage kUSDT lists ([listed]), which stays shown. */
-    fun hideAllSpendingAddressesKeeping(listed: Set<Int>) {
-        hideAllSpendingAddresses()
-        val owner = walletManager.getActiveAccount()?.address ?: return
-        listed.forEach { walletManager.setSpendingAddressHidden(owner, it, false) }
-        _manageAddressesRaw.value = _manageAddressesRaw.value.map { it.copy(hidden = it.index !in listed) }
-    }
-
-    /** Address Visibility > Hide All (iOS 09c9e601 `hideAll`): an empty address on Manage kUSDT's
-     *  list comes off it too (owner 2026-11-28: Hide All left an address with nothing on it); only
-     *  one holding kUSDT stays, shown here as well, since an address Manage kUSDT lists always
-     *  shows here.
-     *
-     *  Only once kUSDT balances are known for this account (iOS e0ecf6ec, audit 2026-11-29): an
-     *  address holding kUSDT always shows here, and with the balances not loaded (or the lookup
-     *  failing) the listed set was empty, so every kUSDT address was hidden. Hide All now reads
-     *  them first; when that can't be done, every address that may hold kUSDT (on its list,
-     *  holding it at the last lookup, with kUSDT history) stays shown. True: done with the
-     *  balances read; false: done without them (the screen says so); null: the account changed. */
-    suspend fun hideAllSpendingAddressesKeepingKusdt(): Boolean? {
-        val owner = walletManager.getActiveAccount()?.address ?: return null
-        val tokens = tokenWallet.get()
-        val held = runCatching { tokens.freshHoldingIndices() }.getOrNull()
-        // the account may have changed while the balances were read
-        if (walletManager.getActiveAccount()?.address != owner) return null
-        val keep = withContext(Dispatchers.Default) {
-            if (held != null) {
-                runCatching { tokens.setShownEmptyIndices(emptySet()) }
-                runCatching { tokens.listedSpendingIndices() }.getOrDefault(emptySet())
-            } else {
-                runCatching { tokens.possibleHoldingIndices() }.getOrDefault(emptySet())
-            }
-        }
-        if (walletManager.getActiveAccount()?.address != owner) return null
-        hideAllSpendingAddressesKeeping(keep)
-        return held != null
     }
 
     /** "Address #4", its name, or "Chatting Address" for one of this wallet's own addresses, else
@@ -1796,7 +1710,6 @@ class WalletViewModel @Inject constructor(
         walletManager.clearNotificationsForSignedOutAccount()
         // Routes still waiting for a screen are this account's too (iOS 1e8a5e22, audit 2026-12-06 L23).
         com.kachat.app.ui.PendingRoutes.clearForSignOut()
-        _pendingTokenRoute.value = null
         // Its own pending reminders too (scheduled KaPosts); the .kachat renewal and expiry
         // reminders stay, each wallet's on purpose (iOS 428a797b, audit 2026-11-21 #11).
         walletManager.getActiveAccount()?.address?.let { active ->
@@ -2020,7 +1933,7 @@ class WalletViewModel @Inject constructor(
             }.onFailure { android.util.Log.w("WalletViewModel", "Nextcloud state purge failed for a deleted account", it) }
             runCatching { removeUnownedAccountKeys(variant) }
                 .onFailure { android.util.Log.w("WalletViewModel", "Per-account settings wipe failed for a deleted account", it) }
-            // KaPost, Public Chats, KaPlay, Cold Storage, Portfolio, Trestly (iOS 148a5331).
+            // KaPost, Public Chats, KaPlay, Cold Storage, Portfolio (iOS 148a5331), kUSDT's leftovers (iOS cf8b57dd).
             runCatching { accountFeatureCleanup.get().removeAccount(variant, addresses) }
                 .onFailure { android.util.Log.w("WalletViewModel", "Feature data wipe failed for a deleted account", it) }
             walletManager.removePendingAccountWipe(variant)
@@ -2094,7 +2007,6 @@ class WalletViewModel @Inject constructor(
             walletManager.clearNotificationsForSignedOutAccount()
             // and the routes waiting for a screen (iOS 1e8a5e22, audit 2026-12-06 L23)
             com.kachat.app.ui.PendingRoutes.clearForSignOut()
-            _pendingTokenRoute.value = null
         }
         // Everything this account held locally goes with it. wipeAllLocalDataForAddress has been
         // here the whole time and nothing called it on deletion, so a deleted account's messages,
@@ -2111,8 +2023,7 @@ class WalletViewModel @Inject constructor(
             notificationFeed.get().removeAllData(variant)
             paymentNoticeOutbox.get().removeAllData(variant)
             addressActivityNotifier.get().removeAllData(variant)
-            // its kUSDT balances, history and Address Visibility (iOS 5b7c772c)
-            tokenWallet.get().forgetLocalData(variant)
+            // (its kUSDT history and list choices go in AccountFeatureCleanup since iOS cf8b57dd)
         }
         accountBackupStatus.forget(address)
         // its site sessions and storage in the in-app browser (security audit 2026-11-27 S1)
@@ -2604,8 +2515,8 @@ class WalletViewModel @Inject constructor(
      * Once per account (iOS 46bde0ad ManageAddressesView `hideEmptyUsedAddressesOnce`, owner
      * 2026-12-01: "It should only add an address to my list if I explicitly added one"): the shown
      * addresses K had added by itself (old send change, old requests) that are used and now empty
-     * are hidden. Kept: the primary, Tips From, anything holding or listed for kUSDT and an address
-     * holding a .kachat name. It waits for a load where every shown row's use and balance is known
+     * are hidden. Kept: the primary, Tips From and an address holding a .kachat name (anything
+     * holding or listed for kUSDT too, until kUSDT left, iOS cf8b57dd). It waits for a load where every shown row's use and balance is known
      * live, and reads the candidates' coins live once more first: when that fails it runs on a
      * later load. Address Visibility brings any back.
      */
@@ -2634,17 +2545,7 @@ class WalletViewModel @Inject constructor(
             if (listed.isNotEmpty()) funded += entry.index
         }
         if (!stillOwner()) return
-        val tokens = tokenWallet.get()
-        val held = try {
-            tokens.freshHoldingIndices()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-        if (!stillOwner()) return
-        val keep = tokens.listedSpendingIndices().toMutableSet()
-        keep += held ?: tokens.possibleHoldingIndices()
+        val keep = mutableSetOf<Int>()
         try {
             settings.kaPostsTipSourceIndex(owner).first()?.let { keep += it }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2754,7 +2655,8 @@ internal fun generateRecyclePick(
     }
 
 /**
- * Receive's Rule 2 (iOS `lowestUnusedRegularAddress`): the lowest hidden, live-confirmed,
+ * Receive's old Rule 2 (iOS `lowestUnusedRegularAddress`, gone in iOS cf8b57dd: Receive takes a
+ * fresh quantum slot, never a recycled one; kept for its tests only): the lowest hidden, live-confirmed,
  * never-used, empty regular slot, not the current one, not one whose balance is unknown, and not
  * a slot [taken] elsewhere (release audit 2026-11-29 M1, iOS e0ecf6ec: it was handed out
  * already). Null: a brand-new slot. Pure, for tests.

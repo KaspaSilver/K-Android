@@ -136,7 +136,7 @@ object KaspaUtxoSelector {
      */
     fun quantumSourceCoins(
         spendable: List<UtxoEntry>,
-        leadingOutpoint: String? = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(spendable),
+        leadingOutpoint: String? = com.kachat.app.services.UnknownOutcomeOutpoints.shared.leading(spendable),
     ): List<UtxoEntry> =
         leadingWith(leadingOutpoint, spendable.sortedByDescending { it.utxoEntry.amount }).take(MAX_INPUTS_PER_TRANSACTION)
 
@@ -182,7 +182,7 @@ object KaspaUtxoSelector {
         /** The coin a payment adds first, "txid:index": by default one an earlier send whose
          *  outcome is unknown spent, so this send and that one conflict and at most one lands
          *  (iOS 5d9bb760 `selectUtxosForPayment`, audit 2026-12-01 M1). A message leads with none. */
-        leadingOutpoint: String? = if (amountSompi > 0) com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(utxos) else null,
+        leadingOutpoint: String? = if (amountSompi > 0) com.kachat.app.services.UnknownOutcomeOutpoints.shared.leading(utxos) else null,
     ): SelectionResult {
         var totalSelected = 0L
         val selectedUtxos = mutableListOf<UtxoEntry>()
@@ -361,7 +361,7 @@ object KaspaUtxoSelector {
         allowNoChangeOutput: Boolean = false,
         /** The set is fixed; a coin of a send whose outcome is unknown among it goes first (iOS
          *  5d9bb760 `selectManualUtxosForPayment`, audit 2026-12-01 M1). */
-        leadingOutpoint: String? = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(utxos),
+        leadingOutpoint: String? = com.kachat.app.services.UnknownOutcomeOutpoints.shared.leading(utxos),
     ): SelectionResult {
         val utxos = leadingWith(leadingOutpoint, utxos)
         val totalSelected = UtxoMath.total(utxos.map { it.utxoEntry.amount })

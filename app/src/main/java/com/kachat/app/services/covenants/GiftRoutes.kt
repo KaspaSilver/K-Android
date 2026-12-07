@@ -31,6 +31,23 @@ object GiftRequestChatRoute {
     private const val HEX = "0123456789abcdefABCDEF"
 }
 
+/**
+ * A gift or invite of yours someone opened, tapped (its notification or bell row; iOS 46d49917, owner 2026-12-07): the chat
+ * holding the opening's row, where Accept or Reject is; a gift come back, or no chat yet, still opens Kaspa Gifts. The
+ * opening's transaction id.
+ */
+object GiftOpenedChatRoute {
+    val pending = MutableStateFlow<String?>(null)
+
+    /** The intent extra K's own notification names the opening's transaction by. */
+    const val EXTRA_TX = "gift_opened_tx"
+
+    /** A transaction id as the chain writes one, lowercase; null for anything else (any app can send the extras). */
+    fun txId(raw: String?): String? = raw?.trim()?.lowercase()?.takeIf { id -> id.length == 64 && id.all { it in HEX_LOWER } }
+
+    private const val HEX_LOWER = "0123456789abcdef"
+}
+
 /** Kaspa Gifts asked for (a gift or invite of yours opened: its notification or bell row) before Wallet was there to open it
  *  (iOS b4ca4a7b `GiftsRoute`, audit 2026-12-05-2 M2, L8). */
 object GiftsRoute {

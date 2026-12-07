@@ -45,6 +45,8 @@ class GiftLinkWatch @Inject constructor(
     private val namesRegistry: dagger.Lazy<KachatNamesRegistry>,
     private val notificationCenter: dagger.Lazy<GlobalNotificationCenterStore>,
     private val notificationHelper: dagger.Lazy<NotificationHelper>,
+    /** Whoever opened it, in the giver's Message & Gift Requests (iOS 0e2946a6). */
+    private val giftRequestChat: dagger.Lazy<GiftRequestChat>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
     private val lock = Any()
@@ -160,9 +162,26 @@ class GiftLinkWatch @Inject constructor(
                 else -> covenantText(R.string.ntfb4_someone_opened_your_gift_no_amount, "Someone opened your gift.")
             }
         }
+        // whoever opened it, in Message & Gift Requests with what they opened (iOS 0e2946a6, owner 2026-12-07): a reply or
+        // Accept moves them to Chats
+        val openerAddress = opener?.lowercase()
+        if (openerAddress != null && com.kachat.app.util.KaspaAddress.isValidOnNetwork(openerAddress)) {
+            val text = when {
+                kind == INVITE -> covenantText(R.string.gn0e_joined_with_invite, "Joined K with your invite.")
+                amount != null -> covenantText(R.string.gn0e_opened_your_gift, "Opened your gift: $amount", amount)
+                else -> covenantText(R.string.gn0e_opened_your_gift_bare, "Opened your gift.")
+            }
+            if (signedIn().equals(account, ignoreCase = true)) {
+                giftRequestChat.get().postNote(
+                    id = txId, address = openerAddress, text = text,
+                    icon = if (kind == INVITE) GiftRequestChat.NOTE_INVITE else GiftRequestChat.NOTE_GIFT,
+                    atMs = if (atMs > 0L) atMs else System.currentTimeMillis(), accepted = false,
+                )
+            }
+        }
         val now = System.currentTimeMillis()
         if (now - atMs < 86_400_000L) {
-            // its tap opens Kaspa Gifts (audit 2026-12-05-2 L8)
+            // its tap opens the opener's chat, else Kaspa Gifts (iOS 46d49917; audit 2026-12-05-2 L8)
             notificationCenter.get().record(
                 id = GiftLinkWatchRules.bellId(kind, txId), source = "wallet", title = title, body = body, timestampMs = atMs,
                 targetId = BELL_TARGET,
@@ -272,14 +291,25 @@ class GiftLinkWatch @Inject constructor(
         /** The push handler's question (audit 2026-12-06 M11): a gift back on the giver's own address that this phone took
          *  back by hand, or that came before its end ([txId] its spend, [address] the gift's). Every account's lists. */
         fun wasTakenBackByHand(context: Context, txId: String?, address: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+            val ledger = readTakenBack(context)
+            val endsAt = readAllExpiries(context)[address.trim().lowercase()]
+            return GiftLinkWatchRules.takenBackByHand(ledger, txId, endsAt, nowMs)
+        }
+
+        /** The push handler's first question (iOS cf8b57dd, owner 2026-12-07: a cancelled invite read as opened): sent
+         *  back by this phone (a gift taken back, an invite cancelled or gone back: [txId] in the take-backs, every
+         *  account's), or paid into the shared invite pot ([paid] its outputs). Never "opened". */
+        fun sentBackOrToPot(context: Context, txId: String?, paid: List<Pair<String, Long>>): Boolean =
+            GiftLinkWatchRules.sentBackOrToPot(readTakenBack(context), txId, paid, readInvitePot(context))
+
+        /** Every account's take-backs (the lists outlive Delete Account, iOS 65001a63). */
+        private fun readTakenBack(context: Context): List<String> {
             val prefs = runCatching { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }.getOrNull()
-                ?: return false
-            val ledger = runCatching {
+                ?: return emptyList()
+            return runCatching {
                 prefs.all.filter { (key, value) -> GiftLinkWatchRules.isKeyOf(TAKEN_BACK_KEY, key) && value is String }
                     .flatMap { (_, value) -> (value as String).split(',').filter { it.isNotEmpty() } }
             }.getOrDefault(emptyList())
-            val endsAt = readAllExpiries(context)[address.trim().lowercase()]
-            return GiftLinkWatchRules.takenBackByHand(ledger, txId, endsAt, nowMs)
         }
 
         private val ledgerLock = Any()
@@ -426,6 +456,17 @@ internal object GiftLinkWatchRules {
         val id = txId.trim().lowercase()
         if (id.isEmpty() || id in ledger) return ledger
         return (ledger + id).takeLast(MAX_TAKEN_BACK)
+    }
+
+    /**
+     * A `gift_opened` push that's no news, checked before anything else (iOS cf8b57dd NotificationService, owner
+     * 2026-12-07: a cancelled invite read as opened): its spend ([txId]) is one this phone sent back ([ledger]: a gift
+     * taken back, an invite cancelled or gone back to the pot), or it paid the shared invite [pot].
+     */
+    fun sentBackOrToPot(ledger: List<String>, txId: String?, paid: List<Pair<String, Long>>, pot: String?): Boolean {
+        val id = txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (id != null && id in ledger) return true
+        return paidInvitePot(paid, pot)
     }
 
     /**

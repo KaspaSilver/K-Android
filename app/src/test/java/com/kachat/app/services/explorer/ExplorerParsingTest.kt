@@ -33,9 +33,9 @@ class ExplorerParsingTest {
         assertEquals(ExplorerTxKind.KAPOST, kind("kchat:1:post:pub:sig:msg:[]"))
         assertEquals(ExplorerTxKind.KAPOST, kind("k:1:post:pub:sig:msg:[]"))
         assertEquals(ExplorerTxKind.OTHER, kind("someone else's app"))
-        // kUSDT's covenants, either case
-        val deployment = com.kachat.app.services.tokens.Kusdt.deployment(mainnet)
-        assertEquals(ExplorerTxKind.KUSDT_TRANSFER, kind(null, covenants = listOf(deployment.covenantIdHex.uppercase())))
+        // kUSDT's covenants, either case: past transactions keep their label (iOS cf8b57dd)
+        val token = ExplorerParsing.kusdtTokenIdHex(mainnet)
+        assertEquals(ExplorerTxKind.KUSDT_TRANSFER, kind(null, covenants = listOf(token.uppercase())))
     }
 
     @Test

@@ -13,8 +13,8 @@ import javax.inject.Singleton
  * (iOS 148a5331 `WalletManager.removeLocalData`): KaPost's drafts, unseen activity, follows, mutes,
  * blocks, tips from, held posts, bookmarks and scheduled posts; the account's Public Chats rooms,
  * hidden senders and unsent rows (the rooms' messages too when no account is left); its bot
- * games' records; the arena's rows still waiting for the chain; and what Trestly's code kept for
- * its key. Since iOS 428a797b (audit 2026-11-21 #9) every ported store too: Cold Storage,
+ * games' records; the arena's rows still waiting for the chain; and what kUSDT and Trestly's code
+ * kept before they left (iOS cf8b57dd `removeLegacyTokenData`). Since iOS 428a797b (audit 2026-11-21 #9) every ported store too: Cold Storage,
  * Portfolio, KaPost's watched authors and last-seen mark, the rooms' read marks, and .kachat's
  * claims in progress, profile copy, market addresses, notifier record and owned-name caches.
  *
@@ -31,7 +31,6 @@ class AccountFeatureCleanup @Inject constructor(
     private val kaPostsAccountCleanup: dagger.Lazy<KaPostsAccountCleanup>,
     private val broadcastRepository: dagger.Lazy<com.kachat.app.repository.BroadcastRepository>,
     private val chessBotProgress: dagger.Lazy<com.kachat.app.services.chess.ChessBotProgress>,
-    private val kusdtStoreRelay: dagger.Lazy<com.kachat.app.services.tokens.KusdtStoreRelay>,
     // Every ported store goes too (iOS 428a797b `removeLocalData`, audit 2026-11-21 #9).
     private val coldStorageManager: dagger.Lazy<ColdStorageManager>,
     private val multisigManager: dagger.Lazy<MultisigManager>,
@@ -88,13 +87,10 @@ class AccountFeatureCleanup @Inject constructor(
                 .remove("$LOCAL_STAMPS_KEY.${variant.lowercase()}")
                 .apply()
         }
-        // Trestly's stored data for the account's key (iOS `TokenWallet.forgetLocalData` ->
-        // `KusdtStoreRelay.forget`).
-        step("Trestly store") {
-            com.kachat.app.services.tokens.Kusdt.schnorrOwner(variant)?.let {
-                kusdtStoreRelay.get().forget(com.kachat.app.services.tokens.Kusdt.hex(it))
-            }
-        }
+        // What kUSDT kept for the account before Trestly closed (iOS cf8b57dd `removeLegacyTokenData`):
+        // its activity, seen coins and list choices, and Trestly's own wallet store (shared by every
+        // account, so all of it). kUSDT's code is gone; only its leftovers are removed here.
+        step("kUSDT leftovers") { removeLegacyTokenData(context, variant) }
         // From KaPay (iOS 428a797b `removeLocalData`, audit #9): Cold Storage (kpubs, labels,
         // hidden addresses, snapshots) and Portfolio (portfolios, rows, fees). Importing the same
         // seed no longer brings them back.
@@ -200,10 +196,10 @@ class AccountFeatureCleanup @Inject constructor(
         // filed under the lowercased address (iOS 518fdc8c `SwapService.removeAllData`, audit
         // 2026-11-24 #5).
         step("Swap") { SwapService.removeAllData(context, variant) }
-        // Buy Kaspa with Debit Card's order being followed (iOS bc0e6ba9 `CardBuyTracker.storagePrefix`)
+        // Buy Kaspa with Debit Card's order being followed (iOS bc0e6ba9; until Trestly closed, iOS cf8b57dd)
         step("card buy") {
-            context.getSharedPreferences(com.kachat.app.services.tokens.CardBuyTracker.PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .remove(com.kachat.app.services.tokens.CardBuyTracker.STORAGE_PREFIX + variant.lowercase())
+            context.getSharedPreferences(LEGACY_CARD_BUY_PREFS, Context.MODE_PRIVATE).edit()
+                .remove(LEGACY_CARD_BUY_PREFIX + variant.lowercase())
                 .apply()
         }
     }
@@ -252,8 +248,27 @@ class AccountFeatureCleanup @Inject constructor(
         }
     }
 
+    /** What kUSDT kept for [account] before Trestly closed (iOS cf8b57dd `removeLegacyTokenData`):
+     *  the token prefs' per-account keys, and Trestly's wallet store file (every account's). */
+    private fun removeLegacyTokenData(context: Context, account: String) {
+        val editor = context.getSharedPreferences(LEGACY_TOKEN_PREFS, Context.MODE_PRIVATE).edit()
+        for (kind in listOf("activity", "seen", "seenmap", "hidden", "shown", "receivewatch")) {
+            editor.remove("token_${kind}_kusdt_$account")
+        }
+        editor.apply()
+        java.io.File(context.filesDir, LEGACY_KUSDT_STORE_FILE).delete()
+        java.io.File(context.filesDir, "$LEGACY_KUSDT_STORE_FILE.new").delete()
+        java.io.File(context.filesDir, "$LEGACY_KUSDT_STORE_FILE.bak").delete()
+    }
+
     private companion object {
         const val TAG = "AccountFeatureCleanup"
+        // What kUSDT and the debit card buy kept, until Trestly closed (iOS cf8b57dd): TokenWallet's
+        // prefs, KusdtStoreRelay's file, CardBuyTracker's prefs and key prefix.
+        const val LEGACY_TOKEN_PREFS = "kachat_tokens"
+        const val LEGACY_KUSDT_STORE_FILE = "kusdt-wallet-store.json"
+        const val LEGACY_CARD_BUY_PREFS = "kachat_card_buy"
+        const val LEGACY_CARD_BUY_PREFIX = "kachat_card_buy_v1_"
         // BroadcastRepository's arena stamps (its LOCAL_STAMPS_PREFS / LOCAL_STAMPS_KEY).
         const val LOCAL_STAMPS_PREFS = "broadcast_local_stamps"
         const val LOCAL_STAMPS_KEY = "publicChatLocalStampSentAt"

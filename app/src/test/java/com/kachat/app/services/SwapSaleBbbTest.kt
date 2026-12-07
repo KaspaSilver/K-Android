@@ -2,9 +2,8 @@ package com.kachat.app.services
 
 import com.kachat.app.models.SwapCoin
 import com.kachat.app.models.SwapTransaction
-import com.kachat.app.services.tokens.TrestlyTarget
+import com.kachat.app.models.SwapAddress
 import com.kachat.app.ui.screens.ownAddressListShown
-import com.kachat.app.ui.screens.tokens.SwapMode
 import com.kachat.app.ui.screens.tokens.swapAsksSaleSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,7 +14,7 @@ import org.junit.Test
 /** iOS bbb15042 (owner 2026-12-04): a Kaspa sale's From row on the order, its Max, the deposit K
  *  sends itself, and ChangeNOW's minimum in words. */
 class SwapSaleBbbTest {
-    private val picked = TrestlyTarget("Address #2", "kaspa:a1", 1)
+    private val picked = SwapAddress("Address #2", "kaspa:a1", 1)
 
     private fun sale(
         status: String = "new", sent: String? = null, amount: String = "100.5", fromTicker: String = "kas",
@@ -26,11 +25,10 @@ class SwapSaleBbbTest {
     )
 
     @Test
-    fun `only Other Cryptos selling Kaspa has a From row`() {
-        assertTrue(swapAsksSaleSource(SwapMode.OTHER, isCoinSale = true))
-        assertFalse(swapAsksSaleSource(SwapMode.OTHER, isCoinSale = false))
-        assertFalse(swapAsksSaleSource(SwapMode.KUSDT, isCoinSale = false))
-        assertFalse(swapAsksSaleSource(null, isCoinSale = true))
+    fun `only Swap selling Kaspa has a From row`() {
+        assertTrue(swapAsksSaleSource(isSwap = true, isCoinSale = true))
+        assertFalse(swapAsksSaleSource(isSwap = true, isCoinSale = false))
+        assertFalse(swapAsksSaleSource(isSwap = false, isCoinSale = true))
     }
 
     @Test

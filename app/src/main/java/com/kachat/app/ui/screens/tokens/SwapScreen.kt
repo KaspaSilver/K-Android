@@ -119,11 +119,7 @@ import com.kachat.app.models.SwapCoin
 import com.kachat.app.models.SwapTransaction
 import com.kachat.app.services.SwapService
 import com.kachat.app.services.WalletService
-import com.kachat.app.services.tokens.TokenAmount
-import com.kachat.app.services.tokens.TokenHolding
-import com.kachat.app.services.tokens.TrestlySite
-import com.kachat.app.services.tokens.TrestlyTarget
-import com.kachat.app.services.tokens.WalletToken
+import com.kachat.app.models.SwapAddress
 import com.kachat.app.ui.screens.ActionSheetContainer
 import com.kachat.app.ui.screens.BlockedAddressNote
 import com.kachat.app.ui.screens.QuantumProtection
@@ -183,31 +179,17 @@ private val SwapGreen = Color(0xFF34C759)
 private val SwapRed = Color(0xFFFF3B30)
 
 /**
- * Where Swap opens (iOS 5d9bb760 `SwapView.Start`): buying Kaspa with crypto (what to pay with, the
- * funding cards' Buy sheet), the Wallet's Swap once its sheet asked kUSDT ([SWAP_KUSDT]) or Other
- * Cryptos ([SWAP_OTHER]), the history, or straight on the order (the debit card's kUSDT for KAS,
- * set up before with [SwapService.prepareKusdtSell]).
+ * Where Swap opens (iOS cf8b57dd `SwapView.Start`): Buy Kaspa with Crypto (what to pay with: the
+ * Wallet's Buy and the funding cards'), Swap (the order, a coin on either side through ChangeNOW),
+ * or the history. (Swap > kUSDT and the debit card's kUSDT order left with Trestly, iOS cf8b57dd.)
  */
-enum class SwapStart { BUY, SWAP_KUSDT, SWAP_OTHER, HISTORY, FORM }
+enum class SwapStart { BUY, SWAP, HISTORY }
 
-/**
- * Which Swap this is (iOS 5d9bb760 `SwapView.SwapMode`, owner 2026-12-01): kUSDT through Trestly on
- * one address, or another coin through ChangeNOW with a coin on either side. Null: Buy Kaspa with
- * Crypto (or the debit card's order).
- */
-internal enum class SwapMode { KUSDT, OTHER }
-
-internal fun swapModeFor(start: SwapStart): SwapMode? = when (start) {
-    SwapStart.SWAP_KUSDT -> SwapMode.KUSDT
-    SwapStart.SWAP_OTHER -> SwapMode.OTHER
-    else -> null
-}
-
-/** Other Cryptos: the side whose coin is being picked (iOS 5d9bb760 `CoinSide`). */
+/** Swap: the side whose coin is being picked (iOS 5d9bb760 `CoinSide`). */
 internal enum class SwapCoinSide { PAY, GET }
 
 /**
- * A coin picked for one side of Other Cryptos (iOS 5d9bb760 `pickCoin`). Kaspa is always one side:
+ * A coin picked for one side of Swap (iOS 5d9bb760 `pickCoin`). Kaspa is always one side:
  * picking it moves it to that side, and picking another coin there moves Kaspa to the other.
  * Returns whether the direction flips, and the other coin to set (null: unchanged). Pure, for tests.
  */
@@ -219,60 +201,38 @@ internal fun swapCoinPick(coin: SwapCoin, side: SwapCoinSide, kasIsSendSide: Boo
     else SwapCoinPick(flip = kasOnPickedSide, otherCoin = coin)
 }
 
-/** Other Cryptos' coin picker: Kaspa and every ChangeNOW coin; kUSDT is its own Swap. */
-internal fun swapOtherPickerCoins(): List<SwapCoin> =
-    SwapCoinChoices.everyCoin(includingKaspa = true).filter { it != SwapCoin.KUSDT }
+/** Swap's coin picker: Kaspa and every ChangeNOW coin (iOS cf8b57dd). */
+internal fun swapOtherPickerCoins(): List<SwapCoin> = SwapCoinChoices.everyCoin(includingKaspa = true)
 
-/** The coin Other Cryptos opens with (iOS 5d9bb760): the list's first that isn't kUSDT. */
+/** The coin Swap opens with (iOS cf8b57dd): the list's first. */
 internal fun swapOtherFirstCoin(fallback: SwapCoin): SwapCoin =
-    SwapCoinChoices.everyCoin(includingKaspa = false).firstOrNull { it != SwapCoin.KUSDT } ?: fallback
+    SwapCoinChoices.everyCoin(includingKaspa = false).firstOrNull() ?: fallback
 
-/** The screens after the first (iOS `SwapView.Step`). */
+/** The screens after the first (iOS `SwapView.Step`; the kUSDT steps left, iOS cf8b57dd). */
 internal sealed class SwapStep {
-    /** Buying Kaspa: where it lands, before the amounts (Other Cryptos: after, then the exchange). */
+    /** Buying Kaspa: where it lands, before the amounts (Swap: after, then the exchange). */
     data object Destination : SwapStep()
-    /** Swap > kUSDT: the address the swap is made on (iOS 5d9bb760 `kusdtAddress`). */
-    data object KusdtAddress : SwapStep()
-    /** Buy kUSDT's address step, paying with Kaspa (iOS 4ada9c85 / 7dcef32f `buyKusdtFirst`). */
-    data object BuyKusdtFirst : SwapStep()
-    /** Buy kUSDT: pay with Kaspa or a debit card (iOS 7dcef32f `buyKusdtHow`). */
-    data object BuyKusdtHow : SwapStep()
     data object Form : SwapStep()
     data class Deposit(val id: String) : SwapStep()
     data class Complete(val id: String) : SwapStep()
-    data class KusdtDone(val message: String) : SwapStep()
 
-    /** The deposit and both ends hide the back button (iOS `navigationBarBackButtonHidden`). */
-    val canGoBack: Boolean get() =
-        this is Destination || this is KusdtAddress || this is BuyKusdtFirst || this is BuyKusdtHow || this is Form
+    /** The deposit and the completion hide the back button (iOS `navigationBarBackButtonHidden`). */
+    val canGoBack: Boolean get() = this is Destination || this is Form
 
     /** AnimatedContent's key: one per screen. */
     val key: String get() = when (this) {
         Destination -> "destination"
-        KusdtAddress -> "kusdtAddress"
-        BuyKusdtFirst -> "buyKusdtFirst"
-        BuyKusdtHow -> "buyKusdtHow"
         Form -> "form"
         is Deposit -> "deposit-$id"
         is Complete -> "complete-$id"
-        is KusdtDone -> "done"
     }
 }
-
-/** Buy kUSDT's first step (iOS 7dcef32f): with the debit card offered (mainnet), "How do you want
- *  to pay for kUSDT?"; otherwise straight to the address that pays with Kaspa. Pure, for tests. */
-internal fun buyKusdtFirstStep(cardOffered: Boolean): SwapStep =
-    if (cardOffered) SwapStep.BuyKusdtHow else SwapStep.BuyKusdtFirst
-
-/** Buy kUSDT > Pay with Debit Card: the card purchase, kUSDT only, on [resume] (an order still on
- *  its way, or refunded) or a new one. */
-private data class KusdtCardBuyOpen(val resume: com.kachat.app.services.tokens.CardBuy?)
 
 /**
  * The pair picked on a coin screen (iOS `choosePair`): Kaspa is always one side, so which side it
  * is on sets the direction and the other coin is the pair's. Buying lands on the Chatting Address
- * when opened to fund it, else on a fresh address, and asks where it lands as its own step (for
- * kUSDT too); selling goes straight to the order (its address was picked first, iOS 09c9e601).
+ * when opened to fund it, else on a fresh address, and asks where it lands as its own step; selling
+ * goes straight to the order (iOS 09c9e601).
  */
 internal data class SwapPairPlan(val kasSends: Boolean, val otherCoin: SwapCoin, val landOnChatting: Boolean, val next: SwapStep)
 
@@ -315,7 +275,7 @@ fun SwapCover(start: SwapStart?, onDismiss: () -> Unit) {
 }
 
 /**
- * iOS `SwapView`: "Before You Swap" until both agreements are accepted on this account (the
+ * iOS `SwapView`: "Before You Swap" until ChangeNOW's agreement is accepted on this account (the
  * history is only a list: no agreement needed to read it), then the steps from [start].
  * [buyToChatting]: opened to fund the chatting address, bought Kaspa is set to land there.
  */
@@ -328,10 +288,9 @@ fun SwapScreen(
 ) {
     val swap = viewModel.service
     val haptic = rememberHaptics()
-    // Swap went away: a kUSDT approval still up or being fetched is declined and a trade still
-    // being set up is let go, so a reopened Swap never shows the old Approve sheet or a spinning
-    // button (iOS 5d9bb760 `.onDisappear { swapScreenClosed() }`, audit 2026-12-01 M4). Its own
-    // card purchase opens over it in a window of its own, so it stays composed meanwhile.
+    // Swap went away: an exchange still being set up is let go, so a reopened Swap never shows a
+    // spinning button (iOS 5d9bb760 `.onDisappear { swapScreenClosed() }`, audit 2026-12-01 M4;
+    // iOS cf8b57dd).
     DisposableEffect(swap) {
         onDispose { swap.swapScreenClosed() }
     }
@@ -364,11 +323,12 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
 
     var path by remember { mutableStateOf(listOf<SwapStep>()) }
     var selectedSwapId by remember { mutableStateOf<String?>(null) }
-    /** Which Swap this is (iOS 5d9bb760 `swapMode`); null: Buy Kaspa with Crypto. */
-    val swapMode = remember(start) { swapModeFor(start) }
-    /** Other Cryptos: the side whose coin is being picked. */
+    /** Swap (iOS cf8b57dd `isSwap`): a coin on either side through ChangeNOW. Otherwise the Buy
+     *  Kaspa with Crypto flow. */
+    val isSwap = start == SwapStart.SWAP
+    /** Swap: the side whose coin is being picked. */
     var coinPickerSide by remember { mutableStateOf<SwapCoinSide?>(null) }
-    /** Other Cryptos selling Kaspa: the From row's chooser is up (iOS bbb15042). */
+    /** Swap selling Kaspa: the From row's chooser is up (iOS bbb15042). */
     var choosingSaleSource by remember { mutableStateOf(false) }
     /** Buy/Sell History's Select (iOS 5d9bb760, owner 2026-12-01): no trash per row; Select picks
      *  swaps (or all) and deletes them together. */
@@ -383,9 +343,6 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
     // (iOS's NavigationStack keeps the step's state).
     var destinationChoosing by remember { mutableStateOf(false) }
     var destinationPicked by remember { mutableStateOf<String?>(null) }
-    /** Buy kUSDT > Pay with Debit Card (iOS 7dcef32f `kusdtCardBuy`). */
-    var kusdtCardBuy by remember { mutableStateOf<KusdtCardBuyOpen?>(null) }
-    val cardBuyTracker = rememberCardBuyTracker()
 
     fun push(step: SwapStep) { path = path + step }
     fun pop() { if (path.isNotEmpty()) path = path.dropLast(1) }
@@ -410,8 +367,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
         }
     }
 
-    /** The pair set up, without moving on (iOS 09c9e601 `preparePair`: Buy kUSDT starts on its
-     *  address step). */
+    /** The pair set up, without moving on (iOS 09c9e601 `preparePair`). */
     fun preparePair(first: SwapCoin, second: SwapCoin): SwapPairPlan {
         val plan = swapPairPlan(first, second, buyToChatting)
         if (swap.kasIsSendSide != plan.kasSends) swap.flipDirection()
@@ -427,40 +383,21 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
         push(preparePair(first, second).next)
     }
 
-    /** A coin picked for one side of Other Cryptos (iOS 5d9bb760 `pickCoin`). */
+    /** A coin picked for one side of Swap (iOS 5d9bb760 `pickCoin`). */
     fun pickCoin(coin: SwapCoin, side: SwapCoinSide) {
         val pick = swapCoinPick(coin, side, swap.kasIsSendSide)
         if (pick.flip) swap.flipDirection()
         pick.otherCoin?.let { swap.chooseOtherCoin(it) }
     }
 
-    /** Buy kUSDT in place of this purchase (iOS 4ada9c85 / 7dcef32f `buyKusdtInstead`): Kaspa or a
-     *  debit card first when the card is offered, else its address step; Back returns to what to
-     *  pay with. */
-    fun buyKusdtInstead() {
-        preparePair(SwapCoin.KAS, SwapCoin.KUSDT)
-        path = listOf(buyKusdtFirstStep(DebitCardBuy.isOffered))
-    }
-
-    /** Pay with Debit Card (iOS 7dcef32f `openKusdtCardBuy`): the card purchase as kUSDT only. */
-    fun openKusdtCardBuy() {
-        DebitCardBuy.openKusdtOnly(cardBuyTracker) { resume -> kusdtCardBuy = KusdtCardBuyOpen(resume) }
-    }
-
-    // A new Buy, Sell or Buy kUSDT starts with nothing picked: an address picked for an earlier
-    // swap never carries in (release audit 2026-11-29 N2, iOS e0ecf6ec SwapView's root). Not
-    // for FORM: prepareKusdtSell set the address for that one. Once per screen, not again when
-    // the first step comes back from the next one.
+    // A new Buy or Swap starts with nothing picked: an address picked for an earlier swap never
+    // carries in (release audit 2026-11-29 N2, iOS e0ecf6ec SwapView's root). Once per screen, not
+    // again when the first step comes back from the next one.
     var pickResetDone by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(start) {
         if (!pickResetDone) {
-            when (start) {
-                // the address first, then Kaspa for kUSDT on it (flip for the other way)
-                SwapStart.SWAP_KUSDT -> preparePair(SwapCoin.KAS, SwapCoin.KUSDT)
-                // a coin on either side, Kaspa bought to start with
-                SwapStart.SWAP_OTHER -> preparePair(swapOtherFirstCoin(swap.otherCoin), SwapCoin.KAS)
-                else -> Unit
-            }
+            // Swap: a coin on either side, Kaspa bought to start with
+            if (start == SwapStart.SWAP) preparePair(swapOtherFirstCoin(swap.otherCoin), SwapCoin.KAS)
             if (swapStartResetsPick(start)) swap.resetPickedAddress()
         }
         pickResetDone = true
@@ -473,16 +410,6 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
         }
     }
 
-    // a kUSDT swap that went through: its own screen, from the order (iOS `.onChange(of: notice)`)
-    val latestPath by rememberUpdatedState(path)
-    LaunchedEffect(Unit) {
-        snapshotFlow { swap.notice }.drop(1).collect { notice ->
-            if (notice == null) return@collect
-            swap.notice = null
-            val onForm = latestPath.lastOrNull() == SwapStep.Form || (latestPath.isEmpty() && (start == SwapStart.FORM || start == SwapStart.SWAP_OTHER))
-            if (onForm) push(SwapStep.KusdtDone(notice)) else IosToasts.show(notice)
-        }
-    }
     // a ChangeNOW exchange made: its deposit screen. A sale's source address is filed by the
     // service with the exchange, as it was when the exchange was asked for (iOS 46bde0ad, audit
     // 2026-12-01-2 L8). A failure is said on the step that made it ([SwapFailureNote], M1): a
@@ -506,7 +433,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
 
     val swapTitle = stringResource(R.string.wallet_swap)
     val formTitle = when {
-        swapMode != null -> swapTitle
+        isSwap -> swapTitle
         swap.kasIsSendSide -> stringResource(R.string.buysell_sell_kaspa_for, swap.otherCoin.displayName)
         else -> stringResource(R.string.buysell_buy_kaspa_with, swap.otherCoin.displayName)
     }
@@ -514,56 +441,32 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
     val title = when (top) {
         null -> when (start) {
             SwapStart.BUY -> stringResource(R.string.buysell_buy_kaspa)
-            SwapStart.SWAP_KUSDT, SwapStart.SWAP_OTHER -> swapTitle
+            SwapStart.SWAP -> swapTitle
             SwapStart.HISTORY -> stringResource(R.string.buysell_history)
-            SwapStart.FORM -> formTitle
         }
-        SwapStep.Destination -> if (swapMode == SwapMode.OTHER) swapTitle else stringResource(R.string.buysell_buy_kaspa)
-        SwapStep.KusdtAddress -> swapTitle
-        SwapStep.BuyKusdtFirst -> stringResource(R.string.kp_buy_kusdt)
-        SwapStep.BuyKusdtHow -> stringResource(R.string.kp_buy_kusdt)
+        SwapStep.Destination -> if (isSwap) swapTitle else stringResource(R.string.buysell_buy_kaspa)
         SwapStep.Form -> formTitle
         is SwapStep.Deposit -> stringResource(R.string.buysell_send_payment)
         is SwapStep.Complete -> {
             val entry = swap.history.firstOrNull { it.id == top.id }
             stringResource(if (entry?.toTicker == "kas") R.string.buysell_purchase_complete else R.string.buysell_sale_complete)
         }
-        is SwapStep.KusdtDone -> stringResource(R.string.buysell_order_sent)
     }
 
-    /** Buy kUSDT with Kaspa (iOS 7dcef32f `buyKusdtWithKaspaStep`): which address pays (and gets
-     *  the kUSDT), then the order. */
-    @Composable
-    fun BuyKusdtWithKaspaStep() {
-        LaunchedEffect(Unit) {
-            if (!swap.kasIsSendSide || !swap.isKusdt) preparePair(SwapCoin.KAS, SwapCoin.KUSDT)
-        }
-        SwapSellFromStep(
-            swap = swap,
-            viewModel = viewModel,
-            walletViewModel = walletViewModel,
-            onContinue = { push(SwapStep.Form) },
-        )
-    }
-
-    /** The order (iOS `formScreen`): with a [SwapMode], a coin picker on either side (Other
-     *  Cryptos), the flip button, and Swap; into Kaspa, Other Cryptos' Swap asks where it lands
-     *  next, then the exchange is made. Out of Kaspa, From is picked on the order itself, so Swap
-     *  makes the exchange at once (iOS bbb15042, owner 2026-12-04). */
+    /** The order (iOS `formScreen`): on Swap, a coin picker on either side, the flip button, and
+     *  Swap; into Kaspa, Swap asks where it lands next, then the exchange is made. Out of Kaspa,
+     *  From is picked on the order itself, so Swap makes the exchange at once (iOS bbb15042, owner
+     *  2026-12-04). */
     @Composable
     fun swapForm() {
         SwapFormPage(
             swap = swap,
             walletViewModel = walletViewModel,
             onChooseSaleSource = { choosingSaleSource = true },
-            swapMode = swapMode,
-            onBuyKusdt = {
-                // Swap > kUSDT: the other way round on this address is buying kUSDT
-                if (swapMode == SwapMode.KUSDT) swap.flipDirection() else buyKusdtInstead()
-            },
-            onCoinTap = if (swapMode == SwapMode.OTHER) ({ side: SwapCoinSide -> coinPickerSide = side }) else null,
+            isSwap = isSwap,
+            onCoinTap = if (isSwap) ({ side: SwapCoinSide -> coinPickerSide = side }) else null,
             onSwap = {
-                if (swapMode == SwapMode.OTHER && !swapAsksSaleSource(swapMode, swap.isCoinSale)) {
+                if (isSwap && !swapAsksSaleSource(isSwap, swap.isCoinSale)) {
                     // where the Kaspa lands is asked next, then the exchange is made
                     push(SwapStep.Destination)
                 } else {
@@ -578,7 +481,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
         // the back button (where it shows) on the left, Done on the right (iOS 5d9bb760)
         // the order's title: the coin's whole name, on two lines if it needs them (iOS 4ada9c85:
         // "USDC Coin (Polygon)" was cut to "USDC Co…")
-        val wholeTitle = top == SwapStep.Form || (top == null && (start == SwapStart.FORM || start == SwapStart.SWAP_OTHER))
+        val wholeTitle = top == SwapStep.Form || (top == null && start == SwapStart.SWAP)
         val wholeTitleView: @Composable (Modifier) -> Unit = { titleModifier ->
             SwapWrapFitText(
                 title,
@@ -642,15 +545,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
                             coins = SwapCoinChoices.everyCoin(includingKaspa = false),
                             onPick = { coin -> choosePair(coin, SwapCoin.KAS) },
                         )
-                        // Swap > kUSDT: the address first, then KAS ⇄ kUSDT on it (iOS 5d9bb760)
-                        SwapStart.SWAP_KUSDT -> SwapSellFromStep(
-                            swap = swap,
-                            viewModel = viewModel,
-                            walletViewModel = walletViewModel,
-                            kusdtSwap = true,
-                            onContinue = { push(SwapStep.Form) },
-                        )
-                        SwapStart.SWAP_OTHER -> swapForm()
+                        SwapStart.SWAP -> swapForm()
                         SwapStart.HISTORY -> SwapHistoryPage(
                             history = swap.history,
                             selecting = selectingHistory,
@@ -662,7 +557,6 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
                             onSelectAll = { all -> selectedSwapIds = if (all) swap.history.map { it.id }.toSet() else emptySet() },
                             onDelete = { confirmDeleteSelected = true },
                         )
-                        SwapStart.FORM -> swapForm()
                     }
                     SwapStep.Destination -> SwapDestinationStep(
                         swap = swap,
@@ -672,21 +566,9 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
                         onChoosingChange = { destinationChoosing = it },
                         picked = destinationPicked,
                         onPickedChange = { destinationPicked = it },
-                        // Other Cryptos into Kaspa: where it lands, then the exchange is made
-                        executes = swapMode == SwapMode.OTHER,
-                        onContinue = { if (swapMode == SwapMode.OTHER) swap.executeSwap() else push(SwapStep.Form) },
-                    )
-                    SwapStep.KusdtAddress -> SwapSellFromStep(
-                        swap = swap,
-                        viewModel = viewModel,
-                        walletViewModel = walletViewModel,
-                        kusdtSwap = true,
-                        onContinue = { push(SwapStep.Form) },
-                    )
-                    SwapStep.BuyKusdtFirst -> BuyKusdtWithKaspaStep()
-                    SwapStep.BuyKusdtHow -> SwapBuyKusdtHowScreen(
-                        onKaspa = { push(SwapStep.BuyKusdtFirst) },
-                        onDebitCard = { openKusdtCardBuy() },
+                        // Swap into Kaspa: where it lands, then the exchange is made
+                        executes = isSwap,
+                        onContinue = { if (isSwap) swap.executeSwap() else push(SwapStep.Form) },
                     )
                     SwapStep.Form -> swapForm()
                     is SwapStep.Deposit -> SwapDepositScreen(
@@ -702,48 +584,12 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
                         onAddToPortfolio = { addToPortfolio(it) },
                         onDone = onDone,
                     )
-                    is SwapStep.KusdtDone -> SwapSentScreen(message = step.message, onDone = onDone)
                 }
             }
         }
     }
-    // An approved kUSDT trade: "Sending…" over whichever step is showing until the pool answers,
-    // then Order Sent (or the order again with the error) (iOS 9e6d97bf, owner 2026-11-30).
-    androidx.compose.animation.AnimatedVisibility(
-        visible = swap.kusdtExecuting,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
-        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
-    ) {
-        SwapSendingOverlay(summary = swap.kusdtExecutingSummary)
-    }
     }
 
-    // Buy kUSDT > Pay with Debit Card: the card purchase, kUSDT only (iOS 7dcef32f
-    // `.fullScreenCover(item: $kusdtCardBuy)`)
-    kusdtCardBuy?.let { open ->
-        FullScreenCoverDialog(onDismiss = { kusdtCardBuy = null }) {
-            BuyKaspaScreen(
-                resume = open.resume,
-                onClose = { kusdtCardBuy = null },
-                // never offered in kUSDT-only mode (Done ends it)
-                onSwapToKaspa = { _, _ -> kusdtCardBuy = null },
-                kusdtOnly = true,
-            )
-        }
-    }
-
-    // Trestly's approval for a kUSDT swap: closing it declines
-    swap.kusdtApproval?.let { request ->
-        key(request.id) {
-            IosFullSheet(onDismissed = { request.respond(false) }, swipeToDismiss = true) { close ->
-                TrestlyApprovalSheet(request) { approved ->
-                    swap.kusdtApproval = null
-                    request.respond(approved)
-                    close()
-                }
-            }
-        }
-    }
     selectedSwapId?.let { id ->
         val detail = swap.history.firstOrNull { it.id == id }
         if (detail == null) {
@@ -770,7 +616,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
             }
         }
     }
-    // Other Cryptos: a coin for one side (Kaspa or any ChangeNOW coin; kUSDT is its own Swap)
+    // Swap: a coin for one side (Kaspa or any ChangeNOW coin)
     coinPickerSide?.let { side ->
         key(side) {
             IosFullSheet(onDismissed = { coinPickerSide = null }, swipeToDismiss = true) { close ->
@@ -793,7 +639,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
             }
         }
     }
-    // Other Cryptos selling Kaspa: where it comes from, from the order's From row (iOS bbb15042)
+    // Swap selling Kaspa: where it comes from, from the order's From row (iOS bbb15042)
     if (choosingSaleSource) {
         IosFullSheet(onDismissed = { choosingSaleSource = false }, swipeToDismiss = true) { close ->
             SwapSaleSourceSheet(swap = swap, walletViewModel = walletViewModel, onCancel = close) { target ->
@@ -843,44 +689,14 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
     }
 }
 
-/**
- * Buy kUSDT's first question (iOS 7dcef32f `buyKusdtHowScreen`): with Kaspa, or with a debit card
- * (which ends once the kUSDT arrives, no swap to Kaspa: Buy kUSDT is only for kUSDT).
- */
-@Composable
-private fun SwapBuyKusdtHowScreen(onKaspa: () -> Unit, onDebitCard: () -> Unit) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(16.dp),
-    ) {
-        SendStepQuestion(stringResource(R.string.buy7dc_how_pay_kusdt))
-        ActionSheetRow(
-            icon = painterResource(R.drawable.ic_kaspa_logo),
-            title = stringResource(R.string.buy7dc_pay_with_kaspa),
-            subtitle = stringResource(R.string.buy7dc_pay_with_kaspa_sub),
-            onClick = onKaspa,
-        )
-        ActionSheetRow(
-            icon = Icons.Outlined.CreditCard,
-            title = stringResource(R.string.buy7dc_pay_with_debit_card),
-            subtitle = stringResource(R.string.buy7dc_pay_with_debit_card_sub),
-            onClick = onDebitCard,
-        )
-    }
-}
-
 // The order
 
 /**
  * The order (iOS 824a30bb `swapFormPage`): Buy Kaspa with a coin or Sell Kaspa for one, "You Pay"
- * and "You Get" either typed, both grouped by thousands as you type; no Receiving KAS At row. With
- * a [swapMode] (the Wallet's Swap, iOS 5d9bb760) the flip button sits between the two cards and the
- * button says Swap; [onCoinTap] (Other Cryptos) makes each side's coin a picker. [onSwap] is the
- * button's action.
+ * and "You Get" either typed, both grouped by thousands as you type; no Receiving KAS At row. On
+ * Swap ([isSwap], the Wallet's Swap, iOS 5d9bb760) the flip button sits between the two cards and
+ * the button says Swap; [onCoinTap] makes each side's coin a picker. [onSwap] is the button's action.
+ * ChangeNOW only since iOS cf8b57dd: the kUSDT notes, Buy kUSDT and Trestly's line are gone.
  */
 @Composable
 private fun SwapFormPage(
@@ -889,8 +705,7 @@ private fun SwapFormPage(
     walletViewModel: WalletViewModel,
     /** The From row tapped (iOS bbb15042 `saleSourceRow`). */
     onChooseSaleSource: () -> Unit,
-    onBuyKusdt: () -> Unit,
-    swapMode: SwapMode? = null,
+    isSwap: Boolean = false,
     onCoinTap: ((SwapCoinSide) -> Unit)? = null,
     onSwap: () -> Unit = { swap.executeSwap() },
 ) {
@@ -899,24 +714,15 @@ private fun SwapFormPage(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val isBusy = swap.createSwapState.status == SwapService.CreateSwapStatus.CREATING
-    // redraws as the kUSDT balances become known (or a lookup fails)
-    val kusdtHoldingsNow by swap.tokenHoldings.collectAsState()
-    val kusdtLookups by swap.kusdtLookupRevision.collectAsState()
-    val kusdtLastError by swap.kusdtLastError.collectAsState()
-    // buying Kaspa with kUSDT from an address that holds none, once its balance is known: Buy
-    // Kaspa stays off, and Buy kUSDT is offered (iOS 4ada9c85)
-    val lacksKusdt = remember(kusdtHoldingsNow, kusdtLookups, swap.isKusdt, swap.kasIsSendSide, swap.kusdtTarget?.address) {
-        lacksKusdtToPay(swap.isKusdt, swap.kasIsSendSide, swap.kusdtHoldingsKnown, swap.kusdtFromUnits)
-    }
     val toCoin = swap.toCoin
-    val needsPayoutAddress = toCoin.ticker != "kas" && !swap.isKusdt
+    val needsPayoutAddress = toCoin.ticker != "kas"
     // A sale for another coin needs where that coin goes before anything moves on (iOS 46bde0ad,
     // audit 2026-12-01-2 M1: the next step showed an empty "Receive … at" and then failed)
     val hasPayoutAddress = swapFormHasPayoutAddress(needsPayoutAddress, swap.payoutAddressText)
-    // Other Cryptos selling Kaspa: From is picked on the order itself (iOS bbb15042, owner
-    // 2026-12-04), so Swap goes straight on to the exchange
-    val asksSaleSource = swapAsksSaleSource(swapMode, swap.isCoinSale)
-    val canSwap = swap.estimateState.status == SwapService.EstimateStatus.SUCCESS && !isBusy && !lacksKusdt && hasPayoutAddress &&
+    // Swap selling Kaspa: From is picked on the order itself (iOS bbb15042, owner 2026-12-04), so
+    // Swap goes straight on to the exchange
+    val asksSaleSource = swapAsksSaleSource(isSwap, swap.isCoinSale)
+    val canSwap = swap.estimateState.status == SwapService.EstimateStatus.SUCCESS && !isBusy && hasPayoutAddress &&
         (!asksSaleSource || (swap.hasSaleSource && !swap.saleIsShort))
     val loading = swap.estimateState.status == SwapService.EstimateStatus.LOADING
     // an earlier attempt's failure isn't this one's (iOS 46bde0ad, audit 2026-12-01-2 M1)
@@ -935,16 +741,14 @@ private fun SwapFormPage(
     ) {
         // Both cards take input: type under "You Pay" and "You Get" is quoted; type under
         // "You Get" and the reverse quote fills "You Pay" with what that costs.
-        // kUSDT swaps spend what K holds: Max, and the balance beside "You Pay" (iOS 6b99c6dd,
-        // owner 2026-11-24), and so does a sale from one of K's addresses (iOS bbb15042, owner
-        // 2026-12-04). Any other ChangeNOW coin is paid from elsewhere.
-        val holdings by swap.tokenHoldings.collectAsState()
-        // a ChangeNOW sale too: what the picked address holds is checked (audit 2026-11-28 L5)
-        LaunchedEffect(swap.isKusdt, swap.kusdtTarget?.address, swap.kasIsSendSide) {
-            swap.refreshKusdtBalances()
+        // A sale from one of K's addresses spends what K holds: Max, and the balance beside "You
+        // Pay" (iOS bbb15042, owner 2026-12-04). Any other coin is paid from elsewhere (iOS cf8b57dd:
+        // kUSDT swaps had them too).
+        LaunchedEffect(swap.saleFrom?.address, swap.kasIsSendSide) {
+            swap.refreshSaleBalance()
         }
         // a sale's Max, from its address's balance once that's read
-        LaunchedEffect(asksSaleSource, swap.kusdtFrom?.address, swap.kusdtFromKasSompi, swap.kusdtBalanceReads) {
+        LaunchedEffect(asksSaleSource, swap.saleFrom?.address, swap.saleFromKasSompi, swap.saleBalanceReads) {
             if (!asksSaleSource) return@LaunchedEffect
             swap.readSaleMax { target ->
                 walletViewModel.estimateMaxSendableAmount(
@@ -955,17 +759,9 @@ private fun SwapFormPage(
                 ).amountSompi
             }
         }
-        // the From address's balance of what's sent: KAS on a sale or a kUSDT buy, kUSDT on its sell
-        val available: String? = remember(asksSaleSource, holdings, swap.isKusdt, swap.kasIsSendSide, swap.kusdtFromKasSompi, swap.kusdtTarget?.address) {
-            when {
-                asksSaleSource -> swap.kusdtFromKasSompi?.let { KaspaUnit.amount(it) }
-                !swap.isKusdt -> null
-                swap.kasIsSendSide -> swap.kusdtFromKasSompi?.let { KaspaUnit.amount(it) }
-                else -> TokenAmount.amount(swap.kusdtFromUnits, WalletToken.KUSDT)
-            }
-        }
-        val maxSend = remember(holdings, swap.isKusdt, swap.kasIsSendSide, swap.kusdtFromKasSompi, swap.kusdtTarget?.address) { swap.kusdtMaxSend }
-        val maxHere = if (asksSaleSource) swap.saleMaxSompi else maxSend
+        // the From address's Kaspa on a sale from one of K's addresses
+        val available: String? = if (asksSaleSource) swap.saleFromKasSompi?.let { KaspaUnit.amount(it) } else null
+        val maxHere = if (asksSaleSource) swap.saleMaxSompi else null
         SwapAmountCard(
             label = stringResource(R.string.buysell_you_pay),
             coin = swap.fromCoin,
@@ -986,63 +782,10 @@ private fun SwapFormPage(
             }) else null,
         )
 
-        // Why Max on a buy is less than the balance (owner, 2026-11-24: "max does not actually
-        // pull"): what stays behind, and what it's for.
-        val fromKas = swap.kusdtFromKasSompi
-        val fromLabel = swap.kusdtTarget?.label ?: stringResource(R.string.send_this_address)
         if (asksSaleSource) SwapSaleSourceNote(swap)
-        else when (swapFormKasNote(swap.isKusdt, swap.kasIsSendSide, fromKas, lacksKusdt)) {
-            SwapFormKasNote.CANT_BUY -> SwapRedNote(
-                // the address can't cover what a buy keeps back: said plainly, in red (iOS
-                // 09c9e601), not just a Max that isn't there
-                stringResource(
-                    R.string.swap09c_buy_needs_more,
-                    fromLabel,
-                    KaspaUnit.amount(fromKas ?: 0L),
-                    KaspaUnit.amount(SwapService.kasKeptForBuy),
-                ),
-            )
-            SwapFormKasNote.NO_KUSDT -> Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                SwapRedNote(
-                    stringResource(if (kusdtLastError == null) R.string.swap4ad_no_kusdt else R.string.swap4ad_couldnt_check_kusdt),
-                )
-                val haptic = rememberHaptics()
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .height(46.dp)
-                        .clip(CircleShape)
-                        .background(KaspaTeal)
-                        .clickable {
-                            haptic(IosHaptic.IMPACT_LIGHT)
-                            focusManager.clearFocus()
-                            onBuyKusdt()
-                        },
-                ) {
-                    Text(stringResource(R.string.kp_buy_kusdt), color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                }
-            }
-            SwapFormKasNote.MAX_KEEPS_BACK -> Text(
-                stringResource(
-                    R.string.swap_max_keeps_back,
-                    KaspaUnit.amount(SwapService.kasKeptForBuy),
-                    KaspaUnit.amount(WalletToken.KUSDT.kasPerCoinSompi),
-                    KaspaUnit.amount(SwapService.FEE_KEPT_FOR_BUY),
-                ),
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            )
-            SwapFormKasNote.NONE -> Unit
-        }
 
         // the arrows between the two amounts: the other way round (iOS 5d9bb760 `flipButton`)
-        if (swapMode != null) {
+        if (isSwap) {
             val haptic = rememberHaptics()
             val flipLabel = stringResource(R.string.swap_direction)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -1070,8 +813,6 @@ private fun SwapFormPage(
             amountText = swap.receiveAmountText,
             isQuoting = swap.editedSide == SwapService.AmountSide.SEND && loading,
             onAmountChange = { swap.typeReceiveAmount(it) },
-            // Trestly's pool quotes from what you send: "You Get" is its answer
-            editable = !swap.isKusdt,
             onCoinTap = onCoinTap?.let { tap -> { tap(SwapCoinSide.GET) } },
         )
 
@@ -1108,12 +849,11 @@ private fun SwapFormPage(
             Text(rateText(swap), color = if (failed) SwapRed else colors.textSecondary, fontSize = 12.sp)
         }
 
-        // why the swap made here didn't go (iOS 46bde0ad, audit 2026-12-01-2 M1); Other Cryptos into
-        // Kaspa makes its exchange on the next step, which says it there
-        if (swapMode != SwapMode.OTHER || asksSaleSource) SwapFailureNote(swap)
+        // why the swap made here didn't go (iOS 46bde0ad, audit 2026-12-01-2 M1); Swap into Kaspa
+        // makes its exchange on the next step, which says it there
+        if (!isSwap || asksSaleSource) SwapFailureNote(swap)
 
-        // Buy Kaspa / Sell Kaspa: a ChangeNOW order goes on to its deposit screen; a kUSDT one
-        // asks for approval first.
+        // Buy Kaspa / Sell Kaspa / Swap: the exchange goes on to its deposit screen.
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -1126,13 +866,13 @@ private fun SwapFormPage(
                     onSwap()
                 },
         ) {
-            // into Kaspa, Other Cryptos' Swap only moves on: its spinner is on the next step's button
-            if (isBusy && (swapMode != SwapMode.OTHER || asksSaleSource)) {
+            // into Kaspa, Swap only moves on: its spinner is on the next step's button
+            if (isBusy && (!isSwap || asksSaleSource)) {
                 IosActivityIndicator(modifier = Modifier.size(20.dp), color = Color.Black)
             } else {
                 Text(
                     when {
-                        swapMode != null -> stringResource(R.string.wallet_swap)
+                        isSwap -> stringResource(R.string.wallet_swap)
                         swap.kasIsSendSide -> stringResource(R.string.buysell_sell_kaspa)
                         else -> stringResource(R.string.buysell_buy_kaspa)
                     },
@@ -1143,9 +883,9 @@ private fun SwapFormPage(
             }
         }
 
-        val poweredBy = if (swap.isKusdt) stringResource(R.string.swap_powered_by_trestly) else stringResource(R.string.swap_powered_by_changenow)
+        // ChangeNOW's only (iOS cf8b57dd: Trestly's line went with it)
         Text(
-            poweredBy,
+            stringResource(R.string.swap_powered_by_changenow),
             color = KaspaTeal,
             fontSize = 12.sp,
             textDecoration = TextDecoration.Underline,
@@ -1154,8 +894,7 @@ private fun SwapFormPage(
                 .fillMaxWidth()
                 .padding(top = 4.dp)
                 .clickable {
-                    val url = if (swap.isKusdt) trestlyTermsUrl(context) else CHANGENOW_TERMS_SHORT_URL
-                    try { uriHandler.openUri(url) } catch (e: Exception) {}
+                    try { uriHandler.openUri(CHANGENOW_TERMS_SHORT_URL) } catch (e: Exception) {}
                 },
         )
     }
@@ -1175,7 +914,7 @@ private fun SwapAmountCard(
     editable: Boolean = true,
     onMaxTap: (() -> Unit)? = null,
     available: String? = null,
-    /** Other Cryptos: the coin on this side is picked here (iOS 5d9bb760, owner 2026-12-01). */
+    /** Swap: the coin on this side is picked here (iOS 5d9bb760, owner 2026-12-01). */
     onCoinTap: (() -> Unit)? = null,
     /** Under a line at the card's foot: a sale's From row (iOS bbb15042 `showsSaleSource`). */
     footer: (@Composable () -> Unit)? = null,
@@ -1295,7 +1034,7 @@ private fun SwapSaleSourceRow(swap: SwapService, onClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.weight(1f),
         ) {
-            val from = swap.kusdtFrom
+            val from = swap.saleFrom
             when {
                 swap.saleFromAnotherWallet -> Text(
                     stringResource(R.string.swapbb_another_wallet),
@@ -1339,13 +1078,13 @@ private fun SwapSaleSourceRow(swap: SwapService, onClick: () -> Unit) {
  *  where a refund goes when the Kaspa comes from outside K. */
 @Composable
 private fun SwapSaleSourceNote(swap: SwapService) {
-    val from = swap.kusdtFrom
+    val from = swap.saleFrom
     if (swap.saleIsShort && from != null) {
         SwapRedNote(
             stringResource(
                 R.string.swapbb_most_can_send,
                 from.label,
-                KaspaUnit.amount(swap.saleMaxSompi ?: swap.kusdtFromKasSompi ?: 0L),
+                KaspaUnit.amount(swap.saleMaxSompi ?: swap.saleFromKasSompi ?: 0L),
             ),
         )
     } else if (swap.saleFromAnotherWallet) {
@@ -1359,7 +1098,7 @@ private fun SwapSaleSourceNote(swap: SwapService) {
 }
 
 /**
- * Other Cryptos selling Kaspa: where it comes from (iOS bbb15042 `SwapSaleSourceSheet`, owner
+ * Swap selling Kaspa: where it comes from (iOS bbb15042 `SwapSaleSourceSheet`, owner
  * 2026-12-04), from the order's From row. Another Wallet first, then every one of K's addresses
  * holding Kaspa, quantum ones too. [onPick] gets the address, or null for another wallet.
  */
@@ -1368,7 +1107,7 @@ private fun SwapSaleSourceSheet(
     swap: SwapService,
     walletViewModel: WalletViewModel,
     onCancel: () -> Unit,
-    onPick: (TrestlyTarget?) -> Unit,
+    onPick: (SwapAddress?) -> Unit,
 ) {
     val haptic = rememberHaptics()
     val chatting by walletViewModel.address.collectAsState()
@@ -1398,13 +1137,13 @@ private fun SwapSaleSourceSheet(
                 },
             )
             OwnAddressList(
-                selected = swap.kusdtFrom?.address,
+                selected = swap.saleFrom?.address,
                 walletViewModel = walletViewModel,
                 onlyFunded = true,
                 onPick = { source ->
                     when (source) {
-                        SendSource.Chatting -> chatting?.let { onPick(TrestlyTarget(chattingLabel, it, null)) }
-                        is SendSource.Spending -> onPick(TrestlyTarget(source.label, source.address, source.index))
+                        SendSource.Chatting -> chatting?.let { onPick(SwapAddress(chattingLabel, it, null)) }
+                        is SendSource.Spending -> onPick(SwapAddress(source.label, source.address, source.index))
                     }
                 },
             )
@@ -1510,8 +1249,8 @@ private fun rateText(swap: SwapService): String {
 // Swap step by step (iOS 824a30bb, owner 2026-11-26)
 
 /**
- * The coins to pick from (iOS `SwapCoinChoiceList`): kUSDT, then USD Coin and Tether folded by
- * network, then the rest. Pure, so it can be tested.
+ * The coins to pick from (iOS `SwapCoinChoiceList`): USD Coin and Tether folded by network, then
+ * the rest (kUSDT first until Trestly closed, iOS cf8b57dd). Pure, so it can be tested.
  */
 internal object SwapCoinChoices {
     /** Tickers on several networks, folded into one row that opens in place. */
@@ -1521,7 +1260,6 @@ internal object SwapCoinChoices {
     fun everyCoin(includingKaspa: Boolean): List<SwapCoin> {
         val list = ArrayList<SwapCoin>()
         if (includingKaspa) list += SwapCoin.KAS
-        list += SwapCoin.KUSDT
         for (ticker in listOf("usdc", "usdt")) list += SwapCoin.CURATED.filter { it.ticker == ticker }
         list += SwapCoin.CURATED.filter { groupNames[it.ticker] == null }
         return list
@@ -1555,8 +1293,8 @@ internal object SwapCoinChoices {
         return out
     }
 
-    /** The coin's symbol under its name: "kUSDT", else the ticker in capitals. */
-    fun symbol(coin: SwapCoin): String = if (coin.isTrestly) "kUSDT" else coin.ticker.uppercase()
+    /** The coin's symbol under its name: the ticker in capitals. */
+    fun symbol(coin: SwapCoin): String = coin.ticker.uppercase()
 }
 
 /** A screen of coins to pick from: what to pay with (Buy) or what to get (Sell). Search once the
@@ -1566,8 +1304,7 @@ private fun SwapCoinChoiceList(
     question: String,
     coins: List<SwapCoin>,
     onPick: (SwapCoin) -> Unit,
-    /** Under the question: why a coin isn't offered (Sell, from the Chatting Address: no kUSDT;
-     *  iOS 09c9e601). */
+    /** Under the question: a note about the coins offered. */
     footnote: String? = null,
 ) {
     val colors = LocalAppColors.current
@@ -1680,122 +1417,15 @@ private fun SwapCoinChoiceRow(coin: SwapCoin, indent: Boolean, onClick: () -> Un
     }
 }
 
-// Which address kUSDT is bought on (iOS 09c9e601)
-
-/** One address on Buy kUSDT's address step: its KAS, its quantum tag, and whether it can be picked
- *  ([blocked]: a quantum address, where kUSDT can't be held). */
-internal data class SellFromChoice(
-    val target: TrestlyTarget,
-    val kasSompi: Long,
-    val quantum: QuantumProtection? = null,
-    val blocked: Boolean = false,
-) {
-    val id: String get() = target.address
-}
-
-/**
- * The addresses the step lists (iOS 09c9e601 `SwapSellFromStep.choices`, efebfbf2): every regular
- * address holding Kaspa or kUSDT, hidden ones too, then the Chatting Address (allowed if picked,
- * owner 2026-11-28, but not where to look first), then the quantum ones holding Kaspa, so nothing
- * with a balance is missing ([spentQuantum]: those whose key a spend revealed). Pure, for tests.
- */
-internal fun sellFromChoices(
-    chatting: String?,
-    chattingLabel: String,
-    chattingKasSompi: Long,
-    entries: List<WalletService.SpendingAddressEntry>,
-    held: List<TokenHolding>,
-    spentQuantum: Set<String>,
-): List<SellFromChoice> {
-    fun units(address: String): Long = held.firstOrNull { it.address.equals(address, ignoreCase = true) }?.units ?: 0L
-    val list = ArrayList<SellFromChoice>()
-    val chattingChoice = chatting?.let {
-        SellFromChoice(TrestlyTarget(chattingLabel, it, null, held.firstOrNull { h -> h.isChatting }?.units ?: 0L), chattingKasSompi)
-    }
-    for (entry in entries) {
-        if (entry.isQuantum) continue
-        val u = units(entry.address)
-        if (entry.balanceSompi <= 0 && u <= 0) continue
-        list += SellFromChoice(TrestlyTarget(entry.displayLabel, entry.address, entry.index, u), entry.balanceSompi)
-    }
-    if (chattingChoice != null) list += chattingChoice
-    for (entry in entries) {
-        if (!entry.isQuantum || entry.balanceSompi <= 0) continue
-        val spent = entry.address in spentQuantum
-        list += SellFromChoice(
-            TrestlyTarget(entry.displayLabel, entry.address, entry.index, 0L),
-            entry.balanceSompi,
-            quantum = if (spent) QuantumProtection.REVEALED_WITH_FUNDS else QuantumProtection.PROTECTED,
-            blocked = true,
-        )
-    }
-    return list
-}
-
 /** Opening Swap at [start] clears the address picked for an earlier swap (release audit
- *  2026-11-29 N2, iOS e0ecf6ec): a new Buy or Swap starts with nothing picked. FORM keeps it
- *  (prepareKusdtSell set it); HISTORY doesn't use it. Pure, for tests. */
+ *  2026-11-29 N2, iOS e0ecf6ec): a new Buy or Swap starts with nothing picked; HISTORY doesn't use
+ *  it. Pure, for tests. */
 internal fun swapStartResetsPick(start: SwapStart): Boolean =
-    start == SwapStart.BUY || start == SwapStart.SWAP_KUSDT || start == SwapStart.SWAP_OTHER
+    start == SwapStart.BUY || start == SwapStart.SWAP
 
-/** A pick that can go on (iOS `hasValidPick`, efebfbf2): one of the listed addresses, not a
- *  blocked (quantum) one. */
-internal fun sellFromHasValidPick(choices: List<SellFromChoice>, picked: TrestlyTarget?): Boolean {
-    val target = picked ?: return false
-    return choices.any { it.target.address == target.address && !it.blocked }
-}
-
-/** Nothing picked yet, or a pick no longer listed (iOS `pickDefaultIfNeeded`, efebfbf2): the first
- *  address that can buy (more than what a buy keeps back), else the first that can be picked; null
- *  leaves the pick as it is. For Buy kUSDT that's another address before the Chatting Address
- *  (listed last): [SwapService.kusdtTarget] falls back to the Chatting Address when nothing is
- *  picked, so an unpicked one ([pickedByPerson] false) is never taken as the person's choice. */
-internal fun sellFromDefaultPick(
-    choices: List<SellFromChoice>,
-    picked: TrestlyTarget?,
-    pickedByPerson: Boolean = picked != null,
-): TrestlyTarget? {
-    if (pickedByPerson && sellFromHasValidPick(choices, picked)) return null
-    val usable = choices.filter { !it.blocked }
-    return (usable.firstOrNull { it.kasSompi > SwapService.kasKeptForBuy } ?: usable.firstOrNull())?.target
-}
-
-/** Whether the order has a From row (iOS bbb15042 `asksSaleSource`): Other Cryptos selling Kaspa.
- *  Pure, for tests. */
-internal fun swapAsksSaleSource(swapMode: SwapMode?, isCoinSale: Boolean): Boolean =
-    swapMode == SwapMode.OTHER && isCoinSale
-
-/** Sell's coin step offers kUSDT from any regular address, the Chatting Address too, never a
- *  quantum one (iOS efebfbf2 `sellCoinScreen`: kUSDT can't be held there). */
-internal fun sellForKusdtAllowed(from: TrestlyTarget?): Boolean {
-    val target = from ?: return false
-    val index = target.spendingIndex ?: return true
-    return !WalletManager.isQuantumIndex(index)
-}
-
-/** The note under "You Pay" on a sale (iOS 09c9e601 `formScreen`). */
-internal enum class SwapFormKasNote { NONE, CANT_BUY, NO_KUSDT, MAX_KEEPS_BACK }
-
-/** Which note: buying kUSDT from an address that can't cover what a buy keeps back says so in red;
- *  buying Kaspa with kUSDT from an address holding none ([lacksKusdt], iOS 4ada9c85) says so in
- *  red with Buy kUSDT under it; else a kUSDT buy explains why Max is less than the balance. A
- *  ChangeNOW sale has its own note ([SwapSaleSourceNote]). */
-internal fun swapFormKasNote(
-    isKusdt: Boolean,
-    kasIsSendSide: Boolean,
-    fromKasSompi: Long?,
-    lacksKusdt: Boolean = false,
-): SwapFormKasNote = when {
-    isKusdt && kasIsSendSide && fromKasSompi != null && fromKasSompi <= SwapService.kasKeptForBuy -> SwapFormKasNote.CANT_BUY
-    lacksKusdt -> SwapFormKasNote.NO_KUSDT
-    isKusdt && kasIsSendSide -> SwapFormKasNote.MAX_KEEPS_BACK
-    else -> SwapFormKasNote.NONE
-}
-
-/** Buying Kaspa with kUSDT from an address that holds none, once its balance is known (iOS
- *  4ada9c85 `lacksKusdtToPay`): Buy Kaspa stays off, and Buy kUSDT is offered. */
-internal fun lacksKusdtToPay(isKusdt: Boolean, kasIsSendSide: Boolean, holdingsKnown: Boolean, fromUnits: Long): Boolean =
-    isKusdt && !kasIsSendSide && holdingsKnown && fromUnits == 0L
+/** Whether the order has a From row (iOS bbb15042 `asksSaleSource`): Swap selling Kaspa. Pure,
+ *  for tests. */
+internal fun swapAsksSaleSource(isSwap: Boolean, isCoinSale: Boolean): Boolean = isSwap && isCoinSale
 
 /** The order's Swap needs the payout address when the coin bought goes elsewhere (iOS 46bde0ad
  *  `hasPayoutAddress`, audit 2026-12-01-2 M1). Pure, for tests. */
@@ -1814,300 +1444,17 @@ private fun SwapRedNote(text: String) {
     )
 }
 
-/**
- * Buying kUSDT, or swapping on one address: which address the Kaspa goes from, before the order
- * (iOS 09c9e601 `SwapSellFromStep`). The kUSDT lands on that same address. Regular addresses holding
- * Kaspa or kUSDT, hidden ones too, the Chatting Address last; funded quantum ones are listed but
- * can't be picked, and one that can't buy says so in red. The saved list shows at once, the node's
- * replaces it.
- */
-@Composable
-private fun SwapSellFromStep(
-    swap: SwapService,
-    viewModel: SwapViewModel,
-    walletViewModel: WalletViewModel,
-    /** Swap > kUSDT (iOS 5d9bb760): the same regular addresses, asked as the address the swap is
-     *  made on, either way round. */
-    kusdtSwap: Boolean = false,
-    onContinue: () -> Unit,
-) {
-    val colors = LocalAppColors.current
-    val haptic = rememberHaptics()
-    val chatting by walletViewModel.address.collectAsState()
-    val chattingKas by walletViewModel.balanceSompi.collectAsState()
-    val entries by walletViewModel.manageAddresses.collectAsState()
-    val holdingsByToken by viewModel.tokenWallet.holdingsFlow.collectAsState()
-    val held = remember(holdingsByToken) { viewModel.tokenWallet.holdings(WalletToken.KUSDT) }
-    // funded quantum addresses whose key a spend revealed, worked out once per list (audit
-    // 2026-11-28 L12: a lookup per row on every redraw)
-    val spentQuantum = remember(entries) {
-        entries.filter { it.isQuantum && it.balanceSompi > 0 && walletViewModel.isQuantumAddressSpentLocally(it.address) }
-            .map { it.address }.toSet()
-    }
-    var loading by remember { mutableStateOf(true) }
-    val chattingLabel = stringResource(R.string.chatting_address)
-    val choices = remember(chatting, chattingLabel, chattingKas, entries, held, spentQuantum) {
-        sellFromChoices(chatting, chattingLabel, chattingKas, entries, held, spentQuantum)
-    }
-    val latestChoices by rememberUpdatedState(choices)
-    // Only a tap on a row makes the pick the person's (iOS efebfbf2 + 09c9e601 `pickedByPerson`,
-    // release audit 2026-11-29 N1): a default picked before the list came in (the Chatting
-    // Address alone) is picked again once an address that can pay is listed. A default pick
-    // leaves the flag as it is, as iOS's does.
-    fun pickDefaultIfNeeded() {
-        sellFromDefaultPick(latestChoices, swap.kusdtTarget, pickedByPerson = swap.kusdtFromPickedByPerson)
-            ?.let { swap.chooseKusdtFrom(it, byPerson = swap.kusdtFromPickedByPerson) }
-    }
-    LaunchedEffect(Unit) {
-        // the saved list first, as iOS's cachedSpendingAddressList(), so the first default pick
-        // already sees every address with a balance (release audit 2026-11-29 N1)
-        walletViewModel.seedManageAddressesFromSnapshot()
-        // only the addresses that matter, not every revealed one (audit 2026-11-28 M6)
-        launch { viewModel.tokenWallet.refreshIfStale() }
-        if (!(RecentAddressListLoad.isFresh(chatting) && entries.isNotEmpty())) {
-            walletViewModel.loadManageAddressesAndAwait()
-            RecentAddressListLoad.loaded(chatting)
-        }
-        loading = false
-    }
-    // the list (or the kUSDT on it) came in: a pick no longer listed is replaced
-    LaunchedEffect(choices, loading) { if (!loading || choices.isNotEmpty()) pickDefaultIfNeeded() }
-    val canContinue = sellFromHasValidPick(choices, swap.kusdtTarget)
-
-    Column(Modifier.fillMaxSize()) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-        ) {
-            SendStepQuestion(
-                stringResource(
-                    when {
-                        kusdtSwap -> R.string.swap_which_address_swap_with
-                        else -> R.string.swap09c_which_pays_kusdt
-                    },
-                ),
-            )
-            Text(
-                stringResource(
-                    when {
-                        kusdtSwap -> R.string.swap_kusdt_both_land
-                        else -> R.string.swap09c_kusdt_lands_same
-                    },
-                ),
-                color = colors.textSecondary,
-                fontSize = 15.sp,
-            )
-            choices.forEach { choice ->
-                key(choice.id) {
-                    SellFromRow(
-                        choice = choice,
-                        isPicked = !choice.blocked && choice.target.address == swap.kusdtTarget?.address,
-                    ) {
-                        haptic(IosHaptic.IMPACT_LIGHT)
-                        swap.chooseKusdtFrom(choice.target)
-                    }
-                }
-            }
-            if (loading) {
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                    IosActivityIndicator(modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-        SwapBottomButton(
-            text = stringResource(R.string.continue_label),
-            enabled = canContinue,
-            modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp),
-        ) {
-            haptic(IosHaptic.IMPACT_LIGHT)
-            onContinue()
-        }
-    }
-}
-
-/**
- * Why the swap or exchange asked for on this step didn't go: over the step's own button, in red
- * (iOS 46bde0ad `SwapFailureNote`, audit 2026-12-01-2 M1: a toast was hidden under the pushed
- * step). Nothing when the last attempt didn't fail.
- */
-@Composable
-private fun SwapFailureNote(swap: SwapService, modifier: Modifier = Modifier) {
-    val state = swap.createSwapState
-    val failed = state.status == SwapService.CreateSwapStatus.FAILED
-    // the message stays while the note fades out
-    var shownMessage by remember { mutableStateOf<String?>(null) }
-    if (failed) shownMessage = state.errorMessage
-    androidx.compose.animation.AnimatedVisibility(
-        visible = failed,
-        enter = fadeIn(tween(200)),
-        exit = fadeOut(tween(200)),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        ) {
-            Icon(Icons.Filled.Warning, contentDescription = null, tint = SwapRed, modifier = Modifier.size(18.dp))
-            Text(
-                shownMessage ?: stringResource(R.string.swap_failed),
-                color = SwapRed,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-/** The most of a Sell / Buy kUSDT row the balance column may take (release audit 2026-11-29 U5). */
-internal const val SELL_FROM_BALANCE_MAX_FRACTION = 0.45f
-
-/** Caps the balance column at [SELL_FROM_BALANCE_MAX_FRACTION] of the width the row offers it
- *  (U5): a Row measures an unweighted child first and gives it all it asks for, so a long exact
- *  balance left the name and address almost nothing. Measured once, no subcomposition. */
-private fun Modifier.sellFromBalanceWidthCap(): Modifier = layout { measurable, constraints ->
-    val capped = if (constraints.hasBoundedWidth) {
-        val max = (constraints.maxWidth * SELL_FROM_BALANCE_MAX_FRACTION).toInt().coerceAtLeast(0)
-        constraints.copy(minWidth = minOf(constraints.minWidth, max), maxWidth = max)
-    } else constraints
-    val placeable = measurable.measure(capped)
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-}
-
-@Composable
-private fun SellFromRow(
-    choice: SellFromChoice,
-    isPicked: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = LocalAppColors.current
-    val shape = RoundedCornerShape(18.dp)
-    val blocked = choice.blocked
-    Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .iosGlass(18.dp, shadowAlpha = 0f)
-            .border(1.5.dp, if (isPicked) KaspaTeal else Color.Transparent, shape)
-            .clickable(enabled = !blocked, onClick = onClick)
-            .semantics { selected = isPicked }
-            .padding(14.dp),
-    ) {
-        // the address dimmed when it can't be picked; the reason below stays full strength
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth().alpha(if (blocked) 0.55f else 1f),
-        ) {
-            Icon(
-                when {
-                    blocked -> Icons.Filled.Lock
-                    isPicked -> Icons.Filled.CheckCircle
-                    else -> Icons.Outlined.Circle
-                },
-                contentDescription = null,
-                tint = if (isPicked) KaspaTeal else colors.textSecondary,
-                modifier = Modifier.size(22.dp),
-            )
-            // the name and address end with "…" when they don't fit (release audit 2026-11-29 U5)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    choice.target.label,
-                    color = colors.textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                choice.quantum?.let { QuantumProtectionTag(it) }
-                Text(
-                    "${choice.target.address.take(10)}...${choice.target.address.takeLast(6)}",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            // the balances, large on the right (owner, 2026-11-28): what's there to sell. At most
-            // 45% of the row, so they don't take the width first: a long balance shrinks
-            // (KachatFitText) rather than squeezing the name out (release audit 2026-11-29 U5).
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.sellFromBalanceWidthCap(),
-            ) {
-                KachatFitText(
-                    "${KaspaUnit.plain(choice.kasSompi)} ${KaspaUnit.symbol}",
-                    color = if (choice.kasSompi > 0) colors.textPrimary else colors.textSecondary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (choice.quantum == null) {
-                    Text(
-                        TokenAmount.amount(choice.target.units, WalletToken.KUSDT),
-                        color = colors.textSecondary,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        if (blocked) {
-            BlockedAddressNote(stringResource(R.string.swap09c_quantum_cant_sell))
-        } else if (choice.kasSompi <= SwapService.kasKeptForBuy) {
-            // too little Kaspa to buy kUSDT here (it keeps 1.8 KAS back): red, before it's picked
-            Text(
-                stringResource(R.string.swap09c_row_needs_more, KaspaUnit.amount(SwapService.kasKeptForBuy)),
-                color = SwapRed,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-/**
- * Buying with kUSDT, where it pays from and the Kaspa lands (iOS `SwapDestinationStep.kusdtChoices`):
- * the Chatting Address, then every other address holding kUSDT, most first. Pure, for tests.
- */
-internal fun kusdtDestinationChoices(
-    chatting: String?,
-    chattingLabel: String,
-    held: List<TokenHolding>,
-    label: (TokenHolding) -> String,
-): List<TrestlyTarget> {
-    val list = ArrayList<TrestlyTarget>()
-    if (chatting != null) list += TrestlyTarget(chattingLabel, chatting, null, held.firstOrNull { it.isChatting }?.units ?: 0L)
-    held.filter { !it.isChatting && it.units > 0 }.sortedByDescending { it.units }.forEach { holding ->
-        list += TrestlyTarget(label(holding), holding.address, holding.spendingIndex, holding.units)
-    }
-    return list
-}
-
-/** "Where should your Kaspa land?" after the kUSDT lookup (iOS 4ada9c85
- *  `pickHoldingAddressIfNeeded`): the picked address holds no kUSDT but another does, so the one
- *  holding most; null to leave the pick as it is. Pure, for tests. */
-internal fun mostKusdtPick(choices: List<TrestlyTarget>, pickedAddress: String?): TrestlyTarget? {
-    val pickedUnits = if (pickedAddress == null) 0L else choices.firstOrNull { it.address == pickedAddress }?.units ?: 0L
-    if (pickedUnits != 0L) return null
-    return choices.filter { it.units > 0 }.maxByOrNull { it.units }
-}
-
-/** The "where" step's Continue: always for kUSDT and a fresh address; under Choose an Address,
- *  once one is picked. */
-internal fun swapDestinationCanContinue(isKusdt: Boolean, choosing: Boolean, picked: String?): Boolean =
-    isKusdt || !choosing || picked != null
+/** The "where" step's Continue: always for a fresh address; under Choose an Address, once one is
+ *  picked (iOS cf8b57dd `canContinue`; kUSDT never blocked here before). */
+internal fun swapDestinationCanContinue(choosing: Boolean, picked: String?): Boolean =
+    !choosing || picked != null
 
 /**
  * Buying Kaspa, its own step before the amounts (iOS 824a30bb `SwapDestinationStep`): "Where
  * should your Kaspa land?" Through ChangeNOW: a fresh address (the default: an exchange's coins
  * stay apart from the username and chats) or one picked from the account's addresses
- * ([OwnAddressList], the Chatting Address too). With kUSDT: one of the addresses holding kUSDT,
- * since Trestly's trade pays from an address and lands its Kaspa on the same one.
+ * ([OwnAddressList], the Chatting Address too). (The kUSDT list that was here left with Trestly,
+ * iOS cf8b57dd.)
  */
 @Composable
 private fun SwapDestinationStep(
@@ -2118,7 +1465,7 @@ private fun SwapDestinationStep(
     onChoosingChange: (Boolean) -> Unit,
     picked: String?,
     onPickedChange: (String?) -> Unit,
-    /** The step's button makes the exchange (Swap > Other Cryptos into Kaspa, iOS 5d9bb760): "Swap",
+    /** The step's button makes the exchange (Swap into Kaspa, iOS 5d9bb760): "Swap",
      *  with a spinner while it's being made. */
     executes: Boolean = false,
     onContinue: () -> Unit,
@@ -2126,7 +1473,7 @@ private fun SwapDestinationStep(
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     val chatting by walletViewModel.address.collectAsState()
-    val canContinue = swapDestinationCanContinue(swap.isKusdt, choosing, picked)
+    val canContinue = swapDestinationCanContinue(choosing, picked)
 
     // The pick as the service has it (iOS 46bde0ad, audit 2026-12-01-2 L4): opened to fund the
     // chatting address, or back on this step after choosing an address before, it's Choose an
@@ -2134,35 +1481,12 @@ private fun SwapDestinationStep(
     LaunchedEffect(Unit) {
         // an earlier attempt's failure isn't this one's (M1)
         if (executes) swap.clearSwapFailure()
-        if (!swap.isKusdt && (swap.toChatting || swap.toAddressOverrideIndex != null)) {
+        if (swap.toChatting || swap.toAddressOverrideIndex != null) {
             onChoosingChange(true)
             val address = if (swap.toChatting) walletViewModel.address.value else swap.toAddress.takeIf { it.isNotEmpty() }
             if (address != null) onPickedChange(address)
         }
     }
-    // kUSDT never blocks here (iOS 4ada9c85): the order's Buy Kaspa does, with Buy kUSDT offered
-    // there. The picked address holding none while another holds some: the one holding most.
-    val chattingLabelText = stringResource(R.string.chatting_address)
-    LaunchedEffect(swap.isKusdt) {
-        if (!swap.isKusdt) return@LaunchedEffect
-        val tokenWallet = viewModel.tokenWallet
-        tokenWallet.refreshIfStale(everyAddress = true)
-        if (!swap.isKusdt) return@LaunchedEffect
-        val held = tokenWallet.holdings(WalletToken.KUSDT)
-        val labels = withContext(Dispatchers.Default) { held.associate { it.id to tokenWallet.label(it) } }
-        val choices = kusdtDestinationChoices(walletViewModel.address.value, chattingLabelText, held) { labels[it.id] ?: it.address }
-        val best = mostKusdtPick(choices, swap.kusdtTarget?.address) ?: return@LaunchedEffect
-        swap.chooseKusdtFrom(if (best.spendingIndex == null) null else best, byPerson = false)
-    }
-    // an address picked on another step (Sell's, possibly quantum) that this list doesn't offer
-    // never carries into the trade (iOS 09c9e601, audit 2026-11-28 M5)
-    LaunchedEffect(Unit) {
-        if (!swap.isKusdt) return@LaunchedEffect
-        val target = swap.kusdtTarget ?: return@LaunchedEffect
-        val offered = kusdtDestinationChoices(walletViewModel.address.value, "", viewModel.tokenWallet.holdings(WalletToken.KUSDT)) { it.address }
-        if (offered.none { it.address == target.address }) swap.resetPickedAddress()
-    }
-
     val busy = executes && swap.createSwapState.status == SwapService.CreateSwapStatus.CREATING
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -2175,85 +1499,36 @@ private fun SwapDestinationStep(
                 .padding(16.dp),
         ) {
             SendStepQuestion(stringResource(R.string.buysell_where_land))
-            if (swap.isKusdt) {
-                val tokenWallet = viewModel.tokenWallet
-                val holdingsByToken by tokenWallet.holdingsFlow.collectAsState()
-                val held = remember(holdingsByToken) { tokenWallet.holdings(WalletToken.KUSDT) }
-                var labels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-                LaunchedEffect(held) {
-                    labels = withContext(Dispatchers.Default) { held.associate { it.id to tokenWallet.label(it) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                SelectablePill(stringResource(R.string.pr_fresh_address), selected = !choosing, modifier = Modifier.weight(1f)) {
+                    onChoosingChange(false)
+                    onPickedChange(null)
+                    swap.useFreshToAddress()
                 }
-                val chattingLabel = stringResource(R.string.chatting_address)
-                val choices = remember(chatting, held, labels, chattingLabel) {
-                    kusdtDestinationChoices(chatting, chattingLabel, held) { labels[it.id] ?: it.address }
+                SelectablePill(stringResource(R.string.pr_choose_an_address), selected = choosing, modifier = Modifier.weight(1f)) {
+                    onChoosingChange(true)
                 }
-                Text(stringResource(R.string.buysell_kusdt_one_address), color = colors.textSecondary, fontSize = 15.sp)
-                choices.forEach { choice ->
-                    val isPicked = choice.address == swap.kusdtTarget?.address
-                    val shape = RoundedCornerShape(18.dp)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .iosGlass(18.dp, shadowAlpha = 0f)
-                            .border(1.5.dp, if (isPicked) KaspaTeal else Color.Transparent, shape)
-                            .clickable {
-                                haptic(IosHaptic.IMPACT_LIGHT)
-                                swap.chooseKusdtFrom(if (choice.spendingIndex == null) null else choice)
-                            }
-                            .padding(14.dp),
-                    ) {
-                        Icon(
-                            if (isPicked) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
-                            contentDescription = null,
-                            tint = if (isPicked) KaspaTeal else colors.textSecondary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(choice.label, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "${choice.address.take(14)}...${choice.address.takeLast(8)}",
-                                color = colors.textSecondary,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                            Text(TokenAmount.amount(choice.units, WalletToken.KUSDT), color = colors.textSecondary, fontSize = 12.sp)
+            }
+            if (choosing) {
+                OwnAddressList(
+                    selected = picked,
+                    walletViewModel = walletViewModel,
+                    onPick = { source ->
+                        when (source) {
+                            SendSource.Chatting -> swap.useChattingToAddress()
+                            is SendSource.Spending -> swap.selectToSpendingAddress(source.index)
                         }
-                    }
-                }
+                        onPickedChange(source.address(chatting))
+                    },
+                )
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    SelectablePill(stringResource(R.string.pr_fresh_address), selected = !choosing, modifier = Modifier.weight(1f)) {
-                        onChoosingChange(false)
-                        onPickedChange(null)
-                        swap.useFreshToAddress()
-                    }
-                    SelectablePill(stringResource(R.string.pr_choose_an_address), selected = choosing, modifier = Modifier.weight(1f)) {
-                        onChoosingChange(true)
-                    }
-                }
-                if (choosing) {
-                    OwnAddressList(
-                        selected = picked,
-                        walletViewModel = walletViewModel,
-                        onPick = { source ->
-                            when (source) {
-                                SendSource.Chatting -> swap.useChattingToAddress()
-                                is SendSource.Spending -> swap.selectToSpendingAddress(source.index)
-                            }
-                            onPickedChange(source.address(chatting))
-                        },
-                    )
-                } else {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth().iosGlass(18.dp, shadowAlpha = 0f).padding(16.dp),
-                    ) {
-                        Text(stringResource(R.string.buysell_fresh_note), color = colors.textSecondary, fontSize = 15.sp)
-                        if (swap.toAddress.isNotEmpty()) {
-                            Text(swap.toAddress, color = colors.textPrimary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-                        }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().iosGlass(18.dp, shadowAlpha = 0f).padding(16.dp),
+                ) {
+                    Text(stringResource(R.string.buysell_fresh_note), color = colors.textSecondary, fontSize = 15.sp)
+                    if (swap.toAddress.isNotEmpty()) {
+                        Text(swap.toAddress, color = colors.textPrimary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
@@ -2318,8 +1593,9 @@ private fun SwapBottomButton(text: String, enabled: Boolean, modifier: Modifier 
 
 /** A coin of a saved swap, by its ticker and network, with its name (iOS `swapCoinFor`). */
 internal fun swapCoinFor(ticker: String, network: String): SwapCoin =
-    (listOf(SwapCoin.KAS, SwapCoin.KUSDT) + SwapCoin.CURATED).firstOrNull { it.ticker == ticker && it.network == network }
-        ?: SwapCoin(ticker, network, ticker.uppercase())
+    (listOf(SwapCoin.KAS) + SwapCoin.CURATED).firstOrNull { it.ticker == ticker && it.network == network }
+        // a past kUSDT swap's coin (iOS cf8b57dd: no longer one of the coins) reads "kUSDT"
+        ?: SwapCoin(ticker, network, SwapTransaction.displayTicker(ticker))
 
 /** Where a ChangeNOW order is, as the deposit screen's status card says it (iOS `statusCard`). */
 internal enum class DepositStage { WAITING, CONFIRMING, EXCHANGING, SENDING, FAILED, REFUNDED, EXPIRED, VERIFYING;
@@ -2702,78 +1978,12 @@ private fun SwapCompleteScreen(service: SwapService, swapId: String, onAddToPort
     }
 }
 
-/**
- * An approved kUSDT trade on its way to Trestly's pool (iOS 9e6d97bf `SwapSendingOverlay`): the
- * send screen's BlockDAG and "Sending…", covering the order so nothing can be tapped twice.
- * Seconds long; the DAG runs only while it shows.
- */
-@Composable
-private fun SwapSendingOverlay(summary: String) {
-    val colors = LocalAppColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            // nothing under it takes a tap
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
-            .semantics(mergeDescendants = true) {}
-            .statusBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        com.kachat.app.ui.screens.BlockDagAnimation(
-            highlight = true,
-            minimumIntervalMs = com.kachat.app.ui.screens.SEND_DAG_FRAME_MS,
-            modifier = Modifier.fillMaxWidth().padding(top = 60.dp).height(200.dp),
-        )
-        Column(
-            modifier = Modifier.padding(horizontal = 32.dp).padding(top = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(stringResource(R.string.swap_sending_title), color = colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            if (summary.isNotEmpty()) {
-                Text(summary, color = KaspaTeal, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            }
-            Text(
-                stringResource(R.string.swap_sending_note),
-                color = colors.textSecondary,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            CircularProgressIndicator(
-                color = colors.textSecondary,
-                strokeWidth = 2.dp,
-                modifier = Modifier.padding(top = 16.dp).size(22.dp),
-            )
-        }
-    }
-}
-
-/** A kUSDT order Trestly's pool took (iOS `SwapSentScreen`): what it says, and Done. */
-@Composable
-private fun SwapSentScreen(message: String, onDone: () -> Unit) {
-    val colors = LocalAppColors.current
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(20.dp),
-    ) {
-        Spacer(Modifier.weight(1f))
-        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = SwapGreen, modifier = Modifier.size(72.dp))
-        Text(stringResource(R.string.buysell_order_sent), color = colors.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(message, color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.weight(1f))
-        SwapBottomButton(text = stringResource(R.string.done), enabled = true, onClick = onDone)
-    }
-}
-
-/** iOS `swapCoinIcon`: kUSDT's token icon, the Kaspa logo, a coin's brand mark (Tangem's art, iOS
- *  ed8f4575), else its ticker in a plain circle. */
+/** iOS `swapCoinIcon`: the Kaspa logo, a coin's brand mark (Tangem's art, iOS ed8f4575), else its
+ *  ticker in a plain circle (a past kUSDT swap's too: its token icon left with Trestly, iOS
+ *  cf8b57dd). */
 @Composable
 internal fun SwapCoinIcon(coin: SwapCoin, size: Dp = 20.dp) {
     when {
-        coin.isTrestly -> TokenIcon(WalletToken.KUSDT, size = size)
         coin.ticker == "kas" -> Image(painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(size))
         else -> {
             val logo = swapCoinLogo(coin.ticker)
@@ -3012,7 +2222,7 @@ private fun SwapHistoryPage(
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(swapSummary(swap), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            // which service ran it: kUSDT swaps go through Trestly's pool on Kaspa
+                            // which service ran it: past kUSDT swaps went through Trestly's pool on Kaspa
                             Text("${swapDate(swap.createdAtMillis)} · ${swapProviderName(swap)}", color = colors.textSecondary, fontSize = 12.sp)
                         }
                         Text(swapStatusName(swap.status), color = swapStatusColor(swap.status), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -3323,27 +2533,16 @@ private const val CHANGENOW_TERMS_SHORT_URL = "https://changenow.io/terms-of-use
 
 private fun changeNowTxUrl(id: String) = "https://changenow.io/exchange/txs/$id"
 
-/** `/terms` on the Trestly site set in Settings > Connection (trestly.io on mainnet). */
-internal fun trestlyTermsUrl(context: android.content.Context): String {
-    val site = try { java.net.URI(TrestlySite.siteUrl(context).trim()) } catch (e: Exception) { null }
-    val scheme = site?.scheme ?: "https"
-    val host = site?.host ?: "trestly.io"
-    val port = site?.port?.takeIf { it > 0 }?.let { ":$it" } ?: ""
-    return "$scheme://$host$port/terms"
-}
-
 /**
- * iOS `SwapAgreementsView` ("Before You Swap"): shown before Swap opens until both are accepted on
- * this account. ChangeNOW's for coins on other networks and Trestly's for kUSDT, each a third party
- * K doesn't run, each with its terms and its own checkbox; Continue unlocks when both are checked.
+ * iOS `SwapAgreementsView` ("Before You Swap"): shown before Swap opens until it's accepted on this
+ * account. ChangeNOW's, a third party K doesn't run, with its terms and a checkbox; Continue
+ * unlocks once it's checked. (Trestly's card was beside it until Trestly closed, iOS cf8b57dd.)
  */
 @Composable
 private fun SwapAgreementsPage(onCancel: () -> Unit, onAccept: () -> Unit) {
     val colors = LocalAppColors.current
-    val context = LocalContext.current
     var changeNowChecked by rememberSaveable { mutableStateOf(false) }
-    var trestlyChecked by rememberSaveable { mutableStateOf(false) }
-    val ready = changeNowChecked && trestlyChecked
+    val ready = changeNowChecked
 
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
         IosSheetNavBar(
@@ -3354,7 +2553,7 @@ private fun SwapAgreementsPage(onCancel: () -> Unit, onAccept: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
         ) {
-            Text(stringResource(R.string.swap_agreements_intro), color = colors.textSecondary, fontSize = 15.sp)
+            Text(stringResource(R.string.swapcf8b_agreements_intro), color = colors.textSecondary, fontSize = 15.sp)
             AgreementCard(
                 title = "ChangeNOW",
                 subtitle = stringResource(R.string.swap_coins_on_other_networks),
@@ -3365,17 +2564,6 @@ private fun SwapAgreementsPage(onCancel: () -> Unit, onAccept: () -> Unit) {
                 checkboxText = stringResource(R.string.swap_changenow_checkbox),
                 checked = changeNowChecked,
                 onToggle = { changeNowChecked = !changeNowChecked },
-            )
-            AgreementCard(
-                title = "Trestly",
-                subtitle = stringResource(R.string.swap_kusdt_on_kaspa),
-                icon = { TokenIcon(WalletToken.KUSDT, size = 30.dp) },
-                text = stringResource(R.string.swap_trestly_agreement),
-                termsTitle = stringResource(R.string.swap_read_trestly_terms),
-                termsUrl = remember { trestlyTermsUrl(context) },
-                checkboxText = stringResource(R.string.swap_trestly_checkbox),
-                checked = trestlyChecked,
-                onToggle = { trestlyChecked = !trestlyChecked },
             )
         }
         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -3453,3 +2641,38 @@ private fun AgreementCard(
         }
     }
 }
+/**
+ * Why the swap or exchange asked for on this step didn't go: over the step's own button, in red
+ * (iOS 46bde0ad `SwapFailureNote`, audit 2026-12-01-2 M1: a toast was hidden under the pushed
+ * step). Nothing when the last attempt didn't fail.
+ */
+@Composable
+private fun SwapFailureNote(swap: SwapService, modifier: Modifier = Modifier) {
+    val state = swap.createSwapState
+    val failed = state.status == SwapService.CreateSwapStatus.FAILED
+    // the message stays while the note fades out
+    var shownMessage by remember { mutableStateOf<String?>(null) }
+    if (failed) shownMessage = state.errorMessage
+    androidx.compose.animation.AnimatedVisibility(
+        visible = failed,
+        enter = fadeIn(tween(200)),
+        exit = fadeOut(tween(200)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        ) {
+            Icon(Icons.Filled.Warning, contentDescription = null, tint = SwapRed, modifier = Modifier.size(18.dp))
+            Text(
+                shownMessage ?: stringResource(R.string.swap_failed),
+                color = SwapRed,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+

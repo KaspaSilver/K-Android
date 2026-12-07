@@ -47,6 +47,8 @@ class KaspaGiftManager @Inject constructor(
     private val walletService: dagger.Lazy<WalletService>,
     /** Opened notices (iOS d866f750 `GiftLinkWatch`). */
     private val giftLinkWatch: dagger.Lazy<GiftLinkWatch>,
+    /** The gift in the giver's chat (iOS 0e2946a6). */
+    private val giftRequestChat: dagger.Lazy<GiftRequestChat>,
 ) {
     /** [NETWORK]: a gift's address couldn't be checked for history; [NO_ADDRESS]: every one made for it had one (iOS
      *  1e8a5e22, audit 2026-12-06 L13). */
@@ -520,6 +522,20 @@ class KaspaGiftManager @Inject constructor(
                 if (state is KaspaGiftState.Opened) noteOpened(address, isOurs = true)
                 setState(address, state)
             } ?: return txId
+            // whoever gave it joins Chats, with the gift in it, so a thank-you is one tap away (iOS 0e2946a6, owner
+            // 2026-12-07); the giver is in the gift's own script
+            val sentTx = txId
+            if (state is KaspaGiftState.Opened && sentTx != null) {
+                val giver = gift.senderAddress
+                scope.launch {
+                    val amount = "${KaspaUnit.plain(sompi)} ${KaspaUnit.symbol}"
+                    giftRequestChat.get().postNote(
+                        id = sentTx, address = giver,
+                        text = covenantText(R.string.gn0e_sent_you_gift, "Sent you a gift: $amount", amount),
+                        icon = GiftRequestChat.NOTE_GIFT, atMs = System.currentTimeMillis(), accepted = true,
+                    )
+                }
+            }
         } finally {
             synchronized(lock) { _busy.value = _busy.value - address }
         }

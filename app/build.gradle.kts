@@ -72,7 +72,7 @@ val keystoreProperties = Properties().apply {
 // Swap's ChangeNOW key (iOS 518fdc8c: Secrets.xcconfig -> Info.plist ChangeNowAPIKey), built in from
 // the gitignored local.properties (`changenow.api.key=...`) or, on a build machine, the
 // CHANGENOW_API_KEY environment variable. Missing is fine: ChangeNOW coins then say "ChangeNOW swaps
-// aren't available in this build." (kUSDT still swaps through Trestly).
+// aren't available in this build." (Swap is ChangeNOW only since iOS cf8b57dd: kUSDT and Trestly left.)
 val changeNowApiKey: String = Properties().apply {
     val localPropertiesFile = rootProject.file("local.properties")
     if (localPropertiesFile.exists()) {
@@ -110,8 +110,8 @@ android {
         // permanent and per app, and unlike iOS it does NOT reset when versionName changes
         // (4.1's builds ran 35..47). A device will not treat a rebuild as an update unless it
         // moves, so it goes up with every handed-out build too, alongside the build number.
-        val kachatBuildNumber = 9
-        versionCode = 165
+        val kachatBuildNumber = 10
+        versionCode = 166
         versionName = "5.5"
         buildConfigField("int", "KACHAT_BUILD_NUMBER", kachatBuildNumber.toString())
         buildConfigField("String", "CHANGENOW_API_KEY", "\"${changeNowApiKey.replace("\\", "").replace("\"", "")}\"")
@@ -291,8 +291,9 @@ dependencies {
     // Per-app language switching (AppCompatDelegate.setApplicationLocales) - the modern,
     // Google-recommended API, native on API 33+ and backported below it via this dependency.
     implementation(libs.androidx.appcompat)
-    // WebViewCompat (document-start scripts, web message listeners): every kUSDT send and the
-    // Trestly browser run through it (iOS 148a5331's KusdtCore and Trestly).
+    // WebViewCompat (document-start scripts, web message listeners): the in-app browser's site
+    // wallet (KaChatSiteWallet) runs through it. kUSDT's builder and the Trestly browser used it
+    // too until they left (iOS cf8b57dd).
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

@@ -1399,7 +1399,7 @@ class NodePoolManager @Inject constructor(
          *  most one of the two can land. */
         spent: List<Outpoint> = emptyList(),
         /** When its outcome is unknown, its coins are remembered
-         *  ([com.kachat.app.services.tokens.UnknownOutcomeOutpoints]) so the next send from them -
+         *  ([com.kachat.app.services.UnknownOutcomeOutpoints]) so the next send from them -
          *  kUSDT, or since iOS 5d9bb760 (audit 2026-12-01 M1) KAS too - spends one again. */
         rememberUnknownOutcome: Boolean = true,
         /** Whether K computed [expectedTxId] itself (or checked it against its own hash of the
@@ -1436,7 +1436,7 @@ class NodePoolManager @Inject constructor(
             // spends one of them again and at most one of the two can land (iOS 5b7c772c, 5d9bb760
             // `markUnknownOutcome`)
             if (rememberUnknownOutcome && e is SendOutcomeUnknownException) {
-                com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.mark(spent)
+                com.kachat.app.services.UnknownOutcomeOutpoints.shared.mark(spent)
             }
             throw e
         }

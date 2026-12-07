@@ -507,8 +507,8 @@ fun PaymentDetailSheet(
     val clipboard = LocalClipboardManager.current
     val isSent = message.direction == "sent"
     val parts = remember(message.plaintextBody) { parsePaymentCardParts(message.plaintextBody) }
-    // A kUSDT payment shows its token, never KAS (iOS 5b7c772c).
-    val token = remember(message.plaintextBody) { com.kachat.app.ui.screens.tokens.paymentCardToken(message.plaintextBody) }
+    // A kUSDT payment saved before kUSDT left shows its symbol and a plain $ mark, never KAS (iOS cf8b57dd).
+    val token = remember(message.plaintextBody) { com.kachat.app.ui.screens.tokens.paymentCardTokenSymbol(message.plaintextBody) }
     val isOnChain = !message.id.startsWith("pending_") &&
         message.deliveryStatus != "pending" && message.deliveryStatus != "failed"
 
@@ -537,7 +537,7 @@ fun PaymentDetailSheet(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (token != null) {
-                            com.kachat.app.ui.screens.tokens.TokenIcon(token, size = 40.dp)
+                            com.kachat.app.ui.screens.tokens.LegacyTokenPaymentIcon(size = 40.dp)
                         } else {
                             Icon(
                                 painterResource(R.drawable.ic_kaspa_logo),
@@ -555,7 +555,7 @@ fun PaymentDetailSheet(
                         if (parts != null) {
                             // iOS: one line, shrinking to 0.6 before it is cut.
                             KachatFitText(
-                                "${parts.first} ${token?.symbol ?: KaspaUnit.symbol}",
+                                "${parts.first} ${token ?: KaspaUnit.symbol}",
                                 color = colors.textPrimary,
                                 fontSize = 34.sp,
                                 fontWeight = FontWeight.Bold,

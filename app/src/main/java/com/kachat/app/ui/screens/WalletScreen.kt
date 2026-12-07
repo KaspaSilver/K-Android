@@ -12,7 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -38,7 +38,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.kachat.app.R
 import com.kachat.app.services.covenants.MoneyRulesRoute
-import com.kachat.app.services.tokens.WalletToken
 import com.kachat.app.ui.components.FloatingActionItem
 import com.kachat.app.ui.components.FloatingActionMenu
 import com.kachat.app.ui.screens.covenants.CovenantCapsule
@@ -47,9 +46,6 @@ import com.kachat.app.ui.screens.covenants.quietly
 import com.kachat.app.ui.screens.portfolio.PortfolioRoutes
 import com.kachat.app.ui.screens.portfolio.WalletPriceCard
 import com.kachat.app.ui.screens.portfolio.walletPortfolioValueText
-import com.kachat.app.ui.screens.tokens.BuyKaspaScreen
-import com.kachat.app.ui.screens.tokens.BuyKaspaStatus
-import com.kachat.app.ui.screens.tokens.DebitCardBuy
 import com.kachat.app.ui.screens.tokens.SendAssetChooser
 import com.kachat.app.ui.screens.tokens.SwapCover
 import com.kachat.app.ui.screens.tokens.SwapScreen
@@ -61,7 +57,6 @@ import com.kachat.app.viewmodels.ChatViewModel
 import com.kachat.app.viewmodels.ColdStorageViewModel
 import com.kachat.app.viewmodels.KasPriceViewModel
 import com.kachat.app.viewmodels.PortfolioViewModel
-import com.kachat.app.viewmodels.TokenViewModel
 import com.kachat.app.viewmodels.WaitingPeriodViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.delay
@@ -80,13 +75,12 @@ private val swapStartProcess: String = java.util.UUID.randomUUID().toString()
 /** Buy / Sell, saved with the process it was opened in. */
 internal fun savedSwapStart(start: SwapStart?, process: String): String = start?.let { "${it.name}@$process" } ?: ""
 
-/** Buy / Sell to reopen from [saved] in [process]. FORM is the kUSDT sell [SwapService] was
- *  prepared with (a singleton's state, gone with a recreated process), so from another process
- *  it comes back closed; the others open from nothing. */
-internal fun restoredSwapStart(saved: String, process: String): SwapStart? {
-    val start = SwapStart.entries.firstOrNull { it.name == saved.substringBefore('@') } ?: return null
-    return start.takeIf { it != SwapStart.FORM || saved.substringAfter('@', "") == process }
-}
+/** Buy / Sell to reopen from [saved]: each opens from nothing, in any process. (FORM, the kUSDT
+ *  sell [SwapService] was prepared with, came back only in its own process; it left with kUSDT,
+ *  iOS cf8b57dd, and a saved FORM or SWAP_KUSDT now restores as closed.) */
+@Suppress("UNUSED_PARAMETER")
+internal fun restoredSwapStart(saved: String, process: String): SwapStart? =
+    SwapStart.entries.firstOrNull { it.name == saved.substringBefore('@') }
 
 private val SwapStartSaver = androidx.compose.runtime.saveable.Saver<SwapStart?, String>(
     save = { savedSwapStart(it, swapStartProcess) },
@@ -96,11 +90,11 @@ private val SwapStartSaver = androidx.compose.runtime.saveable.Saver<SwapStart?,
 /**
  * The Wallet tab (iOS 5b7c772c `WalletView`, laid out as KaPay's Wallet tab): everything this
  * account holds and what you can do with it. Since iOS a512e744 (owner 2026-12-02): Kaspa's price
- * chart up top, then Assets ([WalletAssetsScreen] lists Kaspa, opening Manage Addresses, and kUSDT,
- * opening Manage kUSDT); Backup Hygiene when due; then Portfolio, Cold Storage, Your Usernames and
+ * chart up top, then the Kaspa row ([WalletAssetsRow], opening Manage Addresses since iOS cf8b57dd;
+ * Assets with kUSDT before); Backup Hygiene when due; then Portfolio, Cold Storage, Your Usernames and
  * Buy/Sell History and Covenants as squares, three across (iOS bbb15042; Kaspa Gifts' square gone since iOS cbf88b2d). Send, Receive, Request Payment, Swap and Buy rise out of
  * the Transact pill at the bottom center. Own-address receipts that name no one address land here
- * (MainShell), and a "Received kUSDT" notification opens Manage kUSDT ([WalletViewModel.pendingTokenRoute]).
+ * (MainShell), and so does an old "Received kUSDT" notification (iOS cf8b57dd).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,7 +103,6 @@ fun WalletScreen(
     navController: NavController,
     chatViewModel: ChatViewModel = hiltViewModel(),
     priceViewModel: KasPriceViewModel = hiltViewModel(),
-    tokenViewModel: TokenViewModel = hiltViewModel(),
     /** The price card's and the Portfolio square's; the charts and Portfolio pushed from here share it. */
     portfolioViewModel: PortfolioViewModel = hiltViewModel(),
     /** The Cold Storage square's count; Cold Storage pushed from here shares it. */
@@ -128,27 +121,20 @@ fun WalletScreen(
     var action by remember { mutableStateOf<WalletAction?>(null) }
     /** Wallet's Notifications card, tapped: the list, pushed (iOS 5b7c772c `isPushed`). */
     var showNotifications by remember { mutableStateOf(false) }
-    /** A token a notification named: Manage kUSDT (`TokenManageView`), pushed. */
-    var openToken by remember { mutableStateOf<WalletToken?>(null) }
     /** Buy/Sell History (iOS 824a30bb `swapCover`): the swap screens, full screen, opening where
-     *  this says. An item, not a flag beside a separate start. FORM isn't kept past a recreated
-     *  process: the kUSDT sell it was prepared with lived only in [SwapService] ([SwapStartSaver]). */
+     *  this says. An item, not a flag beside a separate start. */
     var swapStart by rememberSaveable(stateSaver = SwapStartSaver) { mutableStateOf<SwapStart?>(null) }
-    /** Buy's sheet (iOS 5d9bb760 `BuyStartSheet`, owner 2026-12-01): the card purchases, going on
-     *  in the sheet. */
-    var showBuyStart by remember { mutableStateOf(false) }
-    /** Swap's sheet (iOS 5d9bb760 `SwapStartSheet`, owner 2026-12-01): kUSDT or Other Cryptos,
-     *  going on in it. */
-    var showSwapStart by remember { mutableStateOf(false) }
-    val cardBuyTracker = com.kachat.app.ui.screens.tokens.rememberCardBuyTracker()
-    // The Wallet tab keeps the order followed (iOS `.task(id: currentWallet)` ensurePolling).
-    LaunchedEffect(address) { cardBuyTracker.ensurePolling() }
+    /** Buy: Buy Kaspa with Crypto (ChangeNOW), in a sheet (iOS cf8b57dd `showBuy`; the debit card
+     *  purchases before). */
+    var showBuy by remember { mutableStateOf(false) }
+    /** Swap: Kaspa with other cryptos (ChangeNOW), in a sheet (iOS cf8b57dd `showSwap`; kUSDT or
+     *  Other Cryptos asked first before). */
+    var showSwap by remember { mutableStateOf(false) }
     // Buy/Sell History's count (iOS 5d9bb760 `SwapHistoryCountText`): the service's history is
     // state, reloaded on an account switch and on every change.
     val swapService = hiltViewModel<com.kachat.app.viewmodels.SwapViewModel>().service
     /** The pull's address sweep is still going (it runs on after the spinner ends). */
     val isScanningAddresses by viewModel.isScanningAddresses.collectAsState()
-    val tokens = tokenViewModel.wallet.tokens
     // Receive's fresh address, warmed (iOS 46bde0ad `ReceiveAddressWarmCache`): decided before the
     // tap, so Receive opens on a code rather than a spinner. Nothing is revealed here; the sheet
     // confirms it once and reveals it only once it's handed out (audit 2026-12-01-2 L9, D5).
@@ -174,16 +160,8 @@ fun WalletScreen(
             viewModel.refreshSpendingAddress()
         }
     }
-    // A tapped "Received kUSDT" notification or Notifications row (iOS `takeTokenRoute`): its
-    // Manage screen, once the tab is on screen.
-    val pendingTokenRoute by viewModel.pendingTokenRoute.collectAsState()
-    LaunchedEffect(pendingTokenRoute) {
-        if (pendingTokenRoute == null) return@LaunchedEffect
-        delay(400L)
-        val id = viewModel.takeTokenRoute() ?: return@LaunchedEffect
-        showNotifications = false
-        openToken = tokens.firstOrNull { it.id == id } ?: WalletToken.KUSDT
-    }
+    // (A tapped "Received kUSDT" notification opened Manage kUSDT here until kUSDT left: it opens
+    // just this tab now, iOS cf8b57dd.)
 
     // A covenant's notification, tapped (iOS bbb15042 `takeRulesRoute`): Covenants, once the tab is on
     // screen and whatever was open on it has gone (audit 2026-12-04 L29). The shell has closed what was
@@ -192,9 +170,8 @@ fun WalletScreen(
     LaunchedEffect(pendingRules) {
         if (!pendingRules) return@LaunchedEffect
         delay(400L)
-        val wasPushed = showNotifications || openToken != null
+        val wasPushed = showNotifications
         showNotifications = false
-        openToken = null
         if (wasPushed) delay(500L)
         // nothing waits after this: taking the route ends this effect
         if (MoneyRulesRoute.pending.compareAndSet(true, false)) {
@@ -209,9 +186,8 @@ fun WalletScreen(
     LaunchedEffect(pendingGifts, pendingGiftRequests) {
         if (!pendingGifts && !pendingGiftRequests) return@LaunchedEffect
         delay(400L)
-        val wasPushed = showNotifications || openToken != null
+        val wasPushed = showNotifications
         showNotifications = false
-        openToken = null
         if (wasPushed) delay(500L)
         // nothing waits after this: taking the route ends this effect. Both taken in one pass, Gift Requests over
         // Kaspa Gifts: taken one at a time, the second's pop in the shell closed the first's screen (audit 2026-12-07 L31).
@@ -223,8 +199,8 @@ fun WalletScreen(
     }
 
     // Pull to refresh (iOS 5b7c772c `scanAndRefresh`, audit #18): the balances are read first and
-    // the spinner ends there; then every address is scanned for what it holds (Kaspa's Discover
-    // and kUSDT's, side by side), shown under the Assets row, and the balances read again.
+    // the spinner ends there; then every address is scanned for what it holds (Kaspa's Discover;
+    // kUSDT's beside it until iOS cf8b57dd), shown under the Kaspa row, and the balances read again.
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
@@ -242,11 +218,10 @@ fun WalletScreen(
     LaunchedEffect(tabReselectSignal) {
         if (tabReselectSignal.second == com.kachat.app.ui.Screen.Wallet.route) {
             showNotifications = false
-            openToken = null
         }
     }
 
-    // What the Assets row is worth keeps to the price card's price, and is fetched again when it's old.
+    // What the Kaspa row is worth keeps to the price card's price, and is fetched again when it's old.
     val cardPrice by portfolioViewModel.currentPriceUsd.collectAsState()
     LaunchedEffect(cardPrice) { priceViewModel.refreshIfStale() }
     val coldAccounts by coldStorageViewModel.accounts.collectAsState()
@@ -278,7 +253,7 @@ fun WalletScreen(
         launch { quietly { waitingPeriodViewModel.manager.run() } }
     }
 
-    // Notifications (Kaspa and kUSDT received), for the Notifications page.
+    // Notifications (Kaspa received), for the Notifications page.
     val notifCenterVm: com.kachat.app.viewmodels.NotificationCenterViewModel = hiltViewModel()
 
     val haptic = com.kachat.app.util.rememberHaptics()
@@ -318,12 +293,11 @@ fun WalletScreen(
                     KachatExpiredNamesBanner(walletAddress = current)
                     // Kaspa's price (iOS a512e744, owner 2026-12-02)
                     WalletPriceCard(portfolioViewModel) { navController.navigate(PortfolioRoutes.PRICE_CHART) }
-                    // One row for everything held (iOS a512e744; a row per asset here before).
+                    // Kaspa, everything held: opens Manage Addresses (iOS cf8b57dd; Assets with kUSDT before)
                     WalletAssetsRow(
                         kaspaSompi = walletKaspaTotal(knownChattingSompi, spendingTotalSompi),
                         priceViewModel = priceViewModel,
-                        tokenViewModel = tokenViewModel,
-                        onOpen = { navController.navigate(WalletRoutes.ASSETS) },
+                        onOpen = { navController.navigate("manage_addresses") },
                     )
                     AnimatedVisibility(visible = isScanningAddresses, enter = fadeIn(), exit = fadeOut()) {
                         Row(
@@ -420,8 +394,8 @@ fun WalletScreen(
 
     // Send, Receive, Request Payment, Swap and Buy, out of one pill at the bottom center (iOS
     // a512e744 `actionsMenu`, owner 2026-12-02; a row of four round buttons and a Request Payment
-    // card before). Swap is kUSDT or other cryptos, either way round; Buy is by debit card, Kaspa or
-    // kUSDT.
+    // card before). Swap and Buy are ChangeNOW's: Kaspa with another coin either way round, and Buy
+    // Kaspa with Crypto (iOS cf8b57dd; kUSDT and the debit card before).
     if (address != null) {
         FloatingActionMenu(
             label = stringResource(R.string.actions),
@@ -429,8 +403,8 @@ fun WalletScreen(
                 FloatingActionItem(stringResource(R.string.wallet_send), Icons.Filled.ArrowUpward) { action = WalletAction.SEND },
                 FloatingActionItem(stringResource(R.string.wallet_receive), Icons.Filled.ArrowDownward) { action = WalletAction.RECEIVE_CHOICE },
                 FloatingActionItem(stringResource(R.string.pr_request_payment), Icons.Outlined.Description) { action = WalletAction.REQUEST },
-                FloatingActionItem(stringResource(R.string.wallet_swap), Icons.Filled.SwapHoriz) { showSwapStart = true },
-                FloatingActionItem(stringResource(R.string.a51wallet_buy_with_debit_card), Icons.Filled.CreditCard) { showBuyStart = true },
+                FloatingActionItem(stringResource(R.string.wallet_swap), Icons.Filled.SwapHoriz) { showSwap = true },
+                FloatingActionItem(stringResource(R.string.buysell_buy), Icons.Filled.ShoppingCart) { showBuy = true },
             ),
             icon = Icons.Filled.SwapVert,
             width = 264.dp,
@@ -449,19 +423,17 @@ fun WalletScreen(
             onBack = { showNotifications = false },
         )
     }
-    // Manage kUSDT, from a notification.
-    TokenManagePage(token = openToken, walletViewModel = viewModel, onBack = { openToken = null })
     SwapCover(start = swapStart, onDismiss = { swapStart = null })
-    // Buy and Swap: a full-height sheet whose choice goes on in the same sheet, as Send's (iOS
-    // 5d9bb760, owner 2026-12-01)
-    if (showBuyStart) {
-        BuyStartSheet(onDismiss = { showBuyStart = false })
+    // Buy and Swap: ChangeNOW, each in a full-height sheet (iOS cf8b57dd). Closed, an exchange still
+    // being made only files itself (SwapScreen lets it go, audit 2026-12-01-2 M2).
+    if (showBuy) {
+        SwapSheet(start = SwapStart.BUY, onDismiss = { showBuy = false })
     }
-    if (showSwapStart) {
-        SwapStartSheet(onDismiss = { showSwapStart = false })
+    if (showSwap) {
+        SwapSheet(start = SwapStart.SWAP, onDismiss = { showSwap = false })
     }
     when (action) {
-        // "What are you sending?" first: Kaspa or a token (iOS 5b7c772c SendAssetChooser).
+        // "What are you sending?" first: Kaspa or a gift (iOS cf8b57dd SendAssetChooser).
         WalletAction.SEND -> SendAssetChooser(
             kaspaTotal = knownChattingSompi?.let { chatting -> spendingTotalSompi?.let { chatting + it } },
             onDismiss = { action = null },
@@ -648,134 +620,17 @@ private fun ReceiveSwitcherSheet(
 }
 
 /**
- * Swap, from the Wallet tab (iOS 5d9bb760 `SwapStartSheet`, owner 2026-12-01): "What do you want to
- * swap?", then the chosen swap slides in within the same sheet, as Send's steps do
- * ([SendAssetChooser]): Kaspa with kUSDT ([SwapStart.SWAP_KUSDT], Trestly on one of your
- * addresses) or Kaspa with Other Cryptos ([SwapStart.SWAP_OTHER], ChangeNOW).
+ * Buy or Swap, from the Wallet tab (iOS cf8b57dd `.sheet { SwapView(start:) }`): ChangeNOW's, in a
+ * full-height sheet. [SwapStart.BUY] is Buy Kaspa with Crypto, [SwapStart.SWAP] Kaspa with another
+ * coin either way round. (Each asked kUSDT, Other Cryptos or the debit card first before Trestly
+ * closed: `SwapStartSheet`, `BuyStartSheet`.)
  */
 @Composable
-private fun SwapStartSheet(onDismiss: () -> Unit) {
-    var start by remember { mutableStateOf<SwapStart?>(null) }
+private fun SwapSheet(start: SwapStart, onDismiss: () -> Unit) {
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = false) { close ->
         // Back closes the sheet (as Swap's cover did); the swap's own steps go back first
         BackHandler(onBack = close)
-        SendStepTransition(
-            step = start,
-            order = { if (it == null) 0 else 1 },
-            modifier = Modifier.fillMaxSize(),
-        ) { shown ->
-            if (shown == null) {
-                StepChoiceSheet(
-                    title = stringResource(R.string.wallet_swap),
-                    question = stringResource(R.string.wallet_swap_question),
-                    onCancel = close,
-                ) {
-                    ActionSheetRow(
-                        icon = com.kachat.app.ui.screens.tokens.rememberKusdtLogoPainter(),
-                        title = stringResource(R.string.wallet_swap_kusdt),
-                        subtitle = stringResource(R.string.wallet_swap_kusdt_sub),
-                        onClick = { start = SwapStart.SWAP_KUSDT },
-                    )
-                    ActionSheetRow(
-                        icon = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
-                        title = stringResource(R.string.wallet_swap_other),
-                        subtitle = stringResource(R.string.wallet_swap_other_sub),
-                        onClick = { start = SwapStart.SWAP_OTHER },
-                    )
-                }
-            } else {
-                SwapScreen(start = shown, onDone = close)
-            }
-        }
-    }
-}
-
-/** Where Buy's sheet went on to (iOS 5d9bb760 `BuyStartSheet.Next`). */
-private sealed class BuyNext {
-    /** Buy Kaspa with Debit Card, an order still on its way opening on its page. */
-    data class Kaspa(val resume: com.kachat.app.services.tokens.CardBuy?) : BuyNext()
-    /** Buy kUSDT with Debit Card (kUSDT only: it ends when the kUSDT arrives). */
-    data class Kusdt(val resume: com.kachat.app.services.tokens.CardBuy?) : BuyNext()
-    /** A paid order's kUSDT arrived: Buy Kaspa with it, Swap's order form. */
-    data class Swap(val start: SwapStart) : BuyNext()
-}
-
-/**
- * Buy, from the Wallet tab (iOS 5d9bb760 `BuyStartSheet`, owner 2026-12-01): "What do you want to
- * buy?", then the card purchase slides in within the same sheet. Cards only: Buy Kaspa with Debit
- * Card (its order's stage as the subtitle) and Buy kUSDT with Debit Card; crypto moved to Swap. A
- * paid order whose kUSDT arrived goes on to Buy Kaspa with it. On testnet it says card buying is
- * mainnet only.
- */
-@Composable
-private fun BuyStartSheet(onDismiss: () -> Unit) {
-    val tracker = com.kachat.app.ui.screens.tokens.rememberCardBuyTracker()
-    val followedBuy by tracker.buy.collectAsState()
-    val swapService = hiltViewModel<com.kachat.app.viewmodels.SwapViewModel>().service
-    var next by remember { mutableStateOf<BuyNext?>(null) }
-    val swapToKaspa: (com.kachat.app.services.tokens.TrestlyTarget, Long) -> Unit = { target, units ->
-        swapService.prepareKusdtSell(target, units)
-        next = BuyNext.Swap(SwapStart.FORM)
-    }
-    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = false) { close ->
-        // Back closes the sheet; the purchase's and the swap's own steps go back first
-        BackHandler(onBack = close)
-        SendStepTransition(
-            step = next,
-            order = { if (it == null) 0 else 1 },
-            modifier = Modifier.fillMaxSize(),
-        ) { shown ->
-            when (shown) {
-                null -> StepChoiceSheet(
-                    title = stringResource(R.string.buysell_buy),
-                    question = stringResource(R.string.wallet_buy_question),
-                    onCancel = close,
-                ) {
-                    if (DebitCardBuy.isOffered) {
-                        ActionSheetRow(
-                            icon = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
-                            title = stringResource(R.string.buysell_buy_with_debit_card),
-                            // the order's stage under the row of its own kind only (iOS 46bde0ad,
-                            // audit 2026-12-01-2 L7)
-                            subtitle = DebitCardBuy.kaspaOrderLine(followedBuy)
-                                ?: stringResource(R.string.buysell_debit_card_sub),
-                            onClick = {
-                                DebitCardBuy.open(tracker, openSwap = swapToKaspa, openPage = { next = BuyNext.Kaspa(it) })
-                            },
-                        )
-                        ActionSheetRow(
-                            icon = com.kachat.app.ui.screens.tokens.rememberKusdtLogoPainter(),
-                            title = stringResource(R.string.wallet_buy_kusdt_card),
-                            subtitle = DebitCardBuy.kusdtOrderLine(followedBuy)
-                                ?: stringResource(R.string.buy7dc_pay_with_debit_card_sub),
-                            onClick = { DebitCardBuy.openKusdtOnly(tracker) { next = BuyNext.Kusdt(it) } },
-                        )
-                    } else {
-                        Text(
-                            stringResource(R.string.wallet_card_mainnet_only),
-                            color = LocalAppColors.current.textSecondary,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        )
-                    }
-                }
-                is BuyNext.Kaspa -> BuyKaspaScreen(
-                    resume = shown.resume,
-                    onClose = close,
-                    // the kUSDT landed: Buy Kaspa with it takes the page's place
-                    onSwapToKaspa = swapToKaspa,
-                )
-                is BuyNext.Kusdt -> BuyKaspaScreen(
-                    resume = shown.resume,
-                    onClose = close,
-                    // never offered in kUSDT-only mode (Done ends it)
-                    onSwapToKaspa = { _, _ -> close() },
-                    kusdtOnly = true,
-                )
-                is BuyNext.Swap -> SwapScreen(start = shown.start, onDone = close)
-            }
-        }
+        SwapScreen(start = start, onDone = close)
     }
 }
 

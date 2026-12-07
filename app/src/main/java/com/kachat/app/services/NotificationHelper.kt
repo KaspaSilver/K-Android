@@ -590,6 +590,10 @@ class NotificationHelper @Inject constructor(
             // the push's own type and thread, as a tap on one the system drew carries them (iOS b4ca4a7b, thread `gifts`)
             putExtra(EXTRA_PUSH_TYPE, TYPE_GIFT_OPENED)
             putExtra(EXTRA_THREAD_ID, THREAD_GIFTS)
+            // the opening's transaction: its tap opens the opener's chat (iOS 46d49917)
+            com.kachat.app.services.covenants.GiftOpenedChatRoute.txId(key)?.let {
+                putExtra(com.kachat.app.services.covenants.GiftOpenedChatRoute.EXTRA_TX, it)
+            }
         }
         val notificationId = "gift_opened:$key".hashCode()
         val pendingIntent = PendingIntent.getActivity(

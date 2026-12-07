@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trestly closed (iOS cf8b57dd): Swap is ChangeNOW only, Buy is Buy Kaspa with Crypto. -->
+<resources>
+    <string name="swapcf8b_agreements_intro">Hoán đổi dùng một dịch vụ không do K vận hành. Hãy đọc và đồng ý trước khi tiếp tục.</string>
+    <string name="swapcf8b_buy_with_crypto_sub">Thanh toán bằng đồng coin khác, như Bitcoin hoặc USDT.</string>
+</resources>

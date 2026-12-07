@@ -5,8 +5,6 @@ import android.icu.text.CompactDecimalFormat
 import com.kachat.app.R
 import com.kachat.app.services.explorer.ExplorerChartMetric
 import com.kachat.app.services.explorer.ExplorerTransaction
-import com.kachat.app.services.tokens.TokenAmount
-import com.kachat.app.services.tokens.WalletToken
 import com.kachat.app.util.KaspaUnit
 import java.text.NumberFormat
 import java.util.Currency
@@ -126,16 +124,24 @@ object ExplorerFormat {
         return "$text ${KaspaUnit.symbol}"
     }
 
-    /** kUSDT to the cent ("2.66 kUSDT"), as the app's dollar amounts read; an amount under a cent
-     *  keeps its digits rather than reading 0 (iOS 01f71184, release audit: "2.659812"). */
+    /** kUSDT (6 decimals) to the cent ("2.66 kUSDT"), as the app's dollar amounts read; an amount
+     *  under a cent keeps its digits rather than reading 0 (iOS 01f71184, release audit: "2.659812").
+     *  Past kUSDT transactions only, since kUSDT left K with Trestly (iOS cf8b57dd). */
     fun kusdt(units: Long): String {
-        val token = WalletToken.KUSDT
-        if (token.decimals <= 2) return TokenAmount.amount(units, token)
-        var step = 1L
-        repeat(token.decimals - 2) { step *= 10 }
+        val step = 10_000L
         val cents = units / step + (if (units % step >= step / 2) 1 else 0)
-        if (cents <= 0) return TokenAmount.amount(units, token)
-        return TokenAmount.amount(cents * step, token)
+        return "${kusdtPlain(if (cents <= 0) units else cents * step)} kUSDT"
+    }
+
+    /** "125.50", "0.000004": kUSDT's 6 decimals, at least two kept, grouped the way this phone
+     *  writes numbers (what TokenAmount.plain did before kUSDT left). */
+    private fun kusdtPlain(units: Long): String {
+        val scale = 1_000_000L
+        val safe = if (units < 0) 0L else units
+        val whole = safe / scale
+        var frac = (safe % scale).toString().padStart(6, '0')
+        while (frac.length > 2 && frac.endsWith("0")) frac = frac.dropLast(1)
+        return com.kachat.app.ui.screens.KaspaAmountGrouping.grouped("$whole.$frac")
     }
 
     /** "4.2%", "15.1%", "27,743%": big changes lose their decimals. */

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 0e2946a6: a gift or invite makes a chat on both sides -->
+<resources>
+    <string name="gn0e_sent_you_gift">Hat dir ein Geschenk geschickt: %1$s</string>
+    <string name="gn0e_opened_your_gift">Hat dein Geschenk geöffnet: %1$s</string>
+    <string name="gn0e_opened_your_gift_bare">Hat dein Geschenk geöffnet.</string>
+    <string name="gn0e_joined_with_invite">Ist K mit deiner Einladung beigetreten.</string>
+    <string name="gn0e_invited_you">Hat dich zu K eingeladen.</string>
+</resources>

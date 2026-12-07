@@ -226,6 +226,13 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             txId?.let { notificationHelper.claimWithoutNotifying(it) }
             return
         }
+        // Sent back by this phone (a gift taken back, an invite cancelled or gone back), or paid into the shared invite
+        // pot: never "opened", checked before anything else (iOS cf8b57dd, owner 2026-12-07: a cancelled invite read as
+        // opened)
+        if (GiftLinkWatch.sentBackOrToPot(applicationContext, txId, paid)) {
+            txId?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
         val isInvite = kind == GiftLinkWatch.INVITE
         if (owner != null) {
             val own = setOf(owner) + runCatching { walletManager.previousChattingAddressesOnNetwork(owner) }.getOrDefault(emptyList()).map { it.lowercase() }
@@ -1240,11 +1247,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                 val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
                 myAddress.isNullOrBlank() || !pool.content.address.trim().equals(myAddress, ignoreCase = true)
             }
-            // a token payment's notice (Send Dollars) is announced the same way (iOS 5b7c772c)
-            is com.kachat.app.util.PaymentPoolProtocol.Envelope.TokenNotice -> {
-                val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
-                myAddress.isNullOrBlank() || !pool.content.address.trim().equals(myAddress, ignoreCase = true)
-            }
+            // a token payment's notice (kUSDT, gone with Trestly) is silent: K drops it (iOS cf8b57dd)
             else -> true
         }
         if (silentPoolEnvelope) {

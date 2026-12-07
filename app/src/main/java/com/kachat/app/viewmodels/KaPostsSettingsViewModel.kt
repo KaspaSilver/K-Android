@@ -51,11 +51,11 @@ class KaPostsSettingsViewModel @Inject constructor(
     val kaPostsCooldownEnabled: StateFlow<Boolean> =
         settings.kaPostsCooldownEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    /** Tip In as it applies: the choice, or Kaspa while an instant tip is set (iOS `kaPostsTipAssetInUse`). */
+    /** Tip In as it applies: always Kaspa since kUSDT left (iOS cf8b57dd `kaPostsTipAssetInUse`). */
     val kaPostsTipAssetInUse: StateFlow<KaPostsTipAsset> = combine(
         settings.kaPostsTipAsset, settings.kaPostsDefaultTipSompi, settings.kaPostsDefaultTipFiat,
     ) { asset, sompi, fiat -> KaPostsTipAsset.inUse(asset, sompi, fiat) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, KaPostsTipAsset.ASK)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, KaPostsTipAsset.KASPA)
 
     /** How many accounts are muted and blocked in Posts, for Settings > Chats & Posts' two rows (iOS
      *  a512e744 `PostsSettingsSections`): read here so the page doesn't start a whole Posts view model. */
@@ -79,7 +79,7 @@ class KaPostsSettingsViewModel @Inject constructor(
         settings.kaPostsDefaultTipFiat.first(),
     )
 
-    /** Tip In; anything but Kaspa turns the instant tip off. */
+    /** Tip In (no longer offered since kUSDT left, iOS cf8b57dd); anything but Kaspa turns the instant tip off. */
     fun setKaPostsTipAsset(asset: KaPostsTipAsset) = viewModelScope.launch {
         settings.setKaPostsTipAsset(asset)
         if (asset != KaPostsTipAsset.KASPA) settings.setKaPostsDefaultTipSompi(null)

@@ -1270,6 +1270,25 @@ fun GiftRequestChatCard(
     val haptic = rememberHaptics()
     val isBare = text == com.kachat.app.services.covenants.GiftRequestChat.bareText(isOutgoing)
     val ink = if (isOutgoing) colors.onOutgoingBubble else colors.textPrimary
+    // a gift or invite between two people: its symbol and the line saying what happened (iOS 0e2946a6)
+    if (card is com.kachat.app.services.covenants.GiftRequestChat.Card.Note) {
+        Row(
+            modifier = modifier
+                .widthIn(max = 300.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (isOutgoing) colors.outgoingBubble else colors.incomingBubble)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                if (card.icon == com.kachat.app.services.covenants.GiftRequestChat.NOTE_INVITE) Icons.Filled.PersonAdd else Icons.Filled.CardGiftcard,
+                contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(17.dp),
+            )
+            Text(text, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
     Column(
         modifier = modifier
             .widthIn(min = 220.dp, max = 300.dp)
@@ -1357,6 +1376,8 @@ fun GiftRequestChatCard(
             )
             com.kachat.app.services.covenants.GiftRequestChat.Card.Ignored ->
                 Text(stringResource(R.string.grui_b4_ignored), color = colors.textSecondary, fontSize = 15.sp)
+            // drawn above, on its own
+            is com.kachat.app.services.covenants.GiftRequestChat.Card.Note -> Unit
         }
     }
 }

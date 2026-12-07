@@ -59,6 +59,11 @@ class GiftRequestChat @Inject constructor(
         data class Waiting(val facts: Facts = Facts()) : Card()
         data class Gifted(val sompi: Long) : Card()
         data object Ignored : Card()
+
+        /** A gift or invite between two people, on either side (iOS 0e2946a6, owner 2026-12-07): "Sent you a gift: 5 KAS",
+         *  "Opened your gift: 5 KAS", "Invited you to K.", "Joined K with your invite." Its symbol ([NOTE_GIFT] or
+         *  [NOTE_INVITE]); the row's text says it. */
+        data class Note(val icon: String) : Card()
     }
 
     /** What K knows of who asked, shown on the owner's card (iOS bf7867f7 `Facts`). */
@@ -88,6 +93,11 @@ class GiftRequestChat @Inject constructor(
      *  "goes out later" comes from the saved request, not only from this launch's countdown. */
     val laterRow: StateFlow<String?> = _laterRow.asStateFlow()
 
+    private val _notes = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Gift and invite rows ([postNote]): their symbol, by row id (iOS 0e2946a6 `notes`). */
+    val notes: StateFlow<Map<String, String>> = _notes.asStateFlow()
+
     init {
         // Log Out and a switch: the next account's own rows
         scope.launch { walletManager.signedInAddressFlow.collect { load() } }
@@ -104,6 +114,7 @@ class GiftRequestChat @Inject constructor(
             loadedFor = wallet
             _ids.value = if (wallet == null) emptySet() else decodeIds(prefs.getString(key(wallet), null))
             _failures.value = if (wallet == null) emptyMap() else decodeFailures(prefs.getString(failedKey(wallet), null))
+            _notes.value = if (wallet == null) emptyMap() else decodeFailures(prefs.getString(notesKey(wallet), null))
             _laterRow.value = wallet?.let { me ->
                 GiftRequestAsker.decodePending(prefs.getString(GiftRequestAsker.pendingKey(me), null))
                     ?.let { askId(account = me, owner = it.owner, message = it.message) }
@@ -163,7 +174,34 @@ class GiftRequestChat @Inject constructor(
      * The request in [address]'s chat, once. Someone blocked, or a chat deleted (and not opened again since: a request never
      * brings one back, iOS bf7867f7, audit 2026-12-07 M1), stays that way. Never throws.
      */
-    suspend fun post(txId: String, address: String, message: String, atMs: Long, isOutgoing: Boolean) {
+    /**
+     * A gift or invite in the chat with whoever gave it or opened it (iOS 0e2946a6, owner 2026-12-07): [accepted] for the one
+     * who opened it (they chose to: the giver's chat joins Chats), not for the giver (whoever opened it lands in Message &
+     * Gift Requests, as a request does). [id] is the opening's transaction, or [noteId] of something stable. Rows are this
+     * phone's only; a deleted or blocked chat never comes back for one. Never throws.
+     */
+    suspend fun postNote(id: String, address: String, text: String, icon: String, atMs: Long, accepted: Boolean) {
+        val account = load() ?: return
+        val rowId = id.lowercase()
+        synchronized(lock) {
+            if (account != loadedFor || rowId in _ids.value) return
+            setNotes(account, _notes.value + (rowId to icon))
+        }
+        post(rowId, address, text, atMs, isOutgoing = false, accepted = accepted)
+        // not posted after all (a deleted or blocked chat): no stray symbol kept
+        synchronized(lock) {
+            if (account == loadedFor && rowId !in _ids.value && rowId in _notes.value) setNotes(account, _notes.value - rowId)
+        }
+    }
+
+    /** Under [lock]. */
+    private fun setNotes(account: String, next: Map<String, String>) {
+        _notes.value = next
+        prefs.edit().putString(notesKey(account), encodeFailures(next)).apply()
+    }
+
+    /** [accepted]: the chat joins Chats (iOS 0e2946a6); null is the request's own rule, accepted only for the asker. */
+    suspend fun post(txId: String, address: String, message: String, atMs: Long, isOutgoing: Boolean, accepted: Boolean? = null) {
         try {
             val account = load() ?: return
             val id = txId.lowercase()
@@ -185,7 +223,7 @@ class GiftRequestChat @Inject constructor(
             val filed = try {
                 chats.fileGiftRequestRow(
                     txId = id, address = with, content = trimmed.ifEmpty { bareText(isOutgoing) }, atMs = atMs, isOutgoing = isOutgoing,
-                    account = account,
+                    account = account, accepted = accepted ?: isOutgoing,
                 )
             } catch (e: Exception) {
                 // a cancellation too: the id goes back either way
@@ -221,10 +259,11 @@ class GiftRequestChat @Inject constructor(
     fun removeAllData(wallet: String) {
         val account = wallet.lowercase()
         synchronized(lock) {
-            prefs.edit().remove(key(account)).remove(failedKey(account)).apply()
+            prefs.edit().remove(key(account)).remove(failedKey(account)).remove(notesKey(account)).apply()
             if (loadedFor == account) {
                 _ids.value = emptySet()
                 _failures.value = emptyMap()
+                _notes.value = emptyMap()
                 _laterRow.value = null
             }
         }
@@ -239,6 +278,19 @@ class GiftRequestChat @Inject constructor(
 
         /** Asked ones that can't go, and why (iOS `kachat_gift_request_rows_failed_v1_<wallet>`). */
         fun failedKey(wallet: String): String = "kachat_gift_request_rows_failed_v1_${wallet.lowercase()}"
+
+        /** Gift and invite rows' symbols (iOS 0e2946a6 `kachat_gift_rows_notes_v1_<wallet>`). */
+        fun notesKey(wallet: String): String = "kachat_gift_rows_notes_v1_${wallet.lowercase()}"
+
+        const val NOTE_GIFT = "gift"
+        const val NOTE_INVITE = "invite"
+
+        /** A stable row id for something with no transaction of its own here (an invite opened on this phone; iOS 0e2946a6
+         *  `noteId`): SHA-256 hex of "kachat-gift-note:<text lowercased>". */
+        fun noteId(text: String): String {
+            val data = "kachat-gift-note:${text.lowercase()}".toByteArray(Charsets.UTF_8)
+            return MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
 
         /**
          * The asker's row for a request (iOS `askId`): made when it's asked, before it goes out (its transaction isn't known
@@ -273,9 +325,11 @@ class GiftRequestChat @Inject constructor(
             failures: Map<String, String>,
             requests: List<GiftRequestManager.Request>,
             laterRow: String? = null,
+            notes: Map<String, String> = emptyMap(),
         ): Card? {
             val id = txId.lowercase()
             if (id !in ids) return null
+            notes[id]?.let { return Card.Note(it) }
             if (isOutgoing) {
                 if (countdownRowId == id && countdownAccount == account?.lowercase() && phase != null) {
                     return when (phase) {

@@ -1316,14 +1316,25 @@ class ChatRepository @Inject constructor(
      * deleted chats are [com.kachat.app.services.covenants.GiftRequestChat.post]'s to leave alone. False when there's no row
      * for it: another account signed in, the add refused, the other network.
      */
-    suspend fun fileGiftRequestRow(txId: String, address: String, content: String, atMs: Long, isOutgoing: Boolean, account: String): Boolean {
+    /** The chat holding the row [txId] in the signed-in account, null for none (iOS 46d49917: a gift or invite opened opens
+     *  the chat with its row). */
+    suspend fun chatHoldingRow(txId: String): String? {
+        val me = runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return database.messageDao().getById(txId.lowercase(), me)?.contactId
+    }
+
+    suspend fun fileGiftRequestRow(
+        txId: String, address: String, content: String, atMs: Long, isOutgoing: Boolean, account: String,
+        /** The chat joins Chats: the asker's side, and whoever opened a gift or invite (iOS 0e2946a6). */
+        accepted: Boolean = isOutgoing,
+    ): Boolean {
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
             ?.takeIf { it.isNotBlank() && it.equals(account, ignoreCase = true) } ?: return false
         val contactId = KaspaAddress.normalizedCase(address.trim())
         if (contactId.equals(myAddress, ignoreCase = true)) return false
         val existed = getContact(contactId, myAddress) != null
         if (!existed) {
-            val added = if (isOutgoing) {
+            val added = if (accepted) {
                 addContact(
                     ContactEntity(id = contactId, walletAddress = myAddress, alias = null, knsName = null, publicKeyHex = null),
                     deliberate = true,
@@ -1341,7 +1352,7 @@ class ChatRepository @Inject constructor(
             }
             if (!added) return false
         }
-        if (isOutgoing) acceptChat(contactId)
+        if (accepted) acceptChat(contactId)
         val backfill = isBackfill(atMs, myAddress)
         val row = MessageEntity(
             id = txId,
@@ -3203,15 +3214,7 @@ class ChatRepository @Inject constructor(
                     isOutgoing = true,
                     plaintext = plaintext,
                 )
-                // our own Send Dollars notice, read back: the bubble this device doesn't have
-                poolEnvelope is com.kachat.app.util.PaymentPoolProtocol.Envelope.TokenNotice -> handleTokenPaymentNotice(
-                    myAddress = myAddress,
-                    contact = contact,
-                    notice = poolEnvelope.content,
-                    noticeTxId = txId,
-                    blockTime = blockTime,
-                    isOutgoing = true,
-                )
+                // our own Send Dollars notice (kUSDT, gone with Trestly) is dropped (iOS cf8b57dd)
             }
             return
         }
@@ -3376,17 +3379,8 @@ class ChatRepository @Inject constructor(
                     isOutgoing = contact.id == myAddress,
                     plaintext = plaintext
                 )
-            } else if (poolEnvelope is com.kachat.app.util.PaymentPoolProtocol.Envelope.TokenNotice) {
-                // a contact's Send Dollars (iOS 5b7c772c, MESSAGING.md "Token Payments in a Chat")
-                handleTokenPaymentNotice(
-                    myAddress = myAddress,
-                    contact = contact,
-                    notice = poolEnvelope.content,
-                    noticeTxId = message.txId,
-                    blockTime = message.blockTime,
-                    isOutgoing = contact.id == myAddress,
-                )
             }
+            // a contact's Send Dollars notice (kUSDT, gone with Trestly) is dropped quietly (iOS cf8b57dd)
             return
         }
 
@@ -3922,51 +3916,18 @@ class ChatRepository @Inject constructor(
         )
     }
 
-    // MARK: - Token payments in a chat (Send Dollars, iOS 5b7c772c)
+    // MARK: - Token payments in a chat (Send Dollars, until iOS cf8b57dd)
     //
-    // A token transfer (kUSDT) is a covenant transaction with no chat payload, so the payee can't
-    // tell which chat it belongs to. Right after it goes out, the payer's chatting address sends a
-    // `token_payment_notice` in the 1:1 chat; the payer's bubble is made by the send flow
-    // (TokenChatPayments.recordTokenPayment -> [insertOwnTokenBubble]), the payee's once the
-    // notice checks out on chain (MESSAGING.md, "Token Payments in a Chat").
-
-    /**
-     * Our own token payment bubble ("Sent 12.50 kUSDT"), straight into the chat (iOS
-     * `insertOwnTokenBubble`): a new row only, never one replacing another. A message deleted
-     * here stays deleted when our own notice is read back (audit #8), and so does anything from
-     * before a chat deletion. False when a row with [txId] was already stored (the payment was
-     * recorded once already: no second notice); true otherwise, even when it stays deleted.
-     */
-    suspend fun insertOwnTokenBubble(myAddress: String, contactId: String, txId: String, text: String, blockTime: Long): Boolean {
-        val dao = database.messageDao()
-        if (dao.getById(txId, myAddress) != null) return false
-        // deleted stays deleted, when our own notice is read back
-        if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return true
-        if (isTombstoned(database.contactDao().getDeletedContact(contactId, myAddress), txId, blockTime)) return true
-        val inserted = dao.insertIfAbsent(
-            MessageEntity(
-                id = txId,
-                contactId = contactId,
-                walletAddress = myAddress,
-                type = "pay",
-                direction = "sent",
-                plaintextBody = text,
-                encryptedPayload = "",
-                // a token amount, never sompi: the bubble reads it from the text
-                amountSompi = null,
-                blockTimestamp = blockTime,
-                isRead = true,
-                deliveryStatus = "sent",
-            )
-        )
-        return inserted != -1L
-    }
+    // kUSDT left K with Trestly: a `token_payment_notice` is dropped quietly, never filed or shown
+    // (iOS cf8b57dd). Token bubbles stored before ("Sent 12.50 kUSDT", type "pay", no amountSompi)
+    // stay and still read (PaymentCardBubble's legacy token symbol).
 
     /**
      * Android only, once per install: KaChat 5.3 b1 knew no `token_payment_notice` (kUSDT came
      * after it), so one it read was stored as a bubble showing its JSON. Every payment-pool
-     * envelope still stored as a row is removed and handled now as it would be today: a token
-     * notice files its payment in the chat, the retired pool messages are dropped. iOS never had
+     * envelope still stored as a row is removed and handled now as it would be today: a payment
+     * notice files its payment, the retired pool messages and token notices (kUSDT left with
+     * Trestly, iOS cf8b57dd) are dropped. iOS never had
      * such rows (it shipped the notice and its parsing together).
      */
     suspend fun repairStoredPoolEnvelopes() {
@@ -3982,263 +3943,10 @@ class ChatRepository @Inject constructor(
                     noticeTxId = row.id, blockTime = row.blockTimestamp, isOutgoing = isOutgoing,
                     plaintext = row.plaintextBody ?: "",
                 )
-                is com.kachat.app.util.PaymentPoolProtocol.Envelope.TokenNotice -> handleTokenPaymentNotice(
-                    myAddress = row.walletAddress, contact = contact, notice = envelope.content,
-                    noticeTxId = row.id, blockTime = row.blockTimestamp, isOutgoing = isOutgoing,
-                )
+                // a token notice (kUSDT, gone with Trestly) is dropped (iOS cf8b57dd)
                 else -> Unit
             }
         }
-    }
-
-    /**
-     * A `token_payment_notice` in a 1:1 chat (iOS `handleTokenPaymentNotice`): theirs (they sent
-     * us dollars) or our own read back on another device. Like [handlePaymentNotice]: it must name
-     * the receiving side's chatting address, a received one is checked on chain before it shows
-     * ([checkTokenNoticeOnChain]), an unchecked one shows marked unverified and without its amount
-     * (audit #3), and nothing already stored under that txid is moved or overwritten. The chain
-     * check runs in the background.
-     */
-    private fun handleTokenPaymentNotice(
-        myAddress: String,
-        contact: ContactEntity,
-        notice: com.kachat.app.util.PaymentPoolProtocol.TokenPaymentNoticeContent,
-        noticeTxId: String,
-        blockTime: Long,
-        isOutgoing: Boolean,
-    ) {
-        val token = com.kachat.app.services.tokens.WalletToken.byId(notice.token) ?: return
-        val txId = com.kachat.app.util.PaymentPoolProtocol.noticeTxId(notice.txId) ?: return
-        if (notice.amount <= 0 || notice.index < 0) return
-        val paidAddress = if (isOutgoing) contact.id else myAddress
-        if (!notice.address.trim().equals(paidAddress, ignoreCase = true)) {
-            Log.i("ChatRepository", "Dropped token_payment_notice ${txId.take(12)} - not a payment to the chatting address")
-            return
-        }
-        // One chain per payment at a time, as for a KAS notice (audit S3).
-        launchNoticeChain(myAddress, txId) {
-            try {
-                fileCheckedTokenNotice(myAddress, contact, notice, token, txId, noticeTxId, blockTime, isOutgoing)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.d("ChatRepository", "token_payment_notice ${txId.take(12)} not filed: ${e.message}")
-            }
-        }
-    }
-
-    private suspend fun fileCheckedTokenNotice(
-        myAddress: String,
-        contact: ContactEntity,
-        notice: com.kachat.app.util.PaymentPoolProtocol.TokenPaymentNoticeContent,
-        token: com.kachat.app.services.tokens.WalletToken,
-        txId: String,
-        noticeTxId: String,
-        blockTime: Long,
-        isOutgoing: Boolean,
-    ) {
-        if (!isActiveWalletAddress(myAddress)) return
-        val dao = database.messageDao()
-        val text = com.kachat.app.util.PaymentPoolProtocol.tokenPaymentText(token.plainAmount(notice.amount), token.symbol, isOutgoing)
-        // this notice's own unverified bubble, still as it was filed
-        suspend fun ownUnverified(): MessageEntity? = dao.getById(txId, myAddress)?.takeIf {
-            it.type == "pay" && it.direction == "received" && it.deliveryStatus == "warning" &&
-                it.contactId.equals(contact.id, ignoreCase = true)
-        }
-        val existing = dao.getById(txId, myAddress)
-        if (existing != null) {
-            // only this notice's own unverified bubble is checked again; anything else stays
-            if (isOutgoing || ownUnverified() == null) return
-            val check = checkTokenNoticeOnChain(notice, token, txId, paidAddress = myAddress, payer = contact.id, noticeBlockTime = blockTime)
-            // still unknown to the explorer, or never accepted, a day on: it won't be (M2)
-            val giveUp = check is NoticeCheck.Invalid ||
-                com.kachat.app.util.PaymentNoticeProof.shouldGiveUp(check, existing.blockTimestamp, System.currentTimeMillis())
-            if (check is NoticeCheck.Valid) {
-                if (isActiveWalletAddress(myAddress)) {
-                    // confirmed: the amount shows now (the unverified bubble had none)
-                    val current = ownUnverified()
-                    if (current != null && dao.deleteUnverifiedPayment(txId, myAddress, current.contactId) > 0) {
-                        dao.insertIfAbsent(current.copy(plaintextBody = text, deliveryStatus = "sent", amountSompi = null))
-                    }
-                }
-            } else if (giveUp && isActiveWalletAddress(myAddress)) {
-                // still this notice's unverified bubble after the await? (audit #11)
-                val current = ownUnverified()
-                if (current != null && dao.deleteUnverifiedPayment(txId, myAddress, current.contactId) > 0) {
-                    noticeBubbleStore.unmark(myAddress, txId)
-                    val reason = (check as? NoticeCheck.Invalid)?.reason ?: "still not on chain"
-                    Log.i("ChatRepository", "Removed unverified token_payment_notice bubble ${txId.take(12)} - $reason")
-                }
-            }
-            return
-        }
-        // A chat deleted since stays deleted for anything sent before the deletion.
-        if (isTombstoned(database.contactDao().getDeletedContact(contact.id, myAddress), txId, blockTime)) return
-        if (isOutgoing) {
-            // our own notice on another device: the bubble this device doesn't have
-            insertOwnTokenBubble(myAddress, contact.id, txId, text, blockTime)
-            return
-        }
-        // a genuine notice can outrun the explorer: asked again a few times first (M1, M2)
-        var check = checkTokenNoticeOnChain(notice, token, txId, paidAddress = myAddress, payer = contact.id, noticeBlockTime = blockTime)
-        for (wait in com.kachat.app.util.PaymentNoticeProof.RECHECK_DELAYS_MS) {
-            if (check !is NoticeCheck.Unknown) break
-            kotlinx.coroutines.delay(wait)
-            if (!isActiveWalletAddress(myAddress)) return
-            check = checkTokenNoticeOnChain(notice, token, txId, paidAddress = myAddress, payer = contact.id, noticeBlockTime = blockTime)
-        }
-        // after the await: still this wallet, and still nothing stored under that txid
-        if (!isActiveWalletAddress(myAddress) || dao.getById(txId, myAddress) != null) return
-        val status = when (check) {
-            is NoticeCheck.Valid -> "sent"
-            is NoticeCheck.Unknown -> "warning"
-            is NoticeCheck.Invalid -> {
-                Log.i("ChatRepository", "Dropped token_payment_notice ${txId.take(12)} - ${check.reason}")
-                return
-            }
-        }
-        if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return
-        if (!com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(contact.id)) return
-        val backfill = isBackfill(blockTime, myAddress)
-        // the generic payment code leaves it to this notice to confirm
-        noticeBubbleStore.mark(myAddress, txId)
-        val inserted = dao.insertIfAbsent(
-            MessageEntity(
-                id = txId,
-                contactId = contact.id,
-                walletAddress = myAddress,
-                type = "pay",
-                direction = "received",
-                // An unchecked claim shows without its amount: anyone can make a look-alike coin,
-                // and only the token's covenant id (checked once the chain answers) tells them apart.
-                plaintextBody = if (status == "warning") com.kachat.app.util.PaymentPoolProtocol.tokenUnverifiedText(token.symbol) else text,
-                encryptedPayload = "",
-                amountSompi = null,
-                blockTimestamp = blockTime,
-                isRead = backfill || notificationHelper.isViewingContact(contact.id),
-                deliveryStatus = status,
-            )
-        )
-        if (inserted == -1L) return
-        Log.i("ChatRepository", "Token payment ${txId.take(12)} filed in its chat from a token_payment_notice ($status)")
-        // A contact's dollar payment in a chat pings under their name like a Kaspa payment (iOS
-        // postTokenPaymentBanner, owner 2026-11-22): "Sent you 1.00 kUSDT" once the coin checks
-        // out, "Sent you kUSDT" (no amount: only the sender's claim) while it can't be checked yet.
-        // One banner, keyed by the notice message's txid like its push; the wallet's own
-        // "Received kUSDT" skips a coin a notice filed (TokenWallet.announceNewCoins).
-        if (!backfill && notificationHelper.mayBannerLocally(pushState.isActive, blockTime) &&
-            !notifyAsMessageRequest(contact, myAddress, noticeTxId)
-        ) {
-            val what = if (status == "sent") com.kachat.app.services.tokens.TokenAmount.amount(notice.amount, token) else token.symbol
-            notificationHelper.show(
-                contactId = contact.id,
-                title = contact.displayName,
-                text = com.kachat.app.util.tr(com.kachat.app.R.string.push_sent_you_token, what),
-                notificationOverride = ContactNotificationMode.fromName(contact.notificationOverride),
-                dedupeTxId = noticeTxId
-            )
-        }
-    }
-
-    /**
-     * What the chain says about a received token notice (iOS `checkTokenNoticeOnChain`):
-     * - output `index` of the transaction is the coin of exactly `amount` owned by [paidAddress]
-     *   (its script worked out here from the pinned template), carrying the token's covenant id
-     *   (from the explorer, else from the node while the coin is unspent; audit #3);
-     * - no input is ours or another contact's: by address, and for a token coin being spent, by
-     *   the owner key in its state (a coin's input address is its P2SH, which matches nobody, so a
-     *   contact could otherwise claim our own Combine Coins or another contact's whole send; audit #1).
-     * - the transaction is accepted (M1), and its payer is provably the contact - an input from
-     *   their chatting address, or a coin of theirs spent - or the notice (block time
-     *   [noticeBlockTime]) came right after it ([com.kachat.app.util.PaymentNoticeProof], H1).
-     * A coin spent since still shows in the transaction, so this works for history too.
-     */
-    private suspend fun checkTokenNoticeOnChain(
-        notice: com.kachat.app.util.PaymentPoolProtocol.TokenPaymentNoticeContent,
-        token: com.kachat.app.services.tokens.WalletToken,
-        txId: String,
-        paidAddress: String,
-        payer: String,
-        noticeBlockTime: Long,
-    ): NoticeCheck {
-        val kusdt = com.kachat.app.services.tokens.Kusdt
-        if (token != com.kachat.app.services.tokens.WalletToken.KUSDT) return NoticeCheck.Invalid("not a token this app can check")
-        val template = kusdt.template(appContext) ?: return NoticeCheck.Unknown()
-        val owner = kusdt.schnorrOwner(paidAddress) ?: return NoticeCheck.Invalid("the chatting address can't hold tokens")
-        val script = kusdt.lockingScript(com.kachat.app.services.tokens.Kusdt.State.plain(owner, notice.amount), template)
-        val coinAddress = kusdt.address(script) ?: return NoticeCheck.Unknown()
-        val (tx, failed) = fetchNoticeTransaction(txId)
-        if (tx == null) return failed ?: NoticeCheck.Unknown()
-        val position = notice.index
-        val output = tx.outputs.firstOrNull { it.index == position }
-            ?: tx.outputs.getOrNull(position)?.takeIf { it.index == null }
-            ?: return NoticeCheck.Invalid("it has no output $position")
-        if (!output.scriptPublicKeyAddress.orEmpty().equals(coinAddress, ignoreCase = true)) {
-            return NoticeCheck.Invalid("output $position isn't a coin of that amount for this address")
-        }
-        // not (yet) applied by the chain: a send just made is accepted within seconds, a
-        // double-spent one never (M1)
-        if (tx.isAccepted != true) return NoticeCheck.Unknown(settled = true)
-
-        // who paid
-        val rawInputs = tx.inputs
-        if (rawInputs.isEmpty() || rawInputs.any { it.previousOutpointAddress.isNullOrBlank() }) return NoticeCheck.Unknown()
-        var provenPayer = false
-        val own = ownAddressesForNotices(paidAddress)
-        val payerAddress = payer.trim().lowercase()
-        val ownKeys = own.mapNotNull { kusdt.schnorrOwner(it)?.let(kusdt::hex) }.toSet()
-        val payerKey = kusdt.schnorrOwner(payer)?.let(kusdt::hex)
-        val otherContactKeys = database.contactDao().getContacts(paidAddress).first()
-            .filter { !it.id.trim().equals(payerAddress, ignoreCase = true) }
-            .mapNotNull { kusdt.schnorrOwner(it.id)?.let(kusdt::hex) }
-            .toSet()
-        val prefixHex = kusdt.hex(template.prefix)
-        for (input in rawInputs) {
-            val address = input.previousOutpointAddress?.trim()?.lowercase() ?: return NoticeCheck.Unknown()
-            if (address in own) return NoticeCheck.Invalid("paid by one of our own addresses")
-            if (address != payerAddress && isKnownContact(address, paidAddress)) return NoticeCheck.Invalid("paid by another contact")
-            // a script input: if it spends a token coin, its owner is in the coin's state
-            if (kusdt.schnorrOwner(address) != null) {
-                if (address == payerAddress) provenPayer = true
-                continue
-            }
-            val signatureScript = (input.signatureScript as String?)?.lowercase()?.takeIf { it.isNotEmpty() } ?: return NoticeCheck.Unknown()
-            val coinOwner = kusdt.tokenCoinOwner(signatureScript, prefixHex)?.let(kusdt::hex) ?: continue
-            if (coinOwner in ownKeys) return NoticeCheck.Invalid("it spends one of our own coins")
-            if (coinOwner != payerKey && coinOwner in otherContactKeys) return NoticeCheck.Invalid("it spends another contact's coin")
-            if (payerKey != null && coinOwner == payerKey) provenPayer = true
-        }
-        // a payer we can't prove only counts right after the payment (H1)
-        val payerCheck = com.kachat.app.util.PaymentNoticeProof.payerVerdict(provenPayer, tx.blockTime, noticeBlockTime)
-        if (payerCheck !is NoticeCheck.Valid) return payerCheck
-
-        // The real token: its covenant id. The node decides while the coin is unspent; the REST
-        // API's id is only a hint (audit 2026-11-27 C7: a user-set REST server could name kUSDT's
-        // id on a look-alike). A REST id that isn't kUSDT's is refused at once.
-        val covenantHex = kusdt.current.covenantIdHex
-        val restCovenant = output.covenantId
-        if (com.kachat.app.util.PaymentNoticeProof.restCovenantRefuses(restCovenant, covenantHex)) {
-            return NoticeCheck.Invalid("the coin isn't ${token.symbol}")
-        }
-        // Two nodes must agree (M6: one gossip-discovered node over plaintext gRPC is no proof).
-        val unspent = try {
-            nodePoolManagerLazy.get().getUtxosByAddressesAgreed(listOf(coinAddress))
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // no node answer: asked again later
-            return NoticeCheck.Unknown()
-        }
-        val coin = unspent.firstOrNull { it.outpoint.transactionId.lowercase() == txId && it.outpoint.index == position }
-        return com.kachat.app.util.PaymentNoticeProof.tokenCoinVerdict(
-            restCovenant = restCovenant,
-            expectedCovenant = covenantHex,
-            coinOnNode = coin != null,
-            coinMatches = coin != null &&
-                coin.utxoEntry.scriptPublicKey.scriptPublicKey.equals(kusdt.hex(script), ignoreCase = true) &&
-                coin.utxoEntry.covenantId?.lowercase() == covenantHex,
-            symbol = token.symbol,
-        )
     }
 
     /**

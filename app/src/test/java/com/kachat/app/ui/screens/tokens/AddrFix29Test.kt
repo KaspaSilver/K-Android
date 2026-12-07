@@ -1,10 +1,9 @@
 package com.kachat.app.ui.screens.tokens
 
+import com.kachat.app.models.SwapAddress
 import com.kachat.app.services.SwapService
 import com.kachat.app.services.WalletManager
 import com.kachat.app.services.WalletService
-import com.kachat.app.services.tokens.TrestlyTarget
-import com.kachat.app.services.tokens.trestlyTargetMatchesAccount
 import com.kachat.app.viewmodels.generateRecyclePick
 import com.kachat.app.viewmodels.manageAddressesCommitsLive
 import com.kachat.app.viewmodels.receiveRecyclePick
@@ -14,7 +13,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Release audit 2026-11-29: N1 (Buy kUSDT's first default pick), N2 (no carried-over pick),
+/** Release audit 2026-11-29: N2 (no carried-over pick; N1, Buy kUSDT's first default pick, left with
+ *  Trestly, iOS cf8b57dd),
  *  M1 (a waiting receive address is never handed out again), S1 (only this account's rows). */
 class AddrFix29Test {
     private val q = WalletManager.QUANTUM_INDEX_BASE
@@ -31,46 +31,13 @@ class AddrFix29Test {
         isCurrent = isCurrent, hidden = hidden, liveChecked = liveChecked,
     )
 
-    // N1
-
-    @Test
-    fun `Buy kUSDT's default picked before the list loads is replaced once a funded address arrives`() {
-        val chatting = TrestlyTarget("Chatting Address", "kaspa:chat", null)
-        // before the list: only the Chatting Address
-        val before = sellFromChoices("kaspa:chat", "Chatting Address", 0L, emptyList(), emptyList(), emptySet())
-        val first = sellFromDefaultPick(before, chatting, pickedByPerson = false)
-        assertEquals("kaspa:chat", first?.address)
-        // the live list brings Address #2 with 5 KAS: the automatic pick isn't the person's
-        val live = listOf(entry(2, kas = 500_000_000L, hidden = false))
-        val after = sellFromChoices("kaspa:chat", "Chatting Address", 0L, live, emptyList(), emptySet())
-        val second = sellFromDefaultPick(after, first, pickedByPerson = false)
-        assertEquals("kaspa:a2", second?.address)
-    }
-
-    @Test
-    fun `a tapped Chatting Address stays picked on Buy kUSDT`() {
-        val live = listOf(entry(2, kas = 500_000_000L, hidden = false))
-        val choices = sellFromChoices("kaspa:chat", "Chatting Address", 0L, live, emptyList(), emptySet())
-        assertNull(sellFromDefaultPick(choices, TrestlyTarget("Chatting Address", "kaspa:chat", null), pickedByPerson = true))
-    }
-
-    @Test
-    fun `Buy kUSDT's default is the Chatting Address only when nothing else can pay`() {
-        val live = listOf(entry(2, kas = SwapService.kasKeptForBuy, hidden = false))
-        val choices = sellFromChoices("kaspa:chat", "Chatting Address", 500_000_000L, live, emptyList(), emptySet())
-        assertEquals("kaspa:chat", sellFromDefaultPick(choices, null, pickedByPerson = false)?.address)
-    }
-
     // N2
 
     @Test
-    fun `Both Swaps start with no pick, the form opened for a card buy keeps its own`() {
-        // iOS 5d9bb760: Swap > kUSDT and Swap > Other Cryptos replaced Sell and Buy kUSDT
-        assertTrue(swapStartResetsPick(SwapStart.SWAP_KUSDT))
-        assertTrue(swapStartResetsPick(SwapStart.SWAP_OTHER))
-        // a new Buy too (iOS e0ecf6ec)
+    fun `Swap and Buy start with no pick`() {
+        // iOS cf8b57dd: one Swap (ChangeNOW); a new Buy too (iOS e0ecf6ec)
+        assertTrue(swapStartResetsPick(SwapStart.SWAP))
         assertTrue(swapStartResetsPick(SwapStart.BUY))
-        assertFalse(swapStartResetsPick(SwapStart.FORM))
         assertFalse(swapStartResetsPick(SwapStart.HISTORY))
     }
 
@@ -108,16 +75,16 @@ class AddrFix29Test {
     // S1
 
     @Test
-    fun `a card buy or sale pick must be this account's address`() {
+    fun `a sale pick must be this account's address`() {
         val chattingB = "kaspa:chatb"
         // the Chatting Address: only the signed-in account's
-        assertTrue(trestlyTargetMatchesAccount(TrestlyTarget("Chatting Address", "kaspa:ChatB", null), chattingB, null))
-        assertFalse(trestlyTargetMatchesAccount(TrestlyTarget("Chatting Address", "kaspa:chata", null), chattingB, null))
-        assertFalse(trestlyTargetMatchesAccount(TrestlyTarget("Chatting Address", "kaspa:chata", null), null, null))
+        assertTrue(SwapService.saleSourceMatchesAccount(SwapAddress("Chatting Address", "kaspa:ChatB", null), chattingB, null))
+        assertFalse(SwapService.saleSourceMatchesAccount(SwapAddress("Chatting Address", "kaspa:chata", null), chattingB, null))
+        assertFalse(SwapService.saleSourceMatchesAccount(SwapAddress("Chatting Address", "kaspa:chata", null), null, null))
         // a spending slot: its index must derive to its address on this account
-        assertTrue(trestlyTargetMatchesAccount(TrestlyTarget("Address #3", "kaspa:b3", 3), chattingB, "kaspa:b3"))
-        assertFalse(trestlyTargetMatchesAccount(TrestlyTarget("Address #3", "kaspa:a3", 3), chattingB, "kaspa:b3"))
-        assertFalse(trestlyTargetMatchesAccount(TrestlyTarget("Address #3", "kaspa:a3", 3), chattingB, null))
+        assertTrue(SwapService.saleSourceMatchesAccount(SwapAddress("Address #3", "kaspa:b3", 3), chattingB, "kaspa:b3"))
+        assertFalse(SwapService.saleSourceMatchesAccount(SwapAddress("Address #3", "kaspa:a3", 3), chattingB, "kaspa:b3"))
+        assertFalse(SwapService.saleSourceMatchesAccount(SwapAddress("Address #3", "kaspa:a3", 3), chattingB, null))
     }
 
     @Test

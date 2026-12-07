@@ -20,7 +20,12 @@ class SwapPortfolio46Test {
         status = "new", createdAtMillis = 1L, kasSendTxId = kasSendTxId,
     )
 
-    private val trestly = SwapService.kusdtSwapTransaction("t".repeat(64), true, 10_000_000_000L, 2_610_000L, "kaspa:a", true, 2L)
+    /** A past Trestly swap, as K saved it until iOS cf8b57dd. */
+    private val trestly = SwapTransaction(
+        id = "t".repeat(64), fromTicker = "kas", fromNetwork = "kaspa", toTicker = "kusdt", toNetwork = "kaspa",
+        fromAmount = "100", toAmount = "2.61", payinAddress = "kaspa:a", payoutAddress = "kaspa:a",
+        status = "finished", createdAtMillis = 2L, kasSendTxId = "t".repeat(64), provider = SwapTransaction.TRESTLY,
+    )
 
     @Test
     fun `a swap's own Kaspa transactions`() {

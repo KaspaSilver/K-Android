@@ -75,14 +75,10 @@ fun dmNotificationText(plaintext: String, labels: DmNotificationLabels = DmNotif
     // it is only what the sender claims, and the app checks it against the chain before the chat
     // shows one (iOS paymentNoticePreviewText, IOS-080). One naming a payment to anything but our
     // chatting address never gets this far: both callers keep it silent (XP-023).
-    // A kUSDT token_payment_notice (Send Dollars) reads like a Kaspa payment under the sender's
-    // name: "Sent you kUSDT", no amount - the app's own banner says it once the coin checks out
-    // (iOS paymentNoticePreviewText, owner 2026-11-22). Any other token: "Received payment".
+    // A kUSDT token_payment_notice (Send Dollars, gone with Trestly) is silent: both callers drop
+    // it, and here it's never "Sent you kUSDT" (iOS cf8b57dd paymentNoticePreviewText).
     val pool = PaymentPoolProtocol.parse(plaintext)
-    if (pool is PaymentPoolProtocol.Envelope.TokenNotice && pool.content.token.equals("kusdt", ignoreCase = true)) {
-        return labels.sentYouToken("kUSDT")
-    }
-    if (pool is PaymentPoolProtocol.Envelope.Notice || pool is PaymentPoolProtocol.Envelope.TokenNotice) return labels.receivedPayment
+    if (pool is PaymentPoolProtocol.Envelope.Notice) return labels.receivedPayment
     // A reaction says what it was (iOS NotificationService.reactionPreviewText): "Reacted 👍 to
     // your message", or "Removed their 👍 reaction". One whose emoji isn't one emoji is kept
     // silent by the push handler before it gets here; if one does, it's never its JSON.

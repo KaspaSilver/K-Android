@@ -543,6 +543,9 @@ class ChatViewModel @Inject constructor(
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Accept: the chat joins the chat list. Nothing is sent on chain. */
+    /** The chat holding the row [txId], null for none (iOS 46d49917). */
+    suspend fun chatHoldingRow(txId: String): String? = chatRepository.chatHoldingRow(txId)
+
     fun acceptChat(contactId: String) {
         viewModelScope.launch { chatRepository.acceptChat(contactId) }
     }
@@ -4400,7 +4403,7 @@ class ChatViewModel @Inject constructor(
             // others can't reach (iOS 46bde0ad `oneTransactionChunk`, audit 2026-12-01-2 L1).
             val spent = if (coins.size > limit) {
                 com.kachat.app.util.KaspaUtxoSelector.leadingWith(
-                    com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(coins),
+                    com.kachat.app.services.UnknownOutcomeOutpoints.shared.leading(coins),
                     coins.sortedByDescending { it.utxoEntry.amount },
                 ).take(limit)
             } else coins

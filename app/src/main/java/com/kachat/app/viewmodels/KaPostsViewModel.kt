@@ -78,8 +78,6 @@ class KaPostsViewModel @Inject constructor(
     private val bookmarkStore: com.kachat.app.services.KaPostsBookmarkStore,
     /** Reposts made here, per account: the indexer doesn't say who reposted (iOS f954738). */
     private val repostStore: com.kachat.app.services.KaPostsRepostStore,
-    /** kUSDT balances for the tip chooser (iOS f954738 `KaPostTipFlow`). */
-    private val tokenWallet: com.kachat.app.services.tokens.TokenWallet,
     /** Tips go through the chat payment path (iOS 148a5331 `ChatService.sendPayment(tip:)`). */
     private val tipSender: com.kachat.app.services.KaPostTipSender,
     /** A self-follow checked on chain before an unfollow of it is paid for (audit L9). */
@@ -163,23 +161,7 @@ class KaPostsViewModel @Inject constructor(
     suspend fun fetchTippers(postId: String, before: String? = null): com.kachat.app.services.KPage<com.kachat.app.services.KTip> =
         kaPostsService.fetchTippersPage(postId, before = before)
 
-    /** Tip In's chooser shows the kUSDT balance: refreshed when it's old (iOS f954738
-     *  `KaPostTipFlow` runs `tokens.refreshIfStale()`). */
-    suspend fun refreshKusdtIfStale() {
-        try {
-            tokenWallet.refreshIfStale()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "kUSDT balance refresh failed", e)
-        }
-    }
-
-    /** "125.50 kUSDT" across this account's addresses, or null while it isn't known. */
-    fun kusdtBalanceText(): String? =
-        tokenWallet.balance(com.kachat.app.services.tokens.WalletToken.KUSDT)?.let {
-            com.kachat.app.services.tokens.TokenAmount.amount(it, com.kachat.app.services.tokens.WalletToken.KUSDT)
-        }
+    // Tip In's kUSDT balance (refreshKusdtIfStale, kusdtBalanceText) left with kUSDT (iOS cf8b57dd).
 
     // MARK: - Scheduled posts (KAPOSTS_INDEXER.md section 5.10)
 

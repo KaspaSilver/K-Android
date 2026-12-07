@@ -557,7 +557,14 @@ class MainActivity : AppCompatActivity() {
         when (type) {
             // A gift or invite of yours opened: Wallet > Kaspa Gifts (iOS b4ca4a7b, audit 2026-12-05-2 M2: on iOS it fell
             // through to a chat with "gifts"). Kept until Wallet is there to open it.
-            NotificationHelper.TYPE_GIFT_OPENED -> com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+            // ... and since iOS 46d49917 (owner 2026-12-07) the opener's chat, where Accept or Reject is, when its row is there
+            NotificationHelper.TYPE_GIFT_OPENED -> {
+                val txId = com.kachat.app.services.covenants.GiftOpenedChatRoute.txId(
+                    intent.getStringExtra(com.kachat.app.services.covenants.GiftOpenedChatRoute.EXTRA_TX) ?: intent.getStringExtra("tx_id")
+                )
+                if (txId != null) com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = txId
+                else com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+            }
             // Someone asked for a gift: a request is a chat now, so the asker's chat opens once the pot is read, else Chats
             // (iOS bf7867f7, audit 2026-12-07 L11). K's own notification names the asker; the push's sealed note does too.
             NotificationHelper.TYPE_GIFT_REQUEST -> com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value =

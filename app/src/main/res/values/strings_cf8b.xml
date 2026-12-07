@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trestly closed (iOS cf8b57dd, 2026-12-07): kUSDT left K. -->
+<resources>
+    <string name="cf8b_regular_address_hint">A standard Kaspa address.</string>
+    <string name="cf8b_notif_empty_all">When someone likes, replies to or shares your posts, or Kaspa arrives in your wallet, it shows up here.</string>
+</resources>

@@ -3212,8 +3212,7 @@ private fun ColdUtxoListEmptyRow(loadError: String?, retry: () -> Unit) {
 
 /**
  * A Cold Storage address's receive page (iOS 3d126db `ColdStorageAddressQRView`) on the shared
- * receive screen, Kaspa only: its name and balance, the cold-storage note, and that kUSDT can't
- * be received here.
+ * receive screen, Kaspa only: its name and balance and the cold-storage note.
  */
 @Composable
 private fun ColdStorageReceivePage(
@@ -3231,10 +3230,8 @@ private fun ColdStorageReceivePage(
             addressLabel = label,
             balanceLine = balanceSompi?.let { KaspaUnit.groupedAmount(it) } ?: "-- ${KaspaUnit.symbol}",
             privacyNote = ReceiveNote(ReceiveNote.Kind.INFO, tr(R.string.kp_receive_note_cold_storage)),
-            notes = listOf(
-                ReceiveNotes.kaspaOnly(),
-                ReceiveNote(ReceiveNote.Kind.WARNING, tr(R.string.kp_receive_note_no_kusdt_cold_storage)),
-            ),
+            // Kaspa only; its "Don't send kUSDT here" left with kUSDT (iOS cf8b57dd)
+            notes = listOf(ReceiveNotes.kaspaOnly()),
             icon = { KaspaLogoIcon() },
         )
     }

@@ -6,17 +6,14 @@ import com.google.gson.JsonParser
 
 /**
  * One side of a swap pair (iOS 518fdc8c `SwapCoin`, Models/SwapModels.swift): ChangeNOW addresses
- * currencies by (ticker, network) since some tickers exist on more than one chain. kUSDT is the one
- * coin that isn't ChangeNOW's: it goes through Trestly ([isTrestly]).
+ * currencies by (ticker, network) since some tickers exist on more than one chain. (kUSDT through
+ * Trestly was a coin here too until Trestly closed: iOS cf8b57dd.)
  */
 data class SwapCoin(
     val ticker: String,
     val network: String,
     val displayName: String,
 ) {
-    /** Swapped through Trestly's pool on Kaspa rather than ChangeNOW. */
-    val isTrestly: Boolean get() = this == KUSDT
-
     /**
      * A coin whose addresses are shared (ChangeNOW's own deposit address, an exchange's) and tell
      * payments apart by a tag sent with them: XRP's destination tag. ChangeNOW's deposit for it
@@ -40,10 +37,6 @@ data class SwapCoin(
         /** Kaspa itself — always one side of every swap this app can do. Verified against
          *  ChangeNOW's live /v2/exchange/currencies list: ticker "kas", network "kas". */
         val KAS = SwapCoin("kas", "kas", "Kaspa")
-
-        /** kUSDT on Kaspa: swapped natively through Trestly's pool (`TrestlyTrade`), never through
-         *  ChangeNOW (which doesn't list it). First in the coin picker. */
-        val KUSDT = SwapCoin("kusdt", "kaspa-trestly", "kUSDT (Kaspa)")
 
         /** ChangeNOW's network code for Polygon is "matic" (not "polygon"). */
         val USDC_POLYGON = SwapCoin("usdc", "matic", "USDC Coin (Polygon)")
@@ -123,9 +116,9 @@ data class SwapTransaction(
     /** The tag (destination tag / memo) the payout goes out with, when one was given. */
     val payoutExtraId: String? = null,
     /** Who ran it: null for ChangeNOW (every swap saved before 2026-11-27), [TRESTLY] for a kUSDT
-     *  swap through Trestly's pool on Kaspa (iOS b49a021d, owner 2026-11-27: kUSDT swaps go in
-     *  Buy/Sell History too). A Trestly swap's [id] is its Kaspa transaction id, both addresses are
-     *  the one it traded from, and ChangeNOW is never asked about it. */
+     *  swap through Trestly's pool on Kaspa (iOS b49a021d, 2026-11-27 until Trestly closed, iOS
+     *  cf8b57dd: still shown in Buy/Sell History). A Trestly swap's [id] is its Kaspa transaction
+     *  id, both addresses are the one it traded from, and ChangeNOW is never asked about it. */
     val provider: String? = null,
 ) {
     val isTrestly: Boolean get() = provider == TRESTLY
@@ -200,3 +193,15 @@ data class SwapTransaction(
         }
     }
 }
+
+/**
+ * One of K's own addresses a sale pays from (Swap's From row; iOS cf8b57dd `SwapAddress`, which
+ * replaced Trestly's target there): Send KAS from K sends from it, and ChangeNOW refunds to it when
+ * it's a regular one.
+ */
+data class SwapAddress(
+    val label: String,
+    val address: String,
+    /** null: the Chatting Address; else the spending slot. */
+    val spendingIndex: Int?,
+)

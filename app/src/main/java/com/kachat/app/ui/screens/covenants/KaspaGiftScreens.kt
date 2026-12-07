@@ -120,7 +120,6 @@ import com.kachat.app.ui.screens.qrScreenBackground
 import com.kachat.app.ui.screens.rememberQrBitmapPainter
 import com.kachat.app.ui.screens.rememberScreenRunning
 import com.kachat.app.ui.screens.sendKaspaGlass
-import com.kachat.app.ui.screens.tokens.TokenPushedTopBar
 import com.kachat.app.ui.theme.IosRoundedFontFamily
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
@@ -173,7 +172,7 @@ internal fun CovenantPage(
         containerColor = LocalAppColors.current.background,
         // runs on under the dock, as the other pages pushed on Wallet
         contentWindowInsets = WindowInsets(0),
-        topBar = { TokenPushedTopBar(title = title, onBack = onBack, actions = actions) },
+        topBar = { GiftPushedTopBar(title = title, onBack = onBack, actions = actions) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), content = content)
     }
@@ -333,7 +332,7 @@ fun KaspaGiftsScreen(
             SpendingAddressSendFlow(
                 fromAddress = from,
                 balanceSompi = balanceSompi,
-                title = stringResource(R.string.covuibb_gift_kaspa),
+                title = stringResource(R.string.linksbb_kaspa_gift),
                 viewModel = walletViewModel,
                 onDone = close,
                 isGift = true,
@@ -977,4 +976,38 @@ internal fun KaspaGiftReady(link: KaspaGiftLink, amountSompi: Long?, onDone: () 
         }
         SendContinueButton(title = stringResource(R.string.done), isEnabled = true, action = onDone)
     }
+}
+
+/**
+ * A pushed screen's inline bar (iOS `.navigationBarTitleDisplayMode(.inline)`), as Manage Addresses
+ * draws its own: the back button, the title centred, [actions] at the right. (It was the kUSDT
+ * screens' `TokenPushedTopBar` until they left with Trestly, iOS cf8b57dd.)
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun GiftPushedTopBar(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+) {
+    val colors = com.kachat.app.ui.theme.LocalAppColors.current
+    androidx.compose.material3.CenterAlignedTopAppBar(
+        title = {
+            androidx.compose.material3.Text(
+                title,
+                color = colors.textPrimary,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = {
+            com.kachat.app.ui.screens.SheetBarBackButton(
+                onClick = onBack,
+                modifier = androidx.compose.ui.Modifier.padding(start = 12.dp),
+            )
+        },
+        actions = actions,
+        colors = androidx.compose.material3.TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background),
+    )
 }

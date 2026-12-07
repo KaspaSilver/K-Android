@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trestly closed (iOS cf8b57dd): Swap is ChangeNOW only, Buy is Buy Kaspa with Crypto. -->
+<resources>
+    <string name="swapcf8b_agreements_intro">Lo scambio usa un servizio che K non gestisce. Leggilo e accettalo prima di continuare.</string>
+    <string name="swapcf8b_buy_with_crypto_sub">Paga con un\'altra moneta, come Bitcoin o USDT.</string>
+</resources>

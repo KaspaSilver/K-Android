@@ -1,9 +1,5 @@
 package com.kachat.app.services
 
-import com.kachat.app.services.tokens.CardBuy
-import com.kachat.app.services.tokens.PermitRequest
-import com.kachat.app.services.tokens.PollLoopSlot
-import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -83,73 +79,8 @@ class AuditMoneyFixesTest {
         assertFalse(KaChatSiteWallet.sendHeld(null, now))
     }
 
-    // M4: one poll loop
-
-    @Test
-    fun `a stopped loop finishing late never clears its successor's slot`() {
-        val slot = PollLoopSlot()
-        val first = slot.next()
-        val jobA = Job()
-        slot.start(first, jobA)
-        assertTrue(slot.isRunning)
-        assertTrue(slot.isCurrent(first))
-
-        // cleared (Swap to Kaspa, an account switch): A is cancelled and no longer current
-        slot.stop()
-        assertTrue(jobA.isCancelled)
-        assertFalse(slot.isCurrent(first))
-        assertFalse(slot.isRunning)
-
-        // B starts; A finishing now leaves B's slot alone
-        val second = slot.next()
-        val jobB = Job()
-        slot.start(second, jobB)
-        slot.finished(first)
-        assertTrue(slot.isRunning)
-        assertTrue(slot.isCurrent(second))
-        // a stale start doesn't take the slot either
-        slot.start(first, Job())
-        assertTrue(slot.isRunning)
-
-        // B's own end empties it
-        slot.finished(second)
-        assertFalse(slot.isRunning)
-        jobB.cancel()
-    }
-
-    @Test
-    fun `an order is followed for a week at most, and never once it is over`() {
-        val started = CardBuy(session = "s", address = "kaspa:q", label = "A", spendingIndex = null,
-            startedAtMs = now, stage = CardBuy.Stage.BRIDGING, paidSeen = true)
-        assertTrue(started.isFollowed(now + CardBuy.FOLLOW_MAX_MS - 1))
-        assertFalse(started.isFollowed(now + CardBuy.FOLLOW_MAX_MS))
-        assertFalse(started.copy(stage = CardBuy.Stage.ARRIVED).isFollowed(now))
-        assertFalse(started.copy(stage = CardBuy.Stage.REFUNDED).isFollowed(now))
-        assertTrue(started.copy(stage = CardBuy.Stage.SIGN_AGAIN).isFollowed(now + 86_400_000L))
-    }
-
-    // L2: the permit cap
-
-    @Test
-    fun `a permit is capped at the order plus 1 percent and a dollar`() {
-        // $50.00: 50.50 + 1 = 51.50 USDC
-        assertEquals(51_500_000L, PermitRequest.capUnits("50.00"))
-        assertEquals(2_010_000L, PermitRequest.capUnits("1.00"))
-        assertNull(PermitRequest.capUnits(null))
-        assertNull(PermitRequest.capUnits("0"))
-        assertNull(PermitRequest.capUnits("abc"))
-        assertNull(PermitRequest.capUnits("-5"))
-
-        val order = CardBuy(session = "s", address = "kaspa:qTarget", label = "A", spendingIndex = null,
-            startedAtMs = now, dollars = "50.00")
-        assertFalse(PermitRequest.exceedsOrder(51_500_000L, order, "kaspa:qtarget"))
-        assertTrue(PermitRequest.exceedsOrder(51_500_001L, order, "kaspa:qtarget"))
-        assertTrue(PermitRequest.exceedsOrder(1_000_000_000_000L, order, "kaspa:qtarget"))
-        // no amount known yet, no order, or another address's order: the parse's own limit stands
-        assertFalse(PermitRequest.exceedsOrder(1_000_000_000_000L, order.copy(dollars = null), "kaspa:qtarget"))
-        assertFalse(PermitRequest.exceedsOrder(1_000_000_000_000L, null, "kaspa:qtarget"))
-        assertFalse(PermitRequest.exceedsOrder(1_000_000_000_000L, order, "kaspa:qother"))
-    }
+    // M4 (the card-buy poll loop and its week cap) and L2 (the permit cap): their tests left with
+    // the debit card buy (iOS cf8b57dd).
 
     // M1, L18: Swap's deposit
 

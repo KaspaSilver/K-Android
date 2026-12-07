@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 0e2946a6: a gift or invite makes a chat on both sides -->
+<resources>
+    <string name="gn0e_sent_you_gift">선물을 보냈어요: %1$s</string>
+    <string name="gn0e_opened_your_gift">선물을 열었어요: %1$s</string>
+    <string name="gn0e_opened_your_gift_bare">선물을 열었어요.</string>
+    <string name="gn0e_joined_with_invite">내 초대로 K에 가입했어요.</string>
+    <string name="gn0e_invited_you">K에 초대했어요.</string>
+</resources>

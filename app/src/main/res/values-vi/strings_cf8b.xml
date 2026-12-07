@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trestly closed (iOS cf8b57dd, 2026-12-07): kUSDT left K. -->
+<resources>
+    <string name="cf8b_regular_address_hint">Một địa chỉ Kaspa thông thường.</string>
+    <string name="cf8b_notif_empty_all">Khi ai đó thích, trả lời hoặc chia sẻ bài viết của bạn, hoặc Kaspa đến ví của bạn, nó sẽ hiện ở đây.</string>
+</resources>

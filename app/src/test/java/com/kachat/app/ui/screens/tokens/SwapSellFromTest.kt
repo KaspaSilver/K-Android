@@ -4,10 +4,7 @@ import com.kachat.app.models.SwapCoin
 import com.kachat.app.services.ChangeNowApiClient
 import com.kachat.app.services.SwapService
 import com.kachat.app.services.WalletManager
-import com.kachat.app.services.WalletService
-import com.kachat.app.services.tokens.TokenHolding
-import com.kachat.app.services.tokens.TrestlyTarget
-import com.kachat.app.ui.screens.QuantumProtection
+import com.kachat.app.models.SwapAddress
 import com.kachat.app.ui.screens.RecentAddressListLoad
 import com.kachat.app.ui.screens.SendSource
 import com.kachat.app.ui.screens.ownAddressListShown
@@ -18,93 +15,18 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** iOS 09c9e601: Buy kUSDT's address step, funded quantum addresses in choosers,
- *  and audit 2026-11-28 L5 / L6 / L7 / L12. */
+/** iOS 09c9e601: funded quantum addresses in choosers, and audit 2026-11-28 L6 / L7 / L12 (Buy
+ *  kUSDT's address step left with Trestly, iOS cf8b57dd). */
 class SwapSellFromTest {
     private val q = WalletManager.QUANTUM_INDEX_BASE
 
-    private fun entry(index: Int, address: String, kas: Long, hidden: Boolean = false) =
-        WalletService.SpendingAddressEntry(index = index, address = address, balanceSompi = kas, everUsed = kas > 0, isCurrent = false, hidden = hidden)
-
-    private val entries = listOf(
-        entry(0, "kaspa:a0", 0L),
-        entry(1, "kaspa:a1", 500_000_000L, hidden = true),
-        entry(2, "kaspa:a2", 0L),
-        entry(q, "kaspa:q0", 300_000_000L),
-        entry(q + 1, "kaspa:q1", 0L),
-    )
-    private val held = listOf(
-        TokenHolding(null, "kaspa:chat", 1_000_000L, 1),
-        TokenHolding(2, "kaspa:a2", 2_000_000L, 1),
-    )
-
-    @Test
-    fun `Buy kUSDT lists the Chatting Address after the regular ones and locks quantum ones`() {
-        val choices = sellFromChoices("kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
-        assertEquals(listOf("kaspa:a1", "kaspa:a2", "kaspa:chat", "kaspa:q0"), choices.map { it.id })
-        assertFalse(choices[2].blocked)
-        assertTrue(choices.last().blocked)
-        // the one holding only kUSDT is listed too, a hidden one holding Kaspa too
-        assertEquals(1_000_000L, choices[2].target.units)
-        assertNull(choices[2].target.spendingIndex)
-        assertEquals(2_000_000L, choices[1].target.units)
-        assertEquals(QuantumProtection.PROTECTED, choices.last().quantum)
-    }
-
-    @Test
-    fun `a pick is valid when listed and not quantum, the Chatting Address too (efebfbf2)`() {
-        val buy = sellFromChoices("kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
-        val chatting = TrestlyTarget("Chatting Address", "kaspa:chat", null)
-        assertTrue(sellFromHasValidPick(buy, chatting))
-        assertFalse(sellFromHasValidPick(buy, TrestlyTarget("Q", "kaspa:q0", q)))
-        assertTrue(sellFromHasValidPick(buy, TrestlyTarget("#2", "kaspa:a1", 1)))
-        assertFalse(sellFromHasValidPick(buy, null))
-    }
-
-    @Test
-    fun `Buy kUSDT picks the first address that can buy, else the first usable one`() {
-        val buy = sellFromChoices("kaspa:chat", "Chatting Address", 100L, entries, held, emptySet())
-        // #1 holds 5 KAS, more than the 1.8 a buy keeps back: chosen over the Chatting Address
-        // that kusdtTarget falls back to when nothing was picked
-        val chatting = TrestlyTarget("Chatting Address", "kaspa:chat", null)
-        assertEquals("kaspa:a1", sellFromDefaultPick(buy, chatting, pickedByPerson = false)?.address)
-        // the Chatting Address picked by the person stays
-        assertNull(sellFromDefaultPick(buy, chatting, pickedByPerson = true))
-        // a valid pick stays
-        assertNull(sellFromDefaultPick(buy, TrestlyTarget("#3", "kaspa:a2", 2)))
-        // none can buy: the first regular one
-        val poor = sellFromChoices(null, "", 0L, listOf(entry(2, "kaspa:a2", 100L)), emptyList(), emptySet())
-        assertEquals("kaspa:a2", sellFromDefaultPick(poor, null)?.address)
-        // nothing usable: nothing picked
-        assertNull(sellFromDefaultPick(emptyList(), null))
-    }
-
-    @Test
-    fun `selling for kUSDT from any regular address, the Chatting Address too, never a quantum one`() {
-        assertFalse(sellForKusdtAllowed(null))
-        assertTrue(sellForKusdtAllowed(TrestlyTarget("Chatting Address", "kaspa:chat", null)))
-        assertFalse(sellForKusdtAllowed(TrestlyTarget("Q", "kaspa:q0", q)))
-        assertTrue(sellForKusdtAllowed(TrestlyTarget("#1", "kaspa:a0", 0)))
-    }
-
-    @Test
-    fun `the order's note under You Pay`() {
-        val kept = SwapService.kasKeptForBuy
-        assertEquals(SwapFormKasNote.CANT_BUY, swapFormKasNote(true, true, kept))
-        assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, kept + 1))
-        assertEquals(SwapFormKasNote.MAX_KEEPS_BACK, swapFormKasNote(true, true, null))
-        // a ChangeNOW sale has its own note, under its From row (iOS bbb15042)
-        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(false, true, 100L))
-        // buying Kaspa: nothing
-        assertEquals(SwapFormKasNote.NONE, swapFormKasNote(true, false, 0L))
-    }
 
     @Test
     fun `a Kaspa sale refunds to the regular address sold from, else the Chatting Address`() {
-        assertEquals("kaspa:a1", SwapService.saleRefundAddress(SwapCoin.KAS, TrestlyTarget("#2", "kaspa:a1", 1), "kaspa:chat"))
-        assertEquals("kaspa:chat", SwapService.saleRefundAddress(SwapCoin.KAS, TrestlyTarget("Q", "kaspa:q0", q), "kaspa:chat"))
+        assertEquals("kaspa:a1", SwapService.saleRefundAddress(SwapCoin.KAS, SwapAddress("#2", "kaspa:a1", 1), "kaspa:chat"))
+        assertEquals("kaspa:chat", SwapService.saleRefundAddress(SwapCoin.KAS, SwapAddress("Q", "kaspa:q0", q), "kaspa:chat"))
         assertEquals("kaspa:chat", SwapService.saleRefundAddress(SwapCoin.KAS, null, "kaspa:chat"))
-        assertNull(SwapService.saleRefundAddress(SwapCoin.USDC_POLYGON, TrestlyTarget("#2", "kaspa:a1", 1), "kaspa:chat"))
+        assertNull(SwapService.saleRefundAddress(SwapCoin.USDC_POLYGON, SwapAddress("#2", "kaspa:a1", 1), "kaspa:chat"))
     }
 
     @Test
@@ -157,18 +79,4 @@ class SwapSellFromTest {
         RecentAddressListLoad.clear()
     }
 
-    @Test
-    fun `Buy Kaspa with Debit Card continues with a fresh address or a picked one`() {
-        assertTrue(buyAddressCanContinue(hasEthereum = true, useFresh = true, hasFresh = true, hasPicked = false))
-        assertFalse(buyAddressCanContinue(hasEthereum = true, useFresh = false, hasFresh = true, hasPicked = false))
-        assertTrue(buyAddressCanContinue(hasEthereum = true, useFresh = false, hasFresh = false, hasPicked = true))
-        assertFalse(buyAddressCanContinue(hasEthereum = false, useFresh = false, hasFresh = true, hasPicked = true))
-    }
-
-    @Test
-    fun `Swap's address steps can go back`() {
-        // iOS 5d9bb760: Sell's coin step is gone; Swap's address steps go back
-        assertTrue(SwapStep.KusdtAddress.canGoBack)
-        assertEquals(SwapStep.Form, swapPairPlan(SwapCoin.KAS, SwapCoin.KUSDT, buyToChatting = false).next)
-    }
 }

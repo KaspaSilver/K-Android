@@ -81,6 +81,8 @@ class InviteManager @Inject constructor(
     private val expiredNames: dagger.Lazy<KachatExpiredNamesModel>,
     /** Opened notices (iOS d866f750 `GiftLinkWatch`). */
     private val giftLinkWatch: dagger.Lazy<GiftLinkWatch>,
+    /** The invite in the inviter's chat (iOS 0e2946a6). */
+    private val giftRequestChat: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestChat>,
 ) {
     /** A link this account made. Times in milliseconds since 1970. */
     data class Made(
@@ -875,7 +877,19 @@ class InviteManager @Inject constructor(
             }
             if (!went) return
             InviteOpenedHere.setMark(context, InviteOpenedHere.Mark(link = address, opener = owner.lowercase()))
-            if (owner == account) setOpened(address, true)
+            if (owner == account) {
+                setOpened(address, true)
+                // whoever invited them joins Chats, with the invite in it (iOS 0e2946a6, owner 2026-12-07)
+                val inviter = link.inviterAddress
+                scope.launch {
+                    giftRequestChat.get().postNote(
+                        id = com.kachat.app.services.covenants.GiftRequestChat.noteId("invite:$address"), address = inviter,
+                        text = com.kachat.app.services.covenants.covenantText(R.string.gn0e_invited_you, "Invited you to K."),
+                        icon = com.kachat.app.services.covenants.GiftRequestChat.NOTE_INVITE,
+                        atMs = System.currentTimeMillis(), accepted = true,
+                    )
+                }
+            }
             // iOS posts `.ownAddressActivity`: the balance shows it
             addressActivityNotifier.get().noteOwnActivity(setOf(owner))
             scope.launch { walletService.get().refreshBalance() }
@@ -935,8 +949,12 @@ class InviteManager @Inject constructor(
                 throw InviteException(Failure.GONE)
             }
             val transaction = contracts.open(held.take(10), link.claimKey, to)
+            val txId = KaspaTransactionId.compute(transaction)
             // known before the network says so: never "Received Kaspa" of its own
-            addressActivityNotifier.get().markOwnTransaction(KaspaTransactionId.compute(transaction))
+            addressActivityNotifier.get().markOwnTransaction(txId)
+            // cancelled back to the shared pot by this phone: its push (`gift_opened`) is no news, never "opened"
+            // (iOS cf8b57dd, owner 2026-12-07). Recorded before it's sent: the push can come first.
+            if (to == potAddress) GiftLinkWatch.noteTakenBack(context, owner, txId)
             try {
                 network.submit(transaction, escalateOrphan = false)
             } catch (e: CancellationException) {
@@ -1022,7 +1040,11 @@ class InviteManager @Inject constructor(
             ?.firstOrNull { it.utxoEntry.amount >= InviteContracts.GIVEN_SOMPI && it.utxoEntry.blockDaaScore + contracts.linkBack < now } ?: return
         val address = link.address ?: return
         try {
-            network.submit(contracts.linkGoesBack(old, link.key), escalateOrphan = false)
+            val back = contracts.linkGoesBack(old, link.key)
+            // gone back to the pot on its own: no "opened" for it (iOS cf8b57dd, owner 2026-12-07), recorded before
+            // it's sent
+            account?.let { GiftLinkWatch.noteTakenBack(context, it, KaspaTransactionId.compute(back)) }
+            network.submit(back, escalateOrphan = false)
             val at = System.currentTimeMillis()
             spent[id(old)] = at
             justSent[address] = JustSent(KaspaGiftState.Returned(old.utxoEntry.amount), at)

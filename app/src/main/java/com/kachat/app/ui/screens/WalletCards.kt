@@ -207,7 +207,7 @@ fun ShareProfileSheet(address: String, shareUrl: String, onDismiss: () -> Unit) 
                 title = com.kachat.app.models.addressDisplayName(address),
                 address = address,
                 addressLabel = stringResource(R.string.chatting_address),
-                notes = listOf(ReceiveNotes.kaspaAndKusdt()),
+                notes = listOf(ReceiveNotes.kaspaOnly()),
                 modifier = Modifier.weight(1f),
                 icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = address) },
             )

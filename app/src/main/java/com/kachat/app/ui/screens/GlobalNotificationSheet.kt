@@ -69,7 +69,12 @@ private fun routeNotificationEntry(
         // list, on Wallet, which shows the wallet's addresses.
         "wallet" -> close {
             // Gift Requests and Kaspa Gifts rows (iOS b4ca4a7b, audit 2026-12-05-2 L8): Wallet opens that screen
-            if (target == com.kachat.app.services.covenants.GiftsRoute.BELL_TARGET) {
+            // a gift or invite someone opened: their chat, where Accept or Reject is (iOS 46d49917), else Kaspa Gifts
+            val openedTx = listOf("gift-opened-", "invite-opened-").firstOrNull { entry.id.startsWith(it) }
+                ?.let { com.kachat.app.services.covenants.GiftOpenedChatRoute.txId(entry.id.removePrefix(it)) }
+            if (target == com.kachat.app.services.covenants.GiftsRoute.BELL_TARGET && openedTx != null) {
+                com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = openedTx
+            } else if (target == com.kachat.app.services.covenants.GiftsRoute.BELL_TARGET) {
                 com.kachat.app.services.covenants.GiftsRoute.pending.value = true
             } else if (target == com.kachat.app.services.covenants.GiftRequestManager.BELL_TARGET) {
                 com.kachat.app.services.covenants.GiftRequestRoute.pending.value = true
@@ -87,9 +92,9 @@ private fun routeNotificationEntry(
             if (target.isBlank()) return
             close { com.kachat.app.ui.screens.KachatDeepLink.pendingName.value = target }
         }
-        // A token received: that token's Manage screen, on the Wallet tab (iOS 5b7c772c TokenRoute).
+        // A token received (a row saved before kUSDT left with Trestly): kUSDT has no screen any more,
+        // so the Wallet tab (iOS cf8b57dd).
         "token" -> close {
-            walletViewModel.openTokenRoute(target.ifEmpty { com.kachat.app.services.tokens.WalletToken.KUSDT.id })
             com.kachat.app.ui.navigateToTab(navController, com.kachat.app.ui.Screen.Wallet)
             // whatever was left open there makes room (iOS 345a03c3, audit 2026-12-03 L9)
             navController.popBackStack(com.kachat.app.ui.Screen.Wallet.route, inclusive = false)

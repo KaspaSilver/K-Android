@@ -429,6 +429,8 @@ fun ChatThreadScreen(
     val giftCountdownRowId by giftRequestChat.countdown.rowId.collectAsState()
     // your own request kept for the next time K opens: "goes out later", never "Sent" (iOS bf7867f7, audit 2026-12-07 M6)
     val giftLaterRow by giftRequestChat.chat.laterRow.collectAsState()
+    // gift and invite rows' symbols (iOS 0e2946a6)
+    val giftNotes by giftRequestChat.chat.notes.collectAsState()
     /** The request a Send a Gift opened the Send KAS sheet for: marked Gifted once that payment goes out. */
     var giftingRequestId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val openPaymentSheet: () -> Unit = {
@@ -464,10 +466,8 @@ fun ChatThreadScreen(
     /** The composer's + panel ([com.kachat.app.ui.components.PanelMenuOverlay] draws it; iOS 1de489f0,
      *  owner 2026-12-03: a half sheet of tiles before). */
     val plusPanel = remember { com.kachat.app.ui.components.PanelMenu() }
-    // What a + choice asks next (on chain or via Nextcloud, which dollars) is in the same panel
-    // now (iOS 4b37172c; half sheets before).
-    /** Send Dollars' pick: the token's send sheet, to this chat (iOS `dollarSendToken`). */
-    var dollarSendToken by remember { mutableStateOf<com.kachat.app.services.tokens.WalletToken?>(null) }
+    // What a + choice asks next (on chain or via Nextcloud) is in the same panel now (iOS 4b37172c;
+    // half sheets before). Send Dollars left with kUSDT (iOS cf8b57dd).
     // "Send from Nextcloud" — only offered when a Nextcloud account is connected (Settings >
     // Storage > Nextcloud). Picking a file sends its public share link as a normal text message,
     // which the recipient's link-preview feature renders as tappable media.
@@ -1160,13 +1160,11 @@ fun ChatThreadScreen(
                                 // The same size as the group chat's + (iOS 2332d30) - the input bubble no
                                 // longer carries the camera, mic and Kaspa logo, so it has the width to
                                 // spare. Tap it, or hold it and slide to a choice (iOS 1de489f0).
-                                // the + opening looks the dollar balances up (iOS b4ca4a7b, audit 2026-12-05-2 M10)
-                                val lookUpDollarBalances = com.kachat.app.ui.screens.tokens.rememberDollarBalanceLookup()
+                                // (the + opening looked the dollar balances up until Send Dollars left, iOS cf8b57dd)
                                 ChatComposerPlusButton(
                                     menu = plusPanel,
                                     onOpen = {
                                         chatFocusManager.clearFocus()
-                                        if (!isBotChat) lookUpDollarBalances()
                                     },
                                     items = buildList<com.kachat.app.ui.components.FloatingActionItem> {
                                         fun add(title: String, hint: String, icon: ImageVector, image: Int? = null, action: () -> Unit) {
@@ -1180,17 +1178,7 @@ fun ChatThreadScreen(
                                         ) { openPaymentSheet() }
                                         // A bot only takes text and Kaspa.
                                         if (!isBotChat) {
-                                            // Dollars (stablecoins): picks which one (kUSDT today) in the same panel
-                                            // (iOS 4b37172c; a half sheet before), then Send Kaspa's steps (iOS 5b7c772c).
-                                            add(
-                                                com.kachat.app.ui.components.FloatingActionItem(
-                                                    stringResource(R.string.send_dollars),
-                                                    Icons.Default.AttachMoney,
-                                                    stringResource(R.string.composer_send_dollars_subtitle),
-                                                    next = com.kachat.app.ui.screens.tokens.dollarTokenItems(onPick = { token -> dollarSendToken = token }),
-                                                    nextNote = stringResource(R.string.token_which_stablecoin),
-                                                )
-                                            )
+                                            // (Send Dollars, kUSDT, was here until it left with Trestly, iOS cf8b57dd.)
                                             // Camera, Photo and Voice Message each ask on chain or via Nextcloud when a
                                             // server is connected (that choice replaced the "Send Media via Nextcloud"
                                             // setting), next in the same panel (iOS 4b37172c), and go straight on chain
@@ -1628,6 +1616,7 @@ fun ChatThreadScreen(
                             txId = msg.id, isOutgoing = msg.direction == "sent", ids = giftRequestRows, account = myAddress,
                             phase = giftCountdownPhase, countdownAccount = giftCountdownAccount, countdownRowId = giftCountdownRowId,
                             failures = giftRequestFailures, requests = giftRequests, laterRow = giftLaterRow,
+                            notes = giftNotes,
                         )
                         // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
                         com.kachat.app.ui.components.SentFlightRow(
@@ -2182,18 +2171,7 @@ fun ChatThreadScreen(
             onDismiss = { paymentDetailMessage = null },
         )
     }
-
-    dollarSendToken?.let { token ->
-        // Send Dollars (iOS 5b7c772c): the token's send, the chat its recipient. The bubble here
-        // and the notice that puts it in their chat too come from TokenViewModel.send (iOS
-        // `recordTokenPayment`).
-        com.kachat.app.ui.screens.tokens.TokenSendScreen(
-            token = token,
-            chatRecipient = contactId,
-            name = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
-            onDismiss = { dollarSendToken = null },
-        )
-    }
+    // (Send Dollars' send sheet, kUSDT to this chat, left with Trestly: iOS cf8b57dd.)
 }
 
 /** Whether [body] can be a chess message (or a reply to one): it holds `"chess_`, the start of
@@ -2395,9 +2373,9 @@ internal fun PaymentCardBubble(
     note: String?,
     isSent: Boolean,
     isWarning: Boolean = false,
-    /** A token payment (Send Dollars): its icon and symbol in place of Kaspa's
-     *  ([com.kachat.app.ui.screens.tokens.paymentCardToken]). */
-    token: com.kachat.app.services.tokens.WalletToken? = null,
+    /** A token payment saved before kUSDT left (Send Dollars, until iOS cf8b57dd): its symbol in
+     *  place of Kaspa's and a plain $ mark ([com.kachat.app.ui.screens.tokens.paymentCardTokenSymbol]). */
+    tokenSymbol: String? = null,
     /** A single tap - the payment's details sheet, where the host has one. */
     onClick: (() -> Unit)? = null,
     onLongPress: () -> Unit = {},
@@ -2428,8 +2406,8 @@ internal fun PaymentCardBubble(
             .combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongPress, onDoubleClick = onDoubleClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        if (token != null) {
-            com.kachat.app.ui.screens.tokens.TokenIcon(token, size = 46.dp)
+        if (tokenSymbol != null) {
+            com.kachat.app.ui.screens.tokens.LegacyTokenPaymentIcon(size = 46.dp)
         } else {
             Box(
                 modifier = Modifier
@@ -2447,14 +2425,14 @@ internal fun PaymentCardBubble(
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = paymentCardHeading(txId = txId, isSent = isSent, canBeTip = token == null),
+                text = paymentCardHeading(txId = txId, isSent = isSent, canBeTip = tokenSymbol == null),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (isSent) Color.White.copy(alpha = 0.85f) else LocalAppColors.current.textSecondary
             )
             Text(
                 // "12.50 kUSDT" or "2.5 KAS" (iOS `amountWithUnit`)
-                text = "$amountText ${token?.symbol ?: KaspaUnit.symbol}",
+                text = "$amountText ${tokenSymbol ?: KaspaUnit.symbol}",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -2826,13 +2804,13 @@ fun MessageBubble(
                 // back to the old plain text bubble plus the orange "Payment" capsule — the
                 // capsule only shows in that fallback, never alongside the card.
                 val cardParts = remember(message.plaintextBody, isSent) { parsePaymentCardParts(message.plaintextBody) }
-                val cardToken = remember(message.plaintextBody) { com.kachat.app.ui.screens.tokens.paymentCardToken(message.plaintextBody) }
+                val cardToken = remember(message.plaintextBody) { com.kachat.app.ui.screens.tokens.paymentCardTokenSymbol(message.plaintextBody) }
                 if (cardParts != null) {
                     PaymentCardBubble(
                         amountText = cardParts.first,
                         note = cardParts.second,
                         isSent = isSent,
-                        token = cardToken,
+                        tokenSymbol = cardToken,
                         // only a received payment's unverified notice: our own unknown send says
                         // "Not confirmed" in its delivery label instead
                         isWarning = !isSent && message.deliveryStatus == "warning",
@@ -4199,9 +4177,6 @@ fun ManageAddressesScreen(
     onOpenChattingAddress: () -> Unit = {},
     onNavigateToVisibility: () -> Unit = {},
     settingsViewModel: com.kachat.app.viewmodels.SettingsViewModel = hiltViewModel(),
-    /** A regular address handed out here (Copy, Generate Non-Quantum Address) is watched for kUSDT
-     *  like Receive's (iOS 961fc05a, audit 2026-11-25 M2). */
-    tokenViewModel: com.kachat.app.viewmodels.TokenViewModel = hiltViewModel(),
 ) {
     val addresses by viewModel.manageAddresses.collectAsState()
     val chattingAddress by viewModel.address.collectAsState()
@@ -4258,8 +4233,6 @@ fun ManageAddressesScreen(
     /** A row's ⋮ > Send to Chatting Address: Send Kaspa from that address, the Chatting Address
      *  filled in as the recipient (iOS 5b7c772c `sendToChattingTarget`). */
     var sendToChattingTarget by remember { mutableStateOf<com.kachat.app.services.WalletService.SpendingAddressEntry?>(null) }
-    /** The slots Manage kUSDT lists: they always show here, so Hide refuses them (iOS 5b7c772c). */
-    var kusdtListed by remember { mutableStateOf<Set<Int>>(emptySet()) }
     // The spending row whose swipe-to-hide is open: one at a time, closed when the list scrolls
     // (as Chats' rows).
     val addressListState = rememberLazyListState()
@@ -4271,9 +4244,7 @@ fun ManageAddressesScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadManageAddresses()
-        // its own coroutine: the Used / Unused probes don't wait on Trestly (audit #19)
-        viewModel.showKusdtListedAddresses()
-        kusdtListed = viewModel.kusdtListedSpendingIndices()
+        // (Manage kUSDT's addresses were shown again here until kUSDT left, iOS cf8b57dd)
     }
 
     // Pull-to-refresh owns its spinner end-to-end (same pattern as the Profile and Domains
@@ -4305,12 +4276,8 @@ fun ManageAddressesScreen(
     }
 
     /** iOS hideAddress, for the ⋮'s Hide Address and the swipe. */
-    val hideAddress: (com.kachat.app.services.WalletService.SpendingAddressEntry) -> Unit = hide@{ entry ->
-        // On Manage kUSDT's list: it stays here (iOS 5b7c772c).
-        if (entry.index in kusdtListed) {
-            IosToasts.show(context.getString(R.string.kusdt_listed_stays_here))
-            return@hide
-        }
+    val hideAddress: (com.kachat.app.services.WalletService.SpendingAddressEntry) -> Unit = { entry ->
+        // (an address on Manage kUSDT's list refused here until kUSDT left, iOS cf8b57dd)
         // Any address, funded too - it comes back from Address Visibility (iOS 245a5d2).
         viewModel.setManageAddressHidden(entry.index, true) { ok ->
             if (ok) IosToasts.show(context.getString(R.string.address_hidden_re_enable_it_in_address))
@@ -4324,9 +4291,6 @@ fun ManageAddressesScreen(
         isGeneratingAddress = true
         viewModel.generateNewSpendingAddress(quantum = quantum) { index ->
             isGeneratingAddress = false
-            // A new regular address is about to be handed out: watched for kUSDT like
-            // Receive's (M2). Quantum addresses never hold tokens.
-            if (!quantum && index != null) viewModel.spendingAddressAt(index)?.let { tokenViewModel.noteReceiveAddressShown(it) }
             // The chain-local number, never the raw public index (1000000+ for a quantum slot).
             if (index != null) IosToasts.show(context.getString(R.string.address_number_is_ready, com.kachat.app.services.WalletManager.addressNumber(index)))
             else IosToasts.error(context.getString(R.string.could_not_check_addresses_try_again_when))
@@ -4513,7 +4477,7 @@ fun ManageAddressesScreen(
                     // Swipe left to hide (iOS 2026-11-22 `.swipeActions(edge: .trailing,
                     // allowsFullSwipe: true)`), like marking mail read: a partial swipe shows an
                     // orange Hide, a full swipe hides at once. The row springs back first, so a
-                    // refused hide (kUSDT list) leaves it closed.
+                    // refused hide leaves it closed.
                     SwipeActionsRow(
                         key = entry.index,
                         openKey = openSwipeRow,
@@ -4551,9 +4515,6 @@ fun ManageAddressesScreen(
                             },
                             onCopy = {
                                 clipboardManager.setText(AnnotatedString(entry.address))
-                                // A copied address can be handed out for kUSDT like Receive's
-                                // (audit 2026-11-25 M2). Quantum addresses never hold tokens.
-                                if (!entry.isQuantum) tokenViewModel.noteReceiveAddressShown(entry.address)
                                 showAddressCopiedToast(context, entry.address)
                             },
                             onSend = { sendTarget = entry },
@@ -4606,7 +4567,8 @@ fun ManageAddressesScreen(
                         addressLabel = qrEntry?.displayLabel,
                         balanceLine = qrEntry?.let { KaspaUnit.groupedAmount(it.balanceSompi) },
                         privacyNote = if (quantum) ReceiveNotes.quantumAddress() else ReceiveNotes.spendingAddress(),
-                        notes = if (quantum) listOf(ReceiveNotes.kaspaOnly(), ReceiveNotes.noKusdtOnQuantum()) else listOf(ReceiveNotes.kaspaAndKusdt()),
+                        // Kaspa only on every address since kUSDT left (iOS cf8b57dd)
+                        notes = listOf(ReceiveNotes.kaspaOnly()),
                         icon = { KaspaLogoIcon() },
                     )
                 }
@@ -4617,9 +4579,8 @@ fun ManageAddressesScreen(
     }
 
     // The floating +, clear of the dock: which kind of address, in its own panel (iOS e36493c5, owner
-    // 2026-12-03; a half sheet before), saying plainly that kUSDT can't go to or from a
-    // quantum-protected one. Not while a pull-down Discover is still writing the list (audit
-    // 2026-11-26).
+    // 2026-12-03; a half sheet before). (Its kUSDT warning left with kUSDT, iOS cf8b57dd.) Not while
+    // a pull-down Discover is still writing the list (audit 2026-11-26).
     com.kachat.app.ui.components.FloatingActionMenu(
         label = stringResource(R.string.addrcard_new_address),
         width = 312.dp,
@@ -4627,14 +4588,14 @@ fun ManageAddressesScreen(
         items = listOf(
             com.kachat.app.ui.components.FloatingActionItem(
                 stringResource(R.string.addrcard_regular_address), Icons.Default.Add,
-                hint = stringResource(R.string.addrcard_regular_address_subtitle), showsHint = true,
+                // "A standard Kaspa address." (iOS cf8b57dd; "Works with everything: Kaspa and kUSDT." before)
+                hint = stringResource(R.string.cf8b_regular_address_hint), showsHint = true,
             ) { generateNew(false) },
             com.kachat.app.ui.components.FloatingActionItem(
                 stringResource(R.string.addrcard_quantum_protected_address), Icons.Outlined.Shield,
                 hint = stringResource(R.string.addrcard_quantum_protected_address_subtitle), showsHint = true,
             ) { generateNew(true) },
         ),
-        warning = stringResource(R.string.addrcard_no_kusdt_on_quantum),
         isBusy = isGeneratingAddress,
         isDisabled = isDiscoveringAddresses,
     )
@@ -4822,12 +4783,8 @@ fun AddressVisibilityScreen(
     val knownChattingSompi by viewModel.knownChattingSompi.collectAsState()
     val loading by viewModel.manageAddressesLoading.collectAsState()
     var showHideAllConfirm by remember { mutableStateOf(false) }
-    /** Hide All is checking kUSDT balances first (iOS e0ecf6ec, audit 2026-11-29). */
-    var isHidingAll by remember { mutableStateOf(false) }
-    /** kUSDT balances couldn't be read, so addresses that may hold some stayed shown. */
-    var showHideAllKusdtNote by remember { mutableStateOf(false) }
-    val hideAllHaptic = com.kachat.app.util.rememberHaptics()
-    val scope = rememberCoroutineScope()
+    // (Hide All read kUSDT balances first, with a spinner and a note when it couldn't, until kUSDT
+    // left: iOS cf8b57dd.)
     // The chain whose card was tapped (true = quantum), null on the cards themselves.
     var openedChain by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Boolean?>(null) }
 
@@ -4850,11 +4807,7 @@ fun AddressVisibilityScreen(
                 title = { Text(stringResource(R.string.address_visibility), color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     // Hide All leads the bar, Done trails it (iOS 245a5d2).
-                    if (isHidingAll) {
-                        com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.padding(start = 20.dp).size(18.dp))
-                    } else {
-                        SheetBarButton(stringResource(R.string.hide_all), onClick = { showHideAllConfirm = true }, modifier = Modifier.padding(start = 12.dp))
-                    }
+                    SheetBarButton(stringResource(R.string.hide_all), onClick = { showHideAllConfirm = true }, modifier = Modifier.padding(start = 12.dp))
                 },
                 actions = {
                     SheetBarButton(stringResource(R.string.done), onClick = onBack, modifier = Modifier.padding(end = 12.dp))
@@ -4899,23 +4852,9 @@ fun AddressVisibilityScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showHideAllConfirm = false
-                    // Every revealed address hidden, both chains - only what Manage kUSDT lists
-                    // holding kUSDT stays shown: its empty ones come off it too (iOS 09c9e601).
-                    // kUSDT balances are read first; when they can't be, every address that may
-                    // hold kUSDT stays shown, and it says so (iOS e0ecf6ec, audit 2026-11-29).
-                    if (!isHidingAll) {
-                        isHidingAll = true
-                        scope.launch {
-                            try {
-                                if (viewModel.hideAllSpendingAddressesKeepingKusdt() == false) {
-                                    hideAllHaptic(com.kachat.app.util.IosHaptic.ERROR)
-                                    showHideAllKusdtNote = true
-                                }
-                            } finally {
-                                isHidingAll = false
-                            }
-                        }
-                    }
+                    // Every revealed address hidden, both chains: the list starts from nothing
+                    // (iOS cf8b57dd `hideAll`; what Manage kUSDT listed stayed shown before).
+                    viewModel.hideAllSpendingAddresses()
                 }) {
                     Text(stringResource(R.string.hide_all), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
                 }
@@ -4925,19 +4864,6 @@ fun AddressVisibilityScreen(
                     Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
                 }
             }
-        )
-    }
-    if (showHideAllKusdtNote) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showHideAllKusdtNote = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.e0e_some_addresses_stay_shown), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.e0e_hide_all_kusdt_unchecked), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { showHideAllKusdtNote = false }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
-                }
-            },
         )
     }
 }
@@ -5003,7 +4929,6 @@ private fun AddressVisibilityChainList(
     viewModel: WalletViewModel,
     quantum: Boolean,
     onBack: () -> Unit,
-    tokenViewModel: com.kachat.app.viewmodels.TokenViewModel = hiltViewModel(),
 ) {
     val addresses by viewModel.manageAddresses.collectAsState()
     val chattingAddress by viewModel.address.collectAsState()
@@ -5022,12 +4947,7 @@ private fun AddressVisibilityChainList(
     }
     // Lazily filled Used/Unused results for rows derived beyond the loaded list.
     val usedCache = remember { mutableStateMapOf<Int, Boolean>() }
-    // The slots Manage kUSDT lists, worked out once per page rather than per row, and again when
-    // the holdings change (iOS 5b7c772c): they stay shown here.
-    var kusdtListed by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var showKusdtNote by remember { mutableStateOf(false) }
-    val kusdtHoldings by tokenViewModel.holdingsFlow.collectAsState()
-    LaunchedEffect(kusdtHoldings) { kusdtListed = viewModel.kusdtListedSpendingIndices() }
+    // (The slots Manage kUSDT listed stayed shown here, locked, until kUSDT left: iOS cf8b57dd.)
 
     // Chain-local offsets for the page's raw indices; the pager shows their numbers below.
     val localStart = page * pageSize
@@ -5157,15 +5077,10 @@ private fun AddressVisibilityChainList(
                 // rows each launching their own history probe fired fifty requests the moment a
                 // page appeared, which is the other half of what made this screen unusable.
                 val used = if (listedQuantum || entry.index <= listMax) entry.everUsed else usedCache[entry.index]
-                // on Manage kUSDT's list: it stays shown here
-                val locked = visible && entry.index in kusdtListed
-                val lockHaptic = com.kachat.app.util.rememberHaptics()
-                // The WHOLE row toggles, not just the checkmark.
+                // The WHOLE row toggles, not just the checkmark. (A row on Manage kUSDT's list was
+                // locked shown until kUSDT left, iOS cf8b57dd.)
                 val toggleVisibility: () -> Unit = {
-                    if (locked) {
-                        lockHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                        showKusdtNote = true
-                    } else when {
+                    when {
                         listedQuantum ->
                             viewModel.setManageAddressHidden(entry.index, !entry.hidden)
                         entry.index > listMax ->
@@ -5191,7 +5106,6 @@ private fun AddressVisibilityChainList(
                             if (visible) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                             if (visible) stringResource(R.string.visible) else stringResource(R.string.hidden_2),
                             tint = if (visible) KaspaTeal else LocalAppColors.current.textSecondary,
-                            modifier = Modifier.alpha(if (locked) 0.45f else 1f),
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -5247,21 +5161,6 @@ private fun AddressVisibilityChainList(
                 }
             }
         }
-    }
-
-    // "Shown for kUSDT", after a tap on such a row (iOS 5b7c772c).
-    if (showKusdtNote) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showKusdtNote = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.shown_for_kusdt), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.kusdt_listed_stays_here), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { showKusdtNote = false }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-        )
     }
 }
 
@@ -5370,8 +5269,8 @@ fun SpendingAddressSendFlow(
     /** Pays a chatting-address request as a chat payment (the memo encrypted to them inside it);
      *  null takes the app's own (the activity's), as every iOS send screen has ChatService. */
     chatViewModel: com.kachat.app.viewmodels.ChatViewModel? = null,
-    /** The send went out (iOS `WithdrawKaspaView(onComplete:)`): a kUSDT send's Fund This Address
-     *  builds its review again once the KAS lands (iOS 5b7c772c TokenSendView). */
+    /** The send went out (iOS `WithdrawKaspaView(onComplete:)`). (A kUSDT send's Fund This Address
+     *  used it until kUSDT left, iOS cf8b57dd.) */
     onComplete: (() -> Unit)? = null,
     /** A website's `sendKaspa` in K's browser (iOS 48f5c357 `siteHost`, `KaChatSiteWallet`): its
      *  host. The send opens on the Review (address, amount and From are fixed), says who asked,
@@ -6086,7 +5985,8 @@ fun SpendingAddressSendFlow(
     val canContinueFromAmount = hasValidRecipient && (amountSompi ?: 0) > 0 && !exceedsBalance && !isEstimatingMax &&
         giftProblem == null && (rule == null || feeError == null)
     val screenTitle = when {
-        isGift -> stringResource(R.string.covuibb_gift_kaspa)
+        // "Kaspa Gift" (iOS ea45b47c)
+        isGift -> stringResource(R.string.linksbb_kaspa_gift)
         isForInvites -> stringResource(R.string.invui7e_add_to_the_pot)
         // a gift for someone who asked is a gift (iOS 1e8a5e22)
         recipientIsFixed -> stringResource(
@@ -6822,7 +6722,8 @@ fun SpendingAddressTxHistoryScreen(
                     addressLabel = entry?.displayLabel ?: displayName,
                     balanceLine = KaspaUnit.groupedAmount(entry?.balanceSompi ?: 0L),
                     privacyNote = if (quantum) ReceiveNotes.quantumAddress() else ReceiveNotes.spendingAddress(),
-                    notes = if (quantum) listOf(ReceiveNotes.kaspaOnly(), ReceiveNotes.noKusdtOnQuantum()) else listOf(ReceiveNotes.kaspaAndKusdt()),
+                    // Kaspa only on every address since kUSDT left (iOS cf8b57dd)
+                    notes = listOf(ReceiveNotes.kaspaOnly()),
                     icon = { KaspaLogoIcon() },
                 )
             }
@@ -8797,7 +8698,7 @@ fun SettingsScreen(
                 HelpGuidesSection(
                     onWelcomeGuide = { navController.navigate("welcome_guide") },
                     onKachatNamesGuide = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KACHAT_NAMES_GUIDE) },
-                    onKusdtGuide = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.TOKEN_GUIDE) },
+                    // (the kUSDT Guide left with Trestly, iOS cf8b57dd)
                 )
                 AboutSection(
                     viewModel = walletViewModel,
@@ -10903,9 +10804,10 @@ private fun AddressBookSection(viewModel: ConnectionViewModel) {
 }
 
 /** A card per connection on Connection Settings, each opening its own screen (iOS 5b7c772c
- *  `ConnectionSettingsView.Page`): Indexer, Node, Domains, Explorer and Trestly. */
+ *  `ConnectionSettingsView.Page`): Indexer, Node, Domains and Explorer (Trestly's card left with
+ *  kUSDT, iOS cf8b57dd). */
 private enum class ConnectionPage {
-    INDEXER, NODE, DOMAINS, EXPLORER, TRESTLY;
+    INDEXER, NODE, DOMAINS, EXPLORER;
 
     val titleRes: Int
         get() = when (this) {
@@ -10913,17 +10815,15 @@ private enum class ConnectionPage {
             NODE -> R.string.connection_tab_node
             DOMAINS -> R.string.connection_tab_domains
             EXPLORER -> R.string.connection_tab_explorer
-            TRESTLY -> R.string.connection_trestly
         }
 
-    /** SF Symbols bell.badge, server.rack, at, safari, dollarsign.circle. */
+    /** SF Symbols bell.badge, server.rack, at, safari. */
     val icon: ImageVector
         get() = when (this) {
             INDEXER -> Icons.Outlined.NotificationsActive
             NODE -> Icons.Default.Dns
             DOMAINS -> Icons.Default.AlternateEmail
             EXPLORER -> Icons.Default.Explore
-            TRESTLY -> Icons.Default.MonetizationOn
         }
 
     /** Only the node screen saves as you pick (the picker and the address book). */
@@ -10947,7 +10847,6 @@ private fun connectionHost(url: String, notSet: String): String {
 fun ConnectionSettingsScreen(
     onBack: () -> Unit,
     viewModel: ConnectionViewModel = hiltViewModel(),
-    trestlyViewModel: com.kachat.app.viewmodels.TrestlySettingsViewModel = hiltViewModel(),
 ) {
     val network by viewModel.network.collectAsState()
     val indexerUrl by viewModel.indexerUrl.collectAsState()
@@ -10956,18 +10855,10 @@ fun ConnectionSettingsScreen(
     val pushIndexerUrl by viewModel.pushIndexerUrl.collectAsState()
     val trustedNodeAddress by viewModel.trustedNodeAddress.collectAsState()
     val savedNodeAddresses by viewModel.savedNodeAddresses.collectAsState()
-    val trestlyApiUrl by trestlyViewModel.selectedTrestlyApiUrl.collectAsState()
-    val selectedNetwork by com.kachat.app.util.KaspaNetwork.selected.collectAsState()
-    val context = LocalContext.current
-    // Nil: the cards. Set: that connection's own screen.
+    // Nil: the cards. Set: that connection's own screen. (Trestly's API and site fields left with
+    // kUSDT, iOS cf8b57dd; a saved one is left unread.)
     var openedPageName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val openedPage = openedPageName?.let { name -> ConnectionPage.entries.firstOrNull { it.name == name } }
-    // The Trestly field keeps its edit until Save; it starts from what's saved.
-    var trestlyField by remember(trestlyApiUrl) { mutableStateOf(trestlyApiUrl) }
-    // Trestly's site (iOS 148a5331 "Trestly Site"), kept per network until Save the same way.
-    var trestlySiteField by remember(selectedNetwork) {
-        mutableStateOf(com.kachat.app.services.tokens.TrestlySite.storedSiteUrl(context, selectedNetwork))
-    }
 
     if (openedPage == null) {
         val notSet = stringResource(R.string.connection_not_set)
@@ -10998,7 +10889,6 @@ fun ConnectionSettingsScreen(
                         }
                         ConnectionPage.DOMAINS -> connectionHost(kachatNamesIndexerUrl, notSet)
                         ConnectionPage.EXPLORER -> connectionHost(kaspaRestApiUrl, notSet)
-                        ConnectionPage.TRESTLY -> connectionHost(trestlyApiUrl, notSet)
                     }
                     ConnectionStyleCard(
                         icon = page.icon,
@@ -11017,24 +10907,8 @@ fun ConnectionSettingsScreen(
     /** Save keeps the page and goes back to the cards; an http:// address is refused (iOS
      *  `saveSettings`, Decision 3A). */
     fun save() {
-        if (openedPage == ConnectionPage.TRESTLY) {
-            if (com.kachat.app.viewmodels.TrestlySettingsViewModel.isCleartextHttp(trestlyField) ||
-                trestlySiteField.trim().lowercase().startsWith("http://")
-            ) {
-                IosToasts.error(context.getString(R.string.nc_use_https))
-                return
-            }
-            if (!com.kachat.app.ui.screens.tokens.saveTrestlySiteUrl(context, selectedNetwork, trestlySiteField)) {
-                IosToasts.error(context.getString(R.string.nc_use_https))
-                return
-            }
-            trestlyViewModel.setTrestlyApiUrl(
-                com.kachat.app.viewmodels.TrestlySettingsViewModel.normalizedOrDefault(
-                    trestlyField,
-                    com.kachat.app.repository.AppSettingsRepository.defaultTrestlyApiUrl(selectedNetwork),
-                )
-            )
-        }
+        // (Trestly's page saved its two URLs here until kUSDT left, iOS cf8b57dd; the other pages
+        // are read-only.)
         openedPageName = null
     }
 
@@ -11096,55 +10970,6 @@ fun ConnectionSettingsScreen(
             SettingsFormSection(title = stringResource(R.string.kaspa_explorer_api)) {
                 ConnectionUrlField(label = stringResource(R.string.kaspa_rest_api_url), value = kaspaRestApiUrl)
             }
-            }
-            ConnectionPage.TRESTLY -> {
-            // Trestly's API: where kUSDT balances are looked up, each answer checked on the node.
-            SettingsFormSection(
-                title = stringResource(R.string.kusdt_balances),
-                footer = stringResource(R.string.trestly_url_footer),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.trestly_api_url), color = LocalAppColors.current.textSecondary, fontSize = 12.sp)
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = trestlyField,
-                        onValueChange = { trestlyField = it },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            color = LocalAppColors.current.textPrimary,
-                            fontSize = 17.sp,
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-                            autoCorrect = false,
-                            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        decorationBox = { inner ->
-                            if (trestlyField.isEmpty()) {
-                                Text(
-                                    com.kachat.app.repository.AppSettingsRepository.defaultTrestlyApiUrl(selectedNetwork),
-                                    color = LocalAppColors.current.textTertiary,
-                                    fontSize = 17.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                            inner()
-                        },
-                    )
-                    // Inline red caption while it holds an http:// value (iOS `httpsInlineError`).
-                    if (com.kachat.app.viewmodels.TrestlySettingsViewModel.isCleartextHttp(trestlyField)) {
-                        Text(stringResource(R.string.nc_use_https), color = LocalAppColors.current.danger, fontSize = 12.sp)
-                    }
-                }
-            }
-            // The site Swap Stablecoins shows inside KaChat (iOS 148a5331 "Trestly Site").
-            com.kachat.app.ui.screens.tokens.TrestlySiteUrlSection(
-                value = trestlySiteField,
-                onValueChange = { trestlySiteField = it },
-                network = selectedNetwork,
-            )
             }
             }
 
@@ -11290,7 +11115,8 @@ fun ChattingAddressQrPage(
             balanceLine = if (showsBalance) balanceSompi?.let { KaspaUnit.groupedAmount(it) } else null,
             privacyNote = ReceiveNotes.chattingAddress(),
             notes = listOf(
-                ReceiveNotes.kaspaAndKusdt(),
+                // Kaspa only since kUSDT left (iOS cf8b57dd)
+                ReceiveNotes.kaspaOnly(),
                 ReceiveNote(ReceiveNote.Kind.INFO, stringResource(R.string.names54_qr_chatting_address_subtitle)),
             ),
             icon = { KaspaLogoIcon() },
@@ -11299,9 +11125,9 @@ fun ChattingAddressQrPage(
 }
 
 /**
- * Receive Kaspa's page (iOS 5b7c772c `ProfileView.ReceiveKaspaQRView`): a fresh, never-used REGULAR
- * receive address ([address], resolved by the caller with WalletViewModel.resolveFreshReceiveAddress),
- * which takes kUSDT as well as Kaspa, on the shared receive screen ([AddressReceiveView]) with its
+ * Receive Kaspa's page (iOS 5b7c772c `ProfileView.ReceiveKaspaQRView`): a fresh, never-used
+ * quantum-protected receive address (iOS cf8b57dd; [address], resolved by the caller with
+ * WalletViewModel.resolveFreshReceiveAddress), on the shared receive screen ([AddressReceiveView]) with its
  * name ([addressLabel], "Address #4"). Until then the same page says "Preparing a fresh address"
  * under a spinner - or, once the lookup has finished with nothing, that the spending address is
  * still unlocking. Showing an old address for a frame and swapping it is worse, since a QR is
@@ -11325,8 +11151,10 @@ fun ReceiveKaspaQrPage(
                 address = address,
                 addressLabel = addressLabel,
                 privacyNote = ReceiveNotes.freshAddress(),
+                // a fresh quantum-protected address (iOS cf8b57dd)
                 notes = listOf(
-                    ReceiveNotes.kaspaAndKusdt(),
+                    ReceiveNotes.kaspaOnly(),
+                    ReceiveNotes.quantumAddress(),
                     ReceiveNote(ReceiveNote.Kind.INFO, stringResource(R.string.receive_note_lands_in_this_account)),
                 ),
                 onHandedOut = onHandedOut,
@@ -12814,7 +12642,7 @@ fun ChatInfoScreen(
                             address = contactId,
                             addressLabel = stringResource(R.string.chatting_address),
                             privacyNote = if (isSelf) ReceiveNotes.chattingAddress() else null,
-                            notes = listOf(ReceiveNotes.kaspaAndKusdt()),
+                            notes = listOf(ReceiveNotes.kaspaOnly()), // Kaspa only since iOS cf8b57dd
                             icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = contactId) },
                         )
                     }
