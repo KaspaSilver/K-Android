@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 52d9b709: Covenants is a Kaspa Hub section. -->
+<resources>
+    <!-- Kaspa Hub > Covenants: the line on its card and at the top of its screen (iOS `AppTab.hubBlurb`, `MoneyRulesView`) -->
+    <string name="c52_covenants_blurb">Aturan untuk Kaspa Anda yang dijaga sendiri oleh jaringan Kaspa, jadi tidak ada yang bisa mengakalinya.</string>
+</resources>

@@ -1386,6 +1386,21 @@ class ChatRepository @Inject constructor(
     }
 
     /**
+     * [account]'s local rows [ids] (gift and invite notes) dated before K existed, a note given the REST API's 0 block time
+     * by an earlier build: dated now, and saved so (iOS 68c27b0d `redateEpochRows`). The chats sort by the stored time.
+     */
+    suspend fun redateEpochRows(ids: Set<String>, account: String) {
+        if (ids.isEmpty()) return
+        val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
+            ?.takeIf { it.isNotBlank() && it.equals(account, ignoreCase = true) } ?: return
+        val now = System.currentTimeMillis()
+        // under SQLite's limit on bound values
+        for (chunk in ids.map { it.lowercase() }.chunked(500)) {
+            database.messageDao().redateBefore(myAddress, chunk, com.kachat.app.services.covenants.GiftRequestChat.EPOCH_FLOOR_MS, now)
+        }
+    }
+
+    /**
      * Message retention pruning — permanently deletes messages older than the configured window
      * for the active account, whenever retention isn't FOREVER. A device-level rule, as the
      * Storage hub presents it, and as iOS's `MessageStore.applyRetention` prunes regardless of

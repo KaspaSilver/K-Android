@@ -1,6 +1,26 @@
 package com.kachat.app.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.LayoutDirection
+import com.kachat.app.ui.theme.iosShadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,9 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
-import com.kachat.app.ui.theme.iosGlass
 
 /** The caption chevron at a card's end (SF Symbols chevron.right, caption, secondary). */
 @Composable
@@ -62,11 +79,39 @@ internal fun CardChevron() {
     )
 }
 
+/** Wallet squares' colours (iOS 52d9b709 `WalletSquare.Tint`, owner 2026-12-07): each square's own, all K's green for now. */
+object WalletSquareTint {
+    val PORTFOLIO: Color = KaspaTeal
+    val COLD_STORAGE: Color = KaspaTeal
+    val USERNAMES: Color = KaspaTeal
+    val HISTORY: Color = KaspaTeal
+}
+
+/** iOS `Color(white: 0.08)`: under a square's wash (K is always dark). */
+private val WalletSquareFill = Color(0xFF141414)
+
 /**
- * One of Wallet's squares, three across (iOS bbb15042 `WalletSquare`, owner 2026-12-03; two before): the
- * icon at the top, the name at the bottom and a figure under it, what it's worth or how many it holds
- * ([detail], null: its line is kept, so the names stay level). [badge] sits at the top right. Those in a
- * Row of `height(IntrinsicSize.Min)` with `weight(1f).fillMaxHeight()` are as tall as each other.
+ * A pressed square's spring (iOS 52d9b709 `WalletSquarePressStyle`: `.spring(response: 0.3, dampingFraction: 0.7)`):
+ * stiffness (2π / response)². Pure.
+ */
+internal object WalletSquarePress {
+    const val PRESSED_SCALE = 0.96f
+    /** iOS `.brightness(-0.04)` has no Compose equal: a black veil this strong stands in on the dark square. */
+    const val PRESSED_VEIL = 0.15f
+    const val DAMPING = 0.7f
+    fun stiffness(responseSeconds: Float): Float {
+        val omega = 2f * Math.PI.toFloat() / responseSeconds
+        return omega * omega
+    }
+    val STIFFNESS: Float = stiffness(0.3f)
+}
+
+/**
+ * One of Wallet's squares, two across (iOS 52d9b709 `WalletSquare`, owner 2026-12-07; three across with Covenants from
+ * 2026-12-03): K's green wash and edge ([tint]), the icon in a glowing circle, the figure big ([detail], what it's worth or
+ * how many it holds; null keeps its line, so the squares stay level) over the name, the icon again big and faint in the
+ * corner, and sinking a little when pressed (`WalletSquarePressStyle`). [badge] sits at the top right, else a small arrow.
+ * Those in a Row of `height(IntrinsicSize.Min)` with `weight(1f).fillMaxHeight()` are as tall as each other.
  */
 @Composable
 fun WalletSquare(
@@ -76,48 +121,86 @@ fun WalletSquare(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badge: (@Composable () -> Unit)? = null,
+    tint: Color = KaspaTeal,
 ) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressSpring = spring<Float>(dampingRatio = WalletSquarePress.DAMPING, stiffness = WalletSquarePress.STIFFNESS)
+    val scale by animateFloatAsState(if (pressed) WalletSquarePress.PRESSED_SCALE else 1f, pressSpring, label = "walletSquareScale")
+    val veil by animateFloatAsState(if (pressed) WalletSquarePress.PRESSED_VEIL else 0f, pressSpring, label = "walletSquareVeil")
+    val faintIcon = rememberVectorPainter(icon)
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
-            .heightIn(min = 116.dp)
-            .iosGlass(18.dp)
-            .clickable {
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .heightIn(min = 124.dp)
+            .iosShadow(22.dp, tint.copy(alpha = 0.14f), 12.dp, 6.dp)
+            .clip(shape)
+            .background(WalletSquareFill)
+            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.30f), tint.copy(alpha = 0.04f))))
+            // the icon again, big and faint in the corner (iOS 84 points, tipped 12 degrees back, 18 past the edges)
+            .drawBehind {
+                val side = 96.dp.toPx()
+                val past = 18.dp.toPx()
+                val left = if (layoutDirection == LayoutDirection.Rtl) -past else size.width - side + past
+                translate(left = left, top = size.height - side + past) {
+                    rotate(-12f, pivot = Offset(side / 2f, side / 2f)) {
+                        with(faintIcon) { draw(Size(side, side), alpha = 0.10f, colorFilter = ColorFilter.tint(tint)) }
+                    }
+                }
+            }
+            .border(1.dp, Brush.linearGradient(listOf(tint.copy(alpha = 0.6f), tint.copy(alpha = 0.08f))), shape)
+            .drawWithContent {
+                drawContent()
+                if (veil > 0f) drawRect(Color.Black.copy(alpha = veil))
+            }
+            .clickable(interactionSource = interaction, indication = null) {
                 haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                 onClick()
             }
-            .padding(11.dp),
+            .padding(14.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Box(
-                Modifier.size(34.dp).clip(CircleShape).background(KaspaTeal.copy(alpha = 0.18f)),
+                Modifier
+                    .size(36.dp)
+                    .iosShadow(18.dp, tint.copy(alpha = 0.55f), 8.dp, 3.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.72f)))),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(19.dp))
+                Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
             }
-            Box(Modifier.weight(1f).padding(start = 6.dp), contentAlignment = Alignment.TopEnd) { badge?.invoke() }
+            Box(Modifier.weight(1f).padding(start = 6.dp), contentAlignment = Alignment.TopEnd) {
+                if (badge != null) {
+                    badge()
+                } else {
+                    Icon(Icons.Filled.NorthEast, contentDescription = null, tint = tint.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp).weight(1f))
-        var titleScale by remember(title) { mutableFloatStateOf(1f) }
-        Text(
-            title,
-            color = colors.textPrimary,
-            fontSize = 15.sp * titleScale,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 20.sp * titleScale,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            // two lines at seven tenths at the least (iOS `minimumScaleFactor(0.7)`)
-            onTextLayout = { if (it.hasVisualOverflow && titleScale > 0.75f) titleScale -= 0.1f },
-        )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.heightIn(min = 10.dp).weight(1f))
+        // its line is kept with nothing to say, so the squares stay level
+        CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.merge(TextStyle(fontFeatureSettings = "tnum"))) {
+            KachatFitText(
+                detail ?: " ",
+                color = colors.textPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                minScale = 0.5f,
+            )
+        }
         KachatFitText(
-            detail ?: " ",
+            title,
             color = colors.textSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Normal,
-            minScale = 0.6f,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            minScale = 0.7f,
         )
     }
 }

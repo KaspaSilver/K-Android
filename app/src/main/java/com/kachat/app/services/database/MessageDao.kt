@@ -378,6 +378,11 @@ interface MessageDao {
     @Query("UPDATE messages SET deliveryStatus = :status WHERE id = :id AND walletAddress = :walletAddress")
     suspend fun updateStatus(id: String, walletAddress: String, status: String)
 
+    /** Rows [ids] dated before [floorMs] (a gift note given the REST API's 0 block time): dated [nowMs] (iOS 68c27b0d
+     *  `redateEpochRows`). Returns the rows changed. */
+    @Query("UPDATE messages SET blockTimestamp = :nowMs WHERE walletAddress = :walletAddress AND id IN (:ids) AND blockTimestamp < :floorMs")
+    suspend fun redateBefore(walletAddress: String, ids: List<String>, floorMs: Long, nowMs: Long): Int
+
     /** A Failed send goes back to pending for its Retry, or nothing happens: 0 when another tap
      *  got there first (iOS 4f8e14bb, Retry can't post twice). */
     @Query("UPDATE messages SET deliveryStatus = 'pending' WHERE id = :id AND walletAddress = :walletAddress AND deliveryStatus = 'failed'")

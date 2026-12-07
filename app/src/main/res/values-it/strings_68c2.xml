@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift links name the giver (iOS 68c27b0d). -->
+<resources>
+    <string name="g68_sent_you_a_kaspa_gift">%1$s ti ha inviato un regalo Kaspa.</string>
+</resources>

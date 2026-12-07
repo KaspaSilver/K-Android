@@ -18,7 +18,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -91,17 +93,32 @@ class GiftLinkWatch @Inject constructor(
         pushed.value = pushAddresses()
     }
 
-    /** A `gift_opened` push while K is open (iOS d866f750 `handleRemoteNotification`): K reads what became of it now, not on
-     *  the next opening. */
-    fun lookAgain() {
-        scope.launch {
-            try {
-                gifts.get().run()
-                invites.get().run()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Looking at gifts after their push: ${e.message}")
+    /** The reads [followOpened] started, while they go on. Under [lock]. */
+    private var follow: Job? = null
+
+    /**
+     * A `gift_opened` push came, or was tapped (iOS 68c27b0d `followOpened`): the gifts and invites are read now and again
+     * over the next few minutes ([GiftLinkWatchRules.FOLLOW_WAITS_S]). The push leaves as soon as the spend is seen, before
+     * the Kaspa REST API's history has it, so one read right then found no spend, filed nothing and never looked again until
+     * K's next opening: the opener never reached Message & Gift Requests (owner, 2026-12-07). [restart] false leaves reads
+     * already going alone (a gift or invite seen gone with no spend in the history yet).
+     */
+    fun followOpened(restart: Boolean = true) {
+        synchronized(lock) {
+            if (!restart && follow?.isActive == true) return
+            follow?.cancel()
+            follow = scope.launch {
+                for (wait in GiftLinkWatchRules.FOLLOW_WAITS_S) {
+                    if (wait > 0) delay(wait * 1_000L)
+                    try {
+                        gifts.get().run()
+                        invites.get().run()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Looking at gifts after their push: ${e.message}")
+                    }
+                }
             }
         }
     }
@@ -111,6 +128,22 @@ class GiftLinkWatch @Inject constructor(
     /** What K calls whoever opened it: your name for them, else a username confirmed on chain to be theirs, else null. */
     suspend fun name(of: String?): String? {
         val address = of?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        savedName(address)?.let { return it }
+        return verifiedUsername(address)?.let { KachatNameLabel.display(it) }
+    }
+
+    /**
+     * Who gave a gift, on its link screen (iOS 68c27b0d `KaspaGiftLinkView.giverName`, owner 2026-12-07: never just
+     * "Someone"): your own name for them, else "@name" once the registry confirms the giver's address holds it.
+     */
+    suspend fun giverName(address: String): String? {
+        val giver = address.trim().lowercase().takeIf { it.isNotEmpty() } ?: return null
+        savedName(giver)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        return verifiedUsername(giver)?.let { "@" + KachatNameLabel.display(it) }
+    }
+
+    /** Your name for [address] (lowercased): the chat's, else the Address Book's. */
+    private suspend fun savedName(address: String): String? {
         val contact = try {
             chatRepository.get().getContact(address)
         } catch (e: CancellationException) {
@@ -119,16 +152,19 @@ class GiftLinkWatch @Inject constructor(
             null
         }
         contact?.alias?.takeIf { it.isNotBlank() }?.let { return it }
-        addressBook.get().entry(address)?.customName?.takeIf { it.isNotBlank() }?.let { return it }
+        return addressBook.get().entry(address)?.customName?.takeIf { it.isNotBlank() }
+    }
+
+    /** The username the registry confirms [address] holds, bare; null with the names off. */
+    private suspend fun verifiedUsername(address: String): String? {
         if (!KachatNamesService.isEnabled) return null
-        val username = try {
+        return try {
             namesRegistry.get().verifiedUsername(address)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
-        } ?: return null
-        return KachatNameLabel.display(username)
+        }
     }
 
     /**
@@ -136,7 +172,9 @@ class GiftLinkWatch @Inject constructor(
      * (under 3 minutes old) and its push didn't already show it. [kind]: [GIFT] or [INVITE]; [sompi] only for a gift.
      */
     fun announceOpened(kind: String, txId: String, opener: String?, sompi: Long?, atMs: Long, owner: String? = null) {
-        scope.launch { announceNow(kind, txId, opener, sompi, atMs, owner) }
+        // a spend not yet in a block reads 0 from the REST API: now, never Dec 31, 1969 (iOS 68c27b0d, owner 2026-12-07)
+        val at = GiftRequestChat.datedOrNow(atMs)
+        scope.launch { announceNow(kind, txId, opener, sompi, at, owner) }
     }
 
     private suspend fun announceNow(kind: String, txId: String, opener: String?, sompi: Long?, atMs: Long, owner: String?) {
@@ -175,7 +213,7 @@ class GiftLinkWatch @Inject constructor(
                 giftRequestChat.get().postNote(
                     id = txId, address = openerAddress, text = text,
                     icon = if (kind == INVITE) GiftRequestChat.NOTE_INVITE else GiftRequestChat.NOTE_GIFT,
-                    atMs = if (atMs > 0L) atMs else System.currentTimeMillis(), accepted = false,
+                    atMs = atMs, accepted = false,
                 )
             }
         }
@@ -375,6 +413,17 @@ class GiftLinkWatch @Inject constructor(
 internal object GiftLinkWatchRules {
     /** The push service keeps at most this many per device. */
     const val MAX_PUSHED = 100
+
+    /** [GiftLinkWatch.followOpened]'s waits before each read, seconds, each after the last read (iOS 68c27b0d): now, then
+     *  over the next minutes while the REST API's history catches up with the spend. */
+    val FOLLOW_WAITS_S: List<Long> = listOf(0L, 4L, 10L, 20L, 40L, 75L, 150L, 300L)
+
+    /**
+     * A gift or invite whose Kaspa was seen gone with no spend in the history yet starts [GiftLinkWatch.followOpened] once
+     * (iOS 68c27b0d `followedGone`): nothing left on it ([held]), one this account sent out ([funded]: its txid is known,
+     * since right after K opens what's known of it is nothing yet), and not followed before ([followedBefore]).
+     */
+    fun followsGone(held: Boolean, funded: Boolean, followedBefore: Boolean): Boolean = !held && funded && !followedBefore
 
     /** The push handler's list keeps links after they're over, up to this many. */
     const val MAX_KNOWN = 300

@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,12 +36,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.kachat.app.R
-import com.kachat.app.services.covenants.MoneyRulesRoute
 import com.kachat.app.ui.components.FloatingActionItem
 import com.kachat.app.ui.components.FloatingActionMenu
 import com.kachat.app.ui.screens.covenants.CovenantCapsule
 import com.kachat.app.ui.screens.covenants.KaspaGiftReceive
-import com.kachat.app.ui.screens.covenants.quietly
 import com.kachat.app.ui.screens.portfolio.PortfolioRoutes
 import com.kachat.app.ui.screens.portfolio.WalletPriceCard
 import com.kachat.app.ui.screens.portfolio.walletPortfolioValueText
@@ -57,11 +54,9 @@ import com.kachat.app.viewmodels.ChatViewModel
 import com.kachat.app.viewmodels.ColdStorageViewModel
 import com.kachat.app.viewmodels.KasPriceViewModel
 import com.kachat.app.viewmodels.PortfolioViewModel
-import com.kachat.app.viewmodels.WaitingPeriodViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 /** What Transact's Send, Receive and Request Payment open (iOS bfe9f022
  *  `WalletView.WalletAction`). RECEIVE_CHOICE: Receive's sheet, the QR at once with Fresh Address
@@ -92,7 +87,7 @@ private val SwapStartSaver = androidx.compose.runtime.saveable.Saver<SwapStart?,
  * account holds and what you can do with it. Since iOS a512e744 (owner 2026-12-02): Kaspa's price
  * chart up top, then the Kaspa row ([WalletAssetsRow], opening Manage Addresses since iOS cf8b57dd;
  * Assets with kUSDT before); Backup Hygiene when due; then Portfolio, Cold Storage, Your Usernames and
- * Buy/Sell History and Covenants as squares, three across (iOS bbb15042; Kaspa Gifts' square gone since iOS cbf88b2d). Send, Receive, Request Payment, Swap and Buy rise out of
+ * Buy/Sell History as squares, two across (iOS 52d9b709; Covenants is a Kaspa Hub section since). Send, Receive, Request Payment, Swap and Buy rise out of
  * the Transact pill at the bottom center. Own-address receipts that name no one address land here
  * (MainShell), and so does an old "Received kUSDT" notification (iOS cf8b57dd).
  */
@@ -107,8 +102,6 @@ fun WalletScreen(
     portfolioViewModel: PortfolioViewModel = hiltViewModel(),
     /** The Cold Storage square's count; Cold Storage pushed from here shares it. */
     coldStorageViewModel: ColdStorageViewModel = hiltViewModel(),
-    /** The Covenants square's figure (iOS bbb15042). */
-    waitingPeriodViewModel: WaitingPeriodViewModel = hiltViewModel(),
 ) {
     val address by viewModel.address.collectAsState()
     val chattingSompi by viewModel.balanceSompi.collectAsState()
@@ -163,21 +156,7 @@ fun WalletScreen(
     // (A tapped "Received kUSDT" notification opened Manage kUSDT here until kUSDT left: it opens
     // just this tab now, iOS cf8b57dd.)
 
-    // A covenant's notification, tapped (iOS bbb15042 `takeRulesRoute`): Covenants, once the tab is on
-    // screen and whatever was open on it has gone (audit 2026-12-04 L29). The shell has closed what was
-    // pushed here.
-    val pendingRules by MoneyRulesRoute.pending.collectAsState()
-    LaunchedEffect(pendingRules) {
-        if (!pendingRules) return@LaunchedEffect
-        delay(400L)
-        val wasPushed = showNotifications
-        showNotifications = false
-        if (wasPushed) delay(500L)
-        // nothing waits after this: taking the route ends this effect
-        if (MoneyRulesRoute.pending.compareAndSet(true, false)) {
-            navController.navigate(WalletRoutes.COVENANTS) { launchSingleTop = true }
-        }
-    }
+    // (A covenant's notification opened Covenants here until iOS 52d9b709: it opens Kaspa Hub > Covenants now.)
     // A gift or invite of yours opened (its notification or bell row): Kaspa Gifts; a gift request: Gift Requests (iOS
     // b4ca4a7b `takeGiftsRoute`, `takeGiftRequestRoute`). The same way: the shell has closed what was pushed here, and what
     // this screen shows itself makes room (audit 2026-12-05-2 L9 `clearPushed`).
@@ -244,14 +223,7 @@ fun WalletScreen(
     val expiredNames by expiredNamesVm.model.expired.collectAsState()
     val domainsCount = com.kachat.app.services.kachatnames.KachatExpiredNamesModel.usernamesCount(kachatOwnedCount, expiredNames.size)
 
-    // Under Covenants: what's under a rule, else how many there are (iOS bbb15042 `MoneyRulesText`). The Kaspa Gifts
-    // square and its figure are gone (iOS cbf88b2d).
-    val ruledSompi by waitingPeriodViewModel.manager.totalSompi.collectAsState()
-    val ruleWaits by waitingPeriodViewModel.manager.waits.collectAsState()
-    LaunchedEffect(address) {
-        if (address == null) return@LaunchedEffect
-        launch { quietly { waitingPeriodViewModel.manager.run() } }
-    }
+    // (The Covenants square and its figure left for Kaspa Hub, iOS 52d9b709.)
 
     // Notifications (Kaspa received), for the Notifications page.
     val notifCenterVm: com.kachat.app.viewmodels.NotificationCenterViewModel = hiltViewModel()
@@ -324,9 +296,9 @@ fun WalletScreen(
                             refreshBalance = { viewModel.refreshBalanceAndAwait() },
                         )
                     }
-                    // Portfolio, Cold Storage, Your Usernames, Buy/Sell History and Covenants as
-                    // squares, three across (iOS bbb15042 `squares`, owner 2026-12-03, so that all of Wallet
-                    // fits the screen; two across before). Portfolio and Cold Storage left Kaspa Hub for here.
+                    // Portfolio, Cold Storage, Your Usernames and Buy/Sell History as squares, two across (iOS
+                    // 52d9b709 `squares`, owner 2026-12-07: Covenants moved to Kaspa Hub, and four fill the width
+                    // evenly; three across from 2026-12-03). Portfolio and Cold Storage left Kaspa Hub for here.
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -338,6 +310,7 @@ fun WalletScreen(
                                 detail = walletPortfolioValueText(portfolioViewModel),
                                 onClick = { navController.navigate(WalletRoutes.PORTFOLIO) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
+                                tint = WalletSquareTint.PORTFOLIO,
                             )
                             WalletSquare(
                                 title = stringResource(R.string.cold_storage),
@@ -345,7 +318,13 @@ fun WalletScreen(
                                 detail = "$coldStorageCount",
                                 onClick = { navController.navigate(WalletRoutes.COLD_STORAGE) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
+                                tint = WalletSquareTint.COLD_STORAGE,
                             )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             // Your Usernames (iOS 518fdc8c YourDomainsCard), as KaPay's Wallet tab has it.
                             WalletSquare(
                                 title = stringResource(R.string.names54_your_usernames),
@@ -357,32 +336,16 @@ fun WalletScreen(
                                 badge = if (expiredNames.isNotEmpty()) {
                                     { KachatExpiredCountPill(expiredNames.size) }
                                 } else null,
+                                tint = WalletSquareTint.USERNAMES,
                             )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
                             WalletSquare(
                                 title = stringResource(R.string.buysell_history),
                                 icon = Icons.Filled.History,
                                 detail = "${swapService.history.size}",
                                 onClick = { swapStart = SwapStart.HISTORY },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
+                                tint = WalletSquareTint.HISTORY,
                             )
-                            // the Referral Link is on Profile, under the banner (iOS cbf88b2d, owner 2026-12-06: no
-                            // Kaspa Gifts square)
-                            WalletSquare(
-                                title = stringResource(R.string.covuibb_covenants),
-                                icon = Icons.Filled.HourglassEmpty,
-                                detail = if (ruledSompi > 0L) "${KaspaUnit.plain(ruledSompi)} ${KaspaUnit.symbol}"
-                                    else if (com.kachat.app.services.covenants.WaitingPeriodManager.IS_COMING_SOON) stringResource(R.string.coming_soon)
-                                    else "${ruleWaits.size}",
-                                onClick = { navController.navigate(WalletRoutes.COVENANTS) },
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                            // the grid's third column, empty: the squares stay a third wide
-                            Spacer(Modifier.weight(1f))
                         }
                     }
                     // Notifications are behind Profile's bell since iOS 148a5331, with KaPost's.

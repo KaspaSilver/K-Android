@@ -35,7 +35,8 @@ object WalletRoutes {
     // Kaspa row opens Manage Addresses.
     const val PORTFOLIO = "wallet_portfolio"
     const val COLD_STORAGE = "wallet_cold_storage"
-    /** Every Kaspa Gift given ([com.kachat.app.ui.screens.covenants.KaspaGiftsScreen], iOS bbb15042). */
+    /** Every Kaspa Gift given ([com.kachat.app.ui.screens.covenants.KaspaGiftsScreen], iOS bbb15042), on Wallet for a
+     *  gift-opened notice; Kaspa Hub > Covenants pushes its own ([com.kachat.app.ui.screens.covenants.CovenantsRoutes]). */
     const val GIFTS = "wallet_gifts"
     /** Kaspa Gifts' first screen opens these (iOS b4ca4a7b `KaspaGiftsHomeView`): the gifts given
      *  ([com.kachat.app.ui.screens.covenants.KaspaGiftsScreen]), Gift Requests, and one of its lists ([giftRequestsPage]). */
@@ -47,9 +48,8 @@ object WalletRoutes {
      *  once, Gift Requests on top of Kaspa Gifts, so neither closes the other's screen (audit 2026-12-07 L31). */
     fun giftRoutesToOpen(gifts: Boolean, requests: Boolean): List<String> =
         listOfNotNull(GIFTS.takeIf { gifts }, GIFT_REQUESTS.takeIf { requests })
-    /** Covenants, a row for each kind ([com.kachat.app.ui.screens.covenants.CovenantsScreen]), and its Waiting Period. */
-    const val COVENANTS = "wallet_covenants"
-    const val WAITING_PERIODS = "wallet_waiting_periods"
+    // COVENANTS and WAITING_PERIODS left for Kaspa Hub > Covenants (iOS 52d9b709):
+    // [com.kachat.app.ui.screens.covenants.CovenantsRoutes].
 }
 
 /** Kaspa's mark, 36 across. */

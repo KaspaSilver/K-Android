@@ -17,7 +17,7 @@ object PendingRoutes {
         // a gift request's notification, the old account's (iOS bf7867f7)
         com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value = null
         com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = null
-        com.kachat.app.services.covenants.MoneyRulesRoute.pending.value = false
+        // (MoneyRulesRoute left with iOS 52d9b709: a covenant's notification opens Kaspa Hub > Covenants, a Hub section)
         OwnAddressRoute.pending.value = null
         com.kachat.app.ui.screens.PublicChatJumpRoute.pending.value = null
         com.kachat.app.ui.screens.MentionGroupRoute.pending.value = null

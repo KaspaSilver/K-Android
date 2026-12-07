@@ -16,6 +16,15 @@ class HubCardLinksTest {
         assertEquals("kaplay", HubCardLinks.slug(AppTab.GAMES))
         assertEquals("websites", HubCardLinks.slug(AppTab.APPS))
         assertEquals("explorer", HubCardLinks.slugForKey("explorer"))
+        // a Kaspa Hub section since iOS 52d9b709
+        assertEquals("covenants", HubCardLinks.slug(AppTab.COVENANTS))
+    }
+
+    @Test
+    fun `Covenants' link opens it, with its card's line (iOS 52d9b709)`() {
+        assertEquals(AppTab.COVENANTS, HubCardLinks.tab("Covenants"))
+        assertEquals("https://share.kdigitalfreedom.app/hub/covenants", HubCardLinks.shareUrl(AppTab.COVENANTS))
+        assertEquals(com.kachat.app.R.string.c52_covenants_blurb, HubCardLinks.blurbRes(AppTab.COVENANTS))
     }
 
     @Test

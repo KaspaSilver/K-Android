@@ -95,6 +95,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -137,6 +139,7 @@ import com.kachat.app.ui.screens.sendKaspaGlass
 import com.kachat.app.ui.theme.IosRoundedFontFamily
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
+import com.kachat.app.ui.theme.iosShadow
 import com.kachat.app.util.IosHaptic
 import com.kachat.app.util.rememberHaptics
 import com.kachat.app.viewmodels.GiftRequestViewModel
@@ -447,15 +450,7 @@ fun GiftRequestsScreen(
                             onAdd = { isAdding = true },
                             onTakeOut = { if (!isTakingOut && (potSompi ?: 0L) > 0L) asksTakeOut = true },
                         )
-                        // who asked is in Chats now, so the gifts you've given are here instead of the Waiting / Gifted /
-                        // Ignored squares (iOS cbf88b2d, owner 2026-12-06)
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                stringResource(R.string.grui_b4_gifts_given), color = colors.textPrimary, fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp).padding(top = 6.dp),
-                            )
-                            GivenGiftsSection(walletViewModel = walletViewModel)
-                        }
+                        // the gifts you've given moved to Kaspa Hub > Covenants > Kaspa Gifts (iOS 52d9b709, owner 2026-12-07)
                     }
                 }
                 GiftRequestsPage.WAITING -> GiftRequestList(
@@ -1270,23 +1265,9 @@ fun GiftRequestChatCard(
     val haptic = rememberHaptics()
     val isBare = text == com.kachat.app.services.covenants.GiftRequestChat.bareText(isOutgoing)
     val ink = if (isOutgoing) colors.onOutgoingBubble else colors.textPrimary
-    // a gift or invite between two people: its symbol and the line saying what happened (iOS 0e2946a6)
+    // a gift or invite between two people: drawn as a payment card with a gift on it (iOS 0e2946a6, 68c27b0d `giftNoteCard`)
     if (card is com.kachat.app.services.covenants.GiftRequestChat.Card.Note) {
-        Row(
-            modifier = modifier
-                .widthIn(max = 300.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(if (isOutgoing) colors.outgoingBubble else colors.incomingBubble)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                if (card.icon == com.kachat.app.services.covenants.GiftRequestChat.NOTE_INVITE) Icons.Filled.PersonAdd else Icons.Filled.CardGiftcard,
-                contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(17.dp),
-            )
-            Text(text, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
+        GiftNoteCard(icon = card.icon, text = text, modifier = modifier)
         return
     }
     Column(
@@ -1378,6 +1359,51 @@ fun GiftRequestChatCard(
                 Text(stringResource(R.string.grui_b4_ignored), color = colors.textSecondary, fontSize = 15.sp)
             // drawn above, on its own
             is com.kachat.app.services.covenants.GiftRequestChat.Card.Note -> Unit
+        }
+    }
+}
+
+/**
+ * A gift or invite between two people (iOS 68c27b0d `giftNoteCard`, owner 2026-12-07: like a payment card, with a gift on
+ * it): the emoji in a circle, what happened small, and the amount large ("Opened your gift" / "1 KAS"); an invite's line
+ * large under "Invite".
+ */
+@Composable
+private fun GiftNoteCard(icon: String, text: String, modifier: Modifier) {
+    val colors = LocalAppColors.current
+    val isInvite = icon != com.kachat.app.services.covenants.GiftRequestChat.NOTE_GIFT
+    val split = remember(text) {
+        com.kachat.app.services.covenants.GiftRequestChat.noteSplit(text, com.kachat.app.util.KaspaUnit.symbol)
+    }
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = modifier
+            .widthIn(min = 170.dp, max = 300.dp)
+            .iosShadow(18.dp, Color.Black.copy(alpha = 0.12f), 10.dp, 5.dp)
+            .clip(shape)
+            .background(colors.surface)
+            .border(0.8.dp, KaspaTeal.copy(alpha = 0.35f), shape)
+            .clearAndSetSemantics { contentDescription = text }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(46.dp).background(KaspaTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+            Text(if (isInvite) "🎉" else "🎁", fontSize = 28.sp)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (split != null) {
+                Text(split.first, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                com.kachat.app.ui.screens.KachatFitText(
+                    split.second, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, minScale = 0.6f,
+                )
+            } else {
+                Text(
+                    stringResource(if (isInvite) R.string.invui7e_invite else R.string.linksbb_kaspa_gift),
+                    color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Text(text, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

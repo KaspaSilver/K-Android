@@ -1767,7 +1767,8 @@ internal fun ChartCurrencyChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(unitCode.uppercase(), color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        // one line, never a letter a line (owner, 2026-12-07)
+        Text(unitCode.uppercase(), color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
     }
 }
@@ -1847,6 +1848,9 @@ fun PortfolioPriceChartScreen(
 ) {
     com.kachat.app.util.AppText.init(androidx.compose.ui.platform.LocalContext.current)
     RefreshChartOnResume(viewModel)
+    // what a tap of the number shows, fetched beside the chart as the page opens, so the first flip is instant
+    // (owner, 2026-12-07: "as fast as possible")
+    LaunchedEffect(Unit) { viewModel.prefetchAlternateChart() }
     val currentPriceUsd by viewModel.currentPriceUsd.collectAsState()
     val priceHistory by viewModel.priceHistory.collectAsState()
     val priceRangeDays by viewModel.priceRangeDays.collectAsState()
@@ -1931,8 +1935,11 @@ fun PortfolioPriceChartScreen(
                 // neither constrains the other whatever they say.
                 // The number and, beside it on its baseline, what it counts in: a tap of the
                 // number flips the chart, the chip opens the panel (iOS 7e0a520b).
+                // The chip keeps its own width and the number shrinks (to 60%, iOS `.minimumScaleFactor(0.6)`) to fit
+                // beside it: a long price (gold, VOO, BTC) took the whole row and squeezed the chip to a letter a line or
+                // nothing (owner, 2026-12-07).
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    com.kachat.app.ui.screens.KachatFitText(
                         text = when {
                             scrubbed != null -> formatChartAmount(scrubbed!!.second, shownUnit, chartPair)
                             shownPrice != null -> formatChartAmount(shownPrice!!, shownUnit, chartPair)
@@ -1941,10 +1948,10 @@ fun PortfolioPriceChartScreen(
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 38.sp,
-                        maxLines = 1,
-                        softWrap = false,
+                        minScale = 0.6f,
                         // Tap the number: the same chart in what was last compared against, and back.
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .alignByBaseline()
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { scrubbed = null; selectedSpan = null; viewModel.flipChart() },
@@ -2123,16 +2130,17 @@ fun PortfolioValueChartScreen(
                 val shownValue = scrubbed?.second
                     ?: (if (flipped) PortfolioViewModel.alternatePriceOrNewestPoint(alternatePrice, alternateHistory)?.let { summary.holdingsKas * it }
                     else summary.currentValue.takeIf { currentPrice != null })
+                // The chip keeps its own width; the number shrinks to fit beside it (as the KAS Price page's).
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
+                    com.kachat.app.ui.screens.KachatFitText(
                         shownValue?.let { chartMoney(it) } ?: "—",
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 38.sp,
-                        maxLines = 1,
-                        softWrap = false,
+                        minScale = 0.6f,
                         // Tap the number: the same chart in what was last compared against, and back.
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .alignByBaseline()
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { scrubbed = null; selectedSpan = null; viewModel.flipChart() },

@@ -44,7 +44,23 @@ class MarketPairService @Inject constructor() {
      * first, and its latest price. A base of one day comes as five days of 5-minute points, so a
      * KAS point on a weekend still has a close before it to stand on.
      */
-    suspend fun history(pair: ChartPair, baseDays: Int): PairHistory = withContext(Dispatchers.IO) {
+    /** A pair's answers by symbol and base, kept 5 minutes (owner, 2026-12-07: "as fast as possible"): switching pairs, or
+     *  leaving the price page and coming back, shows the last answer at once instead of asking Yahoo again. Only a
+     *  non-empty answer is kept. */
+    private val recent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, PairHistory>>()
+
+    /** The last answer for [pair] and [baseDays] while it's fresh, else null. */
+    fun cached(pair: ChartPair, baseDays: Int): PairHistory? =
+        recent["${pair.code}|$baseDays"]?.takeIf { System.currentTimeMillis() - it.first < KEPT_MS }?.second
+
+    suspend fun history(pair: ChartPair, baseDays: Int): PairHistory {
+        cached(pair, baseDays)?.let { return it }
+        val answer = read(pair, baseDays)
+        if (answer.points.isNotEmpty()) recent["${pair.code}|$baseDays"] = System.currentTimeMillis() to answer
+        return answer
+    }
+
+    private suspend fun read(pair: ChartPair, baseDays: Int): PairHistory = withContext(Dispatchers.IO) {
         val symbol = pair.yahooSymbol ?: return@withContext PairHistory(emptyList(), null)
         val (range, interval) = when {
             baseDays == 0 -> "max" to "1d"
@@ -93,6 +109,8 @@ class MarketPairService @Inject constructor() {
     }
 
     companion object {
+        private const val KEPT_MS = 5 * 60 * 1000L
+
         /**
          * KAS priced in the pair: each KAS/USD point over the pair's last price at or before it.
          * KAS points from before the pair's first price are dropped rather than guessed.

@@ -194,6 +194,21 @@ class GiftRequestChat @Inject constructor(
         }
     }
 
+    /** Notes filed at the epoch by an earlier build (a spend's 0 block time): dated now, once K has the chats (iOS 68c27b0d
+     *  `redateEpochNotes`). Never throws. */
+    suspend fun redateEpochNotes() {
+        val account = load() ?: return
+        val ids = synchronized(lock) { if (account == loadedFor) _notes.value.keys else emptySet() }
+        if (ids.isEmpty()) return
+        try {
+            chatRepository.get().redateEpochRows(ids, account)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Gift notes weren't dated again: ${e.message}")
+        }
+    }
+
     /** Under [lock]. */
     private fun setNotes(account: String, next: Map<String, String>) {
         _notes.value = next
@@ -202,6 +217,8 @@ class GiftRequestChat @Inject constructor(
 
     /** [accepted]: the chat joins Chats (iOS 0e2946a6); null is the request's own rule, accepted only for the asker. */
     suspend fun post(txId: String, address: String, message: String, atMs: Long, isOutgoing: Boolean, accepted: Boolean? = null) {
+        // a time from before K existed is a missing one (the REST API's 0): now, never Dec 31, 1969 (iOS 68c27b0d)
+        val at = datedOrNow(atMs)
         try {
             val account = load() ?: return
             val id = txId.lowercase()
@@ -212,7 +229,7 @@ class GiftRequestChat @Inject constructor(
             val chats = chatRepository.get()
             if (chats.isChatBlocked(with)) return
             if (chats.hasDeletionTombstone(with)) return
-            if (chats.isBelowDeletionFloor(chats.deletionFloor(with), id, atMs)) return
+            if (chats.isBelowDeletionFloor(chats.deletionFloor(with), id, at)) return
             // Recorded before the row is filed, so the row comes in as its card and a second post of it waits; taken back
             // when nothing was filed (a switch, a refused add), or the request was skipped for good (audit 2026-12-07 L3).
             synchronized(lock) {
@@ -222,7 +239,7 @@ class GiftRequestChat @Inject constructor(
             val trimmed = message.trim()
             val filed = try {
                 chats.fileGiftRequestRow(
-                    txId = id, address = with, content = trimmed.ifEmpty { bareText(isOutgoing) }, atMs = atMs, isOutgoing = isOutgoing,
+                    txId = id, address = with, content = trimmed.ifEmpty { bareText(isOutgoing) }, atMs = at, isOutgoing = isOutgoing,
                     account = account, accepted = accepted ?: isOutgoing,
                 )
             } catch (e: Exception) {
@@ -284,6 +301,26 @@ class GiftRequestChat @Inject constructor(
 
         const val NOTE_GIFT = "gift"
         const val NOTE_INVITE = "invite"
+
+        /** 2010-01-01 UTC, epoch ms: a time before it is a missing one, never a date to show (iOS 68c27b0d: 1_262_304_000). */
+        const val EPOCH_FLOOR_MS = 1_262_304_000_000L
+
+        /** [atMs], or [nowMs] for a time from before K existed (the REST API's 0 block time; iOS 68c27b0d): never 1969. */
+        fun datedOrNow(atMs: Long, nowMs: Long = System.currentTimeMillis()): Long = if (atMs > EPOCH_FLOOR_MS) atMs else nowMs
+
+        /**
+         * A gift or invite note's line split into what happened and the amount (iOS 68c27b0d `giftNoteCard`): "Opened your
+         * gift: 1 KAS" -> ("Opened your gift", "1 KAS"), at the last ":" (or "：" in Chinese and Japanese). Null when there's
+         * no amount in [symbol] after it, or nothing before it.
+         */
+        fun noteSplit(text: String, symbol: String): Pair<String, String>? {
+            val cut = text.indexOfLast { it == ':' || it == '：' }
+            if (cut < 0) return null
+            val amount = text.substring(cut + 1).trim()
+            val head = text.substring(0, cut).trim()
+            if (!amount.contains(symbol) || head.isEmpty()) return null
+            return head to amount
+        }
 
         /** A stable row id for something with no transaction of its own here (an invite opened on this phone; iOS 0e2946a6
          *  `noteId`): SHA-256 hex of "kachat-gift-note:<text lowercased>". */

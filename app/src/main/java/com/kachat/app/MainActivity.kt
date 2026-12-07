@@ -67,6 +67,8 @@ class MainActivity : AppCompatActivity() {
     // Whether push works here: the battery exemption is asked for only where it doesn't.
     @Inject lateinit var pushStateLazy: dagger.Lazy<com.kachat.app.services.PushState>
     @Inject lateinit var pushRegistrationManagerLazy: dagger.Lazy<com.kachat.app.services.PushRegistrationManager>
+    // A tapped "your gift was opened": the gifts read again while the history catches up (iOS 68c27b0d `followOpened`).
+    @Inject lateinit var giftLinkWatchLazy: dagger.Lazy<com.kachat.app.services.covenants.GiftLinkWatch>
 
     /** Push can't deliver here (no push service, no Play services, its registration failing):
      *  the only case the battery exemption helps (audit 2026-11-25). False until known. */
@@ -444,11 +446,10 @@ class MainActivity : AppCompatActivity() {
      * so another app can't open posts through them.
      */
     private fun consumeFeatureNotificationTarget(intent: Intent): Boolean {
-        // A send on hold that can leave, or one nobody started here: Wallet > Covenants (iOS bbb15042,
-        // thread `money-rules`). Kept until Wallet is there to open it, which covers a cold start (audit
-        // 2026-12-04 L7).
+        // A send on hold that can leave, or one nobody started here: Kaspa Hub > Covenants (iOS 52d9b709, thread
+        // `money-rules`; Wallet > Covenants before). Pending, so a cold start opens it once the shell is up.
         if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_MONEY_RULES, false)) {
-            com.kachat.app.services.covenants.MoneyRulesRoute.pending.value = true
+            com.kachat.app.ui.screens.HubLinkRouter.open(com.kachat.app.ui.AppTab.COVENANTS)
             return true
         }
         val kaPostsInternal = com.kachat.app.services.KaPostsIntents.isInternalIntent(this, intent)
@@ -562,8 +563,14 @@ class MainActivity : AppCompatActivity() {
                 val txId = com.kachat.app.services.covenants.GiftOpenedChatRoute.txId(
                     intent.getStringExtra(com.kachat.app.services.covenants.GiftOpenedChatRoute.EXTRA_TX) ?: intent.getStringExtra("tx_id")
                 )
-                if (txId != null) com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = txId
-                else com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+                if (txId != null) {
+                    com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = txId
+                    // the history may not have the opening yet: read now and again over the next minutes, so the opener's
+                    // row lands (iOS 68c27b0d `followOpened` in the tap's handler)
+                    if (accountStoresOpen) giftLinkWatchLazy.get().followOpened()
+                } else {
+                    com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+                }
             }
             // Someone asked for a gift: a request is a chat now, so the asker's chat opens once the pot is read, else Chats
             // (iOS bf7867f7, audit 2026-12-07 L11). K's own notification names the asker; the push's sealed note does too.

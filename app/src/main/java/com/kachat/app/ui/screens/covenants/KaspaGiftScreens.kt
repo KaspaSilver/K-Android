@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -164,7 +165,8 @@ internal fun LookWhileShown(key: Any?, everyMs: Long = 20_000L, beatOffsetMs: Lo
 @Composable
 internal fun CovenantPage(
     title: String,
-    onBack: () -> Unit,
+    // null: no back, as Kaspa Hub's Covenants section (iOS 52d9b709)
+    onBack: (() -> Unit)?,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -283,9 +285,10 @@ private val KaspaGiftState.icon: ImageVector
         KaspaGiftState.Unknown, KaspaGiftState.Empty, is KaspaGiftState.Waiting -> Icons.Filled.CardGiftcard
     }
 
-/** Wallet's Gifts (iOS `KaspaGiftsView`, owner 2026-12-03): every gift given, and how much Kaspa is still out there waiting
- *  to be opened. Only a gift-opened notice opens it since iOS cbf88b2d (owner 2026-12-06: the Wallet square is gone; the
- *  gifts given are on Profile's Referral Link too); its body is [GivenGiftsSection]. */
+/** Kaspa Gifts (iOS `KaspaGiftsView`, owner 2026-12-03): every gift given, and how much Kaspa is still out there waiting
+ *  to be opened. Under Kaspa Hub > Covenants since iOS 52d9b709 (owner 2026-12-07: a gift is a covenant, so its Kaspa is
+ *  seen there; on Profile's Referral Link for a day before), and pushed on Wallet by a gift-opened notice; its body is
+ *  [GivenGiftsSection]. */
 @Composable
 fun KaspaGiftsScreen(
     walletViewModel: WalletViewModel,
@@ -348,9 +351,9 @@ fun KaspaGiftsScreen(
 }
 
 /**
- * Every gift given, with what's still waiting to be opened (iOS cbf88b2d `GivenGiftsSection`, owner 2026-12-06): on Kaspa
- * Gifts and on the Referral Link screen, which holds the gifts now that requests are chats. Tap one for its QR code again and
- * Take It Back. Not lazy: it sits in its screen's scrolling column.
+ * Every gift given, with what's still waiting to be opened (iOS cbf88b2d `GivenGiftsSection`): on Kaspa Gifts, under Kaspa
+ * Hub > Covenants (iOS 52d9b709, owner 2026-12-07; on the Referral Link screen for a day before). Tap one for its QR code
+ * again and Take It Back. Not lazy: it sits in its screen's scrolling column.
  *
  * [keepsCurrent]: embedded on a screen that doesn't run the gifts itself, it looks again every 20 seconds while it shows.
  */
@@ -624,6 +627,22 @@ internal fun KaspaGiftLinkContent(
     val isMine = address in openedHere
     var problem by remember(link) { mutableStateOf<String?>(null) }
     var justOpened by remember(link) { mutableStateOf(false) }
+    // Who gave it (iOS 68c27b0d, owner 2026-12-07: never just "Someone"): your name for them, else "@name" once the registry
+    // confirms the giver's address holds it. The giver's address is in the gift's own script.
+    val giver = link.gift.senderAddress
+    var giverName by remember(giver) { mutableStateOf<String?>(null) }
+    LaunchedEffect(giver, isOwn) {
+        if (isOwn) return@LaunchedEffect
+        // opening someone's gift counts as looking at them: their picture may be looked up
+        com.kachat.app.services.kachatnames.KachatSocialImageResolver.instance?.noteProfileOpened(giver)
+        giverName = try {
+            viewModel.giverName(giver)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
     val latestBusyChange by rememberUpdatedState(onBusyChange)
     LaunchedEffect(isBusy) { latestBusyChange(isBusy) }
     // in the guide, back stays the guide's (iOS d866f750)
@@ -672,7 +691,11 @@ internal fun KaspaGiftLinkContent(
         is KaspaGiftState.Waiting -> state.amount.takeIf { isOwn }
         KaspaGiftState.Unknown, KaspaGiftState.Empty -> null
     }
-    val line = stringResource(
+    val namedGiver = giverName
+    val line = if (state is KaspaGiftState.Waiting && !isOwn && namedGiver != null) {
+        // "alice sent you a Kaspa gift." (iOS 68c27b0d)
+        stringResource(R.string.g68_sent_you_a_kaspa_gift, namedGiver)
+    } else stringResource(
         when (state) {
             KaspaGiftState.Unknown -> R.string.indexer_status_checking
             KaspaGiftState.Empty -> R.string.covuibb_still_on_its_way
@@ -698,22 +721,39 @@ internal fun KaspaGiftLinkContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
         ) {
-            Box(Modifier.scale(bump).size(148.dp).background(KaspaTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                AnimatedContent(
-                    targetState = state is KaspaGiftState.Opened,
-                    contentAlignment = Alignment.Center,
-                    transitionSpec = {
-                        val spec = spring<Float>(dampingRatio = 0.6f, stiffness = 195f)
-                        val enter = scaleIn(spec, initialScale = if (targetState) 0.2f else 1.6f) + fadeIn(spec)
-                        val exit = scaleOut(spec, targetScale = if (initialState) 0.2f else 1.6f) + fadeOut(spec)
-                        (enter togetherWith exit).using(SizeTransform(clip = false))
-                    },
-                    label = "giftOpened",
-                ) { isOpened ->
-                    if (isOpened) {
-                        Image(painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(104.dp))
-                    } else {
-                        Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(80.dp))
+            // the gift, and the giver's picture on it (unscaled by the bump, as iOS's overlay after `scaleEffect`)
+            Box(Modifier.size(148.dp)) {
+                Box(Modifier.scale(bump).size(148.dp).background(KaspaTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+                    AnimatedContent(
+                        targetState = state is KaspaGiftState.Opened,
+                        contentAlignment = Alignment.Center,
+                        transitionSpec = {
+                            val spec = spring<Float>(dampingRatio = 0.6f, stiffness = 195f)
+                            val enter = scaleIn(spec, initialScale = if (targetState) 0.2f else 1.6f) + fadeIn(spec)
+                            val exit = scaleOut(spec, targetScale = if (initialState) 0.2f else 1.6f) + fadeOut(spec)
+                            (enter togetherWith exit).using(SizeTransform(clip = false))
+                        },
+                        label = "giftOpened",
+                    ) { isOpened ->
+                        if (isOpened) {
+                            Image(painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(104.dp))
+                        } else {
+                            Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(80.dp))
+                        }
+                    }
+                }
+                // the giver's picture on the gift, their own or the default one (iOS 68c27b0d): 56 with a 4-wide ring of the
+                // background centered on its edge, 6 past the corner
+                if (!isOwn) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 8.dp, y = 8.dp)
+                            .size(60.dp)
+                            .background(colors.background, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        com.kachat.app.ui.screens.ContactAvatar(imageUrl = null, fallbackText = "", size = 52.dp, address = giver)
                     }
                 }
             }
@@ -987,7 +1027,7 @@ internal fun KaspaGiftReady(link: KaspaGiftLink, amountSompi: Long?, onDone: () 
 @Composable
 private fun GiftPushedTopBar(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     val colors = com.kachat.app.ui.theme.LocalAppColors.current
@@ -1002,10 +1042,12 @@ private fun GiftPushedTopBar(
             )
         },
         navigationIcon = {
-            com.kachat.app.ui.screens.SheetBarBackButton(
-                onClick = onBack,
-                modifier = androidx.compose.ui.Modifier.padding(start = 12.dp),
-            )
+            if (onBack != null) {
+                com.kachat.app.ui.screens.SheetBarBackButton(
+                    onClick = onBack,
+                    modifier = androidx.compose.ui.Modifier.padding(start = 12.dp),
+                )
+            }
         },
         actions = actions,
         colors = androidx.compose.material3.TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background),

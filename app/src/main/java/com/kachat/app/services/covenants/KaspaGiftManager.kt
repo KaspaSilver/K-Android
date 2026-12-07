@@ -100,6 +100,10 @@ class KaspaGiftManager @Inject constructor(
     private val justSent = HashMap<String, JustSent>()
     private var runningFor: String? = null
 
+    /** Gifts whose Kaspa was seen gone before the history showed the spend, followed once (iOS 68c27b0d `followedGone`).
+     *  Under [lock]. */
+    private val followedGone = HashSet<String>()
+
     /** Until the next gift ends, while K is open. */
     private var wake: Job? = null
 
@@ -429,6 +433,16 @@ class KaspaGiftManager @Inject constructor(
         if (!isStill(owner)) return known
         val outcome = KaspaGiftHistory.outcome(gift, history, owner)
         if (outcome == null) {
+            // its Kaspa left, and the history doesn't say how yet: read again over the next minutes, once per gift (a funded
+            // one: what's known of it is nothing yet right after K opens) (iOS 68c27b0d)
+            val follow = synchronized(lock) {
+                GiftLinkWatchRules.followsGone(
+                    held = coins.isNotEmpty(),
+                    funded = _given.value.any { it.address == address && it.txId != null },
+                    followedBefore = address in followedGone,
+                ).also { if (it) followedGone.add(address) }
+            }
+            if (follow) giftLinkWatch.get().followOpened(restart = false)
             return ifStill(owner) {
                 if (recentlySent(address) == null && known == KaspaGiftState.Unknown) setState(address, KaspaGiftState.Empty)
                 state(address)
@@ -566,6 +580,8 @@ class KaspaGiftManager @Inject constructor(
             runningFor = owner
         }
         try {
+            // gift notes an earlier build dated 1969 (a spend's 0 block time): now (iOS 68c27b0d `redateEpochNotes`)
+            giftRequestChat.get().redateEpochNotes()
             discover(owner)
             if (!isStill(owner)) return
             for (item in _given.value) {

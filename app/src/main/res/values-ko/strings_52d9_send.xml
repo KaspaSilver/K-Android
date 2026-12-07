@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 52d9b709: a chat's + Send asks Kaspa or Kaspa Gift -->
+<resources>
+    <string name="s52_send_kaspa_or_gift">Kaspa 또는 Kaspa 선물을 보냅니다.</string>
+</resources>

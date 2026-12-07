@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -100,28 +101,67 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Covenants (iOS bbb15042 MoneyRulesViews.swift, owner 2026-12-04): rules for your Kaspa that the network itself keeps, a row
-// for each kind. The first is Waiting Period: every send from it waits, and can be cancelled until it leaves.
+// for each kind. A Kaspa Hub section since iOS 52d9b709 (owner 2026-12-07; a Wallet square before): Kaspa Gifts first, then
+// Waiting Period, whose every send waits and can be cancelled until it leaves.
 
-/** Covenants, on Wallet (iOS `MoneyRulesView`). */
+/** The pages Kaspa Hub > Covenants pushes (iOS 52d9b709: its NavigationStack's links), the Hub lit under them. */
+object CovenantsRoutes {
+    /** Kaspa Gifts ([KaspaGiftsScreen]): the gifts given. */
+    const val GIFTS = "covenants_gifts"
+    /** Waiting Period ([WaitingPeriodsScreen]). */
+    const val WAITING_PERIODS = "covenants_waiting_periods"
+    val ALL: Set<String> = setOf(GIFTS, WAITING_PERIODS)
+}
+
+/** What Covenants lists (iOS 52d9b709 `MoneyRulesView`). Pure. */
+internal object CovenantsRows {
+    /** Waiting Period shows once it's out, or while it holds Kaspa; while it's Coming Soon, Covenants lists only Kaspa Gifts. */
+    fun showsWaitingPeriod(isComingSoon: Boolean, hasKaspaUnderRules: Boolean): Boolean = !isComingSoon || hasKaspaUnderRules
+
+    /** What Kaspa Gifts' row says under its name: what's still waiting to be opened, else how many were given, else nothing. */
+    sealed class GiftsDetail {
+        data class Waiting(val sompi: Long) : GiftsDetail()
+        data class Given(val count: Int) : GiftsDetail()
+    }
+
+    fun giftsDetail(lockedSompi: Long, givenCount: Int): GiftsDetail? = when {
+        lockedSompi > 0L -> GiftsDetail.Waiting(lockedSompi)
+        givenCount > 0 -> GiftsDetail.Given(givenCount)
+        else -> null
+    }
+}
+
+/**
+ * Covenants, a Kaspa Hub section (iOS 52d9b709 `MoneyRulesView`, `AppTab.covenants`): a row for each kind. [onBack] null in
+ * the Hub, which has no back on its sections. [onOpenGifts] pushes Kaspa Gifts (the gifts given: their Kaspa is under that
+ * covenant), [onOpenWaitingPeriods] Waiting Period.
+ */
 @Composable
 fun CovenantsScreen(
     walletViewModel: WalletViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
+    onOpenGifts: () -> Unit,
     onOpenWaitingPeriods: () -> Unit,
     viewModel: WaitingPeriodViewModel = hiltViewModel(),
+    giftViewModel: com.kachat.app.viewmodels.KaspaGiftViewModel = hiltViewModel(),
 ) {
     val colors = LocalAppColors.current
-    val haptic = rememberHaptics()
     val ownAddress by walletViewModel.address.collectAsState()
     val total by viewModel.manager.totalSompi.collectAsState()
     LaunchedEffect(ownAddress) { quietly { viewModel.manager.run() } }
     val waits by viewModel.manager.waits.collectAsState()
     val balances by viewModel.manager.balances.collectAsState()
     val holds by viewModel.manager.holds.collectAsState()
-    if (WaitingPeriodManager.IS_COMING_SOON && !WaitingPeriodManager.hasKaspaUnderRules(waits, balances, holds)) {
-        CovenantPage(title = stringResource(R.string.covuibb_covenants), onBack = onBack) { CovenantsComingSoon(Modifier.weight(1f)) }
-        return
+    val given by giftViewModel.manager.given.collectAsState()
+    val giftStates by giftViewModel.manager.states.collectAsState()
+    val giftsDetail = remember(given, giftStates) {
+        val locked = com.kachat.app.services.covenants.KaspaGiftManager.lockedSompi(given, giftStates)
+        CovenantsRows.giftsDetail(locked, com.kachat.app.services.covenants.KaspaGiftManager.sent(given, giftStates).size)
     }
+    val showsWaiting = CovenantsRows.showsWaitingPeriod(
+        WaitingPeriodManager.IS_COMING_SOON,
+        WaitingPeriodManager.hasKaspaUnderRules(waits, balances, holds),
+    )
     CovenantPage(title = stringResource(R.string.covuibb_covenants), onBack = onBack) {
         Column(
             modifier = Modifier
@@ -132,52 +172,60 @@ fun CovenantsScreen(
                 .padding(bottom = LocalDockInset.current),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(stringResource(R.string.covuibb_covenants_note), color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .sendKaspaGlass(20.dp)
-                    .clickable(role = Role.Button) {
-                        haptic(IosHaptic.IMPACT_LIGHT)
-                        onOpenWaitingPeriods()
-                    }
-                    .padding(16.dp),
-            ) {
-                Box(Modifier.size(48.dp).background(KaspaTeal.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(stringResource(R.string.covuibb_waiting_period), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    // no note under the title any more (iOS b4ca4a7b)
-                    if (total > 0L) {
-                        Text(
-                            WaitingPeriodText.amount(total), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                        )
-                    }
-                }
-                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp).mirrorInRtl())
+            Text(stringResource(R.string.c52_covenants_blurb), color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            CovenantsRow(
+                title = stringResource(R.string.covuibb_kaspa_gifts),
+                icon = Icons.Filled.CardGiftcard,
+                detail = when (val d = giftsDetail) {
+                    is CovenantsRows.GiftsDetail.Waiting -> stringResource(R.string.grui_b4_waiting_to_be_opened, WaitingPeriodText.amount(d.sompi))
+                    is CovenantsRows.GiftsDetail.Given -> stringResource(R.string.grui_b4_n_given, d.count)
+                    null -> null
+                },
+                onClick = onOpenGifts,
+            )
+            if (showsWaiting) {
+                CovenantsRow(
+                    title = stringResource(R.string.covuibb_waiting_period),
+                    icon = Icons.Filled.HourglassEmpty,
+                    detail = if (total > 0L) WaitingPeriodText.amount(total) else null,
+                    onClick = onOpenWaitingPeriods,
+                )
             }
         }
     }
 }
 
-/** Covenants aren't out yet (iOS 66c47099, owner 2026-12-04): gifts first. */
+/** One of Covenants' rows (iOS 52d9b709 `MoneyRulesView.row`): the icon in its circle, the name with [detail] under it in
+ *  K's green, and the chevron. */
 @Composable
-private fun CovenantsComingSoon(modifier: Modifier) {
+private fun CovenantsRow(title: String, icon: ImageVector, detail: String?, onClick: () -> Unit) {
     val colors = LocalAppColors.current
-    Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = LocalDockInset.current),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+    val haptic = rememberHaptics()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .sendKaspaGlass(20.dp)
+            .clickable(role = Role.Button) {
+                haptic(IosHaptic.IMPACT_LIGHT)
+                onClick()
+            }
+            .padding(16.dp),
     ) {
-        Box(Modifier.size(124.dp).background(KaspaTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(60.dp))
+        Box(Modifier.size(48.dp).background(KaspaTeal.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
         }
-        Text(stringResource(R.string.coming_soon), color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.covuibb_covenants_note), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            if (detail != null) {
+                Text(
+                    detail, color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp).mirrorInRtl())
     }
 }
 

@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -109,8 +110,14 @@ class PortfolioViewModel @Inject constructor(
     private val _alternatePrice = MutableStateFlow<Double?>(null)
     val alternatePrice: StateFlow<Double?> = _alternatePrice.asStateFlow()
 
-    private val alternateHistoryCache = mutableMapOf<Int, List<Pair<Long, Double>>>()
+    /** Flipped series by unit and base ("btc|90", "xau|1"...), kept across pair switches (owner, 2026-12-07: back to a
+     *  pair already seen shows at once rather than loading again), and the latest flipped price by unit. */
+    private val alternateHistoryCache = mutableMapOf<String, List<Pair<Long, Double>>>()
+    private val alternatePriceCache = mutableMapOf<String, Double>()
     private var alternateJob: Job? = null
+
+    /** The cache key of what a flip shows now: the pair and the unit it counts in. */
+    private fun alternateKey(base: Int): String = "${_chartPair.value.code}|${alternateUnitCode()}|$base"
 
     /** What a flip shows, given the pick and the app currency: a currency code, or a pair. */
     private fun alternateUnitCode(): String {
@@ -133,6 +140,8 @@ class PortfolioViewModel @Inject constructor(
             return
         }
         _chartFlipped.value = true
+        // fetched ahead already ([prefetchAlternateChart]): let it land rather than start over
+        if (alternateJob?.isActive == true && alternateHistoryCache[alternateKey(baseDaysFor(_priceRangeDays.value))] == null) return
         loadAlternateChart()
     }
 
@@ -152,9 +161,17 @@ class PortfolioViewModel @Inject constructor(
         portfolioPreferences.setChartPair(pair)
         alternateJob?.cancel()
         alternateJob = null
-        _alternatePrice.value = null
+        // what was last seen for this pair, at once; nothing of the previous pair's
+        _alternatePrice.value = alternatePriceCache[alternateKey(0)]
         _alternatePriceHistory.value = emptyList()
-        alternateHistoryCache.clear()
+        loadAlternateChart()
+    }
+
+    /** The flipped chart fetched ahead while the price page shows, so the first tap or pick is instant (owner,
+     *  2026-12-07). Nothing when it's already here. */
+    fun prefetchAlternateChart() {
+        if (alternateHistoryCache[alternateKey(baseDaysFor(_priceRangeDays.value))] != null) return
+        if (alternateJob?.isActive == true) return
         loadAlternateChart()
     }
 
@@ -167,36 +184,53 @@ class PortfolioViewModel @Inject constructor(
         val pair = _chartPair.value
         val days = _priceRangeDays.value
         val base = baseDaysFor(days)
-        alternateHistoryCache[base]?.let { cached ->
+        val key = alternateKey(base)
+        val priceKey = alternateKey(0)
+        alternateHistoryCache[key]?.let { cached ->
             _alternatePriceHistory.value = cutToRange(cached, days)
         }
+        alternatePriceCache[priceKey]?.let { _alternatePrice.value = it }
         alternateJob?.cancel()
         alternateJob = viewModelScope.launch {
             val isBitcoinPair = pair == com.kachat.app.services.ChartPair.BITCOIN
             if (isBitcoinPair) {
                 val code = alternateUnitCode()
-                val history = if (alternateHistoryCache[base] == null) repository.getPriceHistory(base, code) else alternateHistoryCache[base].orEmpty()
-                val latest = repository.getCurrentPriceUsd(code)?.price
+                // the series and the price at the same time, not one after the other (owner, 2026-12-07)
+                val history = async { alternateHistoryCache[key] ?: repository.getPriceHistory(base, code) }
+                val latest = async { repository.getCurrentPriceUsd(code)?.price }
+                val series = history.await()
                 coroutineContext.ensureActive()
-                if (history.isNotEmpty()) {
-                    alternateHistoryCache[base] = history
-                    if (_priceRangeDays.value == days) _alternatePriceHistory.value = cutToRange(history, days)
+                if (series.isNotEmpty()) {
+                    alternateHistoryCache[key] = series
+                    if (_priceRangeDays.value == days) _alternatePriceHistory.value = cutToRange(series, days)
                 }
-                if (latest != null) _alternatePrice.value = latest
+                latest.await()?.let {
+                    coroutineContext.ensureActive()
+                    alternatePriceCache[priceKey] = it
+                    _alternatePrice.value = it
+                }
                 return@launch
             }
-            // KAS in dollars over the pair in dollars, at the same moments.
-            val kas = alternateHistoryCache[base]?.let { null } ?: run {
-                priceHistoryCache[base]?.takeIf { currency.value == "usd" } ?: repository.getPriceHistory(base, "usd")
+            // KAS in dollars over the pair in dollars, at the same moments: the three reads at once (owner, 2026-12-07)
+            val haveSeries = alternateHistoryCache[key] != null
+            val kas = async {
+                if (haveSeries) null
+                else priceHistoryCache[base]?.takeIf { currency.value == "usd" } ?: repository.getPriceHistory(base, "usd")
             }
-            val pairHistory = marketPairs.history(pair, base)
+            val pairHistory = async { marketPairs.history(pair, base) }
+            val spot = async { if (currency.value == "usd") currentPriceUsd.value else repository.getCurrentPriceUsd("usd")?.price }
+            val pairAnswer = pairHistory.await()
+            val spotNow = spot.await()
             coroutineContext.ensureActive()
-            val spot = if (currency.value == "usd") currentPriceUsd.value else repository.getCurrentPriceUsd("usd")?.price
-            val pairLatest = pairHistory.latest
-            if (spot != null && pairLatest != null && pairLatest > 0) _alternatePrice.value = spot / pairLatest
-            val divided = com.kachat.app.services.MarketPairService.divide(kas.orEmpty(), pairHistory.points)
+            val pairLatest = pairAnswer.latest
+            if (spotNow != null && pairLatest != null && pairLatest > 0) {
+                alternatePriceCache[priceKey] = spotNow / pairLatest
+                _alternatePrice.value = spotNow / pairLatest
+            }
+            val divided = com.kachat.app.services.MarketPairService.divide(kas.await().orEmpty(), pairAnswer.points)
+            coroutineContext.ensureActive()
             if (divided.isNotEmpty()) {
-                alternateHistoryCache[base] = divided
+                alternateHistoryCache[key] = divided
                 if (_priceRangeDays.value == days) _alternatePriceHistory.value = cutToRange(divided, days)
             }
         }

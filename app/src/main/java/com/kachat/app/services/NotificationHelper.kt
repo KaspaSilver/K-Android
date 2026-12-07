@@ -945,7 +945,7 @@ class NotificationHelper @Inject constructor(
         /** With [EXTRA_KACHAT_NAME] on a name push: .kachat opens even when the push names no
          *  name (iOS 428a797b: a tapped name push opens .kachat). */
         const val EXTRA_OPEN_KACHAT = "open_kachat"
-        /** On a covenant's notification ([showMoneyRules]): Wallet > Covenants opens (iOS bbb15042). */
+        /** On a covenant's notification ([showMoneyRules]): Kaspa Hub > Covenants opens (iOS 52d9b709; Wallet's before). */
         const val EXTRA_OPEN_MONEY_RULES = "open_money_rules"
 
         /** On K's own gift notifications ([showGiftOpened], [showGiftRequest]): the push's `type` and `thread_id`, the

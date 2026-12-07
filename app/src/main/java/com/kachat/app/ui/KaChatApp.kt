@@ -90,7 +90,7 @@ import androidx.compose.material.icons.filled.CheckCircle
  */
 sealed class Screen(val route: String, @androidx.annotation.StringRes val labelRes: Int, val icon: ImageVector) {
     object Chats       : Screen(AppTab.CHATS.route,        R.string.tab_chats,          Icons.Default.Forum)
-    object Wallet      : Screen(AppTab.WALLET.route,       R.string.wallet_title,    Icons.Filled.AccountBalanceWallet)
+    object Wallet      : Screen(AppTab.WALLET.route,       R.string.wallet_title,    com.kachat.app.ui.theme.IosSymbols.WalletBifoldFill)
     object AddressBook : Screen(AppTab.ADDRESS_BOOK.route, R.string.ab_address_book, ContactsFilledIcon)
     object Profile     : Screen(AppTab.PROFILE.route,      R.string.profile,         Icons.Default.AccountCircle)
 }
@@ -157,8 +157,7 @@ private val walletPushedRoutes = setOf(
     com.kachat.app.ui.screens.WalletRoutes.GIFTS_GIVEN,
     com.kachat.app.ui.screens.WalletRoutes.GIFT_REQUESTS,
     com.kachat.app.ui.screens.WalletRoutes.GIFT_REQUESTS_PAGE,
-    com.kachat.app.ui.screens.WalletRoutes.COVENANTS,
-    com.kachat.app.ui.screens.WalletRoutes.WAITING_PERIODS,
+    // Covenants and Waiting Period left for Kaspa Hub (iOS 52d9b709): [covenantsPushedRoutes]
     PortfolioRoutes.PRICE_CHART, PortfolioRoutes.VALUE_CHART,
     "manage_addresses", "identity_address_detail", SPENDING_ADDRESS_DETAIL_ROUTE, "kns_domains",
 )
@@ -168,6 +167,9 @@ private val roomPushedRoutes = setOf(PublicChatRoutes.ROOM, PublicChatRoutes.ROO
 
 /** Contacts, pushed from Chats' top left (iOS a512e744, owner 2026-12-02; a Kaspa Hub section before). */
 private val contactsPushedRoutes = setOf(AppTab.CONTACTS_ROUTE)
+
+/** Kaspa Hub > Covenants' pages, Kaspa Gifts and Waiting Period (iOS 52d9b709), the dock kept and the Hub lit. */
+private val covenantsPushedRoutes = com.kachat.app.ui.screens.covenants.CovenantsRoutes.ALL
 
 /**
  * The tab a pushed route belongs to, for the dock to light while you are on it. Null for a route
@@ -181,6 +183,7 @@ internal fun dockOwnerTab(route: String?): AppTab? = when (route) {
     in walletPushedRoutes -> AppTab.WALLET
     in settingsPushedRoutes -> AppTab.PROFILE
     in KaPlayRoutes.DOCKED_ROUTES, in KaPlayRoutes.GAME_ROUTES -> AppTab.GAMES
+    in covenantsPushedRoutes -> AppTab.COVENANTS
     else -> AppTab.fromRoute(route)
 }
 
@@ -369,6 +372,8 @@ fun MainShell(
             dest.route in contactsPushedRoutes ||
             // Wallet's pushed pages - NavigationLinks on iOS, all keeping the tab bar.
             dest.route in walletPushedRoutes ||
+            // Kaspa Hub > Covenants' pages too (iOS 52d9b709)
+            dest.route in covenantsPushedRoutes ||
             // KaPlay's pages keep it, but a board the player is locked into and a player's card.
             (dest.route in KaPlayRoutes.DOCKED_ROUTES) ||
             (dest.route in KaPlayRoutes.GAME_ROUTES && kaPlayShowsDock(dest.route)) ||
@@ -520,17 +525,8 @@ fun MainShell(
         }
     }
 
-    // A covenant's notification (iOS bbb15042, audit 2026-12-04 L7): Wallet, which opens Covenants and takes
-    // the route ([com.kachat.app.services.covenants.MoneyRulesRoute]).
-    val pendingMoneyRules by com.kachat.app.services.covenants.MoneyRulesRoute.pending.collectAsState()
-    LaunchedEffect(pendingMoneyRules) {
-        if (pendingMoneyRules) {
-            closePostsScreens()
-            show(AppTab.WALLET)
-            // whatever was left open there makes room: the Wallet screen under it opens Covenants
-            navController.popBackStack(AppTab.WALLET.route, inclusive = false)
-        }
-    }
+    // A covenant's notification opens Kaspa Hub > Covenants since iOS 52d9b709 (Wallet, which pushed Covenants, before):
+    // MainActivity leaves it with [com.kachat.app.ui.screens.HubLinkRouter], taken below as a Hub card's link is.
     // A gift or invite of yours opened, or a gift request (iOS b4ca4a7b `GiftsRoute`, `GiftRequestRoute`; audit 2026-12-05-2
     // M2, L8): Wallet, which opens Kaspa Gifts or Gift Requests and takes the route. Whatever was pushed there makes room
     // (iOS `clearPushed`, audit 2026-12-05-2 L9).
@@ -1493,6 +1489,14 @@ fun MainShell(
                     },
                 )
             }
+            // Covenants (iOS 52d9b709 `NavigationStack { MoneyRulesView() }`; a Wallet square before): Kaspa Gifts, and
+            // Waiting Period once it's out, pushed with the Hub lit
+            AppTab.COVENANTS -> com.kachat.app.ui.screens.covenants.CovenantsScreen(
+                walletViewModel = walletViewModel,
+                onBack = null,
+                onOpenGifts = { navController.navigate(com.kachat.app.ui.screens.covenants.CovenantsRoutes.GIFTS) { launchSingleTop = true } },
+                onOpenWaitingPeriods = { navController.navigate(com.kachat.app.ui.screens.covenants.CovenantsRoutes.WAITING_PERIODS) { launchSingleTop = true } },
+            )
         }
     }
 
@@ -1644,7 +1648,7 @@ fun MainShell(
                     )
                 }
             }
-            // Kaspa Gifts and Covenants, pushed on Wallet too (iOS bbb15042)
+            // Kaspa Gifts, pushed on Wallet by a gift-opened notice (iOS bbb15042; Covenants left Wallet for Kaspa Hub, iOS 52d9b709)
             composable(com.kachat.app.ui.screens.WalletRoutes.GIFTS) {
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                     // the gifts given, always (iOS cbf88b2d: no Kaspa Gifts home; only a gift-opened notice opens it now)
@@ -1719,16 +1723,17 @@ fun MainShell(
                     )
                 }
             }
-            composable(com.kachat.app.ui.screens.WalletRoutes.COVENANTS) {
+            // Kaspa Hub > Covenants' pages (iOS 52d9b709; Covenants was pushed on Wallet before): Kaspa Gifts and
+            // Waiting Period, the Hub lit under them
+            composable(com.kachat.app.ui.screens.covenants.CovenantsRoutes.GIFTS) {
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
-                    com.kachat.app.ui.screens.covenants.CovenantsScreen(
+                    com.kachat.app.ui.screens.covenants.KaspaGiftsScreen(
                         walletViewModel = walletViewModel,
                         onBack = { navController.popBackStack() },
-                        onOpenWaitingPeriods = { navController.navigate(com.kachat.app.ui.screens.WalletRoutes.WAITING_PERIODS) { launchSingleTop = true } },
                     )
                 }
             }
-            composable(com.kachat.app.ui.screens.WalletRoutes.WAITING_PERIODS) {
+            composable(com.kachat.app.ui.screens.covenants.CovenantsRoutes.WAITING_PERIODS) {
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                     com.kachat.app.ui.screens.covenants.WaitingPeriodsScreen(
                         walletViewModel = walletViewModel,

@@ -445,6 +445,9 @@ fun ChatThreadScreen(
         resetPaymentFeeAndCoins()
         showPaymentSheet = true
     }
+    /** The + panel's Send > Kaspa Gift: a gift's own steps, ending on its QR code and link (iOS 52d9b709
+     *  `showGiftSheet`). Not saveable: leaving the chat closes it, as on iOS. */
+    var showGiftSheet by remember { mutableStateOf(false) }
     val closePaymentSheet: () -> Unit = {
         showPaymentSheet = false
         chatViewModel.setPaymentAmount("")
@@ -606,6 +609,8 @@ fun ChatThreadScreen(
         chatViewModel.enterContact(contactId)
         onDispose {
             chatViewModel.leaveContact(contactId)
+            // a gift's steps don't follow you into another chat (iOS 52d9b709)
+            showGiftSheet = false
             // Leaving ends a recording, as in a group (iOS 83806b3d): the mic must not stay on
             // behind another screen, and the note can't be sent in another chat.
             chatViewModel.cancelVoiceRecording()
@@ -1171,12 +1176,43 @@ fun ChatThreadScreen(
                                             add(com.kachat.app.ui.components.FloatingActionItem(title, icon, hint, image = image, action = action))
                                         }
                                         // Pay first: the Kaspa logo left the input bubble, so this is the way into
-                                        // a payment (iOS 8b13460) - it opens the Send KAS sheet (8d208b2).
-                                        add(
-                                            stringResource(R.string.chats_send_kaspa), stringResource(R.string.composer_pay_subtitle),
-                                            Icons.Outlined.MonetizationOn, image = R.drawable.ic_kaspa_logo,
-                                        ) { openPaymentSheet() }
-                                        // A bot only takes text and Kaspa.
+                                        // a payment (iOS 8b13460) - it opens the Send KAS sheet (8d208b2). A bot only
+                                        // takes text and Kaspa: Send Kaspa alone. Anyone else's "Send" asks next, in the
+                                        // panel, Kaspa or a Kaspa Gift, as Wallet's Send does (iOS 52d9b709).
+                                        if (isBotChat) {
+                                            add(
+                                                stringResource(R.string.chats_send_kaspa), stringResource(R.string.composer_pay_subtitle),
+                                                Icons.Outlined.MonetizationOn, image = R.drawable.ic_kaspa_logo,
+                                            ) { openPaymentSheet() }
+                                        } else {
+                                            add(
+                                                com.kachat.app.ui.components.FloatingActionItem(
+                                                    stringResource(R.string.send),
+                                                    Icons.Outlined.MonetizationOn,
+                                                    stringResource(R.string.s52_send_kaspa_or_gift),
+                                                    image = R.drawable.ic_kaspa_logo,
+                                                    next = listOf(
+                                                        com.kachat.app.ui.components.FloatingActionItem(
+                                                            stringResource(R.string.kaspa),
+                                                            Icons.Outlined.MonetizationOn,
+                                                            stringResource(R.string.composer_pay_subtitle),
+                                                            startsGroup = true,
+                                                            image = R.drawable.ic_kaspa_logo,
+                                                            showsHint = true,
+                                                        ) { openPaymentSheet() },
+                                                        com.kachat.app.ui.components.FloatingActionItem(
+                                                            stringResource(R.string.linksbb_kaspa_gift),
+                                                            Icons.Default.CardGiftcard,
+                                                            stringResource(R.string.covuibb_gift_kaspa_note),
+                                                            showsHint = true,
+                                                        ) {
+                                                            chatFocusManager.clearFocus()
+                                                            showGiftSheet = true
+                                                        },
+                                                    ),
+                                                )
+                                            )
+                                        }
                                         if (!isBotChat) {
                                             // (Send Dollars, kUSDT, was here until it left with Trestly, iOS cf8b57dd.)
                                             // Camera, Photo and Voice Message each ask on chain or via Nextcloud when a
@@ -1769,6 +1805,23 @@ fun ChatThreadScreen(
     }
     // the composer's + panel, over everything (iOS 1de489f0)
     com.kachat.app.ui.components.PanelMenuOverlay(plusPanel)
+    // + > Send > Kaspa Gift: the gift's own steps from the chatting address, the same flow Wallet's
+    // Send > Kaspa Gift opens (iOS 52d9b709 `WithdrawKaspaView(isGift: true)`)
+    if (showGiftSheet) {
+        IosFullSheet(onDismissed = { showGiftSheet = false }, swipeToDismiss = false) { close ->
+            val from = myAddress
+            if (from != null) {
+                SpendingAddressSendFlow(
+                    fromAddress = from,
+                    balanceSompi = chattingBalanceSompi,
+                    title = stringResource(R.string.linksbb_kaspa_gift),
+                    viewModel = walletViewModel,
+                    onDone = close,
+                    isGift = true,
+                )
+            }
+        }
+    }
 
     /** The fee pill's custom fee, as a rate: the fee shown divided back by the rate that priced it
      *  gives the message's mass. */

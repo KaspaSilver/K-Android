@@ -184,6 +184,10 @@ class InviteManager @Inject constructor(
     private var runningFor: String? = null
     private var loadingFor: String? = null
 
+    /** Links whose Kaspa was seen gone before the history showed the spend, followed once (iOS 68c27b0d `followedGone`).
+     *  Guarded by itself. */
+    private val followedGone = HashSet<String>()
+
     /** This account's usernames: they rarely change, only their coins' age does. */
     private var names: Pair<Long, List<NameFields>>? = null
     private var savedLookedAt: Long? = null
@@ -748,6 +752,16 @@ class InviteManager @Inject constructor(
         // the one that took the most: specks can be sent to its address after it
         val spend = (read as? LinkSpend.Found)?.spend
         if (spend == null) {
+            // its Kaspa left, and the history doesn't say how yet: read again over the next minutes, once per link (a funded
+            // one: what's known of it is nothing yet right after K opens) (iOS 68c27b0d)
+            val follow = synchronized(followedGone) {
+                GiftLinkWatchRules.followsGone(
+                    held = held.isNotEmpty(),
+                    funded = _made.value.any { it.address == address && it.txId != null },
+                    followedBefore = address in followedGone,
+                ).also { if (it) followedGone.add(address) }
+            }
+            if (follow) giftLinkWatch.get().followOpened(restart = false)
             if (justSent[address] == null && known == KaspaGiftState.Unknown) _states.value = _states.value + (address to KaspaGiftState.Empty)
             return state(address)
         }

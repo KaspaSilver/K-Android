@@ -285,8 +285,10 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
         notificationHelper.showGiftOpened(title, body, txId ?: "gift:$address", fromPush = true)
-        // K reads what became of it now, not on the next opening (iOS `handleRemoteNotification`): that files the bell's row
-        if (notificationHelper.isAppInForeground) giftLinkWatchLazy.get().lookAgain()
+        // K reads what became of it now, not on the next opening (iOS `handleRemoteNotification`): that files the bell's row,
+        // and again over the next minutes while the history catches up, so the opener reaches Message & Gift Requests (iOS
+        // 68c27b0d `followOpened`)
+        if (notificationHelper.isAppInForeground) giftLinkWatchLazy.get().followOpened()
     }
 
     /**

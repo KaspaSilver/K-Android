@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BarChart
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import com.kachat.app.R
@@ -53,7 +55,8 @@ enum class AppTab(
     val hubIcon: ImageVector,
 ) {
     CHATS("chats", "chats", R.string.tab_chats, Icons.Default.Forum, Icons.Outlined.Forum),
-    WALLET("wallet", "wallet", R.string.wallet_title, Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+    // iOS "wallet.bifold" (KaPay's Wallet tab): drawn to the same shape (owner, 2026-12-07)
+    WALLET("wallet", "wallet", R.string.wallet_title, com.kachat.app.ui.theme.IosSymbols.WalletBifoldFill, com.kachat.app.ui.theme.IosSymbols.WalletBifold),
     // "Contacts" (iOS bc3e1ff3); the route keeps its old name.
     ADDRESS_BOOK("addressBook", "address_book", R.string.ab_address_book, com.kachat.app.ui.screens.ContactsFilledIcon, com.kachat.app.ui.screens.ContactsFilledIcon),
     // Your KaPost profile since 2026-11-21 (iOS `KaPostsView(rootMode: .myProfile)`).
@@ -69,7 +72,7 @@ enum class AppTab(
     KACHAT_NAMES("kachatNames", "kachat_names", R.string.shell54_usernames, Icons.Filled.AlternateEmail, Icons.Filled.AlternateEmail),
     // iOS square.text.square (KaPost's Feed tab). On the dock since iOS 1de489f0 (owner 2026-12-03; a
     // Kaspa Hub section before).
-    KAPOSTS("kaposts", "kaposts", R.string.tab_posts, Icons.AutoMirrored.Filled.Article, Icons.AutoMirrored.Outlined.Article),
+    KAPOSTS("kaposts", "kaposts", R.string.tab_posts, com.kachat.app.ui.theme.IosSymbols.SquareTextSquareFill, com.kachat.app.ui.theme.IosSymbols.SquareTextSquare),
     // KaPlay's Play tab. Its leaderboards are inside KaPlay > Chess since iOS 428a797b (owner's
     // call 2026-11-22): the old "leaderboard" tab is gone, and a saved arrangement naming it drops
     // it as it is read ([fromKey] knows no such key), as iOS's `AppTab(rawValue:)` does.
@@ -81,7 +84,10 @@ enum class AppTab(
     EXPLORER("explorer", "explorer", R.string.explorer, com.kachat.app.ui.screens.explorer.ExplorerSymbols.CubeTransparent, com.kachat.app.ui.screens.explorer.ExplorerSymbols.CubeTransparent),
     // Kasshi (iOS 35b112ce `.kasshi`, owner 2026-11-26): kasshi.io, pay-per-view video and music in
     // KAS, in the in-app browser. Its own card, no longer one of the Websites. iOS "play.rectangle.fill".
-    KASSHI("kasshi", "kasshi", R.string.kasshi, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay);
+    KASSHI("kasshi", "kasshi", R.string.kasshi, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay),
+    // Covenants (iOS 52d9b709 `.covenants`, owner 2026-12-07; a Wallet square before): rules for your Kaspa that the
+    // network itself keeps, Kaspa Gifts first. iOS "checkmark.seal"; Material's Verified is the nearest.
+    COVENANTS("covenants", "covenants", R.string.covuibb_covenants, com.kachat.app.ui.theme.IosSymbols.CheckmarkSealFill, com.kachat.app.ui.theme.IosSymbols.CheckmarkSeal);
 
     /** Where a screen lives: its dock tab (itself, when it is one), else Kaspa Hub (iOS a512e744 `home`). */
     val home: AppTab get() = INSIDE_TABS[this] ?: if (this in DEFAULT_DOCK) this else HUB

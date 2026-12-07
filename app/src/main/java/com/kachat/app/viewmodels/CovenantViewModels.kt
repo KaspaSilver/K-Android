@@ -8,7 +8,14 @@ import javax.inject.Inject
 
 /** The screens' way to the Kaspa Gifts of the account signed in (iOS bbb15042 `KaspaGiftManager.shared`). */
 @HiltViewModel
-class KaspaGiftViewModel @Inject constructor(val manager: KaspaGiftManager) : ViewModel()
+class KaspaGiftViewModel @Inject constructor(
+    val manager: KaspaGiftManager,
+    private val giftLinkWatch: dagger.Lazy<com.kachat.app.services.covenants.GiftLinkWatch>,
+) : ViewModel() {
+    /** Who gave a gift, for its link screen (iOS 68c27b0d `KaspaGiftLinkView.giverName`): your name for them, else "@name"
+     *  once confirmed on chain; null otherwise. */
+    suspend fun giverName(address: String): String? = giftLinkWatch.get().giverName(address)
+}
 
 /** The screens' way to its waiting periods (iOS bbb15042 `WaitingPeriodManager.shared`). */
 @HiltViewModel
