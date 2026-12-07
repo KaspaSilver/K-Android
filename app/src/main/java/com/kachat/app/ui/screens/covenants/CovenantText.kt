@@ -143,6 +143,11 @@ internal fun rowDay(ms: Long): String = date(ms, "MMMd", withTime = false)
 internal object KaspaGiftText {
     fun day(ms: Long): String = date(ms, "EEEEMMMMd", withTime = true)
 
+    /** When an unopened gift ending at [expiresAt] is yours again: its end plus the network clock's lag, as
+     *  [KaspaGiftManager.isExpired] has it. The list and the gift's own screens say the same time (iOS 1e8a5e22
+     *  `yoursAgain`, audit 2026-12-06 L4: "7:48" left a gift unreturned at 7:50). */
+    fun yoursAgain(expiresAt: Long): Long = expiresAt + 180_000L
+
     /** "12:15 PM", as the phone's clock has it. */
     fun time(ms: Long): String = date(ms, "", withTime = true)
 
@@ -162,7 +167,8 @@ internal object KaspaGiftText {
         KaspaGiftState.Empty -> tr(R.string.covuibb_on_its_way)
         is KaspaGiftState.Waiting ->
             if (KaspaGiftManager.isExpired(gift.expiresAt)) tr(R.string.covuibb_coming_back)
-            else tr(R.string.covuibb_not_opened_yet, shortDay(gift.expiresAt))
+            // when it can really come back (iOS 1e8a5e22, audit 2026-12-06 L4)
+            else tr(R.string.covuibb_not_opened_yet, shortDay(yoursAgain(gift.expiresAt)))
         is KaspaGiftState.Opened -> tr(R.string.covuibb_opened)
         is KaspaGiftState.Returned -> tr(R.string.covuibb_yours_again)
     }

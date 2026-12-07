@@ -149,7 +149,9 @@ fun WelcomeGuideScreen(
         WelcomeGuideRun.isOnboardingRunPending = false
         KaspaGiftLinkRouter.pending.collect { pending ->
             if (pending == null || WelcomeGuideGift.link != null || step.ordinal > WelcomeGuideStep.CURRENCY.ordinal) return@collect
-            KaspaGiftLinkRouter.pending.value = null
+            // only the link taken here leaves the router: one stored meanwhile stays, never cleared unseen, and the one taken
+            // never shows again after the guide (iOS 1e8a5e22, audit 2026-12-06 L14)
+            if (!KaspaGiftLinkRouter.pending.compareAndSet(pending, null)) return@collect
             WelcomeGuideGift.leftUnopened = false
             WelcomeGuideGift.link = pending
         }

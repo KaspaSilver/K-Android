@@ -113,6 +113,18 @@ class WalletA51Test {
     }
 
     @Test
+    fun `a series that stops well before a day ago has no 24 hour base`() {
+        // iOS 1e8a5e22 (audit 2026-12-06 M1): an old saved copy's last sample isn't "24 hours ago"
+        val day = 86_400_000L
+        val hour = 3_600_000L
+        val history = listOf(0L to 10.0, day to 11.0)
+        // two hours past the base still counts
+        assertEquals(20.0, PortfolioViewModel.computeTodayChange(history, currentValue = 12.0, now = day + 2 * hour)!!.second, 1e-9)
+        // more than two hours past it doesn't
+        assertNull(PortfolioViewModel.computeTodayChange(history, currentValue = 12.0, now = 2 * day + 3 * hour))
+    }
+
+    @Test
     fun `without a price a portfolio is worth a dash, not nothing`() {
         assertEquals("—", com.kachat.app.ui.screens.portfolio.portfolioWorth(null, "usd"))
     }

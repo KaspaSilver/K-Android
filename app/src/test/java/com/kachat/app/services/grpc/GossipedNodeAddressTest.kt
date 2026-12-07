@@ -51,4 +51,22 @@ class GossipedNodeAddressTest {
         assertEquals(parseNodeAddress("wss://n.example:443")?.key, a)
         assertEquals(b, c)
     }
+
+    @Test
+    fun `a port that isn't a TCP port is refused (iOS 1e8a5e22, audit 2026-12-06 L27)`() {
+        assertTrue(nodeAddressPortOutOfRange("1.2.3.4:70000"))
+        assertTrue(nodeAddressPortOutOfRange("1.2.3.4:0"))
+        assertTrue(nodeAddressPortOutOfRange("grpcs://n.example:99999999999"))
+        assertTrue(nodeAddressPortOutOfRange("wss://n.example:70000/wrpc/json"))
+        assertFalse(nodeAddressPortOutOfRange("1.2.3.4:16110"))
+        assertFalse(nodeAddressPortOutOfRange("[2001:db8::1]:16110"))
+        assertFalse(nodeAddressPortOutOfRange("grpcs://node.kaspium.io"))
+        assertFalse(nodeAddressPortOutOfRange("wss://n.example/wrpc/json"))
+        assertNull(parseNodeAddress("1.2.3.4:70000"))
+        assertNull(parseNodeAddress("grpcs://n.example:0"))
+        assertNull(parseNodeAddress("grpcs://n.example:99999999999"))
+        assertNull(parseNodeAddress("wss://n.example:70000"))
+        assertEquals(16110, parseNodeAddress("1.2.3.4:16110")!!.port)
+        assertEquals(65535, parseNodeAddress("1.2.3.4:65535")!!.port)
+    }
 }

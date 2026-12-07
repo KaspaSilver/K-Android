@@ -596,6 +596,8 @@ private fun WaitingPeriodAdd(wait: Int, manager: WaitingPeriodManager, walletVie
                 prefillAddress = where.address,
                 prefillName = remember(wait) { WaitingPeriodText.title(wait) },
                 recipientIsFixed = true,
+                // the rule's least and warning are this one's alone (iOS 1e8a5e22 `fixedRecipient: .waitingPeriod`)
+                fixedRecipient = SendFixedRecipient.WAITING_PERIOD,
                 // before it leaves: K closed in the middle of it still shows where it went (iOS audit 2026-12-04 M5)
                 onWillSend = { manager.add(wait) },
             )

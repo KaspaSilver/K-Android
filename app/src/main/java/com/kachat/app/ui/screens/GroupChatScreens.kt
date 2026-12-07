@@ -1613,7 +1613,10 @@ private fun GroupMessageBubble(
     }
     // A long voice note's or multi-part photo's parts present, and the photo once every chunk is
     // here (iOS 7c5c22e3).
-    val mediaPartsInput = remember(mediaParts?.allTxIds, mediaParts?.parts?.size) {
+    // keyed with each part's content length too: a part can come in first as something else (a
+    // placeholder, not read yet) and then as the file under the same txid, and a remembered first
+    // read left a multi-part photo at "Receiving… 10 of 12" for good (iOS 5cea3c5d, owner 2026-12-06)
+    val mediaPartsInput = remember(mediaParts?.allTxIds, mediaParts?.parts?.size, mediaParts?.parts?.map { it.content?.length }) {
         mediaParts?.let { MediaPartsInput.of(it) { part -> part.content } }?.takeIf { it.parts.isNotEmpty() }
     }
     val joinedPhoto = remember(mediaPartsInput?.signature) { mediaPartsInput?.let { joinedPhotoContent(it) } }
@@ -1810,7 +1813,9 @@ private fun GroupMessageBubble(
                             onSelect = onSelect,
                             onDoubleTap = { QuickReactionBarState.activeId = message.txId },
                             isOutgoing = isSent,
-                            autoFetch = isSent || linkPreviewAutoFetch
+                            autoFetch = isSent || linkPreviewAutoFetch,
+                            // Reply among the card's choices, a tap's too (iOS 1e8a5e22, audit 2026-12-06 M9)
+                            onReply = onReply,
                         )
                     } else {
                         Surface(
@@ -1901,7 +1906,7 @@ private fun GroupMessageBubble(
             // above as the message itself, so only an external link can still want a card down here.
             separateLink?.let { url ->
                 if (reactions.isNotEmpty()) Spacer(modifier = Modifier.height(14.dp))
-                LinkPreviewCard(url = url, txId = message.txId, onSelect = onSelect, onDoubleTap = { QuickReactionBarState.activeId = message.txId }, isOutgoing = isSent, autoFetch = isSent || linkPreviewAutoFetch)
+                LinkPreviewCard(url = url, txId = message.txId, onSelect = onSelect, onDoubleTap = { QuickReactionBarState.activeId = message.txId }, isOutgoing = isSent, autoFetch = isSent || linkPreviewAutoFetch, onReply = onReply)
             }
 
             // The time under every message, and your own messages' status after it (iOS

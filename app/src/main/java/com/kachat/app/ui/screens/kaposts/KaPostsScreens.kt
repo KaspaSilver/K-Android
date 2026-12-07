@@ -1166,6 +1166,20 @@ private fun KaPostsFeedScreen(
         KaPostsDock.threadOpen = threadOpen
         onDispose { KaPostsDock.threadOpen = false }
     }
+    // The posts on this screen's thread stack are read from their pinned copies (iOS 1e8a5e22, audit 2026-12-06 M15),
+    // and the pins of the ones closed are let go a beat later, checked again then (L22).
+    val threadStackOwner = rootMode.name
+    SideEffect { viewModel.setThreadStack(threadStackOwner, threadStack) }
+    LaunchedEffect(threadStack) {
+        kotlinx.coroutines.delay(600)
+        viewModel.releaseClosedPins()
+    }
+    DisposableEffect(viewModel, threadStackOwner) {
+        onDispose {
+            viewModel.setThreadStack(threadStackOwner, emptyList())
+            viewModel.releaseClosedPins()
+        }
+    }
 
     /** Already reading a thread: push, so Back returns here. Re-opening the post already on top
      *  is a no-op, so a double tap cannot stack it twice (iOS openDetail). */
@@ -1235,17 +1249,17 @@ private fun KaPostsFeedScreen(
     }
 
     /** Jump to a rung of the chain above the open post: unwind the stack to it when it is on the
-     *  path already, otherwise start a fresh stack there - the rungs above what was walked were
-     *  resolved from the loaded tree, not navigated to (iOS jumpToAncestor). */
+     *  path already, otherwise push it - the rungs above what was walked were resolved from the
+     *  loaded tree, not navigated to (iOS jumpToAncestor). Pushed, not a fresh stack, as iOS
+     *  1e8a5e22 (audit 2026-12-06 M16): Back returns to the post the jump was made from. */
     fun jumpToAncestor(ancestor: KaPostDraft) {
         threadFocusReplyId = null
         val index = threadStack.indexOf(ancestor.id)
         if (index >= 0) {
             threadStack = threadStack.take(index + 1)
         } else {
-            profileReturns = emptyMap()
             viewModel.pinOpenedPost(ancestor)
-            threadStack = listOf(ancestor.id)
+            threadStack = threadStack + ancestor.id
             viewModel.reloadThread(ancestor)
         }
     }
@@ -1435,27 +1449,30 @@ private fun KaPostsFeedScreen(
                 // Top chrome mirrors iOS's KaPostsPageView navigation bar: centered balance +
                 // Search trailing (iOS db9dc228: no menu up here; Bookmarks, Drafts and Scheduled are in
                 // the action button, Muted and Blocked in Settings > Chats & Posts), then the large title.
-                Box(
+                // No connection dot (iOS 518fdc8c, owner 2026-11-23: only at the top of Settings and on
+                // Profile's gear); the bar keeps its 44 height. The balance placed as UIKit places a
+                // principal item (IosToolbarRow), so a wide Tap To Fund Your Chatting Address stays clear
+                // of Search (owner, 2026-12-06: it covered Profile's bell).
+                val searchHaptic = com.kachat.app.util.rememberHaptics()
+                com.kachat.app.ui.screens.IosToolbarRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    // No connection dot (iOS 518fdc8c, owner 2026-11-23: only at the top of
-                    // Settings and on Profile's gear); the bar keeps its 44 height.
-                    Spacer(Modifier.size(44.dp).align(Alignment.CenterStart))
-                    BalanceTopBarLabel(modifier = Modifier.align(Alignment.Center))
-                    val searchHaptic = com.kachat.app.util.rememberHaptics()
-                    ToolbarGlassGroup(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
-                        ToolbarIconButton(
-                            Icons.Outlined.Search,
-                            contentDescription = stringResource(R.string.kpui_search),
-                            onClick = {
-                                searchHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                                showSearch = true
-                            },
-                        )
-                    }
-                }
+                    leading = { Spacer(Modifier.size(44.dp)) },
+                    principal = { BalanceTopBarLabel() },
+                    trailing = {
+                        ToolbarGlassGroup(modifier = Modifier.padding(end = 4.dp)) {
+                            ToolbarIconButton(
+                                Icons.Outlined.Search,
+                                contentDescription = stringResource(R.string.kpui_search),
+                                onClick = {
+                                    searchHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                    showSearch = true
+                                },
+                            )
+                        }
+                    },
+                )
                 // No backup strip here: it's on Profile only (iOS 518fdc8c, owner 2026-11-23).
                 // The title is the way to the other feeds (iOS db9dc228 `feedPickerTitle`, owner
                 // 2026-12-02; a cycle button beside it before): tap it and pick Following, Feed or
@@ -3268,13 +3285,15 @@ fun KaPostCell(
         // A link to KaChat's site: its preview, or the link itself if that can't load.
         siteLink?.let { link ->
             Spacer(modifier = Modifier.height(10.dp))
-            LinkPreviewCard(url = link.url, txId = post.remoteId.orEmpty(), fallbackText = link.matchedText, fillsWidth = true)
+            // Posts keep opening a card's link on a tap; the choices-on-a-tap rule is for chats
+            // (iOS 1e8a5e22 `tapShowsChoices: false`, audit 2026-12-06 M9).
+            LinkPreviewCard(url = link.url, txId = post.remoteId.orEmpty(), fallbackText = link.matchedText, fillsWidth = true, tapShowsChoices = false)
         }
         // Another site's link from a poster with a .kachat name: its preview in place of
         // the link, or the link itself if the preview can't load (iOS b78fdb0).
         webLink?.let { link ->
             Spacer(modifier = Modifier.height(10.dp))
-            LinkPreviewCard(url = link.url, txId = post.remoteId.orEmpty(), fallbackText = link.matchedText, fillsWidth = true)
+            LinkPreviewCard(url = link.url, txId = post.remoteId.orEmpty(), fallbackText = link.matchedText, fillsWidth = true, tapShowsChoices = false)
         }
         TranslateAffordance(
             state = translationState,
@@ -8883,14 +8902,15 @@ internal fun KaPostsOverlayStatusBar(
     val back = LocalKaPostsBack.current
     val haptic = com.kachat.app.util.rememberHaptics()
     // iOS 26: the chevron on a 44 glass disc 16 in, as MainPageHeader's (52 tall, 4 above/below).
-    Box(
+    // The balance placed as UIKit places a principal item (IosToolbarRow): centred when it's clear of
+    // the bell and the gear, else after the bell and no wider than the room between them. Centred in
+    // a plain Box, a wide Tap To Fund Your Chatting Address covered Profile's bell (owner, 2026-12-06).
+    com.kachat.app.ui.screens.IosToolbarRow(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
             .padding(horizontal = 16.dp),
-    ) {
-        Row(
-            modifier = Modifier.align(Alignment.CenterStart),
+        leading = { Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -8911,12 +8931,10 @@ internal fun KaPostsOverlayStatusBar(
                 leading?.invoke()
             }
             // No connection dot (iOS 518fdc8c: only at the top of Settings and on Profile's gear).
-        }
-        BalanceTopBarLabel(modifier = Modifier.align(Alignment.Center))
-        if (trailing != null) {
-            Box(modifier = Modifier.align(Alignment.CenterEnd)) { trailing() }
-        }
-    }
+        } },
+        principal = { BalanceTopBarLabel() },
+        trailing = { trailing?.invoke() },
+    )
 }
 
 /** Shared full-screen overlay chrome: back arrow + bold title over the app background. */

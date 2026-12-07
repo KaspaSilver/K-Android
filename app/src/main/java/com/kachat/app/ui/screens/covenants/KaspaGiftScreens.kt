@@ -723,12 +723,14 @@ fun KaspaGiftLinkHost(isHeld: Boolean, walletViewModel: WalletViewModel) {
             if (walletViewModel.pendingWelcomeGuide.value || com.kachat.app.ui.screens.WelcomeGuideRun.isOnboardingRunPending) return@collect
             // a gift or an invite, the same way (iOS 7e0a520b `GiftOrInviteView`)
             val link = pending ?: return@collect
-            KaspaGiftLinkRouter.pending.value = null
             // a post, profile or Posts search over the tabs would sit on top of it (iOS audit 2026-12-04 M11)
             KaPostsDock.closeCovers.tryEmit(Unit)
-            // taken out: shown whatever becomes of this effect. Whatever is closing has gone by then.
+            // Whatever is closing has gone by then. The link stays pending until it's shown (iOS 1e8a5e22, audit 2026-12-06
+            // M14): taken out first, a host that left in between lost it. A sheet already up (a link tapped in Message
+            // Requests) is no problem here: each sheet is its own window, and this one comes up over it.
             scope.launch {
                 delay(600L)
+                if (!KaspaGiftLinkRouter.pending.compareAndSet(link, null)) return@launch
                 shown = link
             }
         }
@@ -744,6 +746,24 @@ fun KaspaGiftLinkHost(isHeld: Boolean, walletViewModel: WalletViewModel) {
 }
 
 // Gift Kaspa's own parts of Send Kaspa (iOS bbb15042 `WithdrawKaspaView`, "A gift's setup, its calendar and its QR code")
+
+/**
+ * What Send Kaspa's fixed recipient is (iOS 1e8a5e22 `WithdrawKaspaView.FixedRecipient`). Only Kaspa put under a waiting
+ * period gets that rule's minimum, title and warning; a gift for someone who asked had all three by mistake ("Add at least
+ * 0.5 KAS" for a 0.2 KAS gift, owner 2026-12-06). The request pot's least is what takes requests (audit 2026-12-06 L3).
+ * Every fixed recipient's caller says which (L6); none, the invite pot, gets none of them.
+ */
+enum class SendFixedRecipient { WAITING_PERIOD, GIFT_REQUEST_POT, PERSON }
+
+/** The least a fixed recipient takes, or null for none (iOS 1e8a5e22 `giftProblem`): the invite pot's, a waiting period's, or
+ *  the request pot's coin least plus one request's fee, what takes requests (audit 2026-12-06 L3: 0.1 KAS took none). */
+fun sendFixedRecipientLeast(isForInvites: Boolean, fixedRecipient: SendFixedRecipient?): Long? = when {
+    isForInvites -> com.kachat.app.services.invites.InviteContracts.LEAST_ADDED_SOMPI
+    fixedRecipient == SendFixedRecipient.WAITING_PERIOD -> com.kachat.app.services.covenants.WaitingPeriod.MINIMUM_DEPOSIT_SOMPI
+    fixedRecipient == SendFixedRecipient.GIFT_REQUEST_POT ->
+        com.kachat.app.services.covenants.GiftRequestPot.LEAST + com.kachat.app.services.covenants.GiftRequestPot.MAX_FEE
+    else -> null
+}
 
 /** Over the keypad: where the Kaspa leaves from (a tap changes it) and how long there is to open the gift. [lifetimeMs] null:
  *  a day was picked, and [dayTitle] says which. */
@@ -883,7 +903,8 @@ internal fun ColumnScope.KaspaGiftCalendar(initialMs: Long, endsOn: (Long) -> Lo
         }
         if (ends != null) {
             Text(
-                stringResource(R.string.covuibb_not_opened_by, KaspaGiftText.day(ends)),
+                // when it can really come back, as the list says (iOS 1e8a5e22, audit 2026-12-06 L4)
+                stringResource(R.string.covuibb_not_opened_by, KaspaGiftText.day(KaspaGiftText.yoursAgain(ends))),
                 color = LocalAppColors.current.textSecondary, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             )
         }
@@ -905,7 +926,8 @@ internal fun KaspaGiftReady(link: KaspaGiftLink, amountSompi: Long?, onDone: () 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            KaspaGiftAmount(amountSompi, stringResource(R.string.covuibb_not_opened_by, remember(link) { KaspaGiftText.day(link.expiresAt) }))
+            // when it can really come back (iOS 1e8a5e22, audit 2026-12-06 L4)
+            KaspaGiftAmount(amountSompi, stringResource(R.string.covuibb_not_opened_by, remember(link) { KaspaGiftText.day(KaspaGiftText.yoursAgain(link.expiresAt)) }))
             KaspaGiftQr(link)
             Text(stringResource(R.string.covuibb_find_it_again), color = colors.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
         }

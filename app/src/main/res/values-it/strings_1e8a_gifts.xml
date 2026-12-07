@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1e8a5e22: gift request countdown and checks (audit 2026-12-06 M2, M3) -->
+<resources>
+    <string name="g1e8_sending_request">Invio della richiesta di regalo…</string>
+    <string name="g1e8_request_sent">Richiesta di regalo inviata</string>
+    <string name="g1e8_goes_out_next_time">La tua richiesta di regalo parte la prossima volta che apri K.</string>
+    <string name="g1e8_request_in">Richiedi il tuo regalo tra %1$s</string>
+    <string name="g1e8_another_waiting">L\'altra tua richiesta di regalo sta ancora aspettando il suo turno. Riprova quando sarà partita.</string>
+</resources>

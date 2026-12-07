@@ -103,8 +103,9 @@ fun LinkPreviewCard(
      *  the "Select" long-press menu option entirely. Mirrors [MessageBubble]'s onSelect. */
     onSelect: (() -> Unit)? = null,
     /** Double-tapping the preview opens the owning message's quick-reaction menu (reactions +
-     *  reply), exactly like double-tapping a normal message bubble. Null disables it. Single tap
-     *  still opens the link. Mirrors iOS's `LinkPreviewCardView.onDoubleTap`. */
+     *  reply), exactly like double-tapping a normal message bubble. Null disables it. A single tap
+     *  shows the link's choices, as holding it does ([tapShowsChoices]; iOS 1e8a5e22, audit
+     *  2026-12-06 M9). Mirrors iOS's `LinkPreviewCardView.onDoubleTap`. */
     onDoubleTap: (() -> Unit)? = null,
     /** Whether the owning message is ours - only the inline Nextcloud voice-note bubble cares
      *  (it takes the sent/received colours like an on-chain voice note); the cards are neutral. */
@@ -125,6 +126,13 @@ fun LinkPreviewCard(
     /** KaPost: the card fills the post's column, as on X, instead of a chat bubble's 260 dp (iOS
      *  961fc05a `fillsWidth`, owner 2026-11-25: the card sat short of the edge on an opened post). */
     fillsWidth: Boolean = false,
+    /** Reply among the card's choices, as a link's choices have it in a text bubble; null leaves
+     *  it out (iOS 1e8a5e22 `onReply`). */
+    onReply: (() -> Unit)? = null,
+    /** Chats show a link's choices on a tap (owner, 2026-12-06); KaPost passes false and opens the
+     *  link, as the feed always has (iOS 1e8a5e22 `tapShowsChoices`, audit 2026-12-06 M9). Nextcloud
+     *  photos, videos and PDFs open their viewer either way. */
+    tapShowsChoices: Boolean = true,
 ) {
     // An in-app KaChat link (a shared profile or payment request) is previewed LOCALLY: no
     // metadata fetch, and therefore no stranger tap-to-load gate either. Handled here rather than
@@ -161,7 +169,8 @@ fun LinkPreviewCard(
             kaspaExplorer = kaspaExplorer,
             onLoad = { fetchApproved = true },
             onSelect = onSelect,
-            onDoubleTap = onDoubleTap
+            onDoubleTap = onDoubleTap,
+            onReply = onReply,
         )
         return
     }
@@ -178,23 +187,23 @@ fun LinkPreviewCard(
             // The server says this share is gone. Showing the dead URL would leave the sender's
             // server address in the transcript for a link nobody can open, which is the opposite
             // of why they shared through their own cloud - so the row says only that it is gone.
-            RevokedShareTile(txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap)
+            RevokedShareTile(txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap, onReply = onReply)
         } else if (data.nextcloudMedia == "image" || data.nextcloudMedia == "video") {
             // Nextcloud media renders as a bare photo/video bubble (like a sent photo), not a
             // titled link card — the media IS the message. Mirrors iOS's nextcloudMediaBubble.
-            NextcloudMediaBubble(data = data, url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap)
+            NextcloudMediaBubble(data = data, url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap, onReply = onReply, tapShowsChoices = tapShowsChoices)
         } else if (data.nextcloudMedia == "audio" && data.mediaDownloadUrl != null) {
             // A voice note sent through Nextcloud plays right here, like an on-chain one - no
             // file card, no separate player. Mirrors iOS's NextcloudAudioBubble.
-            NextcloudAudioBubble(data = data, url = url, txId = txId, kaspaExplorer = kaspaExplorer, isOutgoing = isOutgoing, onSelect = onSelect, onDoubleTap = onDoubleTap)
+            NextcloudAudioBubble(data = data, url = url, txId = txId, kaspaExplorer = kaspaExplorer, isOutgoing = isOutgoing, onSelect = onSelect, onDoubleTap = onDoubleTap, onReply = onReply)
         } else if (data.nextcloudMedia != null) {
             // PDF/generic files get an attachment card: icon + filename + kind/size caption.
-            NextcloudAttachmentCard(data = data, url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap)
+            NextcloudAttachmentCard(data = data, url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap, onReply = onReply, tapShowsChoices = tapShowsChoices)
         } else {
-            LinkPreviewCardContent(data = data, url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap, fillsWidth = fillsWidth)
+            LinkPreviewCardContent(data = data, url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap, fillsWidth = fillsWidth, onReply = onReply, tapShowsChoices = tapShowsChoices)
         }
     } else if (hasFinishedLoading && fallbackText != null) {
-        LinkPreviewFallbackBubble(text = fallbackText, url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap)
+        LinkPreviewFallbackBubble(text = fallbackText, url = url, txId = txId, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = onDoubleTap, onReply = onReply, tapShowsChoices = tapShowsChoices)
     }
 }
 
@@ -213,6 +222,7 @@ private fun NextcloudAudioBubble(
     isOutgoing: Boolean,
     onSelect: (() -> Unit)?,
     onDoubleTap: (() -> Unit)?,
+    onReply: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -220,7 +230,7 @@ private fun NextcloudAudioBubble(
     var file by remember(download) { mutableStateOf<java.io.File?>(null) }
     var failed by remember(download) { mutableStateOf(false) }
     var attempt by remember(download) { mutableStateOf(0) }
-    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect)
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, onReply = onReply)
 
     LaunchedEffect(download, attempt) {
         if (file != null) return@LaunchedEffect
@@ -337,8 +347,9 @@ private fun RevokedShareTile(
     kaspaExplorer: KaspaExplorer,
     onSelect: (() -> Unit)?,
     onDoubleTap: (() -> Unit)?,
+    onReply: (() -> Unit)? = null,
 ) {
-    val hold = rememberLinkHold(url = null, txId, kaspaExplorer, onSelect)
+    val hold = rememberLinkHold(url = null, txId, kaspaExplorer, onSelect, onReply = onReply)
     Row(
         modifier = Modifier
             .messageHold(hold)
@@ -375,7 +386,12 @@ private fun RevokedShareTile(
  * someone's photo or file, and the preview exists so the recipient can SEE it - a hold that hands out the
  * URL to forward defeats the sender's choice to share it in one place. Decided here from the URL, with the
  * classifier the preview pipeline uses, so it holds in every card state - the tap-to-load placeholder
- * included. A null [url] is the revoked share's menu: no Copy Link.
+ * included. A null [url] is the revoked share's menu: no Open Link, no Copy Link.
+ *
+ * [open] puts Open Link first: the only way a link card opens in a chat since a tap shows these choices
+ * (iOS 1e8a5e22 `menuActions(open:)`, audit 2026-12-06 M9). Nextcloud photos, videos and voice notes
+ * leave it out; their own tap is the viewer. [onReply] adds Reply after Copy Link, as iOS orders them.
+ * A tap lifts this same menu ([MessageHold.lift]).
  */
 @Composable
 private fun rememberLinkHold(
@@ -384,15 +400,19 @@ private fun rememberLinkHold(
     kaspaExplorer: KaspaExplorer,
     onSelect: (() -> Unit)?,
     cornerRadius: androidx.compose.ui.unit.Dp = 16.dp,
+    open: (() -> Unit)? = null,
+    onReply: (() -> Unit)? = null,
 ): com.kachat.app.ui.components.MessageHold {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
     return rememberMessageHold(cornerRadius) {
         listOfNotNull(
+            if (url != null && open != null) MessageActions.openLink(context, open) else null,
             if (url != null && LinkPreviewService.nextcloudShareEndpoints(url) == null) {
                 MessageActions.copyLink(context) { clipboardManager.setText(AnnotatedString(url)) }
             } else null,
+            onReply?.let { MessageActions.reply(context, it) },
             MessageActions.explorer(context) { uriHandler.openUri(kaspaExplorer.txUrl(txId)) },
             onSelect?.let { MessageActions.select(context, it) },
         )
@@ -413,9 +433,12 @@ private fun TapToLoadPreviewBubble(
     kaspaExplorer: KaspaExplorer,
     onLoad: () -> Unit,
     onSelect: (() -> Unit)? = null,
-    onDoubleTap: (() -> Unit)? = null
+    onDoubleTap: (() -> Unit)? = null,
+    onReply: (() -> Unit)? = null,
 ) {
-    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 14.dp)
+    val uriHandler = LocalUriHandler.current
+    // A tap still loads the preview; the hold opens the link (iOS 1e8a5e22 tapToLoadCard).
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 14.dp, open = { uriHandler.openUri(url) }, onReply = onReply)
     val host = remember(url) { runCatching { android.net.Uri.parse(url).host }.getOrNull() }
 
     Row(
@@ -459,10 +482,10 @@ private fun TapToLoadPreviewBubble(
 }
 
 @Composable
-private fun LinkPreviewFallbackBubble(text: String, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null) {
+private fun LinkPreviewFallbackBubble(text: String, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null, onReply: (() -> Unit)? = null, tapShowsChoices: Boolean = true) {
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
-    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect)
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, open = { uriHandler.openUri(url) }, onReply = onReply)
 
     Text(
         text,
@@ -473,11 +496,12 @@ private fun LinkPreviewFallbackBubble(text: String, url: String, txId: String, k
             .clip(RoundedCornerShape(16.dp))
             .background(LocalAppColors.current.incomingBubble) // iOS systemGray5
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .pointerInput(url, onDoubleTap != null) {
+            .pointerInput(url, onDoubleTap != null, tapShowsChoices) {
                 detectTapGestures(
                     onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
-                    onTap = { uriHandler.openUri(url) }
+                    // its choices, never the link straight away (iOS 1e8a5e22, audit 2026-12-06 M9)
+                    onTap = { if (tapShowsChoices) hold.lift() else uriHandler.openUri(url) }
                 )
             }
     )
@@ -491,27 +515,29 @@ private fun LinkPreviewFallbackBubble(text: String, url: String, txId: String, k
  * Long-press menu matches every other link preview's.
  */
 @Composable
-private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null) {
+private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null, onReply: (() -> Unit)? = null, tapShowsChoices: Boolean = true) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
     val isVideo = data.nextcloudMedia == "video"
 
-    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 18.dp)
+    // No Open Link: the viewer is this card's tap (iOS 1e8a5e22 `menuActions()`).
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 18.dp, onReply = onReply)
     var showPhotoViewer by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
             .messageHold(hold)
             .clip(RoundedCornerShape(18.dp))
-            .pointerInput(url, onDoubleTap != null) {
+            .pointerInput(url, onDoubleTap != null, tapShowsChoices) {
                 detectTapGestures(
                     onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
                     onTap = {
                         val download = data.mediaDownloadUrl
                         when {
-                            download == null -> uriHandler.openUri(url)
+                            // nothing to view: its choices in a chat (iOS 1e8a5e22, audit 2026-12-06 M9)
+                            download == null -> if (tapShowsChoices) hold.lift() else uriHandler.openUri(url)
                             isVideo -> {
                                 // No media3/ExoPlayer in this app — the system player streams it.
                                 try {
@@ -590,14 +616,20 @@ private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: Strin
  * SHARE url in the browser — Nextcloud's web viewer is the only renderer for Office docs.
  */
 @Composable
-private fun NextcloudAttachmentCard(data: LinkPreviewData, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null) {
+private fun NextcloudAttachmentCard(data: LinkPreviewData, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null, onReply: (() -> Unit)? = null, tapShowsChoices: Boolean = true) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
     val kind = data.nextcloudMedia ?: "file"
 
-    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect)
     var showPdfViewer by remember { mutableStateOf(false) }
+    // Open Link is the PDF viewer for a PDF, Nextcloud's own web viewer for anything else - the
+    // only thing that can render an Office doc (iOS 1e8a5e22 `menuActions(open:)`).
+    val hold = rememberLinkHold(
+        url, txId, kaspaExplorer, onSelect,
+        open = { if (kind == "pdf" && data.mediaDownloadUrl != null) showPdfViewer = true else uriHandler.openUri(url) },
+        onReply = onReply,
+    )
 
     val icon = when (kind) {
         "audio" -> Icons.Default.GraphicEq
@@ -618,7 +650,7 @@ private fun NextcloudAttachmentCard(data: LinkPreviewData, url: String, txId: St
             .widthIn(max = 260.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(LocalAppColors.current.surface)
-            .pointerInput(url, onDoubleTap != null) {
+            .pointerInput(url, onDoubleTap != null, tapShowsChoices) {
                 detectTapGestures(
                     onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
@@ -636,6 +668,8 @@ private fun NextcloudAttachmentCard(data: LinkPreviewData, url: String, txId: St
                                 }
                             }
                             kind == "pdf" && download != null -> showPdfViewer = true
+                            // anything else: its choices in a chat (iOS 1e8a5e22, audit 2026-12-06 M9)
+                            tapShowsChoices -> hold.lift()
                             else -> uriHandler.openUri(url)
                         }
                     }
@@ -675,7 +709,7 @@ private fun NextcloudAttachmentCard(data: LinkPreviewData, url: String, txId: St
 }
 
 @Composable
-private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null, fillsWidth: Boolean = false) {
+private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: String, kaspaExplorer: KaspaExplorer, onSelect: (() -> Unit)? = null, onDoubleTap: (() -> Unit)? = null, fillsWidth: Boolean = false, onReply: (() -> Unit)? = null, tapShowsChoices: Boolean = true) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
@@ -683,7 +717,7 @@ private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: Str
         runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() in VIDEO_HOSTS
     }
 
-    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 14.dp)
+    val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 14.dp, open = { uriHandler.openUri(url) }, onReply = onReply)
 
     Column(
         modifier = Modifier
@@ -691,11 +725,13 @@ private fun LinkPreviewCardContent(data: LinkPreviewData, url: String, txId: Str
             .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier.widthIn(max = 260.dp))
             .clip(RoundedCornerShape(14.dp))
             .background(LocalAppColors.current.surface)
-            .pointerInput(url, onDoubleTap != null) {
+            .pointerInput(url, onDoubleTap != null, tapShowsChoices) {
                 detectTapGestures(
                     onLongPress = { hold.lift() },
                     onDoubleTap = doubleTapIfSet(onDoubleTap),
-                    onTap = { uriHandler.openUri(url) }
+                    // In a chat its choices, Open Link first, never the link straight away; KaPost
+                    // opens it (iOS 1e8a5e22 `handleTap`, audit 2026-12-06 M9).
+                    onTap = { if (tapShowsChoices) hold.lift() else uriHandler.openUri(url) }
                 )
             }
     ) {

@@ -163,13 +163,23 @@ internal fun WalletAssetsRow(
             KaspaAssetIcon(Modifier.zIndex(1f))
             tokens.forEach { TokenIcon(it, size = 36.dp) }
         }
-        Text(
-            stringResource(R.string.a51wallet_assets),
-            color = colors.textPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                stringResource(R.string.a51wallet_assets),
+                color = colors.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            // what a tap leads to (iOS 5cea3c5d, owner 2026-12-06)
+            KachatFitText(
+                stringResource(R.string.w5cea_tap_to_manage_addresses),
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                minScale = 0.8f,
+            )
+        }
         Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) {
             if (worth != null) {
                 KachatFitText(

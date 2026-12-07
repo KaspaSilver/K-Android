@@ -948,6 +948,8 @@ fun OwnAddressList(
     val colors = LocalAppColors.current
     val chattingAddress by walletViewModel.address.collectAsState()
     val chattingBalance by walletViewModel.balanceSompi.collectAsState()
+    // null until a fetch has answered: "--", never 0 (iOS 1e8a5e22, audit 2026-12-06 L2)
+    val knownChattingBalance by walletViewModel.knownChattingSompi.collectAsState()
     val allEntries by walletViewModel.manageAddresses.collectAsState()
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -968,11 +970,15 @@ fun OwnAddressList(
     // Each quantum address's tag, worked out once when the list loads, from this phone's spend
     // marks as Manage Addresses first shows them (iOS 01f71184, release audit: the quantum #0
     // showed beside the regular #0 with nothing to tell them apart).
-    val quantumTags = remember(entries) {
+    // Then the chain's word, as Manage Addresses asks it (iOS 5cea3c5d, owner 2026-12-06): a spend made
+    // on another device or before a restore put the key on chain too, and this list read Quantum
+    // Protected for it. The list's load runs that check ([WalletViewModel.quantumSpentAddresses]).
+    val chainSpent by walletViewModel.quantumSpentAddresses.collectAsState()
+    val quantumTags = remember(entries, chainSpent) {
         entries.filter { it.isQuantum }.associate {
             it.address to QuantumProtection.of(
                 isQuantum = true,
-                spent = walletViewModel.isQuantumAddressSpentLocally(it.address),
+                spent = walletViewModel.isQuantumAddressSpentLocally(it.address) || it.address.lowercase() in chainSpent,
                 balanceSompi = it.balanceSompi,
             )
         }
@@ -1038,7 +1044,7 @@ fun OwnAddressList(
             OwnAddressCard(
                 title = stringResource(R.string.chatting_address),
                 address = chatting,
-                balance = chattingBalance,
+                balance = knownChattingBalance,
                 used = used[chatting],
                 isSelected = chatting == selected,
                 onClick = { onPick(SendSource.Chatting) },
@@ -1060,7 +1066,8 @@ fun OwnAddressList(
                 OwnAddressCard(
                     title = label,
                     address = entry.address,
-                    balance = entry.balanceSompi,
+                    // the last read couldn't learn it: "--", never 0 (iOS 1e8a5e22, audit 2026-12-06 L2)
+                    balance = entry.balanceSompi.takeUnless { entry.balanceUnknown },
                     used = used[entry.address],
                     quantum = quantumTags[entry.address],
                     isSelected = entry.address == selected && !blocked,
@@ -1128,7 +1135,9 @@ private fun OwnAddressCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                OwnAddressUsedTag(used)
+                // only an empty address says Used / Unused (iOS 3ec67648, owner 2026-12-06); an unknown
+                // balance says neither (iOS 1e8a5e22, audit 2026-12-06 L2)
+                if (balance == 0L) OwnAddressUsedTag(used)
             }
             if (quantum != null) QuantumProtectionTag(quantum)
             Text(
@@ -1143,6 +1152,15 @@ private fun OwnAddressCard(
             Text(
                 "${KaspaUnit.plain(balance)} ${KaspaUnit.symbol}",
                 color = if (balance > 0L) colors.textPrimary else colors.textSecondary,
+                fontSize = 15.sp,
+                maxLines = 1,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        } else {
+            // unknown, never 0 (iOS 1e8a5e22, audit 2026-12-06 L2)
+            Text(
+                "-- ${KaspaUnit.symbol}",
+                color = colors.textSecondary,
                 fontSize = 15.sp,
                 maxLines = 1,
                 style = TextStyle(fontFeatureSettings = "tnum"),

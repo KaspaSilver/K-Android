@@ -48,7 +48,9 @@ class KaspaGiftManager @Inject constructor(
     /** Opened notices (iOS d866f750 `GiftLinkWatch`). */
     private val giftLinkWatch: dagger.Lazy<GiftLinkWatch>,
 ) {
-    enum class Failure { GONE, SIGNED_OUT }
+    /** [NETWORK]: a gift's address couldn't be checked for history; [NO_ADDRESS]: every one made for it had one (iOS
+     *  1e8a5e22, audit 2026-12-06 L13). */
+    enum class Failure { GONE, SIGNED_OUT, NETWORK, NO_ADDRESS }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
 
@@ -256,19 +258,17 @@ class KaspaGiftManager @Inject constructor(
 
     /**
      * [first], or one for another slot when its address has any history (iOS f5def5c8, audit 2026-12-05 M1, L1): another
-     * phone of this account, or a reinstall, may have given one for the same moment. Right before the send; an address
-     * the network couldn't be asked about goes on as it is.
+     * phone of this account, or a reinstall, may have given one for the same moment. Right before the send. A read that
+     * fails (asked twice) is never "unused", and the last draft made is checked too: either stops the send with its
+     * reason ([Failure.NETWORK], [Failure.NO_ADDRESS]; iOS 1e8a5e22, audit 2026-12-06 L13).
      */
-    suspend fun withoutHistory(first: KaspaGiftDraft, untilMs: Long): KaspaGiftDraft {
-        var current = first
-        val skipped = HashSet<Long>()
-        repeat(4) {
-            if (walletService.get().spendingAddressUsedState(current.address, skipSessionCache = true) != true) return current
-            skipped += current.link.expiresAt
-            current = this.draft(untilMs, skipped) ?: return current
-        }
-        return current
-    }
+    suspend fun withoutHistory(first: KaspaGiftDraft, untilMs: Long): KaspaGiftDraft = pickWithoutHistory(
+        first,
+        addressOf = { it.address },
+        slotOf = { it.link.expiresAt },
+        usedState = { address -> walletService.get().spendingAddressUsedState(address, skipSessionCache = true) },
+        next = { skipped -> this.draft(untilMs, skipped) },
+    )
 
     /** When a gift given until [untilMs] would end; null with nothing free. */
     fun freeExpiry(untilMs: Long): Long? = KaspaGiftSlots.free(untilMs, _given.value.mapTo(HashSet()) { it.expiresAt })
@@ -507,6 +507,9 @@ class KaspaGiftManager @Inject constructor(
             // known before the network says so: never "Received Kaspa" of its own
             txId = KaspaTransactionId.compute(transaction)
             addressActivityNotifier.get().markOwnTransaction(txId)
+            // one's own gift taken back by hand: its push (`gift_opened`) isn't news, and isn't "Nobody opened your gift
+            // link" either (iOS 1e8a5e22, audit 2026-12-06 M11)
+            if (entry == KaspaGift.Entry.OPEN && isOwnGiver(gift.senderAddress, owner)) GiftLinkWatch.noteTakenBack(context, txId)
             // an answer that was lost is thrown too: the gift's address says what happened, and a second try spends the
             // same coins
             network.submit(transaction)
@@ -634,12 +637,10 @@ class KaspaGiftManager @Inject constructor(
 
     private suspend fun takeBack(gift: KaspaGift) {
         try {
-            // nobody opened it in time, and it's home (owner, 2026-12-05; iOS e15d1503): said at once, keyed by its
-            // transaction, so the later read of the chain and its push don't say it again
-            val txId = spend(gift, KaspaGift.Entry.TAKE_BACK) ?: return
-            val owner = load() ?: return
-            val held = (state(gift.address) as? KaspaGiftState.Returned)?.amount ?: return
-            giftLinkWatch.get().announceReturned(gift.address, txId, held, System.currentTimeMillis(), owner)
+            // nobody opened it in time, and it goes home: "Your gift has returned" only once the chain says it did
+            // ([refreshNow], keyed by its address, and its push's transaction): the one it was given to can still open it
+            // at that very moment (iOS 1e8a5e22, audit 2026-12-06 M13)
+            spend(gift, KaspaGift.Entry.TAKE_BACK)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -652,6 +653,35 @@ class KaspaGiftManager @Inject constructor(
 
         /** The network's own clock runs a little behind. */
         fun isExpired(expiresAt: Long, now: Long = System.currentTimeMillis()): Boolean = now > expiresAt + 180_000L
+
+        /**
+         * [first], or the next draft ([next], given the slots skipped) whose address has no history, up to five checked
+         * (iOS 1e8a5e22 `send()`'s check, audit 2026-12-06 L13). A read that fails is asked again after [pause]; failing
+         * twice it throws [Failure.NETWORK], never "unused". Every one used, or no other to make: [Failure.NO_ADDRESS].
+         */
+        internal suspend fun <D> pickWithoutHistory(
+            first: D,
+            addressOf: (D) -> String,
+            slotOf: (D) -> Long,
+            usedState: suspend (String) -> Boolean?,
+            next: suspend (Set<Long>) -> D?,
+            pause: suspend () -> Unit = { kotlinx.coroutines.delay(1_500L) },
+        ): D {
+            var current = first
+            val skipped = HashSet<Long>()
+            for (attempt in 0 until 5) {
+                var used = usedState(addressOf(current))
+                if (used == null) {
+                    pause()
+                    used = usedState(addressOf(current))
+                }
+                if (used == null) throw KaspaGiftException(Failure.NETWORK)
+                if (!used) return current
+                skipped += slotOf(current)
+                current = (if (attempt < 4) next(skipped) else null) ?: throw KaspaGiftException(Failure.NO_ADDRESS)
+            }
+            throw KaspaGiftException(Failure.NO_ADDRESS)
+        }
 
         /** How long until the next gift ends and can come back, in milliseconds; null for none in the next half day. One the
          *  network wouldn't give back yet (its clock runs behind) is tried again each minute for half an hour. */
@@ -687,5 +717,10 @@ class KaspaGiftException(val failure: KaspaGiftManager.Failure) : IllegalStateEx
             KaspaGiftManager.Failure.GONE ->
                 covenantText(R.string.covcorebb_gift_gone, "This gift isn't there any more. It may have been opened or gone back.")
             KaspaGiftManager.Failure.SIGNED_OUT -> covenantText(R.string.covcorebb_sign_in_again, "Sign in again to do this.")
+            KaspaGiftManager.Failure.NETWORK -> covenantText(R.string.covuibb_couldnt_reach, "Couldn't reach the network. Try again in a moment.")
+            KaspaGiftManager.Failure.NO_ADDRESS -> covenantText(
+                R.string.w1e8_gift_no_new_address,
+                "K couldn't make a new address for this gift, so nothing was sent. Pick another time.",
+            )
         }
 }

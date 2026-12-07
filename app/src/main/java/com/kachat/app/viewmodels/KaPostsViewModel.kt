@@ -1953,6 +1953,7 @@ class KaPostsViewModel @Inject constructor(
                 _pendingNewPosts.value = emptyList()
                 stashedPendingNewPosts.clear()
                 _chainPosts.value = emptyList()
+                pinnedOpenedIds.clear()
                 _myProfilePosts.value = emptyList()
                 _myProfileReplies.value = emptyList()
                 _posterProfilePosts.value = emptyList()
@@ -2365,8 +2366,41 @@ class KaPostsViewModel @Inject constructor(
         if (pending !== _pendingNewPosts.value) _pendingNewPosts.value = pending
     }
 
-    fun findPost(id: String): KaPostDraft? =
-        allPostLists().firstNotNullOfOrNull { findPostIn(it.value, id) }
+    fun findPost(id: String): KaPostDraft? {
+        // A post on screen in a thread is read from its pinned copy, which holds the replies fetched for it: a feed reload
+        // puts a copy with none in front of it, and the notified reply and its scroll target went with it (iOS 1e8a5e22,
+        // audit 2026-12-06 M15).
+        if (threadStacks.values.any { id in it }) _chainPosts.value.firstOrNull { it.id == id }?.let { return it }
+        return allPostLists().firstNotNullOfOrNull { findPostIn(it.value, id) }
+    }
+
+    /** Each screen's thread stack (the Posts tab's, the Profile tab's), kept by [setThreadStack]: what [findPost] reads
+     *  pinned copies for and what [releaseClosedPins] keeps (iOS 1e8a5e22 `threadStack` + `profileThreadStack`). */
+    private val threadStacks = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    /** Ids in [_chainPosts] only because a thread was opened on them ([pinOpenedPost]), iOS 1e8a5e22 `pinnedOpenedIds`. */
+    private val pinnedOpenedIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** The thread stack [owner]'s screen shows now; an empty one (or a screen gone) holds nothing. */
+    fun setThreadStack(owner: String, ids: List<String>) {
+        if (ids.isEmpty()) threadStacks.remove(owner) else threadStacks[owner] = ids
+    }
+
+    /**
+     * The pins [pinOpenedPost] added, let go once their post is off every thread stack, so [_chainPosts] doesn't keep
+     * every post opened this session (iOS 1e8a5e22 `releaseClosedPins`, audit 2026-12-06 L22). The screen calls it a
+     * beat after its stack changed, so a post opened again meanwhile is on a stack and stays. A bookmarked one may be
+     * all the Bookmarks screen has of it.
+     */
+    fun releaseClosedPins() {
+        if (pinnedOpenedIds.isEmpty()) return
+        val shown = threadStacks.values.flatten().toSet()
+        val bookmarked = _chainPosts.value.filter { it.bookmarkedByMe }.map { it.id }.toSet()
+        val released = pinnedOpenedIds.filter { it !in shown && it !in bookmarked }.toSet()
+        if (released.isEmpty()) return
+        pinnedOpenedIds.removeAll(released)
+        _chainPosts.value = _chainPosts.value.filterNot { it.id in released }
+    }
 
     /**
      * The post a thread is opened on stays findable while it shows (iOS e15d1503 `pinOpenedPost`). It was found in a feed
@@ -2377,6 +2411,8 @@ class KaPostsViewModel @Inject constructor(
     fun pinOpenedPost(post: KaPostDraft) {
         if (_chainPosts.value.any { it.id == post.id }) return
         _chainPosts.value = _chainPosts.value + post
+        // let go when it closes (iOS 1e8a5e22, audit 2026-12-06 L22)
+        pinnedOpenedIds.add(post.id)
     }
 
     fun findPostByRemoteId(remoteId: String): KaPostDraft? =
@@ -4711,6 +4747,8 @@ class KaPostsViewModel @Inject constructor(
                 // chainPost holds what it reads itself; an indexer answer is held here.
                 val post = indexerPost(id)?.also { indexed ->
                     _chainPosts.value = _chainPosts.value.filterNot { it.remoteId == id } + indexed
+                    // held for good, a pinned copy too (iOS 1e8a5e22, audit 2026-12-06 L22)
+                    pinnedOpenedIds.remove(indexed.id)
                 } ?: chainPost(id)
                 if (post != null) fetched += post
             }
@@ -4788,6 +4826,7 @@ class KaPostsViewModel @Inject constructor(
         // spliced into a post that some list holds - so make sure the thread post is held.
         if (findPost(thread.id) == null) {
             _chainPosts.value = _chainPosts.value.filterNot { it.remoteId == thread.remoteId } + thread
+            pinnedOpenedIds.remove(thread.id)
         }
         mutateEverywhere(thread.id) { target ->
             if (target.comments.any { it.remoteId == ensuredId }) target
@@ -4907,6 +4946,8 @@ class KaPostsViewModel @Inject constructor(
         // [_chainPosts]. Replacing an existing copy keeps the stable id pointing at one node, so
         // a like made in the thread does not land on a stale twin.
         _chainPosts.value = _chainPosts.value.filterNot { it.remoteId == txId } + post
+        // held for good, a pinned copy too (iOS 1e8a5e22, audit 2026-12-06 L22)
+        pinnedOpenedIds.remove(post.id)
         return post
     }
 

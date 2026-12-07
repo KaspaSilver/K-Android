@@ -1781,6 +1781,8 @@ fun BroadcastChannelScreen(
                                         onDoubleTap = { QuickReactionBarState.activeId = message.id },
                                         isOutgoing = isMine,
                                         autoFetch = true,
+                                        // Reply among the card's choices, a tap's too (iOS 1e8a5e22, audit 2026-12-06 M9)
+                                        onReply = { broadcastViewModel.startReplyTo(message) },
                                     )
                                 } else {
                                     // A tap or a hold on a link lifts the message with Open Link and
@@ -1853,6 +1855,8 @@ fun BroadcastChannelScreen(
                                                                     url,
                                                                     open = { openLinkAnywhere(url) },
                                                                     copy = { clipboardManager.setText(AnnotatedString(url)) },
+                                                                    // Reply, as 1:1 and groups have it (iOS 1e8a5e22, audit 2026-12-06 L15)
+                                                                    reply = { broadcastViewModel.startReplyTo(message) },
                                                                 )
                                                             )
                                                         },
@@ -1874,6 +1878,8 @@ fun BroadcastChannelScreen(
                                                                     url,
                                                                     open = { openLinkAnywhere(url) },
                                                                     copy = { clipboardManager.setText(AnnotatedString(url)) },
+                                                                    // Reply, as 1:1 and groups have it (iOS 1e8a5e22, audit 2026-12-06 L15)
+                                                                    reply = { broadcastViewModel.startReplyTo(message) },
                                                                 )
                                                             )
                                                         },
@@ -1973,7 +1979,7 @@ fun BroadcastChannelScreen(
                             separateLinkPreviewUrl?.takeIf { internalLinkMatch == null }?.let { url ->
                                 // Only a link the room may preview ([previewableLink]), and it
                                 // loads by itself, with no tap.
-                                LinkPreviewCard(url = url, txId = message.id, kaspaExplorer = kaspaExplorer, onDoubleTap = { QuickReactionBarState.activeId = message.id }, isOutgoing = isMine, autoFetch = true)
+                                LinkPreviewCard(url = url, txId = message.id, kaspaExplorer = kaspaExplorer, onDoubleTap = { QuickReactionBarState.activeId = message.id }, isOutgoing = isMine, autoFetch = true, onReply = { broadcastViewModel.startReplyTo(message) })
                             }
 
 

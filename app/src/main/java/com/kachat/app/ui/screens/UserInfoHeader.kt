@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -166,7 +167,7 @@ internal fun UserInfoProfileHeader(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // a bot keeps its own name: no field (iOS 7e0a520b)
-            UserInfoNameRow(isSelf || isBot, displayName, contactName, onContactNameChange)
+            UserInfoNameRow(isSelf || isBot, displayName, contactName, onContactNameChange, address = contactId)
             if (!isBot && postsOn) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     UserInfoFollowCount(followingCount, stringResource(R.string.l53_feed_tab_following), followListsEnabled) { onOpenFollowList(false) }
@@ -230,6 +231,8 @@ private fun UserInfoNameRow(
     displayName: String,
     contactName: String,
     onContactNameChange: (String) -> Unit,
+    /** Their address: a name that is only this isn't one to edit around (iOS 5cea3c5d). */
+    address: String = "",
 ) {
     val colors = LocalAppColors.current
     // iOS .title3.weight(.bold)
@@ -239,6 +242,7 @@ private fun UserInfoNameRow(
         return
     }
     val focus = remember { FocusRequester() }
+    var isEditing by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f, fill = false)) {
             Text(
@@ -253,10 +257,21 @@ private fun UserInfoNameRow(
                 singleLine = true,
                 textStyle = nameStyle,
                 cursorBrush = SolidColor(KaspaTeal),
-                modifier = Modifier.matchParentSize().focusRequester(focus),
+                modifier = Modifier
+                    .matchParentSize()
+                    .focusRequester(focus)
+                    .onFocusChanged { state ->
+                        isEditing = state.isFocused
+                        // a name that is only their address isn't one to edit around: the field is
+                        // plainly empty to type in (iOS 5cea3c5d, owner 2026-12-06)
+                        if (state.isFocused && address.isNotEmpty() && contactName.trim().equals(address, ignoreCase = true)) {
+                            onContactNameChange("")
+                        }
+                    },
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (contactName.isEmpty()) {
+                        // their name in full until you type one of your own; gone while you edit
+                        if (contactName.isEmpty() && !isEditing) {
                             Text(displayName, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         inner()
@@ -277,6 +292,15 @@ private fun UserInfoNameRow(
             Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_name), tint = KaspaTeal, modifier = Modifier.size(17.dp))
         }
     }
+}
+
+/**
+ * A name that is only their [address] counts as no name: focusing the field clears it, and that alone
+ * isn't a change for Save to write (iOS 1e8a5e22 `comparableName`, audit 2026-12-06 L17). Pure.
+ */
+internal fun userInfoComparableName(name: String, address: String): String {
+    val trimmed = name.trim()
+    return if (trimmed.equals(address, ignoreCase = true)) "" else trimmed
 }
 
 /** A follow count and its word; tapping opens the list (iOS `followCountButton`). */

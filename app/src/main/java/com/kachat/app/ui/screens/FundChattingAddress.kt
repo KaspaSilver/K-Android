@@ -99,7 +99,7 @@ fun FundChattingAddressButton(modifier: Modifier = Modifier) {
                 haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                 buyKaspa.open(offersReceive = true)
             }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -109,14 +109,14 @@ fun FundChattingAddressButton(modifier: Modifier = Modifier) {
             tint = Color.Unspecified,
             modifier = Modifier.size(15.dp),
         )
-        KachatFitText(
+        // wraps to a second line rather than cutting "Address" off (iOS 1e8a5e22, owner 2026-12-06)
+        androidx.compose.material3.Text(
             stringResource(R.string.fund09c_tap_to_fund),
             color = KaspaTeal,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            // iOS `.lineLimit(1).minimumScaleFactor(0.75)`: shrinks to 75% in one pass, then ends
-            // with "…" rather than a half word (audit 2026-11-29 U1).
-            minScale = 0.75f,
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }

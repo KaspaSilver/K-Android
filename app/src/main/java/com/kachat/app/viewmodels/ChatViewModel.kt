@@ -4078,9 +4078,15 @@ class ChatViewModel @Inject constructor(
      */
     fun threadMessages(contactId: String): Flow<List<MessageEntity>> = combine(
         chatRepository.getMessageWindow(contactId, THREAD_WINDOW_SIZE, THREAD_UNSENT_STICKY_LIMIT)
-            .onEach { latestThreadWindows[contactId] = it },
+            .onEach { window ->
+                val previous = latestThreadWindows.put(contactId, window)
+                if (previous != null) keepRowsSlidOutOfWindow(contactId, previous, window)
+            },
         _olderThreadPages.map { it[contactId].orEmpty() }.distinctUntilChanged(),
-    ) { window, older ->
+    ) { window, _ ->
+        // Read here rather than from the flow: [keepRowsSlidOutOfWindow] has just added the rows
+        // this window let go of, and the flow may not have brought them yet.
+        val older = _olderThreadPages.value[contactId].orEmpty()
         if (older.isEmpty()) return@combine window
         val seen = HashSet<String>(window.size + older.size)
         (older + window)
@@ -4105,6 +4111,26 @@ class ChatViewModel @Inject constructor(
             emit(model)
         }
     }.flowOn(Dispatchers.Default)
+
+    /**
+     * While older pages are held, the rows the live window lets go of at its old end (newer
+     * messages arrived) go into them: they fell into a gap between the two before, out of the open
+     * thread until it was left - a photo's oldest parts among them, "Receiving… 10 of 12" (audit
+     * 2026-12-06 H1, Android side; iOS keeps every row of an open chat in memory). With no older
+     * pages the window is the whole thread and its old end just moves, as iOS trims on leaving.
+     */
+    private fun keepRowsSlidOutOfWindow(contactId: String, previous: List<MessageEntity>, window: List<MessageEntity>) {
+        val older = _olderThreadPages.value[contactId]
+        if (older.isNullOrEmpty()) return
+        val slid = com.kachat.app.repository.ThreadWindowSlide.slidOut(previous, window)
+        if (slid.isEmpty()) return
+        val known = older.mapTo(HashSet()) { it.id }
+        val fresh = slid.filter { it.id !in known }
+        if (fresh.isEmpty()) return
+        // Oldest first, as the pages are kept.
+        val merged = (older + fresh).sortedWith(compareBy<MessageEntity> { it.blockTimestamp }.thenBy { it.id })
+        _olderThreadPages.update { pages -> if (pages[contactId] == null) pages else pages + (contactId to merged) }
+    }
 
     /** The oldest row the thread currently holds, which is where the next page starts. */
     private fun oldestLoadedMessage(contactId: String): MessageEntity? {

@@ -1794,6 +1794,9 @@ class WalletViewModel @Inject constructor(
         // Its banners go with it: the next account to sign in must not find them, and a banner's
         // Reply would send from that account (iOS 83806b3d).
         walletManager.clearNotificationsForSignedOutAccount()
+        // Routes still waiting for a screen are this account's too (iOS 1e8a5e22, audit 2026-12-06 L23).
+        com.kachat.app.ui.PendingRoutes.clearForSignOut()
+        _pendingTokenRoute.value = null
         // Its own pending reminders too (scheduled KaPosts); the .kachat renewal and expiry
         // reminders stay, each wallet's on purpose (iOS 428a797b, audit 2026-11-21 #11).
         walletManager.getActiveAccount()?.address?.let { active ->
@@ -2089,6 +2092,9 @@ class WalletViewModel @Inject constructor(
             // Decrypted banners would outlive the account, and Reply on one sends from whichever
             // account signs in next (iOS 83806b3d).
             walletManager.clearNotificationsForSignedOutAccount()
+            // and the routes waiting for a screen (iOS 1e8a5e22, audit 2026-12-06 L23)
+            com.kachat.app.ui.PendingRoutes.clearForSignOut()
+            _pendingTokenRoute.value = null
         }
         // Everything this account held locally goes with it. wipeAllLocalDataForAddress has been
         // here the whole time and nothing called it on deletion, so a deleted account's messages,

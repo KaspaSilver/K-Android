@@ -96,7 +96,9 @@ fun parseNodeAddress(raw: String): ParsedNodeAddress? {
         var path = uri.rawPath ?: ""
         if (path == "/") path = ""
         if (path.endsWith("/wrpc/borsh")) path = path.removeSuffix("/wrpc/borsh") + "/wrpc/json"
-        val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
+        val port = if (uri.port >= 0) uri.port else if (secure) 443 else 80
+        // not a TCP port: refused (iOS 1e8a5e22 `Endpoint.isValidPort`, audit 2026-12-06 L27)
+        if (!isValidNodePort(port)) return null
         return ParsedNodeAddress(host, port, secure, webSocket = true, path = path)
     }
     var clean = trimmed
@@ -107,12 +109,37 @@ fun parseNodeAddress(raw: String): ParsedNodeAddress? {
         clean.startsWith("grpc://") -> clean = clean.removePrefix("grpc://")
     }
     val lastColon = clean.lastIndexOf(':')
+    // A port that isn't a TCP port is refused, not read as part of the host (iOS 1e8a5e22, audit 2026-12-06 L27).
+    if (nodeAddressPortOutOfRange(clean)) return null
     val port = if (lastColon >= 0) clean.substring(lastColon + 1).toIntOrNull() else null
     return when {
         port != null -> ParsedNodeAddress(clean.substring(0, lastColon), port, secure)
         secure && clean.isNotBlank() -> ParsedNodeAddress(clean, 443, true)
         else -> null
     }
+}
+
+/** A TCP port: anything else would fail where a channel or socket is built for it (iOS 1e8a5e22
+ *  `Endpoint.isValidPort`, audit 2026-12-06 L27). */
+fun isValidNodePort(port: Int): Boolean = port in 1..65535
+
+/**
+ * Whether [raw] names a port that isn't a TCP port (0, or past 65535): the probe refuses it as
+ * unreachable rather than building a channel (iOS 1e8a5e22 `tcpPingMeasured`, audit 2026-12-06
+ * L27). An address with no port says false. Pure.
+ */
+fun nodeAddressPortOutOfRange(raw: String): Boolean {
+    val trimmed = raw.trim()
+    if (isWebSocketNodeAddress(trimmed)) {
+        val port = try { java.net.URI(trimmed).port } catch (e: Exception) { return false }
+        return port >= 0 && !isValidNodePort(port)
+    }
+    val lastColon = trimmed.lastIndexOf(':')
+    if (lastColon < 0) return false
+    val digits = trimmed.substring(lastColon + 1)
+    if (digits.isEmpty() || digits.any { it !in '0'..'9' }) return false
+    val port = digits.toIntOrNull() ?: return true
+    return !isValidNodePort(port)
 }
 
 /**

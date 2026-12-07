@@ -118,6 +118,12 @@ class PushRegistrationManager @Inject constructor(
     @Volatile
     private var lastRegisteredFingerprint: String? = null
 
+    /** Bumped by every unregister (Log Out, Delete Account, push off): a registration begun before
+     *  it belongs to the account left and is never applied (iOS 1e8a5e22 `accountEpoch`, audit
+     *  2026-12-06 M10). */
+    @Volatile
+    private var accountEpoch = 0
+
     /** The account [lastRegisteredFingerprint] was registered for - see [registerAsyncUnlessRegistered]. */
     @Volatile
     private var lastRegisteredAddress: String? = null
@@ -391,6 +397,8 @@ class PushRegistrationManager @Inject constructor(
     }
 
     private fun markUnregisterPending() {
+        // a registration still in flight belongs to the account being left (iOS 1e8a5e22, audit 2026-12-06 M10)
+        accountEpoch++
         forgetRegistration()
         resetRegistrationBackoff()
         pushPrefs.edit().putBoolean(KEY_PENDING_UNREGISTER, true).apply()
@@ -582,13 +590,22 @@ class PushRegistrationManager @Inject constructor(
 
     /** [force]: a token rotation or the Settings switch - sent even when nothing changed. */
     private suspend fun register(tokenOverride: String?, force: Boolean = false) {
+        // Whose registration this is, before the first wait: Log Out, Delete Account, push off or a
+        // switch while it waits or runs makes it stale (iOS 1e8a5e22, audit 2026-12-06 M10).
+        val epoch = accountEpoch
+        val owner = walletManager.activeAddressFlow.value
+        val isStale = {
+            accountEpoch != epoch || !walletManager.activeAddressFlow.value.equals(owner, ignoreCase = true)
+        }
         // An unregister still running (Log Out a moment ago) goes first, so its DELETE can't land
         // after this registration and wipe it (iOS 83806b3d).
         pendingUnregister?.join()
-        registerLocked(tokenOverride, force)
+        registerLocked(tokenOverride, force, isStale)
     }
 
-    private suspend fun registerLocked(tokenOverride: String?, force: Boolean) = mutex.withLock {
+    private suspend fun registerLocked(tokenOverride: String?, force: Boolean, isStale: () -> Boolean) = mutex.withLock {
+        // The account changed while this waited: the one signed in now registers itself.
+        if (isStale()) return@withLock
         if (!walletManager.hasWallet()) return@withLock
         // Signed out stays unregistered, a cold start on the sign-in screen included (iOS has no
         // current wallet then); login() registers.
@@ -678,6 +695,15 @@ class PushRegistrationManager @Inject constructor(
             Log.i(TAG, "push register hit wallet-binding conflict, attempting recovery unregister")
             unregisterForRecovery(api, token, privateKey, walletAddress)
             submitRegistration(api, token, privateKey, walletAddress, watchedAddresses, aliases, watchedGroupIds, features)
+        }
+
+        if (isStale()) {
+            // The account this was for has gone (Log Out, a switch) while it was answered: nothing
+            // of its answer is kept - no fingerprint, no push mode, and the unregister owed stays
+            // owed. The account signed in now registers itself; its call waits on [mutex] rather
+            // than being skipped (iOS 1e8a5e22, audit 2026-12-06 M10).
+            Log.i(TAG, "push registration answered after the account changed; not applied")
+            return@withLock
         }
 
         rememberRegistration(fingerprint, walletAddress)

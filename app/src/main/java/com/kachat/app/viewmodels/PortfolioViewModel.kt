@@ -366,20 +366,27 @@ class PortfolioViewModel @Inject constructor(
      *  (1/7/30d) — the portfolio picker header's "today's change" per-card figures need a stable
      *  window that doesn't shift just because the user toggled the visible chart. Declared before
      *  the init block below for the same textual-order reason [priceHistoryCache] is. */
-    private val _sevenDayPriceHistory = MutableStateFlow<List<Pair<Long, Double>>>(emptyList())
+    private val _sevenDayPriceHistory = MutableStateFlow(SevenDaySeries(null, emptyList()))
+
+    /** The 7-day series and the currency it is in: the 24h figure uses it only when that is the
+     *  app's currency now, so a switch never sets one currency against another (iOS 1e8a5e22,
+     *  audit 2026-12-06 M1: USD to JPY read ~+15,000%). */
+    private data class SevenDaySeries(val currency: String?, val points: List<Pair<Long, Double>>)
 
     /** Every portfolio's current value + today's change, for the picker header — computed from
      *  every portfolio's own transactions (not just the active one) replayed against
      *  [_sevenDayPriceHistory], since every card renders simultaneously. */
     val cardSummaries: StateFlow<Map<String, PortfolioCardData>> = combine(
-        portfolios, repository.getAllTransactionsForWallet(), currentPriceUsd, _sevenDayPriceHistory
-    ) { portfolioList, allTransactions, price, sevenDayHistory ->
+        portfolios, repository.getAllTransactionsForWallet(), currentPriceUsd, _sevenDayPriceHistory, currency
+    ) { portfolioList, allTransactions, price, sevenDay, currencyCode ->
+        // the 7-day series in another currency than the live value: no figure (iOS 1e8a5e22, audit 2026-12-06 M1)
+        val sevenDayHistory = sevenDay.points.takeIf { sevenDay.currency == currencyCode }
         portfolioList.associate { portfolio ->
             val scoped = allTransactions.filter { it.portfolioId == portfolio.id }
             val currentValue = price?.let { computeSummary(scoped, it).currentValue }
             // against the value shown now, at the live price (iOS e15d1503, owner 2026-12-05: the card and the Value
             // chart disagreed)
-            val todayChange = computeTodayChange(computeValueHistory(scoped, sevenDayHistory), currentValue)
+            val todayChange = sevenDayHistory?.let { computeTodayChange(computeValueHistory(scoped, it), currentValue) }
             portfolio.id to PortfolioCardData(currentValue, todayChange?.first, todayChange?.second)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -421,6 +428,8 @@ class PortfolioViewModel @Inject constructor(
         viewModelScope.launch {
             settings.currency.distinctUntilChanged().collect { code ->
                 if (code != lastFetchedCurrency) {
+                    // the old currency's 7-day series goes with it (iOS 1e8a5e22, audit 2026-12-06 M1)
+                    _sevenDayPriceHistory.value = SevenDaySeries(null, emptyList())
                     refreshPrice()
                 }
             }
@@ -593,13 +602,13 @@ class PortfolioViewModel @Inject constructor(
             priceHistoryCache[90]?.let { base ->
                 val week = cutToRange(base, 7)
                 if (week.size >= 2) {
-                    _sevenDayPriceHistory.value = week
+                    _sevenDayPriceHistory.value = SevenDaySeries(currencyCode, week)
                     return
                 }
             }
         }
         repository.readPersistedPriceHistory(7, currencyCode)?.let { persisted ->
-            _sevenDayPriceHistory.value = persisted.points
+            _sevenDayPriceHistory.value = SevenDaySeries(currencyCode, persisted.points)
             if (!force && System.currentTimeMillis() - persisted.fetchedAtMillis < PortfolioRepository.PRICE_HISTORY_CACHE_TTL_MILLIS) {
                 return
             }
@@ -624,7 +633,9 @@ class PortfolioViewModel @Inject constructor(
                 }
                 if (sevenDayHistoryEpoch != epoch || result.isEmpty()) return@launch
                 repository.persistPriceHistory(result, 7, currencyCode)
-                _sevenDayPriceHistory.value = result
+                // a fetch started before a currency switch answers in the old one (iOS 1e8a5e22, audit 2026-12-06 M1)
+                if (currencyCode != currency.value) return@launch
+                _sevenDayPriceHistory.value = SevenDaySeries(currencyCode, result)
             } finally {
                 if (sevenDayHistoryEpoch == epoch) sevenDayHistoryJob = null
             }
@@ -1176,6 +1187,9 @@ class PortfolioViewModel @Inject constructor(
             val dayAgoMillis = now - 86_400_000L
             val basePoint = valueHistory.lastOrNull { it.first <= dayAgoMillis } ?: return null
             if (basePoint.second <= 0.0) return null
+            // a series that stops well before 24 hours ago (an old saved copy) has no 24h base (iOS 1e8a5e22, audit
+            // 2026-12-06 M1)
+            if (dayAgoMillis - basePoint.first > 2 * 3_600_000L) return null
             val amount = latest - basePoint.second
             return amount to (amount / basePoint.second) * 100.0
         }

@@ -838,6 +838,11 @@ class NodePoolManager @Inject constructor(
                 // Whether this probe opens the connection or finds one already up (iOS 83806b3d
                 // `closeProbeConnectionIfUnused`'s `wasConnected`).
                 val wasConnected = connections[address]?.isConnected == true
+                // A port that isn't a TCP port (a saved record from before it was refused) is
+                // unreachable, and no channel is built for it (iOS 1e8a5e22, audit 2026-12-06 L27).
+                if (com.kachat.app.services.grpc.nodeAddressPortOutOfRange(address)) {
+                    return@async NodeProbeResult(address, false, null, null, null, null, null, null, error = "Invalid port")
+                }
                 // An address no channel can be built for counts as unreachable, not as the whole
                 // wave failing.
                 val connection = try {
@@ -1714,6 +1719,8 @@ class NodePoolManager @Inject constructor(
         val typed = address.trim()
         val parsedWss = if (isWebSocketNodeAddress(typed)) com.kachat.app.services.grpc.parseNodeAddress(typed) else null
         if (parsedWss == null && !typed.matches(Regex("^[^:\\s]+:\\d+$"))) return
+        // not a TCP port (iOS 1e8a5e22, audit 2026-12-06 L27)
+        if (com.kachat.app.services.grpc.nodeAddressPortOutOfRange(typed)) return
         // A wss node is kept by its node key, as the seeds and stand-ins are, so one node typed
         // two ways is one entry and one socket (audit 2026-11-25 T7).
         val key = parsedWss?.key ?: typed

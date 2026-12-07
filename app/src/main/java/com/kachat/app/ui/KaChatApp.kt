@@ -2052,6 +2052,16 @@ fun MainShell(
                 androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom)
             },
         )
+        // A gift request waiting for its turn, counted down just above the dock on every screen, and above the Welcome
+        // Guide's buttons where there's no dock (iOS 1e8a5e22 `GiftRequestCountdown`, owner 2026-12-06: 76 above the
+        // bottom). Takes no touches.
+        com.kachat.app.ui.screens.covenants.GiftRequestCountdownToast(
+            modifier = if (dockShown) {
+                Modifier.padding(bottom = dockInset + 12.dp)
+            } else {
+                Modifier.navigationBarsPadding().padding(bottom = 76.dp)
+            },
+        )
     }
     // Kaspa Hub's glass menu, rising from the dock's left side like iMessage's + (iOS bfb902b7):
     // over everything, the dock included; a section picked opens as a Hub section.

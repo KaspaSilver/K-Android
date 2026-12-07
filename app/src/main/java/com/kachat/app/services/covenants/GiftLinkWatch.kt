@@ -76,6 +76,11 @@ class GiftLinkWatch @Inject constructor(
             val before = readKnown(context)
             val known = GiftLinkWatchRules.known(before, now)
             if (known != before) writeKnown(context, known)
+            // when each gift ends, for the push handler: one back on the giver's address before then was taken back by
+            // hand, never "Nobody opened your gift link" (iOS 1e8a5e22 `expiriesKey`, audit 2026-12-06 M11)
+            val endsBefore = readExpiries(context)
+            val ends = GiftLinkWatchRules.expiries(endsBefore, gifts.get().given.value.map { it.address to it.expiresAt }, known.keys)
+            if (ends != endsBefore) writeExpiries(context, ends)
         }
         pushed.value = pushAddresses()
     }
@@ -198,6 +203,10 @@ class GiftLinkWatch @Inject constructor(
         private const val KEY = "shared_gift_links_v1"
         /** The shared invite pot's address, for the push handler (iOS b4ca4a7b `invitePotKey`, audit 2026-12-05-2 M1). */
         private const val INVITE_POT_KEY = "shared_invite_pot_v1"
+        /** When each gift ends (address -> epoch ms), for the push handler (iOS 1e8a5e22 `expiriesKey`, audit 2026-12-06 M11). */
+        private const val EXPIRIES_KEY = "shared_gift_expiries_v1"
+        /** Gifts this phone took back by hand: their spends' txids, newest last (iOS 1e8a5e22 `takenBackKey`). */
+        private const val TAKEN_BACK_KEY = "shared_gift_taken_back_v1"
 
         /** A bell row's target that opens Kaspa Gifts (iOS b4ca4a7b `GiftLinkWatch.bellTarget`, audit 2026-12-05-2 L8). */
         const val BELL_TARGET = GiftsRoute.BELL_TARGET
@@ -210,11 +219,55 @@ class GiftLinkWatch @Inject constructor(
          *  back, never opened (audit 2026-12-05-2 M1). */
         fun invitePot(context: Context): String? = readInvitePot(context)
 
-        /** Delete Account: the push handler's list goes with it (iOS b4ca4a7b `forget`, audit 2026-12-05-2 L11). */
+        /** Delete Account: the push handler's list goes with it (iOS b4ca4a7b `forget`, audit 2026-12-05-2 L11), and the
+         *  gifts' ends and take-backs (iOS 1e8a5e22). */
         fun forget(context: Context) {
             pushed.value = emptyList()
             runCatching {
-                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply()
+                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .remove(KEY).remove(EXPIRIES_KEY).remove(TAKEN_BACK_KEY).apply()
+            }
+        }
+
+        /**
+         * Before its spend goes out: a gift taken back by hand on this phone (iOS 1e8a5e22 `noteTakenBack`, audit 2026-12-06
+         * M11). Its push (`gift_opened`) isn't news, and isn't "Nobody opened your gift link" either. Written at once
+         * (`commit`): the push can come before anything else would save it.
+         */
+        fun noteTakenBack(context: Context, txId: String) {
+            runCatching {
+                val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                synchronized(ledgerLock) {
+                    val before = prefs.getString(TAKEN_BACK_KEY, null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+                    val after = GiftLinkWatchRules.takenBackAdding(before, txId)
+                    if (after != before) prefs.edit().putString(TAKEN_BACK_KEY, after.joinToString(",")).commit()
+                }
+            }
+        }
+
+        /** The push handler's question (audit 2026-12-06 M11): a gift back on the giver's own address that this phone took
+         *  back by hand, or that came before its end ([txId] its spend, [address] the gift's). */
+        fun wasTakenBackByHand(context: Context, txId: String?, address: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+            val prefs = runCatching { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }.getOrNull()
+                ?: return false
+            val ledger = runCatching { prefs.getString(TAKEN_BACK_KEY, null) }.getOrNull()?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+            val endsAt = readExpiries(context)[address.trim().lowercase()]
+            return GiftLinkWatchRules.takenBackByHand(ledger, txId, endsAt, nowMs)
+        }
+
+        private val ledgerLock = Any()
+
+        private fun readExpiries(context: Context): Map<String, Long> = runCatching {
+            val json = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(EXPIRIES_KEY, null)
+                ?: return@runCatching emptyMap<String, Long>()
+            val obj = org.json.JSONObject(json)
+            buildMap<String, Long> { for (key in obj.keys()) put(key, obj.optLong(key)) }
+        }.getOrDefault(emptyMap())
+
+        private fun writeExpiries(context: Context, ends: Map<String, Long>) {
+            val json = org.json.JSONObject().apply { ends.forEach { (k, v) -> put(k, v) } }.toString()
+            runCatching {
+                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(EXPIRIES_KEY, json).apply()
             }
         }
 
@@ -300,6 +353,39 @@ internal object GiftLinkWatchRules {
             }
         }
         return known
+    }
+
+    /** The take-backs this phone keeps for the push handler (iOS 1e8a5e22 `noteTakenBack`). */
+    const val MAX_TAKEN_BACK = 100
+
+    /** The push service's clock and this phone's may differ: a couple of minutes' room before a gift's end. */
+    const val END_SLACK_MS = 120_000L
+
+    /** The ledger with [txId] added (lowercased), once, keeping the newest [MAX_TAKEN_BACK] (iOS 1e8a5e22). */
+    fun takenBackAdding(ledger: List<String>, txId: String): List<String> {
+        val id = txId.trim().lowercase()
+        if (id.isEmpty() || id in ledger) return ledger
+        return (ledger + id).takeLast(MAX_TAKEN_BACK)
+    }
+
+    /**
+     * A gift back on the giver's own address that was taken back by hand (audit 2026-12-06 M11): this phone did it ([txId]
+     * in its [ledger]), or it came before the gift's end ([endsAt], epoch ms): the network takes one back on its own only
+     * from its end on. A couple of minutes' room for this phone's clock.
+     */
+    fun takenBackByHand(ledger: List<String>, txId: String?, endsAt: Long?, nowMs: Long): Boolean {
+        if (txId != null && txId.trim().lowercase() in ledger) return true
+        return endsAt != null && nowMs < endsAt - END_SLACK_MS
+    }
+
+    /** When each gift the push handler knows ends: [given]'s (address to its end), only for addresses in [known]. */
+    fun expiries(before: Map<String, Long>, given: List<Pair<String, Long>>, known: Set<String>): Map<String, Long> {
+        val ends = LinkedHashMap(before)
+        for ((address, expiresAt) in given) {
+            val key = address.lowercase()
+            if (key in known) ends[key] = expiresAt
+        }
+        return ends.filterKeys { it in known }
     }
 
     /** Who opened it: the largest output that isn't back to the link's own address (iOS `opener`). */

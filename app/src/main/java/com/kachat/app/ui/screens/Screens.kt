@@ -2505,7 +2505,10 @@ fun MessageBubble(
     val displayBody = replyContent?.text ?: com.kachat.app.util.PaymentDisplayText.readableBodyOrNull(message.type, message.plaintextBody)
     // A long voice note's or multi-part photo's parts present (iOS 7c5c22e3), and the photo once
     // every chunk is here: save, share and full screen then use the joined image.
-    val mediaPartsInput = remember(mediaParts?.allTxIds, mediaParts?.parts?.size) {
+    // keyed with each part's content length too: a part can come in first as something else (a
+    // placeholder, not read yet) and then as the file under the same txid, and a remembered first
+    // read left a multi-part photo at "Receiving… 10 of 12" for good (iOS 5cea3c5d, owner 2026-12-06)
+    val mediaPartsInput = remember(mediaParts?.allTxIds, mediaParts?.parts?.size, mediaParts?.parts?.map { it.plaintextBody?.length }) {
         mediaParts?.let { MediaPartsInput.of(it) { part -> part.plaintextBody } }?.takeIf { it.parts.isNotEmpty() }
     }
     val joinedPhoto = remember(mediaPartsInput?.signature) { mediaPartsInput?.let { joinedPhotoContent(it) } }
@@ -2953,6 +2956,8 @@ fun MessageBubble(
                         autoFetch = linkPreviewAutoFetch,
                         photosBlocked = photosBlocked && !isSent,
                         blockedSenderName = contactDisplayName.ifBlank { contactAvatarFallback },
+                        // Reply among the card's choices, a tap's too (iOS 1e8a5e22, audit 2026-12-06 M9)
+                        onReply = onReply,
                     )
                 } else {
                     var textLayoutResult by remember(bodyText) { mutableStateOf<TextLayoutResult?>(null) }
@@ -3039,7 +3044,7 @@ fun MessageBubble(
         // An internal link is always claimed above as the message itself, so only an external
         // link can still want a card down here.
         separateLinkPreviewUrl?.takeIf { internalLinkMatch == null }?.let { url ->
-            LinkPreviewCard(url = url, txId = message.id, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = { QuickReactionBarState.activeId = message.id }, isOutgoing = isSent, autoFetch = linkPreviewAutoFetch, photosBlocked = photosBlocked && !isSent, blockedSenderName = contactDisplayName.ifBlank { contactAvatarFallback })
+            LinkPreviewCard(url = url, txId = message.id, kaspaExplorer = kaspaExplorer, onSelect = onSelect, onDoubleTap = { QuickReactionBarState.activeId = message.id }, isOutgoing = isSent, autoFetch = linkPreviewAutoFetch, photosBlocked = photosBlocked && !isSent, blockedSenderName = contactDisplayName.ifBlank { contactAvatarFallback }, onReply = onReply)
         }
 
         // The time under every message, and for your own the delivery status after it (iOS
@@ -5298,8 +5303,11 @@ fun SpendingAddressSendFlow(
     /** Covenants (iOS bbb15042): what's sent leaves from this rule (its wait in seconds), which puts it
      *  on hold first. There is no From to pick, and the fee is the network's. */
     rule: Int? = null,
-    /** The pre-filled recipient can't be changed (Kaspa put under a rule, iOS bbb15042). */
+    /** The pre-filled recipient can't be changed (Kaspa put under a rule, a pot, a requester; iOS bbb15042). */
     recipientIsFixed: Boolean = false,
+    /** What the fixed recipient is (iOS 1e8a5e22 `fixedRecipient`): its least, title and warning. Every caller with
+     *  [recipientIsFixed] says which; null (the invite pot) gets none of them. */
+    fixedRecipient: com.kachat.app.ui.screens.covenants.SendFixedRecipient? = null,
     /** The fixed recipient is everyone's invite pot (iOS 7e0a520b `isForInvites`, Invites' Add). */
     isForInvites: Boolean = false,
     /** Right before it leaves (iOS bbb15042). */
@@ -5586,12 +5594,12 @@ fun SpendingAddressSendFlow(
     val effectiveAddress = gift?.address ?: knsResolvedAddress ?: recipientInput
     val hasValidRecipient = if (isGift) gift != null else if (knsResolvedAddress != null) true else (isValidAddress && !isResolvingKns)
     /** Too little to be given as a gift, or put under a rule (iOS bbb15042 `giftProblem`). */
-    // the pot takes no less than its own least (iOS 7e0a520b)
-    val leastAdded = if (isForInvites) com.kachat.app.services.invites.InviteContracts.LEAST_ADDED_SOMPI
-        else com.kachat.app.services.covenants.WaitingPeriod.MINIMUM_DEPOSIT_SOMPI
+    // the pot takes no less than its own least (iOS 7e0a520b); only a waiting period's and the request pot's have one besides
+    // (iOS 1e8a5e22, audit 2026-12-06 L3)
+    val leastAdded = com.kachat.app.ui.screens.covenants.sendFixedRecipientLeast(isForInvites, fixedRecipient)
     val giftProblem: String? = amountSompi?.takeIf { it > 0 }?.let { sompi ->
         when {
-            recipientIsFixed && sompi < leastAdded ->
+            recipientIsFixed && leastAdded != null && sompi < leastAdded ->
                 stringResource(R.string.covuibb_add_at_least, com.kachat.app.ui.screens.covenants.WaitingPeriodText.amount(leastAdded))
             isGift && sompi < com.kachat.app.services.covenants.KaspaGift.MINIMUM_SOMPI ->
                 stringResource(R.string.covuibb_gift_needs_at_least, com.kachat.app.ui.screens.covenants.WaitingPeriodText.amount(com.kachat.app.services.covenants.KaspaGift.MINIMUM_SOMPI))
@@ -5946,20 +5954,26 @@ fun SpendingAddressSendFlow(
     val afterRecipient = if (lockedSource == null && rule == null) SendKaspaStep.FROM else SendKaspaStep.AMOUNT
     val initialStep = when {
         isCompoundMode || siteHost != null || isSwapDeposit -> SendKaspaStep.REVIEW
-        isGift -> SendKaspaStep.AMOUNT
+        // a gift starts on where it comes from, then the amount (iOS 5cea3c5d, owner 2026-12-06)
+        isGift -> SendKaspaStep.FROM
         paymentRequest != null || prefillAddress != null -> afterRecipient
         else -> SendKaspaStep.RECIPIENT
     }
     var step by remember { mutableStateOf<SendKaspaStep?>(null) }
     val currentStep = step ?: initialStep
+    /** A gift's amount step has been on screen: From has a Back to it (iOS 1e8a5e22 `giftAmountSeen`). */
+    var giftAmountSeen by remember { mutableStateOf(false) }
     /** Where Back goes from a step; null for the first one. A payment request opened from a link
      *  has no To step (its address is fixed). */
     fun backStep(from: SendKaspaStep): SendKaspaStep? = when (from) {
         SendKaspaStep.RECIPIENT -> null
         SendKaspaStep.EXPIRY -> SendKaspaStep.AMOUNT
-        SendKaspaStep.FROM -> if (isGift) SendKaspaStep.AMOUNT else if (paymentRequest != null || recipientIsFixed) null else SendKaspaStep.RECIPIENT
+        // a gift's From opened from its amount goes back to it, Cancel no longer the only way and losing the amount
+        // (iOS 1e8a5e22, audit 2026-12-06 L12)
+        SendKaspaStep.FROM -> if (isGift) (if (giftAmountSeen) SendKaspaStep.AMOUNT else null)
+            else if (paymentRequest != null || recipientIsFixed) null else SendKaspaStep.RECIPIENT
         SendKaspaStep.AMOUNT -> when {
-            isGift -> null
+            isGift -> SendKaspaStep.FROM
             lockedSource == null && rule == null -> SendKaspaStep.FROM
             isCompoundMode || paymentRequest != null -> null
             else -> SendKaspaStep.RECIPIENT
@@ -5978,6 +5992,7 @@ fun SpendingAddressSendFlow(
             fiatAmountState.onDisplayTextChange("", fiatPriceInCurrency)
             usedMax = false
         }
+        if (isGift && next == SendKaspaStep.AMOUNT) giftAmountSeen = true
         step = next
     }
     LaunchedEffect(giftSent) { if (giftSent) go(SendKaspaStep.LINK) }
@@ -5989,7 +6004,10 @@ fun SpendingAddressSendFlow(
     val screenTitle = when {
         isGift -> stringResource(R.string.covuibb_gift_kaspa)
         isForInvites -> stringResource(R.string.invui7e_add_to_the_pot)
-        recipientIsFixed -> stringResource(R.string.covuibb_add_kaspa)
+        // a gift for someone who asked is a gift (iOS 1e8a5e22)
+        recipientIsFixed -> stringResource(
+            if (fixedRecipient == com.kachat.app.ui.screens.covenants.SendFixedRecipient.PERSON) R.string.covuibb_gift_kaspa else R.string.covuibb_add_kaspa
+        )
         isCompoundMode -> stringResource(R.string.compound_utxos)
         activeRequest != null && siteHost == null && !isSwapDeposit -> stringResource(R.string.pr_payment_request)
         else -> title
@@ -6347,7 +6365,10 @@ fun SpendingAddressSendFlow(
                     gift?.let { draft ->
                         com.kachat.app.ui.screens.covenants.SendReviewNote(
                             Icons.Default.CardGiftcard,
-                            stringResource(R.string.covuibb_not_opened_by, remember(draft) { com.kachat.app.ui.screens.covenants.KaspaGiftText.day(draft.link.expiresAt) }),
+                            // when it can really come back, as the list says (iOS 1e8a5e22, audit 2026-12-06 L4)
+                            stringResource(R.string.covuibb_not_opened_by, remember(draft) {
+                                com.kachat.app.ui.screens.covenants.KaspaGiftText.day(com.kachat.app.ui.screens.covenants.KaspaGiftText.yoursAgain(draft.link.expiresAt))
+                            }),
                         )
                     }
                     if (rule != null) {
@@ -6357,7 +6378,8 @@ fun SpendingAddressSendFlow(
                         )
                     } else if (isForInvites) {
                         com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, stringResource(R.string.invui7e_becomes_invites))
-                    } else if (recipientIsFixed) {
+                    } else if (recipientIsFixed && fixedRecipient == com.kachat.app.ui.screens.covenants.SendFixedRecipient.WAITING_PERIOD) {
+                        // only Kaspa put under a waiting period (iOS 1e8a5e22)
                         com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, stringResource(R.string.covuibb_from_then_on))
                     }
 
@@ -6438,11 +6460,13 @@ private enum class SendKaspaStep { RECIPIENT, EXPIRY, FROM, AMOUNT, REVIEW, FEE,
 
 /** A gift's steps: From and the calendar are a step past the amount they're opened from. */
 private fun giftStepOrder(step: SendKaspaStep): Int = when (step) {
-    SendKaspaStep.RECIPIENT, SendKaspaStep.AMOUNT -> 0
-    SendKaspaStep.EXPIRY, SendKaspaStep.FROM -> 1
-    SendKaspaStep.REVIEW -> 2
-    SendKaspaStep.FEE -> 3
-    SendKaspaStep.LINK -> 4
+    // From first, then the amount, whose calendar opens from it (iOS 5cea3c5d)
+    SendKaspaStep.RECIPIENT, SendKaspaStep.FROM -> 0
+    SendKaspaStep.AMOUNT -> 1
+    SendKaspaStep.EXPIRY -> 2
+    SendKaspaStep.REVIEW -> 3
+    SendKaspaStep.FEE -> 4
+    SendKaspaStep.LINK -> 5
 }
 
 /**
@@ -12390,8 +12414,10 @@ fun ChatInfoScreen(
                     onClick = onBack,
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
-            } else if (contactName.trim() != shownContactName.trim()) {
-                // only with something to save (iOS 948c57ec `hasChanges`, owner 2026-12-02)
+            } else if (userInfoComparableName(contactName, contactId) != userInfoComparableName(shownContactName, contactId)) {
+                // only with something to save (iOS 948c57ec `hasChanges`, owner 2026-12-02); a name that is only
+                // their address counts as none, so focusing it (which clears it) isn't a change (iOS 1e8a5e22, audit
+                // 2026-12-06 L17)
                 SheetBarButton(
                     text = stringResource(R.string.save),
                     onClick = {
@@ -12399,7 +12425,7 @@ fun ChatInfoScreen(
                         // Nothing changed, nothing written: Save on someone who isn't a contact
                         // (a room member) just closes (iOS 5d9bb760 `saveChanges`, audit
                         // 2026-12-01 M6). The notification choice is kept as it's picked.
-                        if (trimmedName == shownContactName.trim()) {
+                        if (userInfoComparableName(contactName, contactId) == userInfoComparableName(shownContactName, contactId)) {
                             onBack()
                         } else {
                             val ownAccountRefusal = context.getString(R.string.msg_own_account_not_saved)

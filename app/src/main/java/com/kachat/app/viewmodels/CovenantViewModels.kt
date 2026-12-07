@@ -25,4 +25,12 @@ class GiftRequestViewModel @Inject constructor(
     val manager: com.kachat.app.services.covenants.GiftRequestManager,
     val asker: com.kachat.app.services.covenants.GiftRequestAsker,
     val names: com.kachat.app.services.kachatnames.KachatNamesRegistry,
+    /** A request waiting for its turn, counted down above the dock (iOS 1e8a5e22 `GiftRequestCountdown.shared`). */
+    val countdown: com.kachat.app.services.covenants.GiftRequestCountdown,
+) : ViewModel()
+
+/** The shell's way to the gift request countdown's toast (iOS 1e8a5e22), without building Gift Requests' own store. */
+@HiltViewModel
+class GiftRequestCountdownViewModel @Inject constructor(
+    val countdown: com.kachat.app.services.covenants.GiftRequestCountdown,
 ) : ViewModel()

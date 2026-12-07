@@ -12,6 +12,7 @@ import com.kachat.app.services.AddressActivityNotifier
 import com.kachat.app.services.GlobalNotificationCenterStore
 import com.kachat.app.services.NotificationHelper
 import com.kachat.app.services.PushRegistrationManager
+import com.kachat.app.services.TransactionResponse
 import com.kachat.app.services.UtxoEntry
 import com.kachat.app.services.WalletManager
 import com.kachat.app.services.kachatnames.KachatNamesRegistry
@@ -271,26 +272,16 @@ class GiftRequestManager @Inject constructor(
         // 2026-12-05-2 M6: never the whole history again each time)
         val newest = _requests.value.maxOfOrNull { it.at }
         val stop = newest?.let { maxOf(0L, it - 900_000L) } ?: 0L
-        val history = network.history(address, 1_000, stopAtBlockTime = stop).orEmpty()
+        // null: a page couldn't be read (iOS `history.complete` false)
+        val history = network.history(address, 1_000, stopAtBlockTime = stop)
         if (!isStill(owner)) return
         val key = ownKey(owner) ?: return
-        synchronized(lock) { lastRefresh = System.currentTimeMillis() }
+        // a read that failed part way adds nothing and isn't counted: a request in the part it missed would be older than
+        // the newest one added, and never read again (iOS 1e8a5e22, audit 2026-12-06 M5)
+        if (history != null) synchronized(lock) { lastRefresh = System.currentTimeMillis() }
         val known = _requests.value.mapTo(HashSet()) { it.id }
         val gone = synchronized(lock) { deletedSet }
-        val found = ArrayList<Request>()
-        for (tx in history) {
-            if (tx.isAccepted == false || tx.transactionId in known || tx.transactionId in gone) continue
-            val input = tx.inputs.firstOrNull { it.previousOutpointAddress?.lowercase() == address } ?: continue
-            // REST may leave it out, whatever the type says
-            @Suppress("USELESS_CAST")
-            val script = (input.signatureScript as String?).orEmpty()
-            if (GiftRequestPot.entry(script) != GiftRequestPot.Entry.ASK) continue
-            val note = GiftRequestNote.open(tx.payload.orEmpty(), key, address) ?: continue
-            if (note.a == owner) continue
-            val at = tx.blockTime ?: tx.acceptingBlockTime ?: System.currentTimeMillis()
-            found += Request(id = tx.transactionId, address = note.a, message = note.m, mark = note.d, at = at)
-            known += tx.transactionId
-        }
+        val found = requestsIn(history, address, owner, known, gone) { payload -> GiftRequestNote.open(payload, key, address) }.orEmpty()
         fillGiftAmounts(owner)
         // anything slow before rows are added re-checks the account (audit 2026-12-05-2 M8)
         if (!isStill(owner)) return
@@ -533,6 +524,38 @@ class GiftRequestManager @Inject constructor(
                 ring += request
             }
             return list.sortedByDescending { it.at } to ring
+        }
+
+        /**
+         * The requests in a read of the pot's [history] not [known] or deleted ([gone]), each note opened with [open]; null
+         * when the read failed part way ([history] null): nothing from it is added, and it isn't counted as read (iOS
+         * 1e8a5e22, audit 2026-12-06 M5).
+         */
+        internal fun requestsIn(
+            history: List<TransactionResponse>?,
+            pot: String,
+            owner: String,
+            known: Set<String>,
+            gone: Set<String>,
+            open: (payloadHex: String) -> GiftRequestNote?,
+        ): List<Request>? {
+            history ?: return null
+            val seen = HashSet(known)
+            val found = ArrayList<Request>()
+            for (tx in history) {
+                if (tx.isAccepted == false || tx.transactionId in seen || tx.transactionId in gone) continue
+                val input = tx.inputs.firstOrNull { it.previousOutpointAddress?.lowercase() == pot } ?: continue
+                // REST may leave it out, whatever the type says
+                @Suppress("USELESS_CAST")
+                val script = (input.signatureScript as String?).orEmpty()
+                if (GiftRequestPot.entry(script) != GiftRequestPot.Entry.ASK) continue
+                val note = open(tx.payload.orEmpty()) ?: continue
+                if (note.a == owner) continue
+                val at = tx.blockTime ?: tx.acceptingBlockTime ?: System.currentTimeMillis()
+                found += Request(id = tx.transactionId, address = note.a, message = note.m, mark = note.d, at = at)
+                seen += tx.transactionId
+            }
+            return found
         }
 
         /** What its history says of who asked: [blockTimes] are their transactions' (null for one not in a block, or

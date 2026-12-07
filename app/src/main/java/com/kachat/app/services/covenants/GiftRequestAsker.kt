@@ -5,7 +5,8 @@ import android.util.Log
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.kachat.app.R
-import com.kachat.app.services.NotificationHelper
+import com.kachat.app.models.ContactEntity
+import com.kachat.app.repository.ChatRepository
 import com.kachat.app.services.UtxoEntry
 import com.kachat.app.services.WalletManager
 import com.kachat.app.util.AccountKey
@@ -14,8 +15,10 @@ import com.kachat.app.util.StartupSafety
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,19 +28,20 @@ import javax.inject.Singleton
 
 /**
  * Someone new asking (iOS b4ca4a7b `GiftRequestAsker`): what the link's pot can do, and the request itself. A pot takes one
- * request every ten minutes from each coin, so a request may wait its turn: the screen counts it down, and one K couldn't
- * finish (K closed) goes out the next time K is open ([resumePending]).
+ * request every ten minutes from each coin, so a request may wait its turn: [GiftRequestCountdown] counts it down above the
+ * dock (iOS 1e8a5e22), and one K couldn't finish (K closed) goes out the next time K is open ([resumePending]).
  */
 @Singleton
 class GiftRequestAsker @Inject constructor(
     @ApplicationContext private val context: Context,
     private val walletManager: WalletManager,
     private val network: CovenantNetwork,
-    private val notificationHelper: dagger.Lazy<NotificationHelper>,
+    private val chatRepository: dagger.Lazy<ChatRepository>,
+    private val countdown: dagger.Lazy<GiftRequestCountdown>,
 ) {
     enum class Status { CHECKING, OPEN, CLOSED, UNKNOWN }
 
-    enum class Failure { CLOSED, BUSY, SIGNED_OUT, OWN_LINK, ALREADY_ASKED, PHONE_RECORDS }
+    enum class Failure { CLOSED, BUSY, SIGNED_OUT, OWN_LINK, ALREADY_ASKED, PHONE_RECORDS, ANOTHER_WAITING }
 
     /** [status]'s answer: whether the pot can pay for a request, and when its next turn is (epoch ms) if not now. */
     data class StatusAnswer(val status: Status, val readyAt: Long?)
@@ -45,17 +49,56 @@ class GiftRequestAsker @Inject constructor(
     /** A request waiting for its turn, kept so it goes out even if K closes: per account, one at a time. */
     data class Pending(val account: String, val owner: String, val message: String, val since: Long)
 
+    /**
+     * A request checked and sealed, ready to go ([prepare]): the screen closes only once this is made, so what's wrong is
+     * said there (iOS 1e8a5e22 `Prepared`, audit 2026-12-06 M2).
+     */
+    class Prepared internal constructor(
+        val link: GiftAskLink,
+        val message: String,
+        internal val pot: GiftRequestPot,
+        val potAddress: String,
+        val account: String,
+        internal val payload: ByteArray,
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
     private val running = AtomicBoolean(false)
     private val prefs by lazy { CovenantStore.prefs(context) }
 
-    /** Saved across launches; null when there's none. */
-    var pending: Pending?
-        get() = decodePending(prefs.getString(PENDING_KEY, null))
-        set(value) {
+    /** A request is going out from this phone right now (the screen joins it when it's opened again). */
+    val isRunning: Boolean get() = running.get()
+
+    /**
+     * The waiting request of [account]. One key for every account before (audit 2026-12-06 L8: B's request took A's
+     * place): read once, then moved to its account's own key (iOS 1e8a5e22 `pending(for:)`).
+     */
+    fun pending(account: String): Pending? {
+        synchronized(prefs) {
+            prefs.getString(LEGACY_PENDING_KEY, null)?.let { old ->
+                val editor = prefs.edit().remove(LEGACY_PENDING_KEY)
+                decodePending(old)?.let { saved ->
+                    if (prefs.getString(pendingKey(saved.account), null) == null) editor.putString(pendingKey(saved.account), old)
+                }
+                editor.commit()
+            }
+            return decodePending(prefs.getString(pendingKey(account), null))
+        }
+    }
+
+    fun setPending(value: Pending?, account: String) {
+        synchronized(prefs) {
             val editor = prefs.edit()
-            if (value == null) editor.remove(PENDING_KEY) else editor.putString(PENDING_KEY, encodePending(value))
+            if (value == null) editor.remove(pendingKey(account)) else editor.putString(pendingKey(account), encodePending(value))
             editor.commit()
+        }
+    }
+
+    /** The signed-in account's waiting request, saved across launches; set to null, it's that account's that goes. */
+    var pending: Pending?
+        get() = signedIn()?.let { pending(it) }
+        set(value) {
+            if (value != null) setPending(value, value.account) else signedIn()?.let { setPending(null, it) }
         }
 
     private fun signedIn(): String? = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
@@ -94,11 +137,10 @@ class GiftRequestAsker @Inject constructor(
     }
 
     /**
-     * The request, from this account's Chatting Address, waiting for the pot's turn ([onWait] hears when it's expected, as
-     * epoch ms, null for now; from any thread) for up to about twelve minutes; past that it stays [pending]. The
-     * transaction id once sent. Throws [GiftRequestException], [GiftRequestNoteException] or what the network said.
+     * Everything that can be told before anything waits: whose link, which account, asked before, another waiting, the note
+     * sealed (iOS 1e8a5e22 `prepare`, audit 2026-12-06 M2, M3). Throws [GiftRequestException] or [GiftRequestNoteException].
      */
-    suspend fun ask(link: GiftAskLink, message: String, onWait: (Long?) -> Unit = {}): String = withContext(Dispatchers.Default) {
+    suspend fun prepare(link: GiftAskLink, message: String): Prepared = withContext(Dispatchers.Default) {
         val pot = GiftRequestPot.fromOwnerAddress(link.address) ?: throw GiftRequestException(Failure.CLOSED)
         val potAddress = pot.address
         val me = signedIn() ?: throw GiftRequestException(Failure.SIGNED_OUT)
@@ -106,106 +148,195 @@ class GiftRequestAsker @Inject constructor(
             ?: throw GiftRequestException(Failure.SIGNED_OUT)
         if (me == pot.ownerAddress.lowercase()) throw GiftRequestException(Failure.OWN_LINK)
         if (GiftRequestPhone.hasAsked(context, potAddress)) throw GiftRequestException(Failure.ALREADY_ASKED)
+        // one at a time: a second one while another waits was dropped, or took its place (audit 2026-12-06 M3)
+        if (running.get()) throw GiftRequestException(Failure.ANOTHER_WAITING)
+        if (blocksAnother(pending(me), link.address, System.currentTimeMillis())) throw GiftRequestException(Failure.ANOTHER_WAITING)
         val mark = GiftRequestPhone.mark(context, potAddress) ?: throw GiftRequestException(Failure.PHONE_RECORDS)
         val note = GiftRequestNote.make(pot = potAddress, address = me, message = message, mark = mark, key = key)
         val payload = note.sealed(to = pot.owner, senderKey = key)
-        if (!running.compareAndSet(false, true)) throw GiftRequestException(Failure.BUSY)
-        try {
-            pending = Pending(account = me, owner = link.address, message = message, since = System.currentTimeMillis())
-            val lost = HashSet<String>()
-            val deadline = System.currentTimeMillis() + 12 * 60_000L
-            while (System.currentTimeMillis() < deadline) {
-                val coins = network.coins(listOf(potAddress)).filter { GiftRequestPot.takesRequests(it) }
-                if (coins.isEmpty()) {
-                    pending = null
-                    throw GiftRequestException(Failure.CLOSED)
-                }
-                if (signedIn() != me) throw GiftRequestException(Failure.SIGNED_OUT)
-                val daa = network.virtualDaaScore() ?: 0L
-                val fresh = coins.filter { coinName(it) !in lost }
-                // the largest coin old enough for the network: the contract asks GAP, the sequence lock the same; no
-                // later, so a bot asking at exactly GAP doesn't always get there first (audit 2026-12-05-2 M7)
-                val coin = fresh.filter { isReady(it, daa) }.maxByOrNull { it.utxoEntry.amount }
-                if (coin == null) {
-                    val next = readyAt(fresh.ifEmpty { coins }, daa)
-                    onWait(next)
-                    delay(waitMs(next, System.currentTimeMillis()))
-                    continue
-                }
-                onWait(null)
-                val transaction = pot.ask(coin, payload)
-                val id = KaspaTransactionId.compute(transaction)
-                try {
-                    // an answer the network already has counts as sent (iOS `acceptedTransactionId(from:)`, in CovenantNetwork.submit)
-                    network.submit(transaction, escalateOrphan = false)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // A lost answer isn't a lost race (audit 2026-12-05-2 M5): the pot says whether ours went in.
-                    delay(2_000L)
-                    val after = try {
-                        network.coins(listOf(potAddress))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        emptyList()
-                    }
-                    if (after.none { it.outpoint.transactionId.equals(id, ignoreCase = true) }) {
-                        // the coin is still there: try it again; gone to someone else: the next one
-                        if (after.none { coinName(it) == coinName(coin) }) lost += coinName(coin)
-                        Log.w(TAG, "A request didn't go: ${e.message}")
-                        delay(3_000L)
-                        continue
-                    }
-                }
-                GiftRequestPhone.noteAsked(context, potAddress)
-                pending = null
-                return@withContext id
+        Prepared(link = link, message = message, pot = pot, potAddress = potAddress, account = me, payload = payload)
+    }
+
+    /**
+     * The request goes out, waiting for the pot's turn ([onWait] hears when it's expected, as epoch ms, null for now; from
+     * any thread), on this service's scope, so closing a screen doesn't stop it: null when one is already going. Marked as
+     * going before this returns, so two started at once can't both go (iOS 1e8a5e22 `start`, audit 2026-12-06 L5).
+     */
+    fun start(request: Prepared, onWait: (Long?) -> Unit = {}): Deferred<String>? {
+        if (!running.compareAndSet(false, true)) return null
+        return scope.async {
+            try {
+                send(request, onWait)
+            } finally {
+                running.set(false)
             }
-            throw GiftRequestException(Failure.BUSY)
-        } finally {
-            running.set(false)
         }
     }
 
-    /** A request that was waiting its turn when K closed: on with it now (on every activation, iOS
-     *  ChatService+Conversations). */
+    /**
+     * The request, from this account's Chatting Address, waiting for the pot's turn for up to about twelve minutes; past
+     * that it stays [pending]. The transaction id once sent. Throws [GiftRequestException] or what the network said.
+     */
+    private suspend fun send(request: Prepared, onWait: (Long?) -> Unit): String {
+        val pot = request.pot
+        val potAddress = request.potAddress
+        val me = request.account
+        val payload = request.payload
+        // the first time it was asked stays: a resume doesn't start its day over (audit 2026-12-06 L10)
+        val since = pending(me)?.takeIf { it.owner == request.link.address }?.since ?: System.currentTimeMillis()
+        setPending(Pending(account = me, owner = request.link.address, message = request.message, since = since), me)
+        val lost = HashSet<String>()
+        val deadline = System.currentTimeMillis() + 12 * 60_000L
+        while (System.currentTimeMillis() < deadline) {
+            // A failed read waits and asks again: leaving K closes its connections, and that ended the wait with an error
+            // (iOS 1e8a5e22, owner's tester 2026-12-06).
+            val read = try {
+                network.coins(listOf(potAddress))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                delay(3_000L)
+                continue
+            }
+            val coins = read.filter { GiftRequestPot.takesRequests(it) }
+            if (coins.isEmpty()) {
+                setPending(null, me)
+                throw GiftRequestException(Failure.CLOSED)
+            }
+            if (signedIn() != me) throw GiftRequestException(Failure.SIGNED_OUT)
+            // no DAA score: no countdown worked out from 0, which read "500000:00" (audit 2026-12-06 L9)
+            val daa = network.virtualDaaScore()
+            if (daa == null) {
+                onWait(null)
+                delay(3_000L)
+                continue
+            }
+            val fresh = coins.filter { coinName(it) !in lost }
+            // the largest coin old enough for the network: the contract asks GAP, the sequence lock the same; no later, so
+            // a bot asking at exactly GAP doesn't always get there first (audit 2026-12-05-2 M7)
+            val coin = fresh.filter { isReady(it, daa) }.maxByOrNull { it.utxoEntry.amount }
+            if (coin == null) {
+                val next = readyAt(fresh.ifEmpty { coins }, daa)
+                onWait(next)
+                delay(waitMs(next, System.currentTimeMillis()))
+                continue
+            }
+            onWait(null)
+            val transaction = pot.ask(coin, payload)
+            val id = KaspaTransactionId.compute(transaction)
+            try {
+                // an answer the network already has counts as sent (iOS `acceptedTransactionId(from:)`, in CovenantNetwork.submit)
+                network.submit(transaction, escalateOrphan = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A lost answer isn't a lost race (audit 2026-12-05-2 M5): the pot says whether ours went in.
+                delay(2_000L)
+                // unreadable says nothing: look again, and never count the coin as someone else's (iOS 1e8a5e22)
+                val after = try {
+                    network.coins(listOf(potAddress))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    delay(3_000L)
+                    continue
+                }
+                if (after.none { it.outpoint.transactionId.equals(id, ignoreCase = true) }) {
+                    // the coin is still there: try it again; gone to someone else: the next one
+                    if (after.none { coinName(it) == coinName(coin) }) lost += coinName(coin)
+                    Log.w(TAG, "A request didn't go: ${e.message}")
+                    delay(3_000L)
+                    continue
+                }
+            }
+            GiftRequestPhone.noteAsked(context, potAddress)
+            setPending(null, me)
+            addOwnersChat(request.link.address, me)
+            return id
+        }
+        throw GiftRequestException(Failure.BUSY)
+    }
+
+    /**
+     * Whoever's link it was joins the chat list, accepted, as New Chat adds someone (iOS 1e8a5e22 `addOwnersChat`, owner
+     * 2026-12-06): once Kaspa comes, the asker can write to them at once, and what they send isn't held as a stranger's.
+     */
+    private suspend fun addOwnersChat(owner: String, account: String) {
+        try {
+            if (signedIn() != account) return
+            val chats = chatRepository.get()
+            // someone blocked, or a chat deleted, stays that way (audit 2026-12-06 L11)
+            if (chats.isChatBlocked(owner) || chats.hasDeletionTombstone(owner)) return
+            val existed = chats.getContact(owner, account) != null
+            if (!existed) {
+                val added = chats.addContact(
+                    ContactEntity(id = owner, walletAddress = account, alias = null, knsName = null, publicKeyHex = null),
+                    deliberate = true,
+                )
+                if (!added) return
+            }
+            chats.acceptChat(owner)
+            // iOS `syncContactHistoryFromGenesis`: a new chat reads what they already sent
+            if (!existed) scope.launch { chats.syncConversationNow(owner) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Adding the link owner's chat: ${e.message}")
+        }
+    }
+
+    /**
+     * A request that was waiting its turn when K closed: on with it now, through the same countdown above the dock (on every
+     * activation; iOS 1e8a5e22 `resumePending`).
+     */
     fun resumePending() {
-        val saved = pending ?: return
         if (running.get()) return
-        val age = System.currentTimeMillis() - saved.since
-        if (saved.account != signedIn() || age >= DAY_MS) {
-            if (age >= DAY_MS) pending = null
+        val me = signedIn() ?: return
+        val saved = pending(me) ?: return
+        if (System.currentTimeMillis() - saved.since >= DAY_MS) {
+            setPending(null, me)
             return
         }
         scope.launch {
-            try {
-                val id = ask(GiftAskLink(saved.owner), saved.message)
-                val title = covenantText(R.string.grcoreb4_request_sent, "Gift Request Sent")
-                val body = covenantText(
-                    R.string.grcoreb4_request_went_out, "Your gift request went out. If they send you Kaspa, you'll get a notification.",
-                )
-                // iOS posts it on the thread `GiftRequestManager.threadId`; one per transaction
-                if (notificationHelper.get().isAppInForeground) notificationHelper.get().showGiftRequest(title, body, id)
+            val request = try {
+                prepare(GiftAskLink.of(saved.owner), saved.message)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: GiftRequestException) {
-                if (e.failure == Failure.CLOSED || e.failure == Failure.ALREADY_ASKED) pending = null
             } catch (e: Exception) {
-                Log.w(TAG, "A waiting request didn't go: ${e.message}")
+                // signed out, another going, or the phone's records locked: it waits for the next time; anything else (asked
+                // already, its own link, a message that can't go) has nothing left to send
+                if (!keepsPending(e)) setPending(null, me)
+                return@launch
             }
+            countdown.get().start(request)
         }
     }
 
     /** Delete Account: a request of [wallet]'s still waiting its turn goes with it (iOS b4ca4a7b WalletManager). */
     fun removeAllData(wallet: String) {
-        if (pending?.account.equals(wallet, ignoreCase = true)) pending = null
+        setPending(null, wallet)
     }
 
     companion object {
         private const val TAG = "GiftRequestAsker"
-        const val PENDING_KEY = "kachat_gift_request_pending_v1"
+        /** One key for every account, before audit 2026-12-06 L8: moved to [pendingKey] when it's first read. */
+        internal const val LEGACY_PENDING_KEY = "kachat_gift_request_pending_v1"
         private const val DAY_MS = 86_400_000L
+
+        /** An account's waiting request (iOS 1e8a5e22 `kachat_gift_request_pending_v2_<account>`). */
+        internal fun pendingKey(account: String): String = "kachat_gift_request_pending_v2_${account.lowercase()}"
+
+        /** Another request of this account waits for another link, within its day: this one can't go yet (audit
+         *  2026-12-06 M3). The same link's is this one again. */
+        internal fun blocksAnother(waiting: Pending?, owner: String, now: Long): Boolean =
+            waiting != null && waiting.owner != owner && now - waiting.since < DAY_MS
+
+        /** A resumed request that couldn't be prepared stays only for what can pass (iOS `[.signedOut, .anotherWaiting,
+         *  .phoneRecords]`). */
+        internal fun keepsPending(error: Throwable): Boolean = when ((error as? GiftRequestException)?.failure) {
+            Failure.SIGNED_OUT, Failure.ANOTHER_WAITING, Failure.PHONE_RECORDS -> true
+            else -> false
+        }
 
         /** Old enough for the contract's GAP and the sequence lock. */
         internal fun isReady(coin: UtxoEntry, daa: Long): Boolean = daa >= coin.utxoEntry.blockDaaScore + GiftRequestPot.GAP + 1
@@ -251,5 +382,9 @@ class GiftRequestException(val failure: GiftRequestAsker.Failure) : IllegalState
                 covenantText(R.string.grcoreb4_already_asked, "You've already asked for a gift with this link.")
             GiftRequestAsker.Failure.PHONE_RECORDS ->
                 covenantText(R.string.grcoreb4_phone_records, "K couldn't read this phone's records. Unlock your phone and try again.")
+            // iOS 1e8a5e22 `anotherWaiting` (audit 2026-12-06 M3)
+            GiftRequestAsker.Failure.ANOTHER_WAITING -> covenantText(
+                R.string.g1e8_another_waiting, "Your other gift request is still waiting for its turn. Try again once it's sent.",
+            )
         }
 }

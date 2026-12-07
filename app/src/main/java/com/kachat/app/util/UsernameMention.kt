@@ -41,7 +41,7 @@ object UsernameMention {
     }
 
     private fun scanTokens(text: String): List<Token> {
-        return TOKEN_REGEX.findAll(text).mapNotNull { match ->
+        val found = TOKEN_REGEX.findAll(text).mapNotNull { match ->
             val nameGroup = match.groups[2] ?: return@mapNotNull null
             val name = nameGroup.value.lowercase()
             if (!KachatNames.Codec.isValid(name)) return@mapNotNull null
@@ -49,7 +49,23 @@ object UsernameMention {
             val end = match.groups[3]?.range?.last ?: nameGroup.range.last
             Token(start..end, name)
         }.toList()
+        if (found.isEmpty()) return found
+        // Links first: an @name inside a web address is part of the link, not a mention (iOS
+        // 1e8a5e22, audit 2026-12-06 L19). Memoized with the tokens, so it runs once per text.
+        val links = webLinkRanges(text)
+        if (links.isEmpty()) return found
+        return found.filter { token ->
+            links.none { link -> link.first <= token.range.last && token.range.first <= link.last }
+        }
     }
+
+    /** Where http(s) links sit in [text], as the chats' link detector ([TextLinkify]) finds them;
+     *  a bare domain counts too (it opens as https), a `kachat://` link doesn't. */
+    private fun webLinkRanges(text: String): List<IntRange> =
+        TextLinkify.findUrls(text).mapNotNull { match ->
+            val uri = match.uri
+            if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) match.range else null
+        }
 
     /** Public text with each @token as a room draws it, and where each mention sits in it. */
     data class Shown(val text: String, val mentions: List<Token>)

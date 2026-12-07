@@ -227,6 +227,12 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                     txId?.let { notificationHelper.claimWithoutNotifying(it) }
                     return
                 }
+                // taken back by hand, on this phone or before its time ran out: no news, and nobody "didn't open" it (iOS
+                // 1e8a5e22, audit 2026-12-06 M11)
+                if (GiftLinkWatch.wasTakenBackByHand(applicationContext, txId, address)) {
+                    txId?.let { notificationHelper.claimWithoutNotifying(it) }
+                    return
+                }
                 val unit = GiftLinkWatchRules.unit(owner)
                 val amount = GiftLinkWatchRules.kasText(data["taken"])?.let { "$it $unit" } ?: unit
                 notificationHelper.showGiftOpened(
@@ -304,7 +310,9 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             val note = privateKey?.let {
                 runCatching { com.kachat.app.services.covenants.GiftRequestNote.open(payloadHex, it, pot) }.getOrNull()
             }
-            if (note == null) {
+            // someone this account blocked rings nothing, as K lists their request as ignored (iOS 1e8a5e22, audit
+            // 2026-12-06 L7)
+            if (note == null || runCatching { chatRepository.isChatBlocked(note.a) }.getOrDefault(false)) {
                 txId?.let { notificationHelper.claimWithoutNotifying(it) }
                 return
             }

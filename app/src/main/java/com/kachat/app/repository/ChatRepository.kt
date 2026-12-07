@@ -372,10 +372,19 @@ class ChatRepository @Inject constructor(
             .survivingCursorWindowErrors("messages of a chat")
     }
 
-    /** The newest [limit] messages of a conversation plus its sticky rows - see the DAO. */
+    /**
+     * The newest [limit] messages of a conversation plus its sticky rows - see the DAO. A few rows
+     * past the window are read too: a multi-part photo or voice note the window cuts keeps its
+     * older parts, or it read "Receiving… 10 of 12" until history was paged in (iOS 1e8a5e22
+     * `fetchConversationWindows`, audit 2026-12-06 H1).
+     */
     fun getMessageWindow(contactId: String, limit: Int, unsentLimit: Int): Flow<List<MessageEntity>> {
         return scopedToActiveAccount(
-            { address -> database.messageDao().getMessageWindowForContact(contactId, address, limit, unsentLimit) },
+            { address ->
+                database.messageDao()
+                    .getMessageWindowForContact(contactId, address, limit + PartGroupCut.STORE_WINDOW_REACH, unsentLimit)
+                    .map { rows -> PartGroupCut.windowKeepingPartGroups(rows, limit, unsentLimit) }
+            },
             emptyList(),
         ).survivingCursorWindowErrors("chat window")
     }
@@ -2728,12 +2737,15 @@ class ChatRepository @Inject constructor(
                     var fetchFrom: Long? = storedCursor?.let { (it - rewindMs).coerceAtLeast(0L) }
                     var newest = storedCursor ?: 0L
                     var page = 0
+                    // Grown when a full page can't move the cursor (audit 2026-12-06 M6, below).
+                    var pageLimit = CONTEXTUAL_PAGE_LIMIT
+                    var stalledRetries = 0
                     while (page < CONTEXTUAL_MAX_PAGES_PER_SWEEP) {
                         page++
                         val messages = try {
                             api.getContextualMessagesBySender(
                                 contact.id, aliasHex,
-                                limit = CONTEXTUAL_PAGE_LIMIT,
+                                limit = pageLimit,
                                 blockTime = fetchFrom,
                             )
                         } catch (e: Exception) {
@@ -2774,12 +2786,27 @@ class ChatRepository @Inject constructor(
                         // Paging walks on the PAGE's newest block_time, separately from the stored
                         // cursor: with a rewound start, a full page can sit entirely at or below the
                         // stored cursor (a chatty contact inside the window) and still have newer rows
-                        // behind it. Short page = caught up. `!moved` is the termination guard for a
-                        // full page that all shares one block_time: the query is inclusive (`>=`), so
-                        // without it the same page would be re-requested forever. The page cap keeps
-                        // one sweep bounded; a deep backlog simply finishes on the following sweeps.
+                        // behind it. Short page = caught up. The page cap keeps one sweep bounded; a
+                        // deep backlog simply finishes on the following sweeps.
                         val moved = fetchFrom == null || maxBlockTime > fetchFrom
-                        if (messages.size < CONTEXTUAL_PAGE_LIMIT || !moved) break
+                        if (messages.size < pageLimit) break
+                        if (!moved) {
+                            // A full page that all shares one block_time (the query is inclusive):
+                            // asked the same way it would come back the same forever, and ending
+                            // here as caught up left the rows past the page unread for good - a
+                            // photo's last parts in one block, "10 of 12". Asked again with a bigger
+                            // page; if that can't get past it either, the read is incomplete (iOS
+                            // 1e8a5e22 `getPaginated`, audit 2026-12-06 M6).
+                            val grown = ContextualPaging.grownLimitAfterStall(pageLimit, CONTEXTUAL_PAGE_LIMIT, stalledRetries)
+                            if (grown == null) {
+                                Log.w("ChatRepository", "Paging stuck at $maxBlockTime for ${contact.id.takeLast(8)} with limit $pageLimit, read incomplete")
+                                noteChatFetchFailed(contact.id, java.io.IOException("Indexer paging stuck at one block time"))
+                                break
+                            }
+                            stalledRetries++
+                            pageLimit = grown
+                            continue
+                        }
                         fetchFrom = maxBlockTime
                     }
                 }
@@ -2904,10 +2931,12 @@ class ChatRepository @Inject constructor(
             var fetchFrom: Long? = listOfNotNull(storedCursor?.let { (it - rewindMs).coerceAtLeast(0L) }, retentionCutoff).maxOrNull()
             var newest = storedCursor ?: 0L
             var page = 0
+            var pageLimit = CONTEXTUAL_PAGE_LIMIT
+            var stalledRetries = 0
             while (page < CONTEXTUAL_MAX_PAGES_PER_SWEEP) {
                 page++
                 val messages = try {
-                    api.getContextualMessagesBySender(myAddress, aliasHex, limit = CONTEXTUAL_PAGE_LIMIT, blockTime = fetchFrom)
+                    api.getContextualMessagesBySender(myAddress, aliasHex, limit = pageLimit, blockTime = fetchFrom)
                 } catch (e: Exception) {
                     noteIndexerError()
                     noteChatFetchFailed(contact.id, e)
@@ -2934,9 +2963,21 @@ class ChatRepository @Inject constructor(
                         MessageSyncCursorEntity(contactId = contact.id, walletAddress = myAddress, aliasHex = cursorKey, lastBlockTime = newest)
                     )
                 }
-                // The same paging rules as the incoming fetch above.
+                // The same paging rules as the incoming fetch above: a full page stuck on one
+                // block time grows the page, else the read is incomplete (audit 2026-12-06 M6).
                 val moved = fetchFrom == null || maxBlockTime > fetchFrom
-                if (messages.size < CONTEXTUAL_PAGE_LIMIT || !moved) break
+                if (messages.size < pageLimit) break
+                if (!moved) {
+                    val grown = ContextualPaging.grownLimitAfterStall(pageLimit, CONTEXTUAL_PAGE_LIMIT, stalledRetries)
+                    if (grown == null) {
+                        Log.w("ChatRepository", "Own-send paging stuck at $maxBlockTime for ${contact.id.takeLast(8)} with limit $pageLimit, read incomplete")
+                        noteChatFetchFailed(contact.id, java.io.IOException("Indexer paging stuck at one block time"))
+                        break
+                    }
+                    stalledRetries++
+                    pageLimit = grown
+                    continue
+                }
                 fetchFrom = maxBlockTime
             }
         }
@@ -3266,6 +3307,11 @@ class ChatRepository @Inject constructor(
         if (replyContent != null && replyContent.replyToId.isNotEmpty()) {
             recoverMissingReplyOriginal(contact.id, replyContent.replyToId, message.blockTime, force = false)
         }
+        // A part of a photo or voice note: if the rest still hasn't come in a minute, it's
+        // fetched again once (iOS 1e8a5e22, audit 2026-12-06 L20).
+        if (contact.id != myAddress) {
+            scheduleIncompletePartGroupRecheck(myAddress, contact.id, message.txId, plaintext, message.blockTime)
+        }
         // Title above is already the contact's name, so the body doesn't repeat it. One rule with
         // the FCM handler (dmNotificationText): a video or other file is "Sent a video" / "Sent a
         // file", never its JSON (audit AND-007).
@@ -3288,6 +3334,55 @@ class ChatRepository @Inject constructor(
         } else if (laterPart) {
             // Claimed, so a racing push for it can't ring either.
             notificationHelper.claimWithoutNotifying(message.txId)
+        }
+    }
+
+    // MARK: - Incomplete multi-part recovery (iOS 1e8a5e22, audit 2026-12-06 L20)
+
+    /** Multi-part photos and voice notes this session has already scheduled a re-check for. */
+    private val partGroupRecheckScheduled = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * A part of a multi-part photo or voice note from [contactId] just came in. A minute later, if
+     * the store still lacks some of its parts, the contact's cursors go back to a few minutes before
+     * its earliest part and that one chat is fetched again, so a part a read skipped comes again
+     * (txId dedupe makes the overlap free). Once per note per session, and only for parts mined
+     * within a week ([PartGroupRecheck]). Mirrors iOS `scheduleIncompletePartGroupRecheck`.
+     */
+    private fun scheduleIncompletePartGroupRecheck(myAddress: String, contactId: String, txId: String, plaintext: String, blockTime: Long) {
+        val tag = com.kachat.app.util.VoicePartTag.sniff(plaintext) ?: return
+        if (!PartGroupRecheck.isRecent(blockTime, System.currentTimeMillis())) return
+        if (!partGroupRecheckScheduled.add("$myAddress|${contactId.lowercase()}|${tag.id}|${tag.count}")) return
+        scope.launch {
+            try {
+                delay(PartGroupRecheck.DELAY_MS)
+                if (!isActiveWalletAddress(myAddress)) return@launch
+                val others = database.messageDao().findReceivedMatching(
+                    contactId, myAddress, txId, "%\"id\":\"${tag.id}\"%",
+                    fromBlockTime = blockTime - MEDIA_PART_WINDOW_MS, toBlockTime = blockTime + MEDIA_PART_WINDOW_MS,
+                )
+                val otherTags = others.mapNotNull { com.kachat.app.util.VoicePartTag.sniff(it.plaintextBody) }
+                val missing = PartGroupRecheck.missingParts(tag, otherTags)
+                if (missing == 0) return@launch
+                val earliest = others
+                    .filter { row -> com.kachat.app.util.VoicePartTag.sniff(row.plaintextBody)?.let { it.id == tag.id && it.count == tag.count } == true }
+                    .map { it.blockTimestamp }
+                    .filter { it > 0 }
+                    .fold(blockTime) { a, b -> minOf(a, b) }
+                // Not while a sync is running: its fetches read the cursors this is about to move.
+                var waited = 0
+                while (syncMutex.isLocked && waited < PartGroupRecheck.SYNC_WAIT_STEPS) {
+                    delay(PartGroupRecheck.SYNC_WAIT_STEP_MS)
+                    waited++
+                }
+                if (!isActiveWalletAddress(myAddress)) return@launch
+                val api = networkService.indexerApi.value ?: return@launch
+                Log.i("ChatRepository", "A multi-part message from ${contactId.takeLast(10)} is still missing $missing part(s) - rewinding to fetch them")
+                database.messageDao().rewindMessageSyncCursors(contactId, myAddress, PartGroupRecheck.rewindFloor(earliest))
+                syncContextualMessages(myAddress, api, onlyContactIds = setOf(contactId))
+            } catch (e: Exception) {
+                Log.w("ChatRepository", "Re-fetching a multi-part message from ${contactId.takeLast(8)} failed", e)
+            }
         }
     }
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS 1e8a5e22, audit 2026-12-06 L13: every address made for a gift had a history -->
+    <string name="w1e8_gift_no_new_address">K couldn\'t make a new address for this gift, so nothing was sent. Pick another time.</string>
+</resources>

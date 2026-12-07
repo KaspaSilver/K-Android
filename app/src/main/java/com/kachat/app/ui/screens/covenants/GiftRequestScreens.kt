@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.DoNotTouch
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassEmpty
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Add
@@ -105,6 +107,7 @@ import androidx.lifecycle.viewModelScope
 import com.kachat.app.R
 import com.kachat.app.services.covenants.GiftAskLink
 import com.kachat.app.services.covenants.GiftRequestAsker
+import com.kachat.app.services.covenants.GiftRequestCountdown
 import com.kachat.app.services.covenants.GiftRequestException
 import com.kachat.app.services.covenants.GiftRequestManager
 import com.kachat.app.services.covenants.GiftRequestNote
@@ -135,6 +138,7 @@ import com.kachat.app.ui.screens.sendKaspaGlass
 import com.kachat.app.ui.theme.IosRoundedFontFamily
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
+import com.kachat.app.ui.theme.iosShadow
 import com.kachat.app.util.IosHaptic
 import com.kachat.app.util.rememberHaptics
 import com.kachat.app.viewmodels.GiftRequestViewModel
@@ -533,6 +537,8 @@ fun GiftRequestsScreen(
                 prefillAddress = potAddress,
                 prefillName = stringResource(R.string.grui_b4_pot_name),
                 recipientIsFixed = true,
+                // the pot's own least, what takes requests (iOS 1e8a5e22, audit 2026-12-06 L3)
+                fixedRecipient = SendFixedRecipient.GIFT_REQUEST_POT,
                 onSent = { store.addedToPot() },
             )
         }
@@ -551,6 +557,8 @@ fun GiftRequestsScreen(
                     prefillAddress = gifting.address,
                     prefillName = gifting.username?.let { "@$it" } ?: stringResource(R.string.grui_b4_someone_new),
                     recipientIsFixed = true,
+                    // a gift, not Kaspa under a rule: no least of a waiting period's (iOS 1e8a5e22, owner 2026-12-06)
+                    fixedRecipient = SendFixedRecipient.PERSON,
                     onSent = { txId ->
                         store.answer(gifting.id, GiftRequestManager.Request.Answer.Gifted(0L, txId))
                         scope.launch {
@@ -898,6 +906,11 @@ internal fun GiftAskContent(
     /** When the pot's next turn is, while this request waits for it. */
     var turnAt by remember(link) { mutableStateOf<Long?>(null) }
     var checks by remember(link) { mutableIntStateOf(0) }
+    /** Following a request that went on waiting without this screen, for as long as the screen is up (iOS 1e8a5e22). */
+    var following by remember(link) { mutableStateOf(false) }
+    /** Ask was tapped and the request is being checked and sealed ([GiftRequestAsker.prepare]). */
+    var preparing by remember(link) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val potAddress = remember(link) { GiftRequestPot.fromOwnerAddress(link.address)?.address }
     val isOwn = link.address == ownAddress?.lowercase()
     // this phone's records, read off the main thread (its encrypted store)
@@ -943,6 +956,14 @@ internal fun GiftAskContent(
             val answer = state.await()
             status = answer.status
             if (phase != AskPhase.SENDING) turnAt = answer.readyAt
+            // A request of this account to this link is already waiting (K left or closed mid-wait): the screen shows it
+            // going out, not the form again (iOS 1e8a5e22).
+            val waiting = withContext(Dispatchers.IO) { asker.pending }
+            if (phase == AskPhase.READY && waiting != null && waiting.owner == link.address && waiting.account == ownAddress?.lowercase()) {
+                phase = AskPhase.SENDING
+                turnAt = answer.readyAt
+                following = true
+            }
             username = name.await()
             // null is both "no username" and "couldn't check": a few more tries before the address alone stands (iOS e15d1503)
             var attempt = 0
@@ -970,27 +991,84 @@ internal fun GiftAskContent(
     }
 
     /** The request goes out through the owner's pot: no Kaspa of this account's own. If its turn hasn't come, it waits
-     *  (counted down); left, it stays pending and K sends it later. On the view model's scope, so closing this doesn't stop it. */
+     *  (counted down); left, it stays pending and K sends it later. On the asker's scope, so closing this doesn't stop it. */
     fun ask() {
+        if (preparing) return
         focus.clearFocus()
         problem = null
-        haptic(IosHaptic.IMPACT_MEDIUM)
-        phase = AskPhase.SENDING
-        viewModel.viewModelScope.launch {
-            try {
-                asker.ask(link, message) { next -> turnAt = next }
-                haptic(IosHaptic.SUCCESS)
-                turnAt = null
-                phase = AskPhase.SENT
+        preparing = true
+        scope.launch {
+            // checked and sealed before anything closes, so what's wrong is said here (iOS 1e8a5e22, audit 2026-12-06 M2, M3)
+            val request = try {
+                asker.prepare(link, message)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 haptic(IosHaptic.ERROR)
                 problem = covenantError(e)
-                if ((e as? GiftRequestException)?.failure == GiftRequestAsker.Failure.CLOSED) status = GiftRequestAsker.Status.CLOSED
-                phase = AskPhase.READY
+                return@launch
+            } finally {
+                preparing = false
+            }
+            haptic(IosHaptic.IMPACT_MEDIUM)
+            val another = GiftRequestException(GiftRequestAsker.Failure.ANOTHER_WAITING).message
+            // The pot's turn is a while off: nobody sits on this screen for it (owner, 2026-12-06). It waits by itself, with a
+            // countdown above the dock ([GiftRequestCountdown]), and the Welcome Guide goes on.
+            val at = turnAt
+            if (at != null && at - System.currentTimeMillis() > 5_000L) {
+                if (!viewModel.countdown.start(request, turnAt = at)) {
+                    problem = another
+                    return@launch
+                }
+                close(leftUnopened = false)
+                return@launch
+            }
+            val sending = asker.start(request) { next -> turnAt = next }
+            if (sending == null) {
+                problem = another
+                return@launch
+            }
+            phase = AskPhase.SENDING
+            viewModel.viewModelScope.launch {
+                try {
+                    sending.await()
+                    haptic(IosHaptic.SUCCESS)
+                    turnAt = null
+                    phase = AskPhase.SENT
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    haptic(IosHaptic.ERROR)
+                    problem = covenantError(e)
+                    if ((e as? GiftRequestException)?.failure == GiftRequestAsker.Failure.CLOSED) status = GiftRequestAsker.Status.CLOSED
+                    phase = AskPhase.READY
+                }
             }
         }
+    }
+
+    // A request that went on waiting without this screen: on with it if nothing is sending it, and the screen follows it;
+    // ends with the screen (iOS 1e8a5e22 `followWaiting`, audit 2026-12-06 M4).
+    LaunchedEffect(following) {
+        if (!following) return@LaunchedEffect
+        if (!asker.isRunning) asker.resumePending()
+        while (phase == AskPhase.SENDING) {
+            delay(2_000L)
+            if (withContext(Dispatchers.IO) { asker.pending } == null) {
+                val asked = potAddress?.let { pot -> withContext(Dispatchers.IO) { GiftRequestPhone.hasAsked(context, pot) } } ?: false
+                phase = if (asked) AskPhase.SENT else AskPhase.READY
+                break
+            }
+            // nothing is sending it (its wait ran out, or the account changed): kept for the next time K opens, and the
+            // screen doesn't sit on "Waiting for Its Turn…" for good
+            if (!asker.isRunning) {
+                phase = AskPhase.READY
+                problem = com.kachat.app.util.tr(R.string.g1e8_goes_out_next_time)
+                break
+            }
+            turnAt = asker.status(link).readyAt
+        }
+        following = false
     }
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
@@ -1096,7 +1174,7 @@ internal fun GiftAskContent(
                         else -> R.string.grui_b4_waiting_turn
                     }
                 ),
-                isEnabled = phase == AskPhase.READY,
+                isEnabled = phase == AskPhase.READY && !preparing,
                 onCancel = { close(leftUnopened = true) },
                 action = { ask() },
             )
@@ -1108,4 +1186,86 @@ internal fun GiftAskContent(
 @Composable
 private fun AskLine(text: String) {
     Text(text, color = LocalAppColors.current.textSecondary, fontSize = 17.sp, textAlign = TextAlign.Center)
+}
+
+// MARK: - A request waiting for its turn, counted down above the dock
+
+/**
+ * [GiftRequestCountdown]'s toast (iOS 1e8a5e22 `GiftRequestCountdownToast`, owner 2026-12-06): "Request your gift in 1:42",
+ * then "Gift request sent", in a dark capsule just above the dock on every screen, and above the Welcome Guide's buttons.
+ * It takes no touches: everything under it works as if it weren't there. Fill the shell with it, over its screens.
+ */
+@Composable
+fun GiftRequestCountdownToast(
+    modifier: Modifier = Modifier,
+    viewModel: com.kachat.app.viewmodels.GiftRequestCountdownViewModel = hiltViewModel(),
+) {
+    val phase by viewModel.countdown.phase.collectAsState()
+    val haptic = rememberHaptics()
+    // what the capsule shows while it slides away, after the countdown itself has gone
+    val last = remember { arrayOfNulls<GiftRequestCountdown.Phase>(1) }
+    phase?.let { last[0] = it }
+    // iOS `Haptics.success()` / `.error()` as it's sent or can't be
+    LaunchedEffect(phase) {
+        when (phase) {
+            GiftRequestCountdown.Phase.Sent -> haptic(IosHaptic.SUCCESS)
+            is GiftRequestCountdown.Phase.Failed -> haptic(IosHaptic.ERROR)
+            else -> Unit
+        }
+    }
+    // the clock, once a second while it waits (iOS `TimelineView(.periodic(by: 1))`)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(phase) {
+        while (phase is GiftRequestCountdown.Phase.Waiting) {
+            now = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = phase != null,
+            // .move(edge: .bottom).combined(with: .opacity)
+            enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+        ) {
+            last[0]?.let { shown -> GiftRequestCountdownCapsule(shown, now) }
+        }
+    }
+}
+
+@Composable
+private fun GiftRequestCountdownCapsule(phase: GiftRequestCountdown.Phase, now: Long) {
+    val text = when (phase) {
+        is GiftRequestCountdown.Phase.Waiting -> GiftRequestCountdown.clock(phase.at, now)
+            ?.let { stringResource(R.string.g1e8_request_in, it) }
+            ?: stringResource(R.string.g1e8_sending_request)
+        GiftRequestCountdown.Phase.Sent -> stringResource(R.string.g1e8_request_sent)
+        GiftRequestCountdown.Phase.Later -> stringResource(R.string.g1e8_goes_out_next_time)
+        is GiftRequestCountdown.Phase.Failed -> phase.why
+    }
+    // hourglass, checkmark.circle.fill, clock.arrow.circlepath, exclamationmark.circle.fill
+    val icon = when (phase) {
+        is GiftRequestCountdown.Phase.Waiting -> Icons.Filled.HourglassEmpty
+        GiftRequestCountdown.Phase.Sent -> Icons.Filled.CheckCircle
+        GiftRequestCountdown.Phase.Later -> Icons.Filled.Update
+        is GiftRequestCountdown.Phase.Failed -> Icons.Filled.Error
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .padding(horizontal = 20.dp)
+            .iosShadow(100.dp, Color.Black.copy(alpha = 0.35f), 12.dp, 4.dp)
+            .clip(CircleShape)
+            // always dark (iOS `.preferredColorScheme(.dark)`, `Color(white: 0.13)`)
+            .background(Color(0xFF212121))
+            .border(1.dp, KaspaTeal.copy(alpha = 0.35f), CircleShape)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(17.dp))
+        Text(
+            text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+    }
 }

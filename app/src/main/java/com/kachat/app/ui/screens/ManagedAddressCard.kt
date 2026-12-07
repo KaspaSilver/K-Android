@@ -436,7 +436,9 @@ fun ManagedAddressCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(usedText, color = usedColor, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            // only for an empty address: one holding a balance is plainly used (iOS 3ec67648, owner
+            // 2026-12-06). Every caller's [canSend] is "it holds something".
+            if (!canSend) Text(usedText, color = usedColor, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             if (notifies != null) ReceiveNotifyTag(notifies)
         }
         if (ownsUsername) {
