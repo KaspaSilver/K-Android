@@ -435,6 +435,51 @@ class KaPostsViewModel @Inject constructor(
         private const val TAG = "KaPostsViewModel"
         const val UNDO_DELAY_MS = 5_000L
 
+        /** A live edit put on [post] when it may be (not a poll, inside the edit window, newer than the text shown);
+         *  null when it changes nothing (iOS 65001a63 `applyLiveEdit`, Desktop's audit 2026-12-07 M12). Pure. */
+        internal fun applyLiveEdit(edit: com.kachat.app.services.KaPostsLiveChainFeed.LiveEdit, post: KaPostDraft): KaPostDraft? {
+            if (post.poll != null) return null
+            val sinceOriginal = edit.timestampMs - post.timestamp
+            if (sinceOriginal < 0 || sinceOriginal > KaPostsService.EDIT_WINDOW_MS) return null
+            if (edit.timestampMs <= (post.editedAt ?: Long.MIN_VALUE)) return null
+            val text = com.kachat.app.util.KaPostsProtocol.decodeB64(edit.b64) ?: return null
+            return post.copy(
+                text = com.kachat.app.util.KaPostsProtocol.stripMarker(text),
+                editedAt = edit.timestampMs,
+                mentionedPubkeys = edit.mentions,
+            )
+        }
+
+        /**
+         * The pin of an open post with a reload's copy of the same transaction carried over: its counts, `*ByMe`
+         * flags and a newer edit. Only those: its loaded replies and its thread are its own. A vote still going out
+         * ([voting]) keeps its counts. Nothing for a pin not sent or being deleted (iOS 65001a63 `refreshPins`,
+         * Desktop's audit 2026-12-07 M12). Pure.
+         */
+        internal fun refreshedPin(pin: KaPostDraft, fresh: KaPostDraft, voting: Boolean): KaPostDraft {
+            if (pin.deliveryStatus != KaPostDraft.Delivery.SENT || pin.pendingDeletion) return pin
+            var updated = pin
+            if (!voting) {
+                updated = updated.copy(
+                    likes = fresh.likes,
+                    dislikes = fresh.dislikes,
+                    likedByMe = fresh.likedByMe,
+                    dislikedByMe = fresh.dislikedByMe,
+                )
+            }
+            updated = updated.copy(
+                reposts = fresh.reposts,
+                tips = fresh.tips,
+                remoteReplyCount = fresh.remoteReplyCount,
+                repostedByMe = fresh.repostedByMe,
+                bookmarkedByMe = fresh.bookmarkedByMe,
+            )
+            if ((fresh.editedAt ?: Long.MIN_VALUE) > (pin.editedAt ?: Long.MIN_VALUE)) {
+                updated = updated.copy(text = fresh.text, editedAt = fresh.editedAt, mentionedPubkeys = fresh.mentionedPubkeys)
+            }
+            return updated
+        }
+
         /** Clear All's Posts cut-off: the newest loaded row's time, or null (no cut-off set)
          *  when no Posts rows were loaded or Posts is switched off (audit 2026-11-29 N3). Pure. */
         internal fun clearAllCutOff(loadedTimestampsMs: List<Long>, postsOn: Boolean): Long? =
@@ -2054,6 +2099,10 @@ class KaPostsViewModel @Inject constructor(
      * indexer came back. Same rule as [com.kachat.app.services.KaPostsLiveChainFeed.amended]:
      * only the post's own key counts, and an edit only inside the edit window and never on a poll
      * (iOS 369794e).
+     *
+     * Everywhere a copy of the post is held, not only the feeds: the open post's pin, comment trees, profile lists
+     * and the thread chains, through [removePostEverywhere] and [mutateByRemoteId]. One read walk finds what changes;
+     * only those posts are written (iOS 65001a63, Desktop's audit 2026-12-07 M12).
      */
     private fun applyLiveAmendments(amendments: Map<String, com.kachat.app.services.KaPostsLiveChainFeed.LiveAmendment>) {
         if (amendments.isEmpty()) return
@@ -2062,31 +2111,54 @@ class KaPostsViewModel @Inject constructor(
             val pubkey = post.posterPubkey ?: return null
             return amendments[com.kachat.app.services.KaPostsLiveChainFeed.amendmentKey(id, pubkey)]
         }
-        fun apply(flow: MutableStateFlow<List<KaPostDraft>>) {
-            var changed = false
-            val updated = flow.value.mapNotNull { post ->
-                val amendment = amendmentOf(post) ?: return@mapNotNull post
-                val edit = amendment.edit
-                if (edit == null) {
-                    changed = true
-                    return@mapNotNull null
+        val deleted = LinkedHashMap<String, String>()   // remoteId -> local id
+        val edited = LinkedHashSet<String>()
+        fun walk(list: List<KaPostDraft>) {
+            for (post in list) {
+                val remoteId = post.remoteId
+                val found = amendmentOf(post)
+                if (remoteId != null && found != null) {
+                    val edit = found.edit
+                    if (edit != null) {
+                        if (applyLiveEdit(edit, post) != null) edited.add(remoteId)
+                    } else if (remoteId !in deleted) {
+                        deleted[remoteId] = post.id
+                    }
                 }
-                if (post.poll != null) return@mapNotNull post
-                val sinceOriginal = edit.timestampMs - post.timestamp
-                if (sinceOriginal < 0 || sinceOriginal > KaPostsService.EDIT_WINDOW_MS) return@mapNotNull post
-                if (edit.timestampMs <= (post.editedAt ?: Long.MIN_VALUE)) return@mapNotNull post
-                val text = com.kachat.app.util.KaPostsProtocol.decodeB64(edit.b64) ?: return@mapNotNull post
-                changed = true
-                post.copy(
-                    text = com.kachat.app.util.KaPostsProtocol.stripMarker(text),
-                    editedAt = edit.timestampMs,
-                    mentionedPubkeys = edit.mentions,
-                )
+                walk(post.comments)
             }
-            if (changed) flow.value = updated
         }
-        apply(_globalPosts)
-        apply(_followingPosts)
+        for (flow in allPostLists()) walk(flow.value)
+        for (chain in _threadChains.value.values) walk(chain)
+        for ((remoteId, id) in deleted) removePostEverywhere(id, remoteId)
+        for (remoteId in edited) {
+            if (remoteId in deleted) continue
+            mutateByRemoteId(remoteId) { post ->
+                val edit = amendmentOf(post)?.edit ?: return@mutateByRemoteId post
+                applyLiveEdit(edit, post) ?: post
+            }
+        }
+    }
+
+    /**
+     * A feed or profile reload, carried to the pins with the same transaction id: the open post reads its pin first
+     * ([findPost]), so without this its counts, `*ByMe` flags and an edit made on another device stayed as they were
+     * when it was opened ([refreshedPin]). Once per reload, top-level pins only (iOS 65001a63 `refreshPins`, Desktop's
+     * audit 2026-12-07 M12).
+     */
+    private fun refreshPins(reloaded: List<KaPostDraft>) {
+        val pins = _chainPosts.value
+        if (pins.isEmpty() || reloaded.isEmpty()) return
+        val byRemoteId = HashMap<String, KaPostDraft>()
+        for (post in reloaded) post.remoteId?.let { byRemoteId.putIfAbsent(it, post) }
+        var changed = false
+        val updated = pins.map { pin ->
+            val fresh = pin.remoteId?.let { byRemoteId[it] } ?: return@map pin
+            val refreshed = refreshedPin(pin, fresh, KaPostsActionHolds.isVoting(pin.remoteId))
+            if (refreshed != pin) changed = true
+            refreshed
+        }
+        if (changed) _chainPosts.value = updated
     }
 
     /**
@@ -2146,6 +2218,7 @@ class KaPostsViewModel @Inject constructor(
                 if (isSelected) _feedError.value = result.error
             } else {
                 feedFlow(tab).value = carryingUnsentComments(feedFlow(tab).value, result.items)
+                refreshPins(result.items)   // iOS 65001a63, Desktop's audit 2026-12-07 M12
                 pageOneLoadedAt[key] = System.currentTimeMillis()
                 // A refresh just delivered whatever was being offered; leaving the pill up would
                 // promise posts that are already on screen. The pill of the source set aside is
@@ -2203,6 +2276,7 @@ class KaPostsViewModel @Inject constructor(
             )
             if (generations[key] != generation) return@launch
             if (result.items.isNotEmpty()) flow.value = appendUnique(flow.value, result.items)
+            refreshPins(result.items)   // iOS 65001a63, Desktop's audit 2026-12-07 M12
             updatePaging(key) {
                 it.copy(
                     cursor = result.cursor,
@@ -2409,8 +2483,17 @@ class KaPostsViewModel @Inject constructor(
      * switch, and [mutatePosts] keeps every copy current; the feed's own copy is still found first.
      */
     fun pinOpenedPost(post: KaPostDraft) {
-        if (_chainPosts.value.any { it.id == post.id }) return
-        _chainPosts.value = _chainPosts.value + post
+        // Opened again while pinned (a bookmark, an ancestor kept, one opened earlier), the copy handed in replaces the
+        // pin, which could be minutes old; the replies the pin already loaded stay when the new copy has none (iOS
+        // 65001a63, Desktop's audit 2026-12-07 M12).
+        val pins = _chainPosts.value
+        val index = pins.indexOfFirst { it.id == post.id }
+        if (index >= 0) {
+            val fresh = if (post.comments.isEmpty()) post.copy(comments = pins[index].comments) else post
+            if (fresh != pins[index]) _chainPosts.value = pins.toMutableList().also { it[index] = fresh }
+            return
+        }
+        _chainPosts.value = pins + post
         // let go when it closes (iOS 1e8a5e22, audit 2026-12-06 L22)
         pinnedOpenedIds.add(post.id)
     }
@@ -3893,6 +3976,7 @@ class KaPostsViewModel @Inject constructor(
         if (generations[key] != generation) return
         if (result.error == null || result.items.isNotEmpty()) {
             profileFlow(isMine, replies).value = carryingUnsentComments(profileFlow(isMine, replies).value, result.items)
+            refreshPins(result.items)   // iOS 65001a63, Desktop's audit 2026-12-07 M12
             if (isMine) myProfileLoadedAt = System.currentTimeMillis()
             else posterProfileLoaded = pubkey to System.currentTimeMillis()
         }
@@ -3939,6 +4023,7 @@ class KaPostsViewModel @Inject constructor(
             )
             if (generations[key] != generation) return@launch
             if (result.items.isNotEmpty()) flow.value = appendUnique(flow.value, result.items)
+            refreshPins(result.items)   // iOS 65001a63, Desktop's audit 2026-12-07 M12
             updatePaging(key) {
                 it.copy(
                     cursor = result.cursor,

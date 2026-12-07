@@ -1387,6 +1387,9 @@ private fun ColdQuantumAddressAddSheet(
     var errorText by remember { mutableStateOf<String?>(null) }
     val notQuantum = stringResource(R.string.coldq_error_not_quantum)
     val title = stringResource(R.string.coldq_add_title)
+    // a scan's check reads the multisig addresses worked out here, never derives them on the main thread
+    // (audit 2026-12-07 L14)
+    LaunchedEffect(Unit) { runCatching { viewModel.prepareQuantumCheck() } }
 
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
         SendStepTransition(step = address, order = { if (it == null) 0 else 1 }, modifier = Modifier.fillMaxSize()) { named ->
@@ -1698,7 +1701,8 @@ private fun ColdSendFlow(
     // round. Drives the "repeat to finish" note.
     var compoundHasMoreRounds by remember { mutableStateOf(false) }
     var feeTier by remember { mutableStateOf(FeeTier.NORMAL) }
-    var customExtraFeeSompi by remember { mutableStateOf<Long?>(null) }
+    // A custom fee, as a per-gram rate (ColdSendFeeModel.customFeeRate); null for the tier's (iOS bf7867f7).
+    var customFeeRateSompiPerGram by remember { mutableStateOf<Long?>(null) }
     // The fee editor's typed KAS (iOS feeDraft).
     var feeDraft by remember { mutableStateOf("") }
     val coroutineScope = rememberCoroutineScope()
@@ -1801,54 +1805,45 @@ private fun ColdSendFlow(
     // is currently above the minimum.
     val baseFeeRateSompiPerGram = liveFeeRateSompiPerGram ?: com.kachat.app.util.KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM
 
-    // The build, Max and the preview all run at the live rate; Fast / Priority / a custom fee is a
-    // flat extra on top (SendFeeModel), paid exactly. This used to fold the extra into a per-gram
-    // rate sized on ONE input, which the build then charged on every real input - a custom fee on
-    // an 8-input send paid nearly five times what was typed.
-    val feeRateOverrideSompi: Long = baseFeeRateSompiPerGram
+    // The per-gram rate this send is priced and built at, kept apart from any preview: the base rate
+    // times the tier's multiplier, or the custom fee's rate, never under the base (iOS bf7867f7, audit
+    // 2026-12-07 H1). The preview, Max and Build all charge it, with no extra, on the coins they
+    // spend, so the Review's fee is what's charged; a preview's fee is never turned back into a rate.
+    val feeRateOverrideSompi: Long = com.kachat.app.util.ColdSendFeeModel.chosenFeeRate(
+        baseFeeRateSompiPerGram, feeTier.multiplier, customFeeRateSompiPerGram
+    )
 
-    // Real input count when known (coin control, or a fresh automatic-selection preview) instead
-    // of always guessing 1 — otherwise the fee shown here could understate what a multi-UTXO send
-    // actually costs, only becoming visible after tapping Build.
     // A quantum source's inputs carry the 101-byte script (iOS 961fc05a).
     fun massFor(inputs: Int) = com.kachat.app.util.KaspaMass.calculateMass(
         numInputs = inputs, outputScriptLens = listOf(34, 34), payloadSize = 0,
         sigScriptLens = com.kachat.app.util.KaspaMass.sigScriptLensFor(inputs, sigScriptSize)
     )
-    val estimatedMass = when {
+    // The mass the Review's fee is for (iOS bf7867f7 `pricedMass`): coin control's coins; a fresh
+    // automatic preview's fee over the rate it was priced at; with neither yet, the 1-input
+    // reference mass, a guess shown with "~".
+    val pricedMass = when {
         !manualUtxos.isNullOrEmpty() -> massFor(manualUtxos!!.size)
-        previewSelection != null -> massFor(previewSelection!!.utxos.size)
+        previewSelection != null -> com.kachat.app.util.ColdSendFeeModel.previewMass(
+            previewSelection!!.baseFeeSompi,
+            maxOf(feeRateOverrideSompi, com.kachat.app.util.KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM),
+        ) ?: massFor(previewSelection!!.utxos.size)
         isQuantumSource -> massFor(1)
         else -> referenceMass1Input
     }
-    // The live preview (when fresh and automatic selection is in play — coin control already
-    // knows its exact count another way) wins over the mass-derived number: it's the actual
-    // result of running the real selector, base and extra settled together, not a recomputation.
-    val usesPreview = manualUtxos == null && previewSelection != null
-    val defaultFeeSompi = if (usesPreview) {
-        previewSelection!!.baseFeeSompi
-    } else {
-        com.kachat.app.util.KaspaMass.calculateFee(estimatedMass, baseFeeRateSompiPerGram)
-    }
-    // Normal/Fast/Priority multiplier system, same as iOS's ColdSendFlowView and this app's own
-    // spending-address send flow.
-    val extraFeeSompi = if (usesPreview) {
-        previewSelection!!.extraFeeSompi
-    } else {
-        com.kachat.app.util.SendFeeModel.extraFee(defaultFeeSompi, feeTier.multiplier, customExtraFeeSompi)
-    }
-    // Change too small to keep goes to the fee, and the Review counts it (iOS 953b255
-    // `SendFeeEstimate`).
-    // Coin control: priced exactly as the send prices those coins, so with no change output
-    // the Review doesn't count a change output's fee on top of the folded change.
-    val manualFeeSompi = remember(manualUtxos, amountSompi, baseFeeRateSompiPerGram, extraFeeSompi) {
+    // The network's minimum for the transaction shown (the fee editor's floor).
+    val defaultFeeSompi = com.kachat.app.util.KaspaMass.calculateFee(pricedMass, baseFeeRateSompiPerGram)
+    // The fee shown on the Review, display only: the preview's (or coin control's) exact fee at the
+    // chosen rate, which is what the build charges for the same coins. Change too small to keep goes
+    // to the fee, and the Review counts it (iOS 953b255 `SendFeeEstimate`).
+    val manualFeeSompi = remember(manualUtxos, amountSompi, feeRateOverrideSompi) {
         val coins = manualUtxos?.takeIf { it.isNotEmpty() }
         if (coins != null && amountSompi != null && amountSompi > 0) {
-            com.kachat.app.util.ColdSendFeeModel.manualTotalFee(coins, amountSompi, baseFeeRateSompiPerGram, extraFeeSompi, signatureScriptSize = sigScriptSize)
+            com.kachat.app.util.ColdSendFeeModel.manualTotalFee(coins, amountSompi, feeRateOverrideSompi, 0L, signatureScriptSize = sigScriptSize)
         } else null
     }
     val effectiveFeeSompi = manualFeeSompi
-        ?: (defaultFeeSompi + extraFeeSompi + (previewSelection?.foldedChangeSompi ?: 0L))
+        ?: previewSelection?.takeIf { manualUtxos == null }?.let { it.totalFeeSompi + it.foldedChangeSompi }
+        ?: com.kachat.app.util.KaspaMass.calculateFee(pricedMass, feeRateOverrideSompi)
 
     // Debounced (400ms) — cancels and restarts automatically whenever any key changes, so a
     // burst of typing doesn't fire a network call per keystroke. No-ops entirely once coin
@@ -1914,12 +1909,13 @@ private fun ColdSendFlow(
     // Priced at the recipient's real script (35 bytes for a quantum address), 34 until there is a
     // valid one, so the preview's fee is what the build charges for the same coins (iOS 5848fb0).
     val pricedRecipient = effectiveAddress.trim()
-    LaunchedEffect(amountSompi, feeTier, customExtraFeeSompi, liveFeeRateSompiPerGram, manualUtxos, pricedRecipient) {
+    LaunchedEffect(amountSompi, feeTier, customFeeRateSompiPerGram, liveFeeRateSompiPerGram, manualUtxos, pricedRecipient) {
         previewSelection = null
         if (manualUtxos == null && amountSompi != null && amountSompi > 0) {
             kotlinx.coroutines.delay(400)
+            // at the chosen rate, no extra (iOS bf7867f7)
             previewSelection = viewModel.previewAutomaticSelection(
-                fromAddress, amountSompi, feeRateOverrideSompi, feeTier.multiplier, customExtraFeeSompi,
+                fromAddress, amountSompi, feeRateOverrideSompi, 1L, null,
                 toAddress = pricedRecipient.takeIf { it.isNotEmpty() }
             )
         }
@@ -1977,7 +1973,8 @@ private fun ColdSendFlow(
             val utxosForBuild = manualUtxos ?: previewSelection?.utxos
             // the preview's coins, not a pick: the build may lead with a "Not confirmed" coin (iOS 3d126db)
             val previewed = manualUtxos == null && previewSelection != null
-            viewModel.startColdSend(fromAddress, effectiveAddress.trim(), it, feeRateOverrideSompi, utxosForBuild, extraFeeSompi, previewed, isCompound = isCompoundMode)
+            // the chosen per-gram rate, no extra (iOS bf7867f7)
+            viewModel.startColdSend(fromAddress, effectiveAddress.trim(), it, feeRateOverrideSompi, utxosForBuild, 0L, previewed, isCompound = isCompoundMode)
         }
     }
 
@@ -2003,10 +2000,9 @@ private fun ColdSendFlow(
             coroutineScope.launch {
                 isEstimatingMax = true
                 try {
-                    // Room for the base and the Fast / Priority / custom extra, the extra derived
-                    // from Max's own base.
+                    // Room for the fee at the chosen per-gram rate (iOS bf7867f7)
                     val maxSompi = viewModel.estimateMaxAmount(
-                        fromAddress, feeRateOverrideSompi, manualUtxos, feeTier.multiplier, customExtraFeeSompi,
+                        fromAddress, feeRateOverrideSompi, manualUtxos, 1L, null,
                         toAddress = effectiveAddress.trim()
                     )
                     // exact to the sompi (iOS e0ecf6ec, audit 2026-11-29): a Double lost the last
@@ -2290,7 +2286,7 @@ private fun ColdSendFlow(
                                     feeTier = feeTier,
                                     onFeeTierChange = {
                                         feeTier = it
-                                        customExtraFeeSompi = null
+                                        customFeeRateSompiPerGram = null
                                     },
                                     // the fee is edited on its own screen (onEditFee)
                                     isEditingFee = false,
@@ -2320,8 +2316,11 @@ private fun ColdSendFlow(
                         onDraftChange = { feeDraft = it },
                         onCancel = { go(ColdFormStep.REVIEW) },
                         onConfirm = { typed ->
-                            // never under the network's minimum
-                            customExtraFeeSompi = (typed - defaultFeeSompi).coerceAtLeast(0L)
+                            // a rate over the mass it was typed for, never under the network's
+                            // minimum (iOS bf7867f7 `setCustomFee`)
+                            customFeeRateSompiPerGram = com.kachat.app.util.ColdSendFeeModel.customFeeRate(
+                                typed, pricedMass, baseFeeRateSompiPerGram
+                            )
                             go(ColdFormStep.REVIEW)
                         },
                         minimumSompi = defaultFeeSompi,

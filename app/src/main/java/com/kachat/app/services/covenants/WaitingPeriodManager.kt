@@ -778,14 +778,20 @@ class WaitingPeriodManager @Inject constructor(
     private suspend fun moveOn(rule: WaitingPeriod, coins: List<UtxoEntry>) {
         val owner = load() ?: return
         val root = CovenantKeys.root(walletManager, owner) ?: return
+        // A failure takes back only the marks this call added: an overlapping refresh's move of the same coins failed
+        // as a double spend and cleared the one that went out (iOS bf7867f7, audit 2026-12-07 L20).
+        var added: Set<String> = emptySet()
         val transaction = spending.withLock {
+            // never a coin another refresh or a send is already spending from here (iOS bf7867f7, L20)
             val free = coins.filter { isFree(it) && !isSpentHere(coinName(it)) }
-            // not for less than it costs to keep
-            if (ContractSpend.total(free) < 2 * WaitingPeriod.MINIMUM_SOMPI) return
+            // down to what a cancelled hold comes back as (iOS bf7867f7, L21)
+            if (!WaitingPeriodDecisions.worthMovingOn(ContractSpend.total(free))) return
             val made = runCatching { rule.move(free, root) }.getOrNull() ?: return
             ifStill(owner) {
                 val now = System.currentTimeMillis()
-                for (name in spentCoins(made)) {
+                val names = spentCoins(made)
+                added = names.filterNot { it in spentHere }.toSet()
+                for (name in names) {
                     spentHere.add(name)
                     movedAt[name] = now
                 }
@@ -799,7 +805,7 @@ class WaitingPeriodManager @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e !is SendOutcomeUnknownException) ifStill(owner) { spentHere.removeAll(spent) }
+            if (e !is SendOutcomeUnknownException) ifStill(owner) { spentHere.removeAll(added) }
             Log.w(TAG, "Moving on: ${e.message}")
         }
     }

@@ -222,6 +222,28 @@ object ColdUtxoSelector {
 object ColdSendFeeModel {
     private const val MAX_PREVIEW_PASSES = 16
 
+    /**
+     * The per-gram rate a Cold Storage send is priced and built at, kept apart from any preview: the base rate times
+     * the tier's multiplier, or the custom fee's rate, never under the base (iOS bf7867f7 `chosenFeeRateSompiPerGram`,
+     * audit 2026-12-07 H1). The Send screen passes it as the rate with no extra, so the preview, Max and Build all
+     * charge it on the coins they spend, and the Review's fee is what's charged.
+     */
+    fun chosenFeeRate(baseRateSompiPerGram: Long, feeMultiplier: Long, customRateSompiPerGram: Long?): Long =
+        customRateSompiPerGram?.let { maxOf(it, baseRateSompiPerGram) } ?: (baseRateSompiPerGram * feeMultiplier.coerceAtLeast(1L))
+
+    /** A typed total fee as a rate over the mass of the transaction it was typed against, rounded up, so the Review
+     *  shows about what was typed for the coins it spends; never under the base (iOS bf7867f7 `setCustomFee`). */
+    fun customFeeRate(totalSompi: Long, pricedMass: Long, baseRateSompiPerGram: Long): Long {
+        val mass = pricedMass.coerceAtLeast(1L)
+        val rate = (totalSompi.coerceAtLeast(0L) + mass - 1) / mass
+        return maxOf(rate, baseRateSompiPerGram)
+    }
+
+    /** A fresh automatic preview's mass: its fee over the rate it was priced at (fee = mass x rate); null when that
+     *  can't be read back (iOS bf7867f7 `pricedMass`). */
+    fun previewMass(previewFeeSompi: Long, rateSompiPerGram: Long): Long? =
+        if (rateSompiPerGram > 0 && previewFeeSompi >= rateSompiPerGram) previewFeeSompi / rateSompiPerGram else null
+
     /** Max for a send that spends [totalSompi] over [inputCount] inputs: what is left after the
      *  base fee and the extra derived from it (or the custom extra). */
     fun maxAfterFees(

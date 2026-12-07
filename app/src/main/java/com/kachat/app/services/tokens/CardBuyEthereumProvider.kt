@@ -103,6 +103,10 @@ class CardBuyEthereumProvider(
     private var closed = false
     private var declinedAt: Long? = null
     private var running = 0
+    /** The order this page last reported (`k_session`, `k_stripePage`): the permit is capped only
+     *  for that order (iOS bf7867f7, audit 2026-12-07 M12). */
+    @Volatile
+    private var pageSession: String? = null
     private val uuid = UUID.randomUUID().toString().lowercase()
 
     /** The page closed: a sheet still up is declined, and nothing more is signed for it. */
@@ -325,6 +329,7 @@ class CardBuyEthereumProvider(
             val report = params?.takeIf { it.isJsonObject }?.asJsonObject
             val session = report?.get("session")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
             if (session != null && SESSION_PATTERN.matches(session)) {
+                pageSession = session
                 val paid = report.get("paid")?.let { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && it.asBoolean } == true
                 tracker.follow(session, target, paid, kusdtOnly)
             }
@@ -342,6 +347,7 @@ class CardBuyEthereumProvider(
                 tracker.follow(page.session, target, paid = false, kusdtOnly = kusdtOnly)
                 _lastStripePage.value = page
                 _stripePage.value = page
+                pageSession = page.session
             }
             null
         }
@@ -366,7 +372,10 @@ class CardBuyEthereumProvider(
         // page asks for the permit before the card is charged, maybe before the order is saved,
         // and refusing then would stop every card buy. The sheet still shows the amount and
         // spender before anything is signed.
-        if (PermitRequest.exceedsDollars(request.valueUnits, tracker.knownOrderDollars(target))) {
+        // Only for the order this page is on: matched by address alone, a second order while an
+        // earlier one was bridging was held to the earlier one's amount (iOS bf7867f7, audit 2026-12-07 M12).
+        val orderDollars = pageSession?.let { tracker.knownOrderDollars(target, it) }
+        if (PermitRequest.exceedsDollars(request.valueUnits, orderDollars)) {
             throw ProviderError(Code.INVALID, "This permit is for more than the order.")
         }
         // the order lookup may have waited on the network
@@ -391,6 +400,8 @@ class CardBuyEthereumProvider(
                 }
                 EthereumAccount.sign(request.digest, key)
             }
+            // a later permit on this page is for a new order until the page reports it (iOS bf7867f7, M12)
+            pageSession = null
             return JsonPrimitive("0x" + EthereumHex.string(signature))
         } catch (e: ProviderError) {
             throw e

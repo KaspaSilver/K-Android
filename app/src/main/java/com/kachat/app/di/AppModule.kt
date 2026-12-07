@@ -101,6 +101,9 @@ object AppModule {
             }
         }).apply {
             level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.BASIC
+            // BODY logs headers too: the credentials K sends (Nextcloud's basic auth, the ChangeNOW
+            // key, a session cookie) show as ██ instead (audit 2026-12-07 L23).
+            REDACTED_HTTP_HEADERS.forEach { redactHeader(it) }
         }
         return OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -155,6 +158,10 @@ object AppModule {
     private const val API_LOG_TAG = "ApiLog"
     /** HttpLoggingInterceptor's own lines (its default logger writes under "okhttp.OkHttpClient"). */
     private const val VERBOSE_LOG_TAG = "okhttp.OkHttpClient"
+    /** Headers verbose logging never prints (audit 2026-12-07 L23); HttpLoggingInterceptor matches them case-insensitively. */
+    private val REDACTED_HTTP_HEADERS = listOf(
+        "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "x-changenow-api-key",
+    )
 
     /** How long a rate-limited GET waits before its one retry when the server gives no
      *  Retry-After, and the most it will honor when it does - a send cannot sit for a minute. */

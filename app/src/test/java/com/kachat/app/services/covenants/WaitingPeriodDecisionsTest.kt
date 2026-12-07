@@ -43,6 +43,14 @@ class WaitingPeriodDecisionsTest {
         assertEquals(setOf(rule, after), read.holding.map { it.first }.toSet())
     }
 
+    /** iOS bf7867f7, audit 2026-12-07 L21: a cancelled 0.2 KAS hold comes back as at least 0.1 KAS and still moves on. */
+    @Test
+    fun `what a cancelled hold comes back as moves on`() {
+        assertTrue(WaitingPeriodDecisions.worthMovingOn(WaitingPeriod.MINIMUM_SOMPI - WaitingPeriod.MAX_FEE_SOMPI))
+        assertTrue(WaitingPeriodDecisions.worthMovingOn(3 * KAS / 10))
+        assertFalse(WaitingPeriodDecisions.worthMovingOn(WaitingPeriod.MINIMUM_SOMPI - WaitingPeriod.MAX_FEE_SOMPI - 1))
+    }
+
     @Test
     fun `a coin that goes without a spend from here is looked up`() {
         val seen = mapOf("a:0" to "600:0", "b:0" to "600:0", "c:0" to "3600:0", "d:0" to "600:0")

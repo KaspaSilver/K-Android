@@ -509,7 +509,7 @@ class KaspaGiftManager @Inject constructor(
             addressActivityNotifier.get().markOwnTransaction(txId)
             // one's own gift taken back by hand: its push (`gift_opened`) isn't news, and isn't "Nobody opened your gift
             // link" either (iOS 1e8a5e22, audit 2026-12-06 M11)
-            if (entry == KaspaGift.Entry.OPEN && isOwnGiver(gift.senderAddress, owner)) GiftLinkWatch.noteTakenBack(context, txId)
+            if (entry == KaspaGift.Entry.OPEN && isOwnGiver(gift.senderAddress, owner)) GiftLinkWatch.noteTakenBack(context, owner, txId)
             // an answer that was lost is thrown too: the gift's address says what happened, and a second try spends the
             // same coins
             network.submit(transaction)

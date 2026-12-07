@@ -362,8 +362,8 @@ fun GiftRequestsScreen(
         delay(2_000L)
         copied = false
     }
-    // now and every 20 seconds while it's in front
-    LookWhileShown(ownAddress, everyMs = 20_000L) { store.refresh(force = true) }
+    // now and on every foreground beat while it's in front (iOS bf7867f7, audit 2026-12-07 L12)
+    LookWhileShown(ownAddress, beatOffsetMs = 2_600L) { store.refresh(force = true) }
     /** When the pot takes its next request (iOS cbf88b2d `potTurnAt`): a coin just added (or just used) waits 10 minutes
      *  first, and a test right after Add Kaspa counted down for no reason the owner could see (owner, 2026-12-06). */
     var potTurnAt by remember { mutableStateOf<Long?>(null) }
@@ -881,8 +881,9 @@ private fun GiftRequestsHelp(onDone: () -> Unit) {
         Triple(Icons.Filled.Link, R.string.kp_kusdt_guide_what_it_is, R.string.grui_b4_help1),
         Triple(Icons.Filled.PersonAdd, R.string.grui_b4_help2_t, R.string.grui_b4_help2),
         Triple(Icons.Filled.AutoAwesome, R.string.grui_b4_help3_t, R.string.grui_b4_help3),
-        Triple(Icons.Filled.Checklist, R.string.grui_b4_help4_t, R.string.grui_b4_help4),
-        Triple(Icons.Filled.CardGiftcard, R.string.grui_b4_help5_t, R.string.grui_b4_help5),
+        // requests are chats, with Send a Gift and Ignore on their card (iOS bf7867f7, audit 2026-12-07 M5)
+        Triple(Icons.Filled.Checklist, R.string.grui_b4_help4_t, R.string.g65_help_what_you_see),
+        Triple(Icons.Filled.CardGiftcard, R.string.grui_b4_help5_t, R.string.g65_help_gifting),
         // up to 5 coins, and Take Out against spam (iOS cbf88b2d)
         Triple(Icons.Filled.WaterDrop, R.string.grui_b4_help6_t, R.string.rq8_help_pot),
         Triple(Icons.Filled.Shield, R.string.grui_b4_help7_t, R.string.rq8_help_abuse),
@@ -1262,6 +1263,8 @@ fun GiftRequestChatCard(
     isOutgoing: Boolean,
     onGift: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Ignore, on the card itself (iOS bf7867f7 `onIgnoreGift`, audit 2026-12-07 M5). */
+    onIgnore: (() -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
@@ -1306,8 +1309,16 @@ fun GiftRequestChatCard(
                 GiftCardLine(stringResource(R.string.g1e8_goes_out_next_time), Icons.Filled.Update, ink.copy(alpha = 0.85f), bold = false)
             is com.kachat.app.services.covenants.GiftRequestChat.Card.Failed ->
                 GiftCardLine(card.why, Icons.Filled.Error, ink.copy(alpha = 0.85f), bold = false)
-            com.kachat.app.services.covenants.GiftRequestChat.Card.Waiting -> if (onGift != null) {
-                Row(
+            is com.kachat.app.services.covenants.GiftRequestChat.Card.Waiting -> {
+                // what K knows of who asked, as the request lists showed it (iOS bf7867f7, audit 2026-12-07 M5)
+                val known = com.kachat.app.services.covenants.GiftRequestChat.factsLine(
+                    card.facts,
+                    newAccount = stringResource(R.string.grui_b4_new_account),
+                    askedBefore = stringResource(R.string.grui_b4_asked_before),
+                    displayName = { com.kachat.app.models.KachatNameLabel.display(it) },
+                )
+                if (known.isNotEmpty()) Text(known, color = colors.textSecondary, fontSize = 12.sp)
+                if (onGift != null) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     modifier = Modifier
@@ -1324,6 +1335,20 @@ fun GiftRequestChatCard(
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = colors.onOutgoingBubble, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.rq8_send_a_gift), color = colors.onOutgoingBubble, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
+                // Ignore: they aren't told (iOS bf7867f7)
+                if (onIgnore != null) Text(
+                    stringResource(R.string.grui_b4_ignore),
+                    color = colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button) {
+                            haptic(IosHaptic.IMPACT_LIGHT)
+                            onIgnore()
+                        }
+                        .padding(vertical = 8.dp),
+                )
             }
             is com.kachat.app.services.covenants.GiftRequestChat.Card.Gifted -> GiftCardLine(
                 if (card.sompi > 0L) stringResource(R.string.grui_b4_gifted_amount, WaitingPeriodText.amount(card.sompi))

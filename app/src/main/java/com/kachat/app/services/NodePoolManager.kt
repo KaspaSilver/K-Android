@@ -1402,6 +1402,11 @@ class NodePoolManager @Inject constructor(
          *  ([com.kachat.app.services.tokens.UnknownOutcomeOutpoints]) so the next send from them -
          *  kUSDT, or since iOS 5d9bb760 (audit 2026-12-01 M1) KAS too - spends one again. */
         rememberUnknownOutcome: Boolean = true,
+        /** Whether K computed [expectedTxId] itself (or checked it against its own hash of the
+         *  transaction). False for an id a builder reported that K couldn't check: a node's success
+         *  naming another id is then logged and taken, as before audit 2026-12-05 M1, rather than
+         *  ending "outcome unknown" (audit 2026-12-07 L18). */
+        idIsLocal: Boolean = true,
         submit: suspend () -> String,
     ): String {
         val txId = expectedTxId.lowercase()
@@ -1409,7 +1414,7 @@ class NodePoolManager @Inject constructor(
         // Which nodes answered this submit with a rejection: their own mempool answer isn't taken
         // as proof that it went out (iOS 83806b3d `SubmitAnswers`).
         // Audit 2026-12-05 M1: carries the local id, so the connection refuses a success naming another.
-        val answers = SubmitAnswers(expectedTxId = txId)
+        val answers = SubmitAnswers(expectedTxId = if (idIsLocal) txId else "")
         val sent = try {
             SubmitConfirmation.submitOrConfirmKnown(
                 txId = txId,
@@ -1422,6 +1427,7 @@ class NodePoolManager @Inject constructor(
                 isKnownAfterLostAnswer = { id ->
                     isTransactionKnown(id, rest, afterRejection = false, answers = answers.takeIf { it.sawMisanswer })
                 },
+                acceptOtherAnsweredId = !idIsLocal,
                 submit = { kotlinx.coroutines.withContext(answers) { submit() } },
             )
         } catch (e: Throwable) {

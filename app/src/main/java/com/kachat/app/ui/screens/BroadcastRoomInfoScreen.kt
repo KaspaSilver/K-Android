@@ -177,6 +177,17 @@ fun BroadcastRoomInfoScreen(
                 // Never removed for their age (iOS a512e744, owner 2026-12-02).
                 InfoRow(stringResource(R.string.pc_l53_room_kept_for), stringResource(R.string.a51rooms_forever))
             }
+            // Create's "Messages aren't saved" means no indexer keeps them: say this phone does (iOS
+            // bf7867f7, audit 2026-12-07 L2). An indexer keeps it: the app-wide one tracks it, or its own.
+            val hasIndexer = FeaturedBroadcastChannels.isIndexerTracked(normalized) || storedOverride.isNotBlank()
+            if (!hasIndexer) {
+                Text(
+                    stringResource(R.string.roomsoptin_create_point_history),
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                )
+            }
 
             // Copied, no share sheet (iOS 709ab132, owner 2026-12-02): paste it in a chat, a post,
             // anywhere.

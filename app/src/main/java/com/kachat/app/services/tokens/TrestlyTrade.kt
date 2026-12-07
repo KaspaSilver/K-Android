@@ -281,6 +281,8 @@ class TrestlyTrade @Inject constructor(
             tokenWallet.noteSwap(
                 token = WalletToken.KUSDT, spendingIndex = target.spendingIndex, txid = txid,
                 units = if (bought) amountOut else amountIn, sold = !bought, fee = TrestlyApproval.number(done.fee),
+                // the account the trade started on (iOS bf7867f7, audit 2026-12-07 L17)
+                startAccount = done.account,
             )
         }
         // and in Buy/Sell History, with the ChangeNOW swaps (owner, 2026-11-27); on the main

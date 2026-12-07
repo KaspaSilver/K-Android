@@ -143,6 +143,55 @@ class MediaPartIntegrityTest {
         assertTrue(ThreadWindowSlide.slidOut(emptyList(), (0 until 5).map { row(it) }).isEmpty())
     }
 
+    @Test
+    fun `a retried old failed send never slides out as a ghost`() {
+        // audit 2026-12-07 M2: the old failed row went pending on Retry, then was replaced by its
+        // sent copy under a new id at the window's new end
+        val retried = row(1, "old send", direction = "sent", status = "pending")
+        val previous = listOf(retried) + (10 until 20).map { row(it) }
+        val current = (10 until 20).map { row(it) } + row(30, "old send", direction = "sent")
+        assertTrue(ThreadWindowSlide.slidOut(previous, current).isEmpty())
+    }
+
+    @Test
+    fun `only sent rows slide, never a deleted handshake or failed send`() {
+        val handshake = row(0, "hs", type = "handshake")
+        val failed = row(1, "failed", direction = "sent", status = "failed")
+        val previous = listOf(handshake, failed) + (10 until 20).map { row(it) }
+        val current = (12 until 22).map { row(it) }
+        assertEquals(listOf(row(10).id, row(11).id), ThreadWindowSlide.slidOut(previous, current).map { it.id })
+    }
+
+    // --- the next older page's cursor (audit 2026-12-07 H1) ---
+
+    @Test
+    fun `an old handshake or failed send in the window is not where the next page starts`() {
+        val handshake = row(0, "hs", type = "handshake")
+        val failed = row(1, "failed", direction = "sent", status = "failed")
+        val window = listOf(handshake, failed) + (200 until 360).map { row(it) }
+        assertEquals(row(200).id, ThreadWindowSlide.pageCursor(emptyList(), window)?.id)
+    }
+
+    @Test
+    fun `held older pages carry the cursor further back`() {
+        val handshake = row(0, "hs", type = "handshake")
+        val window = listOf(handshake) + (200 until 360).map { row(it) }
+        // a page read from row 200 brings the rows before it (sticky ones it passes included)
+        val older = (150 until 200).map { row(it) }
+        assertEquals(row(150).id, ThreadWindowSlide.pageCursor(older, window)?.id)
+        val olderWithHandshake = listOf(handshake) + (1 until 200).map { row(it) }
+        assertEquals(handshake.id, ThreadWindowSlide.pageCursor(olderWithHandshake, window)?.id)
+    }
+
+    @Test
+    fun `a window with no sent row pages from its oldest non-handshake`() {
+        val handshake = row(0, "hs", type = "handshake")
+        val pending = (5 until 8).map { row(it, direction = "sent", status = "pending") }
+        assertEquals(row(5).id, ThreadWindowSlide.pageCursor(emptyList(), listOf(handshake) + pending)?.id)
+        assertEquals(handshake.id, ThreadWindowSlide.pageCursor(emptyList(), listOf(handshake))?.id)
+        assertNull(ThreadWindowSlide.pageCursor(emptyList(), emptyList()))
+    }
+
     // --- indexer paging (M6) ---
 
     @Test
@@ -179,5 +228,14 @@ class MediaPartIntegrityTest {
         assertFalse(PartGroupRecheck.isRecent(0L, now))
         assertEquals(now - 5 * 60_000L, PartGroupRecheck.rewindFloor(now))
         assertEquals(0L, PartGroupRecheck.rewindFloor(1_000L))
+    }
+
+    @Test
+    fun `a contact gets at most three rewinds a session`() {
+        // audit 2026-12-07 L1
+        assertTrue(PartGroupRecheck.mayRewind(0))
+        assertTrue(PartGroupRecheck.mayRewind(2))
+        assertFalse(PartGroupRecheck.mayRewind(3))
+        assertFalse(PartGroupRecheck.mayRewind(10))
     }
 }

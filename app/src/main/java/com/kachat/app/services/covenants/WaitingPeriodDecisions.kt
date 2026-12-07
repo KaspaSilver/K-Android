@@ -119,6 +119,14 @@ internal object WaitingPeriodDecisions {
     /** A rule's place in what's saved: "wait:index". */
     fun place(wait: Int, index: Int): String = "$wait:$index"
 
+    /**
+     * Whether coins left on a rule (a cancelled hold, something sent late) are worth moving on to the next: down to the
+     * least a cancelled hold comes back as (a hold is at least the minimum, its cancel leaves at most the most fee to the
+     * miners). Twice the minimum left cancelled holds under 0.4 KAS behind a shown key; the move itself still refuses
+     * when the coins can't pay its fee or storage mass (iOS bf7867f7, audit 2026-12-07 L21).
+     */
+    fun worthMovingOn(totalSompi: Long): Boolean = totalSompi >= WaitingPeriod.MINIMUM_SOMPI - WaitingPeriod.MAX_FEE_SOMPI
+
     /** What one look at the rules' addresses says. */
     class Balances(
         /** Every coin under a rule, specks too, and the place it's under. */

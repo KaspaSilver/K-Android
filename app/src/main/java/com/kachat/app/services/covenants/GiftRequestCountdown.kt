@@ -60,11 +60,21 @@ class GiftRequestCountdown @Inject constructor(
 
     /** A prepared request on its way, counted down from [turnAt]: false when one is already going (audit 2026-12-06 L5). */
     fun start(request: GiftRequestAsker.Prepared, turnAt: Long? = null): Boolean {
-        val sending = asker.start(request) { next -> _phase.value = Phase.Waiting(next) } ?: return false
+        // Its first state before it starts on the asker's thread, so the sender's first answer (onWait) isn't overwritten
+        // by the screen's older turn time (audit 2026-12-07 L7); put back if another one is going after all.
+        if (asker.isRunning) return false
         val row = GiftRequestChat.askId(account = request.account, owner = request.link.address, message = request.message)
+        val before = Triple(_account.value, _rowId.value, _phase.value)
         _account.value = request.account.lowercase()
         _rowId.value = row
         _phase.value = Phase.Waiting(turnAt)
+        val sending = asker.start(request) { next -> _phase.value = Phase.Waiting(next) }
+        if (sending == null) {
+            _account.value = before.first
+            _rowId.value = before.second
+            _phase.value = before.third
+            return false
+        }
         // the owner's chat, with the request in it, at once: the countdown is there (iOS cbf88b2d)
         val signedIn = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
         if (signedIn == request.account.lowercase()) {
@@ -84,7 +94,8 @@ class GiftRequestCountdown @Inject constructor(
                     // the screen has closed: said in the chat, or nobody hears it (audit 2026-12-06 M2)
                     val why = UserFacingError.message(e, covenantText(R.string.something_went_wrong, "Something went wrong"))
                     _phase.value = Phase.Failed(why)
-                    chat.get().markFailed(row, why)
+                    // filed under the asking account, whoever is signed in now (iOS bf7867f7, audit 2026-12-07 M7)
+                    chat.get().markFailed(row, why, request.account)
                 }
             }
         }

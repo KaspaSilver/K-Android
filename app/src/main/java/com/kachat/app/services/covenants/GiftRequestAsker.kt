@@ -12,6 +12,7 @@ import com.kachat.app.services.WalletManager
 import com.kachat.app.util.AccountKey
 import com.kachat.app.util.KaspaTransactionId
 import com.kachat.app.util.StartupSafety
+import com.kachat.app.util.UserFacingError
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +50,11 @@ class GiftRequestAsker @Inject constructor(
     /** [status]'s answer: whether the pot can pay for a request, and when its next turn is (epoch ms) if not now. */
     data class StatusAnswer(val status: Status, val readyAt: Long?)
 
-    /** A request waiting for its turn, kept so it goes out even if K closes: per account, one at a time. */
-    data class Pending(val account: String, val owner: String, val message: String, val since: Long)
+    /**
+     * A request waiting for its turn, kept so it goes out even if K closes: per account, one at a time. [sentId]: the
+     * transaction last handed to the network for it, asked about before it's sent again (audit 2026-12-07 L9).
+     */
+    data class Pending(val account: String, val owner: String, val message: String, val since: Long, val sentId: String? = null)
 
     /**
      * A request checked and sealed, ready to go ([prepare]): the screen closes only once this is made, so what's wrong is
@@ -95,6 +99,8 @@ class GiftRequestAsker @Inject constructor(
             if (value == null) editor.remove(pendingKey(account)) else editor.putString(pendingKey(account), encodePending(value))
             editor.commit()
         }
+        // the asker's row reads "goes out later" from this, never "Sent" before it went (iOS bf7867f7, audit 2026-12-07 M6)
+        runCatching { giftRequestChat.get().pendingChanged(value, account) }
     }
 
     /** The signed-in account's waiting request, saved across launches; set to null, it's that account's that goes. */
@@ -185,12 +191,31 @@ class GiftRequestAsker @Inject constructor(
         val potAddress = request.potAddress
         val me = request.account
         val payload = request.payload
+        val saved = pending(me)?.takeIf { it.owner == request.link.address }
         // the first time it was asked stays: a resume doesn't start its day over (audit 2026-12-06 L10)
-        val since = pending(me)?.takeIf { it.owner == request.link.address }?.since ?: System.currentTimeMillis()
-        setPending(Pending(account = me, owner = request.link.address, message = request.message, since = since), me)
+        val since = saved?.since ?: System.currentTimeMillis()
+        // Killed after it was handed to the network and before it was marked sent, it went out maybe: the pot's coins and
+        // history say, and a request that went is finished, not sent again for another fee (audit 2026-12-07 L9).
+        val ours = LinkedHashSet<String>()
+        saved?.sentId?.let { sentId ->
+            ours += sentId
+            when (wentOut(potAddress, sentId, since)) {
+                true -> return finish(request, sentId)
+                null -> throw GiftRequestException(Failure.BUSY) // unknown: it stays, and is looked at again next time
+                false -> Unit
+            }
+        }
+        setPending(Pending(account = me, owner = request.link.address, message = request.message, since = since, sentId = saved?.sentId), me)
         val lost = HashSet<String>()
+        // the node's refusals of each transaction: a few, then it stops (audit 2026-12-07 L11)
+        val refusals = HashMap<String, Int>()
+        // the coin tried last: tried again first, so a retry after a lost answer can't pick an equal coin and send a second
+        // request (iOS 65001a63, Desktop's audit 2026-12-07 L5)
+        var lastCoin: String? = null
         val deadline = System.currentTimeMillis() + 12 * 60_000L
         while (System.currentTimeMillis() < deadline) {
+            // first, before any `continue`: Log Out or a switch ends it (audit 2026-12-07 L11)
+            if (signedIn() != me) throw GiftRequestException(Failure.SIGNED_OUT)
             // A failed read waits and asks again: leaving K closes its connections, and that ended the wait with an error
             // (iOS 1e8a5e22, owner's tester 2026-12-06).
             val read = try {
@@ -201,12 +226,13 @@ class GiftRequestAsker @Inject constructor(
                 delay(3_000L)
                 continue
             }
+            // one of ours went in after all (an earlier try's answer lost, or the one before K closed)
+            sentAmong(read.map { it.outpoint.transactionId }, ours)?.let { return finish(request, it) }
             val coins = read.filter { GiftRequestPot.takesRequests(it) }
             if (coins.isEmpty()) {
                 setPending(null, me)
                 throw GiftRequestException(Failure.CLOSED)
             }
-            if (signedIn() != me) throw GiftRequestException(Failure.SIGNED_OUT)
             // no DAA score: no countdown worked out from 0, which read "500000:00" (audit 2026-12-06 L9)
             val daa = network.virtualDaaScore()
             if (daa == null) {
@@ -216,8 +242,9 @@ class GiftRequestAsker @Inject constructor(
             }
             val fresh = coins.filter { coinName(it) !in lost }
             // the largest coin old enough for the network: the contract asks GAP, the sequence lock the same; no later, so
-            // a bot asking at exactly GAP doesn't always get there first (audit 2026-12-05-2 M7)
-            val coin = fresh.filter { isReady(it, daa) }.maxByOrNull { it.utxoEntry.amount }
+            // a bot asking at exactly GAP doesn't always get there first (audit 2026-12-05-2 M7); equal coins (a split makes
+            // them) in a fixed order, and the one tried last first (iOS 65001a63)
+            val coin = pickCoin(fresh.filter { isReady(it, daa) }, lastCoin)
             if (coin == null) {
                 val next = readyAt(fresh.ifEmpty { coins }, daa)
                 onWait(next)
@@ -227,6 +254,10 @@ class GiftRequestAsker @Inject constructor(
             onWait(null)
             val transaction = pot.ask(coin, payload)
             val id = KaspaTransactionId.compute(transaction)
+            ours += id
+            lastCoin = coinName(coin)
+            // its id kept before it goes: a resume asks the pot about it first (audit 2026-12-07 L9)
+            setPending(Pending(account = me, owner = request.link.address, message = request.message, since = since, sentId = id), me)
             try {
                 // an answer the network already has counts as sent (iOS `acceptedTransactionId(from:)`, in CovenantNetwork.submit)
                 network.submit(transaction, escalateOrphan = false)
@@ -244,27 +275,61 @@ class GiftRequestAsker @Inject constructor(
                     delay(3_000L)
                     continue
                 }
-                if (after.none { it.outpoint.transactionId.equals(id, ignoreCase = true) }) {
-                    // the coin is still there: try it again; gone to someone else: the next one
-                    if (after.none { coinName(it) == coinName(coin) }) lost += coinName(coin)
-                    Log.w(TAG, "A request didn't go: ${e.message}")
-                    delay(3_000L)
-                    continue
+                val went = sentAmong(after.map { it.outpoint.transactionId }, ours)
+                if (went != null) return finish(request, went)
+                // the coin is still there: try it again, a few times at most; gone to someone else: the next one
+                if (after.none { coinName(it) == coinName(coin) }) {
+                    lost += coinName(coin)
+                    lastCoin = null
+                } else {
+                    val times = (refusals[id] ?: 0) + 1
+                    refusals[id] = times
+                    if (times >= MAX_REFUSALS) {
+                        // it waits for the next time K opens (iOS 65001a63 `Failure.busy`)
+                        Log.w(TAG, "A request was refused $times times: ${e.message}")
+                        throw GiftRequestException(Failure.BUSY)
+                    }
                 }
+                Log.w(TAG, "A request didn't go: ${e.message}")
+                delay(3_000L)
+                continue
             }
-            GiftRequestPhone.noteAsked(context, potAddress)
-            setPending(null, me)
-            addOwnersChat(request.link.address, me)
-            // what you asked, in their chat (iOS cbf88b2d, owner 2026-12-06); once, so not again when the countdown put it there
-            if (signedIn() == me) {
-                giftRequestChat.get().post(
-                    GiftRequestChat.askId(account = me, owner = request.link.address, message = request.message),
-                    request.link.address, request.message, System.currentTimeMillis(), isOutgoing = true,
-                )
-            }
-            return id
+            return finish(request, id)
         }
         throw GiftRequestException(Failure.BUSY)
+    }
+
+    /** A request that went out as [id]: noted, no longer pending, and in the owner's chat. */
+    private suspend fun finish(request: Prepared, id: String): String {
+        val me = request.account
+        GiftRequestPhone.noteAsked(context, request.potAddress)
+        setPending(null, me)
+        addOwnersChat(request.link.address, me)
+        val row = GiftRequestChat.askId(account = me, owner = request.link.address, message = request.message)
+        // an old failure on the same row goes: this one went (iOS bf7867f7, audit 2026-12-07 M7)
+        giftRequestChat.get().clearFailure(row, me)
+        // what you asked, in their chat (iOS cbf88b2d, owner 2026-12-06); once, so not again when the countdown put it there
+        if (signedIn() == me) {
+            giftRequestChat.get().post(row, request.link.address, request.message, System.currentTimeMillis(), isOutgoing = true)
+        }
+        return id
+    }
+
+    /**
+     * Whether the request sent as [sentId] went in (audit 2026-12-07 L9): its coin back in the pot, or the transaction in
+     * the pot's history since it was asked ([since]); null when neither could be read.
+     */
+    private suspend fun wentOut(potAddress: String, sentId: String, since: Long): Boolean? {
+        val coins = try {
+            network.coins(listOf(potAddress))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (coins != null && sentAmong(coins.map { it.outpoint.transactionId }, setOf(sentId)) != null) return true
+        val history = network.history(potAddress, HISTORY_LOOKED_AT, stopAtBlockTime = since - 10 * 60_000L)
+        return wentOutFrom(coins?.map { it.outpoint.transactionId }, history?.map { it.transactionId }, sentId)
     }
 
     /**
@@ -282,6 +347,9 @@ class GiftRequestAsker @Inject constructor(
                 val added = chats.addContact(
                     ContactEntity(id = owner, walletAddress = account, alias = null, knsName = null, publicKeyHex = null),
                     deliberate = true,
+                    // a lifted floor (the countdown's row reopened it) stays: the deleted history doesn't sync back
+                    // (audit 2026-12-07 L4)
+                    keepDeletionFloor = true,
                 )
                 if (!added) return
             }
@@ -303,8 +371,13 @@ class GiftRequestAsker @Inject constructor(
         if (running.get()) return
         val me = signedIn() ?: return
         val saved = pending(me) ?: return
+        // the asker's row in the owner's chat says it didn't go, never "Sent" (iOS bf7867f7, audit 2026-12-07 M6)
+        val row = GiftRequestChat.askId(account = me, owner = saved.owner, message = saved.message)
         if (System.currentTimeMillis() - saved.since >= DAY_MS) {
             setPending(null, me)
+            giftRequestChat.get().markFailed(
+                row, covenantText(R.string.g65_request_couldnt_go, "This request couldn't go out. Ask again from the link."), me,
+            )
             return
         }
         scope.launch {
@@ -315,7 +388,12 @@ class GiftRequestAsker @Inject constructor(
             } catch (e: Exception) {
                 // signed out, another going, or the phone's records locked: it waits for the next time; anything else (asked
                 // already, its own link, a message that can't go) has nothing left to send
-                if (!keepsPending(e)) setPending(null, me)
+                if (!keepsPending(e)) {
+                    setPending(null, me)
+                    giftRequestChat.get().markFailed(
+                        row, UserFacingError.message(e, covenantText(R.string.something_went_wrong, "Something went wrong")), me,
+                    )
+                }
                 return@launch
             }
             countdown.get().start(request)
@@ -368,14 +446,49 @@ class GiftRequestAsker @Inject constructor(
             addProperty("owner", pending.owner)
             addProperty("message", pending.message)
             addProperty("since", pending.since)
+            pending.sentId?.let { addProperty("sentId", it) }
         }.toString()
 
         internal fun decodePending(text: String?): Pending? {
             if (text.isNullOrEmpty()) return null
             return runCatching {
                 val o = JsonParser.parseString(text).asJsonObject
-                Pending(o.get("account").asString, o.get("owner").asString, o.get("message").asString, o.get("since").asLong)
+                val sentId = o.get("sentId")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+                Pending(o.get("account").asString, o.get("owner").asString, o.get("message").asString, o.get("since").asLong, sentId)
             }.getOrNull()
+        }
+
+        /** The node's refusals of one request's transaction before it stops (audit 2026-12-07 L11). */
+        internal const val MAX_REFUSALS = 3
+
+        /** How many of the pot's transactions a resume looks through for its own (audit 2026-12-07 L9). */
+        private const val HISTORY_LOOKED_AT = 1_000
+
+        /**
+         * The coin a request asks with (iOS 65001a63): of [ready], the one tried last ([lastCoin], a [coinName]) if it's
+         * still there, else the largest, equal ones in a fixed order (by outpoint), so a retry can't pick an equal coin and
+         * send a second request.
+         */
+        internal fun pickCoin(ready: List<UtxoEntry>, lastCoin: String?): UtxoEntry? {
+            if (lastCoin != null) ready.firstOrNull { coinName(it) == lastCoin }?.let { return it }
+            return ready.sortedWith(compareByDescending<UtxoEntry> { it.utxoEntry.amount }.thenBy { coinName(it) }).firstOrNull()
+        }
+
+        /** Which of [ours] is among [txIds] (a pot's coins' transactions, or its history), lowercased; null for none. */
+        internal fun sentAmong(txIds: List<String>, ours: Set<String>): String? {
+            if (ours.isEmpty()) return null
+            val wanted = ours.mapTo(HashSet()) { it.lowercase() }
+            return txIds.firstOrNull { it.lowercase() in wanted }?.lowercase()
+        }
+
+        /**
+         * Whether [sentId] went in, from the pot's coins' transactions and its history (audit 2026-12-07 L9): in either,
+         * yes; read and in neither, no; history unreadable and not among the coins, unknown (null).
+         */
+        internal fun wentOutFrom(coinTxIds: List<String>?, historyTxIds: List<String>?, sentId: String): Boolean? {
+            if (coinTxIds != null && sentAmong(coinTxIds, setOf(sentId)) != null) return true
+            if (historyTxIds == null) return null
+            return sentAmong(historyTxIds, setOf(sentId)) != null
         }
     }
 }

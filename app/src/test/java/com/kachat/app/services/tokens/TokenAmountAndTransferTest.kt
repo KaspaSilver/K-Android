@@ -126,4 +126,55 @@ class TokenAmountAndTransferTest {
         assertEquals("Received 12.50 kUSDT", PaymentPoolProtocol.tokenPaymentText("12.50", "kUSDT", isOutgoing = false))
         assertEquals("Unverified kUSDT payment", PaymentPoolProtocol.tokenUnverifiedText("kUSDT"))
     }
+
+    /**
+     * Audit 2026-12-07 L18: the id a kUSDT send expects is checked against K's own hash of the
+     * transaction it submits. A real version-1 covenant transaction with compute budgets (mainnet
+     * 400589f6, test/resources/kaspa-transactions), as [KusdtTransfer.rpcTransaction] makes it from
+     * a builder's answer: its id is the one K computes, so a node naming another is a lost answer;
+     * a builder id K's hash doesn't give is unchecked (a node's answer is taken, as before).
+     */
+    @Test
+    fun `a built covenant transaction's id is the one K computes`() {
+        val realId = "400589f6ca2247430d907511101c628bad7f5a1411ba3b1703efeb460c92fba5"
+        val tx = protowire.rpcTransaction {
+            version = 1
+            inputs.add(protowire.rpcTransactionInput {
+                previousOutpoint = protowire.rpcOutpoint { transactionId = "214b1831330e3968d90d812de4544cf563dedb50116e4f2edc96b4baec6170ac"; index = 0 }
+                signatureScript = "00"
+                computeBudget = 12
+            })
+            inputs.add(protowire.rpcTransactionInput {
+                previousOutpoint = protowire.rpcOutpoint { transactionId = "07f61cdcb88c9771cfe97328fb21cb59cd94b9388893f2e11bf048b1142f165b"; index = 1 }
+                signatureScript = "00"
+                computeBudget = 10
+            })
+            outputs.add(protowire.rpcTransactionOutput {
+                amount = 100_000_000L
+                scriptPublicKey = protowire.rpcScriptPublicKey { version = 0; scriptPublicKey = "aa20836e2e57ca5d835f0268abf325e054d2cc2bca9dff096e8be51c5d7e1b09487a87" }
+                covenant = protowire.rpcCovenantBinding { authorizingInput = 0; covenantId = "348bd2c81170f267a2a7039cbf3a6f275e80b189d6c956183ea73ff3ffde75a4" }
+            })
+            outputs.add(protowire.rpcTransactionOutput {
+                amount = 13_874_600_297L
+                scriptPublicKey = protowire.rpcScriptPublicKey { version = 0; scriptPublicKey = "20f6715174c77777115a44a6e2a1a6f868e154b7a225d4c84772e0a9a8401a55e6ac" }
+            })
+            subnetworkId = "0000000000000000000000000000000000000000"
+            payload = "6b636861743a313a6e616d653a6c6973743a6461766964"
+            storageMass = 6846
+        }
+        assertTrue(KusdtTransfer.builderIdIsLocal(realId, tx))
+        assertTrue(KusdtTransfer.builderIdIsLocal(realId.uppercase(), tx))
+        // a builder naming another id: not K's
+        assertFalse(KusdtTransfer.builderIdIsLocal("cd".repeat(32), tx))
+        // one K can't hash (an output script of another version): unchecked
+        val unhashable = tx.toBuilder()
+            .setOutputs(1, tx.getOutputs(1).toBuilder().setScriptPublicKey(protowire.rpcScriptPublicKey { version = 1; scriptPublicKey = "aa" }))
+            .build()
+        assertFalse(KusdtTransfer.builderIdIsLocal(realId, unhashable))
+        // iOS 65001a63: another id than K's is refused; K's own, or one K can't hash, isn't
+        assertTrue(KusdtTransfer.builderIdRefused("cd".repeat(32), tx))
+        assertFalse(KusdtTransfer.builderIdRefused(realId, tx))
+        assertFalse(KusdtTransfer.builderIdRefused(realId.uppercase(), tx))
+        assertFalse(KusdtTransfer.builderIdRefused("cd".repeat(32), unhashable))
+    }
 }

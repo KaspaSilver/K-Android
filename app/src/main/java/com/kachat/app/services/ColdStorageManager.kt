@@ -342,6 +342,12 @@ class ColdStorageManager @Inject constructor(
         return Result.success(address)
     }
 
+    /** Works out, off the main thread, the multisig addresses [checkQuantumAddress] looks through, so a
+     *  scan never derives them on it (audit 2026-12-07 L14). */
+    suspend fun prepareQuantumCheck() {
+        if (MultisigManager.isAvailable) multisigManager.get().prepareWatched()
+    }
+
     /** Stops watching a quantum address (its coins stay where they are on chain). Labels and
      *  hidden flags are kept by index: the ones after it move up a place with their addresses. */
     fun removeQuantumAddress(address: String, accountId: String) {

@@ -2427,7 +2427,7 @@ private fun MessageRequestsRow(count: Int, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                stringResource(R.string.message_requests),
+                stringResource(R.string.m0461_message_gift_requests),
                 color = colors.textPrimary,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -2484,7 +2484,7 @@ fun MessageRequestsScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-                title = { Text(stringResource(R.string.message_requests), color = colors.textPrimary, fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.m0461_message_gift_requests), color = colors.textPrimary, fontWeight = FontWeight.SemiBold) },
                 actions = {
                     SheetBarButton(stringResource(R.string.done), onClick = { navController.popBackStack() }, modifier = Modifier.padding(end = 12.dp))
                 },

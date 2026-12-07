@@ -163,4 +163,13 @@ class PortfolioCurrencyE0eTest {
         assertTrue(mixed[1].endsWith("\"EUR\",\"\",\"\""))
         assertTrue(mixed[2].endsWith("\"GBP\",\"\",\"\"")) // unstamped: the app's
     }
+
+    /** Audit 2026-12-07 L17: a switch to a currency with no saved price shows "--", never the old one's. */
+    @Test
+    fun `a price in another currency never stays after a switch`() {
+        assertTrue(PortfolioViewModel.keepsShownPrice("usd", "usd"))
+        assertFalse(PortfolioViewModel.keepsShownPrice("usd", "jpy"))
+        // nothing shown yet: nothing to keep
+        assertFalse(PortfolioViewModel.keepsShownPrice(null, "usd"))
+    }
 }

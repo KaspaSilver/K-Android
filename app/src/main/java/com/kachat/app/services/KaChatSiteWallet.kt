@@ -746,6 +746,9 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
                     if (b64.all { it.code < 128 && (it.isLetterOrDigit() || it in "+/=") } &&
                         (rest.firstOrNull() == '[' || rest.firstOrNull() == '{')
                     ) return true
+                    // a post with its mentions left empty, `<b64>:` (audit 2026-12-07 L27): strict
+                    // base64 only (a multiple of 4, padded), so a text like "Hello:" still signs
+                    if (rest.isEmpty() && b64.isNotEmpty() && isStrictBase64OrEmpty(b64)) return true
                 }
             }
             return false

@@ -82,7 +82,10 @@ object StartupSafety {
  */
 object SecureStores {
     private val ACCOUNT_STORES = listOf("kachat_secure_prefs", "kachat_group_secure_prefs")
-    private val ALL_STORES = ACCOUNT_STORES + listOf("nextcloud_secure_prefs", "kachat_names_secure_prefs")
+    // kachat_giftask_secure (GiftRequestPot's keys) is under the same master key, so it's removed with
+    // it, or gift requests stop working after Start Over (audit 2026-12-07 L28).
+    internal val ALL_STORES = ACCOUNT_STORES +
+        listOf("nextcloud_secure_prefs", "kachat_names_secure_prefs", "kachat_giftask_secure")
     private val accountStoresCheck = TrueOnceCache()
 
     /**

@@ -59,6 +59,25 @@ class IndexerAbsenceTest {
     }
 
     @Test
+    fun `an own send that waited for a coin is judged from when it went out (audit 2026-12-07 L2)`() {
+        val shown = now - 600_000
+        val sentAt = now - 60_000
+        assertEquals(sentAt, IndexerAbsence.ownJudgedTime(shown, sentAt))
+        assertEquals(shown, IndexerAbsence.ownJudgedTime(shown, null))
+        assertFalse(IndexerAbsence.considers(isOwn = true, blockTime = IndexerAbsence.ownJudgedTime(shown, sentAt), now = now))
+    }
+
+    @Test
+    fun `an own row takes the indexer's time only when a page could answer for one and not the other`() {
+        val shown = now - 600_000
+        assertEquals(shown + 240_000, IndexerAbsence.retimedOwnRow(shown, shown + 240_000))
+        assertNull(IndexerAbsence.retimedOwnRow(shown, shown + 60_000))
+        assertNull(IndexerAbsence.retimedOwnRow(shown, shown + 5_000))
+        assertEquals(shown - 120_000, IndexerAbsence.retimedOwnRow(shown, shown - 120_000))
+        assertNull(IndexerAbsence.retimedOwnRow(shown, null))
+    }
+
+    @Test
     fun `the first read after a room opens removes on one miss, others on the second`() {
         assertEquals(1, IndexerAbsence.missesNeeded(firstMissRemoves = true))
         assertEquals(2, IndexerAbsence.missesNeeded(firstMissRemoves = false))

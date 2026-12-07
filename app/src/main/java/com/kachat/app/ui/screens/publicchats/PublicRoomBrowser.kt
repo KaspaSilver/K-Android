@@ -299,7 +299,11 @@ private fun PublicRoomCreateInfoPage(onBack: () -> Unit, onContinue: () -> Unit,
             CreateInfoPoint(Icons.Outlined.Dns, stringResource(R.string.pf8_room_point_indexer))
             CreateInfoPoint(Icons.Outlined.NotificationsOff, stringResource(R.string.pf8_room_point_bell))
             CreateInfoPoint(Icons.Outlined.Visibility, stringResource(R.string.roomsoptin_create_point_public))
-            AskForRoomPoint(onAskForRoom)
+            // mainnet only, as Donate to K: his address is a mainnet one, which a chat refuses on testnet
+            // (iOS bf7867f7, audit 2026-12-07 L1)
+            if (!com.kachat.app.util.KaspaNetwork.isTestnet) {
+                AskForRoomPoint(onAskForRoom)
+            }
         }
         Box(
             contentAlignment = Alignment.Center,

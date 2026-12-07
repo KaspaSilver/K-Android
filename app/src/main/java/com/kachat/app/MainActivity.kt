@@ -558,8 +558,14 @@ class MainActivity : AppCompatActivity() {
             // A gift or invite of yours opened: Wallet > Kaspa Gifts (iOS b4ca4a7b, audit 2026-12-05-2 M2: on iOS it fell
             // through to a chat with "gifts"). Kept until Wallet is there to open it.
             NotificationHelper.TYPE_GIFT_OPENED -> com.kachat.app.services.covenants.GiftsRoute.pending.value = true
-            // Someone asked for a gift: Wallet > Kaspa Gifts > Gift Requests (iOS b4ca4a7b `GiftRequestRoute`).
-            NotificationHelper.TYPE_GIFT_REQUEST -> com.kachat.app.services.covenants.GiftRequestRoute.pending.value = true
+            // Someone asked for a gift: a request is a chat now, so the asker's chat opens once the pot is read, else Chats
+            // (iOS bf7867f7, audit 2026-12-07 L11). K's own notification names the asker; the push's sealed note does too.
+            NotificationHelper.TYPE_GIFT_REQUEST -> com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value =
+                com.kachat.app.services.covenants.GiftRequestChatRoute.target(
+                    asker = intent.getStringExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_ASKER),
+                    payloadHex = intent.getStringExtra("payload"),
+                    pot = intent.getStringExtra("address"),
+                ).also { intent.removeExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_ASKER) }
             "contextual", "payment", "handshake" ->
                 pendingContactId = routableContactId(intent.getStringExtra("sender"))
             // Only the blinded per-sender group id travels in a group push, and resolving it to a

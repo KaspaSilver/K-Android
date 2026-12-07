@@ -38,6 +38,12 @@ internal object ChatPollSchedule {
     /** A pass that couldn't start, or stopped because its account was left, is tried again after. */
     const val SKIPPED_PASS_RETRY_MS = 3_000L
 
+    /** A pass skipped for want of an indexer waits for one to be configured instead of
+     *  [SKIPPED_PASS_RETRY_MS]; the app leaving the front or another sign-in ends the wait too
+     *  (audit 2026-12-07 L20). */
+    fun noIndexerWaitEnds(hasIndexer: Boolean, foreground: Boolean, signInChanged: Boolean): Boolean =
+        hasIndexer || !foreground || signInChanged
+
     /**
      * This pass's window out of [ordered] (most recent first): the first [pinned] every time, then
      * [max] - [pinned] of the rest starting at [rotation]. Returns the window and the rotation to

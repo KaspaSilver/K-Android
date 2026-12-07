@@ -52,6 +52,18 @@ class ReleaseAuditWalletTest {
     }
 
     @Test
+    fun `a post's strict base64 text with empty mentions is refused (audit 2026-12-07 L27)`() {
+        assertTrue(KaChatSiteWallet.looksLikeKaPostAction("aGVsbG8gd29ybGQ=:"))
+        assertTrue(KaChatSiteWallet.looksLikeKaPostAction("aGk=:  "))
+        assertTrue(KaChatSiteWallet.looksLikeKaPostAction("  aGk=:\n"))
+        // not strict base64: ordinary texts still sign
+        assertFalse(KaChatSiteWallet.looksLikeKaPostAction("Hello:"))
+        assertFalse(KaChatSiteWallet.looksLikeKaPostAction("aGk:"))
+        assertFalse(KaChatSiteWallet.looksLikeKaPostAction(":"))
+        assertFalse(KaChatSiteWallet.looksLikeKaPostAction("a=b=:"))
+    }
+
+    @Test
     fun `ordinary texts and Kasshi's own challenge still sign`() {
         val challenge = "Sign this message to authenticate with KasShi.\n\nAddress: kaspa:qabc\nTimestamp: 1800000000000\nNonce: 9f2c4a7e1b3d5f60"
         assertFalse(KaChatSiteWallet.looksLikeKaPostAction(challenge))

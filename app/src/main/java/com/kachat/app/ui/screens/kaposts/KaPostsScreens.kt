@@ -747,6 +747,20 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
         // Profile on such a network: Settings and the bell where they always are (iOS 1756bbed `KaPostsUnavailableProfile`),
         // the backup reminder and Log Out (iOS f5def5c8, audit 2026-12-05 L21: Profile is the only place for them)
         var showAllNotifications by remember { mutableStateOf(false) }
+        // A push naming no post, or a wallet row asking for the bell, opens it here too, as on the
+        // full profile below: with no KaPost indexer that one is never shown, so the route stayed
+        // set (audit 2026-12-07 L32).
+        if (navController != null) {
+            val routePending by NotificationsRoute.pending.collectAsState()
+            val kaPostsPending by KaPostsDeepLink.pendingOpenNotifications.collectAsState()
+            LaunchedEffect(routePending, kaPostsPending) {
+                if (routePending || kaPostsPending) {
+                    NotificationsRoute.pending.value = false
+                    KaPostsDeepLink.pendingOpenNotifications.value = false
+                    showAllNotifications = true
+                }
+            }
+        }
         var showLogOutConfirm by remember { mutableStateOf(false) }
         val profileContext = LocalContext.current
         val profileWalletViewModel: WalletViewModel = hiltViewModel(
@@ -837,6 +851,9 @@ private fun KaPostsFeedScreen(
     val scope = rememberCoroutineScope()
     /** Profile's bell: every notification, KaPost's and the wallet's, in one sheet (iOS 148a5331). */
     var showAllNotifications by remember { mutableStateOf(false) }
+    /** Profile's Share Profile sheet, beside the title (iOS `showShareProfile`): here so a route can close it
+     *  (iOS bf7867f7, audit 2026-12-07 L16). */
+    var showTitleShare by remember { mutableStateOf(false) }
     if (rootMode == KaPostsRootMode.MY_PROFILE) {
         // A push that names no post, or a wallet notification's tap, opens the bell
         // (iOS 148a5331 `NotificationsRoute.pending` / `.openAllNotifications`).
@@ -846,6 +863,9 @@ private fun KaPostsFeedScreen(
             if (routePending || kaPostsPending) {
                 NotificationsRoute.pending.value = false
                 KaPostsDeepLink.pendingOpenNotifications.value = false
+                // Share Profile up: it goes first, or the bell opened behind it (iOS bf7867f7 `openBellFromRoute`,
+                // audit 2026-12-07 L16). Edit Profile is a page on Profile's stack, which the route pops.
+                showTitleShare = false
                 showAllNotifications = true
             }
         }
@@ -1322,9 +1342,15 @@ private fun KaPostsFeedScreen(
             closeAllCovers()
         }
     }
-    LaunchedEffect(deepLinkTxId, handlesDeepLinks) {
+    // A feed composer up: a post, a profile or Scheduled asked for waits for it to close, and a compose link waiting
+    // opens first, as iOS's `composerClosed` takes them (iOS bf7867f7 `composerFreeForLink`, audit 2026-12-07 M14).
+    // Opened then, it came up under the composer, out of sight.
+    val composeLinkWaiting = KaPostsDeepLink.pendingComposeText.collectAsState().value != null
+    val composerFreeForLink = !showComposer && quoteTarget == null && replyComposerTarget == null && !composeLinkWaiting
+    LaunchedEffect(deepLinkTxId, handlesDeepLinks, composerFreeForLink) {
         if (!handlesDeepLinks) return@LaunchedEffect
         val txId = deepLinkTxId ?: return@LaunchedEffect
+        if (txId.isNotEmpty() && !composerFreeForLink) return@LaunchedEffect
         val focusReplyTxId = KaPostsDeepLink.pendingFocusReplyTxId.value
         KaPostsDeepLink.pendingPostTxId.value = null
         KaPostsDeepLink.pendingFocusReplyTxId.value = null
@@ -1360,9 +1386,11 @@ private fun KaPostsFeedScreen(
     // Someone's profile from outside the feed - a profile link, or View Profile on a public chat
     // member - opens over the feed (iOS KaPosts `.openKaPostsProfile`).
     val pendingProfileAddress by KaPostsDeepLink.pendingProfileAddress.collectAsState()
-    LaunchedEffect(pendingProfileAddress, handlesDeepLinks) {
+    LaunchedEffect(pendingProfileAddress, handlesDeepLinks, composerFreeForLink) {
         if (!handlesDeepLinks) return@LaunchedEffect
         val address = pendingProfileAddress ?: return@LaunchedEffect
+        // waits for a feed composer to close, as a post does (iOS bf7867f7, audit 2026-12-07 M14)
+        if (!composerFreeForLink) return@LaunchedEffect
         KaPostsDeepLink.pendingProfileAddress.value = null
         closeAllCovers()
         viewModel.openPosterProfile(address, null)
@@ -1371,8 +1399,10 @@ private fun KaPostsFeedScreen(
     // The scheduled-post reminder tapped: the Scheduled list, which sends what is due as it
     // opens (iOS KaPostsView `pendingOpenScheduled` -> `menuSheet = .scheduled`).
     val pendingOpenScheduled by KaPostsDeepLink.pendingOpenScheduled.collectAsState()
-    LaunchedEffect(pendingOpenScheduled, handlesDeepLinks) {
+    LaunchedEffect(pendingOpenScheduled, handlesDeepLinks, composerFreeForLink) {
         if (!handlesDeepLinks || !pendingOpenScheduled) return@LaunchedEffect
+        // waits for a feed composer too, then closes a thread first (iOS bf7867f7, audit 2026-12-07 M14, L15)
+        if (!composerFreeForLink) return@LaunchedEffect
         KaPostsDeepLink.pendingOpenScheduled.value = false
         closeAllCovers()
         showScheduled = true
@@ -1380,8 +1410,24 @@ private fun KaPostsFeedScreen(
 
     // A tab tapped on the dock, or on its copy over one of these screens (KaPostsDock), or something
     // opened from outside: every full-screen KaPosts screen closes, so the tab is what shows.
+    // A composer up saves what's written to Drafts and closes first (iOS bf7867f7, audit 2026-12-07 M13). On Profile,
+    // the bell and Share Profile go too: the route switched tabs under them, and the tap seemed to do nothing; the
+    // bell's own route keeps them to its LaunchedEffect above (L16).
     LaunchedEffect(Unit) {
-        KaPostsDock.closeCovers.collect { closeAllCovers() }
+        KaPostsDock.closeCovers.collect {
+            KaPostComposerDrafts.keepAll()
+            closeAllCovers()
+            if (rootMode == KaPostsRootMode.MY_PROFILE) {
+                showAllNotifications = false
+                showTitleShare = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        KaPostsDock.closeCoversKeepingBell.collect {
+            KaPostComposerDrafts.keepAll()
+            closeAllCovers()
+        }
     }
 
     // The repost icon's plain tap only reaches here for a post with no txid yet (on-chain posts
@@ -1407,7 +1453,6 @@ private fun KaPostsFeedScreen(
                     // Settings top right (iOS 1de489f0, owner 2026-12-03: it left the dock for Posts).
                     // Switching accounts is a hold on the dock's Profile; Edit Profile and Log Out stay
                     // under your name.
-                    var showTitleShare by remember { mutableStateOf(false) }
                     val myAddress = viewModel.myAddress() ?: ""
                     KaPostsOverlayStatusBar(
                         leading = { AllNotificationsBell(onClick = { showAllNotifications = true }) },
@@ -4345,6 +4390,29 @@ fun KaPostComposerDialog(
                 question = com.kachat.app.ui.components.PanelMenu.Question(closeContext.getString(R.string.kpui_save_this_post), ""),
             )
         } else onDismiss()
+    }
+
+    // A route closing Posts' screens takes this composer with them: what's written goes to Drafts, as Save Draft
+    // would; an edit (no Save Draft) is dropped, as its X does (iOS bf7867f7 `kaPostsComposersKeepDrafts`, audit
+    // 2026-12-07 M13).
+    val keepDraftOnRoute = onSaveDraft != null && !editingScheduled
+    val currentOnSaveDraft by rememberUpdatedState(onSaveDraft)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    if (keepDraftOnRoute) {
+        DisposableEffect(Unit) {
+            val keeper = KaPostComposerDrafts.Keeper {
+                val hasContent = (listOf(KaPostComposerChallenge.postBody(text.text, attachedChallenge)) + threadSegments).any { it.isNotBlank() }
+                if (hasContent) {
+                    currentOnSaveDraft?.invoke(
+                        if (attachedChallenge == null) text.text else KaPostComposerChallenge.postBody(text.text, attachedChallenge),
+                        threadSegments,
+                    )
+                }
+                currentOnDismiss()
+            }
+            KaPostComposerDrafts.register(keeper)
+            onDispose { KaPostComposerDrafts.unregister(keeper) }
+        }
     }
 
     // The editor is what this screen is for: it takes focus as it appears (iOS isFocused = true).

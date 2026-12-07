@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gift requests (iOS bf7867f7, 65001a63; audit 2026-12-07). Verbatim from iOS. -->
+<resources>
+    <string name="g65_help_what_you_see">Cada pedido chega às Conversas como uma mensagem de quem pediu, com o que escreveu. Cada um é assinado pelo endereço que indica, então ninguém pode pedir em nome de outra pessoa. Uma linha nele ajuda você a decidir: Conta nova, o nome de usuário e Já pediu antes quando a mesma pessoa ou o mesmo telefone pediu antes.</string>
+    <string name="g65_help_gifting">Toque em Enviar um presente no pedido, escolha de qual dos seus endereços sai e quanto, depois deslize para cima para enviar. Ele aparece na sua conversa com a pessoa. Ou toque em Ignorar: ela não é avisada, e você ainda pode enviar Kaspa depois.</string>
+    <string name="g65_request_couldnt_go">Este pedido não pôde ser enviado. Peça de novo pelo link.</string>
+</resources>

@@ -213,13 +213,13 @@ fun WalletScreen(
         showNotifications = false
         openToken = null
         if (wasPushed) delay(500L)
-        // nothing waits after this: taking the route ends this effect
-        val route = when {
-            com.kachat.app.services.covenants.GiftRequestRoute.pending.compareAndSet(true, false) -> WalletRoutes.GIFT_REQUESTS
-            com.kachat.app.services.covenants.GiftsRoute.pending.compareAndSet(true, false) -> WalletRoutes.GIFTS
-            else -> null
+        // nothing waits after this: taking the route ends this effect. Both taken in one pass, Gift Requests over
+        // Kaspa Gifts: taken one at a time, the second's pop in the shell closed the first's screen (audit 2026-12-07 L31).
+        val gifts = com.kachat.app.services.covenants.GiftsRoute.pending.compareAndSet(true, false)
+        val requests = com.kachat.app.services.covenants.GiftRequestRoute.pending.compareAndSet(true, false)
+        for (route in WalletRoutes.giftRoutesToOpen(gifts = gifts, requests = requests)) {
+            navController.navigate(route) { launchSingleTop = true }
         }
-        if (route != null) navController.navigate(route) { launchSingleTop = true }
     }
 
     // Pull to refresh (iOS 5b7c772c `scanAndRefresh`, audit #18): the balances are read first and

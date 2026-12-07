@@ -634,6 +634,10 @@ class ColdStorageViewModel @Inject constructor(
     /** The address in a scanned or pasted text, when [accountId] can add it (iOS e36493c5). */
     fun checkQuantumAddress(accountId: String, text: String): Result<String> = coldStorageManager.checkQuantumAddress(text, accountId)
 
+    /** When the add sheet opens: the multisig addresses that check looks through, worked out off the main
+     *  thread before the first scan (audit 2026-12-07 L14). */
+    suspend fun prepareQuantumCheck() = coldStorageManager.prepareQuantumCheck()
+
     /** Adds a scanned or pasted KCC-3 address by name; the error's message is the localized reason. */
     fun addQuantumAddress(accountId: String, text: String, label: String): Result<ColdStorageManager.ColdQuantumAddress> {
         val result = coldStorageManager.addQuantumAddress(text, label, accountId)

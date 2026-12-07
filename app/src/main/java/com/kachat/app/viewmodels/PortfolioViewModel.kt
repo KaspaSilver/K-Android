@@ -269,6 +269,10 @@ class PortfolioViewModel @Inject constructor(
     private val _currentPriceUsd = MutableStateFlow<Double?>(null)
     val currentPriceUsd: StateFlow<Double?> = _currentPriceUsd.asStateFlow()
 
+    /** The currency [_currentPriceUsd] (and [_priceChange24h]) is in, like [SevenDaySeries.currency]
+     *  (audit 2026-12-07 L17). Declared before the init block, which sets it. */
+    private var priceCurrency: String? = null
+
     /** KAS price's percent change over the last 24 hours, from CoinGecko's own rolling 24h
      *  figure (not derived from [priceHistory], which is a chart-range the user can toggle) —
      *  shown next to the price in [PortfolioSummaryCard]. Null while unavailable rather than 0,
@@ -464,6 +468,7 @@ class PortfolioViewModel @Inject constructor(
             if (result != null) {
                 _currentPriceUsd.value = result.price
                 _priceChange24h.value = result.change24hPercent
+                priceCurrency = currencyCode
                 retryBackoffMillis = INITIAL_RETRY_BACKOFF_MILLIS
             } else {
                 scheduleRetry()
@@ -511,9 +516,16 @@ class PortfolioViewModel @Inject constructor(
         // currency, so it's never worse than what's on screen (and clears a stale currency's
         // number after a currency switch, since the key is per-currency).
         val persisted = repository.readPersistedPrice(currencyCode)
-        persisted?.let {
-            _currentPriceUsd.value = it.price
-            _priceChange24h.value = it.change24hPercent
+        if (persisted != null) {
+            _currentPriceUsd.value = persisted.price
+            _priceChange24h.value = persisted.change24hPercent
+            priceCurrency = currencyCode
+        } else if (!keepsShownPrice(priceCurrency, currencyCode)) {
+            // none saved for the new currency: "--" until its fetch lands, never the old currency's
+            // price under the new symbol, as the 7-day series is (audit 2026-12-07 L17)
+            _currentPriceUsd.value = null
+            _priceChange24h.value = null
+            priceCurrency = currencyCode
         }
         val priceIsFresh = persisted != null &&
             System.currentTimeMillis() - persisted.fetchedAtMillis < PortfolioRepository.CURRENT_PRICE_FRESH_MILLIS
@@ -525,6 +537,7 @@ class PortfolioViewModel @Inject constructor(
             if (result != null) {
                 _currentPriceUsd.value = result.price
                 _priceChange24h.value = result.change24hPercent
+                priceCurrency = currencyCode
                 retryBackoffMillis = INITIAL_RETRY_BACKOFF_MILLIS
             } else {
                 scheduleRetry()
@@ -908,6 +921,12 @@ class PortfolioViewModel @Inject constructor(
     }
 
     companion object {
+        /** The flipped pair's live price, else the newest point of its series: the chart could be drawn while the price
+         *  read kept failing (CoinGecko's rate limit), and the big number sat on "—" above it (iOS bf7867f7
+         *  `chartCurrentPrice`, owner 2026-12-07). */
+        fun alternatePriceOrNewestPoint(live: Double?, history: List<Pair<Long, Double>>): Double? =
+            live ?: history.lastOrNull()?.second
+
         /** KAS to sompi for a manual entry or CSV row, or null for NaN, infinity, a negative or
          *  an out-of-range amount - which used to overflow or throw (iOS 1f129d6). Capped at
          *  [com.kachat.app.util.KaspaUnit.MAX_TYPED_SOMPI] (a little above the supply), so no
@@ -945,6 +964,11 @@ class PortfolioViewModel @Inject constructor(
         private const val CHART_STALE_MILLIS = 15 * 60 * 1000L
 
         internal fun isChartStale(lastRefreshAt: Long, now: Long): Boolean = now - lastRefreshAt > CHART_STALE_MILLIS
+
+        /** Whether the price on screen stays while a refresh in [currencyCode] with none saved for it
+         *  runs: only when it is already in that currency ([shownCurrency]); after a switch it's
+         *  cleared, never multiplied under the new symbol (audit 2026-12-07 L17). */
+        internal fun keepsShownPrice(shownCurrency: String?, currencyCode: String): Boolean = shownCurrency == currencyCode
 
         /**
          * The Wallet card's percentage: the live 24 h figure where that's the range, since the line

@@ -1122,18 +1122,36 @@ class GroupRepository @Inject constructor(
             val available = walletService.balance.value
             if (available < required) throw IllegalStateException("Insufficient funds: Needed $required, have $available")
         }
-        // After the group messages sent before it (audit 2026-12-05 L10); that, and the work above,
-        // took a while: never this account's parts in another's group (iOS f5def5c8, audit M5).
-        waitForShownSends()
-        refuseIfAccountChanged(owner ?: walletAddress)
+        // Sealed and shown at its turn, after the group messages sent before it (audit 2026-12-05
+        // L10), and sent once theirs have gone out - the turn is let go before the network
+        // (iOS f5def5c8, audit 2026-12-07 M1). [mine] is released however this ends.
+        val mine = kotlinx.coroutines.CompletableDeferred<Unit>()
+        try {
+            val (sealed, before) = shownSends.withLock {
+                // the work above took a while: never this account's parts in another's group (iOS f5def5c8, audit M5)
+                refuseIfAccountChanged(owner ?: walletAddress)
+                val sealed = sealAndShowGroupMediaParts(contents, groupId, walletAddress)
+                val before = shownSubmitTail
+                shownSubmitTail = mine
+                sealed to before
+            }
+            before?.await()
+            return submitShownGroupMediaParts(sealed, walletAddress)
+        } finally {
+            mine.complete(Unit)
+        }
+    }
+
+    /** One part of a group long note or photo, sealed and on screen as pending, not yet sent. */
+    private class SealedGroupPart(val pendingId: String, val entity: GroupMessageEntity, val payload: String)
+
+    /** Every part sealed under its own msg_id, and on screen as pending, a millisecond apart. */
+    private suspend fun sealAndShowGroupMediaParts(contents: List<String>, groupId: String, walletAddress: String): List<SealedGroupPart> {
         val privateKey = walletManager.getPrivateKeyBytes()
         val senderXOnlyPub = Schnorr.publicKeyXOnly(privateKey)
         val senderId = GroupCipher.deriveSenderId(walletAddress)
         val start = System.currentTimeMillis()
-
-        // Every part sealed under its own msg_id, and on screen as pending, a millisecond apart.
-        class Sealed(val pendingId: String, val entity: GroupMessageEntity, val payload: String)
-        val sealed = ArrayList<Sealed>()
+        val sealed = ArrayList<SealedGroupPart>()
         for ((offset, content) in contents.withIndex()) {
             val (bag, counter) = groupSecretStore.reserveNextCounter(walletAddress, groupId)
                 ?: throw IllegalStateException("Missing group secrets - try rejoining this group.")
@@ -1151,9 +1169,14 @@ class GroupRepository @Inject constructor(
                 contentEncryptedHex = ciphertext.toHexString(), blockTimestamp = start + offset, isOutgoing = true, deliveryStatus = "pending"
             )
             database.groupDao().insertMessage(entity)
-            sealed.add(Sealed(pendingId, entity, payloadString))
+            sealed.add(SealedGroupPart(pendingId, entity, payloadString))
         }
+        return sealed
+    }
 
+    /** The sealed parts sent one after another, each spending the previous one's change; the first
+     *  that fails stops the rest, marked failed too. The first part's txId. */
+    private suspend fun submitShownGroupMediaParts(sealed: List<SealedGroupPart>, walletAddress: String): String {
         var firstTxId = ""
         for ((offset, part) in sealed.withIndex()) {
             try {
@@ -1198,22 +1221,41 @@ class GroupRepository @Inject constructor(
      *  kept). Goes out in the order it was sent, after the ones before it ([shownSends]). */
     suspend fun sendGroupMessage(text: String, groupId: String, feeRateOverride: Long? = null, owner: String? = null): String {
         val from = owner ?: walletManager.getAddress()
-        return shownSends.withLock {
-            sealAndSendGroupMessage(text, groupId, from, retryOfTxId = null, feeRateOverride = feeRateOverride)
+        // The turn covers the sealing and the pending bubble only, never the network: one slow
+        // submit held up every group's next bubble, and the reactions and edits behind it (audit
+        // 2026-12-07 M1, iOS f5def5c8 `sendShownGroupMessage`). It goes out after the ones sealed
+        // before it, as iOS's serial send queue keeps them. [mine] is released however this ends.
+        val mine = kotlinx.coroutines.CompletableDeferred<Unit>()
+        try {
+            val (shown, before) = shownSends.withLock {
+                val shown = sealAndShowGroupMessage(text, groupId, from, retryOfTxId = null)
+                val before = shownSubmitTail
+                shownSubmitTail = mine
+                shown to before
+            }
+            before?.await()
+            return submitShownGroupMessage(shown, groupId, from, feeRateOverride)
+        } finally {
+            mine.complete(Unit)
         }
     }
 
     /**
-     * The group messages sent from the chat (texts, photos, voice notes), one at a time in the
-     * order they were sent: whatever waits before one is sealed, the next never overtakes it. The
-     * long notes, reactions and edits sent after one wait for it ([waitForShownSends]). Fair, so
-     * first come, first served (iOS f5def5c8 `shownSends`, audit 2026-12-05 L10).
+     * The group messages sent from the chat (texts, photos, voice notes) are sealed and shown one at
+     * a time in the order they were sent: whatever waits before one is sealed, the next never
+     * overtakes it. Fair, so first come, first served (iOS f5def5c8 `shownSends`, audit 2026-12-05
+     * L10). Held for the sealing and the pending insert only (audit 2026-12-07 M1).
      */
     private val shownSends = kotlinx.coroutines.sync.Mutex()
 
-    /** Once every group message sent before now has gone out, or failed (iOS f5def5c8). */
+    /** The submit of the newest shown send, done when it went out or failed; each send's submit
+     *  waits for the one sealed before it. Read and replaced only under [shownSends]. */
+    private var shownSubmitTail: kotlinx.coroutines.Deferred<Unit>? = null
+
+    /** Once every group message sent before now has gone out, or failed (iOS f5def5c8). Reactions
+     *  and edits call it after their optimistic write, never before (audit 2026-12-07 M1). */
     private suspend fun waitForShownSends() {
-        shownSends.withLock { }
+        shownSends.withLock { shownSubmitTail }?.await()
     }
 
     /** Group rows being resent right now ("wallet|txId"), so a second Retry tap does nothing
@@ -1318,6 +1360,16 @@ class GroupRepository @Inject constructor(
      * reused. [walletAddress] is the account the send was made in.
      */
     private suspend fun sealAndSendGroupMessage(text: String, groupId: String, walletAddress: String, retryOfTxId: String?, feeRateOverride: Long?): String {
+        val shown = sealAndShowGroupMessage(text, groupId, walletAddress, retryOfTxId)
+        return submitShownGroupMessage(shown, groupId, walletAddress, feeRateOverride)
+    }
+
+    /** A group message sealed and on screen as pending ([pendingId]), not yet sent. */
+    private class ShownGroupMessage(val pendingId: String, val sealed: SealedGroupMessage, val nowMs: Long)
+
+    /** The first half of [sealAndSendGroupMessage]: sealed, and the pending row in place - all a
+     *  [shownSends] turn covers (audit 2026-12-07 M1). */
+    private suspend fun sealAndShowGroupMessage(text: String, groupId: String, walletAddress: String, retryOfTxId: String?): ShownGroupMessage {
         // A new message that wasn't sealed was neither sent nor kept: the composer can have it
         // back (iOS f5def5c8 `NotSealedError`, audit 2026-12-05 L9). A Retry's row stays as it was.
         val sealed = try {
@@ -1332,7 +1384,6 @@ class GroupRepository @Inject constructor(
         val senderId = sealed.senderId
         val msgId = sealed.msgId
         val ciphertext = sealed.ciphertext
-        val payloadString = sealed.payloadString
 
         val nowMs = System.currentTimeMillis()
         val pendingId: String
@@ -1354,8 +1405,20 @@ class GroupRepository @Inject constructor(
                 )
             )
         }
+        return ShownGroupMessage(pendingId, sealed, nowMs)
+    }
+
+    /** The second half of [sealAndSendGroupMessage]: sent, then the pending row swapped for the
+     *  real one, or marked failed / Not confirmed. */
+    private suspend fun submitShownGroupMessage(shown: ShownGroupMessage, groupId: String, walletAddress: String, feeRateOverride: Long?): String {
+        val pendingId = shown.pendingId
+        val nowMs = shown.nowMs
+        val bag = shown.sealed.bag
+        val senderId = shown.sealed.senderId
+        val msgId = shown.sealed.msgId
+        val ciphertext = shown.sealed.ciphertext
         try {
-            val txId = sendSelfStash(walletAddress, payloadString, feeRateOverride)
+            val txId = sendSelfStash(walletAddress, shown.sealed.payloadString, feeRateOverride)
             database.groupDao().deleteMessage(pendingId, walletAddress)
             database.groupDao().insertMessage(
                 GroupMessageEntity(
@@ -1388,26 +1451,10 @@ class GroupRepository @Inject constructor(
      */
     suspend fun sendGroupReaction(targetTxId: String, groupId: String, emoji: String, action: String) {
         val walletAddress = walletManager.getAddress()
-        // after the group messages sent before it (iOS f5def5c8, audit 2026-12-05 L10), never
-        // from an account switched to meanwhile
-        waitForShownSends()
-        refuseIfAccountChanged(walletAddress)
         database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
-        // Reserve the next counter BEFORE building/sending, atomically against every other send
-        // (GroupSecretStore.reserveNextCounter): a msg_id must never be reused, even if the send
-        // itself later fails, and the bag it returns is the one to encrypt under.
-        val (bag, counter) = groupSecretStore.reserveNextCounter(walletAddress, groupId)
-            ?: throw IllegalStateException("Missing group secrets - try rejoining this group.")
 
-        val groupIdBytes = groupId.hexToByteArray()
-        val groupRootEpoch = bag.groupRootEpoch.hexToByteArray()
-        val blindingKey = bag.blindingKey.hexToByteArray()
-        val deviceId = bag.deviceId.hexToByteArray()
-        val privateKey = walletManager.getPrivateKeyBytes()
-        val senderXOnlyPub = Schnorr.publicKeyXOnly(privateKey)
-        val senderId = GroupCipher.deriveSenderId(walletAddress)
-        val payload = MessageReaction.encode(targetTxId, emoji, action)
-
+        // Written at once, before waiting for the group messages sent before it: the pill no longer
+        // waits on their network submit (audit 2026-12-07 M1).
         if (action == "add") {
             // Optimistically pending (no icon) - flips to sent (green checkmark) on submit below, or
             // failed (red error + Retry) in the catch.
@@ -1421,13 +1468,51 @@ class GroupRepository @Inject constructor(
         } else {
             database.reactionDao().deleteReaction(targetTxId, walletAddress, walletAddress)
         }
+        suspend fun markFailed() {
+            // Flag failed so the pill shows the red error icon and a Retry appears under the message.
+            // A failed "remove" restores the optimistically-deleted reaction (marked failed) so it
+            // isn't silently lost; Retry re-attempts the change.
+            database.reactionDao().upsertReaction(
+                ReactionEntity(
+                    targetTxId = targetTxId, walletAddress = walletAddress, reactorAddress = walletAddress,
+                    emoji = emoji, reactionTxId = null, blockTimestamp = System.currentTimeMillis(), groupId = groupId,
+                    deliveryStatus = "failed", failedAction = action
+                )
+            )
+        }
 
-        val msgId = GroupCipher.buildMsgId(deviceId, counter)
-        val ciphertext = GroupCipher.encryptMessage(payload, groupRootEpoch, groupIdBytes, bag.currentEpoch, senderId, msgId)
-        val aad = GroupCipher.buildMessageAAD(groupIdBytes, bag.currentEpoch, senderId, msgId)
-        val signature = GroupCipher.sign(GroupCipher.buildMessageSigningPayload(aad, ciphertext), privateKey)
-        val blindedGroupId = GroupCipher.deriveBlindedGroupId(blindingKey, senderXOnlyPub)
-        val payloadString = GroupCipher.buildGroupMessagePayload(blindedGroupId, bag.currentEpoch, senderId, senderXOnlyPub, msgId, ciphertext, signature)
+        val payloadString = try {
+            // after the group messages sent before it (iOS f5def5c8, audit 2026-12-05 L10), never
+            // from an account switched to meanwhile
+            waitForShownSends()
+            refuseIfAccountChanged(walletAddress)
+            // Reserve the next counter BEFORE building/sending, atomically against every other send
+            // (GroupSecretStore.reserveNextCounter): a msg_id must never be reused, even if the send
+            // itself later fails, and the bag it returns is the one to encrypt under.
+            val (bag, counter) = groupSecretStore.reserveNextCounter(walletAddress, groupId)
+                ?: throw IllegalStateException("Missing group secrets - try rejoining this group.")
+
+            val groupIdBytes = groupId.hexToByteArray()
+            val groupRootEpoch = bag.groupRootEpoch.hexToByteArray()
+            val blindingKey = bag.blindingKey.hexToByteArray()
+            val deviceId = bag.deviceId.hexToByteArray()
+            val privateKey = walletManager.getPrivateKeyBytes()
+            val senderXOnlyPub = Schnorr.publicKeyXOnly(privateKey)
+            val senderId = GroupCipher.deriveSenderId(walletAddress)
+            val payload = MessageReaction.encode(targetTxId, emoji, action)
+
+            val msgId = GroupCipher.buildMsgId(deviceId, counter)
+            val ciphertext = GroupCipher.encryptMessage(payload, groupRootEpoch, groupIdBytes, bag.currentEpoch, senderId, msgId)
+            val aad = GroupCipher.buildMessageAAD(groupIdBytes, bag.currentEpoch, senderId, msgId)
+            val signature = GroupCipher.sign(GroupCipher.buildMessageSigningPayload(aad, ciphertext), privateKey)
+            val blindedGroupId = GroupCipher.deriveBlindedGroupId(blindingKey, senderXOnlyPub)
+            GroupCipher.buildGroupMessagePayload(blindedGroupId, bag.currentEpoch, senderId, senderXOnlyPub, msgId, ciphertext, signature)
+        } catch (e: Exception) {
+            // Nothing went out (refused after a switch, no secrets): failed, with Retry, rather
+            // than left pending by the write above (audit 2026-12-07 M1).
+            withContext(kotlinx.coroutines.NonCancellable) { markFailed() }
+            throw e
+        }
 
         try {
             val txId = sendSelfStash(walletAddress, payloadString)
@@ -1445,16 +1530,7 @@ class GroupRepository @Inject constructor(
             // Signed in as someone else now: nothing more of this reaction is written.
             throw e
         } catch (e: Exception) {
-            // Flag failed so the pill shows the red error icon and a Retry appears under the message.
-            // A failed "remove" restores the optimistically-deleted reaction (marked failed) so it
-            // isn't silently lost; Retry re-attempts the change.
-            database.reactionDao().upsertReaction(
-                ReactionEntity(
-                    targetTxId = targetTxId, walletAddress = walletAddress, reactorAddress = walletAddress,
-                    emoji = emoji, reactionTxId = null, blockTimestamp = System.currentTimeMillis(), groupId = groupId,
-                    deliveryStatus = "failed", failedAction = action
-                )
-            )
+            markFailed()
             throw e
         }
     }
@@ -1468,27 +1544,9 @@ class GroupRepository @Inject constructor(
         val clean = text.trim()
         if (clean.isEmpty()) return
         val walletAddress = walletManager.getAddress()
-        // after the group messages sent before it (iOS f5def5c8, audit 2026-12-05 L10), never
-        // from an account switched to meanwhile
-        waitForShownSends()
-        refuseIfAccountChanged(walletAddress)
         database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
         // only a message of this very group (iOS 7d1617b9, audit 2026-12-04 H2)
         if (database.groupDao().getMessage(targetTxId, walletAddress).let { it != null && it.groupId != groupId }) return
-        // Reserve the next counter BEFORE building/sending, atomically against every other send
-        // (GroupSecretStore.reserveNextCounter): a msg_id must never be reused, even if the send
-        // itself later fails, and the bag it returns is the one to encrypt under.
-        val (bag, counter) = groupSecretStore.reserveNextCounter(walletAddress, groupId)
-            ?: throw IllegalStateException("Missing group secrets - try rejoining this group.")
-
-        val groupIdBytes = groupId.hexToByteArray()
-        val groupRootEpoch = bag.groupRootEpoch.hexToByteArray()
-        val blindingKey = bag.blindingKey.hexToByteArray()
-        val deviceId = bag.deviceId.hexToByteArray()
-        val privateKey = walletManager.getPrivateKeyBytes()
-        val senderXOnlyPub = Schnorr.publicKeyXOnly(privateKey)
-        val senderId = GroupCipher.deriveSenderId(walletAddress)
-        val payload = com.kachat.app.util.MessageEdit.encode(targetTxId, clean)
         val now = System.currentTimeMillis()
 
         suspend fun storeEdit(editTxId: String?, deliveryStatus: String) {
@@ -1500,14 +1558,41 @@ class GroupRepository @Inject constructor(
                 )
             )
         }
+        // Shown at once, before waiting for the group messages sent before it: the edit no longer
+        // waits on their network submit (audit 2026-12-07 M1).
         storeEdit(null, "pending")
 
-        val msgId = GroupCipher.buildMsgId(deviceId, counter)
-        val ciphertext = GroupCipher.encryptMessage(payload, groupRootEpoch, groupIdBytes, bag.currentEpoch, senderId, msgId)
-        val aad = GroupCipher.buildMessageAAD(groupIdBytes, bag.currentEpoch, senderId, msgId)
-        val signature = GroupCipher.sign(GroupCipher.buildMessageSigningPayload(aad, ciphertext), privateKey)
-        val blindedGroupId = GroupCipher.deriveBlindedGroupId(blindingKey, senderXOnlyPub)
-        val payloadString = GroupCipher.buildGroupMessagePayload(blindedGroupId, bag.currentEpoch, senderId, senderXOnlyPub, msgId, ciphertext, signature)
+        val payloadString = try {
+            // after the group messages sent before it (iOS f5def5c8, audit 2026-12-05 L10), never
+            // from an account switched to meanwhile
+            waitForShownSends()
+            refuseIfAccountChanged(walletAddress)
+            // Reserve the next counter BEFORE building/sending, atomically against every other send
+            // (GroupSecretStore.reserveNextCounter): a msg_id must never be reused, even if the send
+            // itself later fails, and the bag it returns is the one to encrypt under.
+            val (bag, counter) = groupSecretStore.reserveNextCounter(walletAddress, groupId)
+                ?: throw IllegalStateException("Missing group secrets - try rejoining this group.")
+
+            val groupIdBytes = groupId.hexToByteArray()
+            val groupRootEpoch = bag.groupRootEpoch.hexToByteArray()
+            val blindingKey = bag.blindingKey.hexToByteArray()
+            val deviceId = bag.deviceId.hexToByteArray()
+            val privateKey = walletManager.getPrivateKeyBytes()
+            val senderXOnlyPub = Schnorr.publicKeyXOnly(privateKey)
+            val senderId = GroupCipher.deriveSenderId(walletAddress)
+            val payload = com.kachat.app.util.MessageEdit.encode(targetTxId, clean)
+
+            val msgId = GroupCipher.buildMsgId(deviceId, counter)
+            val ciphertext = GroupCipher.encryptMessage(payload, groupRootEpoch, groupIdBytes, bag.currentEpoch, senderId, msgId)
+            val aad = GroupCipher.buildMessageAAD(groupIdBytes, bag.currentEpoch, senderId, msgId)
+            val signature = GroupCipher.sign(GroupCipher.buildMessageSigningPayload(aad, ciphertext), privateKey)
+            val blindedGroupId = GroupCipher.deriveBlindedGroupId(blindingKey, senderXOnlyPub)
+            GroupCipher.buildGroupMessagePayload(blindedGroupId, bag.currentEpoch, senderId, senderXOnlyPub, msgId, ciphertext, signature)
+        } catch (e: Exception) {
+            // Nothing went out: failed rather than left pending (audit 2026-12-07 M1).
+            withContext(kotlinx.coroutines.NonCancellable) { storeEdit(null, "failed") }
+            throw e
+        }
 
         try {
             val txId = sendSelfStash(walletAddress, payloadString)

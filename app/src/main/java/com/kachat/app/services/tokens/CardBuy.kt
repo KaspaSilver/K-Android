@@ -471,11 +471,12 @@ class CardBuyTracker @Inject constructor(
     /** What the followed order for [target] costs, in dollars, asking Trestly once if K doesn't
      *  know yet (the page can ask for the permit before the next poll). Only finite amounts up to
      *  the permit limit ([PermitRequest.knownDollars]; iOS 01f71184 `knownOrderDollars`, release
-     *  audit 2026-11-27 R6, C6). */
-    suspend fun knownOrderDollars(target: TrestlyTarget): Double? {
+     *  audit 2026-11-27 R6, C6). Only when the followed order is [session], the page's own (iOS
+     *  bf7867f7, audit 2026-12-07 M12). */
+    suspend fun knownOrderDollars(target: TrestlyTarget, session: String): Double? {
         syncAccount()
         val current = _buy.value ?: return null
-        if (!current.isFollowed() || !current.address.equals(target.address, ignoreCase = true)) return null
+        if (!current.isFollowed() || current.session != session || !current.address.equals(target.address, ignoreCase = true)) return null
         if (current.dollars == null) {
             try {
                 poll(current)

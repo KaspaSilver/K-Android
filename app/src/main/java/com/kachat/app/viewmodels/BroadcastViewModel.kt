@@ -616,9 +616,11 @@ class BroadcastViewModel @Inject constructor(
      * it is in the list (the sheet then opens it).
      */
     fun joinFromCreateSheet(rawName: String, onError: (String) -> Unit, onJoined: (String) -> Unit) {
-        // a retired room's name opens the room that replaced it (audit 2026-11-25 C2)
-        val name = FeaturedBroadcastChannels.replacingRetired(MessageProtocol.normalizeChannelName(rawName))
-        if (!MessageProtocol.isValidChannelName(name)) {
+        // The links' own gate (iOS bf7867f7, audit 2026-12-07 M10): "#foo" is "foo", as its Share link says, and a
+        // name a link can't carry (`/ ? % @ " ' < >`) is refused. Retired names come back as their room
+        // (audit 2026-11-25 C2).
+        val name = com.kachat.app.services.publicchats.PublicChatLink.normalizeAndValidateChannel(rawName)
+        if (name == null) {
             onError(appContext.getString(com.kachat.app.R.string.pc_channel_name_rules, MessageProtocol.MAX_BROADCAST_CHANNEL_NAME_LENGTH))
             return
         }

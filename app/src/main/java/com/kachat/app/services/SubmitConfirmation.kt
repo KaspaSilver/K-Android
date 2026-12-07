@@ -176,6 +176,10 @@ object SubmitConfirmation {
          *  with no rejection unless the caller asks differently (iOS 83806b3d
          *  `confirmAfterLostAnswer` asks any verified node, not only those that didn't answer). */
         isKnownAfterLostAnswer: suspend (txId: String) -> Boolean = { isKnown(it, false) },
+        /** [txId] is one a builder reported and K couldn't check against its own hash: a success
+         *  naming another id is logged and that id taken, as before audit 2026-12-05 M1 (audit
+         *  2026-12-07 L18). False (the default) for an id K computed: a lost answer. */
+        acceptOtherAnsweredId: Boolean = false,
         submit: suspend () -> String,
     ): String {
         try {
@@ -183,7 +187,13 @@ object SubmitConfirmation {
             if (txId.isEmpty()) return answered
             // Audit 2026-12-05 M1: a success naming another id (or none) is a lost answer, and
             // callers always get the local id.
-            if (!answeredIdMatches(txId, answered)) throw SubmitAnswerMismatchException(txId, answered)
+            if (!answeredIdMatches(txId, answered)) {
+                if (acceptOtherAnsweredId && answered.isNotEmpty()) {
+                    runCatching { android.util.Log.w("SubmitConfirmation", "The node named ${answered.take(12)} for ${txId.take(12)}, an id K didn't compute: taken") }
+                    return answered
+                }
+                throw SubmitAnswerMismatchException(txId, answered)
+            }
             return txId
         } catch (e: Exception) {
             if (e is CancellationException && e !is TimeoutCancellationException) throw e

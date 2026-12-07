@@ -42,11 +42,15 @@ class AccountFeatureCleanup @Inject constructor(
     // Gift Requests (iOS b4ca4a7b `GiftRequestManager.key`, `potKey`, `GiftRequestAsker.pending`)
     private val giftRequestManager: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestManager>,
     private val giftRequestAsker: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestAsker>,
+    // which chat rows were gift requests (`kachat_gift_request_rows_v1_<wallet>`, audit 2026-12-07 L5)
+    private val giftRequestChat: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestChat>,
     private val portfolioLedgerStore: dagger.Lazy<PortfolioLedgerStore>,
     private val kaPostsNotificationPoller: dagger.Lazy<KaPostsNotificationPoller>,
     // KaPlay's arcade (iOS 518fdc8c `ArcadeProgress.removeAll(forAddress:)`).
     private val arcadeProgress: dagger.Lazy<com.kachat.app.services.arcade.ArcadeProgress>,
     private val shareShortcuts: dagger.Lazy<ShareShortcutsManager>,
+    // each room's own indexer, per account (iOS bf7867f7 `removeIndexerOverrides(forWallet:)`, audit 2026-12-07 L3)
+    private val publicChatSettings: dagger.Lazy<com.kachat.app.services.publicchats.PublicChatSettings>,
 ) {
     /**
      * [variant] is one of the deleted account's addresses (any network's form). [allDeleted] is
@@ -108,9 +112,22 @@ class AccountFeatureCleanup @Inject constructor(
             giftRequestManager.get().removeAllData(variant)
             giftRequestAsker.get().removeAllData(variant)
         }
-        // the push handler's list of gift and invite links (iOS b4ca4a7b `GiftLinkWatch.forget`, audit 2026-12-05-2 L11)
-        step("gift links") { com.kachat.app.services.covenants.GiftLinkWatch.forget(context) }
+        // which of its chats' rows were requests, and why asked ones couldn't go: the same words again find their requests
+        // again (iOS bf7867f7 `removeLocalData`, audit 2026-12-07 M4; Android's L5)
+        step("gift request rows") { giftRequestChat.get().removeAllData(variant) }
+        // the push handler's list of gift and invite links (iOS b4ca4a7b `GiftLinkWatch.forget`, audit 2026-12-05-2 L11):
+        // its own only, while another account is left (audit 2026-12-07 L12); the take-backs stay (iOS 65001a63)
+        step("gift links") {
+            val othersLeft = walletManager.getAllAccounts().any { account ->
+                allDeleted.none { KaspaNetwork.isSameAccount(it, account.address) }
+            }
+            val active = walletManager.activeAddressFlow.value
+            val wasActive = active != null && KaspaNetwork.isSameAccount(variant, active)
+            com.kachat.app.services.covenants.GiftLinkWatch.forget(context, variant, everyone = !othersLeft, wasActive = wasActive)
+        }
         step("Portfolio") { portfolioLedgerStore.get().removeAllData(variant) }
+        // its rooms' own indexers, both networks (iOS bf7867f7, audit 2026-12-07 L3)
+        step("room indexers") { publicChatSettings.get().removeIndexerOverrides(variant) }
         // KaPost: whose posts ring (`KaPostsWatchStore`) and the last notification already
         // surfaced (iOS `kachat_kaposts_watch_`, `kaposts_notifications_last_seen_`).
         step("KaPost watch and seen") {

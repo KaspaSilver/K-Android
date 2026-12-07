@@ -95,4 +95,14 @@ class ChatPollScheduleTest {
         now += NoticeChainGate.RECHECK_MIN_MS
         assertTrue(gate.tryStart("w|tx"))
     }
+
+    /** Audit 2026-12-07 L20: no indexer, no pass every 3 s; one configured, leaving the app or
+     *  another sign-in ends the wait. */
+    @Test
+    fun `with no indexer the poll waits for one`() {
+        assertFalse(ChatPollSchedule.noIndexerWaitEnds(hasIndexer = false, foreground = true, signInChanged = false))
+        assertTrue(ChatPollSchedule.noIndexerWaitEnds(hasIndexer = true, foreground = true, signInChanged = false))
+        assertTrue(ChatPollSchedule.noIndexerWaitEnds(hasIndexer = false, foreground = false, signInChanged = false))
+        assertTrue(ChatPollSchedule.noIndexerWaitEnds(hasIndexer = false, foreground = true, signInChanged = true))
+    }
 }

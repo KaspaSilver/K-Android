@@ -143,7 +143,7 @@ import java.util.TimeZone
 
 /** [look], every [everyMs] for as long as the screen is in front (iOS `.task` with its sleep). */
 @Composable
-internal fun LookWhileShown(key: Any?, everyMs: Long = 20_000L, look: suspend () -> Unit) {
+internal fun LookWhileShown(key: Any?, everyMs: Long = 20_000L, beatOffsetMs: Long? = null, look: suspend () -> Unit) {
     val running = rememberScreenRunning(Lifecycle.State.STARTED)
     val latest by rememberUpdatedState(look)
     LaunchedEffect(running, key) {
@@ -155,7 +155,8 @@ internal fun LookWhileShown(key: Any?, everyMs: Long = 20_000L, look: suspend ()
             } catch (e: Exception) {
                 Log.w("Covenants", "A look failed: ${e.message}")
             }
-            delay(everyMs)
+            // [beatOffsetMs]: on the foreground beat, not a timer of its own (iOS bf7867f7, audit 2026-12-07 L12)
+            if (beatOffsetMs != null) com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(beatOffsetMs) else delay(everyMs)
         }
     }
 }
@@ -257,7 +258,14 @@ internal fun GiftLinkQr(url: String, label: String, note: String) {
                 .clip(CircleShape)
                 .background(KaspaTeal)
                 .clickable(role = Role.Button) {
-                    copySensitiveText(context, url, label)
+                    // a gift's or invite's link holds its key after the #: gone from the clipboard after 30 minutes; a link
+                    // without one (the referral link) is copied as it is (iOS 65001a63)
+                    if (url.substringAfter('#', "").isNotEmpty()) {
+                        copySensitiveText(context, url, label)
+                    } else {
+                        (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText(label, url))
+                    }
                     haptic(IosHaptic.SUCCESS)
                     copied = true
                     copies++

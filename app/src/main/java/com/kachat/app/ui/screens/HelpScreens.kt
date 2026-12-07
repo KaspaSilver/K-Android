@@ -231,6 +231,13 @@ fun InAppBrowserScreen(
                     )
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    // web pages only: no file:// or content:// reads, and no http part inside an
+                    // https page (audit 2026-12-07 L25, as TrestlyBrowser). The site wallet bridge
+                    // is a web-message listener on https origins and this browser has no file
+                    // chooser or download handler, so nothing here needs them.
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     // before the first load, so the script is there at document start
                     siteWallet?.install(this)
                     reloader.webView = this

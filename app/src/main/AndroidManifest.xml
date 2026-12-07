@@ -209,6 +209,8 @@
                 <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/hub/" />
                 <!-- Kaspa Gifts (iOS bbb15042). -->
                 <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/gift/" />
+                <!-- Gift request links, as on share.kdigitalfreedom.app (audit 2026-12-07 L34). -->
+                <data android:scheme="https" android:host="kachat.app" android:pathPrefix="/ask/" />
             </intent-filter>
             <!-- System share sheet: text/links and images shared from any app land in a chat's
                  composer (see ShareShortcutsManager/ShareIntake + MainActivity.handleShareIntent).

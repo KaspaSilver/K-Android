@@ -186,14 +186,15 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
     /**
      * A `gift_opened` push (iOS d866f750 NotificationService `describeGiftOpened`; kachat-indexer docs/GIFT_OPENED_PUSH.md):
      * a gift or invite this account gave was opened. K words it whether it's open or not ("alice opened your gift: 5 KAS",
-     * "alice joined K with your invite."), and a gift's take-back, which paid this account, "Your gift has returned" (iOS e15d1503). True for every such push,
-     * so the system never draws the push service's own words; false for any other, and while the stores can't be read.
+     * "alice joined K with your invite."), and a gift's take-back, which paid this account, "Your gift has returned" (iOS e15d1503). True for every such push
+     * handled, so the system never draws the push service's own words; false for any other, while the stores can't be
+     * read, and when the handling ran out of time (audit 2026-12-07 L10: the system draws it then, as a room push's).
      */
     private fun handledGiftOpenedPush(message: RemoteMessage): Boolean {
         val data = message.data
         if (data["type"] != "gift_opened") return false
         if (!com.kachat.app.util.SecureStores.accountStoresOpen(applicationContext)) return false
-        runBlocking {
+        val finished = runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(PRE_DRAW_BUDGET_MS) {
                 try {
                     handleGiftOpenedPush(data)
@@ -202,9 +203,10 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to handle a gift_opened push: ${e.message}")
                 }
+                true
             }
         }
-        return true
+        return finished == true
     }
 
     private suspend fun handleGiftOpenedPush(data: Map<String, String>) {
@@ -217,10 +219,19 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         // a take-back paid one of this account's own addresses: nothing to announce. Any Chatting Address it had, as a gift
         // made from an earlier one goes back there (audit 2026-12-05 M2).
         val owner = walletManager.activeAddressFlow.value?.lowercase()
-        val isInvite = GiftLinkWatch.kindOf(applicationContext, address) == GiftLinkWatch.INVITE
+        // only a link this phone's account gave: another account's registration (an unregister that timed out after a
+        // switch) says nothing under this one (iOS bf7867f7, audit 2026-12-07 L13)
+        val kind = owner?.let { GiftLinkWatch.kindOf(applicationContext, address, it) }
+        if (kind == null) {
+            txId?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
+        val isInvite = kind == GiftLinkWatch.INVITE
         if (owner != null) {
             val own = setOf(owner) + runCatching { walletManager.previousChattingAddressesOnNetwork(owner) }.getOrDefault(emptyList()).map { it.lowercase() }
-            if (paid.any { it.first in own }) {
+            // the largest output going home, never any: the opener picks the outputs (iOS 65001a63, Desktop's audit
+            // 2026-12-07 L8)
+            if (GiftLinkWatchRules.wentHome(paid, own)) {
                 // a gift back on the giver's own address: its time ran out (iOS e15d1503, owner 2026-12-05: say so). An
                 // invite never comes back here.
                 if (isInvite) {
@@ -276,14 +287,17 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
      * this account for a gift through its request pot. Who and what they said is sealed in the request's note, which the
      * push carries (`payload`): one this account can't open, or its asker didn't sign, is spam K won't list, so it doesn't
      * ring either (audit 2026-12-05-2 M4). A push without it (an older push service) shows in K's words. True for every
-     * such push the system mustn't draw; false for any other, and for one without a note while the stores can't be read.
+     * such push the system mustn't draw; false for any other, and when the handling ran out of time (audit 2026-12-07
+     * L10: the system draws it then, as a room push's). While the stores can't be read, the note can't be opened: K says
+     * "Someone new asked you for a gift." itself, or the system draws the push (audit 2026-12-07 L8: nothing at all before).
      */
     private fun handledGiftRequestPush(message: RemoteMessage): Boolean {
         val data = message.data
         if (data["type"] != NotificationHelper.TYPE_GIFT_REQUEST) return false
-        val hasNote = !data["payload"].isNullOrBlank()
-        if (!com.kachat.app.util.SecureStores.accountStoresOpen(applicationContext)) return hasNote
-        runBlocking {
+        if (!com.kachat.app.util.SecureStores.accountStoresOpen(applicationContext)) {
+            return runCatching { showedGiftRequestWhileLocked(data) }.getOrDefault(false)
+        }
+        val finished = runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(PRE_DRAW_BUDGET_MS) {
                 try {
                     handleGiftRequestPush(data)
@@ -292,9 +306,70 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to handle a gift_request push: ${e.message}")
                 }
+                true
             }
         }
-        return true
+        return finished == true
+    }
+
+    /**
+     * A `gift_request` push while the account stores can't be read (audit 2026-12-07 L8): no key to open its note, no
+     * wallet to build, so [NotificationHelper] isn't used. K's words with nothing of the note, on the channel K already
+     * made; false (the system draws it) when there's none yet. Nothing for the other network or with notifications off.
+     */
+    private fun showedGiftRequestWhileLocked(data: Map<String, String>): Boolean {
+        if (com.kachat.app.util.PushNetworkFilter.isOtherNetwork(data, com.kachat.app.util.KaspaNetwork.launch)) return true
+        val settings = runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(PRE_DRAW_BUDGET_MS) {
+                Triple(
+                    settingsRepository.notificationsEnabled.first(),
+                    settingsRepository.notificationSoundEnabled.first(),
+                    settingsRepository.notificationVibrationEnabled.first(),
+                )
+            }
+        } ?: return false
+        val (enabled, soundEnabled, vibrationEnabled) = settings
+        if (!enabled) return true
+        val channel = NotificationHelper.channelFor(soundEnabled, vibrationEnabled)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val manager = getSystemService(android.app.NotificationManager::class.java) ?: return false
+            if (manager.getNotificationChannel(channel) == null) return false
+        }
+        val key = giftRequestKey(data["tx_id"], data["address"].orEmpty(), System.nanoTime())
+        val intent = android.content.Intent(applicationContext, com.kachat.app.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(NotificationHelper.EXTRA_PUSH_TYPE, NotificationHelper.TYPE_GIFT_REQUEST)
+            putExtra(NotificationHelper.EXTRA_THREAD_ID, com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID)
+            // the sealed note and its pot: the tap opens it once the phone is unlocked, for the asker's chat (iOS bf7867f7,
+            // audit 2026-12-07 L11)
+            data["payload"]?.let { putExtra("payload", it) }
+            data["address"]?.let { putExtra("address", it) }
+        }
+        val notificationId = "gift_request:$key".hashCode()
+        val pendingIntent = android.app.PendingIntent.getActivity(
+            applicationContext, notificationId, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = pushText(R.string.ntfb4_someone_new_asked_you_for_a_gift)
+        val notification = androidx.core.app.NotificationCompat.Builder(applicationContext, channel)
+            .setSmallIcon(R.drawable.ic_kachat_logo)
+            .setContentTitle(pushText(R.string.ntfb4_gift_request))
+            .setContentText(body)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
+            .setGroup(com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+            .setSilent(!soundEnabled && !vibrationEnabled)
+            .setVibrate(if (vibrationEnabled) longArrayOf(0, 250, 250, 250) else longArrayOf(0))
+            .apply { if (!soundEnabled) setSound(null) }
+            .build()
+        return try {
+            androidx.core.app.NotificationManagerCompat.from(applicationContext).notify(notificationId, notification)
+            true
+        } catch (_: SecurityException) {
+            true
+        }
     }
 
     private suspend fun handleGiftRequestPush(data: Map<String, String>) {
@@ -304,10 +379,14 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         if (walletManager.isLoggedOut || walletManager.getActiveAccount() == null) return
         val pot = data["address"]?.trim()?.lowercase().orEmpty()
         var body = pushText(R.string.ntfb4_someone_new_asked_you_for_a_gift)
+        // who asked: their chat opens from the tap (iOS bf7867f7, audit 2026-12-07 L11)
+        var asker: String? = null
         val payloadHex = data["payload"]?.trim()?.takeIf { it.isNotEmpty() }
-        if (payloadHex != null) {
-            val privateKey = runCatching { walletManager.getPrivateKeyBytes() }.getOrNull()
-            val note = privateKey?.let {
+        val privateKey = payloadHex?.let { runCatching { walletManager.getPrivateKeyBytes() }.getOrNull() }
+        // With the account's key out of reach nothing can be checked: the generic line rings rather than nothing (iOS
+        // 65001a63 `loadPrivateKey() != nil`).
+        if (payloadHex != null && privateKey != null) {
+            val note = privateKey.let {
                 runCatching { com.kachat.app.services.covenants.GiftRequestNote.open(payloadHex, it, pot) }.getOrNull()
             }
             // someone this account blocked rings nothing, as K lists their request as ignored (iOS 1e8a5e22, audit
@@ -317,8 +396,10 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
             if (note.m.isNotEmpty()) body = "“${note.m}”"
+            asker = note.a
         }
-        notificationHelper.showGiftRequest(pushText(R.string.ntfb4_gift_request), body, txId ?: "gift_request:$pot")
+        // dedupes on its transaction only (audit 2026-12-07 L8)
+        notificationHelper.showGiftRequest(pushText(R.string.ntfb4_gift_request), body, giftRequestKey(txId, pot, System.nanoTime()), asker)
         // someone asked this account for a gift: the list reads it now (iOS b4ca4a7b PushNotificationManager)
         // on its own, not within this push's budget (iOS `Task { }`)
         if (notificationHelper.isAppInForeground) {
@@ -1404,6 +1485,13 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
          */
         internal fun arrivalEstimate(nowMs: Long, queueStartMs: Long, sentTimeMs: Long): Long =
             maxOf(queueStartMs, sentTimeMs).coerceAtMost(nowMs)
+
+        /**
+         * A `gift_request` notification's key: its transaction, which dedupes it; without one, one of its own ([unique]), so
+         * the pot's later requests still ring (audit 2026-12-07 L8: per pot, only its first ever did).
+         */
+        internal fun giftRequestKey(txId: String?, pot: String, unique: Long): String =
+            txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "gift_request:${pot.trim().lowercase()}:$unique"
 
         /** Kept back from a catch-up for the fallback banner that may follow it. */
         private const val FALLBACK_RESERVE_MS = 1_500L

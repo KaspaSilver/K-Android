@@ -14,9 +14,16 @@ object PendingRoutes {
         com.kachat.app.ui.screens.NotificationsRoute.pending.value = false
         com.kachat.app.services.covenants.GiftsRoute.pending.value = false
         com.kachat.app.services.covenants.GiftRequestRoute.pending.value = false
+        // a gift request's notification, the old account's (iOS bf7867f7)
+        com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value = null
         com.kachat.app.services.covenants.MoneyRulesRoute.pending.value = false
         OwnAddressRoute.pending.value = null
         com.kachat.app.ui.screens.PublicChatJumpRoute.pending.value = null
         com.kachat.app.ui.screens.MentionGroupRoute.pending.value = null
+        // a tapped .kachat name notification, kapay://market and Claim a Name's tab switch were
+        // the old account's too (audit 2026-12-07 L33)
+        com.kachat.app.ui.screens.KachatDeepLink.pendingName.value = null
+        com.kachat.app.ui.screens.KachatDeepLink.pendingTab.value = false
+        com.kachat.app.ui.screens.KachatDeepLink.pendingMarketplace.value = false
     }
 }

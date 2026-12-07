@@ -71,6 +71,27 @@ class SubmitConfirmationTest {
         assertEquals(1 + SubmitConfirmation.UNKNOWN_OUTCOME_CHECKS, lookups)
     }
 
+    /** Audit 2026-12-07 L18: an id only a builder vouched for is not one K computed. */
+    @Test
+    fun `a builder's unchecked id gives way to the node's answer, never to none`() = runBlocking {
+        var lookups = 0
+        val other = "cd".repeat(32)
+        val id = SubmitConfirmation.submitOrConfirmKnown(
+            txId, isKnown = { _, _ -> lookups++; false }, acceptOtherAnsweredId = true,
+        ) { other }
+        assertEquals(other, id)
+        assertEquals(0, lookups)
+        // the same id: the local one, as ever
+        assertEquals(txId, SubmitConfirmation.submitOrConfirmKnown(txId, isKnown = { _, _ -> false }, acceptOtherAnsweredId = true) { txId.uppercase() })
+        // no id at all is still a lost answer
+        try {
+            SubmitConfirmation.submitOrConfirmKnown(txId, isKnown = { _, _ -> false }, checkDelayMs = 0, acceptOtherAnsweredId = true) { "" }
+            fail("expected an unknown outcome")
+        } catch (e: SendOutcomeUnknownException) {
+            assertTrue(e.cause is SubmitAnswerMismatchException)
+        }
+    }
+
     @Test
     fun `a wrong-id answer is a lost answer`() {
         assertTrue(SubmitConfirmation.isLostAnswer(SubmitAnswerMismatchException(txId, "")))

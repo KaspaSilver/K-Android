@@ -1883,12 +1883,18 @@ class BroadcastRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val span = IndexerAbsence.span(oldest, before, now) ?: return
         val onPage = page.mapNotNull { it.txId?.lowercase() }.toSet()
+        retimeOwnSendsSeenOnPage(page, channel, turn)
         val held = database.broadcastDao().deliveredInSpan(channel, networkSenderPattern(), span.first, span.last)
         if (!isCurrentWallet(turn)) return
         val considered = held
             .filter {
                 PushBannerFetch.isTxIdShaped(it.id) &&
-                    IndexerAbsence.considers(isLocalAccountAddress(it.senderAddress), it.blockTimestamp, now)
+                    IndexerAbsence.considers(
+                        isLocalAccountAddress(it.senderAddress),
+                        // an own send's grace runs from when it went out (audit 2026-12-07 L2)
+                        IndexerAbsence.ownJudgedTime(it.blockTimestamp, ownRoomSendTimes[it.id.lowercase()]),
+                        now,
+                    )
             }
             .map { it.id }
         // The first read after the room opens, or a Rooms list check, removes on one miss: the
@@ -1899,6 +1905,46 @@ class BroadcastRepository @Inject constructor(
         if (!removeMessages(channel, gone) || !isCurrentWallet(turn)) return
         absenceStrikes.forget(channel, gone)
         android.util.Log.i("BroadcastRepository", "#$channel: ${gone.size} message(s) no longer on the indexer, removed here too")
+    }
+
+    /**
+     * This session's own room sends that went sent under the time they were shown with
+     * (lowercased txId to when they went out), until an indexer read has them (audit 2026-12-07
+     * L2): one that waited minutes for a coin was judged by its shown time, and an older page
+     * answering for that time but not for its later chain time struck it.
+     */
+    private val ownRoomSendTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** [txId] (an own room message kept at its shown time) went out now. */
+    private fun rememberOwnRoomSend(txId: String) {
+        val now = System.currentTimeMillis()
+        // Bounded: one not seen on an indexer read within the hour is judged by its stored time again.
+        if (ownRoomSendTimes.size > 200) ownRoomSendTimes.entries.removeIf { now - it.value > 3_600_000L }
+        ownRoomSendTimes[txId.lowercase()] = now
+    }
+
+    /** An own send of this session found on an indexer [page]: it takes the indexer's time when
+     *  the shown one is more than a page's margin off, so no older page can strike it (audit
+     *  2026-12-07 L2, [IndexerAbsence.retimedOwnRow]). */
+    private suspend fun retimeOwnSendsSeenOnPage(
+        page: List<com.kachat.app.services.BroadcastHistoryRow>,
+        channel: String,
+        turn: WalletTurn,
+    ) {
+        if (ownRoomSendTimes.isEmpty()) return
+        val seen = page.filter { row -> row.txId?.lowercase()?.let { ownRoomSendTimes.containsKey(it) } == true }
+        if (seen.isEmpty()) return
+        val dao = database.broadcastDao()
+        val stored = dao.getMessagesByIds(seen.mapNotNull { it.txId }).associateBy { it.id.lowercase() }
+        if (!isCurrentWallet(turn)) return
+        for (row in seen) {
+            val id = row.txId?.lowercase() ?: continue
+            ownRoomSendTimes.remove(id)
+            val held = stored[id] ?: continue
+            if (MessageProtocol.normalizeChannelName(held.channelName) != channel || held.deliveryStatus != "sent") continue
+            val retimed = IndexerAbsence.retimedOwnRow(held.blockTimestamp, row.blockTime) ?: continue
+            dao.insertMessage(held.copy(blockTimestamp = retimed))
+        }
     }
 
     /** Rooms whose next indexer read removes a missing message on the first miss (iOS
@@ -2688,6 +2734,8 @@ class BroadcastRepository @Inject constructor(
                     deliveryStatus = "sent"
                 )
             )
+            // judged by when it went out, not its shown time, until an indexer read has it (audit 2026-12-07 L2)
+            if (!isServiceRoom) rememberOwnRoomSend(txId)
             return txId
         } catch (e: com.kachat.app.services.SendOutcomeUnknownException) {
             if (isServiceRoom && e.txId.isNotBlank()) {
@@ -2928,6 +2976,8 @@ class BroadcastRepository @Inject constructor(
             val sentAt = if (keepTime || row.channelName !in FeaturedBroadcastChannels.SERVICE_CHANNELS) row.blockTimestamp
                 else System.currentTimeMillis()
             dao.insertMessage(row.copy(id = txId, blockTimestamp = sentAt, deliveryStatus = "sent"))
+            // judged by when it went out, not its shown time, until an indexer read has it (audit 2026-12-07 L2)
+            if (sentAt == row.blockTimestamp) rememberOwnRoomSend(txId)
             return true
         } catch (e: com.kachat.app.services.SendOutcomeUnknownException) {
             clearNoCoinRetryState(row.id)

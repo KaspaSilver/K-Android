@@ -1865,7 +1865,8 @@ fun PortfolioPriceChartScreen(
     val compareMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     val flipped = chartFlipped
     val shownHistory = if (flipped) alternateHistory else priceHistory
-    val shownPrice = if (flipped) alternatePrice else currentPriceUsd
+    // flipped, the pair's live price, else its series' newest point: never stuck on a dash (iOS bf7867f7)
+    val shownPrice = if (flipped) PortfolioViewModel.alternatePriceOrNewestPoint(alternatePrice, alternateHistory) else currentPriceUsd
     val shownUnit = viewModel.chartUnitCode()
     val ytdDays = viewModel.yearToDateDays()
     val colors = LocalAppColors.current
@@ -2117,9 +2118,11 @@ fun PortfolioValueChartScreen(
                 // price header. A six-figure portfolio and its change had nowhere to go on one
                 // line. Tap the value: the same chart in the pair.
                 // iOS chartCurrentValue: flipped, the holdings at the pair's latest price - nil,
-                // a dash, while that price is still on its way.
+                // a dash, while that price is still on its way. The series' newest point stands in when the
+                // live price fails (iOS bf7867f7 `chartCurrentValue`).
                 val shownValue = scrubbed?.second
-                    ?: (if (flipped) alternatePrice?.let { summary.holdingsKas * it } else summary.currentValue.takeIf { currentPrice != null })
+                    ?: (if (flipped) PortfolioViewModel.alternatePriceOrNewestPoint(alternatePrice, alternateHistory)?.let { summary.holdingsKas * it }
+                    else summary.currentValue.takeIf { currentPrice != null })
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         shownValue?.let { chartMoney(it) } ?: "—",

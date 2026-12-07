@@ -162,6 +162,37 @@ class MultisigWalletTest {
         assertNull(MultisigSpendReader.read(spend("b"), MultisigGroup(1, MultisigSelfTest.BENCH_KEYS)))
     }
 
+    /** Audit 2026-12-07 L14: worked out off the main thread, the same wallet as working through them. */
+    @Test
+    fun `the addresses watched name the first wallet watching each`() {
+        val other = MultisigWallet(label = "Other", group = MultisigGroup(3, MultisigSelfTest.BENCH_KEYS))
+        val twin = MultisigWallet(label = "Twin", group = group, ownPosition = 1)
+        val wallets = listOf(wallet, other, twin)
+        val owners = MultisigManager.addressOwners(wallets)
+        fun slow(address: String) = wallets.firstOrNull { w -> w.places.any { place -> w.group.address(place) == address } }?.id
+        for (probe in listOf(wallet.group.address(wallet.places.last()), other.group.address(other.places.first()))) {
+            assertEquals(slow(probe), owners[probe])
+        }
+        assertEquals(wallet.id, owners[group.address(MultisigPlace(1, MultisigPlace.RECEIVE, 0))])
+        assertEquals(other.id, owners[other.group.address(MultisigPlace(0, MultisigPlace.CHANGE, 3))])
+        assertNull(owners["kaspa:nothing"])
+        assertTrue(MultisigManager.addressOwners(emptyList()).isEmpty())
+    }
+
+    /** Audit 2026-12-07 L16: a spend sent before an account switch comes off its own account's saved list. */
+    @Test
+    fun `a sent spend comes off another account's saved list`() {
+        val kspt = java.util.Base64.getEncoder().encodeToString(file("multisig.request"))
+        val sent = MultisigSpend(walletId = "w", ksptBase64 = kspt)
+        val other = MultisigSpend(walletId = "w", ksptBase64 = kspt, recipientName = "ana")
+        val saved = MultisigStorage.encodeSpends(listOf(sent, other))
+        assertEquals(listOf(other), MultisigStorage.decodeSpends(MultisigManager.withoutSpend(saved, sent.id)))
+        // nothing to write: none saved, not in it, or a list that can't be read (never written over)
+        assertNull(MultisigManager.withoutSpend(null, sent.id))
+        assertNull(MultisigManager.withoutSpend(MultisigStorage.encodeSpends(listOf(other)), sent.id))
+        assertNull(MultisigManager.withoutSpend("nonsense", sent.id))
+    }
+
     // Coins
 
     private fun coin(tx: String, amount: Long) = MultisigTransaction.Coin(
@@ -205,6 +236,22 @@ class MultisigWalletTest {
             MultisigManager.chooseCoins(listOf(10 * kas), 10 * kas - fee(1, true) - 5_000_000L, limit, fee),
         )
         assertTrue(KaspaMass.fitsStorageMass(listOf(10 * kas), listOf(3 * kas, kept.change)))
+    }
+
+    /** Audit 2026-12-07 L13; a gram's margin as iOS 65001a63. */
+    @Test
+    fun `a spend pays a gram over its mass`() {
+        for (coins in listOf(1, 3)) {
+            val mass = KaspaMass.calculateMass(
+                numInputs = coins, outputScriptLens = listOf(34, 35), payloadSize = 0,
+                sigOpCountPerInput = group.total, sigScriptLens = List(coins) { group.signatureScriptLength.toLong() },
+            )
+            assertEquals(
+                KaspaMass.calculateFee(mass + 1, 100L),
+                MultisigManager.fee(group, coins, listOf(34, 35), 100L),
+            )
+            assertEquals(KaspaMass.calculateFee(mass, 100L) + 100L, MultisigManager.fee(group, coins, listOf(34, 35), 100L))
+        }
     }
 
     @Test

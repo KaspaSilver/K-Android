@@ -321,6 +321,17 @@ class KaspaGiftTest {
         // the giver's own link, opened by the giver
         assertEquals(true, KaspaGiftHistory.outcome(gift, listOf(spent(KaspaGift.Entry.OPEN, gift.senderAddress)), gift.senderAddress)?.wentHome)
         assertEquals(KaspaGift.Entry.TAKE_BACK, KaspaGiftHistory.outcome(gift, listOf(spent(KaspaGift.Entry.TAKE_BACK, gift.senderAddress)), me)?.entry)
+        // a speck to the giver beside the opener's share isn't "returned": its largest output says (iOS 65001a63)
+        val withSpeck = transaction(
+            txId(3), listOf(Spent(txId(0xab), 0, gift.address, 5 * KAS, script(KaspaGift.Entry.OPEN))),
+            listOf(other to 5 * KAS - 2_000L, gift.senderAddress to 1_000L), at = 77L,
+        )
+        assertEquals(false, KaspaGiftHistory.outcome(gift, listOf(withSpeck), me)?.wentHome)
+        val homeWithSpeck = transaction(
+            txId(4), listOf(Spent(txId(0xab), 0, gift.address, 5 * KAS, script(KaspaGift.Entry.OPEN))),
+            listOf(gift.senderAddress to 5 * KAS - 2_000L, other to 1_000L), at = 77L,
+        )
+        assertEquals(true, KaspaGiftHistory.outcome(gift, listOf(homeWithSpeck), me)?.wentHome)
         // a speck sent and opened after it says nothing
         val speck = spent(KaspaGift.Entry.OPEN, other, amount = 1_000L, id = 2)
         assertEquals(true, KaspaGiftHistory.outcome(gift, listOf(speck, spent(KaspaGift.Entry.OPEN, me)), me)?.isOurs)

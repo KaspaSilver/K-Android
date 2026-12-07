@@ -71,16 +71,20 @@ class GiftLinkWatch @Inject constructor(
         // the shared invite pot, for the push handler: an invite paid back to it was cancelled or went back, never opened
         // (audit 2026-12-05-2 M1)
         val pot = runCatching { invites.get().potAddress }.getOrNull()?.lowercase()
+        // each account's own lists, so Delete Account takes only its own (audit 2026-12-07 L12)
+        val owner = signedIn()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         synchronized(lock) {
             if (readInvitePot(context) != pot) writeInvitePot(context, pot)
-            val before = readKnown(context)
-            val known = GiftLinkWatchRules.known(before, now)
-            if (known != before) writeKnown(context, known)
-            // when each gift ends, for the push handler: one back on the giver's address before then was taken back by
-            // hand, never "Nobody opened your gift link" (iOS 1e8a5e22 `expiriesKey`, audit 2026-12-06 M11)
-            val endsBefore = readExpiries(context)
-            val ends = GiftLinkWatchRules.expiries(endsBefore, gifts.get().given.value.map { it.address to it.expiresAt }, known.keys)
-            if (ends != endsBefore) writeExpiries(context, ends)
+            if (owner != null) {
+                val before = readKnown(context, owner)
+                val known = GiftLinkWatchRules.known(before, now)
+                if (known != before) writeKnown(context, owner, known)
+                // when each gift ends, for the push handler: one back on the giver's address before then was taken back by
+                // hand, never "Nobody opened your gift link" (iOS 1e8a5e22 `expiriesKey`, audit 2026-12-06 M11)
+                val endsBefore = readExpiries(context, owner)
+                val ends = GiftLinkWatchRules.expiries(endsBefore, gifts.get().given.value.map { it.address to it.expiresAt }, known.keys)
+                if (ends != endsBefore) writeExpiries(context, owner, ends)
+            }
         }
         pushed.value = pushAddresses()
     }
@@ -213,61 +217,101 @@ class GiftLinkWatch @Inject constructor(
 
         /** "gift" or "invite" for a link address this phone gave, waiting or over; null for one it doesn't know. */
         fun kindOf(context: Context, address: String?): String? =
-            address?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { readKnown(context)[it] }
+            address?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { readKnown(context, null)[it] }
+
+        /** The same for a link [owner] gave (or one in the shared list from before audit 2026-12-07 L12, whose account isn't
+         *  known): the push handler announces only those (iOS bf7867f7, audit 2026-12-07 L13). */
+        fun kindOf(context: Context, address: String?, owner: String): String? {
+            val link = address?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            readKnown(context, owner.trim().lowercase())[link]?.let { return it }
+            return runCatching {
+                val json = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+                json?.let { org.json.JSONObject(it).optString(link).takeIf { kind -> kind.isNotEmpty() } }
+            }.getOrNull()
+        }
 
         /** The shared invite pot (lowercased), as [changed] last saw it: an invite paid back to it was cancelled or went
          *  back, never opened (audit 2026-12-05-2 M1). */
         fun invitePot(context: Context): String? = readInvitePot(context)
 
-        /** Delete Account: the push handler's list goes with it (iOS b4ca4a7b `forget`, audit 2026-12-05-2 L11), and the
-         *  gifts' ends and take-backs (iOS 1e8a5e22). */
-        fun forget(context: Context) {
-            pushed.value = emptyList()
+        /**
+         * Delete Account: the push handler's list goes with it (iOS b4ca4a7b `forget`, audit 2026-12-05-2 L11), and the
+         * gifts' ends (iOS 1e8a5e22): [owner]'s only, as each account keeps its own (audit 2026-12-07 L12). The lists from
+         * before that, whose account isn't known, and the registration's list go only with [everyone] (no account left) or
+         * [wasActive] (the registration's). The take-backs stay, every account's (iOS 65001a63: only transaction ids, the
+         * newest 100 each; gone, a gift taken back by hand could ring "Nobody opened your gift").
+         */
+        fun forget(context: Context, owner: String, everyone: Boolean, wasActive: Boolean) {
+            if (everyone || wasActive) pushed.value = emptyList()
             runCatching {
-                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .remove(KEY).remove(EXPIRIES_KEY).remove(TAKEN_BACK_KEY).apply()
+                val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                synchronized(ledgerLock) {
+                    val gone = GiftLinkWatchRules.keysToForget(prefs.all.keys, FORGOTTEN_KEYS, owner, everyone)
+                    if (gone.isNotEmpty()) prefs.edit().apply { gone.forEach { remove(it) } }.commit()
+                }
             }
         }
 
         /**
-         * Before its spend goes out: a gift taken back by hand on this phone (iOS 1e8a5e22 `noteTakenBack`, audit 2026-12-06
-         * M11). Its push (`gift_opened`) isn't news, and isn't "Nobody opened your gift link" either. Written at once
-         * (`commit`): the push can come before anything else would save it.
+         * Before its spend goes out: a gift [owner] took back by hand on this phone (iOS 1e8a5e22 `noteTakenBack`, audit
+         * 2026-12-06 M11). Its push (`gift_opened`) isn't news, and isn't "Nobody opened your gift link" either. Written at
+         * once (`commit`): the push can come before anything else would save it.
          */
-        fun noteTakenBack(context: Context, txId: String) {
+        fun noteTakenBack(context: Context, owner: String, txId: String) {
             runCatching {
                 val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val key = GiftLinkWatchRules.ownerKey(TAKEN_BACK_KEY, owner)
                 synchronized(ledgerLock) {
-                    val before = prefs.getString(TAKEN_BACK_KEY, null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+                    val before = prefs.getString(key, null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
                     val after = GiftLinkWatchRules.takenBackAdding(before, txId)
-                    if (after != before) prefs.edit().putString(TAKEN_BACK_KEY, after.joinToString(",")).commit()
+                    if (after != before) prefs.edit().putString(key, after.joinToString(",")).commit()
                 }
             }
         }
 
         /** The push handler's question (audit 2026-12-06 M11): a gift back on the giver's own address that this phone took
-         *  back by hand, or that came before its end ([txId] its spend, [address] the gift's). */
+         *  back by hand, or that came before its end ([txId] its spend, [address] the gift's). Every account's lists. */
         fun wasTakenBackByHand(context: Context, txId: String?, address: String, nowMs: Long = System.currentTimeMillis()): Boolean {
             val prefs = runCatching { context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }.getOrNull()
                 ?: return false
-            val ledger = runCatching { prefs.getString(TAKEN_BACK_KEY, null) }.getOrNull()?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
-            val endsAt = readExpiries(context)[address.trim().lowercase()]
+            val ledger = runCatching {
+                prefs.all.filter { (key, value) -> GiftLinkWatchRules.isKeyOf(TAKEN_BACK_KEY, key) && value is String }
+                    .flatMap { (_, value) -> (value as String).split(',').filter { it.isNotEmpty() } }
+            }.getOrDefault(emptyList())
+            val endsAt = readAllExpiries(context)[address.trim().lowercase()]
             return GiftLinkWatchRules.takenBackByHand(ledger, txId, endsAt, nowMs)
         }
 
         private val ledgerLock = Any()
 
-        private fun readExpiries(context: Context): Map<String, Long> = runCatching {
-            val json = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(EXPIRIES_KEY, null)
-                ?: return@runCatching emptyMap<String, Long>()
-            val obj = org.json.JSONObject(json)
-            buildMap<String, Long> { for (key in obj.keys()) put(key, obj.optLong(key)) }
-        }.getOrDefault(emptyMap())
+        /** The lists Delete Account removes ([forget]): the links and their ends, never the take-backs (iOS 65001a63). */
+        internal val FORGOTTEN_KEYS = listOf(KEY, EXPIRIES_KEY)
 
-        private fun writeExpiries(context: Context, ends: Map<String, Long>) {
+        /** The take-backs' list, which outlives Delete Account (iOS 65001a63). */
+        internal const val TAKEN_BACK_LIST = TAKEN_BACK_KEY
+
+        /** The JSON objects under [base], every account's (and the shared one from before), or [owner]'s alone. */
+        private fun readObjects(context: Context, base: String, owner: String?): List<org.json.JSONObject> = runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val texts = if (owner != null) {
+                listOfNotNull(prefs.getString(GiftLinkWatchRules.ownerKey(base, owner), null))
+            } else {
+                prefs.all.filter { (key, value) -> GiftLinkWatchRules.isKeyOf(base, key) && value is String }.values.map { it as String }
+            }
+            texts.mapNotNull { runCatching { org.json.JSONObject(it) }.getOrNull() }
+        }.getOrDefault(emptyList())
+
+        private fun readExpiries(context: Context, owner: String): Map<String, Long> =
+            buildMap<String, Long> { for (obj in readObjects(context, EXPIRIES_KEY, owner)) for (key in obj.keys()) put(key, obj.optLong(key)) }
+
+        private fun readAllExpiries(context: Context): Map<String, Long> =
+            buildMap<String, Long> { for (obj in readObjects(context, EXPIRIES_KEY, null)) for (key in obj.keys()) put(key, obj.optLong(key)) }
+
+        private fun writeExpiries(context: Context, owner: String, ends: Map<String, Long>) {
             val json = org.json.JSONObject().apply { ends.forEach { (k, v) -> put(k, v) } }.toString()
             runCatching {
-                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(EXPIRIES_KEY, json).apply()
+                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(GiftLinkWatchRules.ownerKey(EXPIRIES_KEY, owner), json).apply()
             }
         }
 
@@ -283,17 +327,15 @@ class GiftLinkWatch @Inject constructor(
             }
         }
 
-        private fun readKnown(context: Context): Map<String, String> = runCatching {
-            val json = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-                ?: return@runCatching emptyMap<String, String>()
-            val obj = org.json.JSONObject(json)
-            buildMap<String, String> { for (key in obj.keys()) put(key, obj.optString(key)) }
-        }.getOrDefault(emptyMap())
+        /** [owner]'s links, or with null every account's (the push handler's: a push may be for any of them). */
+        private fun readKnown(context: Context, owner: String?): Map<String, String> =
+            buildMap<String, String> { for (obj in readObjects(context, KEY, owner)) for (key in obj.keys()) put(key, obj.optString(key)) }
 
-        private fun writeKnown(context: Context, known: Map<String, String>) {
+        private fun writeKnown(context: Context, owner: String, known: Map<String, String>) {
             val json = org.json.JSONObject().apply { known.forEach { (k, v) -> put(k, v) } }.toString()
             runCatching {
-                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).apply()
+                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(GiftLinkWatchRules.ownerKey(KEY, owner), json).apply()
             }
         }
     }
@@ -306,6 +348,24 @@ internal object GiftLinkWatchRules {
 
     /** The push handler's list keeps links after they're over, up to this many. */
     const val MAX_KNOWN = 300
+
+    /** [owner]'s own key for one of the push handler's lists ([base]), lowercased (audit 2026-12-07 L12). */
+    fun ownerKey(base: String, owner: String): String = "${base}_${owner.trim().lowercase()}"
+
+    /** [key] is one of [base]'s lists: the shared one from before, or an account's ([ownerKey]). */
+    fun isKeyOf(base: String, key: String): Boolean = key == base || key.startsWith("${base}_")
+
+    /**
+     * What Delete Account removes of [keys] (audit 2026-12-07 L12): [owner]'s own lists of each of [bases]; with [everyone]
+     * (no account left) every list, the shared ones from before too.
+     */
+    fun keysToForget(keys: Collection<String>, bases: List<String>, owner: String, everyone: Boolean): List<String> =
+        if (everyone) {
+            keys.filter { key -> bases.any { isKeyOf(it, key) } }
+        } else {
+            val own = bases.map { ownerKey(it, owner) }.toSet()
+            keys.filter { it in own }
+        }
 
     /** Waiting links by address, lowercased; an invite's address wins over a gift's (iOS: invites go in last). */
     fun waiting(gifts: List<String>, invites: List<String>): Map<String, String> {
@@ -389,6 +449,11 @@ internal object GiftLinkWatchRules {
     }
 
     /** Who opened it: the largest output that isn't back to the link's own address (iOS `opener`). */
+    /** A gift_opened push's spend went home: its largest output paid one of [own] (iOS 65001a63, Desktop's audit 2026-12-07
+     *  L8: any output did before, and whoever opens it picks the outputs). */
+    fun wentHome(paid: List<Pair<String, Long>>, own: Set<String>): Boolean =
+        paid.maxByOrNull { it.second }?.first?.lowercase()?.let { it in own } ?: false
+
     fun opener(outputs: List<Pair<String?, Long>>, link: String): String? =
         outputs.filter { it.first?.lowercase() != link.lowercase() }.maxByOrNull { it.second }?.first
 

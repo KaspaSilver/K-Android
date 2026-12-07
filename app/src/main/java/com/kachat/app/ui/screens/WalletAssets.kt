@@ -70,6 +70,10 @@ object WalletRoutes {
     const val GIFT_REQUESTS = "wallet_gift_requests"
     const val GIFT_REQUESTS_PAGE = "wallet_gift_requests/{page}"
     fun giftRequestsPage(page: String) = "wallet_gift_requests/$page"
+    /** The pages a gift-opened route ([gifts]) and a gift-request route ([requests]) open, bottom first: both taken at
+     *  once, Gift Requests on top of Kaspa Gifts, so neither closes the other's screen (audit 2026-12-07 L31). */
+    fun giftRoutesToOpen(gifts: Boolean, requests: Boolean): List<String> =
+        listOfNotNull(GIFTS.takeIf { gifts }, GIFT_REQUESTS.takeIf { requests })
     /** Covenants, a row for each kind ([com.kachat.app.ui.screens.covenants.CovenantsScreen]), and its Waiting Period. */
     const val COVENANTS = "wallet_covenants"
     const val WAITING_PERIODS = "wallet_waiting_periods"

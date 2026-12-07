@@ -15,6 +15,7 @@ import org.bouncycastle.crypto.digests.Blake2bDigest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -685,15 +686,48 @@ class QuantumAddressTest {
         assertEquals(12, result.highestUsed)
         // nothing used at all: no bound
         assertEquals(-1, sweepOwned(activeUpTo = -1).highestUsed)
-        // balances unreadable: unknown, not empty - the window is left out entirely (nothing shown,
-        // the chain not raised over it on a guess) and the sweep stops (iOS f5def5c8)
+        // balances unreadable: unknown, not empty - no funds counted, the window's slots marked unread
+        // and the sweep stops (iOS f5def5c8); the slots seen used still raise the bound (audit
+        // 2026-12-07 L15)
         val unreadWindows = ArrayList<Int>()
         val unread = sweepOwned(activeUpTo = 250, funded = setOf(3), balancesServed = false, windows = unreadWindows)
         assertEquals(emptyList<Int>(), unread.funded)
-        assertEquals(-1, unread.highestUsed)
+        assertEquals(199, unread.highestUsed)
         assertTrue(unread.balancesUnavailable)
+        assertEquals(0..199, unread.unread)
         assertEquals(listOf(0), unreadWindows)
+        // used only up to 40: no further than that
+        assertEquals(40, sweepOwned(activeUpTo = 40, balancesServed = false).highestUsed)
+        // without the activity answer nothing says what was used: no bound on a guess
+        assertEquals(-1, sweepOwned(activeUpTo = 250, activityServed = false, balancesServed = false).highestUsed)
         assertFalse(sweepOwned(activeUpTo = 250, funded = setOf(3)).balancesUnavailable)
+        assertNull(sweepOwned(activeUpTo = 250, funded = setOf(3)).unread)
+    }
+
+    /** Audit 2026-12-07 L15: the bound is raised over an unread window, none of its slots hidden. */
+    @Test
+    fun `an unread window raises the bound but hides none of its slots`() {
+        val hidden = HashMap<Int, Boolean>()
+        var bound = -1
+        var unavailable = false
+        val found = kotlinx.coroutines.runBlocking {
+            SpendingAddressDiscovery.runQuantumDiscovery(
+                owner = OWNER,
+                base = 0,
+                derive = { indices -> indices.associateWith { "q$it" } },
+                activity = { addresses -> addresses.filter { it.drop(1).toInt() <= 40 }.associateWith { 1L } },
+                balances = { null },
+                stillSaved = { true },
+                previousMax = { bound },
+                setHidden = { _, index, isHidden -> hidden[index] = isHidden },
+                raiseBound = { _, quantumIndex -> bound = maxOf(bound, quantumIndex) },
+                onBalancesUnavailable = { unavailable = true },
+            )
+        }
+        assertEquals(0, found)
+        assertTrue(unavailable)
+        assertEquals(40, bound)
+        assertTrue(hidden.filterValues { it }.isEmpty())
     }
 
     private fun page(spender: String?, size: Int) = List(size) { i ->

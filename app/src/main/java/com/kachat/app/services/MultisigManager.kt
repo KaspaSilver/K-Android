@@ -34,6 +34,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Base64
@@ -122,8 +123,20 @@ class MultisigManager @Inject constructor(
     private val fates = HashMap<String, Pair<Fate, Long>>()
     private val fateTasks = HashMap<String, Deferred<Fate>>()
 
+    /** Every address the loaded wallets watch, to the id of the first watching it, with the wallets it was
+     *  worked out for: [walletWatching] reads it on the main thread (audit 2026-12-07 L14). */
+    @Volatile
+    private var watched: Pair<List<MultisigWallet>, Map<String, String>>? = null
+
     init {
         scope.launch { walletManager.signedInAddressFlow.collect { syncAccount() } }
+        // worked out again, off the main thread, each time the wallets change
+        scope.launch {
+            _wallets.collectLatest { wallets ->
+                val context = currentCoroutineContext()
+                keepWatched(wallets, addressOwners(wallets) { context.ensureActive() })
+            }
+        }
     }
 
     // The account they belong to
@@ -216,11 +229,36 @@ class MultisigManager @Inject constructor(
     fun wallet(id: String): MultisigWallet? = currentWallets().firstOrNull { it.id == id }
     fun wallet(group: MultisigGroup): MultisigWallet? = currentWallets().firstOrNull { it.group == group }
 
-    /** The one watching an address, if any does. Works through its addresses: best off the main thread. */
+    /** The one watching an address, if any does. Read from the addresses worked out in the background
+     *  for these very wallets ([prepareWatched]); only before that is done are they worked through here
+     *  (audit 2026-12-07 L14). */
     fun walletWatching(address: String): MultisigWallet? {
         val lowered = address.trim().lowercase()
-        return currentWallets().firstOrNull { wallet ->
+        val wallets = currentWallets()
+        watched?.takeIf { it.first == wallets }?.let { (_, owners) ->
+            return owners[lowered]?.let { id -> wallets.firstOrNull { it.id == id } }
+        }
+        return wallets.firstOrNull { wallet ->
             wallet.places.any { place -> runCatching { wallet.group.address(place) }.getOrNull() == lowered }
+        }
+    }
+
+    /** Works out the addresses [walletWatching] reads, off the main thread, if they aren't yet: call it
+     *  when a screen that checks scanned addresses opens. */
+    suspend fun prepareWatched() {
+        withContext(Dispatchers.Default) {
+            val wallets = currentWallets()
+            if (watched?.first != wallets) {
+                val context = currentCoroutineContext()
+                keepWatched(wallets, addressOwners(wallets) { context.ensureActive() })
+            }
+        }
+    }
+
+    /** Never over one worked out meanwhile for wallets changed since. */
+    private fun keepWatched(wallets: List<MultisigWallet>, owners: Map<String, String>) {
+        synchronized(lock) {
+            if (_wallets.value == wallets) watched = wallets to owners
         }
     }
 
@@ -803,6 +841,8 @@ class MultisigManager @Inject constructor(
     suspend fun send(spend: MultisigSpend): String = scope.async { sendNow(spend) }.await()
 
     private suspend fun sendNow(spend: MultisigSpend): String {
+        // the account whose list the spend is in, whatever is active when the answer comes (audit 2026-12-07 L16)
+        val owner = syncAccount()
         val wallet = wallet(spend.walletId) ?: throw MultisigException(Failure.UNREADABLE)
         // read again from the signed bytes, never a copy a screen holds
         val transaction = MultisigTransaction.read(spend.kspt, wallet.group)
@@ -815,7 +855,7 @@ class MultisigManager @Inject constructor(
             // (audit 2026-12-03 M1)
             synchronized(lock) { fates.remove(transaction.txId) }
             if (fate(transaction) != Fate.SENT) throw e
-            return finishSent(spend, transaction.txId)
+            return finishSent(spend, transaction.txId, owner)
         }
         val txId = withContext(Dispatchers.IO) {
             nodePoolManager.submitConfirmingKnown(
@@ -828,17 +868,35 @@ class MultisigManager @Inject constructor(
                 nodePoolManager.submitReconnectingOnce(finished, escalateOrphan = false)
             }
         }
-        finishSent(spend, transaction.txId)
+        finishSent(spend, transaction.txId, owner)
         return txId
     }
 
-    private fun finishSent(spend: MultisigSpend, txId: String): String {
-        // an account switched to meanwhile has its own list
-        if (wallet(spend.walletId) != null) {
-            delete(spend)
-            synchronized(lock) { fates[txId] = Fate.SENT to System.currentTimeMillis() }
-            addressActivityNotifier.get().markOwnTransaction(txId)
+    /** Takes a sent spend off [owner]'s list: the loaded one when that account is still active, else its
+     *  saved list, so it never stays "waiting" there until the fate poll (audit 2026-12-07 L16). */
+    private fun finishSent(spend: MultisigSpend, txId: String, owner: String?): String {
+        syncAccount()
+        if (owner == null) return txId
+        val isActive = synchronized(lock) {
+            if (owner == account) {
+                _spends.value = _spends.value.filterNot { it.id == spend.id }
+                saveSpends()
+                fates[txId] = Fate.SENT to System.currentTimeMillis()
+                true
+            } else {
+                // an account switched to meanwhile has its own list: never touched
+                val saved = try {
+                    prefs.getString(SPENDS_KEY + owner, null)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Couldn't read another account's multisig spends: ${e.javaClass.simpleName}")
+                    null
+                }
+                withoutSpend(saved, spend.id)?.let { prefs.edit().putString(SPENDS_KEY + owner, it).apply() }
+                false
+            }
         }
+        // the notifier marks into the active account's list
+        if (isActive) addressActivityNotifier.get().markOwnTransaction(txId)
         return txId
     }
 
@@ -861,13 +919,37 @@ class MultisigManager @Inject constructor(
             return minOf(KsptCodec.MAX_INPUTS_V6, 7_500 / signedInput)
         }
 
+        /** What a spend of [coins] to [outputs] pays at [rate]: a gram over its worked-out mass, priced, so a
+         *  gram the estimate misses never makes the node refuse a fully signed spend (audit 2026-12-07 L13; one
+         *  gram at the rate as iOS 65001a63, not the hot wallet's flat 3 sompi). Max and build both price with this. */
         internal fun fee(group: MultisigGroup, coins: Int, outputs: List<Int>, rate: Long): Long = KaspaMass.calculateFee(
             KaspaMass.calculateMass(
                 numInputs = coins, outputScriptLens = outputs, payloadSize = 0,
                 sigOpCountPerInput = group.total, sigScriptLens = List(coins) { group.signatureScriptLength.toLong() },
-            ),
+            ) + 1,
             rate,
         )
+
+        /** Every address [wallets] watch, to the id of the first of them watching it (what [walletWatching]
+         *  finds). [check] runs between addresses, to stop a stale pass. */
+        internal fun addressOwners(wallets: List<MultisigWallet>, check: () -> Unit = {}): Map<String, String> {
+            val owners = HashMap<String, String>()
+            for (wallet in wallets) {
+                for (place in wallet.places) {
+                    check()
+                    runCatching { wallet.group.address(place) }.getOrNull()?.let { owners.putIfAbsent(it, wallet.id) }
+                }
+            }
+            return owners
+        }
+
+        /** A saved spends list without the spend [id]; null when there's nothing to write: none saved, one
+         *  that can't be read, or [id] not in it (so an unreadable list is never written over). */
+        internal fun withoutSpend(saved: String?, id: String): String? {
+            val spends = MultisigStorage.decodeSpends(saved ?: return null)
+            if (spends.none { it.id == id }) return null
+            return MultisigStorage.encodeSpends(spends.filterNot { it.id == id })
+        }
 
         /** Largest first, those of waiting spends last (audit 2026-12-03 L1); before all, a coin of a send
          *  that may still land (so at most one of the two can). */

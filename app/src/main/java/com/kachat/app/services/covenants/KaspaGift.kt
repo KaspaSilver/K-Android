@@ -342,8 +342,11 @@ object KaspaGiftHistory {
             .maxByOrNull { taken(it) } ?: return null
         val entry = KaspaGift.entry(spend, address) ?: return null
         fun pays(to: String) = spend.outputs.any { it.scriptPublicKeyAddress.equals(to, ignoreCase = true) }
-        // one's own link opened by oneself is a gift taken back early
-        val wentHome = entry == KaspaGift.Entry.TAKE_BACK || pays(gift.senderAddress)
+        // one's own link opened by oneself is a gift taken back early: its largest output, never any, going home; whoever
+        // opens it picks the outputs, and a speck sent to the giver read as "returned" (iOS 65001a63, Desktop's audit
+        // 2026-12-07 L8)
+        val wentHome = entry == KaspaGift.Entry.TAKE_BACK ||
+            spend.outputs.maxByOrNull { it.amount }?.scriptPublicKeyAddress.equals(gift.senderAddress, ignoreCase = true)
         // two people can open one at the same moment: whose it is, the chain says (iOS audit 2026-12-04 M7)
         return KaspaGiftOutcome(
             entry, taken(spend), wentHome, isOurs = !wentHome && pays(owner), atMs = spend.blockTime,

@@ -22,7 +22,8 @@ class GiftRequestChatTest {
         countdownRowId: String? = null,
         failures: Map<String, String> = emptyMap(),
         requests: List<GiftRequestManager.Request> = emptyList(),
-    ) = GiftRequestChat.card(txId, isOutgoing, ids, me, phase, countdownAccount, countdownRowId, failures, requests)
+        laterRow: String? = null,
+    ) = GiftRequestChat.card(txId, isOutgoing, ids, me, phase, countdownAccount, countdownRowId, failures, requests, laterRow)
 
     @Test
     fun `the asker's row id is the iPhone's`() {
@@ -67,6 +68,13 @@ class GiftRequestChatTest {
         assertEquals(GiftRequestChat.Card.Asked, card(row, true, ids, GiftRequestCountdown.Phase.Waiting(5_000L), me, "other"))
         assertEquals(GiftRequestChat.Card.Failed("closed"), card(row, true, ids, null, null, null, failures = mapOf(row to "closed")))
         assertEquals(GiftRequestChat.Card.Asked, card(row, true, ids))
+        // kept for the next time K opens: never "Sent" before it went (iOS bf7867f7, audit 2026-12-07 M6)
+        assertEquals(GiftRequestChat.Card.Later, card(row, true, ids, laterRow = row.uppercase()))
+        assertEquals(GiftRequestChat.Card.Asked, card(row, true, ids, laterRow = "other"))
+        // why it can't go comes first
+        assertEquals(GiftRequestChat.Card.Failed("closed"), card(row, true, ids, failures = mapOf(row to "closed"), laterRow = row))
+        // the countdown on its way, before either
+        assertEquals(GiftRequestChat.Card.Sending(5L), card(row, true, ids, GiftRequestCountdown.Phase.Waiting(5L), me, row, laterRow = row))
     }
 
     @Test
@@ -77,24 +85,43 @@ class GiftRequestChatTest {
             request("bb", "kaspa:qa", 2L, GiftRequestManager.Request.Answer.Gifted(5L, "t")),
             request("cc", "kaspa:qa", 3L, GiftRequestManager.Request.Answer.Ignored),
         )
-        assertEquals(GiftRequestChat.Card.Waiting, card("aa", false, ids, requests = requests))
+        assertEquals(GiftRequestChat.Card.Waiting(GiftRequestChat.Facts()), card("aa", false, ids, requests = requests))
         assertEquals(GiftRequestChat.Card.Gifted(5L), card("bb", false, ids, requests = requests))
         assertEquals(GiftRequestChat.Card.Ignored, card("cc", false, ids, requests = requests))
         // deleted from the list: still waiting, as the iPhone shows it
-        assertEquals(GiftRequestChat.Card.Waiting, card("dd", false, ids, requests = requests))
+        assertEquals(GiftRequestChat.Card.Waiting(GiftRequestChat.Facts()), card("dd", false, ids, requests = requests))
+        // what's known of who asked, on the card (iOS bf7867f7, audit 2026-12-07 M5)
+        val known = listOf(request("aa", "kaspa:qa", 1L).copy(username = "al", isNewAccount = true, askedBefore = true))
+        assertEquals(GiftRequestChat.Card.Waiting(GiftRequestChat.Facts("al", true, true)), card("aa", false, ids, requests = known))
     }
 
     @Test
-    fun `a gift from the chat goes to the newest request still waiting`() {
+    fun `the card's line says what's known of who asked`() {
+        fun line(facts: GiftRequestChat.Facts) = GiftRequestChat.factsLine(facts, "New Account", "Asked Before") { it }
+        assertEquals("New Account · @al · Asked Before", line(GiftRequestChat.Facts("al", true, true)))
+        assertEquals("@al", line(GiftRequestChat.Facts("al", false, false)))
+        assertEquals("", line(GiftRequestChat.Facts(null, null, false)))
+        assertEquals("", line(GiftRequestChat.Facts("", null, false)))
+        assertEquals("New Account", line(GiftRequestChat.Facts(null, true, false)))
+    }
+
+    @Test
+    fun `gifted only for the request send a gift opened, from that person, once a transaction went out`() {
         val requests = listOf(
             request("a", "kaspa:qa", 1L),
             request("b", "kaspa:qa", 3L),
             request("c", "kaspa:qa", 5L, GiftRequestManager.Request.Answer.Ignored),
             request("d", "kaspa:qb", 9L),
         )
-        assertEquals("b", GiftRequestChat.waitingRequest(requests, "KASPA:QA")?.id)
-        assertEquals("d", GiftRequestChat.waitingRequest(requests, "kaspa:qb")?.id)
-        assertNull(GiftRequestChat.waitingRequest(requests, "kaspa:qc"))
+        // iOS bf7867f7, audit 2026-12-07 M8: not any payment to them, and not a deferred one
+        assertEquals("a", GiftRequestChat.giftedRequest(requests, "A", "KASPA:QA", "tx")?.id)
+        assertNull(GiftRequestChat.giftedRequest(requests, null, "kaspa:qa", "tx"))
+        assertNull(GiftRequestChat.giftedRequest(requests, "a", "kaspa:qa", null))
+        assertNull(GiftRequestChat.giftedRequest(requests, "a", "kaspa:qa", ""))
+        // paid to someone else (a chat swapped in place)
+        assertNull(GiftRequestChat.giftedRequest(requests, "a", "kaspa:qb", "tx"))
+        // answered already
+        assertNull(GiftRequestChat.giftedRequest(requests, "c", "kaspa:qa", "tx"))
     }
 
     @Test

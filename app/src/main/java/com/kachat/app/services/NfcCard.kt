@@ -225,6 +225,10 @@ data class NfcCardBackupPayload(
     /** Null for a family this app doesn't know. */
     val sourceFamily: WalletSourceFamily?
         get() = WalletSourceFamily.entries.firstOrNull { it.wireName == family }
+
+    /** Never the words in a log or crash report (iOS 65001a63, Android's audit 2026-12-07 L24): the data class default
+     *  prints every field. equals/hashCode/copy stay generated. */
+    override fun toString(): String = "NfcCardBackupPayload(${words.size} words, redacted)"
 }
 
 /** The card format's name for this family, shared with iOS (docs/PROTOCOL.md). */

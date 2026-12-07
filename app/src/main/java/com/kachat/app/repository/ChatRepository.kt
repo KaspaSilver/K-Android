@@ -257,6 +257,15 @@ class ChatRepository @Inject constructor(
                         // It read nothing for this account (the last one's sync still held the
                         // turn, or no indexer yet), so it isn't done: again in a moment.
                         nextSweepAt = endedAt + ChatPollSchedule.SKIPPED_PASS_RETRY_MS
+                        if (networkService.indexerApi.value == null) {
+                            // No indexer configured: nothing to read until there is one, never a pass
+                            // every 3 s for as long as K is open. Leaving the app or the account ends
+                            // the wait too (audit 2026-12-07 L20).
+                            combine(networkService.indexerApi, notificationHelper.appForegroundFlow, signInEpoch) { api, foreground, signIn ->
+                                ChatPollSchedule.noIndexerWaitEnds(api != null, foreground, signIn != epoch)
+                            }.first { it }
+                            continue
+                        }
                     } else if (pass != PollPass.OPEN_CHAT) {
                         // someone asking through this account's referral link joins Chats (iOS cbf88b2d, owner 2026-12-06)
                         runCatching { giftRequestsLazy.get().checkWhileOpen() }
@@ -675,6 +684,11 @@ class ChatRepository @Inject constructor(
 
     fun isChatBlocked(address: String): Boolean = chatRequestStore.isBlocked(address)
 
+    /** [address]'s chat holds a gift request of theirs: shown in Message Requests whatever Who Can Message says (iOS
+     *  65001a63 `isHiddenRequest`, owner 2026-12-07: the referral link invites exactly them). */
+    fun isGiftRequestChat(address: String): Boolean =
+        runCatching { giftRequestsLazy.get().hasRequestRowFrom(address) }.getOrDefault(false)
+
     /** Push: records [address] as rung with "New message request"; false when it already was. */
     fun markRequestNotified(address: String): Boolean = chatRequestStore.markRequestNotified(address)
 
@@ -1001,16 +1015,19 @@ class ChatRepository @Inject constructor(
      *   add is different - chatting between your own accounts is a real thing to do (moving
      *   funds, trying the app from a fresh account), and the person typing the address knows
      *   whose it is. The account in use is refused either way: there is no one to talk to.
+     * @param keepDeletionFloor with [deliberate]: a prior delete's tombstone row and the cursors
+     *   stay (the caller lifts it), so only what came after the deletion shows - a gift request
+     *   from someone whose chat you deleted (audit 2026-12-07 L4).
      * @return false when the add was refused.
      */
-    suspend fun addContact(contact: ContactEntity, deliberate: Boolean = false): Boolean {
+    suspend fun addContact(contact: ContactEntity, deliberate: Boolean = false, keepDeletionFloor: Boolean = false): Boolean {
         // One chat per person (iOS c86b75ca): the row's key is the address as text, so the same one
         // in capitals (a compact QR code's, an archive's) would be a second person in the list.
         val address = KaspaAddress.normalizedCase(contact.id.trim())
-        if (address != contact.id) return addContact(contact.copy(id = address), deliberate)
+        if (address != contact.id) return addContact(contact.copy(id = address), deliberate, keepDeletionFloor)
         // A bot's name is its own, whatever it's set to (iOS 7e0a520b `Contact.alias` didSet).
         val botName = com.kachat.app.models.KaChatBot.name(address)
-        if (botName != null && contact.alias != botName) return addContact(contact.copy(alias = botName), deliberate)
+        if (botName != null && contact.alias != botName) return addContact(contact.copy(alias = botName), deliberate, keepDeletionFloor)
         val refused = if (deliberate) isActiveWalletAddress(contact.id) else isOwnAccountAddress(contact.id)
         if (refused) {
             Log.w("ChatRepository", "Refusing to add one of the user's own accounts as a contact")
@@ -1020,7 +1037,7 @@ class ChatRepository @Inject constructor(
         // tombstone only stops silent resurrection from incoming activity, not the user choosing
         // to message this address again (iOS ContactsManager.addContact). Its cursors go too, so
         // the history the floor kept out is read again on the next sync.
-        if (deliberate && database.contactDao().getDeletedContact(contact.id, contact.walletAddress) != null) {
+        if (deliberate && !keepDeletionFloor && database.contactDao().getDeletedContact(contact.id, contact.walletAddress) != null) {
             database.contactDao().deleteDeletedContact(contact.id, contact.walletAddress)
             database.messageDao().deleteSyncCursorsForContact(contact.id, contact.walletAddress)
         }
@@ -1146,13 +1163,23 @@ class ChatRepository @Inject constructor(
      * would halt hundreds of messages short of the gap. Mirrors iOS recoverMissingReplyOriginal.
      */
     fun recoverMissingReplyOriginal(contactId: String, replyToId: String, replyBlockTime: Long, force: Boolean) {
-        if (!force && !replyRecoveryAttempted.add(replyToId)) return
+        if (!force && replyRecoveryAttempted.contains(replyToId)) return
+        // bounded, as iOS 65001a63
+        synchronized(replyRecoveryAttempted) {
+            if (replyRecoveryAttempted.size > PartGroupRecheck.MAX_REPLY_RECOVERY_TRACKED) replyRecoveryAttempted.clear()
+        }
         replyRecoveryAttempted.add(replyToId)
         scope.launch {
             try {
                 val walletAddress = try { walletManager.getAddress() } catch (e: Exception) { return@launch }
+                // Deleted on this device, or a gift request row only this phone has: not missing, and a rewind can't bring
+                // it (iOS 65001a63, Desktop's audit 2026-12-07 M10).
+                if (isReplyTargetNotMissing(replyToId, walletAddress)) return@launch
                 // In the store is not missing (the thread's memory window is a subset of it).
                 if (database.messageDao().exists(replyToId, walletAddress)) return@launch
+                // Never for a Message Request, at most a few rewinds per contact a session, shared with the multi-part
+                // recheck; a tapped quote (force) still goes (iOS 65001a63 `mayRewindForRecovery`).
+                if (!force && !mayRewindForRecovery(walletAddress, contactId)) return@launch
                 val floor = (replyBlockTime - REPLY_RECOVERY_REWIND_MS).coerceAtLeast(0L)
                 val rewound = database.messageDao().rewindMessageSyncCursors(contactId, walletAddress, floor)
                 Log.i(
@@ -1166,6 +1193,34 @@ class ChatRepository @Inject constructor(
                 Log.w("ChatRepository", "Reply-original recovery for $replyToId failed", e)
             }
         }
+    }
+
+    /** A quoted id that is deleted on this device or is a gift request row only this phone has (iOS 65001a63): a reply to
+     *  it never rewinds a chat, and a tapped quote says it's not available. */
+    suspend fun isReplyTargetNotMissing(replyToId: String, walletAddress: String = walletManager.getAddress()): Boolean =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            if (com.kachat.app.services.DeletedMessageLog.contains(
+                    appContext, replyToId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, walletAddress
+                )
+            ) return@withContext true
+            // GiftRequestChat's own row ids, read from its store (it files its rows through this repository)
+            val rows = com.kachat.app.services.covenants.CovenantStore.prefs(appContext)
+                .getString(com.kachat.app.services.covenants.GiftRequestChat.key(walletAddress), null)
+            replyToId.lowercase() in com.kachat.app.services.covenants.GiftRequestChat.decodeIds(rows)
+        }
+
+    /**
+     * Whether a recovery (missing parts, a missing reply original) may rewind [contactId]'s cursors: never for a Message
+     * Request, at most [PartGroupRecheck.MAX_REWINDS_PER_CONTACT] times per contact a session, so made-up part tags or
+     * reply targets can't make K re-read a chat again and again. Counts the rewind when it says yes (iOS 65001a63
+     * `mayRewindForRecovery`).
+     */
+    private suspend fun mayRewindForRecovery(myAddress: String, contactId: String): Boolean {
+        val contact = database.contactDao().getContact(contactId, myAddress)
+        if (contact != null && isMessageRequest(contact, myAddress)) return false
+        val key = "$myAddress|${contactId.lowercase()}"
+        val rewinds = partGroupRewinds.merge(key, 1) { a, b -> a + b } ?: 1
+        return PartGroupRecheck.mayRewind(rewinds - 1)
     }
 
     /**
@@ -1247,12 +1302,16 @@ class ChatRepository @Inject constructor(
 
     /**
      * A gift request as a message in [address]'s chat (iOS cbf88b2d `GiftRequestChat.post`, owner 2026-12-06: "it is them
-     * chatting with you already"): the chat joins the list, accepted, as New Chat adds someone, and the row is filed under
-     * the request's own id ([txId]; the asker's own is [com.kachat.app.services.covenants.GiftRequestChat.askId]). Nothing
-     * is sent for it, and only this phone knows the row is one. A received one is unread and rings like a message (iOS
-     * `addMessageToConversation`'s in-app banner). [account] is the one it was made for: nothing once another is signed
-     * in. Blocked and deleted chats are [com.kachat.app.services.covenants.GiftRequestChat.post]'s to leave alone. False
-     * when nothing was filed.
+     * chatting with you already"), filed under the request's own id ([txId]; the asker's own is
+     * [com.kachat.app.services.covenants.GiftRequestChat.askId]). Nothing is sent for it, and only this phone knows the row
+     * is one. The asker's side is the chat they chose to ask in: added and accepted, as New Chat adds someone. The owner's
+     * side isn't accepted (iOS bf7867f7, 65001a63, audit 2026-12-07 M1): an ask costs the asker nothing, so the asker is an
+     * automatic contact, out of the push registration's list ("pending"), and the request lands in Message Requests; Send a
+     * Gift, a reply or Accept moves it to Chats. A request in Message Requests rings no banner of its own here (iOS
+     * `postInAppBanner` skips requests; the push rings it). No tombstone is ever lifted and no history read from the start
+     * for it (iOS: no genesis sync). [account] is the one it was made for: nothing once another is signed in. Blocked and
+     * deleted chats are [com.kachat.app.services.covenants.GiftRequestChat.post]'s to leave alone. False when there's no row
+     * for it: another account signed in, the add refused, the other network.
      */
     suspend fun fileGiftRequestRow(txId: String, address: String, content: String, atMs: Long, isOutgoing: Boolean, account: String): Boolean {
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
@@ -1261,13 +1320,25 @@ class ChatRepository @Inject constructor(
         if (contactId.equals(myAddress, ignoreCase = true)) return false
         val existed = getContact(contactId, myAddress) != null
         if (!existed) {
-            val added = addContact(
-                ContactEntity(id = contactId, walletAddress = myAddress, alias = null, knsName = null, publicKeyHex = null),
-                deliberate = true,
-            )
+            val added = if (isOutgoing) {
+                addContact(
+                    ContactEntity(id = contactId, walletAddress = myAddress, alias = null, knsName = null, publicKeyHex = null),
+                    deliberate = true,
+                    keepDeletionFloor = true,
+                )
+            } else {
+                // an automatic add, not accepted: out of the push watch list until the owner answers (iOS bf7867f7
+                // `isAutoAdded: true`)
+                addContact(
+                    ContactEntity(
+                        id = contactId, walletAddress = myAddress, alias = null, knsName = null, publicKeyHex = null,
+                        conversationStatus = "pending",
+                    ),
+                )
+            }
             if (!added) return false
         }
-        acceptChat(contactId)
+        if (isOutgoing) acceptChat(contactId)
         val backfill = isBackfill(atMs, myAddress)
         val row = MessageEntity(
             id = txId,
@@ -1283,29 +1354,21 @@ class ChatRepository @Inject constructor(
             deliveryStatus = "sent",
         )
         val filed = insertMessageIfAbsent(row)
-        // iOS `syncContactHistoryFromGenesis`: a new chat reads what they already sent
-        if (!existed) {
-            scope.launch {
-                try {
-                    syncConversationNow(contactId)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("ChatRepository", "A gift request's new chat couldn't read its history: ${e.message}")
-                }
-            }
-        }
-        if (filed && !row.isRead && notificationHelper.mayBannerLocally(pushState.isActive, atMs)) {
-            val contact = getContact(contactId, myAddress)
+        // no history read from the start for a request's row (iOS bf7867f7, audit 2026-12-07 M1: free requests would each
+        // set one off)
+        val contact = if (filed && !row.isRead) getContact(contactId, myAddress) else null
+        if (contact != null && !isMessageRequest(contact, myAddress) && notificationHelper.mayBannerLocally(pushState.isActive, atMs)) {
             notificationHelper.show(
                 contactId = contactId,
-                title = contact?.displayName ?: KaspaAddress.shortDisplay(contactId),
+                title = contact.displayName ?: KaspaAddress.shortDisplay(contactId),
                 text = content,
-                notificationOverride = ContactNotificationMode.fromName(contact?.notificationOverride),
+                notificationOverride = ContactNotificationMode.fromName(contact.notificationOverride),
                 dedupeTxId = txId,
             )
         }
-        return filed
+        // A row stored already, or deleted on this device, is this request's too: true, so [post] keeps it as one and
+        // doesn't file it again on every read (audit 2026-12-07 L3).
+        return filed || database.messageDao().exists(txId, myAddress) || isDeletedOnThisDevice(row)
     }
 
     /**
@@ -3378,7 +3441,7 @@ class ChatRepository @Inject constructor(
         // A part of a photo or voice note: if the rest still hasn't come in a minute, it's
         // fetched again once (iOS 1e8a5e22, audit 2026-12-06 L20).
         if (contact.id != myAddress) {
-            scheduleIncompletePartGroupRecheck(myAddress, contact.id, message.txId, plaintext, message.blockTime)
+            scheduleIncompletePartGroupRecheck(myAddress, contact, message.txId, plaintext, message.blockTime)
         }
         // Title above is already the contact's name, so the body doesn't repeat it. One rule with
         // the FCM handler (dmNotificationText): a video or other file is "Sent a video" / "Sent a
@@ -3407,24 +3470,43 @@ class ChatRepository @Inject constructor(
 
     // MARK: - Incomplete multi-part recovery (iOS 1e8a5e22, audit 2026-12-06 L20)
 
-    /** Multi-part photos and voice notes this session has already scheduled a re-check for. */
+    /** Multi-part photos and voice notes this session has already scheduled a re-check for; at
+     *  most [PartGroupRecheck.MAX_TRACKED] (audit 2026-12-07 L1). */
     private val partGroupRecheckScheduled = java.util.Collections.synchronizedSet(HashSet<String>())
 
+    /** Cursor rewinds this session per "account|contact", capped at
+     *  [PartGroupRecheck.MAX_REWINDS_PER_CONTACT] (audit 2026-12-07 L1); shared with reply-original
+     *  recovery ([mayRewindForRecovery], iOS 65001a63 `recoveryRewinds`). */
+    private val partGroupRewinds = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     /**
-     * A part of a multi-part photo or voice note from [contactId] just came in. A minute later, if
+     * A part of a multi-part photo or voice note from [contact] just came in. A minute later, if
      * the store still lacks some of its parts, the contact's cursors go back to a few minutes before
      * its earliest part and that one chat is fetched again, so a part a read skipped comes again
      * (txId dedupe makes the overlap free). Once per note per session, and only for parts mined
      * within a week ([PartGroupRecheck]). Mirrors iOS `scheduleIncompletePartGroupRecheck`.
+     *
+     * Any sender could make one rewind and re-sync per distinct part tag, and the tags were kept
+     * without bound (audit 2026-12-07 L1): now a few rewinds per contact per session, none for a
+     * Message Request, and a bounded set.
      */
-    private fun scheduleIncompletePartGroupRecheck(myAddress: String, contactId: String, txId: String, plaintext: String, blockTime: Long) {
+    private fun scheduleIncompletePartGroupRecheck(myAddress: String, contact: ContactEntity, txId: String, plaintext: String, blockTime: Long) {
+        val contactId = contact.id
         val tag = com.kachat.app.util.VoicePartTag.sniff(plaintext) ?: return
         if (!PartGroupRecheck.isRecent(blockTime, System.currentTimeMillis())) return
-        if (!partGroupRecheckScheduled.add("$myAddress|${contactId.lowercase()}|${tag.id}|${tag.count}")) return
+        val contactKey = "$myAddress|${contactId.lowercase()}"
+        if (!PartGroupRecheck.mayRewind(partGroupRewinds[contactKey] ?: 0)) return
+        val added = synchronized(partGroupRecheckScheduled) {
+            partGroupRecheckScheduled.size < PartGroupRecheck.MAX_TRACKED &&
+                partGroupRecheckScheduled.add("$contactKey|${tag.id}|${tag.count}")
+        }
+        if (!added) return
         scope.launch {
             try {
                 delay(PartGroupRecheck.DELAY_MS)
                 if (!isActiveWalletAddress(myAddress)) return@launch
+                // Not for someone who wrote first and isn't accepted (audit 2026-12-07 L1).
+                if (isMessageRequest(contact, myAddress)) return@launch
                 val others = database.messageDao().findReceivedMatching(
                     contactId, myAddress, txId, "%\"id\":\"${tag.id}\"%",
                     fromBlockTime = blockTime - MEDIA_PART_WINDOW_MS, toBlockTime = blockTime + MEDIA_PART_WINDOW_MS,
@@ -3445,6 +3527,9 @@ class ChatRepository @Inject constructor(
                 }
                 if (!isActiveWalletAddress(myAddress)) return@launch
                 val api = networkService.indexerApi.value ?: return@launch
+                // Counted when it happens: the contact's few rewinds this session (audit 2026-12-07 L1).
+                val rewinds = partGroupRewinds.merge(contactKey, 1) { a, b -> a + b } ?: 1
+                if (!PartGroupRecheck.mayRewind(rewinds - 1)) return@launch
                 Log.i("ChatRepository", "A multi-part message from ${contactId.takeLast(10)} is still missing $missing part(s) - rewinding to fetch them")
                 database.messageDao().rewindMessageSyncCursors(contactId, myAddress, PartGroupRecheck.rewindFloor(earliest))
                 syncContextualMessages(myAddress, api, onlyContactIds = setOf(contactId))

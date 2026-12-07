@@ -333,12 +333,13 @@ fun ChatThreadScreen(
     // What was typed here last time comes back, and is kept as it changes (iOS drafts).
     // The whole stored history loads into memory in the background while the chat is open, so
     // scrolling up never waits on the store (iOS d30cc0a).
+    // Held by this screen's own token: Accept in Message Requests opens a new screen of the same
+    // chat, and this one's leaving may come after that one's entering (audit 2026-12-07 M4).
+    val threadViewer = remember(contactId) { Any() }
     DisposableEffect(contactId) {
-        chatViewModel.openDraft(contactId)
-        chatViewModel.preloadThreadHistory(contactId)
+        chatViewModel.openThread(contactId, threadViewer)
         onDispose {
-            chatViewModel.closeDraft(contactId)
-            chatViewModel.releaseThreadHistory(contactId)
+            chatViewModel.closeThread(contactId, threadViewer)
         }
     }
     val voiceRecordingState by chatViewModel.voiceRecordingState.collectAsState()
@@ -426,6 +427,8 @@ fun ChatThreadScreen(
     val giftCountdownPhase by giftRequestChat.countdown.phase.collectAsState()
     val giftCountdownAccount by giftRequestChat.countdown.account.collectAsState()
     val giftCountdownRowId by giftRequestChat.countdown.rowId.collectAsState()
+    // your own request kept for the next time K opens: "goes out later", never "Sent" (iOS bf7867f7, audit 2026-12-07 M6)
+    val giftLaterRow by giftRequestChat.chat.laterRow.collectAsState()
     /** The request a Send a Gift opened the Send KAS sheet for: marked Gifted once that payment goes out. */
     var giftingRequestId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val openPaymentSheet: () -> Unit = {
@@ -606,7 +609,10 @@ fun ChatThreadScreen(
             // Leaving ends a recording, as in a group (iOS 83806b3d): the mic must not stay on
             // behind another screen, and the note can't be sent in another chat.
             chatViewModel.cancelVoiceRecording()
-            if (threadEntry == null || navController.currentBackStack.value.none { it.id == threadEntry.id }) {
+            // Not when a newer screen of this chat already holds it (audit 2026-12-07 M4).
+            if ((threadEntry == null || navController.currentBackStack.value.none { it.id == threadEntry.id }) &&
+                !chatViewModel.threadHeldByAnother(contactId, threadViewer)
+            ) {
                 chatViewModel.clearContactComposer(contactId)
             }
         }
@@ -1341,7 +1347,9 @@ fun ChatThreadScreen(
                     // Not on this device. The reply that was tapped names the original, so the
                     // repository can go and get it rather than just say no; the quote works once
                     // the fetch lands (iOS jumpToReplyOriginal).
-                    val reply = liveMessages.lastOrNull { com.kachat.app.util.MessageReply.parseOrNull(it.plaintextBody)?.replyToId == targetId }
+                    // deleted here, or a gift request row: not fetched, "not available" (iOS 65001a63)
+                    val reply = if (chatViewModel.isReplyTargetNotMissing(targetId)) null
+                    else liveMessages.lastOrNull { com.kachat.app.util.MessageReply.parseOrNull(it.plaintextBody)?.replyToId == targetId }
                     if (reply != null) {
                         chatViewModel.recoverMissingReplyOriginal(contactId, targetId, reply.blockTimestamp)
                         IosToasts.error(micContext.getString(R.string.original_message_fetching))
@@ -1619,7 +1627,7 @@ fun ChatThreadScreen(
                         val giftCardForRow = com.kachat.app.services.covenants.GiftRequestChat.card(
                             txId = msg.id, isOutgoing = msg.direction == "sent", ids = giftRequestRows, account = myAddress,
                             phase = giftCountdownPhase, countdownAccount = giftCountdownAccount, countdownRowId = giftCountdownRowId,
-                            failures = giftRequestFailures, requests = giftRequests,
+                            failures = giftRequestFailures, requests = giftRequests, laterRow = giftLaterRow,
                         )
                         // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
                         com.kachat.app.ui.components.SentFlightRow(
@@ -1698,11 +1706,19 @@ fun ChatThreadScreen(
                                 onOpenPayment = if (msg.type == "pay") ({ openPaymentCard(micContext, msg.id) { paymentDetailMessage = msg } }) else null,
                                 giftRequest = giftCardForRow,
                                 // Send a Gift: this chat's Send KAS, any From address (iOS cbf88b2d)
-                                onGift = if (giftCardForRow == com.kachat.app.services.covenants.GiftRequestChat.Card.Waiting) {
+                                onGift = if (giftCardForRow is com.kachat.app.services.covenants.GiftRequestChat.Card.Waiting) {
                                     {
                                         val id = msg.id
                                         openPaymentSheet()
                                         giftingRequestId = id
+                                    }
+                                } else null,
+                                // Ignore, on the card itself: the request lists are gone (iOS bf7867f7, audit 2026-12-07 M5)
+                                onIgnoreGift = if (giftCardForRow is com.kachat.app.services.covenants.GiftRequestChat.Card.Waiting) {
+                                    {
+                                        giftRequestChat.manager.answer(
+                                            msg.id, com.kachat.app.services.covenants.GiftRequestManager.Request.Answer.Ignored,
+                                        )
                                     }
                                 } else null,
                             )
@@ -2080,6 +2096,10 @@ fun ChatThreadScreen(
                         return@SendKasSheet
                     }
                     val sentAmountSompi = amountSompi
+                    // the request Send a Gift opened this for, and who it's for, as the send starts: a chat swapped in place
+                    // or a second sheet can't change which request it answers (iOS bf7867f7, audit 2026-12-07 M8)
+                    val giftFor = giftingRequestId
+                    val paidTo = contactId
                     chatViewModel.sendPayment(
                         contactId,
                         paymentAmount,
@@ -2093,18 +2113,17 @@ fun ChatThreadScreen(
                     ) { ok, message, txId ->
                         paymentSending = false
                         if (ok) {
-                            // a gift for the request it was opened from, or any request of theirs still waiting (iOS
-                            // cbf88b2d): its card reads Gifted
-                            val requests = giftRequestChat.manager.requests.value
-                            val request = giftingRequestId?.let { id -> requests.firstOrNull { it.isWaiting && it.id.equals(id, ignoreCase = true) } }
-                                ?: com.kachat.app.services.covenants.GiftRequestChat.waitingRequest(requests, contactId)
-                            if (request != null) {
+                            // Gifted only for the request Send a Gift opened this for, from that person, once a transaction
+                            // went out: not any payment to them, and not a deferred one that may still fail (iOS bf7867f7)
+                            com.kachat.app.services.covenants.GiftRequestChat.giftedRequest(
+                                giftRequestChat.manager.requests.value, giftFor, paidTo, txId,
+                            )?.let { request ->
                                 giftRequestChat.manager.answer(
                                     request.id,
-                                    com.kachat.app.services.covenants.GiftRequestManager.Request.Answer.Gifted(sentAmountSompi, txId?.takeIf { it.isNotEmpty() }),
+                                    com.kachat.app.services.covenants.GiftRequestManager.Request.Answer.Gifted(sentAmountSompi, txId),
                                 )
                             }
-                            giftingRequestId = null
+                            if (giftingRequestId == giftFor) giftingRequestId = null
                         }
                         if (ok && !txId.isNullOrEmpty()) {
                             // The swipe-up screen shows Sent with the transaction until Done (it
@@ -2528,9 +2547,10 @@ fun MessageBubble(
      *  joined photo once all its parts are here. [message] then carries the combined status. */
     mediaParts: com.kachat.app.util.VoicePartCluster<MessageEntity>? = null,
     /** A gift request in this chat ([com.kachat.app.services.covenants.GiftRequestChat], iOS cbf88b2d): drawn as its card,
-     *  with Send a Gift ([onGift]) while it waits. */
+     *  with Send a Gift ([onGift]) and Ignore ([onIgnoreGift], iOS bf7867f7) while it waits. */
     giftRequest: com.kachat.app.services.covenants.GiftRequestChat.Card? = null,
     onGift: (() -> Unit)? = null,
+    onIgnoreGift: (() -> Unit)? = null,
 ) {
     // Retry, unless this is a chess action the game has since moved past (iOS dd03c4e).
     val retryOffered = remember(message.deliveryStatus, message.direction, message.type, message.plaintextBody, chessSummary) {
@@ -2894,6 +2914,7 @@ fun MessageBubble(
                     text = bodyText,
                     isOutgoing = isSent,
                     onGift = onGift,
+                    onIgnore = onIgnoreGift,
                     modifier = Modifier.combinedClickable(
                         onClick = {},
                         onLongClick = { hold.lift() },
@@ -7355,14 +7376,9 @@ private fun SpendingAddressPrivateKeyOverlay(privateKeyHex: String, onDismiss: (
 
     // The window it is drawn in: a dialog's own when it is in one, whose contents the Activity's
     // flag does not cover. Not a bottom sheet's (see rememberHostWindow): the History sheet a
-    // "Received" notification opens is SecureOn itself.
-    val window = rememberHostWindow()
-    DisposableEffect(window) {
-        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
-    }
+    // "Received" notification opens is SecureOn itself. Counted with every other secure screen
+    // on that window (audit 2026-12-07 L26).
+    SecureWindowWhileShown(rememberHostWindow())
     // no other app's overlay over Reveal and Copy (security audit 2026-11-27 S3)
     OverlayTouchGuard()
 
@@ -8252,14 +8268,9 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
     // which has no API to block a screenshot outright, only to detect active screen recording
     // after the fact via UIScreen.isCaptured). Cleared on leaving so it doesn't leak onto other
     // screens. Set on the window it is drawn in, a dialog's own if it is ever in one (a bottom
-    // sheet must be SecureOn itself - see rememberHostWindow).
-    val window = rememberHostWindow()
-    DisposableEffect(window) {
-        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
-    }
+    // sheet must be SecureOn itself - see rememberHostWindow). Counted with every other secure
+    // screen on that window, so one leaving can't lift it early (audit 2026-12-07 L26).
+    SecureWindowWhileShown(rememberHostWindow())
     // no other app's overlay over Reveal and Copy (security audit 2026-11-27 S3)
     OverlayTouchGuard()
 

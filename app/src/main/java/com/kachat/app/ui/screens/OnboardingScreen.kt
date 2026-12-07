@@ -2171,7 +2171,16 @@ internal val KaChatSignInCard = Color(0xFF1A2624)
  */
 @Composable
 internal fun SecureWindowWhileShown() {
-    val window = (LocalContext.current as? Activity)?.window
+    SecureWindowWhileShown((LocalContext.current as? Activity)?.window)
+}
+
+/**
+ * The same, on a given [window] (a dialog's own, say): the seed and key screens go through this
+ * count too rather than setting and clearing the flag themselves, so one of them leaving can't
+ * lift it from another secure screen on the same window (audit 2026-12-07 L26).
+ */
+@Composable
+internal fun SecureWindowWhileShown(window: android.view.Window?) {
     DisposableEffect(window) {
         if (window != null) SecureWindowCount.acquire(window)
         onDispose {

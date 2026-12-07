@@ -117,6 +117,8 @@ private val settingsPushedRoutes = setOf(
     SettingsShellRoutes.KASPA_HUB,
     // Profile's Referral Link, a NavigationLink on Profile's stack (iOS cbf88b2d): Profile lit, the dock kept
     ProfileShellRoutes.REFERRAL_LINK,
+    // its lists, on Profile's stack too, not Wallet's (audit 2026-12-07 L30)
+    ProfileShellRoutes.REFERRAL_LINK_PAGE,
 )
 
 /** Pages pushed on the Profile tab itself (iOS cbf88b2d). */
@@ -124,7 +126,16 @@ object ProfileShellRoutes {
     /** Profile's Referral Link button, under the banner: the gift request screen
      *  ([com.kachat.app.ui.screens.covenants.GiftRequestsScreen], iOS `GiftRequestsView`). */
     const val REFERRAL_LINK = "profile_referral_link"
+    /** One of Referral Link's lists: Wallet's [com.kachat.app.ui.screens.WalletRoutes.GIFT_REQUESTS_PAGE]
+     *  on Profile's own stack, so Profile stays lit and Wallet's tab never holds Profile's pages
+     *  (audit 2026-12-07 L30). */
+    const val REFERRAL_LINK_PAGE = "profile_referral_link/{page}"
+    fun referralLinkPage(page: String) = "profile_referral_link/$page"
 }
+
+/** Manage Addresses > an address's history (audit 2026-12-07 M3: one constant for the route and
+ *  [walletPushedRoutes], which had kept a retired `?sendReceive=` form and so dropped the dock). */
+internal const val SPENDING_ADDRESS_DETAIL_ROUTE = "spending_address_detail/{index}"
 
 /** Routes the shell adds for Settings' new rows (iOS 148a5331 SettingsView). */
 object SettingsShellRoutes {
@@ -153,7 +164,7 @@ private val walletPushedRoutes = setOf(
     com.kachat.app.ui.screens.WalletRoutes.COVENANTS,
     com.kachat.app.ui.screens.WalletRoutes.WAITING_PERIODS,
     PortfolioRoutes.PRICE_CHART, PortfolioRoutes.VALUE_CHART,
-    "manage_addresses", "identity_address_detail", "spending_address_detail/{index}?sendReceive={sendReceive}", "kns_domains",
+    "manage_addresses", "identity_address_detail", SPENDING_ADDRESS_DETAIL_ROUTE, "kns_domains",
 )
 
 /** A public room and its Room Info, pushed inside Chats with the dock kept (iOS). */
@@ -166,7 +177,7 @@ private val contactsPushedRoutes = setOf(AppTab.CONTACTS_ROUTE)
  * The tab a pushed route belongs to, for the dock to light while you are on it. Null for a route
  * no tab owns. When that tab lives in Kaspa Hub, the Hub lights instead.
  */
-private fun dockOwnerTab(route: String?): AppTab? = when (route) {
+internal fun dockOwnerTab(route: String?): AppTab? = when (route) {
     null -> null
     "chat/{contactId}?paymentMode={paymentMode}", "group_chat/{groupId}",
     PublicChatRoutes.ROOM, PublicChatRoutes.ROOM_INFO, PublicChatRoutes.HIDDEN_USERS -> AppTab.CHATS
@@ -537,12 +548,39 @@ fun MainShell(
     // (iOS `clearPushed`, audit 2026-12-05-2 L9).
     val pendingGifts by com.kachat.app.services.covenants.GiftsRoute.pending.collectAsState()
     val pendingGiftRequests by com.kachat.app.services.covenants.GiftRequestRoute.pending.collectAsState()
+    // Only when one arrives with none waiting: with both pending, the one Wallet took first left the other set, and
+    // popping again closed the first's screen (audit 2026-12-07 L31; Wallet now takes both in one pass too).
+    val giftRouteWasPending = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     LaunchedEffect(pendingGifts, pendingGiftRequests) {
-        if (pendingGifts || pendingGiftRequests) {
+        val anyPending = pendingGifts || pendingGiftRequests
+        val wasPending = giftRouteWasPending.getAndSet(anyPending)
+        if (anyPending && !wasPending) {
             closePostsScreens()
             show(AppTab.WALLET)
             navController.popBackStack(AppTab.WALLET.route, inclusive = false)
         }
+    }
+    // A gift request's notification (iOS bf7867f7, audit 2026-12-07 L11): a request is a chat now, so the pot is read and
+    // the asker's chat opens, else Chats. Cleared only once taken: clearing it first would cancel this effect.
+    val pendingGiftRequestChat by com.kachat.app.services.covenants.GiftRequestChatRoute.pending.collectAsState()
+    val giftRequestRouting: com.kachat.app.viewmodels.GiftRequestViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    LaunchedEffect(pendingGiftRequestChat) {
+        val target = pendingGiftRequestChat ?: return@LaunchedEffect
+        val asker = runCatching { giftRequestRouting.manager.chatForPush(target) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()
+        closePostsScreens()
+        if (asker != null) {
+            val current = navController.currentBackStackEntry
+            val inThatChat = com.kachat.app.util.ConversationOwnership.isChatWith(current?.destination?.route, current?.arguments?.getString("contactId"), asker)
+            if (!inThatChat) {
+                show(AppTab.CHATS)
+                navController.navigate("chat/$asker")
+            }
+        } else {
+            show(AppTab.CHATS)
+        }
+        com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value = null
     }
 
     // ---------------------------------------------------------------------------------------
@@ -593,7 +631,8 @@ fun MainShell(
     val pendingKaPostBell by com.kachat.app.ui.screens.KaPostsDeepLink.pendingOpenNotifications.collectAsState()
     LaunchedEffect(pendingBell, pendingKaPostBell) {
         if (pendingBell || pendingKaPostBell) {
-            com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+            // the bell stays if it's up: it's where this goes (iOS bf7867f7, audit 2026-12-07 L16)
+            com.kachat.app.ui.screens.KaPostsDock.closeCoversKeepingBell.tryEmit(Unit)
             show(AppTab.PROFILE)
         }
     }
@@ -1659,7 +1698,25 @@ fun MainShell(
                         walletViewModel = walletViewModel,
                         page = com.kachat.app.ui.screens.covenants.GiftRequestsPage.LINK,
                         onBack = { navController.popBackStack() },
-                        onOpenPage = { navController.navigate(com.kachat.app.ui.screens.WalletRoutes.giftRequestsPage(it.name)) { launchSingleTop = true } },
+                        // its lists on Profile's own route, so Wallet doesn't light (audit 2026-12-07 L30)
+                        onOpenPage = { navController.navigate(ProfileShellRoutes.referralLinkPage(it.name)) { launchSingleTop = true } },
+                    )
+                }
+            }
+            // One of Referral Link's lists, on Profile's stack: as Wallet's GIFT_REQUESTS_PAGE above (audit 2026-12-07 L30).
+            composable(
+                ProfileShellRoutes.REFERRAL_LINK_PAGE,
+                arguments = listOf(navArgument("page") { type = NavType.StringType }),
+            ) { entry ->
+                val page = com.kachat.app.ui.screens.covenants.GiftRequestsPage.entries
+                    .firstOrNull { it.name == entry.arguments?.getString("page") }
+                    ?: com.kachat.app.ui.screens.covenants.GiftRequestsPage.WAITING
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.covenants.GiftRequestsScreen(
+                        walletViewModel = walletViewModel,
+                        page = page,
+                        onBack = { navController.popBackStack() },
+                        onOpenPage = {},
                     )
                 }
             }
@@ -1767,7 +1824,7 @@ fun MainShell(
             // --------------------------------------------------------------------------------
 
             composable(
-                "spending_address_detail/{index}",
+                SPENDING_ADDRESS_DETAIL_ROUTE,
                 arguments = listOf(navArgument("index") { type = NavType.IntType })
             ) { backStackEntry ->
                 // Deliberately its OWN route/screen rather than reusing

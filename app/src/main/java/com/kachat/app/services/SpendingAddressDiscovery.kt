@@ -171,6 +171,9 @@ class SpendingAddressDiscovery @Inject constructor(
             /** A window's balances couldn't be read: it was left out entirely and the sweep stopped
              *  there (iOS f5def5c8). */
             val balancesUnavailable: Boolean = false,
+            /** The slots (public index) of the window whose balances couldn't be read: what they hold is
+             *  unknown, so none of them is hidden as empty (audit 2026-12-07 L15). */
+            val unread: IntRange? = null,
         )
 
         /**
@@ -188,10 +191,11 @@ class SpendingAddressDiscovery @Inject constructor(
          * and once more at the end, and only once the account has been REMOVED does the sweep
          * stop and return null, its caller writing nothing.
          *
-         * A window whose [balances] can't be read is left out entirely (its slots neither hidden as
-         * empty nor the chain raised over them on a guess) and the sweep stops: unknown, not empty
-         * (iOS f5def5c8). Fresh slots are still probed before they're handed out, and the next
-         * Discover reads it again.
+         * A window whose [balances] can't be read counts no funds and hides none of its slots
+         * ([QuantumSweep.unread]), and the sweep stops: unknown, not empty (iOS f5def5c8). The slots
+         * its activity answer saw used still raise the chain's reach, so the list isn't short until
+         * the next good read (audit 2026-12-07 L15). Fresh slots are still probed before they're
+         * handed out, and the next Discover reads it again.
          */
         internal suspend fun sweepQuantumWindows(
             base: Int,
@@ -204,6 +208,7 @@ class SpendingAddressDiscovery @Inject constructor(
             val funded = ArrayList<Int>()
             var highestUsed = -1
             var balancesUnavailable = false
+            var unread: IntRange? = null
             while (start < QUANTUM_SCAN_LIMIT) {
                 if (!stillSaved()) return null
                 val indices = (base + start until base + start + QUANTUM_SCAN_FLOOR).toList()
@@ -216,9 +221,13 @@ class SpendingAddressDiscovery @Inject constructor(
                 if (touched.isNotEmpty()) {
                     val read = balances(touched.map { it.second })
                     if (read == null) {
-                        // unknown, not empty: nothing from this window counts
+                        // unknown, not empty: no funds counted from this window and none of its slots hidden;
+                        // the slots seen used still raise how far the chain reaches, as before (audit
+                        // 2026-12-07 L15), and the rest of the window is skipped
                         runCatching { Log.w("SpendingAddressDiscovery", "Quantum discovery: balances unavailable, stopping") }
                         balancesUnavailable = true
+                        unread = indices.first()..indices.last()
+                        if (seen != null) touched.maxOfOrNull { it.first }?.let { highestUsed = maxOf(highestUsed, it - base) }
                         break
                     }
                     funded += touched.filter { (read[it.second] ?: 0L) > 0L }.map { it.first }
@@ -231,7 +240,7 @@ class SpendingAddressDiscovery @Inject constructor(
             }
             if (!stillSaved()) return null
             funded.maxOrNull()?.let { highestUsed = maxOf(highestUsed, it - base) }
-            return QuantumSweep(funded, highestUsed, balancesUnavailable)
+            return QuantumSweep(funded, highestUsed, balancesUnavailable, unread)
         }
 
         /**
@@ -268,7 +277,8 @@ class SpendingAddressDiscovery @Inject constructor(
             val before = previousMax() ?: return 0
             if (sweep.highestUsed > before) {
                 for (index in (base + before + 1)..(base + sweep.highestUsed)) {
-                    if (index !in matched) setHidden(owner, index, true)
+                    // an unread slot may hold funds: never hidden on a guess (audit 2026-12-07 L15)
+                    if (index !in matched && sweep.unread?.contains(index) != true) setHidden(owner, index, true)
                 }
                 raiseBound(owner, sweep.highestUsed)
             }

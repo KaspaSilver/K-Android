@@ -42,6 +42,23 @@ object IndexerAbsence {
     fun considers(isOwn: Boolean, blockTime: Long, now: Long): Boolean =
         !isOwn || blockTime < now - OWN_MESSAGE_GRACE_MS
 
+    /**
+     * The time a held own room message is judged by (audit 2026-12-07 L2): it keeps the time it was
+     * shown with, and one that waited minutes for a coin went out long after - its grace runs from
+     * [sentAt], when this session knows it, not from the shown time.
+     */
+    fun ownJudgedTime(storedTime: Long, sentAt: Long?): Long = maxOf(storedTime, sentAt ?: 0L)
+
+    /**
+     * The indexer's time for an own message this phone holds at its shown time, when the two are
+     * further apart than [EDGE_MARGIN_MS] (audit 2026-12-07 L2): kept at the shown time, an older
+     * page answering for it but not for the later chain time struck it (a phone clock that is off
+     * likewise). Null: keep the stored time (within the margin no page can answer for one and not
+     * the other).
+     */
+    fun retimedOwnRow(storedTime: Long, indexerTime: Long?): Long? =
+        indexerTime?.takeIf { kotlin.math.abs(it - storedTime) > EDGE_MARGIN_MS }
+
     /** Misses needed before a row goes: one on the first read after the room opens and in the
      *  Rooms list's check (the reader is looking at it now), two for every other read. */
     fun missesNeeded(firstMissRemoves: Boolean): Int = if (firstMissRemoves) 1 else 2

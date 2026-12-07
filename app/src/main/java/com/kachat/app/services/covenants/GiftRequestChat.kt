@@ -24,10 +24,16 @@ import javax.inject.Singleton
 
 /**
  * A gift request as a message in a 1:1 chat (iOS cbf88b2d `GiftRequestChat`, owner 2026-12-06: "it is them chatting with you
- * already"). On the owner's side the asker joins Chats with their message and a Send a Gift button; on the asker's side the
- * owner's chat shows what they asked. Nothing is sent for it: the row's txid is the request's own, and only this phone knows
- * the row is one (`kachat_gift_request_rows_v1_<wallet>`). A gift is the chat's own Send KAS (any From address; the payment
- * notice shows it to them either way).
+ * already"). On the owner's side the asker's message comes in with a Send a Gift button; on the asker's side the owner's chat
+ * shows what they asked. Nothing is sent for it: the row's txid is the request's own, and only this phone knows the row is
+ * one (`kachat_gift_request_rows_v1_<wallet>`). A gift is the chat's own Send KAS (any From address; the payment notice
+ * shows it to them either way).
+ *
+ * The owner's side isn't accepted (iOS bf7867f7, 65001a63, audit 2026-12-07 M1): an ask costs the asker nothing, so the
+ * asker is added as an automatic contact and the request lands in Message Requests (owner, 2026-12-07), shown even with Who
+ * Can Message on usernames only ([GiftRequestManager.hasRequestRowFrom]); Send a Gift, a reply or Accept moves it to Chats.
+ * Until then it's a stranger to the push handler and the push registration. A deleted or blocked chat never comes back for
+ * a request.
  */
 @Singleton
 class GiftRequestChat @Inject constructor(
@@ -48,10 +54,15 @@ class GiftRequestChat @Inject constructor(
 
         /** Yours, and it can't go: why. */
         data class Failed(val why: String) : Card()
-        data object Waiting : Card()
+
+        /** The owner's, unanswered: what K knows of who asked (iOS bf7867f7, audit 2026-12-07 M5). */
+        data class Waiting(val facts: Facts = Facts()) : Card()
         data class Gifted(val sompi: Long) : Card()
         data object Ignored : Card()
     }
+
+    /** What K knows of who asked, shown on the owner's card (iOS bf7867f7 `Facts`). */
+    data class Facts(val username: String? = null, val isNewAccount: Boolean? = null, val askedBefore: Boolean = false)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
     private val prefs by lazy { CovenantStore.prefs(context) }
@@ -71,6 +82,12 @@ class GiftRequestChat @Inject constructor(
     /** Asked requests that can't go, by row: why ([markFailed]). */
     val failures: StateFlow<Map<String, String>> = _failures.asStateFlow()
 
+    private val _laterRow = MutableStateFlow<String?>(null)
+
+    /** The asker's row whose request waits for the next time K opens (iOS bf7867f7 `laterRow`, audit 2026-12-07 M6):
+     *  "goes out later" comes from the saved request, not only from this launch's countdown. */
+    val laterRow: StateFlow<String?> = _laterRow.asStateFlow()
+
     init {
         // Log Out and a switch: the next account's own rows
         scope.launch { walletManager.signedInAddressFlow.collect { load() } }
@@ -78,7 +95,7 @@ class GiftRequestChat @Inject constructor(
 
     private fun signedIn(): String? = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
 
-    /** The signed-in account's rows, read again after a switch. */
+    /** The signed-in account's rows, read again after a switch (iOS bf7867f7 `reset` on Log Out and Delete Account). */
     private fun load(): String? {
         synchronized(lock) {
             val wallet = signedIn()
@@ -87,6 +104,10 @@ class GiftRequestChat @Inject constructor(
             loadedFor = wallet
             _ids.value = if (wallet == null) emptySet() else decodeIds(prefs.getString(key(wallet), null))
             _failures.value = if (wallet == null) emptyMap() else decodeFailures(prefs.getString(failedKey(wallet), null))
+            _laterRow.value = wallet?.let { me ->
+                GiftRequestAsker.decodePending(prefs.getString(GiftRequestAsker.pendingKey(me), null))
+                    ?.let { askId(account = me, owner = it.owner, message = it.message) }
+            }
             return wallet
         }
     }
@@ -99,20 +120,48 @@ class GiftRequestChat @Inject constructor(
         return txId.lowercase() in _ids.value
     }
 
-    /** An asked request that can't go: its row says why from now on. */
-    fun markFailed(txId: String, why: String) {
-        val account = load() ?: return
+    /**
+     * An asked request that can't go: its row says why from now on. Filed under the [account] that asked, whoever is signed
+     * in when it fails (iOS bf7867f7, audit 2026-12-07 M7).
+     */
+    fun markFailed(txId: String, why: String, account: String) {
+        val signedIn = load()
+        val owner = account.lowercase()
+        val id = txId.lowercase()
         synchronized(lock) {
-            if (account != loadedFor) return
-            val next = _failures.value + (txId.lowercase() to why)
-            _failures.value = next
-            prefs.edit().putString(failedKey(account), encodeFailures(next)).apply()
+            val saved = if (owner == loadedFor) _failures.value else decodeFailures(prefs.getString(failedKey(owner), null))
+            val next = saved + (id to why)
+            prefs.edit().putString(failedKey(owner), encodeFailures(next)).apply()
+            if (owner == loadedFor && owner == signedIn) _failures.value = next
+        }
+    }
+
+    /** The request went out after all: an old failure on its row goes (iOS bf7867f7 `clearFailure`, audit 2026-12-07 M7). */
+    fun clearFailure(txId: String, account: String) {
+        val signedIn = load()
+        val owner = account.lowercase()
+        val id = txId.lowercase()
+        synchronized(lock) {
+            val saved = if (owner == loadedFor) _failures.value else decodeFailures(prefs.getString(failedKey(owner), null))
+            if (id !in saved) return
+            val next = saved - id
+            prefs.edit().putString(failedKey(owner), encodeFailures(next)).apply()
+            if (owner == loadedFor && owner == signedIn) _failures.value = next
+        }
+    }
+
+    /** The signed-in account's waiting request changed ([GiftRequestAsker.setPending]; iOS bf7867f7 `pendingChanged`). */
+    fun pendingChanged(pending: GiftRequestAsker.Pending?, account: String) {
+        load()
+        synchronized(lock) {
+            if (account.lowercase() != loadedFor) return
+            _laterRow.value = pending?.let { askId(account = account, owner = it.owner, message = it.message) }
         }
     }
 
     /**
-     * The request in [address]'s chat, once: accepted, as New Chat adds someone. Someone blocked, or a chat deleted after
-     * the request, stays that way. Never throws.
+     * The request in [address]'s chat, once. Someone blocked, or a chat deleted (and not opened again since: a request never
+     * brings one back, iOS bf7867f7, audit 2026-12-07 M1), stays that way. Never throws.
      */
     suspend fun post(txId: String, address: String, message: String, atMs: Long, isOutgoing: Boolean) {
         try {
@@ -124,22 +173,60 @@ class GiftRequestChat @Inject constructor(
             }
             val chats = chatRepository.get()
             if (chats.isChatBlocked(with)) return
+            if (chats.hasDeletionTombstone(with)) return
             if (chats.isBelowDeletionFloor(chats.deletionFloor(with), id, atMs)) return
+            // Recorded before the row is filed, so the row comes in as its card and a second post of it waits; taken back
+            // when nothing was filed (a switch, a refused add), or the request was skipped for good (audit 2026-12-07 L3).
             synchronized(lock) {
                 if (account != loadedFor || id in _ids.value) return
-                val next = LinkedHashSet(_ids.value).apply { add(id) }
-                _ids.value = next
-                prefs.edit().putString(key(account), encodeIds(next.toList().takeLast(KEPT))).apply()
+                setIds(account, withId(_ids.value, id))
             }
             val trimmed = message.trim()
-            chats.fileGiftRequestRow(
-                txId = id, address = with, content = trimmed.ifEmpty { bareText(isOutgoing) }, atMs = atMs, isOutgoing = isOutgoing,
-                account = account,
-            )
+            val filed = try {
+                chats.fileGiftRequestRow(
+                    txId = id, address = with, content = trimmed.ifEmpty { bareText(isOutgoing) }, atMs = atMs, isOutgoing = isOutgoing,
+                    account = account,
+                )
+            } catch (e: Exception) {
+                // a cancellation too: the id goes back either way
+                forget(account, id)
+                throw e
+            }
+            if (!filed) forget(account, id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "A gift request's row wasn't filed: ${e.message}")
+        }
+    }
+
+    /** [account]'s rows are [next] from now on. Under [lock]. */
+    private fun setIds(account: String, next: Set<String>) {
+        _ids.value = next
+        prefs.edit().putString(key(account), encodeIds(next.toList())).apply()
+    }
+
+    /** A row [post] recorded but didn't file: not a request's (audit 2026-12-07 L3). */
+    private fun forget(account: String, id: String) {
+        synchronized(lock) {
+            if (account != loadedFor || id !in _ids.value) return
+            setIds(account, _ids.value - id)
+        }
+    }
+
+    /**
+     * Delete Account: which of [wallet]'s rows were requests, and why asked ones couldn't go (iOS bf7867f7
+     * `removeLocalData`, audit 2026-12-07 M4; Android's L5): the same words again find their requests again.
+     */
+    fun removeAllData(wallet: String) {
+        val account = wallet.lowercase()
+        synchronized(lock) {
+            prefs.edit().remove(key(account)).remove(failedKey(account)).apply()
+            if (loadedFor == account) {
+                _ids.value = emptySet()
+                _failures.value = emptyMap()
+                _laterRow.value = null
+            }
         }
     }
 
@@ -172,7 +259,8 @@ class GiftRequestChat @Inject constructor(
         /**
          * What a row shows, null for any other message (iOS `card(for:)`). [txId] is the row's; your own reads the countdown
          * while it's this account's request on its way ([countdownAccount], [countdownRowId], [phase]), else why it can't
-         * go, else Asked; theirs reads its answer in [requests].
+         * go, else "goes out later" while it's the saved request ([laterRow], iOS bf7867f7, audit 2026-12-07 M6: never
+         * "Sent" before it went), else Asked; theirs reads its answer in [requests], and what's known of who asked.
          */
         fun card(
             txId: String,
@@ -184,6 +272,7 @@ class GiftRequestChat @Inject constructor(
             countdownRowId: String?,
             failures: Map<String, String>,
             requests: List<GiftRequestManager.Request>,
+            laterRow: String? = null,
         ): Card? {
             val id = txId.lowercase()
             if (id !in ids) return null
@@ -197,18 +286,35 @@ class GiftRequestChat @Inject constructor(
                     }
                 }
                 failures[id]?.let { return Card.Failed(it) }
+                if (laterRow?.lowercase() == id) return Card.Later
                 return Card.Asked
             }
-            return when (val answer = requests.firstOrNull { it.id.lowercase() == id }?.answer) {
+            val request = requests.firstOrNull { it.id.lowercase() == id }
+            return when (val answer = request?.answer) {
                 is GiftRequestManager.Request.Answer.Gifted -> Card.Gifted(answer.sompi)
                 GiftRequestManager.Request.Answer.Ignored -> Card.Ignored
-                else -> Card.Waiting
+                else -> Card.Waiting(Facts(request?.username, request?.isNewAccount, request?.askedBefore ?: false))
             }
         }
 
-        /** The request waiting from [address], the newest (iOS `waitingRequest(from:)`). */
-        fun waitingRequest(requests: List<GiftRequestManager.Request>, address: String): GiftRequestManager.Request? =
-            requests.filter { it.isWaiting && it.address.equals(address, ignoreCase = true) }.maxByOrNull { it.at }
+        /**
+         * The request a payment from the chat marks Gifted (iOS bf7867f7, audit 2026-12-07 M8): only the one Send a Gift
+         * opened the sheet for ([giftFor], captured as the send started), still waiting, from the person it was paid to
+         * ([paidTo]), once a transaction went out ([txId]); never any payment to them, nor a deferred one that may still fail.
+         */
+        fun giftedRequest(
+            requests: List<GiftRequestManager.Request>,
+            giftFor: String?,
+            paidTo: String,
+            txId: String?,
+        ): GiftRequestManager.Request? {
+            if (giftFor == null || txId.isNullOrEmpty()) return null
+            return requests.firstOrNull { it.isWaiting && it.id.equals(giftFor, ignoreCase = true) && it.address.equals(paidTo, ignoreCase = true) }
+        }
+
+        /** [ids] with [id] last, the oldest dropped past [kept]. */
+        internal fun withId(ids: Set<String>, id: String, kept: Int = KEPT): Set<String> =
+            LinkedHashSet(ids).apply { remove(id); add(id) }.toList().takeLast(kept).toCollection(LinkedHashSet())
 
         internal fun encodeIds(ids: List<String>): String = JsonArray().apply { ids.forEach { add(it) } }.toString()
 
@@ -227,5 +333,14 @@ class GiftRequestChat @Inject constructor(
                 JsonParser.parseString(text).asJsonObject.entrySet().associate { (id, why) -> id.lowercase() to why.asString }
             }.getOrDefault(emptyMap())
         }
+
+        /** "New Account · @alice · Asked Before", what's known of whoever asked (iOS bf7867f7 `giftFacts`): the words come
+         *  from the caller, the name already as it shows. */
+        fun factsLine(facts: Facts, newAccount: String, askedBefore: String, displayName: (String) -> String): String =
+            buildList {
+                if (facts.isNewAccount == true) add(newAccount)
+                facts.username?.takeIf { it.isNotEmpty() }?.let { add("@${displayName(it)}") }
+                if (facts.askedBefore) add(askedBefore)
+            }.joinToString(" · ")
     }
 }

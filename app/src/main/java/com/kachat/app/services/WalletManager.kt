@@ -463,7 +463,12 @@ class WalletManager @Inject constructor(
         // [maxSpendingAddressIndex]: the legacy max must never see base-space values. Nullable so
         // Gson leaves old records at "none" rather than 0 (which would reveal slot 0 unasked).
         val maxQuantumAddressIndex: Int? = null
-    )
+    ) {
+        /** Name and address only: the data class default would print the recovery phrase and
+         *  passphrase into any log or crash report that formats an Account (audit 2026-12-07 L24).
+         *  equals/hashCode/copy stay generated. */
+        override fun toString(): String = "Account(name=$name, address=$address)"
+    }
 
     /** How a passphrase enters the BIP39 seed - see [seedFor]. */
     enum class PassphraseForm(val stored: String) {

@@ -138,10 +138,15 @@ class PushRegistrationManager @Inject constructor(
     /** The account those failures were for. */
     @Volatile
     private var registrationRetryAddress: String? = null
+    /** The last of those failures was for want of a connection, not the service's answer (audit
+     *  2026-12-07 L19): only then does the network coming back end the wait. */
+    @Volatile
+    private var lastFailureWasNetwork = false
 
     private fun resetRegistrationBackoff() {
         registrationFailures = 0
         registrationRetryAfterMs = 0L
+        lastFailureWasNetwork = false
     }
 
     /**
@@ -243,10 +248,11 @@ class PushRegistrationManager @Inject constructor(
                 address != null && enabled
             }.distinctUntilChanged().collect { pushState.setLocalBannersWanted(it) }
         }
-        // What failed without a connection doesn't wait out its backoff once there is one again.
+        // What failed without a connection doesn't wait out its backoff once there is one again; one
+        // the service refused (a 4xx) does, never resent at every Wi-Fi/cellular flip (audit 2026-12-07 L19).
         scope.launch {
             NetworkReturn.returns.collect {
-                if (registrationFailures > 0) {
+                if (registrationFailures > 0 && lastFailureWasNetwork) {
                     resetRegistrationBackoff()
                     registerAsyncUnlessRegistered()
                 }
@@ -794,6 +800,7 @@ class PushRegistrationManager @Inject constructor(
             registrationRetryAddress = walletAddress
             registrationFailures++
             registrationRetryAfterMs = System.currentTimeMillis() + registrationRetryDelayMs(registrationFailures)
+            lastFailureWasNetwork = failedForWantOfNetwork(e)
             pushState.recordAttempt(
                 "register",
                 succeeded = false,
@@ -1111,6 +1118,23 @@ class PushRegistrationManager @Inject constructor(
         /** Still waiting out a failed registration. A clock set back meanwhile ends the wait. */
         internal fun registrationHeldBack(retryAfterMs: Long, nowMs: Long): Boolean =
             retryAfterMs > nowMs && retryAfterMs - nowMs <= registrationRetryDelayMs(Int.MAX_VALUE)
+
+        /** Whether a failed registration failed for want of a connection (an I/O error anywhere on
+         *  its cause chain, never an answer from the service): only that one is tried again, its
+         *  backoff dropped, when the network comes back. A refusal (HTTP 4xx, or any answer) waits
+         *  its backoff out (audit 2026-12-07 L19). */
+        internal fun failedForWantOfNetwork(e: Throwable): Boolean {
+            var current: Throwable? = e
+            var depth = 0
+            while (current != null && depth < 16) {
+                if (current is HttpException) return false
+                if (current is java.io.IOException) return true
+                if (current.cause === current) break
+                current = current.cause
+                depth++
+            }
+            return false
+        }
 
         /** [items] by [time], newest first; the same time by [id], so the order stays put. */
         internal fun <T> mostRecentFirst(items: List<T>, time: (T) -> Long, id: (T) -> String): List<T> =

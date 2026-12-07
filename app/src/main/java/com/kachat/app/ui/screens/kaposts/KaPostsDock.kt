@@ -47,6 +47,10 @@ object KaPostsDock {
      *  tapped on the dock or on its copy, and the tab is what should show. */
     val closeCovers = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    /** [closeCovers] for the bell's own route: Profile's bell stays, since it's where this goes (iOS bf7867f7
+     *  `closePostsScreens(keepingBell: true)`, audit 2026-12-07 L16). Every other route closes it. */
+    val closeCoversKeepingBell = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     /** A tab tapped on the copy, by its route, for the shell to show (iOS `.kaPostsSelectDockTab`). */
     val tabRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
 

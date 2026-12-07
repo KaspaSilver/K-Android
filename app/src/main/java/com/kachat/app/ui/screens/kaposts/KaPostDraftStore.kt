@@ -117,3 +117,39 @@ object KaPostDraftStore {
             .apply()
     }
 }
+
+/**
+ * Every new-post, reply, quote and draft composer up, so a route closing Posts' screens can put
+ * what's written in Drafts first, as its X's Save Draft would (iOS bf7867f7
+ * `kaPostsComposersKeepDrafts`, audit 2026-12-07 M13). A route leaves for another tab, where the
+ * composer's screen is gone and so was what it held. Edits (no Save Draft) aren't here: they go
+ * with their screen, as their X drops them. Main thread only.
+ */
+internal object KaPostComposerDrafts {
+    /** One composer: saves what's written to Drafts (nothing when empty) and closes. */
+    fun interface Keeper {
+        fun keepAndClose()
+    }
+
+    private val keepers = LinkedHashSet<Keeper>()
+
+    fun register(keeper: Keeper) {
+        keepers.add(keeper)
+    }
+
+    fun unregister(keeper: Keeper) {
+        keepers.remove(keeper)
+    }
+
+    /** Every composer up saves and closes, each once: Posts' and Profile's screens both hear a
+     *  route, and the second finds none left. */
+    fun keepAll() {
+        if (keepers.isEmpty()) return
+        val all = keepers.toList()
+        keepers.clear()
+        for (keeper in all) {
+            runCatching { keeper.keepAndClose() }
+                .onFailure { android.util.Log.w("KaPostComposerDrafts", "A composer's draft wasn't kept", it) }
+        }
+    }
+}

@@ -531,12 +531,14 @@ class ChatViewModel @Inject constructor(
     ) { all, requests, choice, _ ->
         val who = choice ?: com.kachat.app.services.WhoCanMessage.ANYONE
         all.filter { convo ->
-            convo.contact.id in requests && !com.kachat.app.services.WhoCanMessage.hidesRequest(
+            convo.contact.id in requests && (!com.kachat.app.services.WhoCanMessage.hidesRequest(
                 who,
                 if (who == com.kachat.app.services.WhoCanMessage.USERNAMES) {
                     com.kachat.app.services.kachatnames.KachatNamesRegistry.cachedIdentityOf(convo.contact.id)?.label
                 } else null,
-            )
+            ) ||
+                // a gift request through your referral link: shown whatever this says (iOS 65001a63 `isHiddenRequest`)
+                chatRepository.isGiftRequestChat(convo.contact.id))
         }.sortedByDescending { it.lastMessage?.blockTimestamp ?: 0L }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -638,7 +640,12 @@ class ChatViewModel @Inject constructor(
      *  the blockchain). Used by ChatThreadScreen's message multi-select "Delete". */
     fun deleteMessages(messageIds: Collection<String>) {
         // Remembered, so a sync or the open chat's poll doesn't bring them back (iOS d7c56280).
-        viewModelScope.launch { chatRepository.deleteMessagesOnThisDevice(messageIds) }
+        viewModelScope.launch {
+            chatRepository.deleteMessagesOnThisDevice(messageIds)
+            // Past the newest window they sat in the older pages, on screen until the chat was left
+            // (audit 2026-12-07 M2).
+            dropFromOlderPages(messageIds)
+        }
     }
 
     /**
@@ -2914,7 +2921,7 @@ class ChatViewModel @Inject constructor(
 
                 // Merge-aware finalize: if a backup mirror import inserted the txId row first,
                 // this merges into it (never a second copy) and always removes the placeholder.
-                chatRepository.finalizeProvisionalMessage(
+                finalizeProvisional(
                     pendingId,
                     MessageEntity(
                         id = result.txId,
@@ -3171,7 +3178,7 @@ class ChatViewModel @Inject constructor(
                 outcomeUnknown = true
                 unknown.txId to ""
             }
-            chatRepository.finalizeProvisionalMessage(
+            finalizeProvisional(
                 id,
                 MessageEntity(
                     id = txId,
@@ -3746,7 +3753,7 @@ class ChatViewModel @Inject constructor(
             try {
                 refuseIfAccountChanged(owner)
                 val result = walletService.sendKasiaMessage(contactId, content, feeRateOverride = feeRate, owner = owner)
-                chatRepository.finalizeProvisionalMessage(
+                finalizeProvisional(
                     pendingId,
                     MessageEntity(
                         id = result.txId,
@@ -3837,7 +3844,7 @@ class ChatViewModel @Inject constructor(
                 if (!chatRepository.claimFailedSendForRetry(part.id, walletAddress = owner)) continue
                 refuseIfAccountChanged(owner)
                 val result = walletService.sendKasiaMessage(part.contactId, text, owner = owner)
-                chatRepository.finalizeProvisionalMessage(
+                finalizeProvisional(
                     part.id,
                     part.copy(id = result.txId, walletAddress = owner, encryptedPayload = result.payloadHex, deliveryStatus = "sent")
                 )
@@ -3868,7 +3875,7 @@ class ChatViewModel @Inject constructor(
                 if (!chatRepository.claimFailedSendForRetry(message.id, walletAddress = owner)) return@launch
                 refuseIfAccountChanged(owner)
                 val result = walletService.sendKasiaMessage(message.contactId, text, owner = owner)
-                chatRepository.finalizeProvisionalMessage(
+                finalizeProvisional(
                     message.id,
                     MessageEntity(
                         id = result.txId,
@@ -3924,7 +3931,7 @@ class ChatViewModel @Inject constructor(
         // and the send was left pending - with a Retry after the next start that could post it twice.
         try {
             val row = chatRepository.getMessage(provisionalId, walletAddress = owner) ?: return
-            chatRepository.finalizeProvisionalMessage(
+            finalizeProvisional(
                 provisionalId,
                 row.copy(id = txId, blockTimestamp = System.currentTimeMillis(), deliveryStatus = "warning")
             )
@@ -4132,11 +4139,33 @@ class ChatViewModel @Inject constructor(
         _olderThreadPages.update { pages -> if (pages[contactId] == null) pages else pages + (contactId to merged) }
     }
 
-    /** The oldest row the thread currently holds, which is where the next page starts. */
-    private fun oldestLoadedMessage(contactId: String): MessageEntity? {
-        val older = _olderThreadPages.value[contactId].orEmpty()
-        val candidates = older + latestThreadWindows[contactId].orEmpty()
-        return candidates.minWithOrNull(compareBy<MessageEntity> { it.blockTimestamp }.thenBy { it.id })
+    /** Where the next page starts: the oldest held row, leaving out the window's sticky handshakes
+     *  and unsent sends, which stay however old (audit 2026-12-07 H1, see ThreadWindowSlide.pageCursor). */
+    private fun oldestLoadedMessage(contactId: String): MessageEntity? =
+        com.kachat.app.repository.ThreadWindowSlide.pageCursor(
+            _olderThreadPages.value[contactId].orEmpty(),
+            latestThreadWindows[contactId].orEmpty(),
+        )
+
+    /**
+     * Rows gone from the store - deleted on this device, or a pending/failed send replaced by its
+     * sent copy under the transaction's id - leave the held older pages too: the window drops them
+     * by itself, the pages kept them on screen until the chat was left (audit 2026-12-07 M2).
+     */
+    private fun dropFromOlderPages(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val gone = ids.toHashSet()
+        _olderThreadPages.update { pages ->
+            if (pages.values.none { page -> page.any { it.id in gone } }) pages
+            else pages.mapValues { (_, page) -> page.filter { it.id !in gone } }
+        }
+    }
+
+    /** [ChatRepository.finalizeProvisionalMessage], with the replaced row let go of by the older
+     *  pages as well (audit 2026-12-07 M2). */
+    private suspend fun finalizeProvisional(provisionalId: String, final: MessageEntity) {
+        chatRepository.finalizeProvisionalMessage(provisionalId, final)
+        if (provisionalId != final.id) dropFromOlderPages(listOf(provisionalId))
     }
 
     /**
@@ -4206,6 +4235,35 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The thread screen that holds each 1:1 chat now, by a token of its own (audit 2026-12-07 M4,
+     * iOS `leaveConversation(viewer:)`). Accept in Message Requests closes that chat's screen and
+     * opens a new one for the same contact, and the old one's leaving can come after the new one's
+     * entering: it closed the new screen's draft and dropped its history preload. Only the screen
+     * that holds a chat lets go of it.
+     */
+    private val threadViewers = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    /** The thread screen [viewer] shows [contactId]: its draft and stored history, held by it. */
+    fun openThread(contactId: String, viewer: Any) {
+        threadViewers[contactId] = viewer
+        openDraft(contactId)
+        preloadThreadHistory(contactId)
+    }
+
+    /** [viewer] left [contactId]'s thread: the draft is closed and the history let go, unless a
+     *  newer screen of the same chat holds them now. */
+    fun closeThread(contactId: String, viewer: Any) {
+        if (!threadViewers.remove(contactId, viewer)) return
+        closeDraft(contactId)
+        releaseThreadHistory(contactId)
+    }
+
+    /** Another thread screen than [viewer] holds [contactId] now: what is staged in it is that
+     *  screen's, not [viewer]'s to clear. */
+    fun threadHeldByAnother(contactId: String, viewer: Any): Boolean =
+        threadViewers[contactId].let { it != null && it !== viewer }
+
     /** The chat was left: the load stops and its older history is let go, as iOS lets the normal
      *  memory trim apply again. Re-entering loads it again in the background. */
     fun releaseThreadHistory(contactId: String) {
@@ -4249,6 +4307,10 @@ class ChatViewModel @Inject constructor(
     fun recoverMissingReplyOriginal(contactId: String, replyToId: String, replyBlockTime: Long) {
         chatRepository.recoverMissingReplyOriginal(contactId, replyToId, replyBlockTime, force = true)
     }
+
+    /** A quoted original deleted on this device, or a gift request row: "not available", never fetched (iOS 65001a63). */
+    suspend fun isReplyTargetNotMissing(replyToId: String): Boolean =
+        try { chatRepository.isReplyTargetNotMissing(replyToId) } catch (e: Exception) { false }
 
     /** Older pages belong to the account that read them. */
     private fun resetThreadHistoryForAccountSwitch() {

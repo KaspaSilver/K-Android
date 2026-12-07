@@ -1,5 +1,6 @@
 package com.kachat.app.services
 
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -95,5 +96,21 @@ class PushRegistrationLimitsTest {
         val picked = AddressActivityNotifier.pickPushWatched(all, everyday, mapOf(everyday.last() to 9L), multisig.toSet())
         assertFalse(everyday.last() in picked)
         assertTrue(all.containsAll(picked))
+    }
+
+    /** Audit 2026-12-07 L19: only a registration that failed for want of a connection is sent again
+     *  when the network comes back; one the service refused waits out its backoff. */
+    @Test
+    fun `a refused registration is not resent at every network change`() {
+        fun http(code: Int) = retrofit2.HttpException(
+            retrofit2.Response.error<Any>(code, "".toResponseBody(null)),
+        )
+        assertTrue(PushRegistrationManager.failedForWantOfNetwork(java.net.UnknownHostException("push.example")))
+        assertTrue(PushRegistrationManager.failedForWantOfNetwork(java.net.SocketTimeoutException()))
+        assertTrue(PushRegistrationManager.failedForWantOfNetwork(IllegalStateException("wrapped", java.io.IOException("reset"))))
+        assertFalse(PushRegistrationManager.failedForWantOfNetwork(http(400)))
+        assertFalse(PushRegistrationManager.failedForWantOfNetwork(http(429)))
+        assertFalse(PushRegistrationManager.failedForWantOfNetwork(http(503)))
+        assertFalse(PushRegistrationManager.failedForWantOfNetwork(IllegalStateException("bad key")))
     }
 }

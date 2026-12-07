@@ -159,8 +159,13 @@ class GiftRequestPot private constructor(
          * doesn't stop to wait. Null: left alone, unless a coin can't take a request, there are too many, or clearly too few
          * for its size, so a split's own fee can't set off another split and a pot already that many coins never splits
          * again. [parts] may still come down if the network's limit on small outputs won't take that many.
+         *
+         * A lone coin is never made into one coin: re-spent on every check it burned itself away and never let the big coin
+         * split, so a lone small coin joins the largest kept one and they split together (iOS bf7867f7, audit 2026-12-07
+         * M2). With [splitRecently] (a split went out from this pot within [SPLIT_GAP_MS]) nothing is split, only merged: an
+         * older K merges the pot back into one coin, and the two kept the link busy (M3).
          */
-        fun keepPlan(coins: List<UtxoEntry>, daa: Long): KeepPlan? {
+        fun keepPlan(coins: List<UtxoEntry>, daa: Long, splitRecently: Boolean = false): KeepPlan? {
             if (coins.isEmpty()) return null
             val total = ContractSpend.total(coins)
             val target = coinCount(total)
@@ -178,13 +183,32 @@ class GiftRequestPot private constructor(
             }
             // too many kept: the smallest join the ones being redone
             while (keep.size > target - 1 && keep.isNotEmpty()) redo.add(keep.removeAt(keep.size - 1))
-            var parts = maxOf(1, target - keep.size)
-            // one coin made into one coin changes nothing
-            if (redo.size == 1 && parts == 1) return null
-            val redoTotal = ContractSpend.total(redo)
-            while (parts > 1 && redoTotal / parts < LEAST * 3 / 2) parts -= 1
+            fun planned(): Int {
+                var count = maxOf(1, target - keep.size)
+                val redoTotal = ContractSpend.total(redo)
+                while (count > 1 && redoTotal / count < LEAST * 3 / 2) count -= 1
+                return count
+            }
+            var parts = planned()
+            // one coin made into one coin changes nothing: a lone one joins the largest kept (iOS bf7867f7, audit 2026-12-07 M2)
+            if (redo.size == 1 && parts == 1) {
+                if (keep.isEmpty()) return null
+                redo.add(keep.removeAt(0))
+                parts = planned()
+            }
+            // at most one split in six hours per pot (iOS bf7867f7, audit 2026-12-07 M3)
+            if (parts > 1 && splitRecently) {
+                if (redo.size <= 1) return null
+                parts = 1
+            }
             return KeepPlan(redo, parts)
         }
+
+        /** How long after a split the pot isn't split again (iOS bf7867f7: six hours, audit 2026-12-07 M3). */
+        const val SPLIT_GAP_MS: Long = 6 * 3_600_000L
+
+        /** A split went out from this pot at [splitAt] (epoch ms; 0 for never) within [SPLIT_GAP_MS] of [now]. */
+        fun splitRecently(splitAt: Long, now: Long): Boolean = splitAt > 0L && now - splitAt < SPLIT_GAP_MS
 
         /** A coin a request can use: ordinary, and able to pay one. */
         fun takesRequests(coin: UtxoEntry): Boolean =

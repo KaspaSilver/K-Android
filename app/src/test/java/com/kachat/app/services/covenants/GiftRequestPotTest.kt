@@ -29,8 +29,9 @@ import java.io.File
  * transactions written out for Kaspa's own rules to judge (iOS b4ca4a7b `GiftRequestSelfTest`, scripts/gift_request_check
  * in the iPhone repository): K's request and taking out must pass, and what a thief would try must fail. With
  * KACHAT_GIFTASK_OUT set to a path (else /private/tmp/a_giftrequest.json where /private/tmp is), [writeForTheScriptEngine]
- * writes the iPhone's ten cases in the shape the iPhone writes them, then four of the pot kept as up to five coins (iOS
- * cbf88b2d `rebuild`: two that must pass, two that must fail).
+ * writes the iPhone's ten cases in the shape the iPhone writes them, then five of the pot kept as up to five coins (iOS
+ * cbf88b2d `rebuild`: three that must pass, two that must fail; the third, iOS bf7867f7's lone coin folded into the
+ * largest).
  */
 class GiftRequestPotTest {
     /** silverc's script for an owner key of 0x22 bytes. */
@@ -270,9 +271,13 @@ class GiftRequestPotTest {
         val merged = pot.rebuild(three, 2, ownerKey)
         val thief = byteArrayOf(0x20) + publicKeys[1] + byteArrayOf(0xac.toByte())
         val stolen = split.outputs.mapIndexed { i, o -> if (i == 0) output(o.amount, thief) else o }
+        // a lone small coin joins the largest kept one and they split together (iOS bf7867f7, audit 2026-12-07 M2): the plan
+        // as keepPlan makes it, a fresh coin first
+        val folded = GiftRequestPot.keepPlan(listOf(coin(300_000_000L, 7_000L, 0), coin(25_000_000L, 10L, 1)), daa)!!
         return listOf(
             Case("keeping the pot as five coins", one, split, false),
             Case("three coins remade as two", three, merged, false),
+            Case("a lone small coin folded into the largest, split together", folded.redo, pot.rebuild(folded.redo, folded.parts, ownerKey), false),
             Case("a split signed by another key", one, pot.rebuild(one, 5, askerKey), true),
             Case("a split with a part to someone else", one, changed(split, outputs = stolen), true),
         )
@@ -281,9 +286,9 @@ class GiftRequestPotTest {
     @Test
     fun `the cases are the iPhone's, then the five coins'`() {
         val all = cases()
-        assertEquals(14, all.size)
+        assertEquals(15, all.size)
         assertEquals(10, all.count { !it.name.contains("five coins") && !it.name.contains("split") && !it.name.contains("remade") })
-        assertEquals(5, all.count { !it.fails })
+        assertEquals(6, all.count { !it.fails })
         for (case in all) assertNotNull(KaspaTransactionId.compute(case.tx))
     }
 
@@ -354,8 +359,11 @@ class GiftRequestPotTest {
         val added = coin(3 * kas, 10L, 9)
         val plan = GiftRequestPot.keepPlan(listOf(coin(kas, ready, 0), coin(kas, ready, 1), added), daa)
         assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(added), 3), plan)
-        // a speck that can't take a request, with four that can: one coin made into one coin changes nothing
-        assertNull(GiftRequestPot.keepPlan(List(4) { coin(kas, ready, it) } + coin(5_000_000L, 10L, 7), daa))
+        // a speck that can't take a request, with four that can: never one coin into one coin; it joins the largest kept one
+        // and they split together (iOS bf7867f7, audit 2026-12-07 M2)
+        val four = List(4) { coin(kas, ready, it) }
+        val speck = coin(5_000_000L, 10L, 7)
+        assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(speck, four[0]), 2), GiftRequestPot.keepPlan(four + speck, daa))
         // too many: the smallest ready one joins the one just added
         val six = List(5) { coin(kas + it, ready, it) } + coin(kas, 10L, 8)
         val trimmed = GiftRequestPot.keepPlan(six, daa)
@@ -363,9 +371,37 @@ class GiftRequestPotTest {
         assertEquals(1, trimmed?.parts)
         // six all ready: left as they are (as the iPhone does)
         assertNull(GiftRequestPot.keepPlan(List(6) { coin(kas, ready, it) }, daa))
-        // a small part added: fewer parts until each is 0.15 KAS, down to one
+        // a small part added: fewer parts until each is 0.15 KAS, down to one, so it joins the big coin and they split
+        // together (iOS bf7867f7, audit 2026-12-07 M2: a 1 to 1 self-spend went out on every check before)
         val small = coin(20_000_000L, 10L, 3)
-        assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(small), 1), GiftRequestPot.keepPlan(listOf(coin(5 * kas, ready, 0), small), daa))
+        val big = coin(5 * kas, ready, 0)
+        assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(small, big), 5), GiftRequestPot.keepPlan(listOf(big, small), daa))
+    }
+
+    @Test
+    fun `a lone coin is never spent into itself, and a split waits six hours`() {
+        val kas = 100_000_000L
+        val ready = GiftRequestPot.GAP + 1
+        // the audit's pot: one ready 3 KAS coin and a fresh 0.25 KAS one
+        val three = coin(3 * kas, ready, 0)
+        val fresh = coin(25_000_000L, 10L, 1)
+        val plan = GiftRequestPot.keepPlan(listOf(three, fresh), daa)
+        assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(fresh, three), 5), plan)
+        // split within six hours: merged into one instead, never split
+        assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(fresh, three), 1), GiftRequestPot.keepPlan(listOf(three, fresh), daa, splitRecently = true))
+        // one coin to split, split lately: left alone
+        assertNull(GiftRequestPot.keepPlan(listOf(coin(5 * kas, ready)), daa, splitRecently = true))
+        // a lone small coin with nothing kept beside it: left alone
+        assertNull(GiftRequestPot.keepPlan(listOf(coin(5_000_000L, 10L)), daa))
+        // the six hours
+        assertFalse(GiftRequestPot.splitRecently(0L, 1_000L))
+        assertTrue(GiftRequestPot.splitRecently(1_000L, 1_000L + GiftRequestPot.SPLIT_GAP_MS - 1))
+        assertFalse(GiftRequestPot.splitRecently(1_000L, 1_000L + GiftRequestPot.SPLIT_GAP_MS))
+        assertEquals("kachat_gift_request_pot_split_at_kaspa:q", GiftRequestManager.splitAtKey("KASPA:Q"))
+        // the fold's spend is the owner's take out to the pot, in equal parts
+        val split = pot.rebuild(plan!!.redo, plan.parts, ownerKey)
+        assertEquals(5, split.outputs.size)
+        assertEquals(2, split.inputs.size)
     }
 
     @Test

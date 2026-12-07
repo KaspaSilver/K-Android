@@ -114,10 +114,40 @@ object ThreadWindowSlide {
      */
     fun slidOut(previous: List<MessageEntity>, current: List<MessageEntity>): List<MessageEntity> {
         if (previous.isEmpty() || current.isEmpty()) return emptyList()
-        val edge = current.firstOrNull { it.type != "handshake" && it.deliveryStatus == "sent" } ?: return emptyList()
+        val edge = current.firstOrNull { isRanked(it) } ?: return emptyList()
         val currentIds = current.mapTo(HashSet()) { it.id }
-        return previous.filter { it.id !in currentIds && order.compare(it, edge) < 0 }
+        // Only sent, non-sticky rows slide: a sticky one (handshake, pending, failed, not
+        // confirmed) never leaves for being old, so gone means deleted or replaced by its sent
+        // copy - kept, a retried old send stayed a frozen "Sending…" ghost (audit 2026-12-07 M2).
+        return previous.filter { isRanked(it) && it.id !in currentIds && order.compare(it, edge) < 0 }
     }
+
+    /**
+     * Where the open thread's next older page starts (audit 2026-12-07 H1): the oldest of the held
+     * older pages and of the window's rows that are there for being recent. The window also holds
+     * every handshake and the newest unsent sends however old: taking the oldest row of all, a
+     * chat that still has its opening handshake paged from before it, found nothing, and its middle
+     * could never be loaded. The page read from here re-reads the sticky rows it passes, which the
+     * thread dedupes by id. Null when nothing is held.
+     */
+    fun pageCursor(older: List<MessageEntity>, window: List<MessageEntity>): MessageEntity? {
+        val edge = window.filter { isRanked(it) }.minWithOrNull(order)
+            // No sent row in the window: the oldest that isn't a handshake, then anything.
+            ?: window.filter { it.type != HANDSHAKE }.minWithOrNull(order)
+            ?: window.minWithOrNull(order)
+        val oldestHeld = older.minWithOrNull(order)
+        return when {
+            edge == null -> oldestHeld
+            oldestHeld == null -> edge
+            order.compare(oldestHeld, edge) < 0 -> oldestHeld
+            else -> edge
+        }
+    }
+
+    /** A row in the window for being among the newest, not kept there however old. */
+    private fun isRanked(row: MessageEntity): Boolean = row.type != HANDSHAKE && row.deliveryStatus == "sent"
+
+    private const val HANDSHAKE = "handshake"
 }
 
 /** A full indexer page that can't move its cursor (iOS 1e8a5e22 `getPaginated`, audit 2026-12-06 M6). */
@@ -152,7 +182,18 @@ object PartGroupRecheck {
     const val SYNC_WAIT_STEPS = 60
     const val SYNC_WAIT_STEP_MS = 1_000L
 
+    /** Cursor rewinds per contact per session, and notes tracked in all (audit 2026-12-07 L1): any
+     *  sender could make one rewind and re-sync per distinct part tag, kept without bound. */
+    const val MAX_REWINDS_PER_CONTACT = 3
+    const val MAX_TRACKED = 256
+    /** Reply originals tried this session, cleared past this many (iOS 65001a63 `replyRecoveryAttempted`). The rewind
+     *  cap above is shared with reply recovery (iOS `mayRewindForRecovery`). */
+    const val MAX_REPLY_RECOVERY_TRACKED = 2_000
+
     fun isRecent(blockTime: Long, nowMs: Long): Boolean = blockTime > 0 && nowMs < blockTime + RECENT_MS
+
+    /** Whether a contact that has had [rewindsSoFar] rewinds this session may have another. */
+    fun mayRewind(rewindsSoFar: Int): Boolean = rewindsSoFar < MAX_REWINDS_PER_CONTACT
 
     /** How many of [tag]'s note's parts are missing, given the other parts' tags found. */
     fun missingParts(tag: VoicePartTag, others: List<VoicePartTag>): Int {

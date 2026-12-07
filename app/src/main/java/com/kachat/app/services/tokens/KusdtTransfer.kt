@@ -9,6 +9,7 @@ import com.kachat.app.services.NodePoolManager
 import com.kachat.app.services.Outpoint
 import com.kachat.app.services.UtxoEntry
 import com.kachat.app.services.WalletManager
+import com.kachat.app.services.grpc.recomputedTransactionId
 import com.kachat.app.services.kachatnames.KachatNames
 import com.kachat.app.util.KaspaNetwork
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -79,11 +80,17 @@ class KusdtTransfer @Inject constructor(
         val recipientLabel: String? = null,
         /** Epoch millis it was built. */
         val preparedAt: Long = System.currentTimeMillis(),
+        /** [txid] is the id K itself computes for [rpc] ([builderIdIsLocal]), not only the
+         *  builder's word for it (audit 2026-12-07 L18). */
+        val idIsLocal: Boolean = false,
+        /** The account whose key signed it: its history gets the send, whatever is signed in when
+         *  the answer comes (iOS bf7867f7, audit 2026-12-07 L17). */
+        val account: String? = null,
     ) {
         /** The same build with the name it goes to (the review's resolved name). */
         fun withRecipientLabel(label: String?): Prepared = Prepared(
             txid, fee, kasToRecipient, rpc, spentCoins, changeIndex, holding, recipient, amount,
-            feeFromTokenKas, kasBack, label, preparedAt,
+            feeFromTokenKas, kasBack, label, preparedAt, idIsLocal, account,
         )
 
         /** Older than [REVIEW_MAX_AGE_MS]: build it again at the swipe ([changedSinceReview]). */
@@ -103,6 +110,8 @@ class KusdtTransfer @Inject constructor(
         class CheckFailed(m: String) : Failure(m)
         class TemplateMissing(m: String) : Failure(m)
         class NothingToCombine(m: String) : Failure(m)
+        /** The address or its coins belong to another account than the one open (iOS bf7867f7). */
+        class OtherAccount(m: String) : Failure(m)
     }
 
     /** A review rebuilt at the swipe came out different (more fee, another From, other KAS to the
@@ -119,6 +128,7 @@ class KusdtTransfer @Inject constructor(
     )
     private fun noKey() = Failure.NoKey(context.getString(R.string.kusdt_error_no_key))
     private fun feeTooHigh() = Failure.FeeTooHigh(context.getString(R.string.kusdt_error_fee_too_high))
+    private fun otherAccount() = Failure.OtherAccount(context.getString(R.string.swap_address_not_this_account))
     private fun checkFailed() = Failure.CheckFailed(context.getString(R.string.kusdt_error_check_failed))
 
     /** "This send changed while the screen was open. Nothing was sent: check it again and swipe." */
@@ -138,6 +148,9 @@ class KusdtTransfer @Inject constructor(
         val template = Kusdt.template(context) ?: throw Failure.TemplateMissing(context.getString(R.string.kusdt_template_missing))
         val senderKey = Kusdt.schnorrOwner(holding.address) ?: throw noKey()
         val recipientKey = Kusdt.schnorrOwner(recipient) ?: throw recipientError()
+        // Every coin must be a plain coin of this address, as TrestlyTrade checks its target: coins or a holding kept
+        // from another account would pair with this account's key (iOS bf7867f7, audit 2026-12-07 L19).
+        if (!coins.all { it.state.isPlainOf(senderKey) }) throw otherAccount()
         if (amount <= 0) throw notEnoughToken()
         val deployment = Kusdt.current
         val network = if (KaspaNetwork.launch == KaspaNetwork.Type.MAINNET) "mainnet" else "testnet-10"
@@ -173,11 +186,18 @@ class KusdtTransfer @Inject constructor(
         // extra KAS pays the fee and comes back to this address as plain KAS
         val excess = if (kasIn > kasOut) kasIn - kasOut else 0L
 
+        // the account whose key is read next: the send's rows go in its history (iOS bf7867f7, L17)
+        val account = walletManager.activeAddressFlow.value
         // the key of the sending address, for this one build - and it must be that address's
         val secret = try {
             holding.spendingIndex?.let { walletManager.getSpendingPrivateKeyBytes(it) } ?: walletManager.getPrivateKeyBytes()
         } catch (e: Exception) { throw noKey() }
-        if (!com.kachat.app.util.Schnorr.publicKeyXOnly(secret).contentEquals(senderKey)) throw noKey()
+        // one from the account signed in now, paired with another account's address, builds a send
+        // nobody could sign for (iOS bf7867f7, L19)
+        if (!com.kachat.app.util.Schnorr.publicKeyXOnly(secret).contentEquals(senderKey)) {
+            secret.fill(0)
+            throw otherAccount()
+        }
         val secretHex = Kusdt.hex(secret)
         secret.fill(0)
 
@@ -336,10 +356,17 @@ class KusdtTransfer @Inject constructor(
         val mass = number(answer.optJSONObject("mass")?.opt("storage")) ?: 0L
         val rpc = rpcTransaction(transaction, mass)
         if (paidFee != fee) Log.i(TAG, "builder reported fee $fee, transaction pays $paidFee")
+        // the builder's id, checked against K's own hash of what is submitted (audit 2026-12-07 L18): another id than
+        // K's is refused, as iOS 65001a63 (every lost-answer lookup and "own transaction" mark rely on it); one K can't
+        // hash stays unchecked and a node's answer is taken
+        if (builderIdRefused(txid, rpc)) throw checkFailed()
+        val idIsLocal = builderIdIsLocal(txid, rpc)
+        if (!idIsLocal) Log.w(TAG, "K can't hash the builder's ${txid.take(12)}: a node's answer is taken")
         return Prepared(
             txid = txid.lowercase(), fee = paidFee, kasToRecipient = outputValues[0], rpc = rpc,
             spentCoins = picked, changeIndex = if (outputStates.size > 1) 1 else null, holding = holding,
             recipient = recipient, amount = amount, feeFromTokenKas = feeFromTokenKas, kasBack = kasBack,
+            idIsLocal = idIsLocal, account = account,
         )
     }
 
@@ -371,7 +398,11 @@ class KusdtTransfer @Inject constructor(
         // its KAS change comes back with no input from your addresses: not a "Received KAS"
         addressActivity.markOwnTransaction(prepared.txid)
         val spent = prepared.rpc.inputsList.map { Outpoint(it.previousOutpoint.transactionId.lowercase(), it.previousOutpoint.index) }
-        val txid = nodePool.submitConfirmingKnown(prepared.txid, networkService.kaspaRestApi.value, spent = spent) {
+        // an id K computed: a node's success naming another is a lost answer; the builder's alone:
+        // logged below and taken (audit 2026-12-07 L18)
+        val txid = nodePool.submitConfirmingKnown(
+            prepared.txid, networkService.kaspaRestApi.value, spent = spent, idIsLocal = prepared.idIsLocal,
+        ) {
             nodePool.getBroadcastConnection().submitRpcTransaction(prepared.rpc)
         }
         Log.i(TAG, "sent ${txid.take(12)}")
@@ -416,76 +447,99 @@ class KusdtTransfer @Inject constructor(
             (j.opt("borrowGuard") as? String)?.lowercase() == Kusdt.hex(s.borrowGuard) &&
             (j.opt("extensionCommitment") as? String)?.lowercase() == Kusdt.hex(s.extensionCommitment)
 
-    /** A field that must fit 32 bits: refused, not wrapped, when it doesn't. */
-    private fun u32(v: Long): Int {
-        if (v < 0 || v > 0xFFFF_FFFFL) throw checkFailed()
-        return v.toInt()
-    }
-
-    private fun hexData(v: Any?): ByteArray = (v as? String)?.let(Kusdt::unhexOrNull) ?: throw checkFailed()
-
-    /** The builder's transaction (the node's JSON form) as the gRPC submit takes it, with the
-     *  storage mass filled in as KaChat's other version-1 transactions do (the id doesn't cover it). */
-    private fun rpcTransaction(t: JSONObject, storageMass: Long): Rpc.RpcTransaction {
-        val version = number(t.opt("version")) ?: throw checkFailed()
-        val inputs = t.optJSONArray("inputs") ?: throw checkFailed()
-        val outputs = t.optJSONArray("outputs") ?: throw checkFailed()
-        val builtInputs = (0 until inputs.length()).map { k ->
-            val i = inputs.optJSONObject(k) ?: throw checkFailed()
-            val op = i.optJSONObject("previousOutpoint") ?: throw checkFailed()
-            val txid = (op.opt("transactionId") as? String) ?: throw checkFailed()
-            val index = number(op.opt("index")) ?: throw checkFailed()
-            val signature = Kusdt.hex(hexData(i.opt("signatureScript")))
-            rpcTransactionInput {
-                previousOutpoint = rpcOutpoint {
-                    transactionId = txid.lowercase()
-                    this.index = u32(index)
-                }
-                signatureScript = signature
-                sequence = number(i.opt("sequence")) ?: 0L
-                sigOpCount = u32(number(i.opt("sigOpCount")) ?: 0L)
-                computeBudget = u32(number(i.opt("computeBudget")) ?: 0L)
-            }
-        }
-        val builtOutputs = (0 until outputs.length()).map { k ->
-            val o = outputs.optJSONObject(k) ?: throw checkFailed()
-            val spk = hexData(o.opt("scriptPublicKey"))
-            if (spk.size < 2) throw checkFailed()
-            val value = number(o.opt("value")) ?: throw checkFailed()
-            val c = o.optJSONObject("covenant")
-            val binding = c?.let {
-                val authorizing = u32(number(it.opt("authorizingInput")) ?: 0L)
-                val id = ((it.opt("covenantId") as? String) ?: "").lowercase()
-                rpcCovenantBinding {
-                    authorizingInput = authorizing
-                    covenantId = id
-                }
-            }
-            rpcTransactionOutput {
-                amount = value
-                scriptPublicKey = rpcScriptPublicKey {
-                    this.version = ((spk[0].toInt() and 0xff) shl 8) or (spk[1].toInt() and 0xff)
-                    scriptPublicKey = Kusdt.hex(spk.copyOfRange(2, spk.size))
-                }
-                if (binding != null) covenant = binding
-            }
-        }
-        val subnetwork = ((t.opt("subnetworkId") as? String) ?: "0".repeat(40)).lowercase()
-        val payloadHex = ((t.opt("payload") as? String) ?: "").lowercase()
-        return rpcTransaction {
-            this.version = u32(version)
-            this.inputs.addAll(builtInputs)
-            this.outputs.addAll(builtOutputs)
-            lockTime = number(t.opt("lockTime")) ?: 0L
-            subnetworkId = subnetwork
-            gas = number(t.opt("gas")) ?: 0L
-            payload = payloadHex
-            this.storageMass = storageMass
-        }
-    }
+    /** The builder's transaction as the gRPC submit takes it ([Companion.rpcTransaction]). */
+    private fun rpcTransaction(t: JSONObject, storageMass: Long): Rpc.RpcTransaction =
+        Companion.rpcTransaction(t, storageMass) { checkFailed() }
 
     companion object {
         private const val TAG = "kUSDT"
+
+        /** A field that must fit 32 bits: refused, not wrapped, when it doesn't. */
+        private fun checkedU32(v: Long, fail: () -> Exception): Int {
+            if (v < 0 || v > 0xFFFF_FFFFL) throw fail()
+            return v.toInt()
+        }
+
+        private fun checkedHex(v: Any?, fail: () -> Exception): ByteArray = (v as? String)?.let(Kusdt::unhexOrNull) ?: throw fail()
+
+        /**
+         * Whether the builder's [builderTxId] is the id K itself computes for the transaction that
+         * is submitted ([rpc], [recomputedTransactionId]): then a node's success naming another id is
+         * a lost answer (audit 2026-12-05 M1). Otherwise (one K can't hash, or another id) the
+         * builder's id is unchecked and a node's answer is logged and taken, as before (audit
+         * 2026-12-07 L18).
+         */
+        internal fun builderIdIsLocal(builderTxId: String, rpc: Rpc.RpcTransaction): Boolean =
+            recomputedTransactionId(rpc)?.equals(builderTxId, ignoreCase = true) == true
+
+        /** K hashed the transaction and its id isn't the builder's: refused, nothing is sent (iOS 65001a63). One K
+         *  can't hash is not refused ([builderIdIsLocal] is false for it). */
+        internal fun builderIdRefused(builderTxId: String, rpc: Rpc.RpcTransaction): Boolean =
+            recomputedTransactionId(rpc)?.let { !it.equals(builderTxId, ignoreCase = true) } == true
+
+        /** The builder's transaction (the node's JSON form) as the gRPC submit takes it, with the
+         *  storage mass filled in as KaChat's other version-1 transactions do (the id doesn't cover
+         *  it). [fail] is what a field that can't be read throws. */
+        internal fun rpcTransaction(t: JSONObject, storageMass: Long, fail: () -> Exception): Rpc.RpcTransaction {
+            fun u32(v: Long): Int = checkedU32(v, fail)
+            fun hexData(v: Any?): ByteArray = checkedHex(v, fail)
+            fun checkFailed(): Exception = fail()
+            val version = number(t.opt("version")) ?: throw checkFailed()
+            val inputs = t.optJSONArray("inputs") ?: throw checkFailed()
+            val outputs = t.optJSONArray("outputs") ?: throw checkFailed()
+            val builtInputs = (0 until inputs.length()).map { k ->
+                val i = inputs.optJSONObject(k) ?: throw checkFailed()
+                val op = i.optJSONObject("previousOutpoint") ?: throw checkFailed()
+                val txid = (op.opt("transactionId") as? String) ?: throw checkFailed()
+                val index = number(op.opt("index")) ?: throw checkFailed()
+                val signature = Kusdt.hex(hexData(i.opt("signatureScript")))
+                rpcTransactionInput {
+                    previousOutpoint = rpcOutpoint {
+                        transactionId = txid.lowercase()
+                        this.index = u32(index)
+                    }
+                    signatureScript = signature
+                    sequence = number(i.opt("sequence")) ?: 0L
+                    sigOpCount = u32(number(i.opt("sigOpCount")) ?: 0L)
+                    computeBudget = u32(number(i.opt("computeBudget")) ?: 0L)
+                }
+            }
+            val builtOutputs = (0 until outputs.length()).map { k ->
+                val o = outputs.optJSONObject(k) ?: throw checkFailed()
+                val spk = hexData(o.opt("scriptPublicKey"))
+                if (spk.size < 2) throw checkFailed()
+                val value = number(o.opt("value")) ?: throw checkFailed()
+                val c = o.optJSONObject("covenant")
+                val binding = c?.let {
+                    val authorizing = u32(number(it.opt("authorizingInput")) ?: 0L)
+                    val id = ((it.opt("covenantId") as? String) ?: "").lowercase()
+                    rpcCovenantBinding {
+                        authorizingInput = authorizing
+                        covenantId = id
+                    }
+                }
+                rpcTransactionOutput {
+                    amount = value
+                    scriptPublicKey = rpcScriptPublicKey {
+                        this.version = ((spk[0].toInt() and 0xff) shl 8) or (spk[1].toInt() and 0xff)
+                        scriptPublicKey = Kusdt.hex(spk.copyOfRange(2, spk.size))
+                    }
+                    if (binding != null) covenant = binding
+                }
+            }
+            val subnetwork = ((t.opt("subnetworkId") as? String) ?: "0".repeat(40)).lowercase()
+            val payloadHex = ((t.opt("payload") as? String) ?: "").lowercase()
+            return rpcTransaction {
+                this.version = u32(version)
+                this.inputs.addAll(builtInputs)
+                this.outputs.addAll(builtOutputs)
+                lockTime = number(t.opt("lockTime")) ?: 0L
+                subnetworkId = subnetwork
+                gas = number(t.opt("gas")) ?: 0L
+                payload = payloadHex
+                this.storageMass = storageMass
+            }
+        }
 
         /** The most a covenant transaction's fee may be (kusdt-open `MAX_FEE`). */
         const val MAX_FEE = 300_000_000L

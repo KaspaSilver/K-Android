@@ -87,23 +87,20 @@ fun copyPrivateKeyWithAutoWipe(
 }
 
 /**
- * Copies [value] marked sensitive, so the system's clipboard preview doesn't show it (Android 13+), and
- * leaves it there: a Kaspa Gift's link, which is copied to be pasted in some chat later.
+ * Copies [value] marked sensitive, so the system's clipboard preview doesn't show it (Android 13+): a
+ * Kaspa Gift's or invite's link, which is copied to be pasted in some chat later. It is a bearer secret,
+ * so it is wiped like the others, but after half an hour (as multisig's copies) rather than 30 seconds,
+ * and only while the clip is still ours (audit 2026-12-07 L22).
  */
 fun copySensitiveText(context: Context, value: String, label: String) {
-    val clipboard = context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText(label, value)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = android.os.PersistableBundle().apply {
-            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
-    }
-    clipboard.setPrimaryClip(clip)
+    copyPrivateKeyWithAutoWipe(context, value, label = label, wipeAfterMs = SENSITIVE_LINK_WIPE_DELAY_MS)
 }
 
 private const val SENSITIVE_CLIP_LABEL_PREFIX = "KaChat secret: "
 private const val CLIPBOARD_WIPE_WORK = "kachat_clipboard_wipe"
 private const val CLIPBOARD_WIPE_DELAY_MS = 30_000L
+/** How long a copied gift/invite link stays on the clipboard (audit 2026-12-07 L22). */
+internal const val SENSITIVE_LINK_WIPE_DELAY_MS = 30 * 60_000L
 
 /**
  * Clears the clipboard unless it visibly holds something the user copied since. Android hides the

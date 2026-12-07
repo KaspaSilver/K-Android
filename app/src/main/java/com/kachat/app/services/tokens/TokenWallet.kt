@@ -568,10 +568,19 @@ class TokenWallet @Inject constructor(
      * (audit #10).
      */
     fun noteSent(prepared: KusdtTransfer.Prepared) {
-        val account = currentAccount() ?: return
+        // the account whose key signed it (iOS bf7867f7, audit 2026-12-07 L17)
+        val account = historyAccount(prepared.account) ?: return
         val token = WalletToken.KUSDT
-        val ownRecipient = ownTokenAddress(prepared.recipient)
         val now = System.currentTimeMillis()
+        // A send that outlived an account switch: its rows go in its own account's saved history,
+        // and the coins and balances shown, the other account's, are left alone (iOS bf7867f7, L17).
+        if (!isShownAccount(account)) {
+            synchronized(lock) { if (!notedSentTxids.add(prepared.txid)) return }
+            recordSent(prepared, null, account, now)
+            markSentOutputsSeen(prepared, account, now)
+            return
+        }
+        val ownRecipient = ownTokenAddress(prepared.recipient)
         val spent = prepared.spentCoins.mapTo(HashSet()) { it.outpointKey }
         synchronized(lock) {
             if (!notedSentTxids.add(prepared.txid)) return
@@ -592,20 +601,7 @@ class TokenWallet @Inject constructor(
             pendingCoins = pending
         }
 
-        // the history: a combine, or a send (and its arrival, when it went to another of yours)
-        if (prepared.recipient.equals(prepared.holding.address, ignoreCase = true)) {
-            record(TokenActivity("${prepared.txid}:${prepared.holding.id}:combined", TokenActivity.Kind.COMBINED.raw, prepared.amount,
-                prepared.spentCoins.size.toString(), now, holdingId = prepared.holding.id, fee = prepared.fee), token, account)
-        } else {
-            val to = ownRecipient?.let { label(TokenHolding(it.spendingIndex, it.address, 0, 0)) }
-                ?: prepared.recipientLabel ?: prepared.recipient
-            record(TokenActivity("${prepared.txid}:${prepared.holding.id}:sent", TokenActivity.Kind.SENT.raw, prepared.amount,
-                to, now, holdingId = prepared.holding.id, fee = prepared.fee), token, account)
-            if (ownRecipient != null) {
-                record(TokenActivity("${prepared.txid}:${ownRecipient.id}:received", TokenActivity.Kind.RECEIVED.raw, prepared.amount,
-                    label(prepared.holding), now, holdingId = ownRecipient.id), token, account)
-            }
-        }
+        recordSent(prepared, ownRecipient, account, now)
 
         val list = _holdings.value[token.id].orEmpty().toMutableList()
         val i = list.indexOfFirst { it.id == prepared.holding.id }
@@ -626,27 +622,62 @@ class TokenWallet @Inject constructor(
             }
         }
         _holdings.value = _holdings.value + (token.id to list.filter { it.units > 0 || it.coins > 0 })
-        // Every output of the send: it can only be yours if it's change, or a send to yourself.
-        // Saved as outpoint -> last seen, and only once the account has had its first look:
-        // creating a known set before it would skip that look (iOS 46bde0ad, audit 2026-12-01-3 N3).
-        seenMap(account, token)?.let { known ->
-            val seen = known.toMutableMap()
-            for (index in 0 until prepared.rpc.outputsCount) seen["${prepared.txid}:$index"] = now
-            saveSeenMap(seen, account, token)
-        }
+        markSentOutputsSeen(prepared, account, now)
         scope.launch {
             delay(4_000)
             refresh()
         }
     }
 
+    /** A send's history rows: a combine, or a send (and its arrival, when it went to another of yours). */
+    private fun recordSent(prepared: KusdtTransfer.Prepared, ownRecipient: OwnAddress?, account: String, now: Long) {
+        val token = WalletToken.KUSDT
+        if (prepared.recipient.equals(prepared.holding.address, ignoreCase = true)) {
+            record(TokenActivity("${prepared.txid}:${prepared.holding.id}:combined", TokenActivity.Kind.COMBINED.raw, prepared.amount,
+                prepared.spentCoins.size.toString(), now, holdingId = prepared.holding.id, fee = prepared.fee), token, account)
+        } else {
+            val to = ownRecipient?.let { label(TokenHolding(it.spendingIndex, it.address, 0, 0)) }
+                ?: prepared.recipientLabel ?: prepared.recipient
+            record(TokenActivity("${prepared.txid}:${prepared.holding.id}:sent", TokenActivity.Kind.SENT.raw, prepared.amount,
+                to, now, holdingId = prepared.holding.id, fee = prepared.fee), token, account)
+            if (ownRecipient != null) {
+                record(TokenActivity("${prepared.txid}:${ownRecipient.id}:received", TokenActivity.Kind.RECEIVED.raw, prepared.amount,
+                    label(prepared.holding), now, holdingId = ownRecipient.id), token, account)
+            }
+        }
+    }
+
+    /** Every output of the send: it can only be yours if it's change, or a send to yourself.
+     *  Saved as outpoint -> last seen, and only once the account has had its first look: creating a
+     *  known set before it would skip that look (iOS 46bde0ad, audit 2026-12-01-3 N3). */
+    private fun markSentOutputsSeen(prepared: KusdtTransfer.Prepared, account: String, now: Long) {
+        val token = WalletToken.KUSDT
+        seenMap(account, token)?.let { known ->
+            val seen = known.toMutableMap()
+            for (index in 0 until prepared.rpc.outputsCount) seen["${prepared.txid}:$index"] = now
+            saveSeenMap(seen, account, token)
+        }
+    }
+
+    /** The account a trade's or send's rows go in: the one it started on, else the one signed in
+     *  (iOS bf7867f7 `historyAccount`, audit 2026-12-07 L17). */
+    private fun historyAccount(startAccount: String?): String? =
+        historyAccountFor(startAccount, currentAccount())
+
+    private fun isShownAccount(account: String): Boolean =
+        currentAccount()?.equals(account, ignoreCase = true) == true
+
     /**
      * A swap made on Trestly's site from KaChat ([TrestlyProvider], iOS 148a5331 `noteSwap`): the
      * kUSDT side, on that address's history ([TrestlyProvider] then refreshes once the pool's new
      * coins can be listed). iOS also stores whether it sold kUSDT (`outgoing`), which nothing reads.
+     * [startAccount]: the account the trade started on, whose history it goes in (iOS bf7867f7, L17).
      */
-    fun noteSwap(token: WalletToken, spendingIndex: Int?, txid: String, units: Long, @Suppress("UNUSED_PARAMETER") sold: Boolean, fee: Long?) {
-        val account = currentAccount() ?: return
+    fun noteSwap(
+        token: WalletToken, spendingIndex: Int?, txid: String, units: Long, @Suppress("UNUSED_PARAMETER") sold: Boolean, fee: Long?,
+        startAccount: String? = null,
+    ) {
+        val account = historyAccount(startAccount) ?: return
         val holdingId = spendingIndex?.let { "s$it" } ?: TokenHolding.CHATTING_ID
         record(TokenActivity("$txid:$holdingId:swapped", TokenActivity.Kind.SWAPPED.raw, units, "Trestly",
             System.currentTimeMillis(), holdingId = holdingId, fee = fee), token, account)
@@ -1073,12 +1104,18 @@ class TokenWallet @Inject constructor(
     }
 
     private fun record(row: TokenActivity, token: WalletToken, account: String) {
+        // Another account's row (a trade or send that outlived a switch) goes only in its saved
+        // history: loading it here showed it on the account signed in (iOS bf7867f7, audit 2026-12-07 L17).
+        if (!isShownAccount(account)) {
+            synchronized(lock) {
+                val saved = prefs.getString(activityKey(account, token), null)?.let { decodeActivity(it) }.orEmpty()
+                prefs.edit().putString(activityKey(account, token), encodeActivity(insertedActivity(saved, row))).apply()
+            }
+            return
+        }
         loadActivityIfNeeded(account)
         val rows = synchronized(lock) {
-            val list = _activity.value[token.id].orEmpty().filterNot { it.id == row.id }.toMutableList()
-            list.add(0, row)
-            list.sortByDescending { it.date }
-            val capped = list.take(ACTIVITY_CAP)
+            val capped = insertedActivity(_activity.value[token.id].orEmpty(), row)
             _activity.value = _activity.value + (token.id to capped)
             capped
         }
@@ -1169,6 +1206,23 @@ class TokenWallet @Inject constructor(
         private const val TAG = "kUSDT"
         private const val PREFS_NAME = "kachat_tokens"
         private const val ACTIVITY_CAP = 300
+
+        /** [row] into [rows]: the same id replaced, newest first, at most [ACTIVITY_CAP] (iOS bf7867f7 `insert`). */
+        internal fun insertedActivity(rows: List<TokenActivity>, row: TokenActivity): List<TokenActivity> {
+            val list = rows.filterNot { it.id == row.id }.toMutableList()
+            list.add(0, row)
+            list.sortByDescending { it.date }
+            return list.take(ACTIVITY_CAP)
+        }
+
+        /** The account a trade's or send's rows go in: [startAccount] (the one it started on), in the signed-in
+         *  account's own spelling when it's that one; [current] when not known (iOS bf7867f7 `historyAccount`). */
+        internal fun historyAccountFor(startAccount: String?, current: String?): String? {
+            if (startAccount == null) return current
+            if (current != null && current.equals(startAccount, ignoreCase = true)) return current
+            return startAccount
+        }
+
         internal const val POLL_INTERVAL_MS = 30_000L
         /** The poll's refreshIfStale(maxAge: 25) on iOS. */
         internal const val POLL_MAX_AGE_MS = 25_000L
