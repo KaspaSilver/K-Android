@@ -6,7 +6,6 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.kachat.app.R
 import com.kachat.app.repository.ChatRepository
 import com.kachat.app.services.AddressActivityNotifier
 import com.kachat.app.services.GlobalNotificationCenterStore
@@ -51,6 +50,8 @@ class GiftRequestManager @Inject constructor(
     private val notificationHelper: dagger.Lazy<NotificationHelper>,
     private val addressActivityNotifier: dagger.Lazy<AddressActivityNotifier>,
     private val pushRegistration: dagger.Lazy<PushRegistrationManager>,
+    /** Each request waiting is a message in the asker's chat (iOS cbf88b2d `GiftRequestChat`). */
+    private val giftRequestChat: dagger.Lazy<GiftRequestChat>,
 ) {
     data class Request(
         /** The request's transaction. */
@@ -211,6 +212,22 @@ class GiftRequestManager @Inject constructor(
 
     // Reading the network
 
+    /** When [checkWhileOpen] last read (ms); 0 for never. */
+    @Volatile private var lastBackgroundCheck = 0L
+
+    /**
+     * With K open, every two minutes or so, while this account's link has ever held Kaspa (iOS cbf88b2d `checkWhileOpen`,
+     * on the chat sweep's beat): new requests come into Chats without the Referral Link screen open (the push asks at once
+     * when it comes).
+     */
+    fun checkWhileOpen() {
+        if (registeredPot() == null || !notificationHelper.get().isAppInForeground) return
+        val now = System.currentTimeMillis()
+        if (lastBackgroundCheck != 0L && now - lastBackgroundCheck < 110_000L) return
+        lastBackgroundCheck = now
+        scope.launch { refreshNow(force = false) }
+    }
+
     /** The pot's coins, then any request not read yet. [force] reads again within the half minute. */
     suspend fun refresh(force: Boolean = false): Unit = withContext(Dispatchers.Default) { refreshNow(force) }
 
@@ -261,10 +278,18 @@ class GiftRequestManager @Inject constructor(
         } ?: return
         // the push service watches it from now on (iOS `updateWatchedAddresses`)
         if (firstSaved) pushRegistration.get().registerAsync()
-        // one coin: each takes a request every ten minutes and can lose MAX_FEE to spam each time, so more coins would
-        // multiply both (audit 2026-12-05-2 H1). Specks someone sends aren't worth their fee.
+        // Kept as up to five coins ([GiftRequestPot.MOST_COINS]): each takes a request every ten minutes and can lose MAX_FEE
+        // to spam each time, so five cap spam at about 1.8 KAS a day (iOS cbf88b2d, owner 2026-12-06; one coin before, audit
+        // 2026-12-05-2 H1). Specks someone sends aren't worth their fee.
         val worth = ordinary.filter { it.utxoEntry.amount >= 1_000_000L }
-        if (worth.size >= 2) merge(worth, owner, pot, address)
+        val daa = try {
+            network.virtualDaaScore()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (daa != null && isStill(owner)) keepCoins(worth, daa, owner, pot)
     }
 
     private suspend fun readRequests(owner: String, address: String) {
@@ -290,58 +315,58 @@ class GiftRequestManager @Inject constructor(
             val blocked = found.mapNotNull { request ->
                 request.address.takeIf { runCatching { chatRepository.get().isChatBlocked(it) }.getOrDefault(false) }
             }.toSet()
-            val now = System.currentTimeMillis()
-            val ring = ifStill(owner) {
-                val added = add(_requests.value, found, blocked)
-                _requests.value = added.first
+            // no row in Profile's bell: it's a message in their chat, and rings like one (iOS cbf88b2d, owner 2026-12-06)
+            ifStill(owner) {
+                _requests.value = add(_requests.value, found, blocked).first
                 save()
-                added.second.filter { now - it.at < DAY_MS }
             } ?: return
-            for (request in ring) announce(request, now)
+        }
+        // rows an older build put in the bell go (iOS cbf88b2d, owner 2026-12-06: a request is a chat, not a notification)
+        val bell = notificationCenter.get()
+        val bellRows = bell.entries.value.map { it.id }.filter { it.startsWith(BELL_PREFIX) }
+        if (bellRows.isNotEmpty()) bell.remove(bellRows)
+        // each one waiting is a message in the asker's chat (iOS cbf88b2d, owner 2026-12-06), which also rings like one; a
+        // request from before this goes in on the next read
+        val now = System.currentTimeMillis()
+        val chat = giftRequestChat.get()
+        for (request in _requests.value.reversed()) {
+            if (!request.isWaiting || now - request.at >= 30 * DAY_MS) continue
+            if (!isStill(owner)) return
+            chat.post(request.id, request.address, request.message, request.at, isOutgoing = false)
         }
         lookUpFacts(owner)
     }
 
-    /** A row in the bell and, just now with K open, a banner unless its push already showed it. The request's id is
-     *  claimed while K is open, so its push doesn't show it a second time. */
-    private suspend fun announce(request: Request, now: Long) {
-        val title = covenantText(R.string.ntfb4_gift_request, "Gift Request")
-        val body = if (request.message.isEmpty()) {
-            covenantText(R.string.ntfb4_someone_new_asked_you_for_a_gift, "Someone new asked you for a gift.")
-        } else {
-            "“${request.message}”"
-        }
-        notificationCenter.get().record(
-            id = "giftask-${request.id}", source = "wallet", title = title, body = body, timestampMs = request.at, targetId = BELL_TARGET,
-        )
-        val helper = notificationHelper.get()
-        if (!helper.isAppInForeground) return
-        val id = request.id.lowercase()
-        if (now - request.at < 180_000L && !helper.pushArrived(id) && !helper.isShowing(id)) {
-            helper.showGiftRequest(title, body, id)
-        } else {
-            helper.claimWithoutNotifying(id)
-        }
-    }
-
-    /** The pot's coins into one, back to the pot, with the owner's key ([GiftRequestPot.takeOut] to its own address). */
-    private suspend fun merge(coins: List<UtxoEntry>, owner: String, pot: GiftRequestPot, address: String) {
+    /**
+     * The pot as [GiftRequestPot.coinCount] coins, back to the pot with the owner's key (iOS cbf88b2d `keepCoins`; one coin,
+     * `merge`, before): what to remake is [GiftRequestPot.keepPlan]'s, and fewer parts if the network's limit on small
+     * outputs won't take that many.
+     */
+    private suspend fun keepCoins(coins: List<UtxoEntry>, daa: Long, owner: String, pot: GiftRequestPot) {
+        if (isMerging.get() || coins.isEmpty()) return
+        val plan = GiftRequestPot.keepPlan(coins, daa) ?: return
+        val key = ownKey(owner) ?: return
         if (!isMerging.compareAndSet(false, true)) return
         try {
-            val key = ownKey(owner) ?: return
-            val transaction = try {
-                pot.takeOut(coins.sortedByDescending { it.utxoEntry.amount }.take(MAX_COINS), address, key)
-            } catch (e: Exception) {
-                return
+            val redo = plan.redo.take(MAX_COINS)
+            var parts = plan.parts
+            var transaction: com.kachat.app.services.RawTransaction? = null
+            while (transaction == null && parts >= 1) {
+                transaction = try {
+                    pot.rebuild(redo, parts, key)
+                } catch (e: Exception) {
+                    null
+                }
+                if (transaction == null) parts -= 1
             }
-            if (!isStill(owner)) return
+            if (transaction == null || !isStill(owner)) return
             addressActivityNotifier.get().markOwnTransaction(KaspaTransactionId.compute(transaction))
             try {
                 network.submit(transaction, escalateOrphan = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "The pot's coins weren't made one: ${e.message}")
+                Log.w(TAG, "The pot's coins weren't remade: ${e.message}")
             }
         } finally {
             isMerging.set(false)
@@ -469,7 +494,7 @@ class GiftRequestManager @Inject constructor(
         }
     }
 
-    /** A send into the pot just went out: its balance again shortly (and its coins made one). */
+    /** A send into the pot just went out: its balance again shortly (and its coins kept as up to five, iOS cbf88b2d). */
     fun addedToPot() {
         synchronized(lock) { lastRefresh = null }
         scope.launch {
@@ -489,8 +514,11 @@ class GiftRequestManager @Inject constructor(
         /** Notifications of requests: the push's, and K's own. */
         const val THREAD_ID = "gift-requests"
 
-        /** A bell row's target that opens Gift Requests. */
+        /** A bell row's target that opens Gift Requests (rows older builds filed; iOS cbf88b2d files none). */
         const val BELL_TARGET = "route:giftRequests"
+
+        /** The ids of those rows, removed on every read (iOS cbf88b2d). */
+        internal const val BELL_PREFIX = "giftask-"
 
         /** This account's pot once it has held Kaspa, as the push registration sends it (`gift_request_pots`); null for none
          *  or signed out. Changes as it's first saved and as accounts change. */

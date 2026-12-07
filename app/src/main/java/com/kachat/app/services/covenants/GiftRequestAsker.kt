@@ -28,8 +28,9 @@ import javax.inject.Singleton
 
 /**
  * Someone new asking (iOS b4ca4a7b `GiftRequestAsker`): what the link's pot can do, and the request itself. A pot takes one
- * request every ten minutes from each coin, so a request may wait its turn: [GiftRequestCountdown] counts it down above the
- * dock (iOS 1e8a5e22), and one K couldn't finish (K closed) goes out the next time K is open ([resumePending]).
+ * request every ten minutes from each coin, so a request may wait its turn: [GiftRequestCountdown] counts it down on its
+ * message in the link owner's chat (iOS cbf88b2d), and one K couldn't finish (K closed) goes out the next time K is open
+ * ([resumePending]).
  */
 @Singleton
 class GiftRequestAsker @Inject constructor(
@@ -38,6 +39,8 @@ class GiftRequestAsker @Inject constructor(
     private val network: CovenantNetwork,
     private val chatRepository: dagger.Lazy<ChatRepository>,
     private val countdown: dagger.Lazy<GiftRequestCountdown>,
+    /** What was asked, as a message in the owner's chat (iOS cbf88b2d `GiftRequestChat`). */
+    private val giftRequestChat: dagger.Lazy<GiftRequestChat>,
 ) {
     enum class Status { CHECKING, OPEN, CLOSED, UNKNOWN }
 
@@ -252,6 +255,13 @@ class GiftRequestAsker @Inject constructor(
             GiftRequestPhone.noteAsked(context, potAddress)
             setPending(null, me)
             addOwnersChat(request.link.address, me)
+            // what you asked, in their chat (iOS cbf88b2d, owner 2026-12-06); once, so not again when the countdown put it there
+            if (signedIn() == me) {
+                giftRequestChat.get().post(
+                    GiftRequestChat.askId(account = me, owner = request.link.address, message = request.message),
+                    request.link.address, request.message, System.currentTimeMillis(), isOutgoing = true,
+                )
+            }
             return id
         }
         throw GiftRequestException(Failure.BUSY)
@@ -286,8 +296,8 @@ class GiftRequestAsker @Inject constructor(
     }
 
     /**
-     * A request that was waiting its turn when K closed: on with it now, through the same countdown above the dock (on every
-     * activation; iOS 1e8a5e22 `resumePending`).
+     * A request that was waiting its turn when K closed: on with it now, counted down on its message in the owner's chat, as
+     * when it was asked (on every activation; iOS 1e8a5e22 `resumePending`, cbf88b2d).
      */
     fun resumePending() {
         if (running.get()) return

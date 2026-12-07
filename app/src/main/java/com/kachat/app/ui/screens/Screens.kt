@@ -416,7 +416,20 @@ fun ChatThreadScreen(
         showPaymentCoinControl = false
         chatViewModel.setPaymentManualUtxos(null)
     }
+    // Gift requests in this chat (iOS cbf88b2d `GiftRequestChat`): which rows are requests, their answers for their cards
+    // (Send a Gift, then Gifted; loaded with the account, as GiftRequestManager reads its own on sign-in), and your own
+    // one's countdown on its message.
+    val giftRequestChat: com.kachat.app.viewmodels.GiftRequestChatViewModel = hiltViewModel()
+    val giftRequestRows by giftRequestChat.chat.ids.collectAsState()
+    val giftRequestFailures by giftRequestChat.chat.failures.collectAsState()
+    val giftRequests by giftRequestChat.manager.requests.collectAsState()
+    val giftCountdownPhase by giftRequestChat.countdown.phase.collectAsState()
+    val giftCountdownAccount by giftRequestChat.countdown.account.collectAsState()
+    val giftCountdownRowId by giftRequestChat.countdown.rowId.collectAsState()
+    /** The request a Send a Gift opened the Send KAS sheet for: marked Gifted once that payment goes out. */
+    var giftingRequestId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val openPaymentSheet: () -> Unit = {
+        giftingRequestId = null
         chatViewModel.setPaymentAmount("")
         chatViewModel.setPaymentNote("")
         paymentNote = ""
@@ -1602,6 +1615,12 @@ fun ChatThreadScreen(
                         // part present, and the note's combined status. Reply and react target
                         // this, its first part (iOS 7c5c22e3).
                         val partGroupForRow = mediaPartGroups.groupsByAnchorTxId[msg.id]
+                        // a gift request's card (iOS cbf88b2d `GiftRequestChat.card(for:)`), null for any other message
+                        val giftCardForRow = com.kachat.app.services.covenants.GiftRequestChat.card(
+                            txId = msg.id, isOutgoing = msg.direction == "sent", ids = giftRequestRows, account = myAddress,
+                            phase = giftCountdownPhase, countdownAccount = giftCountdownAccount, countdownRowId = giftCountdownRowId,
+                            failures = giftRequestFailures, requests = giftRequests,
+                        )
                         // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
                         com.kachat.app.ui.components.SentFlightRow(
                             id = msg.id, time = msg.blockTimestamp, isOutgoing = msg.direction == "sent", body = msg.plaintextBody,
@@ -1676,7 +1695,16 @@ fun ChatThreadScreen(
                                 },
                                 // A KaPost tip's card opens the post it tipped; any other payment
                                 // its details (iOS ChatDetailView onOpenPayment, 2026-11-22).
-                                onOpenPayment = if (msg.type == "pay") ({ openPaymentCard(micContext, msg.id) { paymentDetailMessage = msg } }) else null
+                                onOpenPayment = if (msg.type == "pay") ({ openPaymentCard(micContext, msg.id) { paymentDetailMessage = msg } }) else null,
+                                giftRequest = giftCardForRow,
+                                // Send a Gift: this chat's Send KAS, any From address (iOS cbf88b2d)
+                                onGift = if (giftCardForRow == com.kachat.app.services.covenants.GiftRequestChat.Card.Waiting) {
+                                    {
+                                        val id = msg.id
+                                        openPaymentSheet()
+                                        giftingRequestId = id
+                                    }
+                                } else null,
                             )
                             // Selection-mode tap catcher - sits on top (Box's later children draw
                             // over earlier ones, and Compose dispatches touches to the topmost
@@ -2064,6 +2092,20 @@ fun ChatThreadScreen(
                         expectedFeeSompi = paymentTotalFeeSompi,
                     ) { ok, message, txId ->
                         paymentSending = false
+                        if (ok) {
+                            // a gift for the request it was opened from, or any request of theirs still waiting (iOS
+                            // cbf88b2d): its card reads Gifted
+                            val requests = giftRequestChat.manager.requests.value
+                            val request = giftingRequestId?.let { id -> requests.firstOrNull { it.isWaiting && it.id.equals(id, ignoreCase = true) } }
+                                ?: com.kachat.app.services.covenants.GiftRequestChat.waitingRequest(requests, contactId)
+                            if (request != null) {
+                                giftRequestChat.manager.answer(
+                                    request.id,
+                                    com.kachat.app.services.covenants.GiftRequestManager.Request.Answer.Gifted(sentAmountSompi, txId?.takeIf { it.isNotEmpty() }),
+                                )
+                            }
+                            giftingRequestId = null
+                        }
                         if (ok && !txId.isNullOrEmpty()) {
                             // The swipe-up screen shows Sent with the transaction until Done (it
                             // plays the success haptic itself).
@@ -2485,6 +2527,10 @@ fun MessageBubble(
      *  part, iOS 7c5c22e3): the bubble plays every part present as one recording, or shows the
      *  joined photo once all its parts are here. [message] then carries the combined status. */
     mediaParts: com.kachat.app.util.VoicePartCluster<MessageEntity>? = null,
+    /** A gift request in this chat ([com.kachat.app.services.covenants.GiftRequestChat], iOS cbf88b2d): drawn as its card,
+     *  with Send a Gift ([onGift]) while it waits. */
+    giftRequest: com.kachat.app.services.covenants.GiftRequestChat.Card? = null,
+    onGift: (() -> Unit)? = null,
 ) {
     // Retry, unless this is a chess action the game has since moved past (iOS dd03c4e).
     val retryOffered = remember(message.deliveryStatus, message.direction, message.type, message.plaintextBody, chessSummary) {
@@ -2536,6 +2582,8 @@ fun MessageBubble(
     val bodyText = displayBody ?: ""
     val isPlainTextMessage = message.type != "pay" &&
         message.type != MessageProtocol.TYPE_HANDSHAKE &&
+        // a gift request is its card (iOS cbf88b2d)
+        giftRequest == null &&
         chessEnvelope == null &&
         voiceContent == null &&
         imageContent == null &&
@@ -2839,6 +2887,19 @@ fun MessageBubble(
                         )
                     }
                 }
+            } else if (giftRequest != null) {
+                // who asked, their message, and Send a Gift (iOS cbf88b2d `giftRequestBubble`)
+                com.kachat.app.ui.screens.covenants.GiftRequestChatCard(
+                    card = giftRequest,
+                    text = bodyText,
+                    isOutgoing = isSent,
+                    onGift = onGift,
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = { hold.lift() },
+                        onDoubleClick = { QuickReactionBarState.activeId = message.id },
+                    ),
+                )
             } else if (chessEnvelope != null) {
                 ChessBubble(
                     envelope = chessEnvelope,
@@ -3054,7 +3115,9 @@ fun MessageBubble(
             timestampMs = message.blockTimestamp,
             modifier = Modifier.padding(top = 4.dp),
         ) {
-            if (isSent) {
+            // a gift request says "Sent" only once it has gone out: its card counts down, or says why not, until then (iOS
+            // cbf88b2d)
+            if (isSent && (giftRequest == null || giftRequest == com.kachat.app.services.covenants.GiftRequestChat.Card.Asked)) {
                 DeliveryStatusLabel(
                     status = deliveryStatusOf(message.deliveryStatus, isOutgoing = isSent),
                     onRetry = if (retryOffered) onRetry else null,

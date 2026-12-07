@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">추천 링크</string>
+    <string name="pf8_room_point_not_saved">메시지는 저장되지 않습니다. 같은 시간에 방을 열어 둔 사람만 그때의 대화를 볼 수 있어요.</string>
+    <string name="pf8_room_point_indexer">기록을 남기려면 방에 인덱서가 필요합니다. 방 정보에서 설정하면 같은 인덱서를 쓰는 모두가 같은 기록을 봅니다.</string>
+    <string name="pf8_room_point_bell">K가 닫혀 있는 동안에는 알림이 없습니다.</string>
+    <string name="pf8_room_ask_default">누구나 참여할 수 있는 기본 목록에 새 방을 넣고 싶나요? %1$s에게 물어보세요.</string>
+</resources>

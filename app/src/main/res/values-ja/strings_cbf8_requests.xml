@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">紹介リンクを共有</string>
+    <string name="rq8_next_request_in">リンクが次のリクエストを受け付けるまで %1$s。</string>
+    <string name="rq8_help_pot">新しい人は Kaspa を持っていませんが、リクエストには少額のネットワーク手数料がかかります。あなたのポットがそれを払います。1 件あたり約 0.001〜0.002 KAS です。続けて最大 5 件まで受け付け、その後は約 2 分ごとに 1 件です。K はポットを最大 5 枚のコインで保ちます。ルールは Kaspa のネットワーク自体が守ります。手数料に使われなかった分はあなたにしか戻らないので、誰も持ち出せません。あなたのリンクを使ってもです。いつでも Kaspa を追加したり引き出したりできます。Kaspa が入っている間はリンクがリクエストを受け付け、空になると今は受け付けていないと表示されます。</string>
+    <string name="rq8_help_abuse">プログラムが偽のリクエストを送ることはできますが、Kaspa を持ち出すことはできません。どのギフトもあなたが決めます。最悪でもリストが埋まり、ポットの一部が手数料に使われるだけで、1 日最大約 1.8 KAS です。ポットは少なめにして補充しましょう。リンクがスパムを受けているなら、引き出すをタップしてください。Kaspa を再び追加するまでリンクはリクエストを受け付けません。</string>
+    <string name="rq8_link_busy">このリンクは今混み合っています。次の順番まであと %1$s。今リクエストすれば、そのときに送られます。</string>
+    <string name="rq8_referral_link">紹介リンク</string>
+    <string name="rq8_asked_you">ギフトをリクエストしました</string>
+    <string name="rq8_you_asked">ギフトをリクエストしました</string>
+    <string name="rq8_asked_you_bare">ギフトをリクエストしました。</string>
+    <string name="rq8_you_asked_bare">ギフトをリクエストしました。</string>
+    <string name="rq8_send_a_gift">ギフトを送る</string>
+    <string name="rq8_your_referral_link">あなたの紹介リンク</string>
+</resources>

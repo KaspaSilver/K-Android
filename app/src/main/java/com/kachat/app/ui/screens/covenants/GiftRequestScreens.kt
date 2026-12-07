@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -131,14 +131,12 @@ import com.kachat.app.ui.screens.SendStepQuestion
 import com.kachat.app.ui.screens.SpendingAddressSendFlow
 import com.kachat.app.ui.screens.SwipeAction
 import com.kachat.app.ui.screens.SwipeActionsRow
-import com.kachat.app.ui.screens.WalletSquare
 import com.kachat.app.ui.screens.openKaChatLink
 import com.kachat.app.ui.screens.qrScreenBackground
 import com.kachat.app.ui.screens.sendKaspaGlass
 import com.kachat.app.ui.theme.IosRoundedFontFamily
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
-import com.kachat.app.ui.theme.iosShadow
 import com.kachat.app.util.IosHaptic
 import com.kachat.app.util.rememberHaptics
 import com.kachat.app.viewmodels.GiftRequestViewModel
@@ -275,7 +273,8 @@ fun KaspaGiftsHomeScreen(
             }
             ActionSheetRow(
                 Icons.Filled.PanTool,
-                stringResource(R.string.grui_b4_create_link),
+                // Share Your Referral Link (iOS cbf88b2d, owner 2026-12-06)
+                stringResource(R.string.rq8_share_referral_link),
                 if (waitingCount == 0) stringResource(R.string.grui_b4_create_link_sub)
                 else stringResource(R.string.grui_b4_create_link_sub_waiting, waitingCount),
                 onClick = onOpenRequests,
@@ -365,6 +364,25 @@ fun GiftRequestsScreen(
     }
     // now and every 20 seconds while it's in front
     LookWhileShown(ownAddress, everyMs = 20_000L) { store.refresh(force = true) }
+    /** When the pot takes its next request (iOS cbf88b2d `potTurnAt`): a coin just added (or just used) waits 10 minutes
+     *  first, and a test right after Add Kaspa counted down for no reason the owner could see (owner, 2026-12-06). */
+    var potTurnAt by remember { mutableStateOf<Long?>(null) }
+    // the pot's next turn, read again when its Kaspa changes and while one is coming
+    LaunchedEffect(potSompi, ownAddress) {
+        val owner = ownAddress ?: return@LaunchedEffect
+        while (true) {
+            val next = try {
+                viewModel.asker.status(GiftAskLink.of(owner)).readyAt
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            potTurnAt = next
+            if (next == null) break
+            delay(((next - System.currentTimeMillis()) + 2_000L).coerceIn(5_000L, 60_000L))
+        }
+    }
 
     fun takeOut() {
         scope.launch {
@@ -380,7 +398,8 @@ fun GiftRequestsScreen(
         }
     }
 
-    val title = if (page == GiftRequestsPage.LINK) stringResource(R.string.grui_b4_gift_requests) else stringResource(page.nameRes)
+    // Referral Link (iOS cbf88b2d, owner 2026-12-06)
+    val title = if (page == GiftRequestsPage.LINK) stringResource(R.string.rq8_referral_link) else stringResource(page.nameRes)
     CovenantPage(
         title = title,
         onBack = onBack,
@@ -424,24 +443,18 @@ fun GiftRequestsScreen(
                             potSompi = potSompi,
                             isTaking = isTaking,
                             isTakingOut = isTakingOut,
+                            turnAt = potTurnAt,
                             onAdd = { isAdding = true },
                             onTakeOut = { if (!isTakingOut && (potSompi ?: 0L) > 0L) asksTakeOut = true },
                         )
-                        // as Wallet's squares (`WalletSquare`, owner 2026-12-05), each opening its list
-                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            listOf(
-                                GiftRequestsPage.WAITING to waiting.size,
-                                GiftRequestsPage.GIFTED to gifted.size,
-                                GiftRequestsPage.IGNORED to ignored.size,
-                            ).forEach { (kind, count) ->
-                                WalletSquare(
-                                    title = stringResource(kind.nameRes),
-                                    icon = kind.icon,
-                                    detail = "$count",
-                                    onClick = { onOpenPage(kind) },
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                                )
-                            }
+                        // who asked is in Chats now, so the gifts you've given are here instead of the Waiting / Gifted /
+                        // Ignored squares (iOS cbf88b2d, owner 2026-12-06)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                stringResource(R.string.grui_b4_gifts_given), color = colors.textPrimary, fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp).padding(top = 6.dp),
+                            )
+                            GivenGiftsSection(walletViewModel = walletViewModel)
                         }
                     }
                 }
@@ -632,7 +645,8 @@ private fun GiftRequestLinkCard(copied: Boolean, potEmpty: Boolean, onCopy: () -
                 Icon(Icons.Filled.Link, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(19.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(stringResource(R.string.grui_b4_your_link_title), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                // Your Referral Link (iOS cbf88b2d)
+                Text(stringResource(R.string.rq8_your_referral_link), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.grui_b4_your_link_sub), color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -655,8 +669,25 @@ private fun GiftRequestLinkCard(copied: Boolean, potEmpty: Boolean, onCopy: () -
 
 /** The pot that pays each request's fee: what's in it, about how many requests that is, Add Kaspa and Take Out (iOS `potCard`). */
 @Composable
-private fun GiftRequestPotCard(potSompi: Long?, isTaking: Boolean, isTakingOut: Boolean, onAdd: () -> Unit, onTakeOut: () -> Unit) {
+private fun GiftRequestPotCard(
+    potSompi: Long?,
+    isTaking: Boolean,
+    isTakingOut: Boolean,
+    /** When the pot takes its next request (epoch ms), counted down while it takes requests (iOS cbf88b2d). */
+    turnAt: Long?,
+    onAdd: () -> Unit,
+    onTakeOut: () -> Unit,
+) {
     val colors = LocalAppColors.current
+    // the countdown's clock, once a second (iOS `TimelineView(.periodic(by: 1))`)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(turnAt) {
+        while (turnAt != null) {
+            now = System.currentTimeMillis()
+            if (turnAt <= now) break
+            delay(1_000L)
+        }
+    }
     Column(Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -677,6 +708,16 @@ private fun GiftRequestPotCard(potSompi: Long?, isTaking: Boolean, isTakingOut: 
             }
         }
         Text(stringResource(R.string.grui_b4_pot_note), color = colors.textSecondary, fontSize = 12.sp)
+        if (turnAt != null && turnAt > now && isTaking) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).offset(y = 1.dp))
+                Text(
+                    stringResource(R.string.rq8_next_request_in, GiftAskText.clock(GiftAskText.secondsUntil(turnAt, now))),
+                    color = colors.warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GiftPill(stringResource(R.string.covuibb_add_kaspa), Icons.Filled.Add, isFilled = false, modifier = Modifier.weight(1f), onClick = onAdd)
             val canTakeOut = (potSompi ?: 0L) > 0L
@@ -842,8 +883,9 @@ private fun GiftRequestsHelp(onDone: () -> Unit) {
         Triple(Icons.Filled.AutoAwesome, R.string.grui_b4_help3_t, R.string.grui_b4_help3),
         Triple(Icons.Filled.Checklist, R.string.grui_b4_help4_t, R.string.grui_b4_help4),
         Triple(Icons.Filled.CardGiftcard, R.string.grui_b4_help5_t, R.string.grui_b4_help5),
-        Triple(Icons.Filled.WaterDrop, R.string.grui_b4_help6_t, R.string.grui_b4_help6),
-        Triple(Icons.Filled.Shield, R.string.grui_b4_help7_t, R.string.grui_b4_help7),
+        // up to 5 coins, and Take Out against spam (iOS cbf88b2d)
+        Triple(Icons.Filled.WaterDrop, R.string.grui_b4_help6_t, R.string.rq8_help_pot),
+        Triple(Icons.Filled.Shield, R.string.grui_b4_help7_t, R.string.rq8_help_abuse),
         Triple(Icons.Filled.Lock, R.string.grui_b4_help8_t, R.string.grui_b4_help8),
         Triple(Icons.Filled.Dns, R.string.grui_b4_help9_t, R.string.grui_b4_help9),
     )
@@ -1012,8 +1054,8 @@ internal fun GiftAskContent(
             }
             haptic(IosHaptic.IMPACT_MEDIUM)
             val another = GiftRequestException(GiftRequestAsker.Failure.ANOTHER_WAITING).message
-            // The pot's turn is a while off: nobody sits on this screen for it (owner, 2026-12-06). It waits by itself, with a
-            // countdown above the dock ([GiftRequestCountdown]), and the Welcome Guide goes on.
+            // The pot's turn is a while off: nobody sits on this screen for it (owner, 2026-12-06). It waits by itself, counted
+            // down in the link owner's chat ([GiftRequestCountdown], iOS cbf88b2d), and the Welcome Guide goes on.
             val at = turnAt
             if (at != null && at - System.currentTimeMillis() > 5_000L) {
                 if (!viewModel.countdown.start(request, turnAt = at)) {
@@ -1148,7 +1190,8 @@ internal fun GiftAskContent(
                             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Filled.HourglassEmpty, contentDescription = null, tint = colors.warning, modifier = Modifier.size(14.dp).offset(y = 1.dp))
                                 Text(
-                                    stringResource(if (phase == AskPhase.SENDING) R.string.grui_b4_goes_out_in else R.string.grui_b4_next_turn_in, clock),
+                                    // "busy right now": a pot is several coins now (iOS cbf88b2d)
+                                    stringResource(if (phase == AskPhase.SENDING) R.string.grui_b4_goes_out_in else R.string.rq8_link_busy, clock),
                                     color = colors.warning, fontSize = 12.sp,
                                 )
                             }
@@ -1188,84 +1231,120 @@ private fun AskLine(text: String) {
     Text(text, color = LocalAppColors.current.textSecondary, fontSize = 17.sp, textAlign = TextAlign.Center)
 }
 
-// MARK: - A request waiting for its turn, counted down above the dock
+// MARK: - A request waiting for its turn, counted down in the chat
 
 /**
- * [GiftRequestCountdown]'s toast (iOS 1e8a5e22 `GiftRequestCountdownToast`, owner 2026-12-06): "Request your gift in 1:42",
- * then "Gift request sent", in a dark capsule just above the dock on every screen, and above the Welcome Guide's buttons.
- * It takes no touches: everything under it works as if it weren't there. Fill the shell with it, over its screens.
+ * The haptic as a request waiting for its turn goes out (iOS 1e8a5e22 `Haptics.success()` in `GiftRequestCountdown.start`,
+ * still there in cbf88b2d), on whatever screen is up. Its toast went (iOS cbf88b2d, owner 2026-12-06): the countdown is on
+ * the request's message in the link owner's chat ([GiftRequestChatCard]). Draws nothing.
  */
 @Composable
-fun GiftRequestCountdownToast(
-    modifier: Modifier = Modifier,
-    viewModel: com.kachat.app.viewmodels.GiftRequestCountdownViewModel = hiltViewModel(),
-) {
+fun GiftRequestCountdownHaptic(viewModel: com.kachat.app.viewmodels.GiftRequestCountdownViewModel = hiltViewModel()) {
     val phase by viewModel.countdown.phase.collectAsState()
     val haptic = rememberHaptics()
-    // what the capsule shows while it slides away, after the countdown itself has gone
-    val last = remember { arrayOfNulls<GiftRequestCountdown.Phase>(1) }
-    phase?.let { last[0] = it }
-    // iOS `Haptics.success()` / `.error()` as it's sent or can't be
+    // only a change seen here: not again for a phase that was already there when this came up
+    val seen = remember { arrayOf<Any?>(phase) }
     LaunchedEffect(phase) {
-        when (phase) {
-            GiftRequestCountdown.Phase.Sent -> haptic(IosHaptic.SUCCESS)
-            is GiftRequestCountdown.Phase.Failed -> haptic(IosHaptic.ERROR)
-            else -> Unit
-        }
+        if (phase != seen[0] && phase == GiftRequestCountdown.Phase.Sent) haptic(IosHaptic.SUCCESS)
+        seen[0] = phase
     }
-    // the clock, once a second while it waits (iOS `TimelineView(.periodic(by: 1))`)
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(phase) {
-        while (phase is GiftRequestCountdown.Phase.Waiting) {
-            now = System.currentTimeMillis()
-            delay(1_000L)
+}
+
+/**
+ * A gift request in a 1:1 chat (iOS cbf88b2d `MessageBubbleView.giftRequestBubble`): who asked, their message, and Send a
+ * Gift while it waits ([onGift], which opens the chat's Send KAS), then Gifted. Your own counts down to its turn ("Request
+ * your gift in 1:42"), or says why it can't go.
+ */
+@Composable
+fun GiftRequestChatCard(
+    card: com.kachat.app.services.covenants.GiftRequestChat.Card,
+    text: String,
+    isOutgoing: Boolean,
+    onGift: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalAppColors.current
+    val haptic = rememberHaptics()
+    val isBare = text == com.kachat.app.services.covenants.GiftRequestChat.bareText(isOutgoing)
+    val ink = if (isOutgoing) colors.onOutgoingBubble else colors.textPrimary
+    Column(
+        modifier = modifier
+            .widthIn(min = 220.dp, max = 300.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (isOutgoing) colors.outgoingBubble else colors.incomingBubble)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = if (isOutgoing) ink else KaspaTeal, modifier = Modifier.size(17.dp))
+            Text(
+                stringResource(if (isOutgoing) R.string.rq8_you_asked else R.string.rq8_asked_you),
+                color = if (isOutgoing) ink.copy(alpha = 0.85f) else colors.textSecondary,
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            )
         }
-    }
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = phase != null,
-            // .move(edge: .bottom).combined(with: .opacity)
-            enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
-        ) {
-            last[0]?.let { shown -> GiftRequestCountdownCapsule(shown, now) }
+        if (!isBare) Text(text, color = ink, fontSize = 17.sp)
+        when (card) {
+            com.kachat.app.services.covenants.GiftRequestChat.Card.Asked -> Unit
+            is com.kachat.app.services.covenants.GiftRequestChat.Card.Sending -> {
+                // the clock, once a second (iOS `TimelineView(.periodic(by: 1))`)
+                var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(card.at) {
+                    while (true) {
+                        now = System.currentTimeMillis()
+                        if ((card.at ?: 0L) <= now) break
+                        delay(1_000L)
+                    }
+                }
+                GiftCardLine(
+                    GiftRequestCountdown.clock(card.at, now)?.let { stringResource(R.string.g1e8_request_in, it) }
+                        ?: stringResource(R.string.g1e8_sending_request),
+                    Icons.Filled.HourglassEmpty, ink, bold = true,
+                )
+            }
+            com.kachat.app.services.covenants.GiftRequestChat.Card.Later ->
+                GiftCardLine(stringResource(R.string.g1e8_goes_out_next_time), Icons.Filled.Update, ink.copy(alpha = 0.85f), bold = false)
+            is com.kachat.app.services.covenants.GiftRequestChat.Card.Failed ->
+                GiftCardLine(card.why, Icons.Filled.Error, ink.copy(alpha = 0.85f), bold = false)
+            com.kachat.app.services.covenants.GiftRequestChat.Card.Waiting -> if (onGift != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        // iOS `kaspaBubbleColor`, white on it
+                        .background(colors.outgoingBubble)
+                        .clickable(role = Role.Button) {
+                            haptic(IosHaptic.IMPACT_LIGHT)
+                            onGift()
+                        }
+                        .padding(vertical = 10.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = colors.onOutgoingBubble, modifier = Modifier.size(16.dp))
+                    Text(stringResource(R.string.rq8_send_a_gift), color = colors.onOutgoingBubble, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            is com.kachat.app.services.covenants.GiftRequestChat.Card.Gifted -> GiftCardLine(
+                if (card.sompi > 0L) stringResource(R.string.grui_b4_gifted_amount, WaitingPeriodText.amount(card.sompi))
+                else stringResource(R.string.grui_b4_gifted),
+                Icons.Filled.CheckCircle, if (isOutgoing) ink else KaspaTeal, bold = true,
+            )
+            com.kachat.app.services.covenants.GiftRequestChat.Card.Ignored ->
+                Text(stringResource(R.string.grui_b4_ignored), color = colors.textSecondary, fontSize = 15.sp)
         }
     }
 }
 
+/** A line on the card with its icon (iOS `Label`). */
 @Composable
-private fun GiftRequestCountdownCapsule(phase: GiftRequestCountdown.Phase, now: Long) {
-    val text = when (phase) {
-        is GiftRequestCountdown.Phase.Waiting -> GiftRequestCountdown.clock(phase.at, now)
-            ?.let { stringResource(R.string.g1e8_request_in, it) }
-            ?: stringResource(R.string.g1e8_sending_request)
-        GiftRequestCountdown.Phase.Sent -> stringResource(R.string.g1e8_request_sent)
-        GiftRequestCountdown.Phase.Later -> stringResource(R.string.g1e8_goes_out_next_time)
-        is GiftRequestCountdown.Phase.Failed -> phase.why
-    }
-    // hourglass, checkmark.circle.fill, clock.arrow.circlepath, exclamationmark.circle.fill
-    val icon = when (phase) {
-        is GiftRequestCountdown.Phase.Waiting -> Icons.Filled.HourglassEmpty
-        GiftRequestCountdown.Phase.Sent -> Icons.Filled.CheckCircle
-        GiftRequestCountdown.Phase.Later -> Icons.Filled.Update
-        is GiftRequestCountdown.Phase.Failed -> Icons.Filled.Error
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .padding(horizontal = 20.dp)
-            .iosShadow(100.dp, Color.Black.copy(alpha = 0.35f), 12.dp, 4.dp)
-            .clip(CircleShape)
-            // always dark (iOS `.preferredColorScheme(.dark)`, `Color(white: 0.13)`)
-            .background(Color(0xFF212121))
-            .border(1.dp, KaspaTeal.copy(alpha = 0.35f), CircleShape)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(17.dp))
+private fun GiftCardLine(text: String, icon: ImageVector, color: Color, bold: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp).offset(y = 2.dp))
         Text(
-            text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, style = TextStyle(fontFeatureSettings = "tnum"),
+            text, color = color, fontSize = 15.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+            style = TextStyle(fontFeatureSettings = "tnum"),
         )
     }
 }
+

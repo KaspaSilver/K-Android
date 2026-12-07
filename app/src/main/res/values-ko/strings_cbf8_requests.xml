@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">추천 링크 공유하기</string>
+    <string name="rq8_next_request_in">%1$s 후에 링크가 다음 요청을 받습니다.</string>
+    <string name="rq8_help_pot">새로 온 사람은 Kaspa가 없고, 요청마다 작은 네트워크 수수료가 필요합니다. 당신의 팟이 이를 내며, 요청당 약 0.001~0.002 KAS입니다. 연속으로 최대 5건까지 받고, 그 뒤로는 약 2분마다 1건입니다. K는 팟을 최대 5개의 코인으로 유지합니다. 규칙은 Kaspa 네트워크 자체가 지킵니다. 수수료로 쓰이지 않은 금액은 당신에게만 돌아갈 수 있어, 당신의 링크로도 아무도 가져갈 수 없습니다. 언제든 Kaspa를 추가하거나 꺼낼 수 있어요. Kaspa가 있는 동안 링크는 요청을 받고, 비면 지금은 요청을 받지 않는다고 표시합니다.</string>
+    <string name="rq8_help_abuse">프로그램이 가짜 요청을 보낼 수는 있지만 Kaspa를 가져갈 수는 없습니다. 모든 선물은 당신이 결정해요. 최악의 경우 목록이 채워지고 팟 일부가 수수료로 쓰이며, 하루 최대 약 1.8 KAS입니다. 팟은 적게 유지하고 채워 주세요. 링크가 스팸을 받고 있다면 꺼내기를 탭하세요. 다시 Kaspa를 추가할 때까지 링크는 요청을 받지 않습니다.</string>
+    <string name="rq8_link_busy">이 링크는 지금 바쁩니다. 다음 차례까지 %1$s 남았어요. 지금 요청하면 그때 전송됩니다.</string>
+    <string name="rq8_referral_link">추천 링크</string>
+    <string name="rq8_asked_you">선물을 요청했어요</string>
+    <string name="rq8_you_asked">선물을 요청했어요</string>
+    <string name="rq8_asked_you_bare">선물을 요청했어요.</string>
+    <string name="rq8_you_asked_bare">선물을 요청했어요.</string>
+    <string name="rq8_send_a_gift">선물 보내기</string>
+    <string name="rq8_your_referral_link">내 추천 링크</string>
+</resources>

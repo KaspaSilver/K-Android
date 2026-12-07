@@ -24,8 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Tag
-import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.AddComment
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -103,6 +105,7 @@ internal fun PublicRoomBrowserPage(
     val myAddress by broadcastViewModel.myAddressFlow.collectAsState()
     val ready = myAddress != null
     val haptic = com.kachat.app.util.rememberHaptics()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     @Composable
     fun roomList(names: List<String>, withLanguage: Boolean) {
@@ -191,6 +194,12 @@ internal fun PublicRoomBrowserPage(
         AddRoomPage.CREATE_INFO -> PublicRoomCreateInfoPage(
             onBack = { pop() },
             onContinue = { path.add(AddRoomPage.CREATE_NAME) },
+            onAskForRoom = {
+                // this sheet goes first, so the chat opens on Chats, not under it (iOS cbf88b2d); the shell opens
+                // it from the deep link, as an invite's Say Hi
+                onClose()
+                openChatInKaChat(context, PublicRoomDefaultList.CONTACT)
+            },
         )
         AddRoomPage.CREATE_NAME -> PublicRoomNamePage(
             broadcastViewModel = broadcastViewModel,
@@ -244,10 +253,25 @@ private fun AddRoomRow(
     }
 }
 
+/** Who decides the rooms in the default list (iOS cbf88b2d `PublicRoomCreateInfoView.defaultListContact`, owner
+ *  2026-12-06: @kaspasilver). */
+internal object PublicRoomDefaultList {
+    /** @kaspasilver's Chatting Address, written here as Donate to K's is, never looked up by name. */
+    const val CONTACT = "kaspa:qzkwy29a6gh0969ae59d96ya80zevjtetdftcxd4veczp6p8fczfsadq6w977"
+    const val NAME = "@kaspasilver"
+
+    /** Where [NAME] is in [sentence], picked out in the accent, semibold; null when a translation doesn't hold it. */
+    fun nameRange(sentence: String): IntRange? {
+        val start = sentence.indexOf(NAME)
+        return if (start < 0) null else start until start + NAME.length
+    }
+}
+
 /** Create, first (iOS 824a30bb `PublicRoomCreateInfoView`): how a room nobody indexes works,
- *  said plainly before it's made. */
+ *  said plainly before it's made. Since iOS cbf88b2d (owner 2026-12-06): messages aren't saved, an indexer keeps a
+ *  room's history, and ask @kaspasilver for a room in the default list ([onAskForRoom], a chat with him). */
 @Composable
-private fun PublicRoomCreateInfoPage(onBack: () -> Unit, onContinue: () -> Unit) {
+private fun PublicRoomCreateInfoPage(onBack: () -> Unit, onContinue: () -> Unit, onAskForRoom: () -> Unit) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
     Column(Modifier.fillMaxSize()) {
@@ -270,9 +294,12 @@ private fun PublicRoomCreateInfoPage(onBack: () -> Unit, onContinue: () -> Unit)
                 fontWeight = FontWeight.Bold,
             )
             CreateInfoPoint(Icons.Default.Tag, stringResource(R.string.roomsoptin_create_point_name))
-            CreateInfoPoint(Icons.Outlined.Inbox, stringResource(R.string.roomsoptin_create_point_history))
-            CreateInfoPoint(Icons.Outlined.NotificationsOff, stringResource(R.string.roomsoptin_create_point_bell))
+            // what a room nobody indexes can't do, said plainly (iOS cbf88b2d, owner 2026-12-06)
+            CreateInfoPoint(Icons.Outlined.Schedule, stringResource(R.string.pf8_room_point_not_saved))
+            CreateInfoPoint(Icons.Outlined.Dns, stringResource(R.string.pf8_room_point_indexer))
+            CreateInfoPoint(Icons.Outlined.NotificationsOff, stringResource(R.string.pf8_room_point_bell))
             CreateInfoPoint(Icons.Outlined.Visibility, stringResource(R.string.roomsoptin_create_point_public))
+            AskForRoomPoint(onAskForRoom)
         }
         Box(
             contentAlignment = Alignment.Center,
@@ -290,6 +317,40 @@ private fun PublicRoomCreateInfoPage(onBack: () -> Unit, onContinue: () -> Unit)
         ) {
             Text(stringResource(R.string.continue_label), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+/** "Want a new room in the default list everyone can join? Ask @kaspasilver.", the name in the accent: a chat with him
+ *  (iOS cbf88b2d `askForRoom`). */
+@Composable
+private fun AskForRoomPoint(onAskForRoom: () -> Unit) {
+    val colors = LocalAppColors.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val sentence = stringResource(R.string.pf8_room_ask_default, PublicRoomDefaultList.NAME)
+    val text = remember(sentence, colors.textSecondary) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(sentence)
+            PublicRoomDefaultList.nameRange(sentence)?.let { range ->
+                addStyle(
+                    androidx.compose.ui.text.SpanStyle(color = KaspaTeal, fontWeight = FontWeight.SemiBold),
+                    range.first,
+                    range.last + 1,
+                )
+            }
+        }
+    }
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().clickable {
+            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+            onAskForRoom()
+        },
+    ) {
+        Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.AddComment, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
+        }
+        Text(text, color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.weight(1f))
     }
 }
 

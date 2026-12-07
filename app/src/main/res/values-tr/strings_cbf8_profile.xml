@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">Davet Bağlantısı</string>
+    <string name="pf8_room_point_not_saved">Mesajlar kaydedilmez. Kişiler yalnızca odayı aynı anda açık tuttuklarında söyleneni görür.</string>
+    <string name="pf8_room_point_indexer">Geçmişini tutmak için bir odanın indeksleyiciye ihtiyacı vardır. Oda Bilgisi\'nde bir tane belirleyin; aynısını kullanan herkes aynı geçmişi görür.</string>
+    <string name="pf8_room_point_bell">K kapalıyken bildirim gelmez.</string>
+    <string name="pf8_room_ask_default">Herkesin katılabileceği varsayılan listede yeni bir oda mı istiyorsun? %1$s adlı kişiye sor.</string>
+</resources>

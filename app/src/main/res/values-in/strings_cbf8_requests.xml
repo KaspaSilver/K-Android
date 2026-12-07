@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">Bagikan Tautan Referalmu</string>
+    <string name="rq8_next_request_in">Tautanmu menerima permintaan berikutnya dalam %1$s.</string>
+    <string name="rq8_help_pot">Orang baru tidak punya Kaspa, dan setiap permintaan butuh biaya jaringan kecil. Pot-mu yang membayarnya, sekitar 0,001 sampai 0,002 KAS per permintaan. Pot menerima hingga 5 permintaan berturut-turut, lalu sekitar satu setiap 2 menit. K menyimpan pot-mu dalam paling banyak 5 koin. Aturannya dijaga oleh jaringan Kaspa sendiri: yang tidak terpakai untuk biaya hanya bisa kembali padamu, jadi tak ada yang bisa mengambilnya, bahkan dengan tautanmu. Tambahkan Kaspa kapan saja, atau tarik. Selama berisi Kaspa, tautanmu menerima permintaan; saat kosong, tautanmu bilang sedang tidak menerima permintaan.</string>
+    <string name="rq8_help_abuse">Program bisa mengirim permintaan palsu, tapi tak pernah bisa mengambil Kaspa: kamu yang memutuskan setiap hadiah. Paling buruk ia memenuhi daftarmu dan memakai sebagian pot untuk biaya, paling banyak sekitar 1,8 KAS sehari. Jaga pot tetap kecil dan isi ulang. Jika tautanmu kena spam, ketuk Tarik: tautanmu berhenti menerima permintaan sampai kamu menambah Kaspa lagi.</string>
+    <string name="rq8_link_busy">Tautan ini sedang sibuk. Giliran berikutnya dalam %1$s: minta sekarang dan akan terkirim saat itu.</string>
+    <string name="rq8_referral_link">Tautan Referal</string>
+    <string name="rq8_asked_you">Meminta hadiah darimu</string>
+    <string name="rq8_you_asked">Kamu meminta hadiah</string>
+    <string name="rq8_asked_you_bare">Meminta hadiah darimu.</string>
+    <string name="rq8_you_asked_bare">Kamu meminta hadiah.</string>
+    <string name="rq8_send_a_gift">Kirim Hadiah</string>
+    <string name="rq8_your_referral_link">Tautan Referal Kamu</string>
+</resources>

@@ -238,6 +238,7 @@ class InviteManager @Inject constructor(
         ownsUsername = false
         _isOwner.value = null
         ownerCheck = null
+        refreshedAt = null
     }
 
     /** The signed-in account's own, read again after a switch. */
@@ -388,10 +389,27 @@ class InviteManager @Inject constructor(
                 }
             }
             if (found != null) _earners.value = found
-            if (potCoins != null && bookCoins != null && found != null) _isLoaded.value = true
+            if (potCoins != null && bookCoins != null && found != null) {
+                _isLoaded.value = true
+                refreshedAt = System.currentTimeMillis()
+            }
         } finally {
             if (loadingFor == owner) loadingFor = null
         }
+    }
+
+    /** When everything was last read in full, for this account ([resetNow] clears it; iOS cbf88b2d `refreshedAt`). */
+    private var refreshedAt: Long? = null
+
+    /**
+     * Read ahead, from the Invite button on Chats (iOS cbf88b2d `refreshIfStale`, owner 2026-12-06): the usernames and their
+     * ages take a while, so Invites opens ready instead of on "…". At most every two minutes ([isStale]); the screen itself
+     * still reads on opening.
+     */
+    suspend fun refreshIfStale(): Unit = withContext(serial) {
+        loadNow()
+        if (!isStale(refreshedAt, System.currentTimeMillis())) return@withContext
+        refreshAll()
     }
 
     /**
@@ -1076,6 +1094,12 @@ class InviteManager @Inject constructor(
         fun lookedKey(wallet: String): String = "invites_looked_${wallet.lowercase()}"
         fun triedKey(wallet: String): String = "invites_tried_${wallet.lowercase()}"
         fun keys(wallet: String): List<String> = listOf(madeKey(wallet), overKey(wallet), openedKey(wallet), lookedKey(wallet), triedKey(wallet))
+
+        /** How long a full read stays fresh for the Invite button's read ahead (iOS cbf88b2d: two minutes). */
+        internal const val READ_AHEAD_MS = 120_000L
+
+        /** Whether the Invite button reads it all again: never read in full for this account, or two minutes since. */
+        internal fun isStale(refreshedAt: Long?, now: Long): Boolean = refreshedAt == null || now - refreshedAt >= READ_AHEAD_MS
 
         /** How deep a link's history is read: specks sent to its address come after the spend that matters, newest first
          *  (iOS f5def5c8 `linkHistoryDepth`). */

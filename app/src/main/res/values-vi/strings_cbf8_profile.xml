@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">Liên kết giới thiệu</string>
+    <string name="pf8_room_point_not_saved">Tin nhắn không được lưu. Mọi người chỉ thấy những gì được nói khi họ mở phòng cùng lúc.</string>
+    <string name="pf8_room_point_indexer">Để giữ lịch sử, phòng cần một indexer. Đặt nó trong Thông tin phòng, và mọi người dùng cùng indexer sẽ thấy cùng lịch sử.</string>
+    <string name="pf8_room_point_bell">Không có thông báo khi K đang đóng.</string>
+    <string name="pf8_room_ask_default">Muốn có phòng mới trong danh sách mặc định mà ai cũng tham gia được? Hãy hỏi %1$s.</string>
+</resources>

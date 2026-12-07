@@ -1443,6 +1443,10 @@ private fun KaPostsFeedScreen(
                         onReply = { replyComposerTarget = it },
                         bottomInset = dockInset,
                         shareInHeaderRow = false,
+                        // pushed on Profile, the dock kept (iOS cbf88b2d: a NavigationLink to `GiftRequestsView`)
+                        onOpenReferralLink = {
+                            navController.navigate(com.kachat.app.ui.ProfileShellRoutes.REFERRAL_LINK) { launchSingleTop = true }
+                        },
                     )
                 }
             } else Column(modifier = Modifier.fillMaxSize()) {
@@ -6322,6 +6326,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     /** Someone else's profile: Tip beside Chat, the tip sheet as Tip In sets (owner, 2026-12-01;
      *  iOS 46bde0ad). Null, no Tip. */
     onTipPerson: ((String) -> Unit)? = null,
+    /** The Profile tab: Referral Link at the right under the banner (iOS cbf88b2d). Null, no button. */
+    onOpenReferralLink: (() -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
     // Someone else's avatar or banner, tapped to see it full screen (owner, 2026-12-01; iOS 46bde0ad).
@@ -6465,6 +6471,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                                 address = address,
                             )
                         }
+                    }
+                    // your referral link, its pot and the gifts you've given, at the right under the banner, with
+                    // the link icon (iOS cbf88b2d, 74b32282, owner 2026-12-06: a Wallet square before)
+                    if (onOpenReferralLink != null) {
+                        Spacer(Modifier.weight(1f))
+                        KaPostsProfileHeaderButton(stringResource(R.string.pf8_referral_link), Icons.Filled.Link, onClick = onOpenReferralLink)
                     }
                 }
                 Column(

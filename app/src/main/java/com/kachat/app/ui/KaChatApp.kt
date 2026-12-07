@@ -115,7 +115,16 @@ private val settingsPushedRoutes = setOf(
     SettingsShellRoutes.TOKEN_GUIDE,
     // Settings > Appearance > Kaspa Hub (iOS 09c9e601)
     SettingsShellRoutes.KASPA_HUB,
+    // Profile's Referral Link, a NavigationLink on Profile's stack (iOS cbf88b2d): Profile lit, the dock kept
+    ProfileShellRoutes.REFERRAL_LINK,
 )
+
+/** Pages pushed on the Profile tab itself (iOS cbf88b2d). */
+object ProfileShellRoutes {
+    /** Profile's Referral Link button, under the banner: the gift request screen
+     *  ([com.kachat.app.ui.screens.covenants.GiftRequestsScreen], iOS `GiftRequestsView`). */
+    const val REFERRAL_LINK = "profile_referral_link"
+}
 
 /** Routes the shell adds for Settings' new rows (iOS 148a5331 SettingsView). */
 object SettingsShellRoutes {
@@ -1600,20 +1609,11 @@ fun MainShell(
             // Kaspa Gifts and Covenants, pushed on Wallet too (iOS bbb15042)
             composable(com.kachat.app.ui.screens.WalletRoutes.GIFTS) {
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
-                    // Kaspa Gifts' first screen since iOS b4ca4a7b (`GiftRequests.isPreview`, on in every build)
-                    if (com.kachat.app.services.covenants.GiftRequests.IS_PREVIEW) {
-                        com.kachat.app.ui.screens.covenants.KaspaGiftsHomeScreen(
-                            walletViewModel = walletViewModel,
-                            onBack = { navController.popBackStack() },
-                            onOpenGiven = { navController.navigate(com.kachat.app.ui.screens.WalletRoutes.GIFTS_GIVEN) { launchSingleTop = true } },
-                            onOpenRequests = { navController.navigate(com.kachat.app.ui.screens.WalletRoutes.GIFT_REQUESTS) { launchSingleTop = true } },
-                        )
-                    } else {
-                        com.kachat.app.ui.screens.covenants.KaspaGiftsScreen(
-                            walletViewModel = walletViewModel,
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
+                    // the gifts given, always (iOS cbf88b2d: no Kaspa Gifts home; only a gift-opened notice opens it now)
+                    com.kachat.app.ui.screens.covenants.KaspaGiftsScreen(
+                        walletViewModel = walletViewModel,
+                        onBack = { navController.popBackStack() },
+                    )
                 }
             }
             composable(com.kachat.app.ui.screens.WalletRoutes.GIFTS_GIVEN) {
@@ -1648,6 +1648,18 @@ fun MainShell(
                         page = page,
                         onBack = { navController.popBackStack() },
                         onOpenPage = {},
+                    )
+                }
+            }
+            // Profile's Referral Link (iOS cbf88b2d, owner 2026-12-06): the gift request screen, pushed on Profile
+            // with the dock kept and Profile lit. Called as Wallet's Gift Requests above: keep the two calls alike.
+            composable(ProfileShellRoutes.REFERRAL_LINK) {
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.covenants.GiftRequestsScreen(
+                        walletViewModel = walletViewModel,
+                        page = com.kachat.app.ui.screens.covenants.GiftRequestsPage.LINK,
+                        onBack = { navController.popBackStack() },
+                        onOpenPage = { navController.navigate(com.kachat.app.ui.screens.WalletRoutes.giftRequestsPage(it.name)) { launchSingleTop = true } },
                     )
                 }
             }
@@ -2052,16 +2064,9 @@ fun MainShell(
                 androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom)
             },
         )
-        // A gift request waiting for its turn, counted down just above the dock on every screen, and above the Welcome
-        // Guide's buttons where there's no dock (iOS 1e8a5e22 `GiftRequestCountdown`, owner 2026-12-06: 76 above the
-        // bottom). Takes no touches.
-        com.kachat.app.ui.screens.covenants.GiftRequestCountdownToast(
-            modifier = if (dockShown) {
-                Modifier.padding(bottom = dockInset + 12.dp)
-            } else {
-                Modifier.navigationBarsPadding().padding(bottom = 76.dp)
-            },
-        )
+        // A gift request waiting for its turn is counted down on its message in the link owner's chat, no toast (iOS
+        // cbf88b2d, owner 2026-12-06): only the haptic as it goes out stays here, on every screen.
+        com.kachat.app.ui.screens.covenants.GiftRequestCountdownHaptic()
     }
     // Kaspa Hub's glass menu, rising from the dock's left side like iMessage's + (iOS bfb902b7):
     // over everything, the dock included; a section picked opens as a Hub section.

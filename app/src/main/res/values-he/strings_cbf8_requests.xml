@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">שתפו את קישור ההפניה שלכם</string>
+    <string name="rq8_next_request_in">הקישור שלך יקבל את הבקשה הבאה בעוד %1$s.</string>
+    <string name="rq8_help_pot">למי שחדש אין Kaspa, וכל בקשה צריכה עמלת רשת קטנה. הקופה שלך משלמת אותה, בערך 0.001 עד 0.002 KAS לבקשה. היא מקבלת עד 5 בקשות ברצף, ואז בערך אחת כל 2 דקות. K שומר את הקופה שלך בעד 5 מטבעות. את הכללים שלה שומרת רשת Kaspa עצמה: מה שלא הולך לעמלות יכול לחזור רק אליך, כך שאף אחד לא יכול לקחת אותו, גם לא עם הקישור שלך. הוסיפו לה Kaspa מתי שתרצו או הוציאו. כל עוד יש בה Kaspa הקישור שלך מקבל בקשות; כשהיא ריקה, הקישור אומר שהוא לא מקבל בקשות כרגע.</string>
+    <string name="rq8_help_abuse">תוכנה יכולה לשלוח בקשות מזויפות, אבל לעולם לא לקחת Kaspa: אתם מחליטים על כל מתנה. הכי גרוע שהיא יכולה לעשות זה למלא את הרשימה שלכם ולבזבז חלק מהקופה על עמלות, לכל היותר בערך 1.8 KAS ביום. שמרו על קופה קטנה ומלאו אותה. אם הקישור שלכם מקבל ספאם, הקישו הוצאה: הקישור יפסיק לקבל בקשות עד שתוסיפו Kaspa שוב.</string>
+    <string name="rq8_link_busy">הקישור הזה עסוק כרגע. התור הבא בעוד %1$s: בקשו עכשיו והבקשה תישלח אז.</string>
+    <string name="rq8_referral_link">קישור הפניה</string>
+    <string name="rq8_asked_you">ביקש/ה ממך מתנה</string>
+    <string name="rq8_you_asked">ביקשת מתנה</string>
+    <string name="rq8_asked_you_bare">ביקש/ה ממך מתנה.</string>
+    <string name="rq8_you_asked_bare">ביקשת מתנה.</string>
+    <string name="rq8_send_a_gift">שליחת מתנה</string>
+    <string name="rq8_your_referral_link">קישור ההפניה שלך</string>
+</resources>

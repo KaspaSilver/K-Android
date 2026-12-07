@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">شارك رابط الإحالة الخاص بك</string>
+    <string name="rq8_next_request_in">يقبل رابطك الطلب التالي خلال %1$s.</string>
+    <string name="rq8_help_pot">ليس لدى الشخص الجديد أي كاسبا، وكل طلب يحتاج إلى رسوم شبكة صغيرة. يدفعها وعاؤك، نحو 0.001 إلى 0.002 KAS للطلب. يقبل حتى 5 طلبات متتالية، ثم طلبًا كل دقيقتين تقريبًا. يحتفظ K بوعائك في 5 عملات كحد أقصى. قواعده تحفظها شبكة كاسبا نفسها: ما لا يُنفق على الرسوم لا يمكن أن يعود إلا إليك، فلا يستطيع أحد أخذه، حتى برابطك. أضف إليه كاسبا متى شئت أو أخرجها. ما دام فيه كاسبا يقبل رابطك الطلبات؛ وعندما يفرغ، يقول رابطك إنه لا يقبل الطلبات الآن.</string>
+    <string name="rq8_help_abuse">يمكن لبرنامج أن يرسل طلبات مزيفة، لكنه لا يستطيع أبدًا أخذ كاسبا: أنت من يقرر كل هدية. أسوأ ما يمكنه فعله هو ملء قائمتك واستهلاك بعض وعائك في الرسوم، نحو 1.8 KAS يوميًا كحد أقصى. أبقِ الوعاء صغيرًا واملأه عند الحاجة. إن كان رابطك يتعرض لرسائل مزعجة، فاضغط إخراج: يتوقف رابطك عن قبول الطلبات حتى تضيف كاسبا مجددًا.</string>
+    <string name="rq8_link_busy">هذا الرابط مشغول الآن. الدور التالي خلال %1$s: اطلب الآن وسيُرسَل حينها.</string>
+    <string name="rq8_referral_link">رابط الإحالة</string>
+    <string name="rq8_asked_you">طلب منك هدية</string>
+    <string name="rq8_you_asked">طلبت هدية</string>
+    <string name="rq8_asked_you_bare">طلب منك هدية.</string>
+    <string name="rq8_you_asked_bare">طلبت هدية.</string>
+    <string name="rq8_send_a_gift">أرسل هدية</string>
+    <string name="rq8_your_referral_link">رابط الإحالة الخاص بك</string>
+</resources>

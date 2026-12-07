@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">Davet Bağlantını Paylaş</string>
+    <string name="rq8_next_request_in">Bağlantın sonraki isteği %1$s içinde alır.</string>
+    <string name="rq8_help_pot">Yeni birinin Kaspa\'sı yoktur ve her istek küçük bir ağ ücreti gerektirir. Bunu kumbaran öder, istek başına yaklaşık 0,001–0,002 KAS. Art arda en fazla 5 istek alır, sonra yaklaşık her 2 dakikada bir. K kumbaranı en fazla 5 coin olarak tutar. Kurallarını Kaspa ağının kendisi uygular: ücrete harcanmayan her şey yalnızca sana dönebilir, yani bağlantınla bile kimse onu alamaz. İstediğin zaman Kaspa ekle ya da çek. İçinde Kaspa oldukça bağlantın istek alır; boşalınca bağlantın şu anda istek almadığını söyler.</string>
+    <string name="rq8_help_abuse">Bir program sahte istek gönderebilir ama asla Kaspa alamaz: her hediyeye sen karar verirsin. En kötü ihtimalle listeni doldurur ve kumbaranın bir kısmını ücretlere harcar, günde en fazla yaklaşık 1,8 KAS. Kumbarayı küçük tut ve doldur. Bağlantın spam alıyorsa Çek\'e dokun: yeniden Kaspa ekleyene kadar bağlantın istek almaz.</string>
+    <string name="rq8_link_busy">Bu bağlantı şu anda meşgul. Sonraki sıra %1$s içinde: şimdi iste, o zaman gönderilsin.</string>
+    <string name="rq8_referral_link">Davet Bağlantısı</string>
+    <string name="rq8_asked_you">Senden hediye istedi</string>
+    <string name="rq8_you_asked">Hediye istedin</string>
+    <string name="rq8_asked_you_bare">Senden hediye istedi.</string>
+    <string name="rq8_you_asked_bare">Hediye istedin.</string>
+    <string name="rq8_send_a_gift">Hediye Gönder</string>
+    <string name="rq8_your_referral_link">Davet Bağlantın</string>
+</resources>

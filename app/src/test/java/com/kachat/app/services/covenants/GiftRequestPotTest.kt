@@ -29,7 +29,8 @@ import java.io.File
  * transactions written out for Kaspa's own rules to judge (iOS b4ca4a7b `GiftRequestSelfTest`, scripts/gift_request_check
  * in the iPhone repository): K's request and taking out must pass, and what a thief would try must fail. With
  * KACHAT_GIFTASK_OUT set to a path (else /private/tmp/a_giftrequest.json where /private/tmp is), [writeForTheScriptEngine]
- * writes the ten cases in the shape the iPhone writes them.
+ * writes the iPhone's ten cases in the shape the iPhone writes them, then four of the pot kept as up to five coins (iOS
+ * cbf88b2d `rebuild`: two that must pass, two that must fail).
  */
 class GiftRequestPotTest {
     /** silverc's script for an owner key of 0x22 bytes. */
@@ -255,15 +256,116 @@ class GiftRequestPotTest {
                 true,
             ),
             Case("taking out with another key", two, pot.takeOut(two, asker, askerKey), true),
+        ) + keepCoinsCases()
+    }
+
+    /**
+     * The pot kept as up to five coins (iOS cbf88b2d `GiftRequestPot.rebuild`, `GiftRequestManager.keepCoins`): the owner's
+     * `takeOut` back to the pot itself, split or merged. Android's own, after the iPhone's ten.
+     */
+    private fun keepCoinsCases(): List<Case> {
+        val one = listOf(coin(500_000_000L, 10L))
+        val split = pot.rebuild(one, 5, ownerKey)
+        val three = listOf(coin(100_000_000L, 7_000L, 0), coin(50_000_000L, 10L, 1), coin(20_000_000L, 10L, 2))
+        val merged = pot.rebuild(three, 2, ownerKey)
+        val thief = byteArrayOf(0x20) + publicKeys[1] + byteArrayOf(0xac.toByte())
+        val stolen = split.outputs.mapIndexed { i, o -> if (i == 0) output(o.amount, thief) else o }
+        return listOf(
+            Case("keeping the pot as five coins", one, split, false),
+            Case("three coins remade as two", three, merged, false),
+            Case("a split signed by another key", one, pot.rebuild(one, 5, askerKey), true),
+            Case("a split with a part to someone else", one, changed(split, outputs = stolen), true),
         )
     }
 
     @Test
-    fun `the cases are the iPhone's`() {
+    fun `the cases are the iPhone's, then the five coins'`() {
         val all = cases()
-        assertEquals(10, all.size)
-        assertEquals(3, all.count { !it.fails })
+        assertEquals(14, all.size)
+        assertEquals(10, all.count { !it.name.contains("five coins") && !it.name.contains("split") && !it.name.contains("remade") })
+        assertEquals(5, all.count { !it.fails })
         for (case in all) assertNotNull(KaspaTransactionId.compute(case.tx))
+    }
+
+    // The pot as up to five coins (iOS cbf88b2d)
+
+    @Test
+    fun `how many coins a pot is kept as`() {
+        assertEquals(5, GiftRequestPot.MOST_COINS)
+        assertEquals(1, GiftRequestPot.coinCount(0L))
+        assertEquals(1, GiftRequestPot.coinCount(35_999_999L))
+        assertEquals(2, GiftRequestPot.coinCount(36_000_000L))
+        assertEquals(2, GiftRequestPot.coinCount(95_999_999L))
+        assertEquals(3, GiftRequestPot.coinCount(96_000_000L))
+        assertEquals(3, GiftRequestPot.coinCount(179_999_999L))
+        assertEquals(4, GiftRequestPot.coinCount(180_000_000L))
+        assertEquals(4, GiftRequestPot.coinCount(287_999_999L))
+        assertEquals(5, GiftRequestPot.coinCount(288_000_000L))
+        assertEquals(5, GiftRequestPot.coinCount(Long.MAX_VALUE))
+    }
+
+    @Test
+    fun `a split is the owner's take out to the pot, in equal parts`() {
+        val one = coin(500_000_000L, 10L)
+        val split = pot.rebuild(listOf(one), 5, ownerKey)
+        assertEquals(5, split.outputs.size)
+        val script = KachatNames.hex(pot.lockingScript)
+        assertTrue(split.outputs.all { it.scriptPublicKey.scriptPublicKey == script })
+        val paid = split.outputs.sumOf { it.amount }
+        // the network's minimum for its mass, as every contract spend here (about 0.0035 KAS: five outputs and a signature)
+        val fee = one.utxoEntry.amount - paid
+        assertTrue(fee in 1L..1_000_000L)
+        val each = paid / 5
+        assertTrue(split.outputs.dropLast(1).all { it.amount == each })
+        assertEquals(paid - each * 4, split.outputs.last().amount)
+        val input = split.inputs.single()
+        assertEquals(1, input.sigOpCount)
+        assertEquals(0L, input.sequence)
+        assertEquals(GiftRequestPot.Entry.TAKE_OUT, GiftRequestPot.entry(input.signatureScript))
+        val sighash = KaspaTransactionSigner.calculateSighash(split, 0, one.utxoEntry.amount, script)
+        assertTrue(Schnorr.verify(sighash, KachatNames.unhex(input.signatureScript.substring(2, 130)), publicKeys[0]))
+        // each part takes requests
+        assertTrue(split.outputs.all { it.amount >= GiftRequestPot.LEAST + GiftRequestPot.MAX_FEE })
+        // too small for the network's limit on small outputs (KIP-9): fewer parts, as the owner's K tries
+        assertEquals(ContractSpend.TOO_SMALL, runCatching { pot.rebuild(listOf(coin(50_000_000L, 10L)), 5, ownerKey) }.exceptionOrNull()?.message)
+        assertEquals(2, pot.rebuild(listOf(coin(50_000_000L, 10L)), 2, ownerKey).outputs.size)
+        assertEquals(1, pot.rebuild(listOf(coin(50_000_000L, 10L)), 0, ownerKey).outputs.size)
+    }
+
+    @Test
+    fun `the pot is remade only when a coin is unusable or the count is off by two`() {
+        val kas = 100_000_000L
+        val ready = GiftRequestPot.GAP + 1
+        // nothing, or nothing to do
+        assertNull(GiftRequestPot.keepPlan(emptyList(), daa))
+        assertNull(GiftRequestPot.keepPlan(List(5) { coin(kas, ready, it) }, daa))
+        // off by one: left alone, so a split's own fee can't set off another split
+        assertNull(GiftRequestPot.keepPlan(List(4) { coin(125_000_000L, ready, it) }, daa))
+        assertNull(GiftRequestPot.keepPlan(listOf(coin(30_000_000L, ready)), daa))
+        assertNull(GiftRequestPot.keepPlan(listOf(coin(20_000_000L, ready, 0), coin(20_000_000L, ready, 1)), daa))
+        // a pot from before, as one coin: split once
+        val old = coin(5 * kas, ready)
+        assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(old), 5), GiftRequestPot.keepPlan(listOf(old), daa))
+        // three ready coins of a five-coin pot: all of them remade
+        val three = List(3) { coin(166_666_666L, ready, it) }
+        assertEquals(three.toSet(), GiftRequestPot.keepPlan(three, daa)?.redo?.toSet())
+        assertEquals(5, GiftRequestPot.keepPlan(three, daa)?.parts)
+        // Kaspa just added is split, the ready coins keep their clocks
+        val added = coin(3 * kas, 10L, 9)
+        val plan = GiftRequestPot.keepPlan(listOf(coin(kas, ready, 0), coin(kas, ready, 1), added), daa)
+        assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(added), 3), plan)
+        // a speck that can't take a request, with four that can: one coin made into one coin changes nothing
+        assertNull(GiftRequestPot.keepPlan(List(4) { coin(kas, ready, it) } + coin(5_000_000L, 10L, 7), daa))
+        // too many: the smallest ready one joins the one just added
+        val six = List(5) { coin(kas + it, ready, it) } + coin(kas, 10L, 8)
+        val trimmed = GiftRequestPot.keepPlan(six, daa)
+        assertEquals(setOf(six[5], six[0]), trimmed?.redo?.toSet())
+        assertEquals(1, trimmed?.parts)
+        // six all ready: left as they are (as the iPhone does)
+        assertNull(GiftRequestPot.keepPlan(List(6) { coin(kas, ready, it) }, daa))
+        // a small part added: fewer parts until each is 0.15 KAS, down to one
+        val small = coin(20_000_000L, 10L, 3)
+        assertEquals(GiftRequestPot.Companion.KeepPlan(listOf(small), 1), GiftRequestPot.keepPlan(listOf(coin(5 * kas, ready, 0), small), daa))
     }
 
     @Test

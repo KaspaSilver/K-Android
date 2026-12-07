@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">अपना रेफ़रल लिंक शेयर करें</string>
+    <string name="rq8_next_request_in">आपका लिंक अगला अनुरोध %1$s में लेगा।</string>
+    <string name="rq8_help_pot">नए व्यक्ति के पास कोई Kaspa नहीं होता, और हर अनुरोध के लिए छोटा नेटवर्क शुल्क लगता है। आपका पॉट इसे चुकाता है, प्रति अनुरोध लगभग 0.001 से 0.002 KAS। यह लगातार 5 अनुरोध तक लेता है, फिर लगभग हर 2 मिनट में एक। K आपके पॉट को अधिकतम 5 सिक्कों में रखता है। इसके नियम Kaspa नेटवर्क खुद लागू करता है: जो शुल्क में खर्च नहीं होता वह सिर्फ़ आपके पास लौट सकता है, इसलिए कोई उसे नहीं ले सकता, आपके लिंक से भी नहीं। जब चाहें इसमें Kaspa जोड़ें या निकालें। जब तक इसमें Kaspa है, आपका लिंक अनुरोध लेता है; खाली होने पर लिंक बताता है कि वह अभी अनुरोध नहीं ले रहा।</string>
+    <string name="rq8_help_abuse">कोई प्रोग्राम नकली अनुरोध भेज सकता है, लेकिन कभी Kaspa नहीं ले सकता: हर उपहार आप तय करते हैं। सबसे बुरा यह कर सकता है कि आपकी सूची भर दे और शुल्क में पॉट का कुछ हिस्सा खर्च कर दे, दिन में अधिकतम लगभग 1.8 KAS। पॉट छोटा रखें और भरते रहें। अगर आपके लिंक पर स्पैम हो रहा है, तो निकालें दबाएँ: जब तक आप फिर से Kaspa नहीं जोड़ते, लिंक अनुरोध नहीं लेगा।</string>
+    <string name="rq8_link_busy">यह लिंक अभी व्यस्त है। अगली बारी %1$s में है: अभी माँगें, तब भेजा जाएगा।</string>
+    <string name="rq8_referral_link">रेफ़रल लिंक</string>
+    <string name="rq8_asked_you">आपसे उपहार माँगा</string>
+    <string name="rq8_you_asked">आपने उपहार माँगा</string>
+    <string name="rq8_asked_you_bare">आपसे उपहार माँगा।</string>
+    <string name="rq8_you_asked_bare">आपने उपहार माँगा।</string>
+    <string name="rq8_send_a_gift">उपहार भेजें</string>
+    <string name="rq8_your_referral_link">आपका रेफ़रल लिंक</string>
+</resources>

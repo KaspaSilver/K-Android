@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">Empfehlungslink</string>
+    <string name="pf8_room_point_not_saved">Nachrichten werden nicht gespeichert. Man sieht nur, was gesagt wird, während man den Raum gleichzeitig geöffnet hat.</string>
+    <string name="pf8_room_point_indexer">Damit ein Raum seinen Verlauf behält, braucht er einen Indexer. Leg einen in den Raum-Infos fest, und alle mit demselben sehen denselben Verlauf.</string>
+    <string name="pf8_room_point_bell">Keine Mitteilungen, solange K geschlossen ist.</string>
+    <string name="pf8_room_ask_default">Du willst einen neuen Raum in der Standardliste, der allen offensteht? Frag %1$s.</string>
+</resources>

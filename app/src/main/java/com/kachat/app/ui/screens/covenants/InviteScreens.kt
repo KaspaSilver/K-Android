@@ -157,11 +157,24 @@ fun InviteBesideTitle(
     walletViewModel: WalletViewModel,
     modifier: Modifier = Modifier,
     names: KachatExpiredNamesViewModel = hiltViewModel(),
+    invites: InviteViewModel = hiltViewModel(),
     content: @Composable RowScope.() -> Unit,
 ) {
     val ownsAny by names.model.ownsAny.collectAsState()
     var isShown by remember { mutableStateOf(false) }
     val shows = showsInvite && ownsAny
+    // read ahead while Invite shows, so Invites opens with its numbers (iOS cbf88b2d `.task { refreshIfStale() }`, owner
+    // 2026-12-06): at most every two minutes
+    LaunchedEffect(shows) {
+        if (!shows) return@LaunchedEffect
+        try {
+            invites.manager.refreshIfStale()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Invites", "Reading ahead failed: ${e.message}")
+        }
+    }
     Layout(
         modifier = modifier,
         content = {

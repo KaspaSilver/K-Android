@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">Link di invito</string>
+    <string name="pf8_room_point_not_saved">I messaggi non vengono salvati. Si vede solo ciò che viene detto mentre si ha la stanza aperta nello stesso momento.</string>
+    <string name="pf8_room_point_indexer">Per conservare la cronologia, una stanza ha bisogno di un indexer. Impostane uno in Info stanza: chi usa lo stesso vede la stessa cronologia.</string>
+    <string name="pf8_room_point_bell">Nessuna notifica quando K è chiuso.</string>
+    <string name="pf8_room_ask_default">Vuoi una nuova stanza nell\'elenco predefinito a cui tutti possono unirsi? Chiedi a %1$s.</string>
+</resources>

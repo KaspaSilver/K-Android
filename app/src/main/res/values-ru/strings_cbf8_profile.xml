@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">Реферальная ссылка</string>
+    <string name="pf8_room_point_not_saved">Сообщения не сохраняются. Их видят только те, у кого комната открыта в то же время.</string>
+    <string name="pf8_room_point_indexer">Чтобы хранить историю, комнате нужен индексатор. Укажите его в сведениях о комнате, и все, кто использует тот же, увидят одну и ту же историю.</string>
+    <string name="pf8_room_point_bell">Пока K закрыт, уведомлений нет.</string>
+    <string name="pf8_room_ask_default">Хотите новую комнату в общем списке, куда может зайти каждый? Спросите %1$s.</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">Teile deinen Empfehlungslink</string>
+    <string name="rq8_next_request_in">Dein Link nimmt die nächste Anfrage in %1$s an.</string>
+    <string name="rq8_help_pot">Wer neu ist, hat kein Kaspa, und jede Anfrage braucht eine kleine Netzwerkgebühr. Dein Topf zahlt sie, etwa 0,001 bis 0,002 KAS pro Anfrage. Er nimmt bis zu 5 Anfragen direkt nacheinander, danach etwa eine alle 2 Minuten. K hält deinen Topf in bis zu 5 Coins. Seine Regeln hält das Kaspa-Netzwerk selbst ein: Was nicht für Gebühren draufgeht, kann nur zu dir zurück, also kann es niemand nehmen, auch nicht mit deinem Link. Füge jederzeit Kaspa hinzu oder nimm es heraus. Solange er Kaspa enthält, nimmt dein Link Anfragen an; ist er leer, sagt dein Link, dass er gerade keine Anfragen annimmt.</string>
+    <string name="rq8_help_abuse">Ein Programm kann falsche Anfragen senden, aber niemals Kaspa nehmen: Du entscheidest über jedes Geschenk. Schlimmstenfalls füllt es deine Liste und verbraucht etwas von deinem Topf für Gebühren, höchstens etwa 1,8 KAS am Tag. Halte den Topf klein und füll ihn auf. Wird dein Link mit Spam überflutet, tippe auf Herausnehmen: Dein Link nimmt keine Anfragen mehr an, bis du wieder Kaspa hinzufügst.</string>
+    <string name="rq8_link_busy">Dieser Link ist gerade beschäftigt. Der nächste Platz ist in %1$s frei: Frag jetzt, dann geht deine Anfrage raus.</string>
+    <string name="rq8_referral_link">Empfehlungslink</string>
+    <string name="rq8_asked_you">Hat dich um ein Geschenk gebeten</string>
+    <string name="rq8_you_asked">Du hast um ein Geschenk gebeten</string>
+    <string name="rq8_asked_you_bare">Hat dich um ein Geschenk gebeten.</string>
+    <string name="rq8_you_asked_bare">Du hast um ein Geschenk gebeten.</string>
+    <string name="rq8_send_a_gift">Geschenk senden</string>
+    <string name="rq8_your_referral_link">Dein Empfehlungslink</string>
+</resources>

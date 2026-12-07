@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">لینک معرفی</string>
+    <string name="pf8_room_point_not_saved">پیام‌ها ذخیره نمی‌شوند. افراد فقط چیزی را می‌بینند که هم‌زمان با باز بودن اتاق گفته شود.</string>
+    <string name="pf8_room_point_indexer">برای نگه داشتن تاریخچه، اتاق به یک ایندکسر نیاز دارد. یکی را در اطلاعات اتاق تنظیم کنید؛ همه کسانی که از همان استفاده کنند، همان تاریخچه را می‌بینند.</string>
+    <string name="pf8_room_point_bell">وقتی K بسته است، اعلانی نمی‌آید.</string>
+    <string name="pf8_room_ask_default">اتاق تازه‌ای در فهرست پیش‌فرض می‌خواهید که همه بتوانند به آن بپیوندند؟ از %1$s بپرسید.</string>
+</resources>

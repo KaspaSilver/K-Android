@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">Link de indicação</string>
+    <string name="pf8_room_point_not_saved">As mensagens não são salvas. As pessoas só veem o que é dito enquanto estão com a sala aberta ao mesmo tempo.</string>
+    <string name="pf8_room_point_indexer">Para manter o histórico, uma sala precisa de um indexador. Defina um nas Informações da sala, e quem usar o mesmo verá o mesmo histórico.</string>
+    <string name="pf8_room_point_bell">Sem notificações enquanto o K estiver fechado.</string>
+    <string name="pf8_room_ask_default">Quer uma sala nova na lista padrão em que todos podem entrar? Pergunte a %1$s.</string>
+</resources>

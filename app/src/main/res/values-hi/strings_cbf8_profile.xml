@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">रेफ़रल लिंक</string>
+    <string name="pf8_room_point_not_saved">संदेश सहेजे नहीं जाते। लोग वही देखते हैं जो उसी समय कहा जाता है जब कमरा उनके पास खुला हो।</string>
+    <string name="pf8_room_point_indexer">इतिहास रखने के लिए कमरे को एक इंडेक्सर चाहिए। रूम इन्फो में एक सेट करें, और उसी का इस्तेमाल करने वाले सभी लोग एक ही इतिहास देखेंगे।</string>
+    <string name="pf8_room_point_bell">K बंद होने पर कोई सूचना नहीं।</string>
+    <string name="pf8_room_ask_default">डिफ़ॉल्ट सूची में ऐसा नया कमरा चाहिए जिसमें सब जुड़ सकें? %1$s से पूछें।</string>
+</resources>

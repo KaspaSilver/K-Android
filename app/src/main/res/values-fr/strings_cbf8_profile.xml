@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">Lien de parrainage</string>
+    <string name="pf8_room_point_not_saved">Les messages ne sont pas enregistrés. On ne voit que ce qui est dit pendant qu\'on a le salon ouvert au même moment.</string>
+    <string name="pf8_room_point_indexer">Pour garder son historique, un salon a besoin d\'un indexeur. Définissez-en un dans les infos du salon : tous ceux qui utilisent le même voient le même historique.</string>
+    <string name="pf8_room_point_bell">Aucune notification quand K est fermé.</string>
+    <string name="pf8_room_ask_default">Vous voulez un nouveau salon dans la liste par défaut, ouvert à tous ? Demandez à %1$s.</string>
+</resources>

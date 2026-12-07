@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">推荐链接</string>
+    <string name="pf8_room_point_not_saved">消息不会被保存。只有同时打开房间的人才能看到当时说的话。</string>
+    <string name="pf8_room_point_indexer">要保留历史记录，房间需要一个索引器。在房间信息中设置，使用同一个索引器的人都会看到相同的历史。</string>
+    <string name="pf8_room_point_bell">K 关闭时不会收到通知。</string>
+    <string name="pf8_room_ask_default">想把新房间加入所有人都能加入的默认列表？请问 %1$s。</string>
+</resources>

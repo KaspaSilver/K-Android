@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">আপনার রেফারেল লিংক শেয়ার করুন</string>
+    <string name="rq8_next_request_in">আপনার লিংক পরের অনুরোধ নেবে %1$s পরে।</string>
+    <string name="rq8_help_pot">নতুন কারও কাছে কোনো Kaspa নেই, আর প্রতিটি অনুরোধে সামান্য নেটওয়ার্ক ফি লাগে। আপনার পট সেটা দেয়, প্রতি অনুরোধে প্রায় 0.001 থেকে 0.002 KAS। এটি পরপর ৫টি পর্যন্ত অনুরোধ নেয়, তারপর প্রায় প্রতি ২ মিনিটে একটি। K আপনার পটকে সর্বোচ্চ ৫টি কয়েনে রাখে। এর নিয়ম Kaspa নেটওয়ার্ক নিজেই রক্ষা করে: ফিতে যা খরচ হয় না তা কেবল আপনার কাছেই ফিরতে পারে, তাই কেউ নিতে পারে না, আপনার লিংক দিয়েও না। যখন খুশি এতে Kaspa যোগ করুন বা তুলে নিন। এতে Kaspa থাকলে আপনার লিংক অনুরোধ নেয়; খালি হলে লিংক জানায় এখন অনুরোধ নিচ্ছে না।</string>
+    <string name="rq8_help_abuse">একটি প্রোগ্রাম ভুয়া অনুরোধ পাঠাতে পারে, কিন্তু কখনো Kaspa নিতে পারে না: প্রতিটি উপহার আপনিই ঠিক করেন। সবচেয়ে খারাপ যা পারে তা হলো আপনার তালিকা ভরিয়ে ফেলা এবং ফিতে পটের কিছু খরচ করা, দিনে সর্বোচ্চ প্রায় 1.8 KAS। পট ছোট রাখুন এবং দরকারে ভরুন। আপনার লিংকে স্প্যাম হলে টেক আউট চাপুন: আবার Kaspa যোগ না করা পর্যন্ত লিংক অনুরোধ নেবে না।</string>
+    <string name="rq8_link_busy">এই লিংকটি এখন ব্যস্ত। পরের পালা %1$s পরে: এখনই চান, তখন পাঠানো হবে।</string>
+    <string name="rq8_referral_link">রেফারেল লিঙ্ক</string>
+    <string name="rq8_asked_you">আপনার কাছে একটি উপহার চেয়েছেন</string>
+    <string name="rq8_you_asked">আপনি একটি উপহার চেয়েছেন</string>
+    <string name="rq8_asked_you_bare">আপনার কাছে একটি উপহার চেয়েছেন।</string>
+    <string name="rq8_you_asked_bare">আপনি একটি উপহার চেয়েছেন।</string>
+    <string name="rq8_send_a_gift">উপহার পাঠান</string>
+    <string name="rq8_your_referral_link">আপনার রেফারেল লিঙ্ক</string>
+</resources>

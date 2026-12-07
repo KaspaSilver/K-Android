@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">شارك لينك الإحالة بتاعك</string>
+    <string name="rq8_next_request_in">لينكك هيستقبل الطلب الجاي بعد %1$s.</string>
+    <string name="rq8_help_pot">الشخص الجديد معندوش كاسبا، وكل طلب محتاج رسوم شبكة صغيرة. الوعاء بتاعك بيدفعها، حوالي 0.001 لـ 0.002 KAS للطلب. بيقبل لحد 5 طلبات ورا بعض، وبعدين طلب كل دقيقتين تقريبًا. K بيخلي الوعاء بتاعك في 5 عملات بالكتير. قواعده محفوظة على شبكة كاسبا نفسها: اللي مش بيتصرف على الرسوم ممكن يرجع لك إنت بس، فمحدش يقدر ياخده، حتى باللينك بتاعك. ضيف له كاسبا وقت ما تحب أو طلّعها. طول ما فيه كاسبا اللينك بتاعك بيقبل طلبات؛ ولما يفضى، اللينك بيقول إنه مش بيقبل طلبات دلوقتي.</string>
+    <string name="rq8_help_abuse">برنامج ممكن يبعت طلبات مزيفة، بس عمره ما يقدر ياخد كاسبا: إنت اللي بتقرر كل هدية. أسوأ حاجة يعملها إنه يملا القايمة بتاعتك ويصرف جزء من الوعاء في رسوم، حوالي 1.8 KAS في اليوم بالكتير. خلي الوعاء صغير وزوّده لما تحتاج. لو اللينك بتاعك بيتعرض لسبام، دوس إخراج: اللينك هيبطل يقبل طلبات لحد ما تضيف كاسبا تاني.</string>
+    <string name="rq8_link_busy">اللينك ده مشغول دلوقتي. الدور الجاي بعد %1$s: اطلب دلوقتي وهيتبعت ساعتها.</string>
+    <string name="rq8_referral_link">لينك الدعوة</string>
+    <string name="rq8_asked_you">طلب منك هدية</string>
+    <string name="rq8_you_asked">طلبت هدية</string>
+    <string name="rq8_asked_you_bare">طلب منك هدية.</string>
+    <string name="rq8_you_asked_bare">طلبت هدية.</string>
+    <string name="rq8_send_a_gift">ابعت هدية</string>
+    <string name="rq8_your_referral_link">لينك الدعوة بتاعك</string>
+</resources>

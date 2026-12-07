@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">Compartilhe seu link de indicação</string>
+    <string name="rq8_next_request_in">Seu link aceita o próximo pedido em %1$s.</string>
+    <string name="rq8_help_pot">Quem é novo não tem Kaspa, e cada pedido precisa de uma pequena taxa de rede. Seu pote paga, cerca de 0,001 a 0,002 KAS por pedido. Ele aceita até 5 pedidos seguidos e depois cerca de um a cada 2 minutos. O K mantém seu pote em até 5 moedas. As regras são garantidas pela própria rede Kaspa: o que não é gasto em taxas só pode voltar para você, então ninguém pode pegar, nem com seu link. Adicione Kaspa quando quiser ou retire. Enquanto tiver Kaspa, seu link aceita pedidos; vazio, o link diz que não está aceitando pedidos agora.</string>
+    <string name="rq8_help_abuse">Um programa pode enviar pedidos falsos, mas nunca pode pegar Kaspa: você decide cada presente. O pior que pode fazer é encher sua lista e gastar parte do pote em taxas, no máximo cerca de 1,8 KAS por dia. Mantenha o pote pequeno e recarregue. Se seu link estiver recebendo spam, toque em Retirar: o link para de aceitar pedidos até você adicionar Kaspa de novo.</string>
+    <string name="rq8_link_busy">Este link está ocupado agora. A próxima vez é em %1$s: peça agora e ele sai nessa hora.</string>
+    <string name="rq8_referral_link">Link de indicação</string>
+    <string name="rq8_asked_you">Pediu um presente a você</string>
+    <string name="rq8_you_asked">Você pediu um presente</string>
+    <string name="rq8_asked_you_bare">Pediu um presente a você.</string>
+    <string name="rq8_you_asked_bare">Você pediu um presente.</string>
+    <string name="rq8_send_a_gift">Enviar um presente</string>
+    <string name="rq8_your_referral_link">Seu link de indicação</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">קישור הפניה</string>
+    <string name="pf8_room_point_not_saved">ההודעות לא נשמרות. רואים רק את מה שנאמר בזמן שהחדר פתוח אצלכם באותו הזמן.</string>
+    <string name="pf8_room_point_indexer">כדי לשמור היסטוריה, חדר צריך אינדקסר. הגדירו אחד בפרטי החדר, וכל מי שמשתמש באותו אחד יראה את אותה היסטוריה.</string>
+    <string name="pf8_room_point_bell">אין התראות כש-K סגור.</string>
+    <string name="pf8_room_ask_default">רוצים חדר חדש ברשימת ברירת המחדל שכולם יכולים להצטרף אליו? בקשו מ-%1$s.</string>
+</resources>

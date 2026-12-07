@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">رابط الإحالة</string>
+    <string name="pf8_room_point_not_saved">لا تُحفَظ الرسائل. لا يرى الناس ما يُقال إلا إذا كانت الغرفة مفتوحة لديهم في الوقت نفسه.</string>
+    <string name="pf8_room_point_indexer">لكي تحتفظ الغرفة بسجلها، تحتاج إلى مفهرس. عيّن واحدًا في معلومات الغرفة، وسيرى كل من يستخدم المفهرس نفسه السجل نفسه.</string>
+    <string name="pf8_room_point_bell">لا إشعارات أثناء إغلاق K.</string>
+    <string name="pf8_room_ask_default">تريد غرفة جديدة في القائمة الافتراضية التي يمكن للجميع الانضمام إليها؟ اسأل %1$s.</string>
+</resources>

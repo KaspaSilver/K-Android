@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">রেফারেল লিঙ্ক</string>
+    <string name="pf8_room_point_not_saved">বার্তা সংরক্ষিত হয় না। একই সময়ে রুমটি খোলা থাকলেই কেবল মানুষ যা বলা হচ্ছে তা দেখতে পায়।</string>
+    <string name="pf8_room_point_indexer">ইতিহাস রাখতে রুমের একটি ইনডেক্সার লাগে। রুম ইনফোতে একটি সেট করুন, আর একই ইনডেক্সার ব্যবহারকারী সবাই একই ইতিহাস দেখবে।</string>
+    <string name="pf8_room_point_bell">K বন্ধ থাকলে কোনো নোটিফিকেশন নেই।</string>
+    <string name="pf8_room_ask_default">ডিফল্ট তালিকায় সবার জন্য নতুন রুম চান? %1$s-কে জিজ্ঞেস করুন।</string>
+</resources>

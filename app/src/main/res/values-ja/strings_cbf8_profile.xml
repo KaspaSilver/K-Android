@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">紹介リンク</string>
+    <string name="pf8_room_point_not_saved">メッセージは保存されません。同じ時間にルームを開いている人だけが、その場の発言を見られます。</string>
+    <string name="pf8_room_point_indexer">履歴を残すにはインデクサーが必要です。ルーム情報で設定すると、同じインデクサーを使う人は同じ履歴を見られます。</string>
+    <string name="pf8_room_point_bell">K を閉じている間は通知されません。</string>
+    <string name="pf8_room_ask_default">誰でも参加できる既定のリストに新しいルームを加えたいですか？ %1$s に聞いてください。</string>
+</resources>

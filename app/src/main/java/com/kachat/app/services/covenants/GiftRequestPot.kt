@@ -66,6 +66,26 @@ class GiftRequestPot private constructor(
         lockTime = 0L, to = to, privateKey = privateKey,
     )
 
+    /**
+     * The owner's coins back into the pot as [count] coins of one size (iOS cbf88b2d `rebuild`): how K keeps the pot as
+     * several coins, each with its own 10-minute clock (owner, 2026-12-06). Taking out with the owner's key, to the pot
+     * itself. Throws [ContractSpend.TOO_SMALL] when the fee or the network's limit on small outputs won't take it.
+     */
+    fun rebuild(coins: List<UtxoEntry>, count: Int, privateKey: ByteArray): RawTransaction {
+        val script = lockingScript
+        val total = ContractSpend.total(coins)
+        val parts = maxOf(1, count).toLong()
+        return ContractSpend.build(
+            coins = coins, redeem = redeem, lockingScript = script, arguments = ByteArray(0), tag = Entry.TAKE_OUT.tag, sigOps = 1,
+            lockTime = 0L, sequence = 0L, payload = ByteArray(0), privateKey = privateKey,
+        ) { fee ->
+            if (total <= fee) return@build null
+            val each = (total - fee) / parts
+            val last = (total - fee) - each * (parts - 1)
+            (0 until parts.toInt()).map { index -> ContractOutput(if (index == parts.toInt() - 1) last else each, script) }
+        }
+    }
+
     override fun equals(other: Any?): Boolean = this === other || (other is GiftRequestPot && ownerKey.contentEquals(other.ownerKey))
     override fun hashCode(): Int = ownerKey.contentHashCode()
     override fun toString(): String = "GiftRequestPot($address)"
@@ -108,6 +128,62 @@ class GiftRequestPot private constructor(
             if (!redeem.copyOfRange(0, HEAD_SIZE).contentEquals(HEAD)) return null
             if (!redeem.copyOfRange(HEAD_SIZE + 32, redeem.size).contentEquals(TAIL)) return null
             return of(redeem.copyOfRange(HEAD_SIZE, HEAD_SIZE + 32))
+        }
+
+        /** Up to five requests back to back, then one about every two minutes: each coin takes one every ten (iOS cbf88b2d
+         *  `mostCoins`, owner 2026-12-06; one coin and one every ten minutes before). Spam burns at most about 1.8 KAS a day. */
+        const val MOST_COINS = 5
+
+        /**
+         * How many coins a pot of [total] is kept as (iOS cbf88b2d `coinCount`): up to [MOST_COINS], each big enough for many
+         * requests, and few enough that splitting it fits the network's limit on small outputs (KIP-9 storage mass: about
+         * (k²−1)·0.1 KAS).
+         */
+        fun coinCount(total: Long): Int {
+            var count = MOST_COINS
+            while (count > 1) {
+                // 0.1 KAS per (k²−1), with room for the fee
+                val massFloor = (count * count - 1).toLong() * 12_000_000L
+                if (total >= massFloor && total / count >= LEAST * 3 / 2) return count
+                count -= 1
+            }
+            return 1
+        }
+
+        /** What [keepPlan] decides: [redo] made into [parts] coins, the rest of the pot left as it is. */
+        data class KeepPlan(val redo: List<UtxoEntry>, val parts: Int)
+
+        /**
+         * The pot as [coinCount] coins, touching as few that are ready as it can (iOS cbf88b2d `keepCoins`): Kaspa just added
+         * (or anything too small to take a request) is folded in, so the coins already ready keep their clocks and the link
+         * doesn't stop to wait. Null: left alone, unless a coin can't take a request, there are too many, or clearly too few
+         * for its size, so a split's own fee can't set off another split and a pot already that many coins never splits
+         * again. [parts] may still come down if the network's limit on small outputs won't take that many.
+         */
+        fun keepPlan(coins: List<UtxoEntry>, daa: Long): KeepPlan? {
+            if (coins.isEmpty()) return null
+            val total = ContractSpend.total(coins)
+            val target = coinCount(total)
+            val usable = coins.filter { takesRequests(it) }
+            if (!(usable.size < coins.size || coins.size > MOST_COINS || coins.size < target - 1)) return null
+            // kept as they are: ready coins that can take a request, the largest first
+            var keep = usable.filter { daa >= it.utxoEntry.blockDaaScore + GAP + 1 }.sortedByDescending { it.utxoEntry.amount }.toMutableList()
+            val kept = keep.mapTo(HashSet()) { coinName(it) }
+            var redo = coins.filter { coinName(it) !in kept }.toMutableList()
+            if (redo.isEmpty()) {
+                // every coin ready but too few of them (a pot from before, as one coin): split once, a 10-minute wait once
+                if (keep.size >= target) return null
+                redo = keep
+                keep = ArrayList()
+            }
+            // too many kept: the smallest join the ones being redone
+            while (keep.size > target - 1 && keep.isNotEmpty()) redo.add(keep.removeAt(keep.size - 1))
+            var parts = maxOf(1, target - keep.size)
+            // one coin made into one coin changes nothing
+            if (redo.size == 1 && parts == 1) return null
+            val redoTotal = ContractSpend.total(redo)
+            while (parts > 1 && redoTotal / parts < LEAST * 3 / 2) parts -= 1
+            return KeepPlan(redo, parts)
         }
 
         /** A coin a request can use: ordinary, and able to pay one. */

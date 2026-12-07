@@ -6,9 +6,7 @@ import com.kachat.app.util.UserFacingError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,16 +16,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * A gift request waiting for the pot's next turn (one request every 10 minutes), sent by itself when it comes (iOS 1e8a5e22
- * `GiftRequestCountdown`, owner 2026-12-06): nobody sits on the ask screen for it. A toast just above the dock on every
- * screen, the Welcome Guide's too, says when ("Request your gift in 1:42", then "Gift request sent"); the shell draws it
- * (`GiftRequestCountdownToast`), and it takes no touches.
- *
- * iOS puts it in a window of its own above full-screen covers; here it sits over the shell's screens, under a sheet opened
- * after it (each Android sheet is its own window, drawn over everything before it).
+ * A gift request waiting for the pot's next turn (each of its coins takes one every 10 minutes), sent by itself when it
+ * comes (iOS 1e8a5e22 `GiftRequestCountdown`, owner 2026-12-06): nobody sits on the ask screen for it. It's a message in the
+ * link owner's chat from the moment it's asked, and that message counts down ("Request your gift in 1:42"; iOS cbf88b2d,
+ * owner 2026-12-06: a toast over every screen before, the request is a chat now). This holds the state the row reads
+ * ([GiftRequestChat.card]).
  */
 @Singleton
-class GiftRequestCountdown @Inject constructor(private val asker: GiftRequestAsker) {
+class GiftRequestCountdown @Inject constructor(
+    private val asker: GiftRequestAsker,
+    private val walletManager: com.kachat.app.services.WalletManager,
+    private val chat: dagger.Lazy<GiftRequestChat>,
+) {
     sealed class Phase {
         /** When it goes out (epoch ms); null while it's being sent. */
         data class Waiting(val at: Long?) : Phase()
@@ -41,58 +41,60 @@ class GiftRequestCountdown @Inject constructor(private val asker: GiftRequestAsk
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
-    private val lock = Any()
-    private var hiding: Job? = null
 
     private val _phase = MutableStateFlow<Phase?>(null)
 
-    /** What the toast shows; null: no toast. */
+    /** Where the request on its way is; null: none since K opened. Kept once it's sent or can't go (iOS cbf88b2d: no toast
+     *  to hide any more), so its row says so. */
     val phase: StateFlow<Phase?> = _phase.asStateFlow()
 
-    /**
-     * A prepared request on its way, counted down from [turnAt]: false when one is already going, and then the toast is
-     * left as it is (audit 2026-12-06 L5).
-     */
+    private val _account = MutableStateFlow<String?>(null)
+
+    /** Whose request it is: another account signed in on this phone sees nothing of it (iOS cbf88b2d). */
+    val account: StateFlow<String?> = _account.asStateFlow()
+
+    private val _rowId = MutableStateFlow<String?>(null)
+
+    /** The asker's row in the owner's chat ([GiftRequestChat.askId], iOS cbf88b2d). */
+    val rowId: StateFlow<String?> = _rowId.asStateFlow()
+
+    /** A prepared request on its way, counted down from [turnAt]: false when one is already going (audit 2026-12-06 L5). */
     fun start(request: GiftRequestAsker.Prepared, turnAt: Long? = null): Boolean {
         val sending = asker.start(request) { next -> _phase.value = Phase.Waiting(next) } ?: return false
-        synchronized(lock) {
-            hiding?.cancel()
-            hiding = null
-        }
+        val row = GiftRequestChat.askId(account = request.account, owner = request.link.address, message = request.message)
+        _account.value = request.account.lowercase()
+        _rowId.value = row
         _phase.value = Phase.Waiting(turnAt)
+        // the owner's chat, with the request in it, at once: the countdown is there (iOS cbf88b2d)
+        val signedIn = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
+        if (signedIn == request.account.lowercase()) {
+            val at = System.currentTimeMillis()
+            scope.launch { chat.get().post(row, request.link.address, request.message, at, isOutgoing = true) }
+        }
         scope.launch {
             try {
                 sending.await()
                 _phase.value = Phase.Sent
-                hide(afterMs = 4_000L)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _phase.value = if (asker.pending(request.account) != null) {
-                    Phase.Later
+                if (asker.pending(request.account) != null) {
+                    _phase.value = Phase.Later
                 } else {
-                    Phase.Failed(UserFacingError.message(e, covenantText(R.string.something_went_wrong, "Something went wrong")))
+                    // the screen has closed: said in the chat, or nobody hears it (audit 2026-12-06 M2)
+                    val why = UserFacingError.message(e, covenantText(R.string.something_went_wrong, "Something went wrong"))
+                    _phase.value = Phase.Failed(why)
+                    chat.get().markFailed(row, why)
                 }
-                hide(afterMs = 6_000L)
             }
         }
         return true
     }
 
-    private fun hide(afterMs: Long) {
-        synchronized(lock) {
-            hiding?.cancel()
-            hiding = scope.launch {
-                delay(afterMs)
-                _phase.value = null
-            }
-        }
-    }
-
     companion object {
         private const val TAG = "GiftRequestCountdown"
 
-        /** The toast's clock until [atMs], "1:42" (iOS `String(format: "%d:%02d")`, seconds rounded up); null once it's
+        /** The row's clock until [atMs], "1:42" (iOS `String(format: "%d:%02d")`, seconds rounded up); null once it's
          *  being sent: no time known, or its time has come ("Sending your gift request…"). */
         fun clock(atMs: Long?, nowMs: Long): String? {
             if (atMs == null || atMs <= nowMs) return null

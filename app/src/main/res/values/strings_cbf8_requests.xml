@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">Share Your Referral Link</string>
+    <string name="rq8_next_request_in">Your link takes its next request in %1$s.</string>
+    <string name="rq8_help_pot">Someone new has no Kaspa, and every request needs a small network fee. Your pot pays it, about 0.001 to 0.002 KAS a request. It takes up to 5 requests back to back, then about one every 2 minutes. K keeps your pot as up to 5 coins. Its rules are kept by Kaspa\'s network itself: whatever isn\'t spent on fees can only ever come back to you, so nobody can take it, not even with your link. Add Kaspa to it whenever you like, or take it out. While it holds Kaspa your link accepts requests; once it\'s empty, your link says it isn\'t accepting requests right now.</string>
+    <string name="rq8_help_abuse">A program can send fake requests, but it can never take Kaspa: you decide every gift. The worst it can do is fill your list and use up some of your pot in fees, about 1.8 KAS a day at most. Keep the pot small and top it up. If your link is being spammed, tap Take Out: your link stops accepting requests until you add Kaspa again.</string>
+    <string name="rq8_link_busy">This link is busy right now. The next turn is in %1$s: ask now and it goes out then.</string>
+    <string name="rq8_referral_link">Referral Link</string>
+    <string name="rq8_asked_you">Asked you for a gift</string>
+    <string name="rq8_you_asked">You asked for a gift</string>
+    <string name="rq8_asked_you_bare">Asked you for a gift.</string>
+    <string name="rq8_you_asked_bare">You asked for a gift.</string>
+    <string name="rq8_send_a_gift">Send a Gift</string>
+    <string name="rq8_your_referral_link">Your Referral Link</string>
+</resources>

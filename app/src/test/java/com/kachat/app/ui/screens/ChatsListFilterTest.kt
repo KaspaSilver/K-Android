@@ -85,7 +85,9 @@ class ChatsListFilterTest {
     }
 
     @Test
-    fun `a room invite says K`() {
-        assertEquals("Join #kaspa on K.\n\nhttps://share.kdigitalfreedom.app/broadcast/kaspa", PublicChatLink.shareText("#kaspa"))
+    // iOS cbf88b2d: the room's link alone; its preview says "Join #room on K"
+    fun `a room's share is its link alone`() {
+        assertEquals("https://share.kdigitalfreedom.app/broadcast/kaspa", PublicChatLink.shareText("#kaspa"))
+        assertEquals("https://share.kdigitalfreedom.app/broadcast/kaspa", PublicChatLink.shareText("kaspa"))
     }
 }

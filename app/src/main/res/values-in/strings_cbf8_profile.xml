@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d, 74b32282: Profile's Referral Link button; a room you create, said plainly -->
+<resources>
+    <string name="pf8_referral_link">Tautan Referal</string>
+    <string name="pf8_room_point_not_saved">Pesan tidak disimpan. Orang hanya melihat apa yang diucapkan saat mereka membuka ruangan di waktu yang sama.</string>
+    <string name="pf8_room_point_indexer">Agar riwayatnya tersimpan, ruangan butuh indexer. Atur di Info Ruangan, dan semua yang memakai indexer yang sama melihat riwayat yang sama.</string>
+    <string name="pf8_room_point_bell">Tidak ada notifikasi saat K ditutup.</string>
+    <string name="pf8_room_ask_default">Ingin ruangan baru di daftar bawaan yang bisa diikuti semua orang? Tanya %1$s.</string>
+</resources>

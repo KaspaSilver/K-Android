@@ -25,12 +25,23 @@ class GiftRequestViewModel @Inject constructor(
     val manager: com.kachat.app.services.covenants.GiftRequestManager,
     val asker: com.kachat.app.services.covenants.GiftRequestAsker,
     val names: com.kachat.app.services.kachatnames.KachatNamesRegistry,
-    /** A request waiting for its turn, counted down above the dock (iOS 1e8a5e22 `GiftRequestCountdown.shared`). */
+    /** A request waiting for its turn, counted down on its message in the owner's chat (iOS 1e8a5e22
+     *  `GiftRequestCountdown.shared`, cbf88b2d). */
     val countdown: com.kachat.app.services.covenants.GiftRequestCountdown,
 ) : ViewModel()
 
-/** The shell's way to the gift request countdown's toast (iOS 1e8a5e22), without building Gift Requests' own store. */
+/** The shell's way to the gift request countdown, for the haptic as it goes out (iOS 1e8a5e22; its toast went in
+ *  cbf88b2d), without building Gift Requests' own store. */
 @HiltViewModel
 class GiftRequestCountdownViewModel @Inject constructor(
+    val countdown: com.kachat.app.services.covenants.GiftRequestCountdown,
+) : ViewModel()
+
+/** A 1:1 chat's way to its gift requests (iOS cbf88b2d `GiftRequestChat`, ChatDetailView's `giftRequests` and
+ *  `giftCountdown`): which rows are requests, their answers, and your own one's countdown. */
+@HiltViewModel
+class GiftRequestChatViewModel @Inject constructor(
+    val chat: com.kachat.app.services.covenants.GiftRequestChat,
+    val manager: com.kachat.app.services.covenants.GiftRequestManager,
     val countdown: com.kachat.app.services.covenants.GiftRequestCountdown,
 ) : ViewModel()

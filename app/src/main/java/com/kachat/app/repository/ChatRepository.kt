@@ -98,6 +98,9 @@ class ChatRepository @Inject constructor(
     /** Kaspa Gifts' notes to oneself are read here ([KaspaGiftNote]). Lazy: it sends through
      *  WalletService, which itself depends on this. */
     private val kaspaGiftsLazy: dagger.Lazy<com.kachat.app.services.covenants.KaspaGiftManager>,
+    /** Someone asking through this account's referral link joins Chats: its pot is read on the sweep's beat (iOS cbf88b2d
+     *  `GiftRequestManager.checkWhileOpen`). Lazy: it files its rows here. */
+    private val giftRequestsLazy: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestManager>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
@@ -255,6 +258,8 @@ class ChatRepository @Inject constructor(
                         // turn, or no indexer yet), so it isn't done: again in a moment.
                         nextSweepAt = endedAt + ChatPollSchedule.SKIPPED_PASS_RETRY_MS
                     } else if (pass != PollPass.OPEN_CHAT) {
+                        // someone asking through this account's referral link joins Chats (iOS cbf88b2d, owner 2026-12-06)
+                        runCatching { giftRequestsLazy.get().checkWhileOpen() }
                         if (pass == PollPass.CATCH_UP) lastCatchUpAt = endedAt
                         val interval = ChatPollSchedule.sweepIntervalMs(
                             com.kachat.app.services.ForegroundBeat.intervalMs, pushState.isActive, consecutiveIndexerFailures
@@ -1238,6 +1243,69 @@ class ChatRepository @Inject constructor(
         if (isDeletedOnThisDevice(message)) return false
         if (database.messageDao().insertIfAbsent(message) == -1L) return false
         return true
+    }
+
+    /**
+     * A gift request as a message in [address]'s chat (iOS cbf88b2d `GiftRequestChat.post`, owner 2026-12-06: "it is them
+     * chatting with you already"): the chat joins the list, accepted, as New Chat adds someone, and the row is filed under
+     * the request's own id ([txId]; the asker's own is [com.kachat.app.services.covenants.GiftRequestChat.askId]). Nothing
+     * is sent for it, and only this phone knows the row is one. A received one is unread and rings like a message (iOS
+     * `addMessageToConversation`'s in-app banner). [account] is the one it was made for: nothing once another is signed
+     * in. Blocked and deleted chats are [com.kachat.app.services.covenants.GiftRequestChat.post]'s to leave alone. False
+     * when nothing was filed.
+     */
+    suspend fun fileGiftRequestRow(txId: String, address: String, content: String, atMs: Long, isOutgoing: Boolean, account: String): Boolean {
+        val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
+            ?.takeIf { it.isNotBlank() && it.equals(account, ignoreCase = true) } ?: return false
+        val contactId = KaspaAddress.normalizedCase(address.trim())
+        if (contactId.equals(myAddress, ignoreCase = true)) return false
+        val existed = getContact(contactId, myAddress) != null
+        if (!existed) {
+            val added = addContact(
+                ContactEntity(id = contactId, walletAddress = myAddress, alias = null, knsName = null, publicKeyHex = null),
+                deliberate = true,
+            )
+            if (!added) return false
+        }
+        acceptChat(contactId)
+        val backfill = isBackfill(atMs, myAddress)
+        val row = MessageEntity(
+            id = txId,
+            contactId = contactId,
+            walletAddress = myAddress,
+            type = MessageProtocol.TYPE_COMM,
+            direction = if (isOutgoing) "sent" else "received",
+            plaintextBody = content,
+            encryptedPayload = "",
+            amountSompi = null,
+            blockTimestamp = atMs,
+            isRead = isOutgoing || backfill || notificationHelper.isViewingContact(contactId),
+            deliveryStatus = "sent",
+        )
+        val filed = insertMessageIfAbsent(row)
+        // iOS `syncContactHistoryFromGenesis`: a new chat reads what they already sent
+        if (!existed) {
+            scope.launch {
+                try {
+                    syncConversationNow(contactId)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("ChatRepository", "A gift request's new chat couldn't read its history: ${e.message}")
+                }
+            }
+        }
+        if (filed && !row.isRead && notificationHelper.mayBannerLocally(pushState.isActive, atMs)) {
+            val contact = getContact(contactId, myAddress)
+            notificationHelper.show(
+                contactId = contactId,
+                title = contact?.displayName ?: KaspaAddress.shortDisplay(contactId),
+                text = content,
+                notificationOverride = ContactNotificationMode.fromName(contact?.notificationOverride),
+                dedupeTxId = txId,
+            )
+        }
+        return filed
     }
 
     /**

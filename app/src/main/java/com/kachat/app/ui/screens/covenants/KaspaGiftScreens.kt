@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -278,7 +277,8 @@ private val KaspaGiftState.icon: ImageVector
     }
 
 /** Wallet's Gifts (iOS `KaspaGiftsView`, owner 2026-12-03): every gift given, and how much Kaspa is still out there waiting
- *  to be opened. */
+ *  to be opened. Only a gift-opened notice opens it since iOS cbf88b2d (owner 2026-12-06: the Wallet square is gone; the
+ *  gifts given are on Profile's Referral Link too); its body is [GivenGiftsSection]. */
 @Composable
 fun KaspaGiftsScreen(
     walletViewModel: WalletViewModel,
@@ -286,15 +286,12 @@ fun KaspaGiftsScreen(
     viewModel: KaspaGiftViewModel = hiltViewModel(),
 ) {
     val colors = LocalAppColors.current
-    val haptic = rememberHaptics()
     val manager = viewModel.manager
     val ownAddress by walletViewModel.address.collectAsState()
     val balanceSompi by walletViewModel.balanceSompi.collectAsState()
     val given by manager.given.collectAsState()
     val states by manager.states.collectAsState()
     val gifts = remember(given, states) { KaspaGiftManager.sent(given, states) }
-    val locked = remember(given, states) { KaspaGiftManager.lockedSompi(given, states) }
-    var opened by remember { mutableStateOf<String?>(null) }
     var isGiving by remember { mutableStateOf(false) }
     var isReceiving by remember { mutableStateOf(false) }
     LookWhileShown(ownAddress) { manager.run() }
@@ -311,30 +308,9 @@ fun KaspaGiftsScreen(
                 Text(stringResource(R.string.covuibb_no_gifts_note), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "waiting") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(stringResource(R.string.covuibb_waiting_to_be_opened), color = colors.textSecondary, fontSize = 15.sp)
-                        KachatFitText(
-                            WaitingPeriodText.amount(locked), color = colors.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold,
-                            fontFamily = IosRoundedFontFamily, minScale = 0.5f,
-                        )
-                    }
-                }
-                items(gifts, key = { it.address }) { gift ->
-                    KaspaGiftRow(gift, states[gift.address] ?: KaspaGiftState.Unknown) {
-                        haptic(IosHaptic.IMPACT_LIGHT)
-                        opened = gift.address
-                    }
-                }
+            // this screen runs the gifts itself (iOS cbf88b2d `GivenGiftsSection(keepsCurrent: false)`)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                GivenGiftsSection(keepsCurrent = false, walletViewModel = walletViewModel, viewModel = viewModel)
             }
         }
         CovenantPageBar {
@@ -343,12 +319,6 @@ fun KaspaGiftsScreen(
         }
     }
 
-    opened?.let { address ->
-        val busy by manager.busy.collectAsState()
-        IosFullSheet(onDismissed = { opened = null }, swipeToDismiss = address !in busy, qrScreen = true) { close ->
-            KaspaGiftDetail(address, manager, walletViewModel, onClose = close)
-        }
-    }
     val from = ownAddress
     if (isGiving && from != null) {
         IosFullSheet(onDismissed = { isGiving = false }, swipeToDismiss = false) { close ->
@@ -366,6 +336,72 @@ fun KaspaGiftsScreen(
         var isBusy by remember { mutableStateOf(false) }
         IosFullSheet(onDismissed = { isReceiving = false }, swipeToDismiss = !isBusy) { close ->
             KaspaGiftReceive(walletViewModel, onClose = close, onBusyChange = { isBusy = it })
+        }
+    }
+}
+
+/**
+ * Every gift given, with what's still waiting to be opened (iOS cbf88b2d `GivenGiftsSection`, owner 2026-12-06): on Kaspa
+ * Gifts and on the Referral Link screen, which holds the gifts now that requests are chats. Tap one for its QR code again and
+ * Take It Back. Not lazy: it sits in its screen's scrolling column.
+ *
+ * [keepsCurrent]: embedded on a screen that doesn't run the gifts itself, it looks again every 20 seconds while it shows.
+ */
+@Composable
+fun GivenGiftsSection(
+    modifier: Modifier = Modifier,
+    keepsCurrent: Boolean = true,
+    walletViewModel: WalletViewModel = com.kachat.app.ui.screens.tokens.rememberSwapWalletViewModel(),
+    viewModel: KaspaGiftViewModel = hiltViewModel(),
+) {
+    val colors = LocalAppColors.current
+    val haptic = rememberHaptics()
+    val manager = viewModel.manager
+    val ownAddress by walletViewModel.address.collectAsState()
+    val given by manager.given.collectAsState()
+    val states by manager.states.collectAsState()
+    val gifts = remember(given, states) { KaspaGiftManager.sent(given, states) }
+    val locked = remember(given, states) { KaspaGiftManager.lockedSompi(given, states) }
+    var opened by remember { mutableStateOf<String?>(null) }
+    if (keepsCurrent) LookWhileShown(ownAddress) { manager.run() }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (gifts.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(stringResource(R.string.covuibb_no_gifts_yet), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.covuibb_no_gifts_note), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(stringResource(R.string.covuibb_waiting_to_be_opened), color = colors.textSecondary, fontSize = 15.sp)
+                KachatFitText(
+                    WaitingPeriodText.amount(locked), color = colors.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = IosRoundedFontFamily, minScale = 0.5f,
+                )
+            }
+            gifts.forEach { gift ->
+                key(gift.address) {
+                    KaspaGiftRow(gift, states[gift.address] ?: KaspaGiftState.Unknown) {
+                        haptic(IosHaptic.IMPACT_LIGHT)
+                        opened = gift.address
+                    }
+                }
+            }
+        }
+    }
+
+    opened?.let { address ->
+        val busy by manager.busy.collectAsState()
+        IosFullSheet(onDismissed = { opened = null }, swipeToDismiss = address !in busy, qrScreen = true) { close ->
+            KaspaGiftDetail(address, manager, walletViewModel, onClose = close)
         }
     }
 }

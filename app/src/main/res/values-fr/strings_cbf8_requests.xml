@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">Partagez votre lien de parrainage</string>
+    <string name="rq8_next_request_in">Votre lien accepte la prochaine demande dans %1$s.</string>
+    <string name="rq8_help_pot">Quelqu\'un de nouveau n\'a pas de Kaspa, et chaque demande nécessite de petits frais de réseau. Votre cagnotte les paie, environ 0,001 à 0,002 KAS par demande. Elle accepte jusqu\'à 5 demandes d\'affilée, puis environ une toutes les 2 minutes. K garde votre cagnotte en 5 pièces au plus. Ses règles sont appliquées par le réseau Kaspa lui-même : ce qui n\'est pas dépensé en frais ne peut revenir qu\'à vous, donc personne ne peut le prendre, même avec votre lien. Ajoutez-y du Kaspa quand vous voulez, ou retirez-le. Tant qu\'elle contient du Kaspa, votre lien accepte les demandes ; vide, votre lien indique qu\'il n\'accepte pas de demandes pour le moment.</string>
+    <string name="rq8_help_abuse">Un programme peut envoyer de fausses demandes, mais il ne peut jamais prendre de Kaspa : vous décidez de chaque cadeau. Le pire qu\'il puisse faire est de remplir votre liste et de dépenser une partie de votre cagnotte en frais, environ 1,8 KAS par jour au maximum. Gardez la cagnotte petite et remplissez-la. Si votre lien reçoit du spam, touchez Retirer : votre lien n\'accepte plus de demandes jusqu\'à ce que vous ajoutiez du Kaspa.</string>
+    <string name="rq8_link_busy">Ce lien est occupé pour le moment. Le prochain tour est dans %1$s : demandez maintenant et votre demande partira à ce moment-là.</string>
+    <string name="rq8_referral_link">Lien de parrainage</string>
+    <string name="rq8_asked_you">Vous a demandé un cadeau</string>
+    <string name="rq8_you_asked">Vous avez demandé un cadeau</string>
+    <string name="rq8_asked_you_bare">Vous a demandé un cadeau.</string>
+    <string name="rq8_you_asked_bare">Vous avez demandé un cadeau.</string>
+    <string name="rq8_send_a_gift">Envoyer un cadeau</string>
+    <string name="rq8_your_referral_link">Votre lien de parrainage</string>
+</resources>

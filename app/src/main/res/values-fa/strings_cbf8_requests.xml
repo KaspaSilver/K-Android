@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">لینک معرفی خود را به اشتراک بگذارید</string>
+    <string name="rq8_next_request_in">لینک شما درخواست بعدی را تا %1$s دیگر می‌پذیرد.</string>
+    <string name="rq8_help_pot">کسی که تازه آمده هیچ Kaspa ندارد و هر درخواست کارمزد شبکه کوچکی لازم دارد. ظرف شما آن را می‌پردازد، حدود 0.001 تا 0.002 KAS برای هر درخواست. تا ۵ درخواست پشت سر هم می‌پذیرد، سپس تقریباً هر ۲ دقیقه یکی. K ظرف شما را حداکثر در ۵ سکه نگه می‌دارد. قواعدش را خود شبکه Kaspa اجرا می‌کند: هرچه صرف کارمزد نشود فقط می‌تواند به شما برگردد، پس هیچ‌کس نمی‌تواند آن را بردارد، حتی با لینک شما. هر وقت خواستید Kaspa اضافه کنید یا بردارید. تا وقتی Kaspa دارد لینک شما درخواست می‌پذیرد؛ وقتی خالی شود، لینک می‌گوید فعلاً درخواست نمی‌پذیرد.</string>
+    <string name="rq8_help_abuse">یک برنامه می‌تواند درخواست جعلی بفرستد، اما هرگز نمی‌تواند Kaspa بردارد: هر هدیه را شما تصمیم می‌گیرید. بدترین کارش پر کردن فهرست شما و خرج کردن بخشی از ظرف در کارمزد است، حداکثر حدود 1.8 KAS در روز. ظرف را کوچک نگه دارید و پرش کنید. اگر لینک شما اسپم می‌شود، برداشت را بزنید: لینک تا وقتی دوباره Kaspa اضافه کنید درخواست نمی‌پذیرد.</string>
+    <string name="rq8_link_busy">این لینک الان مشغول است. نوبت بعدی تا %1$s دیگر است: الان درخواست کنید تا همان موقع فرستاده شود.</string>
+    <string name="rq8_referral_link">لینک معرفی</string>
+    <string name="rq8_asked_you">از شما هدیه خواست</string>
+    <string name="rq8_you_asked">شما هدیه خواستید</string>
+    <string name="rq8_asked_you_bare">از شما هدیه خواست.</string>
+    <string name="rq8_you_asked_bare">شما هدیه خواستید.</string>
+    <string name="rq8_send_a_gift">ارسال هدیه</string>
+    <string name="rq8_your_referral_link">لینک معرفی شما</string>
+</resources>

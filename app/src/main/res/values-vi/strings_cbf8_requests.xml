@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS cbf88b2d: a gift request is a chat, the pot as up to 5 coins, Referral Link -->
+<resources>
+    <string name="rq8_share_referral_link">Chia sẻ liên kết giới thiệu của bạn</string>
+    <string name="rq8_next_request_in">Liên kết của bạn nhận yêu cầu tiếp theo sau %1$s.</string>
+    <string name="rq8_help_pot">Người mới chưa có Kaspa, và mỗi yêu cầu cần một khoản phí mạng nhỏ. Quỹ của bạn trả khoản này, khoảng 0,001 đến 0,002 KAS mỗi yêu cầu. Quỹ nhận tối đa 5 yêu cầu liên tiếp, sau đó khoảng mỗi 2 phút một yêu cầu. K giữ quỹ của bạn trong tối đa 5 đồng xu. Quy tắc của nó do chính mạng Kaspa thực thi: phần không dùng cho phí chỉ có thể quay về với bạn, nên không ai lấy được, kể cả có liên kết của bạn. Thêm Kaspa bất cứ lúc nào, hoặc rút ra. Khi còn Kaspa, liên kết nhận yêu cầu; khi trống, liên kết báo hiện không nhận yêu cầu.</string>
+    <string name="rq8_help_abuse">Một chương trình có thể gửi yêu cầu giả, nhưng không bao giờ lấy được Kaspa: bạn quyết định mọi món quà. Tệ nhất nó chỉ làm đầy danh sách và tiêu một phần quỹ vào phí, tối đa khoảng 1,8 KAS mỗi ngày. Giữ quỹ nhỏ và nạp thêm. Nếu liên kết của bạn bị spam, hãy chạm Rút ra: liên kết ngừng nhận yêu cầu cho đến khi bạn thêm Kaspa lại.</string>
+    <string name="rq8_link_busy">Liên kết này đang bận. Lượt tiếp theo sau %1$s: hãy yêu cầu ngay, khi đó nó sẽ được gửi.</string>
+    <string name="rq8_referral_link">Liên kết giới thiệu</string>
+    <string name="rq8_asked_you">Đã xin bạn một món quà</string>
+    <string name="rq8_you_asked">Bạn đã xin một món quà</string>
+    <string name="rq8_asked_you_bare">Đã xin bạn một món quà.</string>
+    <string name="rq8_you_asked_bare">Bạn đã xin một món quà.</string>
+    <string name="rq8_send_a_gift">Gửi quà</string>
+    <string name="rq8_your_referral_link">Liên kết giới thiệu của bạn</string>
+</resources>
