@@ -5,10 +5,11 @@ build-level checks that have to pass before an upload. Written for the operator 
 submission; the companion doc for FCM is `PUSH_ANDROID_SETUP.md`.
 
 > **Open item — Android App Links (release audit 2026-11-27 M2).**
-> `https://kachat.app/.well-known/assetlinks.json` still answers with an empty
-> `sha256_cert_fingerprints`, so the `autoVerify` intent filter on `kachat.app` (`/u/`, `/pay/`,
-> `/post/`, `/broadcast/`, `/hub/`) does not verify and Android 12+ opens those links in the
-> browser. The file needs **two** fingerprints, because the GitHub APK and the Play build are
+> `https://share.kdigitalfreedom.app/.well-known/assetlinks.json` (the host K's links are on since
+> 2026-12-04) and the same file on `kachat.app` (links shared before) still answer with an empty
+> `sha256_cert_fingerprints` (checked 2026-12-04), so neither `autoVerify` intent filter (`/u/`,
+> `/pay/`, `/post/`, `/broadcast/`, `/hub/`, `/gift/`) verifies and Android 12+ opens those links in
+> the browser. The file, on both hosts, needs **two** fingerprints, because the GitHub APK and the Play build are
 > signed with different certificates. Publish this, served as `application/json` over https with
 > no redirect, with the Play value copied from Play Console > Setup > App integrity > App signing
 > key certificate > SHA-256:
@@ -32,7 +33,7 @@ submission; the companion doc for FCM is `PUSH_ANDROID_SETUP.md`.
 > The first entry is `kachat-release.keystore` (the GitHub APK). Replace the placeholder before
 > publishing; an invalid entry makes verification fail for both. Debug builds
 > (`com.kachat.app.debug`) are deliberately not listed. Re-check with
-> `curl -s https://kachat.app/.well-known/assetlinks.json` and, on a phone,
+> `curl -s https://share.kdigitalfreedom.app/.well-known/assetlinks.json` (and `kachat.app`) and, on a phone,
 > `adb shell pm verify-app-links --re-verify com.kachat.app` then
 > `adb shell pm get-app-links com.kachat.app` (each domain should read `verified`).
 
