@@ -137,6 +137,7 @@ data class ExplorerAddress(
     val address: String,
     val username: String?,
     val balance: Long,
+    val kusdtUnits: Long?,
     val received30d: Long,
     val sent30d: Long,
     /** Whether the history loaded reaches back 30 days, so received / sent are complete. */

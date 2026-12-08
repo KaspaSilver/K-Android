@@ -138,6 +138,10 @@ class PushRegistrationManager @Inject constructor(
     /** The account those failures were for. */
     @Volatile
     private var registrationRetryAddress: String? = null
+    /** The push service URL those failures were earned on (the network is in the account's address): one fixed in
+     *  Connection Settings is tried at once (iOS 7d3fc478 `registrationBackoffTarget`, audit 2026-12-07-4 L23). */
+    @Volatile
+    private var registrationRetryTarget: String? = null
     /** The last of those failures was for want of a connection, not the service's answer (audit
      *  2026-12-07 L19): only then does the network coming back end the wait. */
     @Volatile
@@ -252,7 +256,8 @@ class PushRegistrationManager @Inject constructor(
         // the service refused (a 4xx) does, never resent at every Wi-Fi/cellular flip (audit 2026-12-07 L19).
         scope.launch {
             NetworkReturn.returns.collect {
-                if (registrationFailures > 0 && lastFailureWasNetwork) {
+                // a failure for want of a connection isn't counted (audit 2026-12-07-2 L17): the flag alone says so
+                if (lastFailureWasNetwork) {
                     resetRegistrationBackoff()
                     registerAsyncUnlessRegistered()
                 }
@@ -617,12 +622,14 @@ class PushRegistrationManager @Inject constructor(
         // current wallet then); login() registers.
         if (walletManager.isLoggedOut) return@withLock
         if (!settings.notificationsEnabled.first()) return@withLock
-        if (settings.pushIndexerUrl.first().isBlank()) {
+        val pushUrl = settings.pushIndexerUrl.first().trim()
+        if (pushUrl.isBlank()) {
             withContext(Dispatchers.IO) { leavePushServiceOfOtherNetworkIfNeeded() }
             return@withLock
         }
 
-        if (!force && registrationRetryAddress == walletManager.getAddress().trim() &&
+        // held back only by failures on this same push service (iOS 7d3fc478, audit 2026-12-07-4 L23)
+        if (!force && registrationRetryAddress == walletManager.getAddress().trim() && registrationRetryTarget == pushUrl &&
             registrationHeldBack(registrationRetryAfterMs, System.currentTimeMillis())
         ) return@withLock
 
@@ -796,11 +803,20 @@ class PushRegistrationManager @Inject constructor(
             // and forgets the fingerprint so the next trigger retries for real.
             setPushActive(false)
             forgetRegistration()
-            if (registrationRetryAddress != walletAddress) registrationFailures = 0
+            // the backoff belongs to the push service it was earned on: another one is tried at once (iOS 7d3fc478,
+            // audit 2026-12-07-4 L23)
+            val target = runCatching { settings.pushIndexerUrl.first().trim() }.getOrNull()
+            if (registrationRetryAddress != walletAddress || registrationRetryTarget != target) registrationFailures = 0
             registrationRetryAddress = walletAddress
-            registrationFailures++
-            registrationRetryAfterMs = System.currentTimeMillis() + registrationRetryDelayMs(registrationFailures)
-            lastFailureWasNetwork = failedForWantOfNetwork(e)
+            registrationRetryTarget = target
+            // Only the push service's answer counts toward the backoff: no connection or a timeout says nothing about the
+            // next try, which then waited up to ~16 minutes (iOS 7d3fc478 `backOffRegistration`, audit 2026-12-07-2 L17).
+            val forWantOfNetwork = failedForWantOfNetwork(e)
+            if (backsOff(forWantOfNetwork)) {
+                registrationFailures++
+                registrationRetryAfterMs = System.currentTimeMillis() + registrationRetryDelayMs(registrationFailures)
+            }
+            lastFailureWasNetwork = forWantOfNetwork
             pushState.recordAttempt(
                 "register",
                 succeeded = false,
@@ -1114,6 +1130,10 @@ class PushRegistrationManager @Inject constructor(
          *  doubled each time, up to 16 minutes (iOS 345a03c3 `registrationRetryAfter`). */
         internal fun registrationRetryDelayMs(failures: Int): Long =
             minOf(1_800_000L, 30_000L shl (failures.coerceIn(1, 6) - 1))
+
+        /** Whether a failed registration waits a backoff before the next: only a refusal (any answer from the service), never
+         *  one for want of a connection or a timeout (iOS 7d3fc478 `backOffRegistration`, audit 2026-12-07-2 L17). */
+        internal fun backsOff(failedForWantOfNetwork: Boolean): Boolean = !failedForWantOfNetwork
 
         /** Still waiting out a failed registration. A clock set back meanwhile ends the wait. */
         internal fun registrationHeldBack(retryAfterMs: Long, nowMs: Long): Boolean =

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478: a chat's staged payment and kUSDT card, Send > Kaspa Gift (chat port) -->
+<resources>
+    <string name="a7dchat_send_kaspa_kusdt_or_gift">Envoyez des Kaspa, des kUSDT ou un cadeau Kaspa.</string>
+    <string name="a7dchat_memo_at_most">Le mémo d\'un paiement peut contenir au plus %1$d caractères.</string>
+    <string name="a7dchat_send_changed_waited">Cet envoi a changé pendant son attente. Rien n\'a été envoyé : vérifiez-le et touchez Envoyer à nouveau.</string>
+    <string name="a7dchat_not_confirmed_tap_send">Non confirmé : le réseau n\'a pas répondu. Il peut encore passer. Touchez Envoyer à nouveau pour renvoyer la même transaction, elle ne peut donc pas être payée deux fois.</string>
+</resources>

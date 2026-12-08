@@ -52,8 +52,10 @@ class AppSettingsRepository @Inject constructor(
         // names indexer can be run on its own. Unset = the message indexer, where names were read
         // before the field existed.
         val KEY_KACHAT_NAMES_INDEXER_URL = stringPreferencesKey("kachat_names_indexer_url")
-        // "trestly_api_url" (Trestly's API, where kUSDT balances were looked up) left with kUSDT
-        // (iOS cf8b57dd): a value saved before is left unread.
+        // Trestly's API (kusdt-open's coordinator): where kUSDT balances are looked up
+        // (`/tokens?owner=`), each answer checked on the node (iOS 5b7c772c `trestlyAPIURL`).
+        // KaChat only reads it; buying and swapping happen in KaPay. Unset/blank = the network's.
+        val KEY_TRESTLY_API_URL = stringPreferencesKey("trestly_api_url")
         // A user-pinned "host:port" gRPC node - when non-blank, NodePoolManager stops
         // discovery (seeds/DNS/peer-gossip) entirely and only ever connects to this address,
         // Kaspium-style. Empty string = disabled (normal pool discovery).
@@ -132,7 +134,13 @@ class AppSettingsRepository @Inject constructor(
         fun defaultKaspaRestUrl(network: com.kachat.app.util.KaspaNetwork.Type) =
             if (network == com.kachat.app.util.KaspaNetwork.Type.MAINNET) DEFAULT_KASPA_REST_URL else DEFAULT_KASPA_TESTNET_REST_URL
 
-        // Trestly's default API URLs left with kUSDT (iOS cf8b57dd).
+        /** Trestly's own deployments (kusdt-open `wallet/extension/src/config/defaults.ts`; iOS
+         *  `AppSettings.defaultTrestlyAPIURL(for:)`). */
+        const val DEFAULT_TRESTLY_API_URL = "https://api.trestly.io/api/v1"
+        const val DEFAULT_TRESTLY_TESTNET_API_URL = "https://testnet.trestly.io/api/v1"
+
+        fun defaultTrestlyApiUrl(network: com.kachat.app.util.KaspaNetwork.Type) =
+            if (network == com.kachat.app.util.KaspaNetwork.Type.MAINNET) DEFAULT_TRESTLY_API_URL else DEFAULT_TRESTLY_TESTNET_API_URL
         const val DEFAULT_PUSH_INDEXER_URL = DEFAULT_INDEXER_URL
         /**
          * Once deleted the DataStore keys of KaPosts, Public Chats and the post translator (they
@@ -278,6 +286,7 @@ class AppSettingsRepository @Inject constructor(
         kaspaRestUrl = prefs[KEY_KASPA_REST_URL],
         trustedNodeAddress = prefs[KEY_TRUSTED_NODE_ADDRESS],
         savedNodeAddresses = prefs[KEY_SAVED_NODE_ADDRESSES],
+        trestlyApiUrl = prefs[KEY_TRESTLY_API_URL],
     )
 
     /** [network]'s set-aside profile; null when there is none, or when it was written by a
@@ -345,6 +354,10 @@ class AppSettingsRepository @Inject constructor(
     // all (a fresh install) - once the user explicitly saves "" (clearing it via the Kaspa Node
     // field), that's a real stored value distinct from "never touched", so it correctly stays
     // empty (normal discovery) instead of snapping back to the default on every read.
+    /** Trestly's API: blank or unset (settings from before kUSDT) is the network's default. */
+    private fun resolveTrestlyApiUrl(profile: ConnectionProfile, network: KaspaNetwork.Type): String =
+        profile.trestlyApiUrl?.trim()?.takeIf { it.isNotEmpty() } ?: defaultTrestlyApiUrl(network)
+
     private fun resolveTrustedNodeAddress(profile: ConnectionProfile): String =
         profile.trustedNodeAddress?.let { replacingRetiredDefaultNode(it) } ?: DEFAULT_TRUSTED_NODE_ADDRESS
 
@@ -362,6 +375,8 @@ class AppSettingsRepository @Inject constructor(
     val kachatNamesIndexerUrl: Flow<String> = runningConnection.resolve(::resolveKachatNamesIndexerUrl)
     val kaspaRestUrl: Flow<String> = runningConnection.resolve(::resolveKaspaRestUrl)
     val pushIndexerUrl: Flow<String> = runningConnection.resolve { p, n -> indexerOrDefault(p.pushIndexerUrl, DEFAULT_PUSH_INDEXER_URL, n) }
+    /** Trestly's API, where kUSDT balances are looked up (Connection Settings' Trestly API URL). */
+    val trestlyApiUrl: Flow<String> = runningConnection.resolve(::resolveTrestlyApiUrl)
     val trustedNodeAddress: Flow<String> = runningConnection.resolve { p, _ -> resolveTrustedNodeAddress(p) }
     val savedNodeAddresses: Flow<List<com.kachat.app.models.SavedNodeAddress>> =
         runningConnection.map { (p, _) -> resolveSavedNodeAddresses(p) }.distinctUntilChanged()
@@ -372,6 +387,7 @@ class AppSettingsRepository @Inject constructor(
     val selectedKachatNamesIndexerUrl: Flow<String> = selectedConnection.resolve(::resolveKachatNamesIndexerUrl)
     val selectedKaspaRestUrl: Flow<String> = selectedConnection.resolve(::resolveKaspaRestUrl)
     val selectedPushIndexerUrl: Flow<String> = selectedConnection.resolve { p, n -> indexerOrDefault(p.pushIndexerUrl, DEFAULT_PUSH_INDEXER_URL, n) }
+    val selectedTrestlyApiUrl: Flow<String> = selectedConnection.resolve(::resolveTrestlyApiUrl)
     val selectedTrustedNodeAddress: Flow<String> = selectedConnection.resolve { p, _ -> resolveTrustedNodeAddress(p) }
     val selectedSavedNodeAddresses: Flow<List<com.kachat.app.models.SavedNodeAddress>> =
         selectedConnection.map { (p, _) -> resolveSavedNodeAddresses(p) }.distinctUntilChanged()
@@ -624,6 +640,8 @@ class AppSettingsRepository @Inject constructor(
     // -------------------------------------------------------------------------
 
     suspend fun setIndexerUrl(value: String) = dataStore.edit { it[KEY_INDEXER_URL] = value }
+    /** Connection Settings' Trestly API URL; blank goes back to the network's default. */
+    suspend fun setTrestlyApiUrl(value: String) = dataStore.edit { it[KEY_TRESTLY_API_URL] = value.trim() }
 
     /**
      * KaPosts, Public Chats and the post translator (iOS e2f6732), then the dock layouts,
@@ -686,6 +704,7 @@ class AppSettingsRepository @Inject constructor(
                 put(KEY_KASPA_REST_URL, next.kaspaRestUrl)
                 put(KEY_TRUSTED_NODE_ADDRESS, next.trustedNodeAddress)
                 put(KEY_SAVED_NODE_ADDRESSES, next.savedNodeAddresses)
+                put(KEY_TRESTLY_API_URL, next.trestlyApiUrl)
                 prefs[KEY_CONNECTION_KEYS_NETWORK] = to.raw
             }
             // The choice for the next launch, recorded inside the edit so the settings and the
@@ -956,7 +975,7 @@ class AppSettingsRepository @Inject constructor(
         amount to (prefs[KaPostKeys.DEFAULT_TIP_FIAT_CURRENCY] ?: prefs[KEY_CURRENCY] ?: "usd")
     }
 
-    /** KaPost Settings > Tip In: always Kaspa since kUSDT left (iOS cf8b57dd); the stored key is left as is. */
+    /** KaPost Settings > Tip In: ASK until Kaspa or kUSDT is picked. */
     val kaPostsTipAsset: Flow<KaPostsTipAsset> = dataStore.data.map { KaPostsTipAsset.fromRaw(it[KaPostKeys.TIP_ASSET]) }
 
     /** What a tap on Tip sends now: an instant tip amount means Kaspa (iOS `kaPostsTipAssetInUse`). */
@@ -1024,22 +1043,21 @@ data class ConnectionProfile(
     val trustedNodeAddress: String? = null,
     /** Gson list of SavedNodeAddress, as stored under KEY_SAVED_NODE_ADDRESSES. */
     val savedNodeAddresses: String? = null,
+    /** Trestly's API (iOS 5b7c772c); null = the network's default, so profiles set aside by
+     *  builds before kUSDT still read. */
+    val trestlyApiUrl: String? = null,
 ) {
     companion object {
         /** Every field name above, as Gson writes them. app/proguard-rules.pro keeps these names
          *  in release builds; ConnectionProfileStoreTest checks the set against the class. */
         internal val FIELDS = setOf(
             "indexerUrl", "pushIndexerUrl", "kachatNamesIndexerUrl", "kaspaRestUrl", "trustedNodeAddress",
-            "savedNodeAddresses",
+            "savedNodeAddresses", "trestlyApiUrl",
         )
 
         /** Fields a record written before 2026-10-24 still carries - the KaPosts, Public Chats and
          *  translation addresses (iOS e2f6732). Ignored when read, and never foreign. */
-        private val RETIRED_FIELDS = setOf(
-            "kapostIndexerUrl", "broadcastIndexerUrl", "translationServiceUrl",
-            // Trestly's API, until kUSDT left (iOS cf8b57dd)
-            "trestlyApiUrl",
-        )
+        private val RETIRED_FIELDS = setOf("kapostIndexerUrl", "broadcastIndexerUrl", "translationServiceUrl")
 
         private val gson = com.google.gson.Gson()
 

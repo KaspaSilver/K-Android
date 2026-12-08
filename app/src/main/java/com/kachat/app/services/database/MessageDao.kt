@@ -178,6 +178,30 @@ interface MessageDao {
     @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE walletAddress = :walletAddress AND contactId = :contactId AND direction = 'sent')")
     suspend fun hasSentToContact(contactId: String, walletAddress: String): Boolean
 
+    /** The ids of [contactId]'s received rows, at most [limit]: whether a chat holds only rows K made itself (iOS 7d3fc478
+     *  `GiftRequestChat.isOnlyLocalRows`, audit 2026-12-07-2 M2). */
+    @Query("SELECT id FROM messages WHERE walletAddress = :walletAddress AND contactId = :contactId AND direction = 'received' LIMIT :limit")
+    suspend fun receivedIdsForContact(contactId: String, walletAddress: String, limit: Int): List<String>
+
+    /** Which of [ids] (at most 500) are stored rows of [walletAddress], either way: K's own row ids a chat still holds are
+     *  never dropped from its list (iOS 7d3fc478, audit 2026-12-07-4 L8). */
+    @Query("SELECT id FROM messages WHERE walletAddress = :walletAddress AND id IN (:ids)")
+    suspend fun existingIds(walletAddress: String, ids: List<String>): List<String>
+
+    /** [contactId]'s earliest rows, [limit] from [offset], oldest first: the earliest message that isn't one of K's own rows
+     *  is found by skipping those in memory, never a NOT IN over thousands of ids (iOS 7d3fc478 `earliestMessageDate`,
+     *  audits 2026-12-07-3 M4, 2026-12-07-4 L12). */
+    @Query(
+        "SELECT id, blockTimestamp FROM messages WHERE walletAddress = :walletAddress AND contactId = :contactId " +
+            "ORDER BY blockTimestamp ASC, id ASC LIMIT :limit OFFSET :offset"
+    )
+    suspend fun earliestIdsForContact(contactId: String, walletAddress: String, limit: Int, offset: Int): List<MessageIdAndTime>
+
+    /** [walletAddress]'s received rows among [ids] (at most 500 a call, under SQLite's limit on bound values): K's own
+     *  rows, kept over Wipe and Re-sync (iOS 7d3fc478, audit 2026-12-07-2 M3). */
+    @Query("SELECT * FROM messages WHERE walletAddress = :walletAddress AND direction = 'received' AND id IN (:ids)")
+    suspend fun receivedWithIds(walletAddress: String, ids: List<String>): List<MessageEntity>
+
     /** Whether they have sent us a MESSAGE in this conversation - a payment from them doesn't
      *  count (iOS 1eb4708) - whatever the case its address was stored in (audit IOS-008).
      *  [contactIdLowercase] must already be lowercased; Kaspa addresses are ASCII, so SQLite's
@@ -383,6 +407,20 @@ interface MessageDao {
     @Query("UPDATE messages SET blockTimestamp = :nowMs WHERE walletAddress = :walletAddress AND id IN (:ids) AND blockTimestamp < :floorMs")
     suspend fun redateBefore(walletAddress: String, ids: List<String>, floorMs: Long, nowMs: Long): Int
 
+    /**
+     * [redateBefore] for the rows already read: dated where reading left off in their chat (the newest read message there,
+     * between [floorMs] and [nowMs]), so they stay read and the chat doesn't jump to the top; a chat with none keeps
+     * them for [redateBefore] (iOS 7d3fc478 `redateEpochRows`, audit 2026-12-07-4 L11). Returns the rows changed.
+     */
+    @Query(
+        "UPDATE messages SET blockTimestamp = (SELECT MAX(r.blockTimestamp) FROM messages r WHERE r.walletAddress = messages.walletAddress " +
+            "AND r.contactId = messages.contactId AND r.isRead = 1 AND r.blockTimestamp >= :floorMs AND r.blockTimestamp < :nowMs) " +
+            "WHERE walletAddress = :walletAddress AND id IN (:ids) AND blockTimestamp < :floorMs AND isRead = 1 " +
+            "AND EXISTS (SELECT 1 FROM messages r WHERE r.walletAddress = messages.walletAddress AND r.contactId = messages.contactId " +
+            "AND r.isRead = 1 AND r.blockTimestamp >= :floorMs AND r.blockTimestamp < :nowMs)"
+    )
+    suspend fun redateReadBefore(walletAddress: String, ids: List<String>, floorMs: Long, nowMs: Long): Int
+
     /** A Failed send goes back to pending for its Retry, or nothing happens: 0 when another tap
      *  got there first (iOS 4f8e14bb, Retry can't post twice). */
     @Query("UPDATE messages SET deliveryStatus = 'pending' WHERE id = :id AND walletAddress = :walletAddress AND deliveryStatus = 'failed'")
@@ -516,6 +554,12 @@ data class ContactMessageBody(
 data class PhotoUnlockTimes(
     val firstSent: Long?,
     val firstReceived: Long?,
+)
+
+/** Row of [MessageDao.earliestIdsForContact]. */
+data class MessageIdAndTime(
+    val id: String,
+    val blockTimestamp: Long,
 )
 
 /** Row of [MessageDao.getContactMessageStats]. */

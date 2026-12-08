@@ -5,8 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The Wallet tab's saved Buy / Sell. FORM (the prepared kUSDT sell, kept only within its process)
- *  left with Trestly (iOS cf8b57dd): every start now opens from nothing. */
+/** The Wallet tab's saved Buy / Sell: FORM, the prepared kUSDT sell, only within its process. */
 class SwapStartRestoreTest {
     @Test
     fun everyStartComesBackInTheSameProcess() {
@@ -16,8 +15,13 @@ class SwapStartRestoreTest {
     }
 
     @Test
-    fun everyStartOpensFromNothingInANewProcess() {
-        for (start in SwapStart.entries) {
+    fun formIsClosedAfterARecreatedProcess() {
+        assertNull(restoredSwapStart(savedSwapStart(SwapStart.FORM, "p1"), "p2"))
+    }
+
+    @Test
+    fun theOtherStartsOpenFromNothingInANewProcess() {
+        for (start in listOf(SwapStart.BUY, SwapStart.SWAP_KUSDT, SwapStart.SWAP_OTHER, SwapStart.HISTORY)) {
             assertEquals(start, restoredSwapStart(savedSwapStart(start, "p1"), "p2"))
         }
     }
@@ -27,9 +31,8 @@ class SwapStartRestoreTest {
         assertNull(restoredSwapStart(savedSwapStart(null, "p1"), "p1"))
         assertNull(restoredSwapStart("", "p1"))
         assertNull(restoredSwapStart("NOPE@p1", "p1"))
-        // saved before iOS cf8b57dd: the kUSDT starts are gone, so they stay closed
-        assertNull(restoredSwapStart("FORM@p1", "p1"))
-        assertNull(restoredSwapStart("SWAP_KUSDT@p1", "p1"))
+        // an older save without its process
+        assertNull(restoredSwapStart("FORM", "p1"))
         assertEquals(SwapStart.BUY, restoredSwapStart("BUY", "p1"))
     }
 }

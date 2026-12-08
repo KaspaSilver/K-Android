@@ -568,7 +568,9 @@ class ChatRepository @Inject constructor(
     }
 
     /** The one tagged first message to [address] is out - nothing after it is tagged. */
-    fun noteInboxTagged(address: String) = chatRequestStore.markInboxTagged(address)
+    /** [wallet]: the sending account (iOS 7d3fc478, audit 2026-12-08-3 L8); null for the signed-in one. */
+    fun noteInboxTagged(address: String, wallet: String? = null) =
+        if (wallet != null) chatRequestStore.markInboxTagged(address, wallet) else chatRequestStore.markInboxTagged(address)
 
     /**
      * Finds people who wrote to this wallet first: asks the indexer for our inbox tag, then pulls
@@ -653,14 +655,62 @@ class ChatRepository @Inject constructor(
      */
     suspend fun isMessageRequest(contact: ContactEntity, myAddress: String = walletManager.getAddress()): Boolean {
         val first = database.messageDao().getFirstMessageForContact(contact.id, myAddress) ?: return false
-        return ChatRequestStore.isMessageRequest(
+        val state = chatRequestStore.state(myAddress)
+        val anySent = database.messageDao().hasSentToContact(contact.id, myAddress)
+        fun rule(onlyLocalRows: Boolean, firstAt: Long?) = ChatRequestStore.isMessageRequest(
             contactId = contact.id,
             contactAddedAt = contact.addedAt,
             myAddress = myAddress,
-            state = chatRequestStore.state(myAddress),
-            firstMessageAt = first.blockTimestamp,
-            anySent = database.messageDao().hasSentToContact(contact.id, myAddress),
+            state = state,
+            firstMessageAt = firstAt,
+            anySent = anySent,
+            onlyLocalRows = onlyLocalRows,
         )
+        // dated by what came from them, never K's own rows, which a restore files with their old dates (iOS 7d3fc478,
+        // audit 2026-12-07-3 M4)
+        val local = com.kachat.app.services.covenants.GiftRequestChat.storedIds(appContext, myAddress)
+        val firstOwnAt = if (first.id.lowercase() !in local) first.blockTimestamp else earliestNotLocalAt(contact.id, myAddress, local)
+        if (rule(onlyLocalRows = false, firstAt = firstOwnAt)) return true
+        // a chat of only K's own rows (gift requests, gift and invite notes) is a request whatever their dates (iOS
+        // 7d3fc478, audit 2026-12-07-2 M2)
+        return rule(onlyLocalRows = true, firstAt = first.blockTimestamp) && onlyLocalRowChats(listOf(contact.id), myAddress).isNotEmpty()
+    }
+
+    /** Which of [ids] (lowercase) are rows a chat of [wallet] still holds; null when the store couldn't be read, which says
+     *  nothing about which are gone (iOS 7d3fc478 `existingTxIds`, audit 2026-12-07-4 L8). */
+    suspend fun storedMessageIds(ids: Collection<String>, wallet: String): Set<String>? = try {
+        ids.toList().chunked(500).flatMapTo(HashSet()) { chunk ->
+            database.messageDao().existingIds(wallet, chunk).map { it.lowercase() }
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("ChatRepository", "Couldn't read which rows are stored", e)
+        null
+    }
+
+    /** When [contactId]'s chat really began: its earliest message that isn't one of K's own rows ([local]), null for none
+     *  (iOS 7d3fc478 `earliestMessageDate(excluding:)`, audits 2026-12-07-3 M4, 2026-12-07-4 L12). */
+    suspend fun earliestNotLocalAt(contactId: String, myAddress: String, local: Set<String>): Long? =
+        LocalRowDates.earliestNotLocal(local) { limit, offset ->
+            database.messageDao().earliestIdsForContact(contactId, myAddress, limit, offset).map { it.id to it.blockTimestamp }
+        }
+
+    /**
+     * Of [contactIds], the chats whose messages from them are only rows K made (gift requests, gift and invite notes): a
+     * Message Request whatever their dates, never kept as a chat from before Message Requests (iOS 7d3fc478
+     * `GiftRequestChat.isOnlyLocalRows`, audit 2026-12-07-2 M2: a restore or a second phone files them with their old
+     * dates). Empty when this account has no such rows.
+     */
+    suspend fun onlyLocalRowChats(contactIds: Collection<String>, myAddress: String): Set<String> {
+        if (contactIds.isEmpty()) return emptySet()
+        val local = com.kachat.app.services.covenants.GiftRequestChat.storedIds(appContext, myAddress)
+        if (local.isEmpty()) return emptySet()
+        return contactIds.filterTo(HashSet()) { id ->
+            com.kachat.app.services.covenants.GiftRequestChat.isOnlyLocalRows(
+                database.messageDao().receivedIdsForContact(id, myAddress, local.size + 1), local,
+            )
+        }
     }
 
     /**
@@ -685,9 +735,28 @@ class ChatRepository @Inject constructor(
     fun isChatBlocked(address: String): Boolean = chatRequestStore.isBlocked(address)
 
     /** [address]'s chat holds a gift request of theirs: shown in Message Requests whatever Who Can Message says (iOS
-     *  65001a63 `isHiddenRequest`, owner 2026-12-07: the referral link invites exactly them). */
-    fun isGiftRequestChat(address: String): Boolean =
-        runCatching { giftRequestsLazy.get().hasRequestRowFrom(address) }.getOrDefault(false)
+     *  65001a63 `isHiddenRequest`, owner 2026-12-07: the referral link invites exactly them). Only while the chat is just
+     *  that request or note, and it wasn't ignored: a later message from them is any message (iOS 7d3fc478, audit
+     *  2026-12-07-2 L10). */
+    /** The gift requests as they change (an Ignore or a gift among them), so Message Requests reads [isGiftRequestChat]
+     *  again (iOS 7d3fc478 `GiftRequestCards.revision` in the count's memo, audit 2026-12-07-3 L9). */
+    fun giftRequestChanges(): Flow<List<com.kachat.app.services.covenants.GiftRequestManager.Request>> =
+        giftRequestsLazy.get().requests
+
+    suspend fun isGiftRequestChat(address: String): Boolean {
+        // and while it holds a request still waiting, whatever else they wrote (iOS 7d3fc478 `holdsWaitingRequest`, audit
+        // 2026-12-07-4 M2)
+        if (runCatching { giftRequestsLazy.get().hasWaitingRequestFrom(address) }.getOrDefault(false)) return true
+        if (!runCatching { giftRequestsLazy.get().hasRequestRowFrom(address) }.getOrDefault(false)) return false
+        val myAddress = runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+        return try {
+            onlyLocalRowChats(listOf(address), myAddress).isNotEmpty()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     /** Push: records [address] as rung with "New message request"; false when it already was. */
     fun markRequestNotified(address: String): Boolean = chatRequestStore.markRequestNotified(address)
@@ -1323,10 +1392,37 @@ class ChatRepository @Inject constructor(
         return database.messageDao().getById(txId.lowercase(), me)?.contactId
     }
 
+    /** [giftOpenersChat]'s answer. */
+    sealed class OpenersChat {
+        data class Found(val contactId: String) : OpenersChat()
+        /** Not there yet: the reads that file its row may still be going. */
+        data object NotYet : OpenersChat()
+        /** The opener's chat was deleted or blocked: nothing to wait for. */
+        data object Gone : OpenersChat()
+    }
+
+    /**
+     * A tapped "opened your gift / invite" (iOS 7d3fc478 `openOpenersChat`, audit 2026-12-07-2 M1): the chat holding the
+     * opening's row ([txId]); known only by the push's outputs ([opener]), their chat once it holds anything.
+     */
+    suspend fun giftOpenersChat(txId: String?, opener: String?): OpenersChat {
+        val me = runCatching { walletManager.getAddress() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return OpenersChat.NotYet
+        val who = opener?.trim()?.takeIf { it.isNotEmpty() }?.let { KaspaAddress.normalizedCase(it) }
+        if (who != null && (isChatBlocked(who) || hasDeletionTombstone(who))) return OpenersChat.Gone
+        if (txId != null) {
+            database.messageDao().getById(txId.lowercase(), me)?.contactId?.let { return OpenersChat.Found(it) }
+            return OpenersChat.NotYet
+        }
+        if (who != null && database.messageDao().getFirstMessageForContact(who, me) != null) return OpenersChat.Found(who)
+        return OpenersChat.NotYet
+    }
+
     suspend fun fileGiftRequestRow(
         txId: String, address: String, content: String, atMs: Long, isOutgoing: Boolean, account: String,
         /** The chat joins Chats: the asker's side, and whoever opened a gift or invite (iOS 0e2946a6). */
         accepted: Boolean = isOutgoing,
+        /** Filed read, with no banner: the opener's own gift or invite note (iOS 7d3fc478, audit 2026-12-07-2 L2). */
+        quiet: Boolean = false,
     ): Boolean {
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
             ?.takeIf { it.isNotBlank() && it.equals(account, ignoreCase = true) } ?: return false
@@ -1352,6 +1448,7 @@ class ChatRepository @Inject constructor(
             }
             if (!added) return false
         }
+        // the asker's side, and whoever opened a gift or invite, joins Chats (iOS 0e2946a6)
         if (accepted) acceptChat(contactId)
         val backfill = isBackfill(atMs, myAddress)
         val row = MessageEntity(
@@ -1364,7 +1461,7 @@ class ChatRepository @Inject constructor(
             encryptedPayload = "",
             amountSompi = null,
             blockTimestamp = atMs,
-            isRead = isOutgoing || backfill || notificationHelper.isViewingContact(contactId),
+            isRead = isOutgoing || quiet || backfill || notificationHelper.isViewingContact(contactId),
             deliveryStatus = "sent",
         )
         val filed = insertMessageIfAbsent(row)
@@ -1388,16 +1485,21 @@ class ChatRepository @Inject constructor(
     /**
      * [account]'s local rows [ids] (gift and invite notes) dated before K existed, a note given the REST API's 0 block time
      * by an earlier build: dated now, and saved so (iOS 68c27b0d `redateEpochRows`). The chats sort by the stored time.
+     * True once it ran for [account] (iOS 7d3fc478: the caller then never runs it again, audit 2026-12-07-2 L4).
      */
-    suspend fun redateEpochRows(ids: Set<String>, account: String) {
-        if (ids.isEmpty()) return
+    suspend fun redateEpochRows(ids: Set<String>, account: String): Boolean {
+        if (ids.isEmpty()) return true
         val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
-            ?.takeIf { it.isNotBlank() && it.equals(account, ignoreCase = true) } ?: return
+            ?.takeIf { it.isNotBlank() && it.equals(account, ignoreCase = true) } ?: return false
         val now = System.currentTimeMillis()
         // under SQLite's limit on bound values
         for (chunk in ids.map { it.lowercase() }.chunked(500)) {
+            // one already read is dated where reading left off in its chat: it stays read, and its chat doesn't jump to the top
+            // (iOS 7d3fc478, audit 2026-12-07-4 L11)
+            database.messageDao().redateReadBefore(myAddress, chunk, com.kachat.app.services.covenants.GiftRequestChat.EPOCH_FLOOR_MS, now)
             database.messageDao().redateBefore(myAddress, chunk, com.kachat.app.services.covenants.GiftRequestChat.EPOCH_FLOOR_MS, now)
         }
+        return true
     }
 
     /**
@@ -1733,13 +1835,34 @@ class ChatRepository @Inject constructor(
         )
     }
 
+    /**
+     * [txId] is one of K's own rows for [walletAddress] (gift requests, gift and invite notes; [com.kachat.app.services
+     * .covenants.GiftRequestChat]'s ids, read from its store): it takes no edit or reaction from the chain (iOS 7d3fc478
+     * `GiftRequestChat.contains`, audit 2026-12-07-4 M1).
+     */
+    fun isLocalRow(txId: String, walletAddress: String): Boolean =
+        runCatching {
+            txId.lowercase() in com.kachat.app.services.covenants.GiftRequestChat.storedIds(appContext, walletAddress)
+        }.getOrDefault(false)
+
     /** See [upsertReaction]'s [walletAddress] doc — sync paths pass the captured address, UI paths pass null. */
     suspend fun removeReaction(targetTxId: String, reactorAddress: String, walletAddress: String? = null) {
         database.reactionDao().deleteReaction(targetTxId, walletAddress ?: walletManager.getAddress(), reactorAddress)
     }
 
     fun getReactionsForContact(contactId: String): Flow<List<ReactionEntity>> {
-        return database.reactionDao().getReactionsForContact(contactId, walletManager.getAddress())
+        val myAddress = walletManager.getAddress()
+        // a stored one naming K's own rows isn't applied (iOS 7d3fc478, audit 2026-12-07-4 M1)
+        return database.reactionDao().getReactionsForContact(contactId, myAddress)
+            .map { rows -> withoutLocalRowTargets(rows, myAddress) { it.targetTxId } }
+    }
+
+    /** [rows] less those naming one of K's own rows of [walletAddress] (iOS 7d3fc478, audit 2026-12-07-4 M1). */
+    private fun <T> withoutLocalRowTargets(rows: List<T>, walletAddress: String, target: (T) -> String): List<T> {
+        if (rows.isEmpty()) return rows
+        val ids = runCatching { com.kachat.app.services.covenants.GiftRequestChat.storedIds(appContext, walletAddress) }
+            .getOrDefault(emptySet())
+        return if (ids.isEmpty()) rows else rows.filter { target(it).lowercase() !in ids }
     }
 
     // -------------------------------------------------------------------------
@@ -1750,7 +1873,11 @@ class ChatRepository @Inject constructor(
 
     fun getEditsForContact(contactId: String): Flow<List<com.kachat.app.models.MessageEditEntity>> {
         return scopedToActiveAccount(
-            { address -> database.messageEditDao().getEditsForContact(contactId, address) },
+            { address ->
+                // a stored one naming K's own rows isn't applied (iOS 7d3fc478, audit 2026-12-07-4 M1)
+                database.messageEditDao().getEditsForContact(contactId, address)
+                    .map { rows -> withoutLocalRowTargets(rows, address) { it.targetTxId } }
+            },
             emptyList(),
         )
     }
@@ -1767,7 +1894,8 @@ class ChatRepository @Inject constructor(
         return scopedToActiveAccount(
             { address ->
                 database.messageEditDao().getContactEditsForTargets(targetTxIds.take(900), address)
-                    .map { rows -> rows.associate { it.targetTxId to it.text } }
+                    // none under K's own rows (iOS 7d3fc478, audit 2026-12-07-4 M1)
+                    .map { rows -> withoutLocalRowTargets(rows, address) { it.targetTxId }.associate { it.targetTxId to it.text } }
             },
             emptyMap(),
         )
@@ -1815,6 +1943,9 @@ class ChatRepository @Inject constructor(
         walletAddress: String? = null
     ) {
         val myAddress = walletAddress ?: walletManager.getAddress()
+        // K's own rows (gift requests, gift and invite notes) are this phone's words, never the sender's: an edit naming
+        // one would rewrite a gift note's amount or put a link in it (iOS 7d3fc478, audit 2026-12-07-4 M1)
+        if (isLocalRow(edit.targetTxId, myAddress)) return
         val target = database.messageDao().getById(edit.targetTxId, myAddress) ?: return
         if ((target.direction == "sent") != editorIsMe) return
         if (!editorIsMe && !target.contactId.equals(contactId, ignoreCase = true)) return
@@ -1875,6 +2006,24 @@ class ChatRepository @Inject constructor(
      */
     suspend fun wipeIncomingMessages(address: String, contactIds: List<String>?) {
         ensureStillActive(address)
+        // K's own rows (gift request cards, gift and invite notes) come from nowhere else: nothing would file them again, so
+        // they're written back after the wipe (iOS 7d3fc478, audit 2026-12-07-2 M3)
+        val ownRows = com.kachat.app.services.covenants.GiftRequestChat.storedIds(appContext, address).toList()
+            .chunked(500).flatMap { database.messageDao().receivedWithIds(address, it) }
+            .filter { contactIds == null || it.contactId in contactIds }
+        // still this account after that read, before anything is cleared (iOS 7d3fc478, audit 2026-12-07-4 L13; the rows
+        // written back carry their own account, so the write-back stays right whoever is signed in by then)
+        ensureStillActive(address)
+        try {
+            wipeIncomingOnly(address, contactIds)
+        } finally {
+            if (ownRows.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                database.messageDao().insertAll(ownRows)
+            }
+        }
+    }
+
+    private suspend fun wipeIncomingOnly(address: String, contactIds: List<String>?) {
         if (contactIds == null) {
             database.messageDao().deleteReceivedForWallet(address)
             database.messageDao().deleteSyncCursorsForWallet(address)
@@ -2262,9 +2411,23 @@ class ChatRepository @Inject constructor(
                     address != me && stats.anySent == 0 && first != null && first < state.startedAt &&
                         address !in state.accepted && address !in state.privateChats && address !in state.blocked
                 }
-                .map { it.contactId.lowercase() }
+                .map { it.contactId }
                 .toSet()
+                // a gift request or note is never a chat from before Message Requests: a restore files them with their
+                // old dates (iOS 7d3fc478, audit 2026-12-07-2 M2)
+                .let { all -> all - onlyLocalRowChats(all, myAddress) }
+                // K's own rows (requests, gift and invite notes) never make a chat one from before: dated by what came
+                // from them (iOS 7d3fc478, audit 2026-12-07-3 M4)
+                .let { all ->
+                    val local = com.kachat.app.services.covenants.GiftRequestChat.storedIds(appContext, myAddress)
+                    if (local.isEmpty()) all
+                    else all.filterTo(HashSet()) { id -> earliestNotLocalAt(id, myAddress, local)?.let { it < state.startedAt } == true }
+                }
+                .mapTo(HashSet()) { it.lowercase() }
             if (preexisting.isEmpty()) return
+            // a switch while it read: the next account's accepted set never gets this one's strangers (iOS 7d3fc478, audit
+            // 2026-12-07-4 L12)
+            if (runCatching { walletManager.getAddress() }.getOrNull()?.equals(myAddress, ignoreCase = true) != true) return
             Log.i("ChatRepository", "${preexisting.size} chat(s) from before Message Requests kept as ordinary chats")
             chatRequestStore.update(myAddress) { it.copy(accepted = it.accepted + preexisting) }
         } catch (e: Exception) {
@@ -3229,7 +3392,15 @@ class ChatRepository @Inject constructor(
                     isOutgoing = true,
                     plaintext = plaintext,
                 )
-                // our own Send Dollars notice (kUSDT, gone with Trestly) is dropped (iOS cf8b57dd)
+                // our own Send Dollars notice, read back: the bubble this device doesn't have
+                poolEnvelope is com.kachat.app.util.PaymentPoolProtocol.Envelope.TokenNotice -> handleTokenPaymentNotice(
+                    myAddress = myAddress,
+                    contact = contact,
+                    notice = poolEnvelope.content,
+                    noticeTxId = txId,
+                    blockTime = blockTime,
+                    isOutgoing = true,
+                )
             }
             return
         }
@@ -3362,6 +3533,8 @@ class ChatRepository @Inject constructor(
         // created for this tx. The sender of an incoming reaction is always this contact.
         val reaction = MessageReaction.parseOrNull(plaintext)
         if (reaction != null) {
+            // none on K's own rows (iOS 7d3fc478, audit 2026-12-07-4 M1)
+            if (isLocalRow(reaction.targetTxId, myAddress)) return
             // Only a change is written (audit 2026-11-25 S11): a reaction never becomes a message
             // row, so every fetch whose rewind window covers it reads it again, and each write
             // re-ran the open thread's and the chat list's reaction queries.
@@ -3394,8 +3567,17 @@ class ChatRepository @Inject constructor(
                     isOutgoing = contact.id == myAddress,
                     plaintext = plaintext
                 )
+            } else if (poolEnvelope is com.kachat.app.util.PaymentPoolProtocol.Envelope.TokenNotice) {
+                // a contact's Send Dollars (iOS 5b7c772c, MESSAGING.md "Token Payments in a Chat")
+                handleTokenPaymentNotice(
+                    myAddress = myAddress,
+                    contact = contact,
+                    notice = poolEnvelope.content,
+                    noticeTxId = message.txId,
+                    blockTime = message.blockTime,
+                    isOutgoing = contact.id == myAddress,
+                )
             }
-            // a contact's Send Dollars notice (kUSDT, gone with Trestly) is dropped quietly (iOS cf8b57dd)
             return
         }
 
@@ -3931,18 +4113,51 @@ class ChatRepository @Inject constructor(
         )
     }
 
-    // MARK: - Token payments in a chat (Send Dollars, until iOS cf8b57dd)
+    // MARK: - Token payments in a chat (Send Dollars, iOS 5b7c772c)
     //
-    // kUSDT left K with Trestly: a `token_payment_notice` is dropped quietly, never filed or shown
-    // (iOS cf8b57dd). Token bubbles stored before ("Sent 12.50 kUSDT", type "pay", no amountSompi)
-    // stay and still read (PaymentCardBubble's legacy token symbol).
+    // A token transfer (kUSDT) is a covenant transaction with no chat payload, so the payee can't
+    // tell which chat it belongs to. Right after it goes out, the payer's chatting address sends a
+    // `token_payment_notice` in the 1:1 chat; the payer's bubble is made by the send flow
+    // (TokenChatPayments.recordTokenPayment -> [insertOwnTokenBubble]), the payee's once the
+    // notice checks out on chain (MESSAGING.md, "Token Payments in a Chat").
+
+    /**
+     * Our own token payment bubble ("Sent 12.50 kUSDT"), straight into the chat (iOS
+     * `insertOwnTokenBubble`): a new row only, never one replacing another. A message deleted
+     * here stays deleted when our own notice is read back (audit #8), and so does anything from
+     * before a chat deletion. False when a row with [txId] was already stored (the payment was
+     * recorded once already: no second notice); true otherwise, even when it stays deleted.
+     */
+    suspend fun insertOwnTokenBubble(myAddress: String, contactId: String, txId: String, text: String, blockTime: Long): Boolean {
+        val dao = database.messageDao()
+        if (dao.getById(txId, myAddress) != null) return false
+        // deleted stays deleted, when our own notice is read back
+        if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return true
+        if (isTombstoned(database.contactDao().getDeletedContact(contactId, myAddress), txId, blockTime)) return true
+        val inserted = dao.insertIfAbsent(
+            MessageEntity(
+                id = txId,
+                contactId = contactId,
+                walletAddress = myAddress,
+                type = "pay",
+                direction = "sent",
+                plaintextBody = text,
+                encryptedPayload = "",
+                // a token amount, never sompi: the bubble reads it from the text
+                amountSompi = null,
+                blockTimestamp = blockTime,
+                isRead = true,
+                deliveryStatus = "sent",
+            )
+        )
+        return inserted != -1L
+    }
 
     /**
      * Android only, once per install: KaChat 5.3 b1 knew no `token_payment_notice` (kUSDT came
      * after it), so one it read was stored as a bubble showing its JSON. Every payment-pool
-     * envelope still stored as a row is removed and handled now as it would be today: a payment
-     * notice files its payment, the retired pool messages and token notices (kUSDT left with
-     * Trestly, iOS cf8b57dd) are dropped. iOS never had
+     * envelope still stored as a row is removed and handled now as it would be today: a token
+     * notice files its payment in the chat, the retired pool messages are dropped. iOS never had
      * such rows (it shipped the notice and its parsing together).
      */
     suspend fun repairStoredPoolEnvelopes() {
@@ -3958,10 +4173,263 @@ class ChatRepository @Inject constructor(
                     noticeTxId = row.id, blockTime = row.blockTimestamp, isOutgoing = isOutgoing,
                     plaintext = row.plaintextBody ?: "",
                 )
-                // a token notice (kUSDT, gone with Trestly) is dropped (iOS cf8b57dd)
+                is com.kachat.app.util.PaymentPoolProtocol.Envelope.TokenNotice -> handleTokenPaymentNotice(
+                    myAddress = row.walletAddress, contact = contact, notice = envelope.content,
+                    noticeTxId = row.id, blockTime = row.blockTimestamp, isOutgoing = isOutgoing,
+                )
                 else -> Unit
             }
         }
+    }
+
+    /**
+     * A `token_payment_notice` in a 1:1 chat (iOS `handleTokenPaymentNotice`): theirs (they sent
+     * us dollars) or our own read back on another device. Like [handlePaymentNotice]: it must name
+     * the receiving side's chatting address, a received one is checked on chain before it shows
+     * ([checkTokenNoticeOnChain]), an unchecked one shows marked unverified and without its amount
+     * (audit #3), and nothing already stored under that txid is moved or overwritten. The chain
+     * check runs in the background.
+     */
+    private fun handleTokenPaymentNotice(
+        myAddress: String,
+        contact: ContactEntity,
+        notice: com.kachat.app.util.PaymentPoolProtocol.TokenPaymentNoticeContent,
+        noticeTxId: String,
+        blockTime: Long,
+        isOutgoing: Boolean,
+    ) {
+        val token = com.kachat.app.services.tokens.WalletToken.byId(notice.token) ?: return
+        val txId = com.kachat.app.util.PaymentPoolProtocol.noticeTxId(notice.txId) ?: return
+        if (notice.amount <= 0 || notice.index < 0) return
+        val paidAddress = if (isOutgoing) contact.id else myAddress
+        if (!notice.address.trim().equals(paidAddress, ignoreCase = true)) {
+            Log.i("ChatRepository", "Dropped token_payment_notice ${txId.take(12)} - not a payment to the chatting address")
+            return
+        }
+        // One chain per payment at a time, as for a KAS notice (audit S3).
+        launchNoticeChain(myAddress, txId) {
+            try {
+                fileCheckedTokenNotice(myAddress, contact, notice, token, txId, noticeTxId, blockTime, isOutgoing)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d("ChatRepository", "token_payment_notice ${txId.take(12)} not filed: ${e.message}")
+            }
+        }
+    }
+
+    private suspend fun fileCheckedTokenNotice(
+        myAddress: String,
+        contact: ContactEntity,
+        notice: com.kachat.app.util.PaymentPoolProtocol.TokenPaymentNoticeContent,
+        token: com.kachat.app.services.tokens.WalletToken,
+        txId: String,
+        noticeTxId: String,
+        blockTime: Long,
+        isOutgoing: Boolean,
+    ) {
+        if (!isActiveWalletAddress(myAddress)) return
+        val dao = database.messageDao()
+        val text = com.kachat.app.util.PaymentPoolProtocol.tokenPaymentText(token.plainAmount(notice.amount), token.symbol, isOutgoing)
+        // this notice's own unverified bubble, still as it was filed
+        suspend fun ownUnverified(): MessageEntity? = dao.getById(txId, myAddress)?.takeIf {
+            it.type == "pay" && it.direction == "received" && it.deliveryStatus == "warning" &&
+                it.contactId.equals(contact.id, ignoreCase = true)
+        }
+        val existing = dao.getById(txId, myAddress)
+        if (existing != null) {
+            // only this notice's own unverified bubble is checked again; anything else stays
+            if (isOutgoing || ownUnverified() == null) return
+            val check = checkTokenNoticeOnChain(notice, token, txId, paidAddress = myAddress, payer = contact.id, noticeBlockTime = blockTime)
+            // still unknown to the explorer, or never accepted, a day on: it won't be (M2)
+            val giveUp = check is NoticeCheck.Invalid ||
+                com.kachat.app.util.PaymentNoticeProof.shouldGiveUp(check, existing.blockTimestamp, System.currentTimeMillis())
+            if (check is NoticeCheck.Valid) {
+                if (isActiveWalletAddress(myAddress)) {
+                    // confirmed: the amount shows now (the unverified bubble had none)
+                    val current = ownUnverified()
+                    if (current != null && dao.deleteUnverifiedPayment(txId, myAddress, current.contactId) > 0) {
+                        dao.insertIfAbsent(current.copy(plaintextBody = text, deliveryStatus = "sent", amountSompi = null))
+                    }
+                }
+            } else if (giveUp && isActiveWalletAddress(myAddress)) {
+                // still this notice's unverified bubble after the await? (audit #11)
+                val current = ownUnverified()
+                if (current != null && dao.deleteUnverifiedPayment(txId, myAddress, current.contactId) > 0) {
+                    noticeBubbleStore.unmark(myAddress, txId)
+                    val reason = (check as? NoticeCheck.Invalid)?.reason ?: "still not on chain"
+                    Log.i("ChatRepository", "Removed unverified token_payment_notice bubble ${txId.take(12)} - $reason")
+                }
+            }
+            return
+        }
+        // A chat deleted since stays deleted for anything sent before the deletion.
+        if (isTombstoned(database.contactDao().getDeletedContact(contact.id, myAddress), txId, blockTime)) return
+        if (isOutgoing) {
+            // our own notice on another device: the bubble this device doesn't have
+            insertOwnTokenBubble(myAddress, contact.id, txId, text, blockTime)
+            return
+        }
+        // a genuine notice can outrun the explorer: asked again a few times first (M1, M2)
+        var check = checkTokenNoticeOnChain(notice, token, txId, paidAddress = myAddress, payer = contact.id, noticeBlockTime = blockTime)
+        for (wait in com.kachat.app.util.PaymentNoticeProof.RECHECK_DELAYS_MS) {
+            if (check !is NoticeCheck.Unknown) break
+            kotlinx.coroutines.delay(wait)
+            if (!isActiveWalletAddress(myAddress)) return
+            check = checkTokenNoticeOnChain(notice, token, txId, paidAddress = myAddress, payer = contact.id, noticeBlockTime = blockTime)
+        }
+        // after the await: still this wallet, and still nothing stored under that txid
+        if (!isActiveWalletAddress(myAddress) || dao.getById(txId, myAddress) != null) return
+        val status = when (check) {
+            is NoticeCheck.Valid -> "sent"
+            is NoticeCheck.Unknown -> "warning"
+            is NoticeCheck.Invalid -> {
+                Log.i("ChatRepository", "Dropped token_payment_notice ${txId.take(12)} - ${check.reason}")
+                return
+            }
+        }
+        if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return
+        if (!com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(contact.id)) return
+        val backfill = isBackfill(blockTime, myAddress)
+        // the generic payment code leaves it to this notice to confirm
+        noticeBubbleStore.mark(myAddress, txId)
+        val inserted = dao.insertIfAbsent(
+            MessageEntity(
+                id = txId,
+                contactId = contact.id,
+                walletAddress = myAddress,
+                type = "pay",
+                direction = "received",
+                // An unchecked claim shows without its amount: anyone can make a look-alike coin,
+                // and only the token's covenant id (checked once the chain answers) tells them apart.
+                plaintextBody = if (status == "warning") com.kachat.app.util.PaymentPoolProtocol.tokenUnverifiedText(token.symbol) else text,
+                encryptedPayload = "",
+                amountSompi = null,
+                blockTimestamp = blockTime,
+                isRead = backfill || notificationHelper.isViewingContact(contact.id),
+                deliveryStatus = status,
+            )
+        )
+        if (inserted == -1L) return
+        Log.i("ChatRepository", "Token payment ${txId.take(12)} filed in its chat from a token_payment_notice ($status)")
+        // A contact's dollar payment in a chat pings under their name like a Kaspa payment (iOS
+        // postTokenPaymentBanner, owner 2026-11-22): "Sent you 1.00 kUSDT" once the coin checks
+        // out, "Sent you kUSDT" (no amount: only the sender's claim) while it can't be checked yet.
+        // One banner, keyed by the notice message's txid like its push; the wallet's own
+        // "Received kUSDT" skips a coin a notice filed (TokenWallet.announceNewCoins).
+        if (!backfill && notificationHelper.mayBannerLocally(pushState.isActive, blockTime) &&
+            !notifyAsMessageRequest(contact, myAddress, noticeTxId)
+        ) {
+            val what = if (status == "sent") com.kachat.app.services.tokens.TokenAmount.amount(notice.amount, token) else token.symbol
+            notificationHelper.show(
+                contactId = contact.id,
+                title = contact.displayName,
+                text = com.kachat.app.util.tr(com.kachat.app.R.string.push_sent_you_token, what),
+                notificationOverride = ContactNotificationMode.fromName(contact.notificationOverride),
+                dedupeTxId = noticeTxId
+            )
+        }
+    }
+
+    /**
+     * What the chain says about a received token notice (iOS `checkTokenNoticeOnChain`):
+     * - output `index` of the transaction is the coin of exactly `amount` owned by [paidAddress]
+     *   (its script worked out here from the pinned template), carrying the token's covenant id
+     *   (from the explorer, else from the node while the coin is unspent; audit #3);
+     * - no input is ours or another contact's: by address, and for a token coin being spent, by
+     *   the owner key in its state (a coin's input address is its P2SH, which matches nobody, so a
+     *   contact could otherwise claim our own Combine Coins or another contact's whole send; audit #1).
+     * - the transaction is accepted (M1), and its payer is provably the contact - an input from
+     *   their chatting address, or a coin of theirs spent - or the notice (block time
+     *   [noticeBlockTime]) came right after it ([com.kachat.app.util.PaymentNoticeProof], H1).
+     * A coin spent since still shows in the transaction, so this works for history too.
+     */
+    private suspend fun checkTokenNoticeOnChain(
+        notice: com.kachat.app.util.PaymentPoolProtocol.TokenPaymentNoticeContent,
+        token: com.kachat.app.services.tokens.WalletToken,
+        txId: String,
+        paidAddress: String,
+        payer: String,
+        noticeBlockTime: Long,
+    ): NoticeCheck {
+        val kusdt = com.kachat.app.services.tokens.Kusdt
+        if (token != com.kachat.app.services.tokens.WalletToken.KUSDT) return NoticeCheck.Invalid("not a token this app can check")
+        val template = kusdt.template(appContext) ?: return NoticeCheck.Unknown()
+        val owner = kusdt.schnorrOwner(paidAddress) ?: return NoticeCheck.Invalid("the chatting address can't hold tokens")
+        val script = kusdt.lockingScript(com.kachat.app.services.tokens.Kusdt.State.plain(owner, notice.amount), template)
+        val coinAddress = kusdt.address(script) ?: return NoticeCheck.Unknown()
+        val (tx, failed) = fetchNoticeTransaction(txId)
+        if (tx == null) return failed ?: NoticeCheck.Unknown()
+        val position = notice.index
+        val output = tx.outputs.firstOrNull { it.index == position }
+            ?: tx.outputs.getOrNull(position)?.takeIf { it.index == null }
+            ?: return NoticeCheck.Invalid("it has no output $position")
+        if (!output.scriptPublicKeyAddress.orEmpty().equals(coinAddress, ignoreCase = true)) {
+            return NoticeCheck.Invalid("output $position isn't a coin of that amount for this address")
+        }
+        // not (yet) applied by the chain: a send just made is accepted within seconds, a
+        // double-spent one never (M1)
+        if (tx.isAccepted != true) return NoticeCheck.Unknown(settled = true)
+
+        // who paid
+        val rawInputs = tx.inputs
+        if (rawInputs.isEmpty() || rawInputs.any { it.previousOutpointAddress.isNullOrBlank() }) return NoticeCheck.Unknown()
+        var provenPayer = false
+        val own = ownAddressesForNotices(paidAddress)
+        val payerAddress = payer.trim().lowercase()
+        val ownKeys = own.mapNotNull { kusdt.schnorrOwner(it)?.let(kusdt::hex) }.toSet()
+        val payerKey = kusdt.schnorrOwner(payer)?.let(kusdt::hex)
+        val otherContactKeys = database.contactDao().getContacts(paidAddress).first()
+            .filter { !it.id.trim().equals(payerAddress, ignoreCase = true) }
+            .mapNotNull { kusdt.schnorrOwner(it.id)?.let(kusdt::hex) }
+            .toSet()
+        val prefixHex = kusdt.hex(template.prefix)
+        for (input in rawInputs) {
+            val address = input.previousOutpointAddress?.trim()?.lowercase() ?: return NoticeCheck.Unknown()
+            if (address in own) return NoticeCheck.Invalid("paid by one of our own addresses")
+            if (address != payerAddress && isKnownContact(address, paidAddress)) return NoticeCheck.Invalid("paid by another contact")
+            // a script input: if it spends a token coin, its owner is in the coin's state
+            if (kusdt.schnorrOwner(address) != null) {
+                if (address == payerAddress) provenPayer = true
+                continue
+            }
+            val signatureScript = (input.signatureScript as String?)?.lowercase()?.takeIf { it.isNotEmpty() } ?: return NoticeCheck.Unknown()
+            val coinOwner = kusdt.tokenCoinOwner(signatureScript, prefixHex)?.let(kusdt::hex) ?: continue
+            if (coinOwner in ownKeys) return NoticeCheck.Invalid("it spends one of our own coins")
+            if (coinOwner != payerKey && coinOwner in otherContactKeys) return NoticeCheck.Invalid("it spends another contact's coin")
+            if (payerKey != null && coinOwner == payerKey) provenPayer = true
+        }
+        // a payer we can't prove only counts right after the payment (H1)
+        val payerCheck = com.kachat.app.util.PaymentNoticeProof.payerVerdict(provenPayer, tx.blockTime, noticeBlockTime)
+        if (payerCheck !is NoticeCheck.Valid) return payerCheck
+
+        // The real token: its covenant id. The node decides while the coin is unspent; the REST
+        // API's id is only a hint (audit 2026-11-27 C7: a user-set REST server could name kUSDT's
+        // id on a look-alike). A REST id that isn't kUSDT's is refused at once.
+        val covenantHex = kusdt.current.covenantIdHex
+        val restCovenant = output.covenantId
+        if (com.kachat.app.util.PaymentNoticeProof.restCovenantRefuses(restCovenant, covenantHex)) {
+            return NoticeCheck.Invalid("the coin isn't ${token.symbol}")
+        }
+        // Two nodes must agree (M6: one gossip-discovered node over plaintext gRPC is no proof).
+        val unspent = try {
+            nodePoolManagerLazy.get().getUtxosByAddressesAgreed(listOf(coinAddress))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // no node answer: asked again later
+            return NoticeCheck.Unknown()
+        }
+        val coin = unspent.firstOrNull { it.outpoint.transactionId.lowercase() == txId && it.outpoint.index == position }
+        return com.kachat.app.util.PaymentNoticeProof.tokenCoinVerdict(
+            restCovenant = restCovenant,
+            expectedCovenant = covenantHex,
+            coinOnNode = coin != null,
+            coinMatches = coin != null &&
+                coin.utxoEntry.scriptPublicKey.scriptPublicKey.equals(kusdt.hex(script), ignoreCase = true) &&
+                coin.utxoEntry.covenantId?.lowercase() == covenantHex,
+            symbol = token.symbol,
+        )
     }
 
     /**

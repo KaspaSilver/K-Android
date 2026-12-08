@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
+<resources>
+    <string name="a7db72_changed_your_mind">Hai cambiato idea? Annullalo prima in Kaspa Hub &gt; Covenants. Dopo, K lo invia quando è aperta, e te lo ricorda.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s sono in attesa per %2$s, e non è partito da questo telefono. Non eri tu? Annullalo in Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_waits_first">Prima aspetta %1$s. Finché non parte puoi annullarlo in Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_room_name_reserved">Quel nome è di K. Scegline un altro.</string>
+    <string name="a7db72_room_name_rules">I nomi delle stanze hanno da 1 a %1$d caratteri, senza spazi né simboli come : / ? # @ &lt; &gt;.</string>
+</resources>

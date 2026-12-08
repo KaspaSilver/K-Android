@@ -4,8 +4,8 @@ package com.kachat.app.ui
  * Routes a notification or link left waiting for a screen belong to the account that was signed
  * in: Log Out (an account switch is one) and Delete Account drop them, or the next account opened
  * them (iOS 1e8a5e22 `PendingRoutes.clearForSignOut`, audit 2026-12-06 L23). Kaspa Hub's
- * sections and gift or invite links, which wait for a sign-in on purpose, stay. (The kUSDT route
- * that lived on WalletViewModel left with kUSDT, iOS cf8b57dd.)
+ * sections and gift or invite links, which wait for a sign-in on purpose, stay. The kUSDT route
+ * lives on [com.kachat.app.viewmodels.WalletViewModel] and is cleared there.
  */
 object PendingRoutes {
     fun clearForSignOut() {
@@ -26,5 +26,22 @@ object PendingRoutes {
         com.kachat.app.ui.screens.KachatDeepLink.pendingName.value = null
         com.kachat.app.ui.screens.KachatDeepLink.pendingTab.value = false
         com.kachat.app.ui.screens.KachatDeepLink.pendingMarketplace.value = false
+        // the Explorer page (and its wait for a game), Message Requests and an arcade challenge left waiting (iOS 7d3fc478,
+        // audit 2026-12-08-3 L27)
+        com.kachat.app.services.explorer.ExplorerDeepLink.clearForSignOut()
+        com.kachat.app.ui.screens.MessageRequestsDeepLink.consumePending()
+        com.kachat.app.services.arcade.ArcadeLinkRouter.challenge.value = null
+        // a profile, room or bot game staged and not yet opened (iOS 7d3fc478, audit 2026-12-07-2 L16)
+        com.kachat.app.ui.screens.ProfileDeepLink.consumePending()
+        com.kachat.app.ui.screens.BroadcastDeepLink.consumePending()
+        com.kachat.app.services.chess.ChessBotLinkRouter.challenge.value = null
+        // a payment request left waiting (iOS 7d3fc478, audit 2026-12-07-4 L21; Android has no InsideTabRoute to clear: an
+        // inside-tab route navigates at once)
+        com.kachat.app.ui.screens.PaymentRequestRouter.clearForSignOut()
+        // and Invites asked for by an invite's notification (iOS 7d3fc478 `InvitesRoute`)
+        com.kachat.app.services.covenants.InvitesRoute.pending.value = false
+        // the gifts' follow belonged to the account leaving: woken, it finds it gone and ends (iOS 7d3fc478 `stopFollowing`,
+        // audit 2026-12-07-4 L1)
+        com.kachat.app.services.covenants.GiftLinkWatch.stopFollowing()
     }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
+<resources>
+    <string name="a7db72_changed_your_mind">نظرتان عوض شد؟ پیش از آن در کیف Kaspa Hub &gt; Covenants لغوش کنید. بعد از آن، K وقتی باز باشد آن را می‌فرستد و یادآوری می‌کند.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s برای %2$s در انتظار است و روی این گوشی شروع نشده. شما نبودید؟ در کیف Kaspa Hub &gt; Covenants لغوش کنید.</string>
+    <string name="a7db72_waits_first">اول %1$s صبر می‌کند. تا وقتی نرفته می‌توانید در کیف Kaspa Hub &gt; Covenants لغوش کنید.</string>
+    <string name="a7db72_room_name_reserved">این نام مال خود K است. نام دیگری انتخاب کنید.</string>
+    <string name="a7db72_room_name_rules">نام اتاق‌ها ۱ تا %1$d نویسه است، بدون فاصله یا نمادهایی مثل : / ? # @ &lt; &gt;.</string>
+</resources>

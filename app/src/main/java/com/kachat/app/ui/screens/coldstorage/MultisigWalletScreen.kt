@@ -666,8 +666,10 @@ private fun MultisigReceiveSheet(wallet: MultisigWallet, place: MultisigPlace, o
                 address = address,
                 addressLabel = "${wallet.label} · ${wallet.name(place)}",
                 privacyNote = ReceiveNote(ReceiveNote.Kind.INFO, stringResource(R.string.mview345_receive_note, wallet.group.required, wallet.group.total)),
-                // Kaspa only; its "Don't send kUSDT here" left with kUSDT (iOS cf8b57dd)
-                notes = listOf(ReceiveNotes.kaspaOnly()),
+                notes = listOf(
+                    ReceiveNotes.kaspaOnly(),
+                    ReceiveNote(ReceiveNote.Kind.WARNING, stringResource(R.string.kp_receive_note_no_kusdt_cold_storage)),
+                ),
                 icon = { KaspaLogoIcon() },
             )
         }

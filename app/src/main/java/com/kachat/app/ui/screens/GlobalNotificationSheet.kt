@@ -73,11 +73,19 @@ private fun routeNotificationEntry(
             val openedTx = listOf("gift-opened-", "invite-opened-").firstOrNull { entry.id.startsWith(it) }
                 ?.let { com.kachat.app.services.covenants.GiftOpenedChatRoute.txId(entry.id.removePrefix(it)) }
             if (target == com.kachat.app.services.covenants.GiftsRoute.BELL_TARGET && openedTx != null) {
-                com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = openedTx
+                // waited for, by its transaction, as a tapped notification is (iOS 7d3fc478, audit 2026-12-07-2 M1)
+                // looked for once, falling back at once (no opener named; iOS 7d3fc478, audit 2026-12-07-3 M1): an invite's to
+                // Chats' Invites, which lists it (audit 2026-12-07-4 L4)
+                com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value =
+                    com.kachat.app.services.covenants.GiftOpenedChatRoute.Target(txId = openedTx, isInvite = entry.id.startsWith("invite-opened-"))
             } else if (target == com.kachat.app.services.covenants.GiftsRoute.BELL_TARGET) {
                 com.kachat.app.services.covenants.GiftsRoute.pending.value = true
             } else if (target == com.kachat.app.services.covenants.GiftRequestManager.BELL_TARGET) {
                 com.kachat.app.services.covenants.GiftRequestRoute.pending.value = true
+            } else if (target == com.kachat.app.services.covenants.WaitingPeriodManager.BELL_TARGET) {
+                // a send on hold nobody started here: Kaspa Hub > Covenants, where it's cancelled (iOS 7d3fc478, audit
+                // 2026-12-07-2 M7)
+                com.kachat.app.ui.screens.HubLinkRouter.open(com.kachat.app.ui.AppTab.COVENANTS)
             } else if (target.startsWith("route:")) {
                 // a route this build doesn't know: Wallet, never an address
             } else if (target.isNotEmpty()) {
@@ -92,9 +100,9 @@ private fun routeNotificationEntry(
             if (target.isBlank()) return
             close { com.kachat.app.ui.screens.KachatDeepLink.pendingName.value = target }
         }
-        // A token received (a row saved before kUSDT left with Trestly): kUSDT has no screen any more,
-        // so the Wallet tab (iOS cf8b57dd).
+        // A token received: that token's Manage screen, on the Wallet tab (iOS 5b7c772c TokenRoute).
         "token" -> close {
+            walletViewModel.openTokenRoute(target.ifEmpty { com.kachat.app.services.tokens.WalletToken.KUSDT.id })
             com.kachat.app.ui.navigateToTab(navController, com.kachat.app.ui.Screen.Wallet)
             // whatever was left open there makes room (iOS 345a03c3, audit 2026-12-03 L9)
             navController.popBackStack(com.kachat.app.ui.Screen.Wallet.route, inclusive = false)

@@ -58,7 +58,10 @@ class CovenantNetwork @Inject constructor(
             // the second time on a fresh connection, if nothing answered: the first may have died silently
             if (failure?.let(::gotNoAnswer) == true) nodePoolManager.refreshBroadcastConnection()
             try {
-                return@withContext nodePoolManager.getUtxosByAddressesFromNode(addresses).map { placed(it) }
+                val read = nodePoolManager.getUtxosByAddressesFromNode(addresses).map { placed(it) }
+                // a node answered, empty or not (iOS 7d3fc478 `NodeAnswerWatch`, audit 2026-12-08-2 L23)
+                com.kachat.app.services.NodeAnswerWatch.noted(nodeAnswered = true)
+                return@withContext read
             } catch (e: TimeoutCancellationException) {
                 // never a cancellation to whoever asked
                 failure = IllegalStateException(UNREACHABLE, e)
@@ -69,12 +72,43 @@ class CovenantNetwork @Inject constructor(
             }
             Log.w(TAG, "Node coin read failed: ${failure?.message}")
         }
+        // no node answered: Invites' and Kaspa Gifts' "Checking…" says so while none does (iOS 7d3fc478, audit 2026-12-08-2 L23)
+        com.kachat.app.services.NodeAnswerWatch.noted(nodeAnswered = false)
         val api = if (allowRestFallback) networkService.kaspaRestApi.value else null
         if (api == null) throw failure ?: IllegalStateException(UNREACHABLE)
         val all = addresses.chunked(4).flatMap { few ->
             coroutineScope { few.map { async { api.coldUtxosOfAddress(it) } }.awaitAll().flatten() }
         }
+        // the REST API's empty answer is no answer: with no node, an address with nothing on it and one not read look alike,
+        // so a gift or invite never reads gone, a hold never "already left", a pot never closed on it (iOS 7d3fc478
+        // `answeredByRestOnly`, audit 2026-12-08-3 L16)
+        if (all.isEmpty()) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
         UtxoMath.checkedFromNetwork(all) { it.utxoEntry.amount }
+    }
+
+    /** A coin read and whether only the REST API answered it ([fromRest]), empty or not. */
+    data class CoinRead(val coins: List<UtxoEntry>, val fromRest: Boolean)
+
+    /**
+     * [coins], saying whether only the REST API answered (iOS 7d3fc478 `getUtxosByAddressesSourced`, audit 2026-12-08-4
+     * L13). Where an empty answer decides something, read this: an empty REST answer carries no coin marked
+     * [com.kachat.app.services.UtxoData.fromRest], so the coins alone can't tell it from a node's empty answer. Throws
+     * when nothing answers.
+     */
+    suspend fun coinsSourced(addresses: List<String>): CoinRead = withContext(Dispatchers.IO) {
+        if (addresses.isEmpty()) return@withContext CoinRead(emptyList(), fromRest = false)
+        val failure = try {
+            return@withContext CoinRead(coins(addresses, allowRestFallback = false), fromRest = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+        val api = networkService.kaspaRestApi.value ?: throw failure
+        val all = addresses.chunked(4).flatMap { few ->
+            coroutineScope { few.map { async { api.coldUtxosOfAddress(it) } }.awaitAll().flatten() }
+        }
+        CoinRead(UtxoMath.checkedFromNetwork(all) { it.utxoEntry.amount }, fromRest = true)
     }
 
     private fun gotNoAnswer(e: Exception): Boolean = e.cause is TimeoutCancellationException || nodePoolManager.isTransportFailure(e)
@@ -145,6 +179,20 @@ class CovenantNetwork @Inject constructor(
             }
         }
         return null
+    }
+
+    /** Whether a node holds [txId] in its mempool (iOS `getMempoolEntry`, used by a gift request's resume since 7d3fc478,
+     *  audit 2026-12-07-2 L12); false when none could say. */
+    suspend fun inMempool(txId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            nodePoolManager.isInMempool(txId)
+        } catch (e: TimeoutCancellationException) {
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /** Which of [addresses] the chain has ever seen, lowercase; null when that couldn't be asked. */

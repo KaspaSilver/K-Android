@@ -51,11 +51,11 @@ class KaPostsSettingsViewModel @Inject constructor(
     val kaPostsCooldownEnabled: StateFlow<Boolean> =
         settings.kaPostsCooldownEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    /** Tip In as it applies: always Kaspa since kUSDT left (iOS cf8b57dd `kaPostsTipAssetInUse`). */
+    /** Tip In as it applies: the choice, or Kaspa while an instant tip is set (iOS `kaPostsTipAssetInUse`). */
     val kaPostsTipAssetInUse: StateFlow<KaPostsTipAsset> = combine(
         settings.kaPostsTipAsset, settings.kaPostsDefaultTipSompi, settings.kaPostsDefaultTipFiat,
     ) { asset, sompi, fiat -> KaPostsTipAsset.inUse(asset, sompi, fiat) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, KaPostsTipAsset.KASPA)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, KaPostsTipAsset.ASK)
 
     /** How many accounts are muted and blocked in Posts, for Settings > Chats & Posts' two rows (iOS
      *  a512e744 `PostsSettingsSections`): read here so the page doesn't start a whole Posts view model. */
@@ -79,7 +79,7 @@ class KaPostsSettingsViewModel @Inject constructor(
         settings.kaPostsDefaultTipFiat.first(),
     )
 
-    /** Tip In (no longer offered since kUSDT left, iOS cf8b57dd); anything but Kaspa turns the instant tip off. */
+    /** Tip In; anything but Kaspa turns the instant tip off. */
     fun setKaPostsTipAsset(asset: KaPostsTipAsset) = viewModelScope.launch {
         settings.setKaPostsTipAsset(asset)
         if (asset != KaPostsTipAsset.KASPA) settings.setKaPostsDefaultTipSompi(null)
@@ -92,6 +92,13 @@ class KaPostsSettingsViewModel @Inject constructor(
     fun setKaPostsNotifyComments(value: Boolean) = viewModelScope.launch { settings.setKaPostsNotifyComments(value) }
     fun setKaPostsNotifyMentions(value: Boolean) = viewModelScope.launch { settings.setKaPostsNotifyMentions(value) }
     fun setKaPostsDefaultTipSompi(value: Long?) = viewModelScope.launch { settings.setKaPostsDefaultTipSompi(value) }
+
+    /** The instant tip switched off: Tip In kept on Kaspa when it read Kaspa ([shownAsset]) with nothing saved (iOS
+     *  7612c310, audit 2026-12-08-6 L35). */
+    fun turnOffInstantTip(shownAsset: KaPostsTipAsset) = viewModelScope.launch {
+        KaPostsTipAsset.keptAfterInstantTipOff(settings.kaPostsTipAsset.first(), shownAsset)?.let { settings.setKaPostsTipAsset(it) }
+        settings.setKaPostsDefaultTipSompi(null)
+    }
     fun setKaPostsDefaultTipFiat(amount: Double, currency: String) = viewModelScope.launch { settings.setKaPostsDefaultTipFiat(amount, currency) }
     fun setKaPostsCooldownEnabled(value: Boolean) = viewModelScope.launch { settings.setKaPostsCooldownEnabled(value) }
 

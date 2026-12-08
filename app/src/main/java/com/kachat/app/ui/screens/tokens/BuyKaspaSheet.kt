@@ -7,11 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -32,21 +39,44 @@ import com.kachat.app.ui.screens.ActionSheetContainer
 import com.kachat.app.ui.screens.ActionSheetRow
 import com.kachat.app.ui.screens.IosToastHost
 import com.kachat.app.ui.theme.LocalAppColors
+import com.kachat.app.util.KaspaNetwork
 
 /**
- * A funding card's Buy as a half sheet (iOS cf8b57dd `BuyKaspaSheet`): Buy Kaspa with Crypto, and on
- * the fund button Receive Kaspa. (Buy Kaspa with Debit Card and Buy kUSDT with Debit Card were here
- * until Trestly closed, iOS cf8b57dd.) Each choice closes the sheet itself ([onDismiss] is for a
- * swipe or a tap outside).
+ * Buy Kaspa with Debit Card is offered on mainnet only: Trestly sells by card on mainnet (iOS
+ * `DebitCardBuy.isOffered`). Elsewhere Buy goes straight to crypto.
+ */
+object DebitCardBuyOffer {
+    fun isOffered(isTestnet: Boolean = KaspaNetwork.isTestnet): Boolean = !isTestnet
+}
+
+/** What Buy opens first: the chooser of crypto or debit card (mainnet), or crypto at once. */
+internal enum class BuyOpening { CHOOSER, CRYPTO }
+
+internal fun buyOpening(isTestnet: Boolean): BuyOpening =
+    if (DebitCardBuyOffer.isOffered(isTestnet)) BuyOpening.CHOOSER else BuyOpening.CRYPTO
+
+/**
+ * Buy's choices as a half sheet (iOS 5d9bb760 `BuyKaspaSheet`): Buy Kaspa with Crypto (the funding
+ * cards only), Buy Kaspa with Debit Card, Buy kUSDT with Debit Card (the Wallet's Buy), Receive
+ * Kaspa (the fund button). [debitCardSubtitle] is the card order's stage when there is one; null
+ * shows what paying by card does. Each choice closes the sheet itself ([onDismiss] is for a swipe
+ * or a tap outside). Inside a step sheet (the Wallet's Buy, [com.kachat.app.ui.screens.StepChoiceSheet])
+ * use [BuyKaspaChoices], which has no title or sheet of its own.
  */
 @Composable
 fun BuyKaspaSheet(
     onDismiss: () -> Unit,
-    /** Buy Kaspa with Crypto (ChangeNOW). */
+    /** Buy Kaspa with Crypto: the funding cards only (iOS 5d9bb760: the Wallet's Buy is cards
+     *  alone; crypto moved to its Swap). */
     onBuyWithCrypto: (() -> Unit)?,
+    /** Null where card buying isn't offered (testnet, iOS 09c9e601 `onDebitCard: nil`). */
+    onBuyWithDebitCard: (() -> Unit)?,
+    debitCardSubtitle: String?,
     /** Tap To Fund Your Chatting Address (iOS 09c9e601 `onReceive`): the Chatting Address's QR, to
      *  be paid by someone or to copy it. Null elsewhere. */
     onReceive: (() -> Unit)? = null,
+    /** Buy kUSDT with Debit Card (iOS 5d9bb760 `onKusdtCard`); null elsewhere. */
+    onBuyKusdtCard: (() -> Unit)? = null,
     /** The sheet's title; null is "Buy Kaspa". */
     title: String? = null,
 ) {
@@ -55,26 +85,66 @@ fun BuyKaspaSheet(
         subtitle = null,
         onDismiss = onDismiss,
     ) {
-        BuyKaspaChoices(onBuyWithCrypto = onBuyWithCrypto, onReceive = onReceive)
+        BuyKaspaChoices(
+            onBuyWithCrypto = onBuyWithCrypto,
+            onBuyWithDebitCard = onBuyWithDebitCard,
+            debitCardSubtitle = debitCardSubtitle,
+            onReceive = onReceive,
+            onBuyKusdtCard = onBuyKusdtCard,
+        )
     }
 }
 
-/** Buy's rows alone (iOS cf8b57dd `BuyKaspaSheet(showsTitle: false)`), for a sheet that has its own
- *  title and margins: Buy Kaspa with Crypto and Receive Kaspa, where offered. */
+/**
+ * Buy's rows alone (iOS 5d9bb760 `BuyKaspaSheet(showsTitle: false)`), for a sheet that has its own
+ * title and margins: the Wallet's Buy step sheet ("What do you want to buy?") offers Buy Kaspa with
+ * Debit Card and Buy kUSDT with Debit Card. With nothing to offer (testnet: card buying is mainnet
+ * only) it says so.
+ */
 @Composable
 fun BuyKaspaChoices(
     onBuyWithCrypto: (() -> Unit)? = null,
+    onBuyWithDebitCard: (() -> Unit)?,
+    debitCardSubtitle: String?,
     onReceive: (() -> Unit)? = null,
+    onBuyKusdtCard: (() -> Unit)? = null,
 ) {
+    val colors = LocalAppColors.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         // the Kaspa logo, not Bitcoin's (iOS 09c9e601): it's Kaspa you're buying
         if (onBuyWithCrypto != null) {
             ActionSheetRow(
                 icon = painterResource(R.drawable.ic_kaspa_logo),
                 title = stringResource(R.string.buysell_buy_with_crypto),
-                // no kUSDT in the example since Trestly closed (iOS cf8b57dd)
-                subtitle = stringResource(R.string.swapcf8b_buy_with_crypto_sub),
+                subtitle = stringResource(R.string.buysell_buy_with_crypto_sub),
                 onClick = onBuyWithCrypto,
+            )
+        }
+        if (onBuyWithDebitCard != null) {
+            val subtitle = debitCardSubtitle ?: stringResource(R.string.buysell_debit_card_sub)
+            if (onBuyWithCrypto == null) {
+                // the Kaspa logo when crypto isn't beside it (iOS 5d9bb760)
+                ActionSheetRow(
+                    icon = painterResource(R.drawable.ic_kaspa_logo),
+                    title = stringResource(R.string.buysell_buy_with_debit_card),
+                    subtitle = subtitle,
+                    onClick = onBuyWithDebitCard,
+                )
+            } else {
+                ActionSheetRow(
+                    icon = Icons.Outlined.CreditCard,
+                    title = stringResource(R.string.buysell_buy_with_debit_card),
+                    subtitle = subtitle,
+                    onClick = onBuyWithDebitCard,
+                )
+            }
+        }
+        if (onBuyKusdtCard != null) {
+            ActionSheetRow(
+                icon = rememberKusdtLogoPainter(),
+                title = stringResource(R.string.wallet_buy_kusdt_card),
+                subtitle = stringResource(R.string.buy7dc_pay_with_debit_card_sub),
+                onClick = onBuyKusdtCard,
             )
         }
         if (onReceive != null) {
@@ -84,6 +154,55 @@ fun BuyKaspaChoices(
                 subtitle = stringResource(R.string.fund09c_receive_kaspa_sub),
                 onClick = onReceive,
             )
+        }
+        if (onBuyWithCrypto == null && onBuyWithDebitCard == null && onBuyKusdtCard == null && onReceive == null) {
+            Text(
+                stringResource(R.string.wallet_card_mainnet_only),
+                color = colors.textSecondary,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+/** kUSDT's logo ([TokenIcon]: the USDT mark on USDT green, the small Kaspa logo at its corner) as
+ *  a painter, for an action row's icon (iOS 09c9e601 `BuyKaspaSheet.kusdtLogo`). */
+@Composable
+internal fun rememberKusdtLogoPainter(): androidx.compose.ui.graphics.painter.Painter {
+    val kaspa = painterResource(R.drawable.ic_kaspa_logo)
+    val ring = LocalAppColors.current.background
+    return remember(kaspa, ring) { KusdtLogoPainter(kaspa, ring) }
+}
+
+private class KusdtLogoPainter(
+    private val kaspa: androidx.compose.ui.graphics.painter.Painter,
+    private val ring: androidx.compose.ui.graphics.Color,
+) : androidx.compose.ui.graphics.painter.Painter() {
+    override val intrinsicSize: androidx.compose.ui.geometry.Size get() = androidx.compose.ui.geometry.Size.Unspecified
+
+    override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() {
+        val w = size.width
+        val h = size.height
+        val white = androidx.compose.ui.graphics.Color.White
+        drawCircle(TokenIconGreen, radius = minOf(w, h) / 2f, center = androidx.compose.ui.geometry.Offset(w / 2f, h / 2f))
+        // the bar, the stem through the ring and below it, and the ring (as TokenIcon draws them)
+        drawRect(white, topLeft = androidx.compose.ui.geometry.Offset(w * 0.23f, h * 0.24f), size = androidx.compose.ui.geometry.Size(w * 0.54f, h * 0.13f))
+        drawRect(white, topLeft = androidx.compose.ui.geometry.Offset(w * 0.425f, h * 0.37f), size = androidx.compose.ui.geometry.Size(w * 0.15f, h * 0.42f))
+        drawOval(
+            white,
+            topLeft = androidx.compose.ui.geometry.Offset(w * 0.17f, h * 0.415f),
+            size = androidx.compose.ui.geometry.Size(w * 0.66f, h * 0.17f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.05f),
+        )
+        // the small Kaspa logo at the corner, ringed in the background
+        val badge = w * 0.38f
+        val left = w - badge + w * 0.06f
+        val top = h - badge + h * 0.06f
+        drawCircle(ring, radius = badge / 2f + w * 0.04f, center = androidx.compose.ui.geometry.Offset(left + badge / 2f, top + badge / 2f))
+        translate(left, top) {
+            with(kaspa) { draw(androidx.compose.ui.geometry.Size(badge, badge)) }
         }
     }
 }
@@ -116,16 +235,27 @@ object BuyKaspaFlowPresence {
 class BuyKaspaFlowState {
     internal var showSheet by mutableStateOf(false)
     internal var swapStart by mutableStateOf<SwapStart?>(null)
+    /** The debit card's own flow is showing (iOS `buyKaspaCover`). */
+    internal var debitCardOpen by mutableStateOf(false)
+    /** The order the debit card's flow opens on (one still on its way), null for a new one. */
+    internal var debitCardResume by mutableStateOf<com.kachat.app.services.tokens.CardBuy?>(null)
     /** Receive Kaspa's Chatting Address QR (iOS 09c9e601 `showChattingQR`). */
     internal var chattingQrOpen by mutableStateOf(false)
 
-    val isOpen: Boolean get() = showSheet || swapStart != null || chattingQrOpen
+    val isOpen: Boolean get() = showSheet || swapStart != null || debitCardOpen || chattingQrOpen
 
-    /** Straight to Buy Kaspa with Crypto; [offersReceive] (the fund button, iOS 09c9e601): the half
-     *  sheet, as it also offers Receive Kaspa (iOS cf8b57dd `BuyKaspaFlow`: the debit card's chooser
-     *  on mainnet went with Trestly). */
-    fun open(offersReceive: Boolean = false) {
-        if (offersReceive) showSheet = true else swapStart = SwapStart.BUY
+    /** The chooser on mainnet, straight to Buy Kaspa with Crypto elsewhere (iOS `BuyKaspaFlow`).
+     *  [offersReceive] (the fund button, iOS 09c9e601): the chooser on every network, as it also
+     *  offers Receive Kaspa. */
+    fun open(isTestnet: Boolean = KaspaNetwork.isTestnet, offersReceive: Boolean = false) {
+        if (offersReceive) {
+            showSheet = true
+            return
+        }
+        when (buyOpening(isTestnet)) {
+            BuyOpening.CHOOSER -> showSheet = true
+            BuyOpening.CRYPTO -> swapStart = SwapStart.BUY
+        }
     }
 }
 
@@ -133,12 +263,11 @@ class BuyKaspaFlowState {
 fun rememberBuyKaspaFlowState(): BuyKaspaFlowState = remember { BuyKaspaFlowState() }
 
 /**
- * Buy Kaspa from a chat's "Fund your chatting address" card (iOS cf8b57dd `BuyKaspaFlow`,
- * `.buyKaspaFlow(isPresented:toChatting:offersReceive:)`): straight to Buy Kaspa with Crypto, or a
- * half sheet of it and Receive Kaspa when that's offered too, and the screens each opens, full
- * screen in their own window (the card sits inside a chat's composer). [toChatting]: bought Kaspa
- * is set to land on the Chatting Address. Holds [BuyKaspaFlowPresence] while anything of it shows.
- * (Buy Kaspa with Debit Card was offered here until Trestly closed, iOS cf8b57dd.)
+ * Buy Kaspa from a chat's "Fund your chatting address" card (iOS 824a30bb `BuyKaspaFlow`,
+ * `.buyKaspaFlow(isPresented:toChatting:)`): the half sheet of Buy Kaspa with Crypto or with Debit
+ * Card on mainnet, straight to crypto elsewhere, and the screens each opens, full screen in their
+ * own window (the card sits inside a chat's composer). [toChatting]: bought Kaspa is set to land on
+ * the Chatting Address. Holds [BuyKaspaFlowPresence] while anything of it shows.
  */
 @Composable
 fun BuyKaspaFlow(
@@ -148,6 +277,13 @@ fun BuyKaspaFlow(
     offersReceive: Boolean = false,
 ) {
     BuyKaspaFlowPresence.Hold(state.isOpen)
+    val tracker = rememberCardBuyTracker()
+    val swapService = androidx.hilt.navigation.compose.hiltViewModel<com.kachat.app.viewmodels.SwapViewModel>().service
+    val followedBuy by tracker.buy.collectAsState()
+    val openSwapForm: (com.kachat.app.services.tokens.TrestlyTarget, Long) -> Unit = { target, units ->
+        swapService.prepareKusdtSell(target, units)
+        state.swapStart = SwapStart.FORM
+    }
     if (state.showSheet) {
         BuyKaspaSheet(
             onDismiss = { state.showSheet = false },
@@ -155,6 +291,17 @@ fun BuyKaspaFlow(
                 state.showSheet = false
                 state.swapStart = SwapStart.BUY
             },
+            onBuyWithDebitCard = if (DebitCardBuyOffer.isOffered()) {
+                {
+                    state.showSheet = false
+                    DebitCardBuy.open(tracker, openSwap = openSwapForm, openPage = { resume ->
+                        state.debitCardResume = resume
+                        state.debitCardOpen = true
+                    })
+                }
+            } else null,
+            // a Buy Kaspa order's stage only (iOS 46bde0ad, audit 2026-12-01-2 L7)
+            debitCardSubtitle = DebitCardBuy.kaspaOrderLine(followedBuy),
             onReceive = if (offersReceive) {
                 {
                     state.showSheet = false
@@ -180,6 +327,20 @@ fun BuyKaspaFlow(
     state.swapStart?.let { start ->
         FullScreenCoverDialog(onDismiss = { state.swapStart = null }) {
             SwapScreen(start = start, onDone = { state.swapStart = null }, buyToChatting = toChatting)
+        }
+    }
+    if (state.debitCardOpen) {
+        FullScreenCoverDialog(onDismiss = { state.debitCardOpen = false }) {
+            BuyKaspaScreen(
+                resume = state.debitCardResume,
+                onClose = { state.debitCardOpen = false },
+                // the kUSDT landed: Buy Kaspa with it takes the page's place
+                onSwapToKaspa = { target, units ->
+                    state.debitCardOpen = false
+                    openSwapForm(target, units)
+                },
+                preferChatting = toChatting,
+            )
         }
     }
 }

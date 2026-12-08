@@ -223,7 +223,8 @@ internal object WaitingPeriodDecisions {
         if (spend != null) {
             val went = spend.outputs.firstOrNull()?.scriptPublicKeyAddress?.lowercase()
             val end = if (went == hold.to) WaitingPeriodHold.End.SENT else WaitingPeriodHold.End.CANCELLED
-            return Fate.Ended(end, spend.transactionId.lowercase(), spend.blockTime ?: now)
+            // a 0 block time is now, never 1970 (iOS 7612c310, audit 2026-12-08-6 M8)
+            return Fate.Ended(end, spend.transactionId.lowercase(), GiftRequestGifts.whenMs(spend.blockTime, spend.acceptingBlockTime, now))
         }
         // nor did any node ever show it (one that did, and a history that's behind, is still a send: iOS 77cb89a5)
         val neverThere = hold.score == null && history.size < SETTLE_TRANSACTIONS && history.none { it.transactionId.equals(hold.txId, ignoreCase = true) } &&
@@ -259,8 +260,9 @@ internal object WaitingPeriodDecisions {
             if (!output.scriptPublicKeyAddress.equals(holdAddress, ignoreCase = true)) continue
             holds += WaitingPeriodHold(
                 txId = txId, wait = rule.wait, index = rule.index, address = holdAddress, to = to, sompi = output.amount,
-                // when it was really started, not when it's found (iOS audit 2026-12-04 L3)
-                startedAt = tx.blockTime ?: now,
+                // when it was really started, not when it's found (iOS audit 2026-12-04 L3); a 0 block time is now, never
+                // 1970: dated 1970 it read as already over and never warned (iOS 7612c310, audit 2026-12-08-6 M8)
+                startedAt = GiftRequestGifts.whenMs(tx.blockTime, tx.acceptingBlockTime, now),
             )
         }
         return Reading(received, spent, holds)

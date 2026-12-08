@@ -57,7 +57,8 @@ class PublicChatUnreadBadge @Inject constructor(
             Triple(channels, read, viewing)
         }.flatMapLatest { (channels, read, viewing) ->
             val me = repository.myAddress()
-            val rooms = channels.filter { it.channelName !in FeaturedBroadcastChannels.SERVICE_CHANNELS }
+            // every machinery room (iOS 7d3fc478 `isReservedRoom`, audit 2026-12-07-4 L24)
+            val rooms = channels.filter { !FeaturedBroadcastChannels.isReservedRoom(it.channelName) }
             if (rooms.isEmpty()) {
                 flowOf(emptyList())
             } else {

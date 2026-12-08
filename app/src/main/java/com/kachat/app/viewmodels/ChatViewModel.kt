@@ -450,17 +450,50 @@ class ChatViewModel @Inject constructor(
         chatRepository.chatRequestStateFlow(),
     ) { contacts, stats, state ->
         val statsByContact = stats.associateBy { it.contactId }
-        contacts.filter { contact ->
+        fun rule(contact: ContactEntity, onlyLocalRows: Boolean): Boolean {
             val s = statsByContact[contact.id]
-            com.kachat.app.repository.ChatRequestStore.isMessageRequest(
+            return com.kachat.app.repository.ChatRequestStore.isMessageRequest(
                 contactId = contact.id,
                 contactAddedAt = contact.addedAt,
                 myAddress = contact.walletAddress,
                 state = state,
                 firstMessageAt = s?.firstAt,
                 anySent = (s?.anySent ?: 0) > 0,
+                onlyLocalRows = onlyLocalRows,
             )
-        }.map { it.id }.toSet()
+        }
+        val byDate = contacts.filter { rule(it, onlyLocalRows = false) }.map { it.id }.toSet()
+        // a chat of only K's own rows (gift requests, gift and invite notes) is a request whatever their dates (iOS
+        // 7d3fc478, audit 2026-12-07-2 M2): asked of the store only for chats the dates alone don't make one
+        val maybe = contacts.filter { it.id !in byDate && rule(it, onlyLocalRows = true) }
+        val localOnly = maybe.groupBy { it.walletAddress }.flatMap { (wallet, list) ->
+            runCatching { chatRepository.onlyLocalRowChats(list.map { it.id }, wallet) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(emptySet())
+        }
+        // the rest dated by what came from them, never K's own rows, which a restore files with their old dates: a request
+        // followed by "did you get it?" is still a request (iOS 7d3fc478, audit 2026-12-07-3 M4). Leaving K's rows out can
+        // only make a chat's start later, so only these can change.
+        val rest = maybe.filter { it.id !in localOnly }
+        val byOwnDate = rest.groupBy { it.walletAddress }.flatMap { (wallet, list) ->
+            val local = com.kachat.app.services.covenants.GiftRequestChat.storedIds(appContext, wallet)
+            if (local.isEmpty()) return@flatMap emptyList<String>()
+            list.filter { contact ->
+                val firstOwnAt = runCatching { chatRepository.earliestNotLocalAt(contact.id, wallet, local) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .getOrNull() ?: return@filter false
+                val s = statsByContact[contact.id]
+                com.kachat.app.repository.ChatRequestStore.isMessageRequest(
+                    contactId = contact.id,
+                    contactAddedAt = contact.addedAt,
+                    myAddress = contact.walletAddress,
+                    state = state,
+                    firstMessageAt = firstOwnAt,
+                    anySent = (s?.anySent ?: 0) > 0,
+                )
+            }.map { it.id }
+        }
+        byDate + localOnly + byOwnDate
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     /** The chat list: not blocked, and not a Message Request (those sit behind the list's
@@ -528,7 +561,9 @@ class ChatViewModel @Inject constructor(
         messageRequestIds,
         com.kachat.app.services.WhoCanMessage.flow(appContext),
         com.kachat.app.services.kachatnames.KachatNamesRegistry.identityRevision,
-    ) { all, requests, choice, _ ->
+        // a request ignored or gifted changes which are shown (iOS 7d3fc478, audit 2026-12-07-3 L9)
+        chatRepository.giftRequestChanges(),
+    ) { all, requests, choice, _, _ ->
         val who = choice ?: com.kachat.app.services.WhoCanMessage.ANYONE
         all.filter { convo ->
             convo.contact.id in requests && (!com.kachat.app.services.WhoCanMessage.hidesRequest(
@@ -545,6 +580,10 @@ class ChatViewModel @Inject constructor(
     /** Accept: the chat joins the chat list. Nothing is sent on chain. */
     /** The chat holding the row [txId], null for none (iOS 46d49917). */
     suspend fun chatHoldingRow(txId: String): String? = chatRepository.chatHoldingRow(txId)
+
+    /** Whoever opened a gift or invite: their chat once its row is in (iOS 7d3fc478, audit 2026-12-07-2 M1). */
+    suspend fun giftOpenersChat(txId: String?, opener: String?): com.kachat.app.repository.ChatRepository.OpenersChat =
+        chatRepository.giftOpenersChat(txId, opener)
 
     fun acceptChat(contactId: String) {
         viewModelScope.launch { chatRepository.acceptChat(contactId) }
@@ -960,7 +999,49 @@ class ChatViewModel @Inject constructor(
         if (_editingMessage.value?.contactId == contactId) _editingMessage.value = null
         if (_pendingPhotoUri.value != null && ownsPendingPhoto(contactId)) cancelPendingPhoto()
         if (feeRateOverrideOwner == ConversationOwnership.contact(contactId)) setFeeRateOverride(null)
+        // its kUSDT card goes with it, as the iPhone's chat screen takes it along (iOS 7d3fc478)
+        _stagedTokens.update { it - contactId.lowercase() }
+        // a gift link still held for it goes after its draft (iOS 7d3fc478)
+        pendingGiftLink?.let { (chat, url) ->
+            if (chat == contactId) {
+                pendingGiftLink = null
+                appendToDraft(chat, url)
+            }
+        }
     }
+
+    /** kUSDT built in a 1:1 chat's Send > kUSDT, waiting in that chat's composer as a card; the
+     *  Send arrow sends it (iOS 7d3fc478 `stagedToken`, owner 2026-12-08). One per chat, by its
+     *  address lowercased: staging in one chat never replaces another's, a lost answer's above all
+     *  (iOS 7612c310 `stagedTokens`, audit 2026-12-08-6 L2). */
+    private val _stagedTokens = MutableStateFlow<Map<String, com.kachat.app.util.StagedTokenSend>>(emptyMap())
+    val stagedTokens: StateFlow<Map<String, com.kachat.app.util.StagedTokenSend>> = _stagedTokens.asStateFlow()
+
+    /** [staged] in its chat's place; false (nothing staged) when that chat's card waits to be
+     *  resent (its answer was lost). */
+    fun stageToken(staged: com.kachat.app.util.StagedTokenSend): Boolean {
+        var placed = false
+        _stagedTokens.update { all ->
+            com.kachat.app.util.ChatStaging.staging(all, staged)?.also { placed = true } ?: all.also { placed = false }
+        }
+        return placed
+    }
+
+    /** Changes the staged kUSDT that is still the transaction [txid] (a newer card is never
+     *  touched by an older send's answer); a null change takes it away. */
+    fun updateStagedToken(txid: String, change: (com.kachat.app.util.StagedTokenSend) -> com.kachat.app.util.StagedTokenSend?) {
+        _stagedTokens.update { com.kachat.app.util.ChatStaging.updating(it, txid, change) }
+    }
+
+    /** The card's X, or [txid] sent: that staged kUSDT goes. */
+    fun clearStagedToken(txid: String) {
+        updateStagedToken(txid) { null }
+    }
+
+    /** The composer's text is a staged payment's memo, not a message: it isn't saved as the chat's
+     *  draft while so (iOS 7d3fc478, audit 2026-12-08 M9). */
+    @Volatile
+    var composerTextIsMemo = false
 
     /** [clearContactComposer] for the group thread [groupId]. */
     fun clearGroupComposer(groupId: String) {
@@ -980,6 +1061,8 @@ class ChatViewModel @Inject constructor(
         if (_pendingPhotoUri.value != null) cancelPendingPhoto()
         if (_groupPendingPhotoUri.value != null) cancelGroupPendingPhoto()
         setFeeRateOverride(null)
+        // the last account's kUSDT cards (iOS 7d3fc478)
+        _stagedTokens.value = emptyMap()
     }
 
     /** Recording, then "Encoding…", then "Audio ready" with a preview until Send or the trash
@@ -1805,6 +1888,8 @@ class ChatViewModel @Inject constructor(
     fun setMessageText(text: String, fromTyping: Boolean = false) {
         _messageText.value = text
         if (!fromTyping) _feePreviewForce.value++
+        // a staged payment's memo is never the chat's draft (iOS 7d3fc478, audit 2026-12-08 M9)
+        if (composerTextIsMemo) return
         activeDraftKey?.let { key ->
             // An unfinished edit's text isn't a message to send: never kept as a draft (iOS 7d1617b9,
             // audit 2026-12-04 H2).
@@ -1847,6 +1932,75 @@ class ChatViewModel @Inject constructor(
             _messageText.value = text
             _feePreviewForce.value++
         }
+    }
+
+    /** A gift's link for [contactId] (iOS 7d3fc478 `placeGiftLink`): after its saved draft, on a
+     *  line of its own - for a chat that isn't the one on screen any more. */
+    fun appendToDraft(contactId: String, link: String) {
+        val draft = draftStore.draft(contactId)
+        // once (iOS 7612c310 `ChatGiftLinkHold.appendToDraft`)
+        if (draft.contains(link)) return
+        draftStore.setDraft(contactId, com.kachat.app.util.ChatStaging.appendLink(draft, link))
+    }
+
+    /** A gift's link that came while its chat's composer held something else (a staged payment, a kUSDT card, an edit):
+     *  added once it's free, never as a memo or into an edit (iOS 7d3fc478, audit 2026-12-08-5 M3). */
+    private var pendingGiftLink: Pair<String, String>? = null
+
+    /**
+     * A chat's Send > Kaspa Gift went (iOS 7d3fc478 `placeGiftLink`): its link into [contactId]'s message field when that
+     * chat is the one on screen and its composer is free, held until it is ([placePendingGiftLink]) when it isn't, or
+     * after the chat's saved draft when another chat (or none) shows.
+     */
+    fun placeGiftLink(contactId: String, url: String): Boolean {
+        if (activeDraftKey != contactId) {
+            // another chat on screen: the toast says where the link went (iOS 7612c310, audit 2026-12-08-6 L5)
+            val says = com.kachat.app.util.ChatStaging.saysLinkWentToItsChat(activeDraftKey, contactId)
+            appendToDraft(contactId, url)
+            return says
+        }
+        if (composerHoldsGiftLink(contactId)) {
+            pendingGiftLink = contactId to url
+            return false
+        }
+        setMessageText(com.kachat.app.util.ChatStaging.appendLink(_messageText.value, url))
+        return false
+    }
+
+    /** The 1:1 composer on screen has a Send waiting for its speed's estimate, with the text it was tapped with: a gift
+     *  link waits for it (iOS 7612c310, audit 2026-12-08-6 L9). Set by the chat screen. */
+    @Volatile
+    var composerSendWaitsForEstimate = false
+
+    /** Whether [contactId]'s composer is busy for a gift link (a staged payment's memo, a kUSDT card, an edit, a waiting
+     *  Send). */
+    private fun composerHoldsGiftLink(contactId: String): Boolean =
+        com.kachat.app.util.ChatStaging.holdsGiftLink(
+            isMemo = composerTextIsMemo,
+            editing = _editingMessage.value?.contactId == contactId,
+            cardHere = com.kachat.app.util.ChatStaging.here(_stagedTokens.value, contactId) != null,
+            sendWaitsForEstimate = composerSendWaitsForEstimate,
+        )
+
+    /** A held gift link, once [contactId]'s composer is free; another chat's goes after that chat's draft. */
+    fun placePendingGiftLink(contactId: String) {
+        val (chat, url) = pendingGiftLink ?: return
+        if (chat != contactId) {
+            if (activeDraftKey != chat) {
+                pendingGiftLink = null
+                appendToDraft(chat, url)
+            }
+            return
+        }
+        if (composerHoldsGiftLink(contactId)) return
+        pendingGiftLink = null
+        placeGiftLink(chat, url)
+    }
+
+    /** Saves [text] as [contactId]'s draft (a staged payment's memo turned back into a message,
+     *  iOS audit 2026-12-08-2 L10), or clears it. */
+    fun saveContactDraft(contactId: String, text: String) {
+        draftStore.setDraft(contactId, text)
     }
 
     /** A group's saved draft, and saving it - see [com.kachat.app.services.DraftStore]. An unfinished
@@ -2465,13 +2619,14 @@ class ChatViewModel @Inject constructor(
 
     /** The group composer's send. [onNotSealed]: it was never sealed, so never sent or kept - the
      *  composer can have the text back (iOS f5def5c8 `NotSealedError`, audit 2026-12-05 L9). */
-    fun sendGroupMessage(text: String, groupId: String, onNotSealed: () -> Unit = {}, onError: (String) -> Unit = {}) {
+    fun sendGroupMessage(text: String, groupId: String, onNotSealed: () -> Unit = {}, onError: (String) -> Unit = {}, feeScale: Double = 1.0) {
         // Only a reply started in this group: another group's never wraps this text.
         val reply = takeGroupReply(groupId)
         // The fee pill's custom fee pays for this text and is used up by it, as in 1:1 (iOS
         // GroupChatDetailView `sendGroupMessage(feeOverride:)`), capped when it was set
-        // (MessageFeeLimit). Only this group's.
-        val feeRate = takeFeeRateOverride(ConversationOwnership.group(groupId))
+        // (MessageFeeLimit). Only this group's. Else its speed, priced from the sealed message
+        // when it goes (iOS 7d3fc478 `feeScale`, audit 2026-12-08 M6).
+        val feeRate = takeFeeRateOverride(ConversationOwnership.group(groupId)) ?: com.kachat.app.util.FeeSpeed.rate(feeScale)
         viewModelScope.launch {
             try {
                 groupRepository.sendGroupMessage(groupPayload(text, reply), groupId, feeRateOverride = feeRate)
@@ -2856,12 +3011,30 @@ class ChatViewModel @Inject constructor(
 
     /** The composer's send: with the reply started in this chat and the fee pill's custom fee. A
      *  failure raises the chat's "Failed to Send" alert, as on iOS. */
-    fun sendComposerMessage(contactId: String, text: String) {
+    fun sendComposerMessage(contactId: String, text: String, feeScale: Double = 1.0) {
         if (text.isEmpty()) return
         val reply = takeReply(contactId)
-        val feeRate = takeFeeRateOverride(ConversationOwnership.contact(contactId))
-        viewModelScope.launch { sendMessageAwait(contactId, text, sendFailureAlert(contactId), replyTo = reply, feeRate = feeRate) }
+        // a typed fee, else the text's speed: the network's rate times it, priced from the message it builds (iOS 7d3fc478
+        // `sendShownMessage(feeScale:)`, audit 2026-12-08 M6)
+        val feeRate = takeFeeRateOverride(ConversationOwnership.contact(contactId)) ?: com.kachat.app.util.FeeSpeed.rate(feeScale)
+        // texts go out in the order sent: each one's submit waits for the one before it in this chat (iOS 7d3fc478, audit
+        // 2026-12-08-3 M4); its bubble shows at once
+        val key = contactId.lowercase()
+        val before = composerSendChains[key]
+        val job = viewModelScope.launch {
+            sendMessageAwait(contactId, text, sendFailureAlert(contactId), replyTo = reply, feeRate = feeRate, after = before)
+        }
+        composerSendChains[key] = job
+        job.invokeOnCompletion { composerSendChains.remove(key, job) }
     }
+
+    /** Each chat's last composer text send, for [sendComposerMessage]'s order (audit 2026-12-08-3 M4). */
+    private val composerSendChains = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /** The fee rate (typed, or a speed's) each 1:1 send's first try went with, by its pending row, so
+     *  Retry and a part's retry go with it (iOS 7d3fc478 `OutgoingMessageFees`, audit 2026-12-08-2 M2,
+     *  -3 L2/L3). Forgotten once it went. */
+    private val retryFeeRates = com.kachat.app.util.RetryFeeMemory()
 
     /**
      * The actual 1:1 send, awaitable and reporting success — [sendMessage] and [sendComposerMessage]
@@ -2880,6 +3053,9 @@ class ChatViewModel @Inject constructor(
         feeRate: Long? = null,
         /** The account it was sent from, where something slow came first ([sendingAccount]). */
         owner: String? = null,
+        /** The send before it in this chat: this one's submit waits for it, so texts land in the order sent (iOS
+         *  7d3fc478, audit 2026-12-08-3 M4). */
+        after: Job? = null,
     ): Boolean {
         if (text.isEmpty()) return false
         if (wasSentFromOtherAccount(owner, onError)) return false
@@ -2916,11 +3092,17 @@ class ChatViewModel @Inject constructor(
                         deliveryStatus = "pending"
                     )
                 )
+                // its fee or speed kept by its row before it queues, for Retry (iOS 7d3fc478 `OutgoingMessageFees`, audit
+                // 2026-12-08-2 M2, -4 L14)
+                retryFeeRates.remember(feeRate, pendingId)
 
                 // Encrypt + self-stash the message. Sending a message NEVER sends a handshake —
                 // handshakes are only ever sent by an explicit user tap (sendHandshakeToNewContact).
+                // The text before it first, sent or failed (audit 2026-12-08-3 M4).
+                after?.join()
                 refuseIfAccountChanged(myAddress)
                 val result = walletService.sendKasiaMessage(contactId, payload, feeRateOverride = feeRate, owner = myAddress)
+                retryFeeRates.forget(pendingId)
 
                 // Merge-aware finalize: if a backup mirror import inserted the txId row first,
                 // this merges into it (never a second copy) and always removes the placeholder.
@@ -2945,6 +3127,7 @@ class ChatViewModel @Inject constructor(
                 // transaction's own id and shows Not confirmed until its delivered copy arrives
                 // (iOS d23e6f7a markSendUnconfirmed).
                 Log.w("ChatViewModel", "Message send outcome unknown: marked not confirmed")
+                retryFeeRates.forget(pendingId)
                 finalizeUnconfirmedSend(pendingId, unknown.txId, rowOwner)
                 onError?.invoke(UserFacingError.message(unknown, "Failed to send"))
                 return false
@@ -3265,8 +3448,10 @@ class ChatViewModel @Inject constructor(
     /** Play or pause the ready note's preview. */
     fun toggleVoicePreview() = voiceComposer.togglePreview()
 
-    /** Sends the ready note: its parts on chain, or its upload's link via Nextcloud. */
-    fun sendRecordedVoice(contactId: String) {
+    /** Sends the ready note: its parts on chain, or its upload's link via Nextcloud. [feeScale]: the
+     *  speed picked in the fee panel (iOS 7d3fc478 `voiceFeeScale`): every part pays its own fee
+     *  times it. */
+    fun sendRecordedVoice(contactId: String, feeScale: Double = 1.0) {
         // Only a note recorded in this chat: one started in another never goes here.
         if (voiceContactId != contactId) {
             if (_voiceRecordingState.value.isActive) cancelVoiceRecording()
@@ -3275,7 +3460,7 @@ class ChatViewModel @Inject constructor(
         val viaNextcloud = _voiceRecordingState.value.viaNextcloud
         val ready = voiceComposer.take() ?: return
         _nextcloudVoiceRequested.value = false
-        sendVoiceMessage(contactId, ready, viaNextcloud)
+        sendVoiceMessage(contactId, ready, viaNextcloud, com.kachat.app.util.FeeSpeed.rate(feeScale))
     }
 
     /** The trash: throws the note away at any stage. */
@@ -3331,20 +3516,22 @@ class ChatViewModel @Inject constructor(
      *  uploads to the server and the group message is just the public share link; an upload or
      *  share failure falls back to the file on chain when one transaction carries it, with a
      *  toast so the sender knows. */
-    fun sendRecordedGroupVoice(groupId: String) {
+    fun sendRecordedGroupVoice(groupId: String, feeScale: Double = 1.0) {
         val viaNextcloud = _groupVoiceRecordingState.value.viaNextcloud
         val ready = groupVoiceComposer.take() ?: return
         _groupNextcloudVoiceRequested.value = false
         val owner = sendingAccount()
         val reply = takeGroupReply(groupId)
+        // the speed picked in the fee panel (iOS 7d3fc478 `voiceFeeScale`)
+        val feeRate = com.kachat.app.util.FeeSpeed.rate(feeScale)
         if (ready is VoiceNoteComposer.Ready.OnChain) {
             viewModelScope.launch {
                 try {
                     if (ready.parts.size > 1) {
-                        groupRepository.sendGroupMediaParts(ready.parts, groupId, mimeType = "audio/webm", owner = owner)
+                        groupRepository.sendGroupMediaParts(ready.parts, groupId, mimeType = "audio/webm", owner = owner, feeRateOverride = feeRate)
                     } else {
                         val only = ready.parts.first()
-                        groupRepository.sendGroupAudio(only, groupId, owner = owner) { groupMediaPayload(it, reply, only) }
+                        groupRepository.sendGroupAudio(only, groupId, owner = owner, feeRateOverride = feeRate) { groupMediaPayload(it, reply, only) }
                     }
                 } catch (e: Exception) {
                     Log.e("ChatViewModel", "Error sending group voice message", e)
@@ -3368,7 +3555,8 @@ class ChatViewModel @Inject constructor(
                         }
                         // The recorder already names files voice_<timestamp>.webm — keep that name.
                         val url = nextcloudService.uploadMediaAndShare(bytes, file.name, mimeType)
-                        groupRepository.sendGroupMessage(groupPayload(url, reply), groupId, owner = owner)
+                        // the link at the speed; the on-chain fallback at Normal (audit 2026-12-08-2 L1)
+                        groupRepository.sendGroupMessage(groupPayload(url, reply), groupId, feeRateOverride = feeRate, owner = owner)
                         return@launch
                     } catch (e: com.kachat.app.repository.GroupSendAccountChangedException) {
                         throw e
@@ -3431,8 +3619,11 @@ class ChatViewModel @Inject constructor(
         groupId: String,
         tier: com.kachat.app.util.PhotoTier = com.kachat.app.util.PhotoTier.LOW,
         onError: (String) -> Unit = { com.kachat.app.ui.screens.IosToasts.error(it) },
+        /** On chain, the speed its fee pill shows (iOS 7d3fc478 `photoFeeScale`); a Nextcloud link goes at Normal. */
+        feeScale: Double = 1.0,
     ) {
         val uri = _groupPendingPhotoUri.value?.takeIf { groupPendingPhotoBelongsTo(groupId) } ?: return
+        val photoFeeRate = com.kachat.app.util.FeeSpeed.rate(feeScale)
         val staged = groupNextcloudStager.staged.value
         // The send button spins until the share link is back.
         if (staged?.isUploading == true) return
@@ -3462,7 +3653,7 @@ class ChatViewModel @Inject constructor(
                 try {
                     groupRepository.sendGroupImage(
                         bytes, groupId, fileName = com.kachat.app.util.GifPrep.FILE_NAME, mimeType = com.kachat.app.util.GifPrep.MIME_TYPE,
-                        owner = owner,
+                        owner = owner, feeRateOverride = photoFeeRate,
                     ) { groupMediaPayload(it, reply, bytes) }
                 } catch (e: Exception) {
                     Log.e("ChatViewModel", "Error sending a group GIF", e)
@@ -3489,7 +3680,7 @@ class ChatViewModel @Inject constructor(
                 // photo (GroupRepository.sendGroupImage).
                 val bytes = groupPhotoTierPrep.dataFor(uri, tier)
                 groupPhotoTierPrep.clear()
-                groupRepository.sendGroupImage(bytes, groupId, fileName = "photo.jpg", mimeType = "image/jpeg", owner = owner) { groupMediaPayload(it, reply, bytes) }
+                groupRepository.sendGroupImage(bytes, groupId, fileName = "photo.jpg", mimeType = "image/jpeg", owner = owner, feeRateOverride = photoFeeRate) { groupMediaPayload(it, reply, bytes) }
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error sending group photo message", e)
                 onError(UserFacingError.message(e, "Failed to send"))
@@ -3504,9 +3695,15 @@ class ChatViewModel @Inject constructor(
      *  the chat message is just that link - the recipient's link preview renders it as a photo or
      *  video bubble. A photo whose upload failed goes on chain at [tier] (iOS 7c5c22e3: the quality
      *  sheet asks first), as several tagged parts when it is bigger than one transaction. */
-    fun sendPendingPhoto(contactId: String, tier: com.kachat.app.util.PhotoTier = com.kachat.app.util.PhotoTier.LOW) {
+    fun sendPendingPhoto(
+        contactId: String,
+        tier: com.kachat.app.util.PhotoTier = com.kachat.app.util.PhotoTier.LOW,
+        /** On chain, the speed its fee pill shows (iOS 7d3fc478 `photoFeeScale`); a Nextcloud link goes at Normal. */
+        feeScale: Double = 1.0,
+    ) {
         // Only a photo staged in this chat: another chat's is never sent here.
         val uri = _pendingPhotoUri.value?.takeIf { ownsPendingPhoto(contactId) } ?: return
+        val photoFeeRate = com.kachat.app.util.FeeSpeed.rate(feeScale)
         val staged = nextcloudStager.staged.value
         // The send button spins until the share link is back.
         if (staged?.isUploading == true) return
@@ -3532,7 +3729,7 @@ class ChatViewModel @Inject constructor(
                 _pendingGifUri.value = null
                 _nextcloudPhotoRequested.value = false
                 photoTierPrep.clear()
-                sendImageAwait(contactId, bytes, sendFailureAlert(contactId), gif = true, replyTo = takeReply(contactId), owner = owner)
+                sendImageAwait(contactId, bytes, sendFailureAlert(contactId), gif = true, replyTo = takeReply(contactId), owner = owner, feeRate = photoFeeRate)
             }
             return
         }
@@ -3549,7 +3746,7 @@ class ChatViewModel @Inject constructor(
                 // On chain, the chosen tier's photo: compressed already for the sheet, else now.
                 val bytes = photoTierPrep.dataFor(uri, tier)
                 photoTierPrep.clear()
-                sendImageAwait(contactId, bytes, sendFailureAlert(contactId), replyTo = reply, owner = owner)
+                sendImageAwait(contactId, bytes, sendFailureAlert(contactId), replyTo = reply, owner = owner, feeRate = photoFeeRate)
             } catch (e: Exception) {
                 Log.e("ChatViewModel", "Error preparing photo message", e)
                 reportSendFailure(contactId, "Couldn't load that photo. Please try another.")
@@ -3595,19 +3792,19 @@ class ChatViewModel @Inject constructor(
      *  duration cap pressure from on-chain payload size) uploads to the server and the message
      *  is the share link; a failure falls back to the file on chain, with a toast, when one
      *  transaction carries it. */
-    private fun sendVoiceMessage(contactId: String, ready: VoiceNoteComposer.Ready, viaNextcloud: Boolean) {
+    private fun sendVoiceMessage(contactId: String, ready: VoiceNoteComposer.Ready, viaNextcloud: Boolean, feeRate: Long? = null) {
         val owner = sendingAccount()
         val reply = takeReply(contactId)
         if (ready is VoiceNoteComposer.Ready.OnChain) {
             viewModelScope.launch {
                 if (ready.parts.size > 1) {
-                    sendMediaPartsAwait(contactId, ready.parts, "audio/webm", sendFailureAlert(contactId), owner)
+                    sendMediaPartsAwait(contactId, ready.parts, "audio/webm", sendFailureAlert(contactId), owner, feeRate)
                 } else {
                     val bytes = ready.parts.first()
                     val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                     val json = VoiceMessage.encode(fileName = "voice.webm", sizeBytes = bytes.size.toLong(), base64Audio = base64)
                     val quoted = reply?.takeIf { MessageReply.carriesMedia(bytes.size, forGroup = false) }
-                    sendMessageAwait(contactId, json, sendFailureAlert(contactId), replyTo = quoted, owner = owner)
+                    sendMessageAwait(contactId, json, sendFailureAlert(contactId), replyTo = quoted, feeRate = feeRate, owner = owner)
                 }
             }
             return
@@ -3627,7 +3824,9 @@ class ChatViewModel @Inject constructor(
                         }
                         // The recorder already names files voice_<timestamp>.webm — keep that name.
                         val url = nextcloudService.uploadMediaAndShare(bytes, file.name, mimeType)
-                        sendMessageAwait(contactId, url, sendFailureAlert(contactId), replyTo = reply, owner = owner)
+                        // the link at the note's speed; the on-chain fallback below goes at Normal, its speed having been
+                        // checked against the link's fee (iOS 7d3fc478, audit 2026-12-08-2 L1)
+                        sendMessageAwait(contactId, url, sendFailureAlert(contactId), replyTo = reply, feeRate = feeRate, owner = owner)
                         return@launch
                     } catch (e: Exception) {
                         Log.w("ChatViewModel", "Nextcloud voice upload failed, falling back to on-chain send", e)
@@ -3661,17 +3860,19 @@ class ChatViewModel @Inject constructor(
         gif: Boolean = false,
         replyTo: MessageEntity? = null,
         owner: String? = null,
+        /** The photo's speed as a fee rate ([com.kachat.app.util.FeeSpeed.rate]); null at Normal. */
+        feeRate: Long? = null,
     ): Boolean {
         val mimeType = if (gif) com.kachat.app.util.GifPrep.MIME_TYPE else "image/jpeg"
         val chunks = com.kachat.app.util.PhotoPolicy.chunks(bytes, forGroup = false)
-        if (chunks.size > 1) return sendMediaPartsAwait(contactId, chunks, mimeType, onError, owner)
+        if (chunks.size > 1) return sendMediaPartsAwait(contactId, chunks, mimeType, onError, owner, feeRate)
         val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         val fileName = if (gif) com.kachat.app.util.GifPrep.FILE_NAME else "photo.jpg"
         val json = ImageMessage.encode(fileName = fileName, sizeBytes = bytes.size.toLong(), base64Image = base64, mimeType = mimeType)
         val quoted = replyTo?.takeIf { MessageReply.carriesMedia(bytes.size, forGroup = false) }
         // decoded first, so the photo flies in and not its placeholder (iOS fb6829bf `MediaFile.prime`)
         com.kachat.app.ui.screens.primeSentPhoto(json, bytes)
-        return sendMessageAwait(contactId, json, onError, replyTo = quoted, owner = owner)
+        return sendMessageAwait(contactId, json, onError, replyTo = quoted, feeRate = feeRate, owner = owner)
     }
 
     /**
@@ -3694,6 +3895,10 @@ class ChatViewModel @Inject constructor(
         mimeType: String,
         onError: ((String) -> Unit)?,
         sentFrom: String?,
+        /** The note's or photo's speed as a fee rate (iOS 7d3fc478 `feeScale`): every part pays its
+         *  own fee times it, and the whole-note balance check counts it (audit 2026-12-08 M5). The
+         *  fee pill's typed text fee is never this; it stays set for the next text. */
+        feeRate: Long? = null,
     ): Boolean {
         if (parts.size !in 2..com.kachat.app.util.VoicePartTag.MAX_PARTS || parts.any { it.isEmpty() }) {
             onError?.invoke(com.kachat.app.util.tr(R.string.rel5_audio_file_empty))
@@ -3702,9 +3907,6 @@ class ChatViewModel @Inject constructor(
         if (wasSentFromOtherAccount(sentFrom, onError)) return false
         val owner = sendingAccount() ?: return false
         shareShortcutsManager.refresh(conversations.value, promoteContactId = contactId)
-        // The fee pill's custom fee is for text only: a voice note or photo prices its own parts,
-        // and the custom fee stays set for the next text (iOS 83806b3d `feeIsAdjustable`).
-        val feeRate: Long? = null
         val isPhoto = mimeType.lowercase().startsWith("image/")
         val noteId = com.kachat.app.util.VoicePartTag.newGroupId()
         val contents = parts.mapIndexed { offset, data ->
@@ -3751,11 +3953,15 @@ class ChatViewModel @Inject constructor(
             )
             pendingId
         }
+        // every part's speed kept by its row before the first goes: a Retry after part 3 failed sends the rest at it too
+        // (iOS 7d3fc478, audit 2026-12-08-3 L3)
+        for (pendingId in pendingIds) retryFeeRates.remember(feeRate, pendingId)
         for ((offset, content) in contents.withIndex()) {
             val pendingId = pendingIds[offset]
             try {
                 refuseIfAccountChanged(owner)
                 val result = walletService.sendKasiaMessage(contactId, content, feeRateOverride = feeRate, owner = owner)
+                retryFeeRates.forget(pendingId)
                 finalizeProvisional(
                     pendingId,
                     MessageEntity(
@@ -3774,6 +3980,7 @@ class ChatViewModel @Inject constructor(
             } catch (e: Exception) {
                 if (e is com.kachat.app.services.SendOutcomeUnknownException) {
                     Log.w("ChatViewModel", "Media part send outcome unknown: marked not confirmed")
+                    retryFeeRates.forget(pendingId)
                     finalizeUnconfirmedSend(pendingId, e.txId, owner)
                 } else {
                     Log.e("ChatViewModel", "Error sending media part ${offset + 1} of ${contents.size}", e)
@@ -3846,7 +4053,9 @@ class ChatViewModel @Inject constructor(
             try {
                 if (!chatRepository.claimFailedSendForRetry(part.id, walletAddress = owner)) continue
                 refuseIfAccountChanged(owner)
-                val result = walletService.sendKasiaMessage(part.contactId, text, owner = owner)
+                // at the speed its note went with (iOS 7d3fc478, audit 2026-12-08-2 M2, -3 L3)
+                val result = walletService.sendKasiaMessage(part.contactId, text, feeRateOverride = retryFeeRates.feeFor(part.id), owner = owner)
+                retryFeeRates.forget(part.id)
                 finalizeProvisional(
                     part.id,
                     part.copy(id = result.txId, walletAddress = owner, encryptedPayload = result.payloadHex, deliveryStatus = "sent")
@@ -3877,7 +4086,10 @@ class ChatViewModel @Inject constructor(
                 // row used to stay Failed and post twice (iOS 4f8e14bb).
                 if (!chatRepository.claimFailedSendForRetry(message.id, walletAddress = owner)) return@launch
                 refuseIfAccountChanged(owner)
-                val result = walletService.sendKasiaMessage(message.contactId, text, owner = owner)
+                // with the fee or speed its first try had, priced again from the transaction built now (iOS 7d3fc478
+                // `OutgoingMessageFees`, audit 2026-12-08-2 M2, -5 L8)
+                val result = walletService.sendKasiaMessage(message.contactId, text, feeRateOverride = retryFeeRates.feeFor(message.id), owner = owner)
+                retryFeeRates.forget(message.id)
                 finalizeProvisional(
                     message.id,
                     MessageEntity(
@@ -4403,7 +4615,7 @@ class ChatViewModel @Inject constructor(
             // others can't reach (iOS 46bde0ad `oneTransactionChunk`, audit 2026-12-01-2 L1).
             val spent = if (coins.size > limit) {
                 com.kachat.app.util.KaspaUtxoSelector.leadingWith(
-                    com.kachat.app.services.UnknownOutcomeOutpoints.shared.leading(coins),
+                    com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(coins),
                     coins.sortedByDescending { it.utxoEntry.amount },
                 ).take(limit)
             } else coins

@@ -1,6 +1,7 @@
 package com.kachat.app.ui.screens
 
 import com.kachat.app.models.PortfolioTransactionEntity
+import com.kachat.app.services.tokens.WalletToken
 import com.kachat.app.ui.screens.portfolio.trendLineOffsets
 import com.kachat.app.viewmodels.PortfolioViewModel
 import org.junit.Assert.assertEquals
@@ -9,10 +10,37 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Wallet's price card and Portfolio square (iOS a512e744). */
+/** Wallet's price card, Assets row and Portfolio square (iOS a512e744). */
 class WalletA51Test {
-    // The Assets row's worth (kUSDT's dollars beside Kaspa's value) left with kUSDT (iOS cf8b57dd):
-    // the Kaspa row shows Kaspa's worth through kaspaFiatText.
+    private fun worth(
+        kaspaSompi: Long? = 10_000_000_000L,
+        price: Double? = 0.05,
+        currency: String = "usd",
+        isTestnet: Boolean = false,
+        kusdt: Long? = 2_500_000L,
+    ) = walletAssetsWorth(
+        kaspaSompi, price, currency, isTestnet, listOf(WalletToken.KUSDT to kusdt),
+        fiat = { "%.2f".format(java.util.Locale.US, it) + " $currency" },
+        dollarsText = { units, _ -> "\$" + "%.2f".format(java.util.Locale.US, units / 1_000_000.0) },
+    )
+
+    @Test
+    fun `in dollars everything is one figure`() = assertEquals("7.50 usd", worth())
+
+    @Test
+    fun `in another currency the dollars stay beside Kaspa's value`() {
+        assertEquals("5.00 eur + \$2.50", worth(currency = "eur"))
+        assertEquals("5.00 eur", worth(currency = "eur", kusdt = 0L))
+    }
+
+    @Test
+    fun `a dash while a balance is unknown, nothing with no price or on testnet`() {
+        assertEquals("--", worth(kaspaSompi = null))
+        assertEquals("--", worth(kusdt = null))
+        assertNull(worth(price = null))
+        assertNull(worth(price = 0.0))
+        assertNull(worth(isTestnet = true))
+    }
 
     @Test
     fun `the line runs the whole width, its highest at the top and its lowest at the bottom`() {

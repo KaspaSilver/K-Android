@@ -247,6 +247,9 @@ fun NfcCardBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
 
     val finished = step == NfcBackupStep.SAVED || step == NfcBackupStep.ERASED
     BackHandler(enabled = !busy) { onClose() }
+    // a card being written or erased: the bell's route (or any) waits for it, never closing it mid-way (iOS 7612c310,
+    // audit 2026-12-08-6 M11)
+    com.kachat.app.ui.HoldsRoutes(busy)
 
     NfcCardScaffold(title = stringResource(R.string.nfc_card_backup), cancelEnabled = !busy, onCancel = if (finished) null else onClose) {
         when (step) {

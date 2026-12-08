@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import com.kachat.app.R
 import com.kachat.app.services.kachatnames.KachatNamesRegistry
+import com.kachat.app.services.tokens.UnknownOutcomeOutpoints
 import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KaspaMass
 import com.kachat.app.util.KaspaNetwork
@@ -568,8 +569,9 @@ class MultisigManager @Inject constructor(
         update(id, watchChanged = false) { it.copy(historyWasRead = true) }
     }
 
-    /** Every coin at [addresses]: a node, asked twice, then the REST API (iOS `getUtxosByAddresses`). Null
-     *  when none of them answers. */
+    /** Every coin at [addresses]: a node, asked twice. Null when none answers: the REST API alone can't say what's there,
+     *  so nothing is stored from it, nor any spend called sent or its coins gone (iOS 7d3fc478 `readCoins`,
+     *  `coinsAreThere`, audit 2026-12-08-4 L23, 2026-12-08-5 L29). */
     private suspend fun utxosOf(addresses: List<String>): List<UtxoEntry>? = withContext(Dispatchers.IO) {
         if (addresses.isEmpty()) return@withContext emptyList()
         repeat(2) {
@@ -586,19 +588,7 @@ class MultisigManager @Inject constructor(
                 if (nodePoolManager.isTransportFailure(e)) nodePoolManager.refreshBroadcastConnection()
             }
         }
-        val api = networkService.kaspaRestApi.value ?: return@withContext null
-        try {
-            addresses.chunked(4).flatMap { few ->
-                coroutineScope { few.map { async { api.coldUtxosOfAddress(it) } }.awaitAll().flatten() }
-            }
-        } catch (e: TimeoutCancellationException) {
-            null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "REST coin read failed: ${e.message}")
-            null
-        }
+        null
     }
 
     /**

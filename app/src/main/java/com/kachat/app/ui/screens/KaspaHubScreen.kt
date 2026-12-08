@@ -212,6 +212,26 @@ fun OnScreenPresence(appear: () -> Unit, disappear: () -> Unit) {
 }
 
 /**
+ * A kept Hub section's screen went out of view: another section opened over it (iOS `onHubSectionLeft`, 7d3fc478,
+ * audit 2026-12-08 M11, 2026-12-08-2 M4, M5). Never a page pushed or a sheet over it, nor a mere recomposition: only
+ * [LocalHubSectionHidden] turning on. Close sheets and dialogs here: they are windows of their own, so a hidden layer
+ * (drawn at no size) would leave them over the section a route opened. A route to a dock tab needs nothing more on
+ * Android (iOS's `HubRouter.$hubOnScreen` turning off): the Hub's page leaves the back stack and takes them with it.
+ */
+@Composable
+fun OnHubSectionLeft(action: () -> Unit) {
+    val hidden = LocalHubSectionHidden.current
+    val currentAction by rememberUpdatedState(action)
+    LaunchedEffect(hidden) {
+        if (!hidden) return@LaunchedEffect
+        // never a sheet whose send is under way (a gift, a claim, a Waiting Period send): its sheets close once it's over,
+        // if the section is still left - shown again, this wait is cancelled (iOS 7612c310, audit 2026-12-08-6 M7)
+        if (!com.kachat.app.ui.TabSheets.canClose && !com.kachat.app.ui.TabSheets.awaitFree()) return@LaunchedEffect
+        currentAction()
+    }
+}
+
+/**
  * A Hub layer's hidden flag for what is inside it, and its Back handlers parked while it is hidden:
  * a [BackHandler] registers with the dispatcher it is given, so a hidden section's (a page open in
  * Cold Storage, a sheet) never takes the system Back from the one showing, and comes back on top

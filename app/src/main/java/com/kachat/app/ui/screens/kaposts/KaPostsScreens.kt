@@ -968,7 +968,8 @@ private fun KaPostsFeedScreen(
     var tipTarget by remember { mutableStateOf<KaPostTipTarget?>(null) }
     val defaultTipSompi by settingsViewModel.kaPostsDefaultTipSompi.collectAsState()
     val defaultTipFiat by settingsViewModel.kaPostsDefaultTipFiat.collectAsState()
-    // (Tip In, Kaspa or kUSDT, left with kUSDT: a tip is always Kaspa, iOS cf8b57dd.)
+    // Tip In (KaPost > Settings, iOS f954738): what Tip sends.
+    val tipAssetInUse by settingsViewModel.kaPostsTipAssetInUse.collectAsState()
     val tipHaptic = com.kachat.app.util.rememberHaptics()
     /**
      * Tipping a poster. With a default amount set (KaPosts Settings) it goes out at once,
@@ -997,6 +998,12 @@ private fun KaPostsFeedScreen(
         val name = viewModel.posterDisplayName(address)
         // A tip names the post it is for, so the post counts it (KAPOSTS_INDEXER.md 5.11).
         val target = com.kachat.app.models.KaPostTip.of(post)
+        // Tip In (KaPost > Settings, iOS f954738): kUSDT opens its send, Ask Each Time asks
+        // first. Only a Kaspa tip can be instant.
+        if (tipAssetInUse != com.kachat.app.repository.KaPostsTipAsset.KASPA) {
+            tipTarget = KaPostTipTarget(address, name, target, asset = tipAssetInUse)
+            return@tip
+        }
         // A default tip set in a currency sends what it is worth in KAS right now (iOS KaPosts
         // 4c0d5a8); with no price yet, a toast says why.
         val fiat = defaultTipFiat
@@ -1408,6 +1415,17 @@ private fun KaPostsFeedScreen(
     // bell's own route keeps them to its LaunchedEffect above (L16).
     LaunchedEffect(Unit) {
         KaPostsDock.closeCovers.collect {
+            // a feed composer closed by a route out of Posts: what waited for it (a post, a profile, Scheduled, a compose
+            // link) is dropped, never opened over what the route showed. Only the feed's own screen drops them: they're
+            // the feed's (iOS 7d3fc478 `composerClosed`, audits 2026-12-08 L29, 2026-12-08-2 L27)
+            val composerWasUp = showComposer || quoteTarget != null || replyComposerTarget != null
+            if (composerWasUp && KaPostsDock.routedOut && rootMode == KaPostsRootMode.FEED) {
+                KaPostsDeepLink.pendingPostTxId.value = null
+                KaPostsDeepLink.pendingFocusReplyTxId.value = null
+                KaPostsDeepLink.pendingProfileAddress.value = null
+                KaPostsDeepLink.pendingOpenScheduled.value = false
+                KaPostsDeepLink.pendingComposeText.value = null
+            }
             KaPostComposerDrafts.keepAll()
             closeAllCovers()
             if (rootMode == KaPostsRootMode.MY_PROFILE) {
@@ -2230,7 +2248,7 @@ private fun KaPostsFeedScreen(
             // The sheet is a window composed after this profile's, so it opens over it (P1).
             onTipPerson = { address ->
                 if (address != viewModel.myAddress()) {
-                    tipTarget = KaPostTipTarget(address, viewModel.posterDisplayName(address), null)
+                    tipTarget = KaPostTipTarget(address, viewModel.posterDisplayName(address), null, asset = tipAssetInUse)
                 }
             },
         )
@@ -2242,6 +2260,8 @@ private fun KaPostsFeedScreen(
             displayName = target.name,
             tip = target.tip,
             initialError = target.failure,
+            asset = target.asset,
+            viewModel = viewModel,
             onTipped = { viewModel.countTip(target.tip) },
             onDismiss = { tipTarget = null },
         )
@@ -4355,6 +4375,12 @@ fun KaPostComposerDialog(
     val threadingEnabled = onSubmitThread != null && quoted == null && !pollEnabled && scheduledAtMs == null && !isReply
     val editorFocus = remember { FocusRequester() }
     var editorFocused by remember { mutableStateOf(false) }
+    // The post's speed (owner, 2026-12-08, iOS 7d3fc478 `postFeeScale`): its fee line opens the Network Fee panel, and
+    // the view model takes it with the post ([KaPostsViewModel.composerFeeScale], kept by its text in
+    // com.kachat.app.util.KaPostFeeChoice); back to Normal when the composer closes.
+    val postSpeeds = remember { com.kachat.app.ui.screens.MessageFeeSpeeds() }
+    LaunchedEffect(postSpeeds.textScale) { viewModel?.composerFeeScale = postSpeeds.textScale }
+    DisposableEffect(Unit) { onDispose { viewModel?.composerFeeScale = 1.0 } }
     val hapticView = LocalView.current
     val showFeeEstimate by (viewModel?.showFeeEstimate?.collectAsState() ?: remember { mutableStateOf(false) })
 
@@ -4661,7 +4687,11 @@ fun KaPostComposerDialog(
                             .heightIn(min = 96.dp)
                             .padding(12.dp)
                             .focusRequester(editorFocus)
-                            .onFocusChanged { editorFocused = it.isFocused },
+                            .onFocusChanged {
+                                editorFocused = it.isFocused
+                                // the keyboard closes the fee panel (iOS 7d3fc478, audit 2026-12-08-2 L29)
+                                if (it.isFocused && postSpeeds.showPanel) postSpeeds.close()
+                            },
                         decorationBox = { inner ->
                             if (text.text.isEmpty()) {
                                 Text(
@@ -4959,7 +4989,16 @@ fun KaPostComposerDialog(
             var feeSourceSeen by remember { mutableStateOf(false) }
             fun refreshFeeEstimate() {
                 val body = KaPostComposerChallenge.postBody(text.text, attachedChallenge)
-                val estimate = if (showFeeEstimate && body.isNotEmpty() && viewModel != null) viewModel.estimatePostFeeSompi(body) else null
+                // a thread: every post of it, as every one pays (iOS 7d3fc478 `allSegments`, audit 2026-12-08 L4)
+                val segments = threadSegments + listOf(body)
+                val estimate = if (showFeeEstimate && body.isNotEmpty() && viewModel != null) {
+                    if (segments.size > 1) {
+                        val fees = segments.map { viewModel.estimatePostFeeSompi(it) }
+                        if (fees.any { it == null }) null else fees.sumOf { it ?: 0L }
+                    } else {
+                        viewModel.estimatePostFeeSompi(body)
+                    }
+                } else null
                 if (estimate != feeEstimate) feeEstimate = estimate
             }
             LaunchedEffect(text.text) {
@@ -4971,17 +5010,45 @@ fun KaPostComposerDialog(
                 delay(500)
                 refreshFeeEstimate()
             }
-            LaunchedEffect(attachedChallenge, showFeeEstimate) { refreshFeeEstimate() }
+            LaunchedEffect(attachedChallenge, showFeeEstimate, threadSegments) { refreshFeeEstimate() }
             val fee = if (showFeeEstimate && trimmedForFee.isNotEmpty()) feeEstimate else null
+            // A scheduled post is built at Normal: its speed doesn't apply, so neither shows (iOS 7d3fc478, audit
+            // 2026-12-08 L4).
+            val speedApplies = scheduledAtMs == null && !editingScheduled
             if (fee != null) {
+                val shownFee = if (speedApplies) com.kachat.app.util.FeeSpeed.scaled(fee, postSpeeds.textScale) else fee
+                val postFeeFocus = androidx.compose.ui.platform.LocalFocusManager.current
                 Text(
-                    KaspaUnit.label(stringResource(R.string.kpui_est_fee, "%.8f".format(java.util.Locale.US, fee / 100_000_000.0))),
-                    color = colors.textSecondary,
+                    KaspaUnit.label(stringResource(R.string.kpui_est_fee, "%.8f".format(java.util.Locale.US, shownFee / 100_000_000.0))),
+                    color = if (speedApplies) KaspaTeal else colors.textSecondary,
                     fontSize = 12.sp,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    textDecoration = if (speedApplies) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // the fee line opens the Network Fee panel (owner, 2026-12-08, iOS 7d3fc478)
+                        .clickable(enabled = speedApplies, role = androidx.compose.ui.semantics.Role.Button) {
+                            postFeeFocus.clearFocus()
+                            postSpeeds.open(com.kachat.app.ui.screens.MessageFeeSpeeds.Subject.TEXT, typedRate = null)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
+            // "Use a High Fee?" past 0.01 KAS for a post's speed (iOS 7d3fc478, audit 2026-12-08-2 M3); read as it shows
+            val pendingHighPostScale = postSpeeds.pendingHigh
+            com.kachat.app.ui.components.HighFeeQuestion(
+                isPresented = pendingHighPostScale != null,
+                note = pendingHighPostScale?.let { (_, scale) ->
+                    KaspaUnit.label(
+                        stringResource(
+                            R.string.message_fee_much_more_than_network_needs,
+                            KaspaUnit.plain(com.kachat.app.util.FeeSpeed.scaled(fee ?: 0L, scale)),
+                        )
+                    )
+                }.orEmpty(),
+                onDone = { postSpeeds.dismissHigh(com.kachat.app.ui.screens.MessageFeeSpeeds.Subject.TEXT, typed = false) },
+                onUse = { pendingHighPostScale?.let { postSpeeds.accept(it, typed = false) } },
+            )
             Spacer(modifier = Modifier.height(2.dp))
             quoted?.let {
                 // Quoting a plain repost (no words of its own) shows the post it reposted, as the
@@ -5004,6 +5071,30 @@ fun KaPostComposerDialog(
                 }
             }
             Spacer(modifier = Modifier.weight(1f))
+            // The post's Network Fee panel in the keyboard's place (owner, 2026-12-08, iOS 7d3fc478 `postFeePanel`): the
+            // speeds and Edit (the whole fee typed, as a speed within Priority's); Cancel puts back what was set (audit
+            // 2026-12-08-2 L4).
+            if (postSpeeds.showPanel) {
+                val postSubject = com.kachat.app.ui.screens.MessageFeeSpeeds.Subject.TEXT
+                com.kachat.app.ui.screens.MessageFeePanel(
+                    feeTier = postSpeeds.tier,
+                    isCustomFee = postSpeeds.isCustom(postSubject, typed = false),
+                    isEstimatingFee = fee == null,
+                    feeSompi = fee?.let { com.kachat.app.util.FeeSpeed.scaled(it, postSpeeds.textScale) },
+                    minimumSompi = fee,
+                    onTierTapped = { picked ->
+                        postSpeeds.tier = picked
+                        postSpeeds.askOrSet(postSubject, picked.multiplier.toDouble(), fee)
+                        if (postSpeeds.pendingHigh == null) postSpeeds.syncTier(postSubject, typed = false)
+                    },
+                    onTyped = { typed ->
+                        com.kachat.app.util.FeeSpeed.scaleFor(typed, fee)?.let { postSpeeds.askOrSet(postSubject, it, fee) }
+                        postSpeeds.syncTier(postSubject, typed = false)
+                    },
+                    onCancel = { postSpeeds.cancel { } },
+                    onDone = { postSpeeds.close() },
+                )
+            }
             // Last in the column, so it rides directly on top of the keyboard, where a formatting
             // bar belongs - and only while the editor has focus, as on iOS: a permanent row of
             // eight icons with nothing to act on is clutter.
@@ -5634,27 +5725,199 @@ private data class KaPostTipTarget(
     val name: String,
     val tip: com.kachat.app.models.KaPostTip?,
     val failure: String? = null,
+    /** What the tip is in (Tip In, iOS f954738): ASK asks Kaspa or kUSDT first. */
+    val asset: com.kachat.app.repository.KaPostsTipAsset = com.kachat.app.repository.KaPostsTipAsset.KASPA,
 )
 
-/** Tip: [KaPostTipSheet], Kaspa (iOS cf8b57dd `KaPostTipFlow`; Tip In's kUSDT send and its "What
- *  are you tipping in?" chooser went with Trestly). */
+/**
+ * Tip, by Tip In (KaPost > Settings, iOS f954738 `KaPostTipFlow`): Kaspa opens [KaPostTipSheet];
+ * kUSDT opens the kUSDT send to the poster's chatting address
+ * ([com.kachat.app.ui.screens.tokens.KusdtTipSend]); Ask Each Time asks "What are you tipping in?"
+ * first, as the Wallet's Send asks what you are sending. A kUSDT tip is a plain kUSDT send and
+ * isn't counted on the post: Trestly's builder sets the transaction's payload, so it can't carry
+ * KaPost's tip record (KAPOSTS_INDEXER.md 5.11).
+ *
+ * iOS slides from the chooser to the send inside one sheet; here each send is its own
+ * [IosFullSheet], so the chooser's sheet gives way to the send's.
+ */
 @Composable
 private fun KaPostTipFlow(
     address: String,
     displayName: String,
     tip: com.kachat.app.models.KaPostTip?,
     initialError: String?,
+    asset: com.kachat.app.repository.KaPostsTipAsset,
+    viewModel: KaPostsViewModel,
     onTipped: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    KaPostTipSheet(
-        address = address,
-        displayName = displayName,
-        tip = tip,
-        initialError = initialError,
-        onTipped = onTipped,
-        onDismiss = onDismiss,
-    )
+    var choice by remember(address) { mutableStateOf(asset) }
+    when (choice) {
+        com.kachat.app.repository.KaPostsTipAsset.KASPA -> KaPostTipSheet(
+            address = address,
+            displayName = displayName,
+            tip = tip,
+            initialError = initialError,
+            onTipped = onTipped,
+            onDismiss = onDismiss,
+        )
+        com.kachat.app.repository.KaPostsTipAsset.KUSDT -> {
+            // A tip on a post goes to its author only once the chain agrees who that is, as a KAS
+            // tip does (audit B1): a lying indexer could name itself the author of a popular post.
+            var authorChecked by remember(address, tip) { mutableStateOf(tip == null) }
+            if (tip != null && !authorChecked) {
+                LaunchedEffect(address, tip) {
+                    viewModel.verifyTipAuthor(address, tip) { ok -> if (ok) authorChecked = true else onDismiss() }
+                }
+            }
+            if (authorChecked) {
+                com.kachat.app.ui.screens.tokens.KusdtTipSend(
+                    recipient = address,
+                    name = displayName,
+                    onDismiss = onDismiss,
+                )
+            }
+        }
+        com.kachat.app.repository.KaPostsTipAsset.ASK -> KaPostTipAssetChooser(
+            viewModel = viewModel,
+            onPick = { choice = it },
+            onDismiss = onDismiss,
+            forPost = tip != null,
+        )
+    }
+}
+
+/** "What are you tipping in?": Kaspa with the chatting address's balance, kUSDT with its own
+ *  (iOS f954738 `KaPostTipFlow.chooser`). */
+@Composable
+private fun KaPostTipAssetChooser(
+    viewModel: KaPostsViewModel,
+    onPick: (com.kachat.app.repository.KaPostsTipAsset) -> Unit,
+    onDismiss: () -> Unit,
+    walletViewModel: WalletViewModel = hiltViewModel(),
+    /** A tip on a post; false for a profile's, where nothing is counted, so kUSDT is just "kUSDT"
+     *  (iOS 518fdc8c `KaPostTipFlow`: `tip == nil`). */
+    forPost: Boolean,
+) {
+    val colors = LocalAppColors.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    // what a tip is paid from: Tips From's balance when it's a spending address, else the Chatting Address's; null while
+    // unknown, never 0 (iOS 7612c310, audit 2026-12-08-6 L40)
+    val chattingSompi by walletViewModel.knownChattingSompi.collectAsState()
+    val tipsFromSettings: com.kachat.app.viewmodels.KaPostsSettingsViewModel = hiltViewModel()
+    var tipsFromSpending by remember { mutableStateOf(false) }
+    var tipSourceSompi by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) {
+        val index = tipsFromSettings.kaPostsTipSourceIndex() ?: return@LaunchedEffect
+        tipsFromSpending = true
+        val address = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { walletViewModel.spendingAddressAt(index) }
+            ?: return@LaunchedEffect
+        tipSourceSompi = walletViewModel.addressBalanceSompi(address)
+    }
+    val kaspaSompi = if (tipsFromSpending) tipSourceSompi else chattingSompi
+    var kusdtText by remember { mutableStateOf(viewModel.kusdtBalanceText()) }
+    LaunchedEffect(Unit) {
+        viewModel.refreshKusdtIfStale()
+        kusdtText = viewModel.kusdtBalanceText()
+    }
+    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = false) { close ->
+        androidx.activity.compose.BackHandler { close() }
+        Column(Modifier.fillMaxSize().background(colors.background)) {
+            SendStepHeader(title = stringResource(R.string.kp5_tip_title))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                SendStepQuestion(stringResource(R.string.kp5_tip_what_in))
+                KaPostTipAssetOption(
+                    icon = {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
+                            contentDescription = null,
+                            modifier = Modifier.size(44.dp).clip(CircleShape),
+                        )
+                    },
+                    title = stringResource(R.string.kp5_tip_in_kaspa),
+                    subtitle = KaspaUnit.symbol,
+                    amount = kaspaSompi?.let { "${KaspaUnit.plain(it)} ${KaspaUnit.symbol}" },
+                ) {
+                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                    onPick(com.kachat.app.repository.KaPostsTipAsset.KASPA)
+                }
+                KaPostTipAssetOption(
+                    icon = {
+                        com.kachat.app.ui.screens.tokens.TokenIcon(com.kachat.app.services.tokens.WalletToken.KUSDT, size = 44.dp)
+                    },
+                    title = stringResource(R.string.kp5_tip_in_kusdt),
+                    subtitle = if (forPost) stringResource(R.string.kp5_tip_not_counted) else com.kachat.app.services.tokens.WalletToken.KUSDT.symbol,
+                    amount = kusdtText,
+                ) {
+                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                    onPick(com.kachat.app.repository.KaPostsTipAsset.KUSDT)
+                }
+                Text(
+                    stringResource(R.string.kp5_tip_set_in_settings),
+                    color = colors.textSecondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            // Cancel, a capsule at the bottom (iOS's safeAreaInset button).
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface)
+                    .border(1.dp, KaspaTeal.copy(alpha = 0.35f), CircleShape)
+                    .clickable(onClick = close),
+            ) {
+                Text(stringResource(R.string.cancel), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            }
+        }
+    }
+}
+
+/** One choice on the tip chooser: icon, name over a caption, the balance, a chevron. */
+@Composable
+private fun KaPostTipAssetOption(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    amount: String?,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .sendKaspaGlass(20.dp)
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+    ) {
+        icon()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(subtitle, color = colors.textSecondary, fontSize = 12.sp)
+        }
+        Text(
+            amount ?: "--",
+            color = colors.textPrimary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            maxLines = 1,
+        )
+        Icon(Icons.Default.KeyboardArrowRight, null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+    }
 }
 
 /** A delete or edit that failed after its countdown, as an alert (iOS fae6686 `actionError`), in
@@ -6136,7 +6399,7 @@ private fun KaPostsPosterAddressQrSheet(
                     title = name,
                     address = address,
                     addressLabel = stringResource(R.string.chatting_address),
-                    notes = listOf(ReceiveNotes.kaspaOnly()),
+                    notes = listOf(ReceiveNotes.kaspaAndKusdt()),
                     modifier = Modifier.weight(1f),
                     icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = address) },
                 )
@@ -6376,7 +6639,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                     // the link icon (iOS cbf88b2d, 74b32282, owner 2026-12-06: a Wallet square before)
                     if (onOpenReferralLink != null) {
                         Spacer(Modifier.weight(1f))
-                        KaPostsProfileHeaderButton(stringResource(R.string.pf8_referral_link), Icons.Filled.Link, onClick = onOpenReferralLink)
+                        // "لينك الإحالة" in ar-EG (iOS 7d3fc478, audit 2026-12-07-4 L25)
+                        KaPostsProfileHeaderButton(stringResource(R.string.a7db734_referral_link), Icons.Filled.Link, onClick = onOpenReferralLink)
                     }
                 }
                 Column(
@@ -6948,8 +7212,7 @@ internal fun KaPostsNotificationsList(
                         Icon(Icons.Default.NotificationsNone, null, tint = colors.textSecondary, modifier = Modifier.size(40.dp))
                         Text(stringResource(R.string.kpui_nothing_yet), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                         Text(
-                            // no "or kUSDT" since kUSDT left (iOS cf8b57dd)
-                            if (allInOne) stringResource(R.string.cf8b_notif_empty_all)
+                            if (allInOne) stringResource(R.string.kpui_notif_empty_all)
                             else stringResource(R.string.kpui_notif_empty),
                             color = colors.textSecondary,
                             fontSize = 15.sp,
@@ -8053,7 +8316,16 @@ fun KaPostsTippingSettingsScreen(
     val haptic = com.kachat.app.util.rememberHaptics()
     val defaultTipSompi by settingsViewModel.kaPostsDefaultTipSompi.collectAsState()
     val defaultTipFiat by settingsViewModel.kaPostsDefaultTipFiat.collectAsState()
-    // (Tip In - Kaspa, kUSDT or Ask Each Time - left with kUSDT: tips are always Kaspa, iOS cf8b57dd.)
+    // Tip In (iOS f954738): Kaspa, kUSDT, or Ask Each Time. Only Kaspa has the instant tip, and
+    // Tips From shows unless it's kUSDT.
+    // Read once as the page opens and then changed only by the picker, as iOS's @State: turning
+    // the instant tip off doesn't move it (an older install's Kaspa came from that amount).
+    val savedTipAsset by settingsViewModel.kaPostsTipAssetInUse.collectAsState()
+    var pickedTipAsset by remember { mutableStateOf<com.kachat.app.repository.KaPostsTipAsset?>(null) }
+    LaunchedEffect(Unit) {
+        if (pickedTipAsset == null) pickedTipAsset = settingsViewModel.loadKaPostsTipAssetInUse()
+    }
+    val tipAsset = pickedTipAsset ?: savedTipAsset
     // Tips From (iOS 071e901 `tipSourceTitle`): the address tips leave from by default.
     // Per account (iOS ee5ec98 `KaPostsTipSourceStore`).
     val tipSourceAccount by walletViewModel.address.collectAsState()
@@ -8214,7 +8486,34 @@ fun KaPostsTippingSettingsScreen(
             Spacer(Modifier.height(4.dp))
             Column {
                 SettingsSection(title = stringResource(R.string.kpui_tipping)) {
-                    // (Tip In's picker was first here until kUSDT left, iOS cf8b57dd)
+                    val tipAssetLabels = mapOf(
+                        com.kachat.app.repository.KaPostsTipAsset.ASK to stringResource(R.string.kp5_tip_in_ask),
+                        com.kachat.app.repository.KaPostsTipAsset.KASPA to stringResource(R.string.kp5_tip_in_kaspa),
+                        com.kachat.app.repository.KaPostsTipAsset.KUSDT to stringResource(R.string.kp5_tip_in_kusdt),
+                    )
+                    SettingsPickerItem(
+                        label = stringResource(R.string.kp5_tip_in),
+                        options = listOf(
+                            com.kachat.app.repository.KaPostsTipAsset.ASK,
+                            com.kachat.app.repository.KaPostsTipAsset.KASPA,
+                            com.kachat.app.repository.KaPostsTipAsset.KUSDT,
+                        ),
+                        selected = tipAsset,
+                        optionLabel = { tipAssetLabels[it].orEmpty() },
+                        onSelect = { asset ->
+                            haptic(com.kachat.app.util.IosHaptic.SELECTION)
+                            pickedTipAsset = asset
+                            // an instant tip is always Kaspa: Ask Each Time and kUSDT turn it off
+                            if (asset != com.kachat.app.repository.KaPostsTipAsset.KASPA) {
+                                instantTipEnabled = false
+                                editingTip = false
+                                seeded = true
+                            }
+                            settingsViewModel.setKaPostsTipAsset(asset)
+                        },
+                    )
+                    if (tipAsset == com.kachat.app.repository.KaPostsTipAsset.KASPA) {
+                    SettingsDivider()
                     SettingsSwitchItem(stringResource(R.string.kpui_send_default_tip), instantTipEnabled) { enabled ->
                         instantTipEnabled = enabled
                         if (enabled) {
@@ -8231,7 +8530,9 @@ fun KaPostsTippingSettingsScreen(
                             }
                         } else {
                             seeded = true
-                            settingsViewModel.setKaPostsDefaultTipSompi(null)
+                            // Tip In reads Kaspa here: kept as Kaspa, not "ask each time" once the instant tip that made
+                            // it Kaspa is gone (iOS 7612c310, audit 2026-12-08-6 L35)
+                            settingsViewModel.turnOffInstantTip(tipAsset)
                         }
                     }
                     if (instantTipEnabled) {
@@ -8342,8 +8643,10 @@ fun KaPostsTippingSettingsScreen(
                             }
                         }
                     }
+                    }
                     // Tipping > Tips From (iOS 071e901): the default tip's address and
-                    // the tip sheet's first choice.
+                    // the tip sheet's first choice. Not for kUSDT tips (iOS f954738).
+                    if (tipAsset != com.kachat.app.repository.KaPostsTipAsset.KUSDT) {
                     SettingsDivider()
                     SettingsNavigationItem(
                         label = stringResource(R.string.kaposts_tips_from),
@@ -8356,8 +8659,13 @@ fun KaPostsTippingSettingsScreen(
                         },
                         onClick = { showTipSource = true },
                     )
+                    }
                 }
-                if (instantTipEnabled) {
+                if (tipAsset == com.kachat.app.repository.KaPostsTipAsset.ASK) {
+                    SettingsFormFooter(stringResource(R.string.kp5_tip_in_ask_footer))
+                } else if (tipAsset == com.kachat.app.repository.KaPostsTipAsset.KUSDT) {
+                    SettingsFormFooter(stringResource(R.string.kp5_tip_in_kusdt_footer))
+                } else if (instantTipEnabled) {
                     // What a tip sends: in KAS, or the currency amount with what it comes to in
                     // KAS today.
                     val amountFooter = if (!tipInFiat) {

@@ -350,12 +350,12 @@ class ColdStorageSendEngine @Inject constructor(
 
     /** The coin an automatic send from [utxos] must spend first: the largest one a "Not
      *  confirmed" send also spent (iOS 3d126db `ChatService.conflictingOutpoint`; KaChat keeps
-     *  those coins in [com.kachat.app.services.UnknownOutcomeOutpoints]); null if none. */
+     *  those coins in [com.kachat.app.services.tokens.UnknownOutcomeOutpoints]); null if none. */
     private fun conflictingOutpoint(utxos: List<UtxoEntry>): String? {
-        val keys = com.kachat.app.services.UnknownOutcomeOutpoints.shared.keys()
+        val keys = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.keys()
         if (keys.isEmpty()) return null
         return utxos
-            .filter { com.kachat.app.services.UnknownOutcomeOutpoints.key(it.outpoint.transactionId, it.outpoint.index) in keys }
+            .filter { com.kachat.app.services.tokens.UnknownOutcomeOutpoints.key(it.outpoint.transactionId, it.outpoint.index) in keys }
             .maxByOrNull { it.utxoEntry.amount }
             ?.let { KaspaWalletEngine.outpointKey(it.outpoint) }
     }
@@ -475,6 +475,9 @@ class ColdStorageSendEngine @Inject constructor(
         val spendable = matureCoins(unspentCoins).map { it.outpoint }.toSet()
         return fetched.map { utxo ->
             utxo to when {
+                // no node listed it (read from the REST API): never spent, so never picked - it read
+                // "Just spent by a send" (iOS 7d3fc478, audit 2026-12-07-4 L14)
+                utxo.utxoEntry.fromRest -> tr(R.string.kp_coin_not_spendable_yet)
                 !utxo.utxoEntry.coldPlainSpendable -> tr(R.string.kp_coin_locked_by_covenant)
                 utxo.outpoint !in unspent -> tr(R.string.kp_coin_just_spent)
                 utxo.outpoint !in spendable -> tr(R.string.kp_coin_not_spendable_yet)
@@ -491,7 +494,9 @@ class ColdStorageSendEngine @Inject constructor(
      * control and Compound reads these, so they all count the same coins.
      */
     private suspend fun spendableCoins(address: String, api: KaspaRestApi): List<UtxoEntry> {
-        val fetched = nodePoolManager.getUtxosByAddress(address) ?: api.coldUtxosOfAddress(address)
+        // only the REST API answered, empty or not: its coins are never spent, so no node answered is said, never "nothing
+        // to spend here" (iOS 7d3fc478 `requireNodeAnswer`, audit 2026-12-08-3 L16)
+        val fetched = nodePoolManager.getUtxosByAddress(address) ?: throw java.io.IOException(NO_NODE_ANSWERED)
         return matureCoins(unspentCoins(address, fetched))
     }
 
@@ -499,7 +504,8 @@ class ColdStorageSendEngine @Inject constructor(
     private fun unspentCoins(address: String, fetched: List<UtxoEntry>): List<UtxoEntry> =
         // not a coin any submit from this app holds (iOS `ChatService.unreservedUtxos`)
         pendingSpent.filter(address, fetched).filterNot { OutpointReservations.shared.isReserved(it.outpoint) }
-            .filter { it.utxoEntry.coldPlainSpendable }
+            // nor a REST-read one (iOS 7d3fc478, audit 2026-12-07-3 M6)
+            .filter { it.utxoEntry.isPlainSpendable }
 
     /** [utxos] without immature mining rewards. The virtual DAA score is asked only when there is a
      *  coinbase coin; without it the coins are kept (iOS `spendableUtxos`, nil score) and the node

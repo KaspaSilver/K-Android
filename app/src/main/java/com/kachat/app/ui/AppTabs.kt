@@ -187,7 +187,18 @@ object DockLayout {
         prefs = p
         val storedHub = p.getString(HUB_KEY, null).orEmpty().split(',').mapNotNull { AppTab.fromKey(it.trim()) }
         val (d, h) = arrangement(storedHub)
-        val hiddenTabs = hiddenSet(p.getString(HIDDEN_KEY, null).orEmpty())
+        var hiddenTabs = hiddenSet(p.getString(HIDDEN_KEY, null).orEmpty())
+        // A section new in an update lands in the Hub, except for someone who switched all but one section off: their dock
+        // stays as they set it, and the new one waits, off, in Settings > Appearance > Kaspa Hub (iOS 7d3fc478, audit
+        // 2026-12-07-2 L15). Before the sections seen were kept, Covenants is the new one.
+        val savedKnown = p.getString(KNOWN_KEY, null)?.split(',')?.mapNotNull { AppTab.fromKey(it.trim()) }?.toSet()
+        val known = savedKnown ?: (h.toSet() - AppTab.COVENANTS)
+        val withNewOff = withNewSectionsOff(h, hiddenTabs, known)
+        if (withNewOff != hiddenTabs) {
+            hiddenTabs = withNewOff
+            p.edit().putString(HIDDEN_KEY, hiddenRaw(hiddenTabs)).apply()
+        }
+        if (savedKnown == null || (h.toSet() - known).isNotEmpty()) p.edit().putString(KNOWN_KEY, h.joinToString(",") { it.key }).apply()
         _hidden.value = hiddenTabs
         _order.value = p.getString(ORDER_KEY, null)?.let { raw -> raw.split(',').mapNotNull { AppTab.fromKey(it.trim()) } }
         _profileBadgeShown.value = p.getBoolean(PROFILE_BADGE_KEY, true)
@@ -233,6 +244,23 @@ object DockLayout {
      *  off here before 2026-12-03, and is on for everyone since (iOS 345a03c3). Pure. */
     internal fun hiddenSet(raw: String): Set<AppTab> =
         raw.split(',').mapNotNull { AppTab.fromKey(it.trim()) }.toSet() - AppTab.KAPOSTS
+
+    /** Every section this phone has had, so one an update adds is known as new (iOS 7d3fc478 `kachat_hub_known_sections_v1`). */
+    private const val KNOWN_KEY = "kachat_hub_known_sections_v1"
+
+    /**
+     * [hidden] with the sections new since [known] switched off too, for someone who had at most one old section on: their
+     * dock stays as they set it (iOS 7d3fc478, audit 2026-12-07-2 L15). Never down to no section at all: someone with
+     * nothing on but a new one keeps it (iOS's audit 2026-12-07-3 L18), and someone with every section off gets the new one
+     * (2026-12-07-4 L19, kept by the owner). Pure.
+     */
+    internal fun withNewSectionsOff(hub: List<AppTab>, hidden: Set<AppTab>, known: Set<AppTab>): Set<AppTab> {
+        val arrived = hub.toSet() - known
+        if (arrived.isEmpty() || hidden.isEmpty()) return hidden
+        val oldOn = hub.count { it in known && it !in hidden }
+        val anotherOn = hub.any { it !in hidden && it !in arrived }
+        return if (oldOn <= 1 && anotherOn) hidden + arrived else hidden
+    }
 
     /** The hidden sections' saved form: their keys, sorted, comma-separated (as iOS). Pure. */
     internal fun hiddenRaw(hidden: Set<AppTab>): String = hidden.map { it.key }.sorted().joinToString(",")

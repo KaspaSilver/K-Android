@@ -421,6 +421,9 @@ class NotificationHelper @Inject constructor(
         sender: String? = contactId,
     ) {
         if (walletManager.isLoggedOut) return // signed out: no message text on this phone (iOS bfe9f022)
+        // whose banner it is: stamped on its tap, and never shown once another account is signed in (iOS 7612c310
+        // `k_account`, audit 2026-12-08-6 L28)
+        val account = walletManager.activeAddressFlow.value?.lowercase()
         // already looking at this conversation - only while K is on screen: a chat left open behind
         // Home or the lock screen is not being looked at, so its messages ring (audit C1)
         if (isViewingContact(contactId)) return
@@ -438,6 +441,7 @@ class NotificationHelper @Inject constructor(
             } else {
                 putExtra(EXTRA_CONTACT_ID, contactId)
             }
+            account?.let { putExtra(EXTRA_ACCOUNT, it) }
         }
         // Stable per-contact request code so a burst of updates for the same
         // conversation replaces the pending intent instead of leaking a new one each time.
@@ -477,6 +481,8 @@ class NotificationHelper @Inject constructor(
             .apply { if (!soundEnabled) setSound(null) }
             .build()
 
+        // built late, after a Log Out or switch: never shown for the account now signed in (L28)
+        if (!bannerStillFor(account, walletManager.activeAddressFlow.value, walletManager.isLoggedOut)) return
         try {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
         } catch (e: SecurityException) {
@@ -578,7 +584,12 @@ class NotificationHelper @Inject constructor(
      * push ([fromPush]), or K's own once it sees it opened, which shows only while K is open and never what the push already
      * showed (iOS `InAppBanner.post`). One per transaction ([txId]). The tap opens K.
      */
-    suspend fun showGiftOpened(title: String, text: String, txId: String, fromPush: Boolean) {
+    suspend fun showGiftOpened(
+        title: String, text: String, txId: String, fromPush: Boolean, opener: String? = null,
+        /** What it's about: [com.kachat.app.services.covenants.GiftOpenedChatRoute.EVENT_RETURNED] or `EVENT_INVITE_OPENED`;
+         *  null for a gift opened (iOS 7d3fc478 `gift_event`, audits 2026-12-07-3 M1, 2026-12-07-4 L4). */
+        event: String? = null,
+    ) {
         if (walletManager.isLoggedOut) return
         if (!settings.notificationsEnabled.first()) return
         val key = txId.trim().lowercase()
@@ -594,6 +605,13 @@ class NotificationHelper @Inject constructor(
             com.kachat.app.services.covenants.GiftOpenedChatRoute.txId(key)?.let {
                 putExtra(com.kachat.app.services.covenants.GiftOpenedChatRoute.EXTRA_TX, it)
             }
+            // and whoever opened it, from the push's outputs: their chat is found even before the opening's row is in
+            // (iOS 7d3fc478, audit 2026-12-07-2 M1)
+            com.kachat.app.services.covenants.GiftOpenedChatRoute.opener(opener)?.let {
+                putExtra(com.kachat.app.services.covenants.GiftOpenedChatRoute.EXTRA_OPENER, it)
+            }
+            // a gift come home goes to Kaspa Gifts at once; an invite falls back to Chats' Invites (iOS 7d3fc478)
+            event?.let { putExtra(com.kachat.app.services.covenants.GiftOpenedChatRoute.EXTRA_EVENT, it) }
         }
         val notificationId = "gift_opened:$key".hashCode()
         val pendingIntent = PendingIntent.getActivity(
@@ -666,7 +684,7 @@ class NotificationHelper @Inject constructor(
 
     /**
      * A send on hold that can leave now, or one nobody started here (iOS bbb15042, thread `money-rules`): the tap opens
-     * Wallet > Covenants. Shown signed out too: the send still leaves only once K is open. [id] names it for
+     * Kaspa Hub > Covenants (iOS 7d3fc478, audit 2026-12-07-3 L19). Shown signed out too: the send still leaves only once K is open. [id] names it for
      * [cancelMoneyRules]; [accountName] with more than one account on the phone.
      */
     suspend fun showMoneyRules(id: String, title: String, text: String, accountName: String? = null) {
@@ -738,6 +756,8 @@ class NotificationHelper @Inject constructor(
         fromPush: Boolean = false,
     ) {
         if (walletManager.isLoggedOut) return
+        // whose banner it is (iOS 7612c310 `k_account`, audit 2026-12-08-6 L28)
+        val account = walletManager.activeAddressFlow.value?.lowercase()
         if (isViewingGroup(groupId)) return // already looking at this group's thread, K on screen (audit C1)
         if (!settings.notificationsEnabled.first()) return
         // its push came already (iOS `InAppBanner.pushArrived`) - unless that push left it to us (P2)
@@ -752,6 +772,7 @@ class NotificationHelper @Inject constructor(
             } else {
                 putExtra(EXTRA_OPEN_GROUPS, true)
             }
+            account?.let { putExtra(EXTRA_ACCOUNT, it) }
         }
         // Stable per-group request code, same reasoning as the per-contact one above.
         val notificationId = "group:$groupId".hashCode()
@@ -781,6 +802,8 @@ class NotificationHelper @Inject constructor(
             .apply { if (!soundEnabled) setSound(null) }
             .build()
 
+        // built late, after a Log Out or switch: never shown for the account now signed in (L28)
+        if (!bannerStillFor(account, walletManager.activeAddressFlow.value, walletManager.isLoggedOut)) return
         try {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
         } catch (e: SecurityException) {
@@ -939,6 +962,17 @@ class NotificationHelper @Inject constructor(
 
         const val EXTRA_CONTACT_ID = "contact_id"
         const val EXTRA_GROUP_ID = "group_id"
+        /** Whose 1:1 or group banner it is, lowercased, as the push extension stamps its own (iOS 7612c310 `k_account`,
+         *  audit 2026-12-08-6 L28): its tap never opens a chat under another account. */
+        const val EXTRA_ACCOUNT = "k_account"
+
+        /** A banner made for [stamped] still shows (and its tap still opens): the same account is signed in. One with no
+         *  stamp (made before this) is taken as it was. */
+        internal fun bannerStillFor(stamped: String?, active: String?, loggedOut: Boolean): Boolean {
+            if (loggedOut) return false
+            if (stamped == null) return true
+            return active != null && active.equals(stamped, ignoreCase = true)
+        }
         /** A `.kachat` name notification (a local renewal reminder, or a `name_event` push): its
          *  tap opens that name on .kachat. */
         const val EXTRA_KACHAT_NAME = "kachat_name"

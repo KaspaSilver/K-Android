@@ -452,7 +452,7 @@ class InviteTest {
         )
         assertEquals(all, InviteManager.decodeMade(InviteManager.encodeMade(all)))
         assertEquals(emptyList<InviteManager.Made>(), InviteManager.decodeMade("broken"))
-        assertEquals(listOf("invites_made_kaspa:q", "invites_over_kaspa:q", "invites_opened_kaspa:q", "invites_looked_kaspa:q", "invites_tried_kaspa:q"), InviteManager.keys("KASPA:Q"))
+        assertEquals(listOf("invites_made_kaspa:q", "invites_over_kaspa:q", "invites_opened_kaspa:q", "invites_looked_kaspa:q", "invites_tried_kaspa:q", "invites_book_seen_kaspa:q"), InviteManager.keys("KASPA:Q"))
     }
 
     // For Kaspa's own script engine

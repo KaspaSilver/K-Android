@@ -309,7 +309,9 @@ class KachatNamesService @Inject constructor(
                                 blockDaaScore = u.utxoEntry.blockDaaScore,
                                 isCoinbase = u.utxoEntry.isCoinbase,
                                 // REST reports a covenant too now (iOS 83806b3d).
-                                covenantId = u.utxoEntry.covenantId?.takeIf { it.isNotEmpty() }?.let { unhex32(it.lowercase()) }
+                                covenantId = u.utxoEntry.covenantId?.takeIf { it.isNotEmpty() }?.let { unhex32(it.lowercase()) },
+                                // never funds a transaction (iOS 7d3fc478, audit 2026-12-07-4 M3)
+                                fromRest = true
                             )
                         )
                     }.getOrNull()
@@ -322,7 +324,7 @@ class KachatNamesService @Inject constructor(
      *  `unreservedUtxos`): what a name transaction may fund itself from. */
     fun unreservedUtxos(utxos: List<Utxo>): List<Utxo> = utxos.filterNot {
         // A covenant-bound coin is only ever spent under its covenant's rules (iOS 83806b3d).
-        it.entry.covenantId != null ||
+        it.entry.covenantId != null || it.entry.fromRest ||
         walletEngine.isReserved(com.kachat.app.services.Outpoint(hex(it.outpoint.txid), it.outpoint.index))
     }
 
@@ -543,7 +545,9 @@ class KachatNamesService @Inject constructor(
                 // An overflowing or negative DAA score counts as not yet mature (IOS-020).
                 val mature = !u.entry.isCoinbase ||
                     com.kachat.app.util.UtxoMath.isMatureCoinbase(u.entry.blockDaaScore, KaspaWalletEngine.COINBASE_MATURITY, virtualDaaScore)
-                mature && u.entry.covenantId == null && u.entry.script.contentEquals(mine)
+                // nor a REST-read coin: it can't say whether a covenant binds it, so a resent commit
+                // never takes one (iOS 7d3fc478 `isPlainSpendable`, audit 2026-12-07-4 M3)
+                mature && u.entry.covenantId == null && !u.entry.fromRest && u.entry.script.contentEquals(mine)
             }
         }
 

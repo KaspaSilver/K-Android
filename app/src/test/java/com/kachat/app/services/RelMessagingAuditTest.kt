@@ -3,6 +3,7 @@ package com.kachat.app.services
 import com.kachat.app.repository.ChatRepository
 import com.kachat.app.repository.PaymentTxDirection
 import com.kachat.app.repository.pushWatchesAllGroups
+import com.kachat.app.services.tokens.TokenChatPayments
 import com.kachat.app.util.ChessColor
 import com.kachat.app.util.ChessEngine
 import com.kachat.app.util.ChessGameEngine
@@ -39,7 +40,14 @@ class RelMessagingAuditTest {
         assertEquals(listOf("d", "c"), left.map { it.txId })
     }
 
-    // MARK: R5 - Send Dollars carries its owner: left with Send Dollars (iOS cf8b57dd)
+    // MARK: R5 - Send Dollars carries its owner
+
+    @Test
+    fun `a token payment report is dropped once another account is active`() {
+        assertTrue(TokenChatPayments.isSameOwner(null, "kaspa:b"))
+        assertTrue(TokenChatPayments.isSameOwner("kaspa:A", "kaspa:a"))
+        assertFalse(TokenChatPayments.isSameOwner("kaspa:a", "kaspa:b"))
+    }
 
     // MARK: C5 - owed spending-address notices
 

@@ -11,6 +11,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
+import com.kachat.app.services.tokens.TrestlyProvider
 import com.kachat.app.ui.screens.SendSource
 import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KaspaMessageSigner
@@ -214,7 +215,7 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
      */
     fun handle(data: String?, scheme: String?, host: String?, port: Int, isMainFrame: Boolean, reply: (String) -> Unit) {
         if (data == null || data.length > MAX_MESSAGE_CHARS) return
-        val message = parseStrict(data)?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+        val message = TrestlyProvider.parseStrict(data)?.takeIf { it.isJsonObject }?.asJsonObject ?: return
         val id = message.get("id")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.let {
             try { it.asBigDecimal.longValueExact() } catch (e: ArithmeticException) { null }
         } ?: return
@@ -617,20 +618,6 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
     companion object {
         private const val TAG = "KaChatSiteWallet"
 
-        private val gson = com.google.gson.Gson()
-
-        /** Plain JSON only (no NaN, no trailing text), as iOS's JSONSerialization check. It was
-         *  Trestly's provider's until that left with kUSDT (iOS cf8b57dd); the same check here. */
-        internal fun parseStrict(text: String): JsonElement? = try {
-            val reader = com.google.gson.stream.JsonReader(java.io.StringReader(text))
-            @Suppress("DEPRECATION")
-            reader.isLenient = false
-            val element = gson.getAdapter(JsonElement::class.java).read(reader)
-            if (reader.peek() != com.google.gson.stream.JsonToken.END_DOCUMENT) null else element
-        } catch (e: Exception) {
-            null
-        }
-
         /** The bridge's name in the page: `window.kachatSite` (iOS `handlerName`), only on allowed
          *  origins, taken away by the script before the page's own scripts run. */
         const val BRIDGE_NAME = "kachatSite"
@@ -800,7 +787,7 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
             stored?.takeIf { it >= 0 && !WalletManager.isQuantumIndex(it) && it <= legacyMax }
 
         private fun readPicks(text: String?): JsonObject =
-            text?.let { parseStrict(it) }?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
+            text?.let { TrestlyProvider.parseStrict(it) }?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
 
         /**
          * `sendKaspa`'s `[toAddress, sompi]` (iOS `answer` "sendKaspa"): an address of the running

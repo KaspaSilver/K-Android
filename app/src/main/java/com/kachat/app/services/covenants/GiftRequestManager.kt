@@ -89,6 +89,9 @@ class GiftRequestManager @Inject constructor(
         val requests: List<Request> = emptyList(),
         val deleted: List<String> = emptyList(),
         val readThrough: Long? = null,
+        /** Answered requests trimmed past [MOST_KEPT]: id (lowercase) -> sompi gifted, 0 for ignored. Their chat rows still
+         *  say how they were answered, never come back as waiting (iOS 7612c310, audit 2026-12-08-6 L27). */
+        val droppedAnswers: Map<String, Long> = emptyMap(),
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + StartupSafety.logOnlyHandler(TAG))
@@ -99,6 +102,12 @@ class GiftRequestManager @Inject constructor(
 
     private val _requests = MutableStateFlow<List<Request>>(emptyList())
     val requests: StateFlow<List<Request>> = _requests.asStateFlow()
+
+    private val _droppedAnswers = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /** How requests trimmed from the record were answered: id (lowercase) -> sompi gifted, 0 for ignored (iOS 7612c310
+     *  `droppedAnswer`, audit 2026-12-08-6 L27). */
+    val droppedAnswers: StateFlow<Map<String, Long>> = _droppedAnswers.asStateFlow()
 
     private val _potSompi = MutableStateFlow<Long?>(null)
 
@@ -154,10 +163,14 @@ class GiftRequestManager @Inject constructor(
             isDeleted = false
             if (now == null) return null
             val saved = decode(prefs.getString(key(now), null))
-            _requests.value = saved.requests
+            // read by an earlier build from a transaction not in a block yet, and dated 1970: dated now, so it's shown (iOS
+            // 7d3fc478, audit 2026-12-07-3 L2: never read again, and the 30-day filter skipped it)
+            _requests.value = redatedEpochRequests(saved.requests, System.currentTimeMillis())
             deleted = saved.deleted
             deletedSet = saved.deleted.toHashSet()
             readThrough = saved.readThrough
+            _droppedAnswers.value = saved.droppedAnswers
+            if (_requests.value != saved.requests) save()
             registeredPotFlow.value = prefs.getString(potKey(now), null)
             return now
         }
@@ -166,6 +179,7 @@ class GiftRequestManager @Inject constructor(
     /** Called with the lock held. */
     private fun clear() {
         _requests.value = emptyList()
+        _droppedAnswers.value = emptyMap()
         deleted = emptyList()
         deletedSet = emptySet()
         _potSompi.value = null
@@ -199,9 +213,14 @@ class GiftRequestManager @Inject constructor(
         val owner = account ?: return
         if (isDeleted) return
         // the newest kept, the waiting ones first: spam can't grow the record without end (iOS bf7867f7, audit 2026-12-07 M5)
-        val kept = kept(_requests.value)
-        if (kept != _requests.value) _requests.value = kept
-        prefs.edit().putString(key(owner), encode(Saved(kept, deleted.takeLast(DELETED_KEPT), readThrough))).apply()
+        val all = _requests.value
+        val kept = kept(all)
+        if (kept != all) {
+            // how the trimmed ones were answered stays (iOS 7612c310, audit 2026-12-08-6 L27)
+            _droppedAnswers.value = droppedAfterTrim(all, kept, _droppedAnswers.value)
+            _requests.value = kept
+        }
+        prefs.edit().putString(key(owner), encode(Saved(kept, deleted.takeLast(DELETED_KEPT), readThrough, _droppedAnswers.value))).apply()
     }
 
     /** Delete Account: everything saved of [wallet] (iOS b4ca4a7b WalletManager: both keys; bf7867f7: when its pot last
@@ -233,7 +252,24 @@ class GiftRequestManager @Inject constructor(
     fun hasRequestRowFrom(address: String): Boolean {
         val rows = runCatching { giftRequestChat.get().ids.value }.getOrDefault(emptySet())
         if (rows.isEmpty()) return false
-        return _requests.value.any { it.address.equals(address, ignoreCase = true) && it.id.lowercase() in rows }
+        val theirs = _requests.value.filter { it.address.equals(address, ignoreCase = true) && it.id.lowercase() in rows }
+        // none of them ignored: an Ignored request leaves the exemption (iOS 7d3fc478 `isIgnoredRequest`, audit 2026-12-07-2
+        // L10)
+        return theirs.isNotEmpty() && theirs.none { it.isIgnored }
+    }
+
+    /**
+     * [address]'s chat holds a request of theirs nobody gifted or ignored yet: shown whatever Who Can Message says, whatever
+     * else they wrote; their other messages stay as quiet as any stranger's (iOS 7d3fc478 `holdsWaitingRequest`, audit
+     * 2026-12-07-4 M2: the asker writing "did you get it?" hid the request for good).
+     */
+    fun hasWaitingRequestFrom(address: String): Boolean {
+        val rows = runCatching { giftRequestChat.get().ids.value }.getOrDefault(emptySet())
+        if (rows.isEmpty()) return false
+        val notes = runCatching { giftRequestChat.get().notes.value }.getOrDefault(emptyMap())
+        return _requests.value.any {
+            it.isWaiting && it.address.equals(address, ignoreCase = true) && it.id.lowercase().let { id -> id in rows && id !in notes }
+        }
     }
 
     /** This account's pot for the push service (`gift_request_pots`), if it ever held Kaspa. */
@@ -274,12 +310,24 @@ class GiftRequestManager @Inject constructor(
     }
 
     /** The pot's coins, then any request not read yet. [force] reads again within the half minute. */
-    suspend fun refresh(force: Boolean = false): Unit = withContext(Dispatchers.Default) { refreshNow(force) }
+    /** [scansGifts]: a forced read also looks for gifts at once; the Referral Link screen's beat reads the pot without it, so
+     *  the 10-minute rule for people's histories holds (iOS 7d3fc478, audit 2026-12-08-3 L20). */
+    suspend fun refresh(force: Boolean = false, scansGifts: Boolean = true): Unit =
+        withContext(Dispatchers.Default) { refreshNow(force, scansGifts) }
 
-    private suspend fun refreshNow(force: Boolean) {
+    private suspend fun refreshNow(force: Boolean, scansGifts: Boolean = true) {
         val owner = load() ?: return
         val pot = GiftRequestPot.fromOwnerAddress(owner) ?: return
         val address = pot.address
+        // a forced read (a push tapped) waits for one already running, then reads, never dropped: the asker's chat it opens
+        // needs what's new (iOS 7d3fc478, audit 2026-12-08-5 L23). Up to 20 s.
+        if (force) {
+            var waits = 0
+            while (waits < 80 && synchronized(lock) { refreshingFor == owner }) {
+                delay(250L)
+                waits++
+            }
+        }
         synchronized(lock) {
             if (account != owner || refreshingFor == owner) return
             val last = lastRefresh
@@ -289,7 +337,7 @@ class GiftRequestManager @Inject constructor(
         }
         try {
             readPot(owner, pot, address)
-            readRequests(owner, address, force)
+            readRequests(owner, address, force && scansGifts)
         } finally {
             synchronized(lock) {
                 if (refreshingFor == owner) {
@@ -301,18 +349,23 @@ class GiftRequestManager @Inject constructor(
     }
 
     private suspend fun readPot(owner: String, pot: GiftRequestPot, address: String) {
-        val coins = try {
-            network.coins(listOf(address))
+        val read = try {
+            network.coinsSourced(listOf(address))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return
         }
+        // the REST API alone is no read of the pot: nothing it says is stored, an empty answer included, which the coins
+        // alone can't tell (iOS 7d3fc478, audit 2026-12-08-4 L7, L13)
+        if (read.fromRest) return
+        val coins = read.coins
         val ordinary = coins.filter { it.utxoEntry.covenantId.isNullOrEmpty() }
         val held = ContractSpend.total(ordinary)
         val firstSaved = ifStill(owner) {
             _potSompi.value = held
-            _isTaking.value = coins.any { GiftRequestPot.takesRequests(it) }
+            // the REST API alone can't say: the last answer stands (iOS 7d3fc478, audit 2026-12-07-4 L2)
+            if (coins.isEmpty() || !coins.all { it.utxoEntry.fromRest }) _isTaking.value = coins.any { GiftRequestPot.takesRequests(it) }
             if (held > 0 && !isDeleted && prefs.getString(potKey(owner), null) != address) {
                 prefs.edit().putString(potKey(owner), address).apply()
                 registeredPotFlow.value = address
@@ -334,7 +387,8 @@ class GiftRequestManager @Inject constructor(
         } catch (e: Exception) {
             null
         }
-        if (daa != null && isStill(owner)) keepCoins(worth, daa, owner, pot)
+        // read from the REST API alone: nothing is spent on it (iOS 7d3fc478, audit 2026-12-07-4 L2)
+        if (daa != null && isStill(owner) && coins.none { it.utxoEntry.fromRest }) keepCoins(worth, daa, owner, pot)
     }
 
     private suspend fun readRequests(owner: String, address: String, force: Boolean = false) {
@@ -344,7 +398,12 @@ class GiftRequestManager @Inject constructor(
         // audit 2026-12-07 L8)
         val stop = readFrom(_requests.value.maxOfOrNull { it.at }, synchronized(lock) { readThrough })
         // null: a page couldn't be read (iOS `history.complete` false)
-        val history = network.history(address, 1_000, stopAtBlockTime = stop)
+        // up to 5,000 back: a spammed pot takes about 720 asks a day, so a week away reads in full (iOS 7d3fc478, audit
+        // 2026-12-08-3 M10: 1,000 lost every request older than the newest thousand); a read that stops there is logged
+        val history = network.history(address, HISTORY_READ, stopAtBlockTime = stop)
+        if ((history?.size ?: 0) >= HISTORY_READ) {
+            android.util.Log.w("GiftRequests", "pot history read stopped at $HISTORY_READ transactions; older requests unread")
+        }
         if (!isStill(owner)) return
         val key = ownKey(owner) ?: return
         // a read that failed part way adds nothing and isn't counted: a request in the part it missed would be older than
@@ -381,6 +440,19 @@ class GiftRequestManager @Inject constructor(
         val bell = notificationCenter.get()
         val bellRows = bell.entries.value.map { it.id }.filter { it.startsWith(BELL_PREFIX) }
         if (bellRows.isNotEmpty()) bell.remove(bellRows)
+        // a request in a chat that was deleted or blocked is set aside, and its history isn't read for a gift again (iOS
+        // 7d3fc478, audit 2026-12-07-2 L8)
+        val setAside = HashSet<String>()
+        for (asker in _requests.value.filter { it.isWaiting }.mapTo(LinkedHashSet()) { it.address.lowercase() }) {
+            // only when it's known: a read that failed sets nothing aside
+            if (deletedOrBlocked(asker) == true) setAside += asker
+        }
+        if (setAside.isNotEmpty()) {
+            ifStill(owner) {
+                _requests.value = _requests.value.map { if (it.isWaiting && it.address.lowercase() in setAside) it.copy(answer = Request.Answer.Ignored) else it }
+                save()
+            } ?: return
+        }
         // each one waiting is a message in the asker's chat (iOS cbf88b2d, owner 2026-12-06), which also rings like one; a
         // request from before this goes in on the next read
         val now = System.currentTimeMillis()
@@ -413,6 +485,11 @@ class GiftRequestManager @Inject constructor(
             val owner = load() ?: return@launch
             if (!giftRequestChat.get().hasAny) return@launch
             val who = person.lowercase()
+            // never a Posts tip, which pays them too: read to know only when they have a request waiting (the cheap test
+            // first), for this account, and asked again when it couldn't be read (iOS 7d3fc478, audits 2026-12-07-3 L5,
+            // 2026-12-07-4 L6)
+            if (synchronized(lock) { _requests.value.none { it.isWaiting && it.address.lowercase() == who } }) return@launch
+            if (!isNotTip(owner, txId)) return@launch
             val marked = ifStill(owner) {
                 if (_requests.value.none { it.isWaiting && it.address.lowercase() == who }) return@ifStill false
                 val (list, marked) = GiftRequestGifts.answer(_requests.value, who, listOf(GiftRequestGifts.Payment(txId.lowercase(), sompi, atMs)))
@@ -422,9 +499,44 @@ class GiftRequestManager @Inject constructor(
                 }
                 marked
             } ?: return@launch
-            if (marked && isStill(owner)) runCatching { chatRepository.get().acceptChat(who) }
+            // never a chat deleted or blocked, which accepting would bring back (iOS 7d3fc478, audit 2026-12-07-2 L8)
+            if (marked && isStill(owner) && mayAccept(who)) runCatching { chatRepository.get().acceptChat(who) }
         }
     }
+
+    /** [txId] is known not to be a Posts tip, asked up to four times 20 s apart while it can't be read; false for a tip, a
+     *  switch, or no answer (iOS 7d3fc478 `tipAnswer`, audits 2026-12-07-3 L5, 2026-12-07-4 L6). */
+    private suspend fun isNotTip(owner: String, txId: String): Boolean {
+        for (attempt in 0 until 4) {
+            if (attempt > 0) delay(20_000L)
+            if (!isStill(owner)) return false
+            val answer = com.kachat.app.services.KaPostTipLedger.tipAnswer(context, txId)
+            if (!isStill(owner)) return false
+            when (answer) {
+                is com.kachat.app.services.KaPostTipLedger.TipAnswer.Tip -> return false
+                com.kachat.app.services.KaPostTipLedger.TipAnswer.NotTip -> return true
+                com.kachat.app.services.KaPostTipLedger.TipAnswer.Unknown -> Unit
+            }
+        }
+        return false
+    }
+
+    /** Neither blocked nor deleted: accepting lifts both (iOS 7d3fc478 `mayAccept`, audit 2026-12-07-2 L8). False when it
+     *  can't be told. */
+    private suspend fun mayAccept(person: String): Boolean = deletedOrBlocked(person) == false
+
+    /** [person]'s chat was deleted or blocked; null when that couldn't be read. */
+    private suspend fun deletedOrBlocked(person: String): Boolean? = try {
+        val chats = chatRepository.get()
+        chats.isChatBlocked(person) || chats.hasDeletionTombstone(person)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Where the next gift scan starts among askers with no username ([findGifts]; iOS 7d3fc478 `giftScanTurn`). */
+    @Volatile private var giftScanTurn = 0
 
     /**
      * Gifted on another device (K Desktop, another phone): read from the chain, so every device's card says so (iOS
@@ -437,7 +549,9 @@ class GiftRequestManager @Inject constructor(
         val now = System.currentTimeMillis()
         val known = _requests.value
         val used = known.mapNotNull { (it.answer as? Request.Answer.Gifted)?.txId?.lowercase() }.toSet()
-        val people = GiftRequestGifts.peopleToCheck(known, now)
+        // askers with a username first, then the rest in turn (iOS 7d3fc478, audit 2026-12-07-2 L9)
+        val people = GiftRequestGifts.peopleToCheck(known, now, giftScanTurn)
+        giftScanTurn += GiftRequestGifts.MOST_PEOPLE
         if (people.isEmpty()) return
         val mine = runCatching { walletManager.ownAddressSetLowercased() }.getOrDefault(emptySet())
         if (mine.isEmpty()) return
@@ -456,10 +570,11 @@ class GiftRequestManager @Inject constructor(
         }
         if (gifted.isEmpty()) return
         ifStill(owner) { save() } ?: return
-        // gifted: their chat leaves Message & Gift Requests, as a gift from this device does
+        // gifted: their chat leaves Message & Gift Requests, as a gift from this device does; never one deleted or blocked,
+        // which accepting would bring back (iOS 7d3fc478, audit 2026-12-07-2 L8)
         for (person in gifted) {
             if (!isStill(owner)) return
-            runCatching { chatRepository.get().acceptChat(person) }
+            if (mayAccept(person)) runCatching { chatRepository.get().acceptChat(person) }
         }
     }
 
@@ -508,8 +623,9 @@ class GiftRequestManager @Inject constructor(
     /** Who asked: a username confirmed on chain, and whether the address had anything before asking. Once per request. */
     private suspend fun lookUpFacts(owner: String) {
         var changed = false
-        for (request in _requests.value) {
-            if (!request.isWaiting || request.factsChecked == true) continue
+        // at most 10 a pass, the newest first: under spam every refresh walked them all, holding the next one back (iOS
+        // 7d3fc478, audit 2026-12-08-5 L24)
+        for (request in factsToCheck(_requests.value)) {
             val name = if (!KachatNamesService.isEnabled) null else try {
                 namesRegistry.get().verifiedUsername(request.address)
             } catch (e: CancellationException) {
@@ -624,8 +740,19 @@ class GiftRequestManager @Inject constructor(
             if (waited) delay(2_000L)
             val spent = HashSet<String>()
             for (round in 0 until 5) {
-                val coins = network.coins(listOf(address))
-                    .filter { it.utxoEntry.covenantId.isNullOrEmpty() && coinName(it) !in spent }
+                // told by the read itself, an empty REST answer included (iOS 7d3fc478 `getUtxosByAddressesSourced`, audit
+                // 2026-12-08-4 L13)
+                val sourced = network.coinsSourced(listOf(address))
+                // no node answered: said so, never a Take Out that moved nothing and reported success; once something
+                // went, a REST-only read just ends it, never a failure for what succeeded (iOS 7d3fc478, audit 2026-12-07-4
+                // L2, 2026-12-08-4 L8)
+                if (sourced.fromRest) {
+                    if (spent.isEmpty()) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
+                    break
+                }
+                val read = sourced.coins
+                val coins = read
+                    .filter { it.utxoEntry.isPlainSpendable && coinName(it) !in spent }
                     .sortedByDescending { it.utxoEntry.amount }
                     .take(MAX_COINS)
                 if (coins.isEmpty() || !isStill(owner)) break
@@ -636,6 +763,14 @@ class GiftRequestManager @Inject constructor(
                 coins.forEach { spent += coinName(it) }
             }
             if (!isStill(owner)) return@withContext
+            // what went is gone from it: unknown until a node reads it again, never the figure from before (iOS 7d3fc478,
+            // audit 2026-12-08-5 L21)
+            if (spent.isNotEmpty()) {
+                ifStill(owner) {
+                    _potSompi.value = null
+                    _isTaking.value = false
+                }
+            }
             synchronized(lock) { lastRefresh = null }
             delay(2_000L)
             refreshNow(force = true)
@@ -659,7 +794,8 @@ class GiftRequestManager @Inject constructor(
             runCatching { GiftRequestNote.open(payload, key, pot) }.getOrNull()?.a?.lowercase()
         }
         try {
-            refreshNow(force = true)
+            // the pot now; people's histories keep their 10-minute rule (iOS 7d3fc478, audit 2026-12-08-4 L10)
+            refreshNow(force = true, scansGifts = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -716,8 +852,19 @@ class GiftRequestManager @Inject constructor(
         /** The newest requests kept, the waiting ones first (iOS bf7867f7 `mostKept`, audit 2026-12-07 M5). */
         const val MOST_KEPT = 500
 
+        /** How far back a read of the pot's history goes: a week at the spam maximum (iOS 7d3fc478, audit 2026-12-08-3 M10). */
+        internal const val HISTORY_READ = 5_000
+
         /** How many of an asker's transactions "New Account" reads (iOS `maxTransactions: 20`). */
         internal const val FACTS_READ = 20
+
+        /** How many waiting requests' facts one refresh looks up (iOS 7d3fc478, audit 2026-12-08-5 L24). */
+        internal const val FACTS_PER_PASS = 10
+
+        /** The waiting requests whose facts aren't known yet, the newest first, at most [FACTS_PER_PASS] (iOS 7d3fc478
+         *  `lookUpFacts`, audit 2026-12-08-5 L24: under spam every refresh walked them all). */
+        internal fun factsToCheck(requests: List<Request>): List<Request> =
+            requests.filter { it.isWaiting && it.factsChecked != true }.sortedByDescending { it.at }.take(FACTS_PER_PASS)
 
         /** At most [MOST_KEPT] of [requests], the waiting ones first, newest first (iOS bf7867f7 `save`). */
         internal fun kept(requests: List<Request>, most: Int = MOST_KEPT): List<Request> {
@@ -726,10 +873,41 @@ class GiftRequestManager @Inject constructor(
             return (waiting + rest).take(most).sortedByDescending { it.at }
         }
 
-        /** Where a read of the pot's history stops: 15 minutes (late blocks) before the newest request known or how far it
-         *  was read before, whichever is later; 0 for the whole of it (iOS bf7867f7, audit 2026-12-07 L8). */
+        /** How many trimmed requests' answers are kept (iOS 7612c310: 2,000). */
+        internal const val DROPPED_KEPT = 2_000
+
+        /** [dropped] with the answer of each request of [all] not in [kept] (sompi gifted, at least 1; 0 for ignored; a
+         *  waiting one isn't recorded), at most [most], the oldest recorded first to go (iOS 7612c310, audit 2026-12-08-6
+         *  L27). */
+        internal fun droppedAfterTrim(
+            all: List<Request>, kept: List<Request>, dropped: Map<String, Long>, most: Int = DROPPED_KEPT,
+        ): Map<String, Long> {
+            val keptIds = kept.mapTo(HashSet()) { it.id }
+            val next = LinkedHashMap(dropped)
+            for (request in all) {
+                if (request.id in keptIds) continue
+                when (val answer = request.answer) {
+                    is Request.Answer.Gifted -> next[request.id.lowercase()] = maxOf(answer.sompi, 1L)
+                    Request.Answer.Ignored -> next[request.id.lowercase()] = 0L
+                    Request.Answer.Waiting -> Unit
+                }
+            }
+            if (next.size <= most) return next
+            return next.entries.toList().takeLast(most).associateTo(LinkedHashMap<String, Long>()) { it.key to it.value }
+        }
+
+        /** [requests] with any dated before K existed (the REST API's 0 for a transaction not in a block yet, read by an earlier
+         *  build) dated [nowMs] (iOS 7d3fc478, audit 2026-12-07-3 L2); the same list when there's none. */
+        internal fun redatedEpochRequests(requests: List<Request>, nowMs: Long): List<Request> =
+            if (requests.none { it.at <= GiftRequestChat.EPOCH_FLOOR_MS }) requests
+            else requests.map { if (it.at <= GiftRequestChat.EPOCH_FLOOR_MS) it.copy(at = nowMs) else it }
+
+        /** Where a read of the pot's history stops: 15 minutes (late blocks) before how far it was read before, else the
+         *  newest request known; 0 for the whole of it (iOS bf7867f7, audit 2026-12-07 L8). The block time actually read wins
+         *  over a request's date: one dated by this phone's clock (a spend not in a block yet) could sit ahead of the chain
+         *  and skip requests (iOS 7d3fc478 `readThrough ?? newest`, audit 2026-12-07-3 L3). */
         internal fun readFrom(newestRequest: Long?, readThrough: Long?): Long {
-            val from = listOfNotNull(newestRequest, readThrough).maxOrNull() ?: return 0L
+            val from = readThrough ?: newestRequest ?: return 0L
             return if (from > 900_000L) from - 900_000L else 0L
         }
 
@@ -783,7 +961,9 @@ class GiftRequestManager @Inject constructor(
                 if (GiftRequestPot.entry(script) != GiftRequestPot.Entry.ASK) continue
                 val note = open(tx.payload.orEmpty()) ?: continue
                 if (note.a == owner) continue
-                val at = tx.blockTime ?: tx.acceptingBlockTime ?: System.currentTimeMillis()
+                // a 0 block time (not in a block yet) is now, never 1970: dated then, it was never shown (iOS 7d3fc478
+                // `when`, audit 2026-12-07-2 M5)
+                val at = GiftRequestGifts.whenMs(tx.blockTime, tx.acceptingBlockTime)
                 found += Request(id = tx.transactionId, address = note.a, message = note.m, mark = note.d, at = at)
                 seen += tx.transactionId
             }
@@ -832,6 +1012,10 @@ class GiftRequestManager @Inject constructor(
             })
             add("deleted", JsonArray().apply { saved.deleted.forEach { add(it) } })
             saved.readThrough?.let { addProperty("readThrough", it) }
+            // trimmed requests' answers (iOS 7612c310, audit 2026-12-08-6 L27)
+            if (saved.droppedAnswers.isNotEmpty()) {
+                add("droppedAnswers", JsonObject().apply { saved.droppedAnswers.forEach { (id, sompi) -> addProperty(id, sompi) } })
+            }
         }.toString()
 
         /** Nothing saved, or nothing readable: empty. */
@@ -861,7 +1045,10 @@ class GiftRequestManager @Inject constructor(
                     }.getOrNull()
                 }.orEmpty()
                 val readThrough = json.get("readThrough")?.takeIf { it !is JsonNull && it.isJsonPrimitive }?.let { runCatching { it.asLong }.getOrNull() }
-                Saved(requests, json.getAsJsonArray("deleted")?.map { it.asString }.orEmpty(), readThrough)
+                val dropped = json.get("droppedAnswers")?.takeIf { it.isJsonObject }?.asJsonObject?.entrySet()
+                    ?.mapNotNull { (id, sompi) -> runCatching { id to sompi.asLong }.getOrNull() }
+                    ?.toMap(LinkedHashMap<String, Long>()).orEmpty()
+                Saved(requests, json.getAsJsonArray("deleted")?.map { it.asString }.orEmpty(), readThrough, dropped)
             }.getOrDefault(Saved())
         }
     }
@@ -923,30 +1110,68 @@ internal object GiftRequestGifts {
 
     data class Payment(val txId: String, val sompi: Long, val atMs: Long)
 
-    /** The askers of requests still waiting and under 30 days old, newest list order kept, at most [MOST_PEOPLE]. */
-    fun peopleToCheck(requests: List<GiftRequestManager.Request>, now: Long): List<String> {
-        val people = ArrayList<String>()
+    /**
+     * The askers of requests still waiting and under 30 days old, at most [MOST_PEOPLE]: those with a username first, then
+     * the rest in turn from [turn] (iOS 7d3fc478, audit 2026-12-07-2 L9: a burst of requests from throwaway accounts never
+     * keeps the real ones from being checked). Each asker once.
+     */
+    fun peopleToCheck(requests: List<GiftRequestManager.Request>, now: Long, turn: Int = 0): List<String> {
+        val named = ArrayList<String>()
+        val others = ArrayList<String>()
         for (request in requests) {
             if (!request.isWaiting || now - request.at >= 30 * DAY_MS) continue
             val address = request.address.lowercase()
-            if (address !in people) people += address
-            if (people.size == MOST_PEOPLE) break
+            if (address in named || address in others) continue
+            if (request.username != null) named += address else others += address
         }
-        return people
+        val rotated = if (others.isEmpty()) others else {
+            val start = Math.floorMod(turn, others.size)
+            others.subList(start, others.size) + others.subList(0, start)
+        }
+        return (named + rotated).take(MOST_PEOPLE)
     }
 
-    /** [person]'s transactions that spend any of [mine] and pay them something, not already counted ([used]), oldest
-     *  first. One not accepted, or with no block time, isn't one. */
-    fun payments(history: List<com.kachat.app.services.TransactionResponse>, person: String, mine: Set<String>, used: Set<String>): List<Payment> =
+    /**
+     * [person]'s transactions that spend any of [mine] and pay them something, not already counted ([used]), oldest
+     * first. One not accepted isn't one; nor one carrying K's payload other than a payment's (a message, handshake or tip
+     * that also pays them: iOS 7d3fc478 `isPlainPayment`, audit 2026-12-07-2 M8). One not in a block yet is dated now
+     * (M5).
+     */
+    fun payments(
+        history: List<com.kachat.app.services.TransactionResponse>,
+        person: String,
+        mine: Set<String>,
+        used: Set<String>,
+        now: Long = System.currentTimeMillis(),
+    ): List<Payment> =
         history.mapNotNull { tx ->
             val id = tx.transactionId.lowercase()
             if (tx.isAccepted == false || id in used) return@mapNotNull null
+            if (!isPlainPayment(tx.payload)) return@mapNotNull null
             if (tx.inputs.none { (it.previousOutpointAddress?.lowercase() ?: "") in mine }) return@mapNotNull null
             val sompi = tx.outputs.filter { it.scriptPublicKeyAddress?.lowercase() == person }
                 .fold(0L) { sum, output -> ContractSpend.plus(sum, output.amount) }
-            val at = tx.blockTime ?: return@mapNotNull null
-            if (sompi <= 0L) null else Payment(id, sompi, at)
+            if (sompi <= 0L) null else Payment(id, sompi, whenMs(tx.blockTime, tx.acceptingBlockTime, now))
         }.sortedBy { it.atMs }
+
+    /** No payload, or a K payment's (`kchat:1:pay:`, `ciph_msg:1:pay:`, `ciph_msg:pay:`; iOS 7d3fc478 `isPlainPayment`). */
+    fun isPlainPayment(payloadHex: String?): Boolean {
+        if (payloadHex.isNullOrEmpty()) return true
+        val head = payloadHex.take(32)
+        if (head.length % 2 != 0 || !head.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return false
+        val text = String(ByteArray(head.length / 2) { head.substring(it * 2, it * 2 + 2).toInt(16).toByte() }, Charsets.UTF_8)
+        return PLAIN_PAYMENT_PREFIXES.any { text.startsWith(it) }
+    }
+
+    private val PLAIN_PAYMENT_PREFIXES = listOf("kchat:1:pay:", "ciph_msg:1:pay:", "ciph_msg:pay:")
+
+    /**
+     * A transaction's time (epoch ms): its block's, else its accepting block's, else [now]. The REST API reads 0 for one not
+     * in a block yet, and a request dated 1970 was never shown (iOS 7d3fc478 `GiftRequestManager.when`, audit 2026-12-07-2
+     * M5).
+     */
+    fun whenMs(blockTime: Long?, acceptingBlockTime: Long?, now: Long = System.currentTimeMillis()): Long =
+        listOfNotNull(blockTime, acceptingBlockTime).firstOrNull { it > GiftRequestChat.EPOCH_FLOOR_MS } ?: now
 
     /** A transaction id as the chain writes one: 64 hex digits (a provisional row's id is never one). */
     fun isTxId(txId: String): Boolean = txId.length == 64 && txId.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }

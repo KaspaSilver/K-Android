@@ -151,6 +151,16 @@ fun PanelQuestion(
             PanelPresence.release(slot)
         }
     }
+    // Kept composed in a hidden Kaspa Hub section: it lets go of its place, or it held every other panel off; a question
+    // goes, a notice waits for the section to show again (iOS 7d3fc478, audit 2026-12-08-3 M7)
+    if (com.kachat.app.ui.screens.LocalHubSectionHidden.current) {
+        LaunchedEffect(question) {
+            slot.isUp = false
+            PanelPresence.release(slot)
+            if (!alwaysShows) onDone()
+        }
+        return
+    }
     // claimed once for each question it asks
     val shown = remember(question) {
         val claimed = PanelPresence.claim(slot)

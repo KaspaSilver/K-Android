@@ -106,7 +106,11 @@ class WalletService @Inject constructor(
         try {
             // Node first (the sum of the address's UTXOs, as iOS computes it), the REST
             // gateway second - see KaspaWalletEngine.nodeBalance.
-            val balance = walletEngine.nodeBalance(address) ?: api.getBalance(address).balance
+            val fromNode = walletEngine.nodeBalance(address)
+            val balance = fromNode ?: api.getBalance(address).balance
+            // an empty answer from the REST API alone says nothing: the balance stays as it was, never 0 with "Tap To
+            // Fund" (iOS 7d3fc478, audit 2026-12-08-4 M3)
+            if (RestOnlyBalance.saysNothing(fromNode, balance)) return
             // A fetch that raced an account switch must not stamp the OLD account's balance
             // under the new one.
             if ((try { walletManager.getAddress() } catch (e: Exception) { null }) != address) return
@@ -162,11 +166,14 @@ class WalletService @Inject constructor(
             return
         }
         try {
-            val total = walletEngine.nodeBalance(all)
+            val totalFromNode = walletEngine.nodeBalance(all)
+            val total = totalFromNode
                 // a REST server's figures, summed without wrapping (iOS f5def5c8 L19)
                 ?: com.kachat.app.util.UtxoMath.saturatedTotal(api.getBalances(BalancesRequest(all)).map { it.balance })
             if ((try { walletManager.currentSpendingAddress() } catch (e: Exception) { null }) != address) return
-            _spendingTotalBalance.value = total
+            // an empty answer from the REST API alone is unknown ("--"), never part of the sum as 0 (iOS 7d3fc478, audit
+            // 2026-12-08-5 L28)
+            _spendingTotalBalance.value = total.takeUnless { RestOnlyBalance.saysNothing(totalFromNode, it) }
             spendingBalanceReadAt = address to System.currentTimeMillis()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -436,6 +443,17 @@ class WalletService @Inject constructor(
                 val stored = walletManager.getHiddenSpendingIndices(account.address)
                 walletManager.setSpendingAddressesHidden(account.address, stored - funded)
                 hiddenIndices = hiddenIndices - funded
+            }
+            // and one K hid by itself, covering it (iOS 7d3fc478 `autoHidden`, audit 2026-12-08-4 L26)
+            val auto = walletManager.autoHiddenIndices(account.address)
+            val autoFunded = WalletManager.fundedWaitingIndices(auto, addressByIndex, balances)
+                .filter { index -> addressByIndex[index]?.let { walletEngine.holdsUnreservedKaspa(it) } == true }
+                .toSet()
+            if (autoFunded.isNotEmpty()) {
+                walletManager.setAutoHiddenIndices(account.address, auto - autoFunded)
+                val stored = walletManager.getHiddenSpendingIndices(account.address)
+                walletManager.setSpendingAddressesHidden(account.address, stored - autoFunded)
+                hiddenIndices = hiddenIndices - autoFunded
             }
         }
         // Re-read the primary index AFTER the slow balance round trip — a send can rotate it
@@ -712,6 +730,7 @@ class WalletService @Inject constructor(
         walletManager.setSpendingAddressesHidden(account.address, (0..maxIndex).toSet() + (base until base + quantumMax + 1))
         // hidden by hand now: none comes back by itself when funded (iOS 09c9e601, audit L14)
         walletManager.setWaitingReceiveIndices(account.address, emptySet())
+        walletManager.setAutoHiddenIndices(account.address, emptySet())
     }
 
     /** Sets or clears (blank/null) a user nickname for one spending-chain address — see [WalletManager.setSpendingAddressLabel]. */
@@ -799,8 +818,8 @@ class WalletService @Inject constructor(
             fromAddress = me, signingPrivateKey = key,
         )
         // The one tagged first message is out - recorded only after the submit, so a failed send
-        // does not use the tag up.
-        if (inboxTag != null) chatRepository.noteInboxTagged(toContactId)
+        // does not use the tag up. Into the account that sent it, even after a switch (iOS 7d3fc478, audit 2026-12-08-3 L8).
+        if (inboxTag != null) chatRepository.noteInboxTagged(toContactId, wallet = me)
         return SendResult(txId, payloadBytes.toHexString())
     }
 
@@ -1043,4 +1062,14 @@ internal object QuantumNotSpentMemo {
     fun fresh(key: String, now: Long): Boolean = checkedAt[key]?.let { now - it < REUSE_MS } == true
     fun note(key: String, now: Long) { checkedAt[key] = now }
     internal fun clearForTest() = checkedAt.clear()
+}
+
+/**
+ * An address's balance read from the REST API alone (no node answered): an empty answer from there says nothing about the
+ * address, so the figure before stays, never a 0 that shows "Tap To Fund" (iOS 7d3fc478 `refreshBalance`, audit 2026-12-08-4
+ * M3). A REST figure above 0 is still taken.
+ */
+internal object RestOnlyBalance {
+    /** [fromNode] null: no node answered, and [balance] is the REST API's. */
+    fun saysNothing(fromNode: Long?, balance: Long): Boolean = fromNode == null && balance == 0L
 }

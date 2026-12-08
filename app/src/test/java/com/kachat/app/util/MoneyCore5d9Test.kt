@@ -4,7 +4,7 @@ import com.kachat.app.services.Outpoint
 import com.kachat.app.services.ScriptPublicKey
 import com.kachat.app.services.UtxoData
 import com.kachat.app.services.UtxoEntry
-import com.kachat.app.services.UnknownOutcomeOutpoints
+import com.kachat.app.services.tokens.UnknownOutcomeOutpoints
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

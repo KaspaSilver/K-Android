@@ -636,6 +636,8 @@ fun SendFeeControls(
     coinControlSummary: String = "",
     onCoinControl: () -> Unit = {},
     onEditFee: (() -> Unit)? = null,
+    /** A fee of one's own is set: no speed is lit (iOS 7d3fc478 `isCustomFee`, audit 2026-12-08-3 L6). */
+    isCustomFee: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
@@ -736,7 +738,8 @@ fun SendFeeControls(
                 else -> Text("—", color = colors.textSecondary, fontSize = 15.sp)
             }
         }
-        SendFeeTierPicker(feeTier, onFeeTierChange)
+        // a fee of one's own: no speed lit, so any one can be tapped to go back to it (iOS 7d3fc478, audit 2026-12-08-3 L6)
+        SendFeeTierPicker(feeTier.takeUnless { isCustomFee }, onFeeTierChange)
         Text(
             stringResource(if (onEditFee == null) R.string.send_fee_tier_footer else R.string.send_fee_tier_footer_edit),
             color = colors.textSecondary,
@@ -793,7 +796,7 @@ private fun UtxoSelectionCard(summary: String, onClick: () -> Unit) {
 /** Normal / Fast / Priority as iOS's segmented Picker draws it: a tinted track with the chosen
  *  segment on a raised thumb. */
 @Composable
-private fun SendFeeTierPicker(selected: FeeTier, onSelect: (FeeTier) -> Unit) {
+private fun SendFeeTierPicker(selected: FeeTier?, onSelect: (FeeTier) -> Unit) {
     val colors = LocalAppColors.current
     val thumb = if (colors.isDark) Color(0xFF636366) else Color.White
     Row(

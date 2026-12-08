@@ -57,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.kachat.app.R
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
+import com.kachat.app.viewmodels.TokenViewModel
 
 /**
  * One line under a receive screen's address, or in its notes card: an icon in a colour, and the
@@ -98,9 +99,9 @@ object ReceiveNotes {
     @Composable fun spendingAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.PRIVATE_ADDRESS, stringResource(R.string.receive_note_spending_address))
     @Composable fun chattingAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.PUBLIC_ADDRESS, stringResource(R.string.receive_note_chatting_address))
     @Composable fun quantumAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.QUANTUM, stringResource(R.string.receive_note_quantum_address))
+    @Composable fun kaspaAndKusdt(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.ALLOWED, stringResource(R.string.receive_note_kaspa_and_kusdt))
     @Composable fun kaspaOnly(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.ALLOWED, stringResource(R.string.receive_note_kaspa_only))
-    // kaspaAndKusdt and noKusdtOnQuantum left with kUSDT (iOS cf8b57dd): every receive screen says
-    // "Only Kaspa can be sent here."
+    @Composable fun noKusdtOnQuantum(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.WARNING, stringResource(R.string.receive_note_no_kusdt_on_quantum))
 }
 
 /** The round Kaspa logo, sized for a receive screen's title (iOS 5b7c772c `KaspaLogoIcon`). */
@@ -159,13 +160,23 @@ fun AddressReceiveView(
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptic = com.kachat.app.util.rememberHaptics()
+    val tokenViewModel: TokenViewModel = hiltViewModel()
     val fitsScreen = LocalReceiveFitsScreen.current
     // On one screen while it fits with a QR of at least [MinimumReceiveQrSide]; else (a small
     // phone, large text) the same screen scrolls with a 200 QR, so the notes never run under Done
     // and the QR never gets too small to scan (iOS 46bde0ad `ViewThatFits`, audit 2026-12-01-2 M10)
     var qrFits by remember(fitsScreen) { mutableStateOf(true) }
     val shrinks = fitsScreen && qrFits
-    // (kUSDT's regular look watched the shown address here until kUSDT left, iOS cf8b57dd)
+    // a token sent here is noticed by kUSDT's regular look (it watches shown addresses)
+    LaunchedEffect(address) {
+        if (address.isEmpty()) return@LaunchedEffect
+        tokenViewModel.noteReceiveAddressShown(address)
+        // a second on screen: handed out, so Receive never gives it to someone else later, hidden or not (iOS 7d3fc478,
+        // audit 2026-12-08-3 M14). Closing the QR or switching address within the second cancels it: a glance doesn't
+        // use it up (2026-12-08-4 L24, 2026-12-08-5 M7).
+        kotlinx.coroutines.delay(1_000L)
+        tokenViewModel.noteAddressHandedOut(address)
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -176,6 +187,8 @@ fun AddressReceiveView(
                 if (address.isEmpty()) return@clickable
                 clipboard.setText(AnnotatedString(address))
                 haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                // copied: given out (iOS 7d3fc478, audit 2026-12-08-3 M14)
+                tokenViewModel.noteAddressHandedOut(address)
                 onHandedOut()
                 com.kachat.app.util.showAddressCopiedToast(context, address, haptic = false)
             }

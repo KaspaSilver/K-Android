@@ -4085,7 +4085,16 @@ fun KachatLiveOfferSheet(
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.kn_refundable_after), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            KachatSegmented(choices.map { stringResource(it.second) }, choices.indexOfFirst { it.first == days }, inset = false) { days = choices[it].first }
+            // the cycle button: time frames are never a row of pills (iOS 7d3fc478, owner 2026-12-08; audit 2026-12-08-4 L29)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                com.kachat.app.ui.components.CycleCapsuleButton(
+                    options = choices.map { it.first },
+                    selection = days,
+                    onSelect = { days = it },
+                    title = { option -> stringResource(choices.firstOrNull { it.first == option }?.second ?: R.string.kl_1d) },
+                    hint = stringResource(R.string.ex_switches_period),
+                )
+            }
             if (cappedByExpiry) {
                 Text(
                     stringResource(R.string.kn_offer_refundable_from_expiry, KachatLive.day(info.expiresAt - 600_000L)),

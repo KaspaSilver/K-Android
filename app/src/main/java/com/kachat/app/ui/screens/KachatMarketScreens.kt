@@ -115,6 +115,9 @@ fun KachatMarketScreen(
     var page by remember { mutableStateOf<Int?>(null) }
     var searchText by remember { mutableStateOf("") }
     var liveSheet by remember { mutableStateOf<KachatHubSheet?>(null) }
+    // Another Hub section opened over this one: a claim's sheet doesn't stay over it (iOS 7d3fc478 `onHubSectionLeft`,
+    // audit 2026-12-08 M11, 2026-12-08-2 M4). A name's page stays as it was.
+    OnHubSectionLeft { if (liveSheet is KachatHubSheet.Claim) liveSheet = null }
     if (live != null) {
         // Only while the section shows: kept hidden in Kaspa Hub, a LaunchedEffect made a status
         // request and a node call on every Hub tab selection (iOS 518fdc8c `onScreenPresence`,
@@ -203,6 +206,8 @@ fun KachatMarketScreen(
     BackHandler(enabled = page != null, onBack = closePage)
     val colors = LocalAppColors.current
     var showHowItWorks by remember { mutableStateOf(false) }
+    // How It Works is a full-screen dialog: it closes when another Hub section opens (iOS 7d3fc478, audit 2026-12-08 M11)
+    OnHubSectionLeft { showHowItWorks = false }
     val pageTitles = listOf(
         stringResource(R.string.km_marketplace), stringResource(R.string.kn_available),
         stringResource(R.string.kn_status_expired), stringResource(R.string.km_activity)
@@ -1149,18 +1154,17 @@ private fun KachatOfferScreen(onClose: () -> Unit) {
         SettingsFooter(KaspaUnit.label(stringResource(R.string.kn_offer_locked_decline)))
         Spacer(Modifier.height(16.dp))
         SettingsSection(title = stringResource(R.string.kl_expires_after)) {
-            // iOS's segmented control.
-            Row(Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceVariant).padding(2.dp)) {
-                // up to 7 days, the app's cap on offers (KachatNamesActions.MAX_OFFER_DAYS, iOS 49c0baa)
-                listOf(R.string.kl_1d, R.string.kl_3d, R.string.kl_7d).forEachIndexed { index, res ->
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(7.dp))
-                            .background(if (index == expiry) colors.surface else Color.Transparent)
-                            .clickable { expiry = index }
-                            .padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text(stringResource(res), color = colors.textPrimary, fontSize = 13.sp, fontWeight = if (index == expiry) FontWeight.SemiBold else FontWeight.Normal) }
-                }
+            // the cycle button: time frames are never a row of pills (iOS 7d3fc478, owner 2026-12-08; audit 2026-12-08-4
+            // L29). Up to 7 days, the app's cap on offers (KachatNamesActions.MAX_OFFER_DAYS, iOS 49c0baa).
+            val expiryLabels = listOf(R.string.kl_1d, R.string.kl_3d, R.string.kl_7d)
+            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.Center) {
+                com.kachat.app.ui.components.CycleCapsuleButton(
+                    options = expiryLabels.indices.toList(),
+                    selection = expiry,
+                    onSelect = { expiry = it },
+                    title = { stringResource(expiryLabels[it]) },
+                    hint = stringResource(R.string.ex_switches_period),
+                )
             }
         }
         Spacer(Modifier.height(16.dp))

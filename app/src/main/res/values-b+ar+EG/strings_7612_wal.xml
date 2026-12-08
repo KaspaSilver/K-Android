@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS 7612c310, audit 2026-12-08-6 L7: From is the address being paid -->
+    <string name="a76wal_pay_from_another">ده العنوان اللي إنت بتدفع له. اختار عنوان تاني تبعت منه.</string>
+</resources>

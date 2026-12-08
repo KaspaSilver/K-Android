@@ -711,7 +711,16 @@ class PortfolioViewModel @Inject constructor(
 
     /** Switches the price chart's window (1/7/30 days) and refetches history for it. */
     fun setPriceRangeDays(days: Int) {
-        if (_priceRangeDays.value == days) return
+        if (_priceRangeDays.value == days) {
+            // the range shown, asked again (its picker coming on screen): one whose chart didn't load is fetched now, as a
+            // second tap on its pill did before the cycle button (iOS 7612c310, audit 2026-12-08-6 L38)
+            if (com.kachat.app.ui.screens.portfolio.PortfolioRangeCycle.refetchesShownRange(
+                    cached = priceHistoryCache[baseDaysFor(days)] != null,
+                    fetching = priceHistoryJob?.isActive == true,
+                )
+            ) fetchPriceHistory(days)
+            return
+        }
         _priceRangeDays.value = days
         fetchPriceHistory(days)
         // A flipped chart follows the range too - the percent is the move against the pair

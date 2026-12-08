@@ -115,6 +115,11 @@ object InviteOpenedHere {
         val at: Long = System.currentTimeMillis(),
         /** The chain shows it: until then someone else may have been faster, or the network dropped it. */
         val isSure: Boolean = false,
+        /** Whose invite it was: their chat gets "Invited you to K." once the chain says it came (iOS 7d3fc478, audit
+         *  2026-12-07-2 L2). Null for a mark from before. */
+        val inviter: String? = null,
+        /** That note is filed. */
+        val noted: Boolean = false,
     )
 
     private const val PREFS = "kachat_invite_opened"
@@ -131,6 +136,8 @@ object InviteOpenedHere {
             Mark(
                 link = o.get("link").asString, opener = o.get("opener").asString,
                 at = o.get("at").asLong, isSure = o.get("isSure")?.asBoolean ?: false,
+                inviter = o.get("inviter")?.takeIf { it.isJsonPrimitive }?.asString,
+                noted = o.get("noted")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false,
             )
         }.getOrNull()
     }
@@ -146,6 +153,8 @@ object InviteOpenedHere {
                 addProperty("opener", mark.opener)
                 addProperty("at", mark.at)
                 addProperty("isSure", mark.isSure)
+                mark.inviter?.let { addProperty("inviter", it) }
+                if (mark.noted) addProperty("noted", true)
             }
             editor.putString(KEY, o.toString())
         }

@@ -152,6 +152,13 @@ fun SendKasSheet(
     explorer: KaspaExplorer,
     onSend: () -> Unit,
     onDismiss: () -> Unit,
+    /** A 1:1 chat's Send KAS (iOS 7d3fc478 `stagePayment`, owner 2026-12-08): Review doesn't open a review here, it
+     *  stages the payment in the chat's composer as a card (the text typed with it its memo, its fee in the fee pill),
+     *  and this closes. Null: the swipe-up Review, as before (a Message Requests chat, which has no composer). */
+    onStage: (() -> Unit)? = null,
+    /** Opened from a staged payment's fee pill (iOS 7d3fc478 `openStagedFeeOptions`): its speeds and Edit only, Done
+     *  closes. */
+    startAtFeeOptions: Boolean = false,
 ) {
     // What Max last wrote (as KAS text); dropped as soon as the amount is edited away from it.
     var maxFilledKasText by remember { mutableStateOf<String?>(null) }
@@ -176,7 +183,7 @@ fun SendKasSheet(
     }
     val dismissKeyboard = rememberDismissSystemKeyboard()
 
-    var step by remember { mutableStateOf(SendKasStep.FROM) }
+    var step by remember { mutableStateOf(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.FROM) }
     /** The From step's Choose an Address is on (its list shows), before or after a pick. */
     var choosingFrom by remember { mutableStateOf(false) }
     /** The fee being typed on the fee editor, in KAS. */
@@ -203,7 +210,8 @@ fun SendKasSheet(
                 SendKasStep.FROM -> if (!isSending) close()
                 SendKasStep.AMOUNT -> go(SendKasStep.FROM)
                 SendKasStep.REVIEW -> if (!isSending) go(SendKasStep.AMOUNT)
-                SendKasStep.FEE -> go(SendKasStep.REVIEW)
+                SendKasStep.FEE -> go(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.REVIEW)
+                SendKasStep.FEE_OPTIONS -> close()
             }
         }
         val cancel: () -> Unit = { if (!isSending) close() }
@@ -237,7 +245,17 @@ fun SendKasSheet(
                     onCancel = cancel,
                     continueTitle = stringResource(R.string.review),
                     canContinue = amountSompi > 0 && !exceedsBalance,
-                    onContinue = { go(SendKasStep.REVIEW) },
+                    // in a chat: into the composer as a card (iOS 7d3fc478)
+                    onContinue = {
+                        val stage = onStage
+                        if (stage != null) {
+                            dismissKeyboard()
+                            stage()
+                            close()
+                        } else {
+                            go(SendKasStep.REVIEW)
+                        }
+                    },
                 ) {
                     Column(
                         modifier = Modifier
@@ -318,19 +336,46 @@ fun SendKasSheet(
                     draft = feeDraft,
                     onDraftChange = { feeDraft = it },
                     minimumSompi = baseFeeSompi,
-                    onCancel = { go(SendKasStep.REVIEW) },
+                    onCancel = { go(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.REVIEW) },
                     onConfirm = { typed ->
                         if (baseFeeSompi != null) onFeeTyped(typed)
-                        go(SendKasStep.REVIEW)
+                        go(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.REVIEW)
                     },
                 )
+
+                // A staged payment's fee pill (iOS 7d3fc478 `paymentFeeOptionsStep`): its speeds and Edit, Done closes.
+                SendKasStep.FEE_OPTIONS -> SendStepScreen(
+                    title = stringResource(R.string.network_fee),
+                    onCancel = close,
+                    continueTitle = stringResource(R.string.done),
+                    canContinue = true,
+                    onContinue = close,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        feeControls {
+                            totalFeeSompi?.let { total ->
+                                feeDraft = KaspaUnit.plain(total)
+                                go(SendKasStep.FEE)
+                            }
+                        }
+                        feeError?.let { Text(it, color = LocalAppColors.current.danger, fontSize = 13.sp) }
+                    }
+                }
             }
         }
     }
 }
 
-/** The steps of the Send KAS sheet, in order (iOS bc3e1ff3 `PaymentStep`). */
-private enum class SendKasStep { FROM, AMOUNT, REVIEW, FEE }
+/** The steps of the Send KAS sheet, in order (iOS bc3e1ff3 `PaymentStep`); FEE_OPTIONS is a staged payment's fee pill's
+ *  (iOS 7d3fc478 `feeOptions`). */
+private enum class SendKasStep { FROM, AMOUNT, REVIEW, FEE, FEE_OPTIONS }
 
 /** The Send KAS sheet's Review, under its swipe-up bar: what goes where, the memo, the fee. */
 @Composable
@@ -507,8 +552,8 @@ fun PaymentDetailSheet(
     val clipboard = LocalClipboardManager.current
     val isSent = message.direction == "sent"
     val parts = remember(message.plaintextBody) { parsePaymentCardParts(message.plaintextBody) }
-    // A kUSDT payment saved before kUSDT left shows its symbol and a plain $ mark, never KAS (iOS cf8b57dd).
-    val token = remember(message.plaintextBody) { com.kachat.app.ui.screens.tokens.paymentCardTokenSymbol(message.plaintextBody) }
+    // A kUSDT payment shows its token, never KAS (iOS 5b7c772c).
+    val token = remember(message.plaintextBody) { com.kachat.app.ui.screens.tokens.paymentCardToken(message.plaintextBody) }
     val isOnChain = !message.id.startsWith("pending_") &&
         message.deliveryStatus != "pending" && message.deliveryStatus != "failed"
 
@@ -537,7 +582,7 @@ fun PaymentDetailSheet(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (token != null) {
-                            com.kachat.app.ui.screens.tokens.LegacyTokenPaymentIcon(size = 40.dp)
+                            com.kachat.app.ui.screens.tokens.TokenIcon(token, size = 40.dp)
                         } else {
                             Icon(
                                 painterResource(R.drawable.ic_kaspa_logo),
@@ -555,7 +600,7 @@ fun PaymentDetailSheet(
                         if (parts != null) {
                             // iOS: one line, shrinking to 0.6 before it is cut.
                             KachatFitText(
-                                "${parts.first} ${token ?: KaspaUnit.symbol}",
+                                "${parts.first} ${token?.symbol ?: KaspaUnit.symbol}",
                                 color = colors.textPrimary,
                                 fontSize = 34.sp,
                                 fontWeight = FontWeight.Bold,

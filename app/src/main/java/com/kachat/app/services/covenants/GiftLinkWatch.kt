@@ -77,17 +77,30 @@ class GiftLinkWatch @Inject constructor(
         val pot = runCatching { invites.get().potAddress }.getOrNull()?.lowercase()
         // each account's own lists, so Delete Account takes only its own (audit 2026-12-07 L12)
         val owner = signedIn()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        // links made under an earlier chatting address are still this account's: their lists move to the one in use, so
+        // the push handler, which asks by it, keeps wording their pushes (iOS 7d3fc478 `moveOwners`, audits 2026-12-07-3
+        // L12, 2026-12-07-4 L22: nothing re-stamped them)
+        val earlier = owner?.let { me ->
+            runCatching { walletManager.previousChattingAddressesOnNetwork(me) }.getOrDefault(emptyList())
+                .map { it.trim().lowercase() }.filter { it.isNotEmpty() && it != me }.distinct()
+        }.orEmpty()
         synchronized(lock) {
             if (readInvitePot(context) != pot) writeInvitePot(context, pot)
             if (owner != null) {
+                val moved = earlier.map { it to readKnown(context, it) }.filter { it.second.isNotEmpty() }
+                val movedEnds = earlier.map { it to readExpiries(context, it) }.filter { it.second.isNotEmpty() }
                 val before = readKnown(context, owner)
-                val known = GiftLinkWatchRules.known(before, now)
+                val known = GiftLinkWatchRules.known(moved.fold(emptyMap<String, String>()) { all, (_, links) -> all + links } + before, now)
                 if (known != before) writeKnown(context, owner, known)
+                for ((old, _) in moved) writeKnown(context, old, emptyMap())
                 // when each gift ends, for the push handler: one back on the giver's address before then was taken back by
                 // hand, never "Nobody opened your gift link" (iOS 1e8a5e22 `expiriesKey`, audit 2026-12-06 M11)
-                val endsBefore = readExpiries(context, owner)
+                val ownEnds = readExpiries(context, owner)
+                val endsBefore = movedEnds.fold(emptyMap<String, Long>()) { all, (_, ends) -> all + ends } + ownEnds
                 val ends = GiftLinkWatchRules.expiries(endsBefore, gifts.get().given.value.map { it.address to it.expiresAt }, known.keys)
-                if (ends != endsBefore) writeExpiries(context, owner, ends)
+                // compared with the list in use's own: what moved in is written even when nothing else changed
+                if (ends != ownEnds) writeExpiries(context, owner, ends)
+                for ((old, _) in movedEnds) writeExpiries(context, old, emptyMap())
             }
         }
         pushed.value = pushAddresses()
@@ -105,11 +118,35 @@ class GiftLinkWatch @Inject constructor(
      */
     fun followOpened(restart: Boolean = true) {
         synchronized(lock) {
-            if (!restart && follow?.isActive == true) return
-            follow?.cancel()
+            // A running follow is never cancelled: it may be mid-way through a take-back or a note. A restart starts its
+            // schedule over instead (iOS 7d3fc478 `followGeneration`, audit 2026-12-07-2 L3).
+            val account = signedIn()?.lowercase()
+            // another account's ends by itself at its next step; this one's starts
+            if (follow?.isActive == true && followAccount == account) {
+                if (restart) {
+                    followGeneration++
+                    // its wait ends now, so the restart reads at once, not after up to 300 s (iOS 7d3fc478, audit
+                    // 2026-12-07-3 M2)
+                    followWake.trySend(Unit)
+                }
+                return
+            }
+            followAccount = account
             follow = scope.launch {
-                for (wait in GiftLinkWatchRules.FOLLOW_WAITS_S) {
-                    if (wait > 0) delay(wait * 1_000L)
+                val waits = GiftLinkWatchRules.FOLLOW_WAITS_S
+                var step = 0
+                var generation = synchronized(lock) { followGeneration }
+                while (step < waits.size) {
+                    // a wait a push or a sign-out wakes ([followWake]); none when a push came during the last reads (iOS
+                    // 7d3fc478 `napFollow`, audits 2026-12-07-3 M2, 2026-12-07-4 L1)
+                    if (waits[step] > 0 && synchronized(lock) { followGeneration } == generation) {
+                        kotlinx.coroutines.withTimeoutOrNull(waits[step] * 1_000L) { followWake.receive() }
+                    }
+                    // signed out or switched: this account's follow is over
+                    if (signedIn()?.lowercase() != account) return@launch
+                    val now = synchronized(lock) { followGeneration }
+                    val restarted = now != generation
+                    generation = now
                     try {
                         gifts.get().run()
                         invites.get().run()
@@ -118,10 +155,17 @@ class GiftLinkWatch @Inject constructor(
                     } catch (e: Exception) {
                         Log.w(TAG, "Looking at gifts after their push: ${e.message}")
                     }
+                    step = GiftLinkWatchRules.nextFollowStep(step, restarted, waits.size, synchronized(lock) { followGeneration } != generation)
                 }
             }
         }
     }
+
+    /** Bumped to start a running follow's schedule over ([followOpened]). Under [lock]. */
+    private var followGeneration = 0
+
+    /** The account [follow] reads for, lowercased. Under [lock]. */
+    private var followAccount: String? = null
 
     private fun signedIn(): String? = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value
 
@@ -203,7 +247,11 @@ class GiftLinkWatch @Inject constructor(
         // whoever opened it, in Message & Gift Requests with what they opened (iOS 0e2946a6, owner 2026-12-07): a reply or
         // Accept moves them to Chats
         val openerAddress = opener?.lowercase()
-        if (openerAddress != null && com.kachat.app.util.KaspaAddress.isValidOnNetwork(openerAddress)) {
+        // only for an opening of the last week: a restore reads every gift ever opened, and dozens of old chats appearing
+        // at once is noise, not news (iOS 7d3fc478, audit 2026-12-07-2 M2)
+        if (openerAddress != null && com.kachat.app.util.KaspaAddress.isValidOnNetwork(openerAddress) &&
+            GiftLinkWatchRules.notesOpener(atMs, System.currentTimeMillis())
+        ) {
             val text = when {
                 kind == INVITE -> covenantText(R.string.gn0e_joined_with_invite, "Joined K with your invite.")
                 amount != null -> covenantText(R.string.gn0e_opened_your_gift, "Opened your gift: $amount", amount)
@@ -217,6 +265,8 @@ class GiftLinkWatch @Inject constructor(
                 )
             }
         }
+        // a blocked address rings nothing and isn't in the bell (iOS 7d3fc478, audit 2026-12-08-3 L26)
+        if (openerAddress != null && runCatching { chatRepository.get().isChatBlocked(openerAddress) }.getOrDefault(false)) return
         val now = System.currentTimeMillis()
         if (now - atMs < 86_400_000L) {
             // its tap opens the opener's chat, else Kaspa Gifts (iOS 46d49917; audit 2026-12-05-2 L8)
@@ -225,7 +275,13 @@ class GiftLinkWatch @Inject constructor(
                 targetId = BELL_TARGET,
             )
         }
-        if (GiftLinkWatchRules.isNews(atMs, now)) notificationHelper.get().showGiftOpened(title, body, txId, fromPush = false)
+        if (GiftLinkWatchRules.isNews(atMs, now)) {
+            notificationHelper.get().showGiftOpened(
+                title, body, txId, fromPush = false, opener = openerAddress,
+                // an invite's falls back to Chats' Invites (iOS 7d3fc478, audit 2026-12-07-4 L4)
+                event = if (kind == INVITE) GiftOpenedChatRoute.EVENT_INVITE_OPENED else null,
+            )
+        }
     }
 
     /**
@@ -247,7 +303,11 @@ class GiftLinkWatch @Inject constructor(
                 )
             }
             if (GiftLinkWatchRules.isNews(atMs, now)) {
-                notificationHelper.get().showGiftOpened(title, body, txId?.takeIf { it.isNotBlank() } ?: "gift-back:$address", fromPush = false)
+                // its tap goes to Kaspa Gifts at once (iOS 7d3fc478 `returnedTxIds`, audit 2026-12-07-3 M1)
+                notificationHelper.get().showGiftOpened(
+                    title, body, txId?.takeIf { it.isNotBlank() } ?: "gift-back:$address", fromPush = false,
+                    event = GiftOpenedChatRoute.EVENT_RETURNED,
+                )
             }
         }
     }
@@ -256,6 +316,17 @@ class GiftLinkWatch @Inject constructor(
         private const val TAG = "GiftLinkWatch"
         const val GIFT = "gift"
         const val INVITE = "invite"
+
+        /** Ends the follow's current wait: a push came, or the account left (iOS 7d3fc478 `wakeFollow`, audits 2026-12-07-3
+         *  M2, 2026-12-07-4 L1). Conflated: one waiting wake is enough. */
+        private val followWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+        /** Log Out, a switch, Delete Account: the follow belonged to the account leaving. Woken, it finds the account gone and
+         *  ends; a read already running is never cancelled (it may be mid-way through a take-back; iOS 7d3fc478
+         *  `stopFollowing`, audit 2026-12-07-4 L1). */
+        fun stopFollowing() {
+            followWake.trySend(Unit)
+        }
 
         /** What goes to the push service as it changes: the registration follows ([com.kachat.app.services.PushRegistrationManager]). */
         val pushed = MutableStateFlow<List<String>>(emptyList())
@@ -424,6 +495,42 @@ internal object GiftLinkWatchRules {
      * since right after K opens what's known of it is nothing yet), and not followed before ([followedBefore]).
      */
     fun followsGone(held: Boolean, funded: Boolean, followedBefore: Boolean): Boolean = !held && funded && !followedBefore
+
+    /** A gift funded at [createdAt] whose coin may well be read by now: one funded under 3 minutes ago may not be in the
+     *  coins yet, and starts no follow (iOS 7d3fc478, audit 2026-12-07-2 L3). */
+    fun fundedLongEnough(createdAt: Long, now: Long): Boolean = now - createdAt >= 180_000L
+
+    /**
+     * [GiftLinkWatch.followOpened]'s next step after a read (iOS 7d3fc478, audit 2026-12-07-2 L3): restarted (a push came
+     * during the wait) goes back to the first wait after now; a push during the read itself ([bumpedDuringRead]) at the
+     * last step starts over rather than ending. [count] steps in all.
+     */
+    fun nextFollowStep(step: Int, restarted: Boolean, count: Int, bumpedDuringRead: Boolean): Int {
+        val next = if (restarted) 1 else step + 1
+        return if (next >= count && bumpedDuringRead) 1 else next
+    }
+
+    /** After opening a gift, its address is read after waits of these seconds, each after the last read, until the chain
+     *  shows the spend, which files the giver's note (iOS 7d3fc478 `[6, 20, 60]`, audit 2026-12-07-2 L2). */
+    val AFTER_SPEND_READS_S: List<Long> = listOf(6L, 20L, 60L)
+
+    /** Whoever opened a gift or invite at [atMs] gets a note in the giver's Message & Gift Requests only within a week: a
+     *  restore reads every one ever opened (iOS 7d3fc478, audit 2026-12-07-2 M2). */
+    fun notesOpener(atMs: Long, nowMs: Long): Boolean = nowMs - atMs < 7 * 86_400_000L
+
+    /** How many times a tapped opened notice looks for the opener's chat, 500 ms apart: 30 tries, 15 s; the wait ends
+     *  early on a move elsewhere or an account change (iOS 7d3fc478 `openGiftNotification`, audits 2026-12-07-2 M1,
+     *  2026-12-07-3 M1, 2026-12-07-4 M5: the reads that file its row may still be going). */
+    const val OPENER_CHAT_TRIES = 30
+
+    /**
+     * Who opened it, from a `gift_opened` push's outputs (iOS 7d3fc478 `opener(inPush:)`): the largest one going neither back
+     * to the link ([link]) nor to this account ([own], lowercased); null for none.
+     */
+    fun openerInPush(paid: List<Pair<String, Long>>, link: String?, own: Set<String>): String? {
+        val back = link?.trim()?.lowercase()
+        return paid.filter { (to, _) -> to.lowercase() != back && to.lowercase() !in own }.maxByOrNull { it.second }?.first?.lowercase()
+    }
 
     /** The push handler's list keeps links after they're over, up to this many. */
     const val MAX_KNOWN = 300

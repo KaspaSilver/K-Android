@@ -40,6 +40,10 @@ class PresentationSends<T> {
         _results.update { it - id }
     }
 
+    /** Whether the screen [id] is still up. */
+    @Synchronized
+    fun isOpen(id: String): Boolean = id in open
+
     /** [action] hears how the send about to start under [id] ends, once, whatever has become of its
      *  screen by then: where the Kaspa went has to be written down (iOS bbb15042 `didSend`, `didLose`). */
     @Synchronized

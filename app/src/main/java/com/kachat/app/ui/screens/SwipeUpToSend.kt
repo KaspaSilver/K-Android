@@ -234,6 +234,9 @@ fun SwipeUpToSendScreen(
         }
     }
 
+    // while the send goes out a route never closes this screen: it waits until it's over (iOS 7612c310 `TabSheets`, audit
+    // 2026-12-08-6 M9, M10)
+    com.kachat.app.ui.HoldsRoutes(isBusy)
     LaunchedEffect(isBusy) {
         if (isBusy) {
             sendStarted = true

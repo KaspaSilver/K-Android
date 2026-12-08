@@ -1,6 +1,7 @@
 package com.kachat.app.ui.screens.tokens
 
 import com.kachat.app.models.SwapCoin
+import com.kachat.app.services.tokens.TokenHolding
 import com.kachat.app.ui.screens.KaspaAmountGrouping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,28 +17,35 @@ class SwapBuySellTest {
     // Buy opens
 
     @Test
-    fun `the funding card's flow goes straight to crypto, the fund button to its sheet`() {
-        // iOS cf8b57dd: no debit card chooser on mainnet any more
-        val buy = BuyKaspaFlowState().apply { open() }
-        assertFalse(buy.showSheet)
-        assertEquals(SwapStart.BUY, buy.swapStart)
-        assertTrue(buy.isOpen)
-        val fund = BuyKaspaFlowState().apply { open(offersReceive = true) }
-        assertTrue(fund.showSheet)
-        assertNull(fund.swapStart)
-        assertTrue(fund.isOpen)
+    fun `Buy offers crypto or debit card on mainnet, goes straight to crypto on testnet`() {
+        assertEquals(BuyOpening.CHOOSER, buyOpening(isTestnet = false))
+        assertEquals(BuyOpening.CRYPTO, buyOpening(isTestnet = true))
+        assertTrue(DebitCardBuyOffer.isOffered(isTestnet = false))
+        assertFalse(DebitCardBuyOffer.isOffered(isTestnet = true))
+    }
+
+    @Test
+    fun `the funding card's flow opens the chooser or the crypto screens`() {
+        val mainnet = BuyKaspaFlowState().apply { open(isTestnet = false) }
+        assertTrue(mainnet.showSheet)
+        assertNull(mainnet.swapStart)
+        assertTrue(mainnet.isOpen)
+        val testnet = BuyKaspaFlowState().apply { open(isTestnet = true) }
+        assertFalse(testnet.showSheet)
+        assertEquals(SwapStart.BUY, testnet.swapStart)
         assertFalse(BuyKaspaFlowState().isOpen)
     }
 
     // The pair and where it goes next
 
     @Test
-    fun `buying Kaspa asks where it lands next`() {
+    fun `buying Kaspa asks where it lands next, for kUSDT too`() {
         val plan = swapPairPlan(SwapCoin.BTC, SwapCoin.KAS, buyToChatting = false)
         assertFalse(plan.kasSends)
         assertEquals(SwapCoin.BTC, plan.otherCoin)
         assertFalse(plan.landOnChatting)
         assertEquals(SwapStep.Destination, plan.next)
+        assertEquals(SwapStep.Destination, swapPairPlan(SwapCoin.KUSDT, SwapCoin.KAS, buyToChatting = false).next)
     }
 
     @Test
@@ -60,15 +68,42 @@ class SwapBuySellTest {
         assertTrue(SwapStep.Form.canGoBack)
         assertFalse(SwapStep.Deposit("a").canGoBack)
         assertFalse(SwapStep.Complete("a").canGoBack)
+        assertFalse(SwapStep.KusdtDone("sent").canGoBack)
     }
 
     // Where the Kaspa lands
 
     @Test
     fun `Continue waits for a pick only under Choose an Address`() {
-        assertTrue(swapDestinationCanContinue(choosing = false, picked = null))
-        assertFalse(swapDestinationCanContinue(choosing = true, picked = null))
-        assertTrue(swapDestinationCanContinue(choosing = true, picked = "kaspa:qabc"))
+        assertTrue(swapDestinationCanContinue(isKusdt = false, choosing = false, picked = null))
+        assertFalse(swapDestinationCanContinue(isKusdt = false, choosing = true, picked = null))
+        assertTrue(swapDestinationCanContinue(isKusdt = false, choosing = true, picked = "kaspa:qabc"))
+        assertTrue(swapDestinationCanContinue(isKusdt = true, choosing = true, picked = null))
+    }
+
+    @Test
+    fun `kUSDT pays from the Chatting Address or an address holding it, most first`() {
+        val held = listOf(
+            TokenHolding(spendingIndex = null, address = "kaspa:chat", units = 5, coins = 1),
+            TokenHolding(spendingIndex = 3, address = "kaspa:three", units = 10, coins = 1),
+            TokenHolding(spendingIndex = 7, address = "kaspa:seven", units = 900, coins = 2),
+            TokenHolding(spendingIndex = 9, address = "kaspa:empty", units = 0, coins = 0),
+        )
+        val choices = kusdtDestinationChoices("kaspa:chat", "Chatting Address", held) { "Address #${it.spendingIndex}" }
+        assertEquals(listOf("kaspa:chat", "kaspa:seven", "kaspa:three"), choices.map { it.address })
+        assertEquals("Chatting Address", choices[0].label)
+        assertNull(choices[0].spendingIndex)
+        assertEquals(5L, choices[0].units)
+        assertEquals("Address #7", choices[1].label)
+        assertEquals(7, choices[1].spendingIndex)
+    }
+
+    @Test
+    fun `the Chatting Address is offered even holding no kUSDT`() {
+        val choices = kusdtDestinationChoices("kaspa:chat", "Chatting Address", emptyList()) { "x" }
+        assertEquals(1, choices.size)
+        assertEquals(0L, choices[0].units)
+        assertTrue(kusdtDestinationChoices(null, "Chatting Address", emptyList()) { "x" }.isEmpty())
     }
 
     // The deposit screen
@@ -87,8 +122,7 @@ class SwapBuySellTest {
     @Test
     fun `a saved swap's coins come back by ticker and network`() {
         assertEquals(SwapCoin.KAS, swapCoinFor("kas", "kas"))
-        // a past kUSDT swap (iOS cf8b57dd: kUSDT is no longer a coin) still reads, as "kUSDT"
-        assertEquals(SwapCoin("kusdt", "kaspa", "kUSDT"), swapCoinFor("kusdt", "kaspa"))
+        assertEquals(SwapCoin.KUSDT, swapCoinFor("kusdt", "kaspa-trestly"))
         assertEquals(SwapCoin.USDC_BASE, swapCoinFor("usdc", "base"))
         assertEquals(SwapCoin("pepe", "eth", "PEPE"), swapCoinFor("pepe", "eth"))
     }

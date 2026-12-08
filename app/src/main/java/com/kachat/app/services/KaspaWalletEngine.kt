@@ -15,6 +15,10 @@ import javax.inject.Singleton
 /** Why a coin fetch could not even be asked: the node connection is not up yet. */
 internal const val COIN_FETCH_NOT_CONNECTED = "Not connected to a Kaspa node yet. Try again in a moment."
 
+/** Only the REST API answered a coin read: its coins are shown, never spent (iOS 7d3fc478
+ *  `ChatService.noNodeAnsweredMessage`, audit 2026-12-07-4 L14). Translated by [com.kachat.app.util.UserFacingError]. */
+internal const val NO_NODE_ANSWERED = "No Kaspa node answered. Try again in a moment."
+
 /**
  * KaspaWalletEngine — handles low-level transaction construction and broadcasting.
  * Follows the required send flow: Fetch UTXOs -> Build -> Sign -> Broadcast.
@@ -97,9 +101,11 @@ class KaspaWalletEngine @Inject constructor(
     /** [fresh] without the coins a transaction from this app has just spent (iOS d23e6f7a
      *  `unreservedUtxos`): for every coin pick, including those that build outside [sendKaspa].
      *  A covenant-bound coin can only be spent under its covenant's rules: never in a plain send,
-     *  message or record (iOS 83806b3d). */
+     *  message or record (iOS 83806b3d). A coin read from the REST API is shown, never spent: it
+     *  can't say whether a covenant binds it (iOS 7d3fc478 `spendableForBuild`, audit 2026-12-07-3
+     *  M6, 2026-12-07-4 M3). */
     fun unreservedUtxos(fresh: List<UtxoEntry>): List<UtxoEntry> =
-        fresh.filterNot { it.utxoEntry.covenantId != null || isReserved(it.outpoint) }
+        fresh.filterNot { !it.utxoEntry.isPlainSpendable || isReserved(it.outpoint) }
 
     /**
      * Keeps [outpoints] out of every coin pick: the inputs of a transaction that was sent. As iOS
@@ -279,7 +285,11 @@ class KaspaWalletEngine @Inject constructor(
             //    filterSpendableCoinbase). Mature coinbase and all non-coinbase UTXOs are kept.
             // Node first, REST second: api.kaspa.org rate-limits a burst of sends (HTTP 429) and
             // a node does not - see NodePoolManager.getUtxosByAddress.
-            val fetched = nodePoolManager.getUtxosByAddress(fromAddress) ?: api.getUtxos(fromAddress)
+            // Only the REST API answered: its coins are never spent, so say no node answered rather
+            // than "no coins" (iOS 7d3fc478, audit 2026-12-07-4 L14), its empty answer too (audit
+            // 2026-12-08-3 L16: an empty REST answer read as "no coins").
+            val fetched = nodePoolManager.getUtxosByAddress(fromAddress)
+                ?: return Result.failure(java.io.IOException(NO_NODE_ANSWERED))
             val reconciled = reconcileUtxos(fromAddress, fetched)
             fun spendable(coins: List<UtxoEntry>) = coins.filter {
                 (!excludeCoinbase || !it.utxoEntry.isCoinbase) && (!confirmedOnly || it.utxoEntry.blockDaaScore > 0L)
@@ -663,7 +673,7 @@ class KaspaWalletEngine @Inject constructor(
                 // spent" is that conflict - rebuilding from other coins let both land and paid
                 // twice. The person sees the error and can try again once the coins settle.
                 if (!SendRetryRule.mayRebuildAfterRejection(amountSompi, signatureRejected)) throw e
-                val refetched = nodePoolManager.getUtxosByAddress(fromAddress) ?: api.getUtxos(fromAddress)
+                val refetched = nodePoolManager.getUtxosByAddress(fromAddress) ?: api.getUtxos(fromAddress).markedFromRest()
                 listedOnSource = refetched
                 val confirmedCoins = spendable(filterSpendableCoinbase(reconcileUtxos(fromAddress, refetched)))
                     .filter { it.utxoEntry.blockDaaScore > 0L }
@@ -890,7 +900,9 @@ class KaspaWalletEngine @Inject constructor(
      */
     suspend fun fetchCompoundUtxosOrThrow(address: String): List<UtxoEntry> {
         val api = networkService.kaspaRestApi.value ?: throw IllegalStateException(COIN_FETCH_NOT_CONNECTED)
-        val fetched = nodePoolManager.getUtxosByAddress(address) ?: api.getUtxos(address)
+        // never spent from a REST-only read (iOS 7d3fc478, audit 2026-12-07-4 L14), an empty one included (audit
+        // 2026-12-08-3 L16)
+        val fetched = nodePoolManager.getUtxosByAddress(address) ?: throw java.io.IOException(NO_NODE_ANSWERED)
         val reconciled = reconcileUtxos(address, fetched)
         val spendable = filterSpendableCoinbase(reconciled)
         if (spendable.isEmpty()) {
@@ -920,7 +932,7 @@ class KaspaWalletEngine @Inject constructor(
     suspend fun holdsUnreservedKaspa(address: String): Boolean? {
         val listed = try {
             val api = networkService.kaspaRestApi.value
-            nodePoolManager.getUtxosByAddress(address) ?: api?.getUtxos(address) ?: return null
+            nodePoolManager.getUtxosByAddress(address) ?: api?.getUtxos(address)?.markedFromRest() ?: return null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -937,9 +949,12 @@ class KaspaWalletEngine @Inject constructor(
      * `quantumSendSet`, audit 2026-12-01-2 L2), and whether a send empties its source is told
      * from it. Throws when nothing could be asked, as [fetchUtxosOrThrow].
      */
-    suspend fun fetchListedUtxosOrThrow(address: String): List<UtxoEntry> {
+    suspend fun fetchListedUtxosOrThrow(address: String, nodeOnly: Boolean = false): List<UtxoEntry> {
         val api = networkService.kaspaRestApi.value ?: throw IllegalStateException(COIN_FETCH_NOT_CONNECTED)
-        val fetched = nodePoolManager.getUtxosByAddress(address) ?: api.getUtxos(address)
+        // REST-read coins kept (counted, never spent: [unreservedUtxos], iOS 7d3fc478). [nodeOnly]: a node's answer or
+        // a throw, where an empty REST answer would decide something for good (iOS 7612c310, audit 2026-12-08-6 L16)
+        val fetched = nodePoolManager.getUtxosByAddress(address)
+            ?: if (nodeOnly) throw java.io.IOException(NO_NODE_ANSWERED) else api.getUtxos(address).markedFromRest()
         return fetched.filterNot { isReserved(it.outpoint) }
     }
 
@@ -958,7 +973,10 @@ class KaspaWalletEngine @Inject constructor(
      */
     suspend fun fetchUtxosOrThrow(address: String): List<UtxoEntry> {
         val api = networkService.kaspaRestApi.value ?: throw IllegalStateException(COIN_FETCH_NOT_CONNECTED)
-        val fetched = nodePoolManager.getUtxosByAddress(address) ?: api.getUtxos(address)
+        // Only the REST API answered: its coins are never spent ([unreservedUtxos]), so say so rather
+        // than read as an empty address (iOS 7d3fc478, audit 2026-12-07-4 L14), its empty answer too
+        // (audit 2026-12-08-3 L16).
+        val fetched = nodePoolManager.getUtxosByAddress(address) ?: throw java.io.IOException(NO_NODE_ANSWERED)
         return filterSpendableCoinbase(reconcileUtxos(address, fetched))
     }
 
@@ -997,7 +1015,8 @@ class KaspaWalletEngine @Inject constructor(
         signingPrivateKey: ByteArray = walletManager.getPrivateKeyBytes(),
     ): Long = sendMutex.withLock {
         val api = networkService.kaspaRestApi.value ?: throw IllegalStateException("Network service unavailable")
-        val fetched = nodePoolManager.getUtxosByAddress(fromAddress) ?: api.getUtxos(fromAddress)
+        // iOS 7d3fc478, audit 2026-12-07-4 L14; an empty REST answer too (audit 2026-12-08-3 L16)
+        val fetched = nodePoolManager.getUtxosByAddress(fromAddress) ?: throw java.io.IOException(NO_NODE_ANSWERED)
         val utxos = filterSpendableCoinbase(reconcileUtxos(fromAddress, fetched))
         if (utxos.isEmpty()) throw IllegalStateException("Insufficient funds: No UTXOs found")
         val feeRate = KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM

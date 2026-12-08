@@ -413,14 +413,15 @@ internal object InAppBrowserRules {
 
 /**
  * Settings > Help & About, the guides (iOS a512e744 `HelpGuidesSection`; a page of its own before): the
- * Welcome Guide, replayable here, then the .kachat Names guide (its kUSDT Guide went with Trestly,
- * iOS cf8b57dd).
+ * Welcome Guide, replayable here, then the .kachat Names and kUSDT guides.
  */
 @Composable
 fun HelpGuidesSection(
     onWelcomeGuide: () -> Unit,
     /** KaPay's .kachat Names Guide (iOS 148a5331 `KachatSetupGuideView`), full screen. */
     onKachatNamesGuide: () -> Unit,
+    /** KaPay's kUSDT Guide (iOS 148a5331 `TokenGuideView`), pushed. */
+    onKusdtGuide: () -> Unit,
 ) {
     SettingsFormSection(title = stringResource(R.string.help)) {
         HelpRow(
@@ -429,7 +430,7 @@ fun HelpGuidesSection(
             stringResource(R.string.kg_welcome_body),
             onWelcomeGuide,
         )
-        // KaPay's guide (iOS 148a5331, all-in-one), beside the Welcome Guide.
+        // KaPay's two guides (iOS 148a5331, all-in-one), beside the Welcome Guide.
         SettingsDivider(inset = 60.dp)
         HelpRow(
             // iOS person.text.rectangle
@@ -437,6 +438,13 @@ fun HelpGuidesSection(
             stringResource(R.string.kg_names_help_title),
             stringResource(R.string.kg_names_help_body),
             onKachatNamesGuide,
+        )
+        SettingsDivider(inset = 60.dp)
+        HelpRow(
+            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.icon,
+            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.title(),
+            com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.subtitle(),
+            onKusdtGuide,
         )
     }
 }

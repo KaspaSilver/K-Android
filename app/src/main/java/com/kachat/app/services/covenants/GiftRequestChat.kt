@@ -112,6 +112,7 @@ class GiftRequestChat @Inject constructor(
             if (isLoaded && wallet == loadedFor) return wallet
             isLoaded = true
             loadedFor = wallet
+            trimFoundNothingAt = null
             _ids.value = if (wallet == null) emptySet() else decodeIds(prefs.getString(key(wallet), null))
             _failures.value = if (wallet == null) emptyMap() else decodeFailures(prefs.getString(failedKey(wallet), null))
             _notes.value = if (wallet == null) emptyMap() else decodeFailures(prefs.getString(notesKey(wallet), null))
@@ -180,14 +181,15 @@ class GiftRequestChat @Inject constructor(
      * Gift Requests, as a request does). [id] is the opening's transaction, or [noteId] of something stable. Rows are this
      * phone's only; a deleted or blocked chat never comes back for one. Never throws.
      */
-    suspend fun postNote(id: String, address: String, text: String, icon: String, atMs: Long, accepted: Boolean) {
+    /** [quiet]: filed read, with no banner (the opener's own note: they just did it; iOS 7d3fc478, audit 2026-12-07-2 L2). */
+    suspend fun postNote(id: String, address: String, text: String, icon: String, atMs: Long, accepted: Boolean, quiet: Boolean = false) {
         val account = load() ?: return
         val rowId = id.lowercase()
         synchronized(lock) {
             if (account != loadedFor || rowId in _ids.value) return
             setNotes(account, _notes.value + (rowId to icon))
         }
-        post(rowId, address, text, atMs, isOutgoing = false, accepted = accepted)
+        post(rowId, address, text, atMs, isOutgoing = false, accepted = accepted, quiet = quiet)
         // not posted after all (a deleted or blocked chat): no stray symbol kept
         synchronized(lock) {
             if (account == loadedFor && rowId !in _ids.value && rowId in _notes.value) setNotes(account, _notes.value - rowId)
@@ -195,13 +197,15 @@ class GiftRequestChat @Inject constructor(
     }
 
     /** Notes filed at the epoch by an earlier build (a spend's 0 block time): dated now, once K has the chats (iOS 68c27b0d
-     *  `redateEpochNotes`). Never throws. */
+     *  `redateEpochNotes`), once per account (iOS 7d3fc478, audit 2026-12-07-2 L4: every run read every note again). Never
+     *  throws. */
     suspend fun redateEpochNotes() {
         val account = load() ?: return
         val ids = synchronized(lock) { if (account == loadedFor) _notes.value.keys else emptySet() }
-        if (ids.isEmpty()) return
+        if (ids.isEmpty() || prefs.getBoolean(redatedKey(account), false)) return
         try {
-            chatRepository.get().redateEpochRows(ids, account)
+            // done only once it ran for this account (a switch in between tries again next time)
+            if (chatRepository.get().redateEpochRows(ids, account)) prefs.edit().putBoolean(redatedKey(account), true).apply()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -216,7 +220,11 @@ class GiftRequestChat @Inject constructor(
     }
 
     /** [accepted]: the chat joins Chats (iOS 0e2946a6); null is the request's own rule, accepted only for the asker. */
-    suspend fun post(txId: String, address: String, message: String, atMs: Long, isOutgoing: Boolean, accepted: Boolean? = null) {
+    suspend fun post(
+        txId: String, address: String, message: String, atMs: Long, isOutgoing: Boolean, accepted: Boolean? = null,
+        /** Filed read, with no banner (iOS 7d3fc478, audit 2026-12-07-2 L2). */
+        quiet: Boolean = false,
+    ) {
         // a time from before K existed is a missing one (the REST API's 0): now, never Dec 31, 1969 (iOS 68c27b0d)
         val at = datedOrNow(atMs)
         try {
@@ -234,13 +242,16 @@ class GiftRequestChat @Inject constructor(
             // when nothing was filed (a switch, a refused add), or the request was skipped for good (audit 2026-12-07 L3).
             synchronized(lock) {
                 if (account != loadedFor || id in _ids.value) return
-                setIds(account, withId(_ids.value, id))
+                // never dropped here: past the cap only ids no chat holds go ([trimIfLarge]; iOS 7d3fc478, audit 2026-12-07-4
+                // L8: a dropped id left its row answerable, dating chats and lost to a wipe)
+                setIds(account, withId(_ids.value, id, kept = Int.MAX_VALUE))
             }
+            trimIfLarge(account)
             val trimmed = message.trim()
             val filed = try {
                 chats.fileGiftRequestRow(
                     txId = id, address = with, content = trimmed.ifEmpty { bareText(isOutgoing) }, atMs = at, isOutgoing = isOutgoing,
-                    account = account, accepted = accepted ?: isOutgoing,
+                    account = account, accepted = accepted ?: isOutgoing, quiet = quiet,
                 )
             } catch (e: Exception) {
                 // a cancellation too: the id goes back either way
@@ -261,6 +272,47 @@ class GiftRequestChat @Inject constructor(
         prefs.edit().putString(key(account), encodeIds(next.toList())).apply()
     }
 
+    /** A trim is running. Under [lock]. */
+    private var trimming = false
+
+    /** How many ids there were when a trim last found nothing it could drop: the next waits for [TRIM_EVERY] more, never one
+     *  per new row. Under [lock]. */
+    private var trimFoundNothingAt: Int? = null
+
+    /**
+     * Past [MOST] ids, those no chat holds any more go, the oldest first, down toward [TRIM_TO] (iOS 7d3fc478 `remember`,
+     * audit 2026-12-07-4 L8). A store that can't be read drops nothing.
+     */
+    private fun trimIfLarge(account: String) {
+        val candidates = synchronized(lock) {
+            val ids = _ids.value
+            if (account != loadedFor || trimming || !shouldTrim(ids.size, trimFoundNothingAt)) return
+            trimming = true
+            ids.toList().take(ids.size - TRIM_TO)
+        }
+        scope.launch {
+            try {
+                val stored = chatRepository.get().storedMessageIds(candidates, account)
+                synchronized(lock) {
+                    if (account != loadedFor) return@synchronized
+                    val drop = if (stored == null) emptySet() else candidates.filterTo(HashSet()) { it !in stored }
+                    if (drop.isEmpty()) {
+                        trimFoundNothingAt = _ids.value.size
+                    } else {
+                        trimFoundNothingAt = null
+                        setIds(account, _ids.value - drop)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Trimming the rows' ids failed: ${e.message}")
+            } finally {
+                synchronized(lock) { trimming = false }
+            }
+        }
+    }
+
     /** A row [post] recorded but didn't file: not a request's (audit 2026-12-07 L3). */
     private fun forget(account: String, id: String) {
         synchronized(lock) {
@@ -276,7 +328,8 @@ class GiftRequestChat @Inject constructor(
     fun removeAllData(wallet: String) {
         val account = wallet.lowercase()
         synchronized(lock) {
-            prefs.edit().remove(key(account)).remove(failedKey(account)).remove(notesKey(account)).apply()
+            // and the notes' one-time redating (iOS 7d3fc478, audit 2026-12-07-2 L4)
+            prefs.edit().remove(key(account)).remove(failedKey(account)).remove(notesKey(account)).remove(redatedKey(account)).apply()
             if (loadedFor == account) {
                 _ids.value = emptySet()
                 _failures.value = emptyMap()
@@ -290,6 +343,17 @@ class GiftRequestChat @Inject constructor(
         private const val TAG = "GiftRequestChat"
         private const val KEPT = 2_000
 
+        /** Past this many ids a trim drops those no chat holds, toward [TRIM_TO] (iOS 7d3fc478, audit 2026-12-07-4 L8). */
+        internal const val MOST = 5_000
+        internal const val TRIM_TO = 4_500
+
+        /** After a trim found nothing to drop, the next waits for this many more ids. */
+        internal const val TRIM_EVERY = 200
+
+        /** Whether [count] ids call for a trim, given the count a last one found nothing at ([foundNothingAt]). */
+        internal fun shouldTrim(count: Int, foundNothingAt: Int?): Boolean =
+            count > MOST && (foundNothingAt == null || count >= foundNothingAt + TRIM_EVERY)
+
         /** Which rows of [wallet]'s chats are gift requests (iOS `kachat_gift_request_rows_v1_<wallet>`). */
         fun key(wallet: String): String = "kachat_gift_request_rows_v1_${wallet.lowercase()}"
 
@@ -298,6 +362,22 @@ class GiftRequestChat @Inject constructor(
 
         /** Gift and invite rows' symbols (iOS 0e2946a6 `kachat_gift_rows_notes_v1_<wallet>`). */
         fun notesKey(wallet: String): String = "kachat_gift_rows_notes_v1_${wallet.lowercase()}"
+
+        /** The notes' epoch redating ran for [wallet] (iOS 7d3fc478 `kachat_gift_notes_redated_v1_`, audit 2026-12-07-2 L4). */
+        fun redatedKey(wallet: String): String = "kachat_gift_notes_redated_v1_${wallet.lowercase()}"
+
+        /** [wallet]'s rows as saved, lowercase, read without the signed-in account's memory: Wipe and Re-sync keeps them
+         *  (iOS 7d3fc478, audit 2026-12-07-2 M3) and Message Requests asks which chats hold only them (M2). */
+        fun storedIds(context: Context, wallet: String): Set<String> =
+            runCatching { decodeIds(CovenantStore.prefs(context).getString(key(wallet), null)) }.getOrDefault(emptySet())
+
+        /**
+         * A chat whose messages from them ([incomingIds]) are all rows K made ([ids]: gift requests, gift and invite notes),
+         * and at least one (iOS 7d3fc478 `isOnlyLocalRows`, audit 2026-12-07-2 M2): a request whatever its date, as a restore
+         * or a second phone files them with their old dates.
+         */
+        fun isOnlyLocalRows(incomingIds: Collection<String>, ids: Set<String>): Boolean =
+            ids.isNotEmpty() && incomingIds.isNotEmpty() && incomingIds.all { it.lowercase() in ids }
 
         const val NOTE_GIFT = "gift"
         const val NOTE_INVITE = "invite"
@@ -363,6 +443,9 @@ class GiftRequestChat @Inject constructor(
             requests: List<GiftRequestManager.Request>,
             laterRow: String? = null,
             notes: Map<String, String> = emptyMap(),
+            /** [GiftRequestManager.droppedAnswers]: requests trimmed from the record once answered (iOS 7612c310, audit
+             *  2026-12-08-6 L27). */
+            dropped: Map<String, Long> = emptyMap(),
         ): Card? {
             val id = txId.lowercase()
             if (id !in ids) return null
@@ -381,6 +464,8 @@ class GiftRequestChat @Inject constructor(
                 return Card.Asked
             }
             val request = requests.firstOrNull { it.id.lowercase() == id }
+            // answered, then trimmed from the record: still drawn as it was answered, never as waiting (L27)
+            if (request == null) dropped[id]?.let { return if (it == 0L) Card.Ignored else Card.Gifted(it) }
             return when (val answer = request?.answer) {
                 is GiftRequestManager.Request.Answer.Gifted -> Card.Gifted(answer.sompi)
                 GiftRequestManager.Request.Answer.Ignored -> Card.Ignored

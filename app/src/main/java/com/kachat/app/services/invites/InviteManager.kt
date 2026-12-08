@@ -188,6 +188,10 @@ class InviteManager @Inject constructor(
      *  Guarded by itself. */
     private val followedGone = HashSet<String>()
 
+    /** Links whose opening spend reached the node in this open (iOS 7d3fc478 `submitted`, audit 2026-12-08-2 M10): a gone
+     *  after that keeps the mark, a gone before it is someone else's. */
+    private val submitted: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
     /** This account's usernames: they rarely change, only their coins' age does. */
     private var names: Pair<Long, List<NameFields>>? = null
     private var savedLookedAt: Long? = null
@@ -241,6 +245,9 @@ class InviteManager @Inject constructor(
         names = null
         savedLookedAt = null
         expectedSaved = null
+        // the last account's forced look and running discovery (iOS 7612c310, audit 2026-12-08-6 L25)
+        forcedLookAt = null
+        discoveringFor = null
         ownsUsername = false
         _isOwner.value = null
         ownerCheck = null
@@ -351,12 +358,17 @@ class InviteManager @Inject constructor(
     /** A script's coins, without those just spent: nodes list them a few seconds longer. */
     private suspend fun coins(script: ByteArray): List<UtxoEntry> {
         val address = KachatNamesService.p2shAddress(script) ?: return emptyList()
-        val found = network.coins(listOf(address))
+        // no node answered (the REST API alone, its empty answer too): said so, never "gone" (iOS 7d3fc478
+        // `nodeAnsweredUtxos`, audits 2026-12-08 L21, 2026-12-08-4 L13)
+        val sourced = network.coinsSourced(listOf(address))
+        if (sourced.fromRest) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
+        val found = sourced.coins
         val now = System.currentTimeMillis()
         spent.entries.removeAll { now - it.value >= 120_000L }
         val hex = KachatNames.hex(script)
         return found.filter {
-            it.utxoEntry.covenantId.isNullOrEmpty() && it.utxoEntry.scriptPublicKey.scriptPublicKey.equals(hex, ignoreCase = true) &&
+            // not a REST-read coin either (iOS 7d3fc478 `isPlainSpendable`, audit 2026-12-07-4 L2)
+            it.utxoEntry.isPlainSpendable && it.utxoEntry.scriptPublicKey.scriptPublicKey.equals(hex, ignoreCase = true) &&
                 spent[id(it)] == null
         }
     }
@@ -385,6 +397,7 @@ class InviteManager @Inject constructor(
             if (owner != account) return
             if (potCoins != null) _potSompi.value = ContractSpend.total(potCoins)
             if (bookCoins != null) {
+                noteBook(bookCoins, owner)
                 val count = count(bookCoins)
                 val expected = expectedSaved
                 if (expected != null && count < expected.first && expected.second > System.currentTimeMillis()) {
@@ -774,7 +787,10 @@ class InviteManager @Inject constructor(
         // one whose answer was lost counts too, when this phone opened it: not one opened elsewhere and looked at here
         // (iOS f5def5c8, audit 2026-12-05 L3)
         if (isOurs && triedHere && InviteOpenedHere.mark(context) == null) {
-            InviteOpenedHere.setMark(context, InviteOpenedHere.Mark(link = address, opener = owner.lowercase(), isSure = true))
+            // with whose invite it was, so [settleMark] files "Invited you to K." (iOS 7d3fc478, audit 2026-12-07-4 L3)
+            InviteOpenedHere.setMark(
+                context, InviteOpenedHere.Mark(link = address, opener = owner.lowercase(), isSure = true, inviter = link.inviterAddress),
+            )
         }
         val landed = spend.outputs.fold(0L) { sum, output -> ContractSpend.plus(sum, output.amount) }
         if (!wentBack && !isOurs && _made.value.any { it.address == address }) {
@@ -879,50 +895,107 @@ class InviteManager @Inject constructor(
             if (owner != account) throw InviteException(Failure.SIGNED_OUT)
             if (isNotNew) throw InviteException(Failure.NOT_NEW)
             triedLinks = triedLinks + address
-            if (!isDeleted) prefs.edit().putString(triedKey(owner), KaspaGiftStorage.encodeNames(triedLinks.toList().takeLast(50))).apply()
+            // the newest 50, in the order tried: one tried again moves to the end, never dropped as old (iOS 7d3fc478,
+            // audit 2026-12-08-3 L24)
+            if (!isDeleted) {
+                val saved = KaspaGiftStorage.decodeNames(prefs.getString(triedKey(owner), null))
+                prefs.edit().putString(triedKey(owner), KaspaGiftStorage.encodeNames(newestTried(saved, address))).apply()
+            }
+            // marked, not sure, before it goes, with whose invite it was: K killed between the submit and the mark, or a
+            // submit that threw but landed, still files "Invited you to K." once the chain shows it (iOS 7d3fc478, audit
+            // 2026-12-07-4 L3); taken back when the spend is refused
+            val markedNow = InviteOpenedHere.mark(context) == null
+            if (markedNow) {
+                InviteOpenedHere.setMark(
+                    context, InviteOpenedHere.Mark(link = address, opener = owner.lowercase(), inviter = link.inviterAddress),
+                )
+            }
+            fun unmark() {
+                if (!markedNow) return
+                val now = InviteOpenedHere.mark(context)
+                if (now != null && now.link == address && !now.isSure) InviteOpenedHere.setMark(context, null)
+            }
+            submitted.remove(address)
             val went = try {
                 spend(link, to = owner, state = KaspaGiftState.Opened(null))
             } catch (e: SendOutcomeUnknownException) {
-                // it may have gone: marked, not sure, so [settleMark] asks the chain once it can say
-                if (InviteOpenedHere.mark(context) == null) {
-                    InviteOpenedHere.setMark(context, InviteOpenedHere.Mark(link = address, opener = owner.lowercase()))
-                }
+                // it may have gone: the mark stays, so [settleMark] asks the chain once it can say, and whose it was files the
+                // note to them once the chain says it came (iOS 7d3fc478, audit 2026-12-07-2 L2)
+                throw e
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // cancelled mid-send: it may have gone, the mark stays
+                throw e
+            } catch (e: InviteException) {
+                // gone after its send reached the node: maybe this phone's own send that threw but landed, so the mark, with
+                // whose invite it was, stays until the chain says whose spend it was ([settleMark] clears it when it wasn't
+                // ours). Gone before anything was sent: someone else's, and another invite may be opened (iOS 7d3fc478,
+                // audits 2026-12-08 L22, 2026-12-08-2 M10)
+                if (!keepsMarkAfterFailure(e.failure, submitted.contains(address))) unmark()
+                throw e
+            } catch (e: Exception) {
+                // refused: it didn't go
+                unmark()
                 throw e
             }
-            if (!went) return
-            InviteOpenedHere.setMark(context, InviteOpenedHere.Mark(link = address, opener = owner.lowercase()))
-            if (owner == account) {
+            if (!went) {
+                unmark()
+                return
+            }
+            val noted = owner == account
+            InviteOpenedHere.setMark(
+                context,
+                InviteOpenedHere.Mark(link = address, opener = owner.lowercase(), inviter = link.inviterAddress, noted = noted),
+            )
+            if (noted) {
                 setOpened(address, true)
-                // whoever invited them joins Chats, with the invite in it (iOS 0e2946a6, owner 2026-12-07)
-                val inviter = link.inviterAddress
-                scope.launch {
-                    giftRequestChat.get().postNote(
-                        id = com.kachat.app.services.covenants.GiftRequestChat.noteId("invite:$address"), address = inviter,
-                        text = com.kachat.app.services.covenants.covenantText(R.string.gn0e_invited_you, "Invited you to K."),
-                        icon = com.kachat.app.services.covenants.GiftRequestChat.NOTE_INVITE,
-                        atMs = System.currentTimeMillis(), accepted = true,
-                    )
-                }
+                postInvitedNote(address, link.inviterAddress, System.currentTimeMillis())
             }
             // iOS posts `.ownAddressActivity`: the balance shows it
             addressActivityNotifier.get().noteOwnActivity(setOf(owner))
             scope.launch { walletService.get().refreshBalance() }
         } finally {
+            submitted.remove(address)
             if (claimed) openingLink = null
+        }
+    }
+
+    /**
+     * Whoever invited them joins Chats, with the invite in it (iOS 0e2946a6, owner 2026-12-07): read, with no banner, since
+     * the opener did it (iOS 7d3fc478 `postInvitedNote`, audit 2026-12-07-2 L2). One per link.
+     */
+    private fun postInvitedNote(link: String, inviter: String, atMs: Long) {
+        scope.launch {
+            giftRequestChat.get().postNote(
+                id = com.kachat.app.services.covenants.GiftRequestChat.noteId("invite:$link"), address = inviter,
+                text = com.kachat.app.services.covenants.covenantText(R.string.gn0e_invited_you, "Invited you to K."),
+                icon = com.kachat.app.services.covenants.GiftRequestChat.NOTE_INVITE,
+                atMs = atMs, accepted = true, quiet = true,
+            )
         }
     }
 
     /** Whether the invite this phone opened really came to it, once the chain can say. Not only for the account that did. */
     private suspend fun settleMark() {
         val mark = InviteOpenedHere.mark(context) ?: return
-        if (mark.isSure || System.currentTimeMillis() - mark.at <= 90_000L) return
+        if (System.currentTimeMillis() - mark.at <= 90_000L) return
+        // a sure one still owing its note waits for the opener's account to be signed in, then files it dated by the spend
+        // (iOS 7d3fc478, audit 2026-12-07-3 L4: it was lost to a switch before it settled)
+        val owesNote = mark.inviter != null && !mark.noted
+        if (mark.isSure && (!owesNote || mark.opener != account?.lowercase())) return
         // what took the link's Kaspa decides first: Kaspa sent to its address after it was opened (even an invite's
         // worth) never makes it read dropped (iOS f5def5c8)
         val found = linkSpend(mark.link) ?: return
         if (found is LinkSpend.Found) {
             val isSure = found.spend.outputs.any { it.scriptPublicKeyAddress?.lowercase() == mark.opener }
+            // a send whose answer was lost files its note once the chain shows it came, dated by the spend, for the
+            // account that opened it (iOS 7d3fc478, audit 2026-12-07-2 L2)
+            val inviter = mark.inviter
+            val notes = isSure && inviter != null && !mark.noted && mark.opener == account?.lowercase()
+            if (notes && inviter != null) {
+                postInvitedNote(mark.link, inviter, com.kachat.app.services.covenants.GiftRequestGifts.whenMs(found.spend.blockTime, found.spend.acceptingBlockTime))
+            }
             // someone else was faster
-            InviteOpenedHere.setMark(context, if (isSure) mark.copy(isSure = true) else null)
+            InviteOpenedHere.setMark(context, if (isSure) mark.copy(isSure = true, noted = mark.noted || notes) else null)
             return
         }
         // nothing took it: the network dropped it, if its Kaspa is still there (specks aside)
@@ -969,6 +1042,8 @@ class InviteManager @Inject constructor(
             // cancelled back to the shared pot by this phone: its push (`gift_opened`) is no news, never "opened"
             // (iOS cf8b57dd, owner 2026-12-07). Recorded before it's sent: the push can come first.
             if (to == potAddress) GiftLinkWatch.noteTakenBack(context, owner, txId)
+            // from here a gone may be this phone's own send (iOS 7d3fc478, audit 2026-12-08-2 M10)
+            submitted.add(address)
             try {
                 network.submit(transaction, escalateOrphan = false)
             } catch (e: CancellationException) {
@@ -1080,31 +1155,97 @@ class InviteManager @Inject constructor(
         }
     }
 
-    /** Once a day: the links made on another phone, or before the words were typed in, from what was spent out of the book. */
-    private suspend fun discover() {
-        val owner = account ?: return
-        if (System.currentTimeMillis() - prefs.getLong(lookedKey(owner), 0L) <= 86_400_000L) return
-        val keeper = keeper() ?: return
-        val root = root() ?: return
-        val keys = ownKeys().takeIf { it.isNotEmpty() } ?: return
-        val book = KachatNamesService.p2shAddress(contracts.bookScript(keeper.second)) ?: return
+    /**
+     * A saved invite this phone didn't spend was made into a link on another device (K Desktop, another phone): look
+     * through the book's history now, not only once a day, so the link shows here too (iOS 7d3fc478 `noteBook`, owner
+     * 2026-12-08: one made on Desktop didn't show on the iPhone). Also the first time this phone reads the book.
+     */
+    private fun noteBook(coins: List<UtxoEntry>, owner: String) {
+        val key = bookSeenKey(owner)
+        val now = coins.map { id(it) }.toSet()
+        val before = if (prefs.contains(key)) prefs.getStringSet(key, null)?.toSet() else null
+        val mine = _made.value.map { it.coin }.toSet()
+        if (!bookNeedsLook(before, now, mine)) {
+            if (before != now && !isDeleted) prefs.edit().putStringSet(key, now).apply()
+            return
+        }
+        // saved as seen only once the history shows every vanished coin spent: a history that hasn't caught up yet is
+        // asked again on the next read, not taken as "nothing there" (iOS 7612c310, audit 2026-12-08-6 M6)
+        val vanished = before?.let { it - now - mine }.orEmpty()
+        scope.launch {
+            if (!discover(force = true, expecting = vanished) || owner != account || isDeleted) return@launch
+            prefs.edit().putStringSet(key, now).apply()
+        }
+    }
+
+    /** When a forced look last started, so a book that keeps changing doesn't read its history over and over. Both are
+     *  this account's: [resetNow] clears them (iOS 7612c310, audit 2026-12-08-6 L25). */
+    private var forcedLookAt: Long? = null
+    private var discoveringFor: String? = null
+
+    /**
+     * Finds the links made from this account's saved invites on any device, from the book's history and the words.
+     * Once a day by itself; [force] when the book shows a spend this phone doesn't know of (iOS 7d3fc478). Whether the
+     * history was read in full and shows every coin [expecting] names spent (iOS 7612c310, audit 2026-12-08-6 M6).
+     */
+    private suspend fun discover(force: Boolean = false, expecting: Set<String> = emptySet()): Boolean {
+        val owner = account ?: return false
+        if (discoveringFor == owner) return false
+        if (force) {
+            val last = forcedLookAt
+            if (last != null && System.currentTimeMillis() - last < 60_000L) return false
+            forcedLookAt = System.currentTimeMillis()
+        } else if (System.currentTimeMillis() - prefs.getLong(lookedKey(owner), 0L) <= 86_400_000L) {
+            return false
+        }
+        val keeper = keeper() ?: return false
+        val root = root() ?: return false
+        val keys = ownKeys().takeIf { it.isNotEmpty() } ?: return false
+        val book = KachatNamesService.p2shAddress(contracts.bookScript(keeper.second)) ?: return false
+        discoveringFor = owner
+        try {
+            return discoverIn(owner, root, keys, book, force, expecting)
+        } finally {
+            if (discoveringFor == owner) discoveringFor = null
+        }
+    }
+
+    private suspend fun discoverIn(
+        owner: String, root: ByteArray, keys: List<ByteArray>, book: String, force: Boolean, expecting: Set<String>,
+    ): Boolean {
         val history = network.history(book, 1_000)
-        if (owner != account || history == null) return
+        if (owner != account || history == null) return false
+        val found = mutableListOf<Made>()
+        val spentSeen = HashSet<String>()
         for (spend in history) {
             if (spend.isAccepted == false) continue
             for (input in spend.inputs) {
                 if (input.previousOutpointAddress?.lowercase() != book) continue
                 val coin = previousOutpointId(input) ?: continue
+                spentSeen += coin
                 // whichever of this account's Chatting Addresses made it (audit 2026-12-05 M2)
                 val address = keys.firstNotNullOfOrNull { own ->
                     InviteLink.of(root, coin, own)?.address?.takeIf { made -> spend.outputs.any { it.scriptPublicKeyAddress?.lowercase() == made } }
                 } ?: continue
                 if (_made.value.any { it.address == address }) continue
-                _made.value = _made.value + Made(coin = coin, address = address, createdAt = spend.blockTime ?: System.currentTimeMillis(), txId = spend.transactionId)
+                // a 0 block time is now, never 1970 (iOS 7612c310, audit 2026-12-08-6 L23)
+                val createdAt = com.kachat.app.services.covenants.GiftRequestGifts.whenMs(spend.blockTime, spend.acceptingBlockTime)
+                val item = Made(coin = coin, address = address, createdAt = createdAt, txId = spend.transactionId)
+                _made.value = _made.value + item
+                found += item
             }
         }
         save()
-        if (!isDeleted) prefs.edit().putLong(lookedKey(owner), System.currentTimeMillis()).apply()
+        // the daily look's clock moves only for the daily look (iOS 7612c310, audit 2026-12-08-6 M6)
+        if (!force && !isDeleted) prefs.edit().putLong(lookedKey(owner), System.currentTimeMillis()).apply()
+        // what became of each one found, so its row says so at once (iOS 7d3fc478)
+        for (item in found) {
+            if (owner != account) break
+            if (over[item.address] != null) continue
+            val link = linkNow(item) ?: continue
+            attempt { refreshNow(link) }
+        }
+        return historyShowsSpent(expecting, spentSeen)
     }
 
     /** `try?`: what can't be read is null, and a cancellation stays one. */
@@ -1129,7 +1270,31 @@ class InviteManager @Inject constructor(
         fun openedKey(wallet: String): String = "invites_opened_${wallet.lowercase()}"
         fun lookedKey(wallet: String): String = "invites_looked_${wallet.lowercase()}"
         fun triedKey(wallet: String): String = "invites_tried_${wallet.lowercase()}"
-        fun keys(wallet: String): List<String> = listOf(madeKey(wallet), overKey(wallet), openedKey(wallet), lookedKey(wallet), triedKey(wallet))
+
+        /** The links tried, as saved ([saved], oldest first) with [address] tried now: at the end, and the newest 50 kept
+         *  (iOS 7d3fc478, audit 2026-12-08-3 L24: a Set's last 50 were any 50). */
+        internal fun newestTried(saved: List<String>, address: String, most: Int = 50): List<String> =
+            (saved.filter { it != address } + address).takeLast(most)
+
+        /** Whether an open that failed with [failure] keeps the opened-here mark: only a gone after its spend reached the
+         *  node ([submitted]), which may be this phone's own send that threw but landed; [settleMark] decides it later
+         *  (iOS 7d3fc478, audits 2026-12-08 L22, 2026-12-08-2 M10). */
+        internal fun keepsMarkAfterFailure(failure: Failure, submitted: Boolean): Boolean = failure == Failure.GONE && submitted
+
+        /** The saved invites' coins as last read: one gone that this phone didn't spend was made into a link elsewhere
+         *  (iOS 7d3fc478 `bookSeenKey`). */
+        fun bookSeenKey(wallet: String): String = "invites_book_seen_${wallet.lowercase()}"
+        fun keys(wallet: String): List<String> =
+            listOf(madeKey(wallet), overKey(wallet), openedKey(wallet), lookedKey(wallet), triedKey(wallet), bookSeenKey(wallet))
+
+        /** Whether the book's coins call for a look through its history now (iOS 7d3fc478 `noteBook`): never read on this
+         *  phone, or a coin gone that no link made here spent. */
+        internal fun bookNeedsLook(before: Set<String>?, now: Set<String>, mine: Set<String>): Boolean =
+            before == null || (before - now - mine).isNotEmpty()
+
+        /** Whether a full read of the book's history shows each coin that vanished from it ([expecting]) spent, in
+         *  [spentSeen]: only then is the book's coin set saved as seen (iOS 7612c310, audit 2026-12-08-6 M6). */
+        internal fun historyShowsSpent(expecting: Set<String>, spentSeen: Set<String>): Boolean = spentSeen.containsAll(expecting)
 
         /** How long a full read stays fresh for the Invite button's read ahead (iOS cbf88b2d: two minutes). */
         internal const val READ_AHEAD_MS = 120_000L

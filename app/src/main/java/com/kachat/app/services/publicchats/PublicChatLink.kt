@@ -45,12 +45,21 @@ object PublicChatLink {
                     it.code in 0x200B..0x200F || it.code in 0x202A..0x202E || it.code in 0x2066..0x2069 || it.code == 0xFEFF
             }
         ) return null
+        // the machinery rooms (chess, the bots, the arcade) are never a chat anyone joins, from a link or by name (iOS
+        // 7d3fc478, audit 2026-12-07-2 L24)
+        if (isReservedRoom(name)) return null
         // A retired room's name comes back as the room that replaced it ("kachat-bugs" is
         // "report-bugs"), so an old link, a push or a typed name opens the live room on every path
         // (iOS 961fc05a, audit 2026-11-25 C2). The move off the old room and leaving it use
         // MessageProtocol.normalizeChannelName, which keeps the old name.
         return com.kachat.app.models.FeaturedBroadcastChannels.replacingRetired(name)
     }
+
+    /** A room K keeps for itself (iOS 7d3fc478 `PublicChatService.isReservedRoom`): the service rooms and the hidden
+     *  indexer rooms (chess, the bots, the arcade). [name] already normalized. */
+    fun isReservedRoom(name: String): Boolean =
+        name in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS ||
+            name in com.kachat.app.models.FeaturedBroadcastChannels.HIDDEN_INDEXER_ROOMS
 
     /** The room a link names, or null when [raw] isn't a room link or its name fails the gate. */
     fun parse(raw: String): String? {

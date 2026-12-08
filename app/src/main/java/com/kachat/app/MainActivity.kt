@@ -279,6 +279,8 @@ class MainActivity : AppCompatActivity() {
             androidx.compose.runtime.LaunchedEffect(isLoggedIn) {
                 guarded("share targets") { shareShortcutsLazy.get().syncWithActiveAccount() }
             }
+            // the keyboard's height from launch, for every fee panel that takes its place (iOS 7d3fc478, audit 2026-12-08 L7)
+            com.kachat.app.ui.components.KeyboardHeightMemory.Track()
             KaChatTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -402,8 +404,20 @@ class MainActivity : AppCompatActivity() {
         pendingContactId = routableContactId(intent.getStringExtra(NotificationHelper.EXTRA_CONTACT_ID))
         pendingGroupId = intent.getStringExtra(NotificationHelper.EXTRA_GROUP_ID)?.takeIf { GROUP_ID_PATTERN.matches(it) }
         pendingOpenGroups = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_GROUPS, false)
+        // A 1:1 or group banner K made for another account than the one signed in now: nothing of it opens under this one
+        // (iOS 7612c310 `k_account`, audit 2026-12-08-6 L28)
+        val bannerAccount = intent.getStringExtra(NotificationHelper.EXTRA_ACCOUNT)
+        val signedIn = if (bannerAccount == null || !accountStoresOpen) null else runCatching {
+            walletManagerLazy.get().takeUnless { it.isLoggedOut }?.activeAddressFlow?.value
+        }.getOrNull()
+        val bannerForAnother = signedIn != null && !NotificationHelper.bannerStillFor(bannerAccount, signedIn, loggedOut = false)
+        if (bannerForAnother) {
+            pendingContactId = null
+            pendingGroupId = null
+            pendingOpenGroups = false
+        }
         // A group invite's notification: the Chats list opens Message Requests once it is up.
-        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_MESSAGE_REQUESTS, false)) {
+        if (!bannerForAnother && intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_MESSAGE_REQUESTS, false)) {
             com.kachat.app.ui.screens.MessageRequestsDeepLink.request()
         }
         pendingWalletActivityKind = intent.getStringExtra(NotificationHelper.EXTRA_WALLET_ACTIVITY_KIND)
@@ -417,13 +431,14 @@ class MainActivity : AppCompatActivity() {
         val ownFeatureTarget = consumeFeatureNotificationTarget(intent)
         if (pendingContactId == null &&
             pendingGroupId == null && !pendingOpenGroups && pendingWalletActivityKind == null &&
-            pendingOwnAddress == null && !ownFeatureTarget
+            pendingOwnAddress == null && !ownFeatureTarget && !bannerForAnother
         ) {
             applyFcmNotificationTarget(intent)
         }
         listOf(
             NotificationHelper.EXTRA_CONTACT_ID,
             NotificationHelper.EXTRA_GROUP_ID,
+            NotificationHelper.EXTRA_ACCOUNT,
             NotificationHelper.EXTRA_OPEN_GROUPS,
             NotificationHelper.EXTRA_OPEN_MESSAGE_REQUESTS,
             NotificationHelper.EXTRA_WALLET_ACTIVITY_KIND,
@@ -556,18 +571,40 @@ class MainActivity : AppCompatActivity() {
                 else -> null
             }
         when (type) {
-            // A gift or invite of yours opened: Wallet > Kaspa Gifts (iOS b4ca4a7b, audit 2026-12-05-2 M2: on iOS it fell
+            // A gift or invite of yours opened: Kaspa Hub > Covenants > Kaspa Gifts (iOS b4ca4a7b, audit 2026-12-05-2 M2: on iOS it fell
             // through to a chat with "gifts"). Kept until Wallet is there to open it.
             // ... and since iOS 46d49917 (owner 2026-12-07) the opener's chat, where Accept or Reject is, when its row is there
             NotificationHelper.TYPE_GIFT_OPENED -> {
-                val txId = com.kachat.app.services.covenants.GiftOpenedChatRoute.txId(
-                    intent.getStringExtra(com.kachat.app.services.covenants.GiftOpenedChatRoute.EXTRA_TX) ?: intent.getStringExtra("tx_id")
+                val route = com.kachat.app.services.covenants.GiftOpenedChatRoute
+                val txId = route.txId(intent.getStringExtra(route.EXTRA_TX) ?: intent.getStringExtra("tx_id"))
+                // whoever opened it: K's own notification names them, a push the system drew has its outputs (iOS 7d3fc478
+                // `opener(inPush:)`, audit 2026-12-07-2 M1)
+                val opener = route.opener(intent.getStringExtra(route.EXTRA_OPENER)) ?: route.opener(
+                    com.kachat.app.services.covenants.GiftLinkWatchRules.openerInPush(
+                        com.kachat.app.services.covenants.GiftLinkWatchRules.outputs(intent.getStringExtra("outputs")),
+                        intent.getStringExtra("address"),
+                        setOfNotNull(
+                            if (!accountStoresOpen) null
+                            else runCatching { walletManagerLazy.get().activeAddressFlow.value?.lowercase() }.getOrNull()
+                        ),
+                    )
                 )
-                if (txId != null) {
-                    com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = txId
+                // what it's about, as K's own notification says (iOS 7d3fc478 `gift_event`)
+                val event = intent.getStringExtra(route.EXTRA_EVENT)
+                val isInvite = event == route.EVENT_INVITE_OPENED
+                val target = route.target(txId, opener)?.copy(isInvite = isInvite)
+                if (event == route.EVENT_RETURNED) {
+                    // a gift come home: nobody opened it, so no chat to wait for, Kaspa Gifts at once (iOS 7d3fc478, audit
+                    // 2026-12-07-3 M1: the tap waited 25 s for nothing)
+                    com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+                } else if (target != null) {
+                    route.pending.value = target
                     // the history may not have the opening yet: read now and again over the next minutes, so the opener's
                     // row lands (iOS 68c27b0d `followOpened` in the tap's handler)
                     if (accountStoresOpen) giftLinkWatchLazy.get().followOpened()
+                } else if (isInvite) {
+                    // Chats' Invites lists it; Kaspa Gifts doesn't (iOS 7d3fc478, audit 2026-12-07-4 L4)
+                    com.kachat.app.services.covenants.InvitesRoute.pending.value = true
                 } else {
                     com.kachat.app.services.covenants.GiftsRoute.pending.value = true
                 }

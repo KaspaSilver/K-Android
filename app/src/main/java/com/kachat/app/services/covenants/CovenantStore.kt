@@ -17,6 +17,9 @@ internal object CovenantStore {
     fun giftsOpened(wallet: String) = "gifts_opened_${wallet.lowercase()}"
     fun giftsOver(wallet: String) = "gifts_over_${wallet.lowercase()}"
     fun giftsLooked(wallet: String) = "gifts_looked_${wallet.lowercase()}"
+    /** Gifts this account opened whose note to the giver isn't filed yet (iOS 7d3fc478 `kachat_gifts_opened_unnoted_`,
+     *  audit 2026-12-07-3 M8). */
+    fun giftsUnnoted(wallet: String) = "gifts_opened_unnoted_${wallet.lowercase()}"
 
     fun waits(wallet: String) = "waiting_waits_${wallet.lowercase()}"
     fun holds(wallet: String) = "waiting_holds_${wallet.lowercase()}"
@@ -26,7 +29,7 @@ internal object CovenantStore {
     fun addresses(wallet: String) = "waiting_addresses_${wallet.lowercase()}"
     fun lookUp(wallet: String) = "waiting_lookup_${wallet.lowercase()}"
 
-    fun giftKeys(wallet: String) = listOf(giftsGiven(wallet), giftsOpened(wallet), giftsOver(wallet), giftsLooked(wallet))
+    fun giftKeys(wallet: String) = listOf(giftsGiven(wallet), giftsOpened(wallet), giftsOver(wallet), giftsLooked(wallet), giftsUnnoted(wallet))
     fun waitingKeys(wallet: String) = listOf(waits(wallet), holds(wallet), looked(wallet), coins(wallet), current(wallet), lookUp(wallet), addresses(wallet))
 
     /** New words: no gift or waiting period of theirs to look for (iOS `WalletManager.createWallet`). */

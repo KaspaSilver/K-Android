@@ -270,12 +270,16 @@ fun WaitingPeriodsScreen(
     val waiting = remember(holds) { WaitingPeriodManager.waiting(holds) }
     val past = remember(holds) { WaitingPeriodManager.past(holds) }
     var sheet by remember { mutableStateOf<WaitingSheet?>(null) }
+    // left for another Hub section, when Covenants is kept alive: its sheet goes, or it covered the screen a route opened.
+    // Never on a page or the address picker over it (iOS 7d3fc478 `onHubSectionLeft`, audit 2026-12-08-2 M5).
+    com.kachat.app.ui.screens.OnHubSectionLeft { sheet = null }
     var cancelling by remember { mutableStateOf<WaitingPeriodHold?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val menu = remember { PanelMenu() }
     val dockInset = LocalDockInset.current
 
-    LookWhileShown(ownAddress) { manager.run() }
+    // on the foreground beat (iOS 7d3fc478, audit 2026-12-07-2 L4)
+    LookWhileShown(ownAddress, beatOffsetMs = 3_000L) { manager.run() }
     LaunchedEffect(ownAddress) { quietly { manager.refreshTitles() } }
     // what's left of each wait is said to the minute
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -693,7 +697,8 @@ internal fun WaitingPeriodOutcome(hold: WaitingPeriodHold) {
             stringResource(R.string.covuibb_leaves, remember(hold) { WaitingPeriodText.day(hold.leavesAt) }),
             color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
         )
-        Text(stringResource(R.string.covuibb_changed_your_mind), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+        // Kaspa Hub > Covenants, where it is now (iOS 7d3fc478, audit 2026-12-07-2 M7)
+        Text(stringResource(R.string.a7db72_changed_your_mind), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
     }
 }
 

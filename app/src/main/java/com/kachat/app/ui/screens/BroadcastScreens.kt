@@ -433,8 +433,10 @@ fun BroadcastChannelScreen(
     val kaspaExplorer by broadcastViewModel.kaspaExplorer.collectAsState()
     val networkFeeRate by broadcastViewModel.networkFeeRate.collectAsState()
     val feeRateOverride by broadcastViewModel.feeRateOverride.collectAsState()
-    var showFeeEditor by remember { mutableStateOf(false) }
-    var feeEditorInput by remember { mutableStateOf("") }
+    // A typed fee is refused above MessageFeeLimit.MAX_SOMPI and asked about above WARN_SOMPI,
+    // as in chats and groups (iOS 7d3fc478, audit 2026-12-08 L1).
+    var showFeeTooHigh by remember { mutableStateOf(false) }
+    var pendingHighFeeSompi by remember { mutableStateOf<Long?>(null) }
     /** Your own message picked for Delete for Everyone, waiting for the confirmation (iOS
      *  2026-11-25 `deleteTarget`). */
     var deleteTarget by remember { mutableStateOf<com.kachat.app.models.BroadcastMessageEntity?>(null) }
@@ -467,13 +469,122 @@ fun BroadcastChannelScreen(
     // composed (text vs. voice) by dividing the live fee preview back out by the rate that
     // produced it, instead of duplicating estimatedFeeSompi's own calculation here.
     val effectiveRate = feeRateOverride?.toDouble() ?: networkFeeRate
-    val openFeeEditor: (Long) -> Unit = { currentFeeSompi ->
-        feeEditorInput = "%.8f".format(java.util.Locale.US, currentFeeSompi / 100_000_000.0)
-        showFeeEditor = true
-        // The shown fee may lag the text by a pause (see TypingFeeGate): price the exact text
-        // now, so the rate Save derives from the fee matches what is being sent.
-        broadcastViewModel.refreshFeePreview()
+    // The fee pill's Save, once it passed the cap: the typed fee as a rate on the text's mass;
+    // null (or nothing to price it from) goes back to the network's rate.
+    val applyRoomFeeOverride: (Long?) -> Unit = { desiredFeeSompi ->
+        val currentFeeSompi = estimatedFee ?: 0L
+        if (desiredFeeSompi != null && desiredFeeSompi > 0 && currentFeeSompi > 0 && effectiveRate > 0) {
+            val impliedMass = currentFeeSompi / effectiveRate
+            broadcastViewModel.setFeeRateOverride(kotlin.math.ceil(desiredFeeSompi / impliedMass).toLong())
+        } else {
+            broadcastViewModel.setFeeRateOverride(null)
+        }
     }
+    // The composer's speeds (owner, 2026-12-08, as in 1:1 chats and groups; iOS 7d3fc478): the Network Fee panel under
+    // the composer, the keyboard's size, for a text's or a voice note's fee. One set per room: a swap starts over.
+    val feeSpeeds = remember(channelName) { MessageFeeSpeeds() }
+    /** Send with a speed while the text's fee was still being worked out: the text it was tapped with, sent once a
+     *  current estimate is there (iOS 7612c310 `sendAfterEstimateText`, audit 2026-12-08-6 M2, as 1:1's). */
+    var roomSendAfterEstimateText by remember(channelName) { mutableStateOf<String?>(null) }
+    val roomCouldntReachNetwork = stringResource(R.string.covuibb_couldnt_reach)
+    val textFeeTyped = feeRateOverride != null
+    val feeSubject = if (voiceRecordingState.isActive) MessageFeeSpeeds.Subject.VOICE else MessageFeeSpeeds.Subject.TEXT
+    /** Each subject's own fee at the network's rate: what its speeds multiply (a typed text fee divided back out,
+     *  audit 2026-12-08-2 M1). */
+    val feeBaseOf: (MessageFeeSpeeds.Subject) -> Long? = { subject ->
+        estimatedFee?.let { fee ->
+            feeRateOverride?.let { com.kachat.app.util.FeeSpeed.baseFromFee(fee, it.toDouble(), networkFeeRate) } ?: fee
+        }.takeIf { subject != MessageFeeSpeeds.Subject.PHOTO }
+    }
+    /** The fee the pill and the panel show: at the speed, or the typed text fee. */
+    val panelFeeSompi: Long? = when (feeSubject) {
+        MessageFeeSpeeds.Subject.VOICE -> feeBaseOf(feeSubject)?.let { com.kachat.app.util.FeeSpeed.scaled(it, feeSpeeds.voiceScale) }
+        else -> if (textFeeTyped) estimatedFee else estimatedFee?.let { com.kachat.app.util.FeeSpeed.scaled(it, feeSpeeds.textScale) }
+    }
+    val feePanelFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    /** The fee pill: the Network Fee panel takes the keyboard's place (iOS 7d3fc478 `openFeePanel`). */
+    val openFeeEditor: (Long) -> Unit = {
+        // The shown fee may lag the text by a pause (see TypingFeeGate): price the exact text now.
+        broadcastViewModel.refreshFeePreview()
+        feePanelFocus.clearFocus()
+        feeSpeeds.open(feeSubject, feeRateOverride)
+    }
+    /** A typed text fee accepted: it replaces the speed only now (audit 2026-12-08-2 L2). */
+    val applyTypedRoomFee: (Long) -> Unit = { typed ->
+        applyRoomFeeOverride(typed)
+        feeSpeeds.typedFeeAccepted()
+    }
+    /** A speed tapped: a typed text fee goes with it; past the limit it asks first (audit 2026-12-08 M4). */
+    val applyFeeTier: (FeeTier) -> Unit = { picked ->
+        feeSpeeds.tier = picked
+        val base = feeBaseOf(feeSubject)
+        if (feeSubject == MessageFeeSpeeds.Subject.TEXT && textFeeTyped) broadcastViewModel.setFeeRateOverride(null)
+        feeSpeeds.askOrSet(feeSubject, picked.multiplier.toDouble(), base)
+        if (feeSpeeds.pendingHigh == null) feeSpeeds.syncTier(feeSubject, typed = false)
+    }
+    /** The panel's Edit: a text's typed fee within the message fee's limits (audit 2026-12-08 L1); a voice note's whole
+     *  fee spread over its parts as a scale, never under the network's or past Priority (M4). */
+    val applyTypedPanelFee: (Long) -> Unit = { typed ->
+        if (feeSubject == MessageFeeSpeeds.Subject.TEXT) {
+            when {
+                typed > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI -> showFeeTooHigh = true
+                typed > com.kachat.app.util.MessageFeeLimit.WARN_SOMPI -> pendingHighFeeSompi = typed
+                else -> applyTypedRoomFee(typed)
+            }
+        } else {
+            val base = feeBaseOf(feeSubject)
+            com.kachat.app.util.FeeSpeed.scaleFor(typed, base)?.let { feeSpeeds.askOrSet(feeSubject, it, base) }
+            feeSpeeds.syncTier(feeSubject, typed = false)
+        }
+    }
+    /** The composer's Send for its text: an edit, or a new message at the text's speed. */
+    val sendRoomText: () -> Unit = send@{
+        val messageText = messageTextState.value
+        val sending = sendState.status == BroadcastViewModel.SendBroadcastStatus.SENDING
+        if (sending || messageText.isBlank()) return@send
+        // Editing: the composer's text replaces the message being edited - one edit broadcast, no new bubble.
+        val editing = editingMessage
+        if (editing != null) {
+            broadcastViewModel.sendEdit(channelName, editing.id, messageText)
+        } else {
+            // a speed with no current estimate (one waiting for a pause in typing, or none): Send waits for it, so the
+            // question below is asked about the real fee, as 1:1's (iOS 7612c310, audit 2026-12-08-6 M2)
+            if (!textFeeTyped && com.kachat.app.util.FeeSpeed.isFaster(feeSpeeds.textScale) && (isEstimatingFee || estimatedFee == null)) {
+                roomSendAfterEstimateText = messageText.trim()
+                broadcastViewModel.refreshFeePreview()
+                return@send
+            }
+            roomSendAfterEstimateText = null
+            // a speed whose fee grew past 0.01 KAS with the text asks first, and the text stays; one already said yes to
+            // isn't asked again (iOS 7d3fc478, audit 2026-12-08-2 M3, -3 M1)
+            if (!textFeeTyped && feeSpeeds.askAtSend(estimatedFee?.let { com.kachat.app.util.FeeSpeed.scaled(it, feeSpeeds.textScale) })) return@send
+            // its bubble flies from the text field, never for an edit (iOS 7e0a520b)
+            com.kachat.app.ui.components.SendFlight.expect()
+            broadcastViewModel.sendBroadcast(channelName, messageText, feeScale = feeSpeeds.takeTextScale())
+        }
+        broadcastViewModel.setMessageText("")
+        feeSpeeds.close()
+    }
+    // The Send that waited for a current estimate goes, only with the text it was tapped with and the speed still set;
+    // else quietly not. No estimate coming says so (iOS 7612c310, audit 2026-12-08-6 M2). A change of a key starts this
+    // over.
+    LaunchedEffect(roomSendAfterEstimateText, isEstimatingFee, estimatedFee) {
+        val tapped = roomSendAfterEstimateText ?: return@LaunchedEffect
+        if (isEstimatingFee) return@LaunchedEffect
+        val stillWanted = { messageTextState.value.trim() == tapped && com.kachat.app.util.FeeSpeed.isFaster(feeSpeeds.textScale) &&
+            !textFeeTyped && editingMessage == null }
+        if (estimatedFee == null) {
+            // the forced re-price may not have started yet
+            delay(1_500L)
+            roomSendAfterEstimateText = null
+            if (stillWanted()) IosToasts.error(roomCouldntReachNetwork)
+            return@LaunchedEffect
+        }
+        roomSendAfterEstimateText = null
+        if (stillWanted()) sendRoomText()
+    }
+    // a voice note started or ended: the text's and the note's speeds start over
+    LaunchedEffect(voiceRecordingState.isActive) { feeSpeeds.voiceChanged() }
     val uriHandler = LocalUriHandler.current
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -981,12 +1092,15 @@ fun BroadcastChannelScreen(
                     val encoding = status == ChatViewModel.VoiceRecordingStatus.ENCODING
                     val recording = status == ChatViewModel.VoiceRecordingStatus.RECORDING
                     val ready = status == ChatViewModel.VoiceRecordingStatus.READY
-                    if (showFeeEstimate && estimatedFee != null) {
+                    // a voice note's fee always shows, at its speed; ready, a tap opens the Network Fee panel (owner,
+                    // 2026-12-08, iOS 7d3fc478)
+                    if (panelFeeSompi != null) {
                         ComposerFeePill(
-                            feeSompi = estimatedFee,
+                            feeSompi = panelFeeSompi,
                             estimating = false,
                             onTap = { openFeeEditor(it) },
                             modifier = Modifier.align(Alignment.CenterHorizontally),
+                            adjustable = ready,
                         )
                     }
                     // iOS 1b15521 recordingBar, laid out as KaChat's 1:1 recording bar: a ring
@@ -1078,7 +1192,11 @@ fun BroadcastChannelScreen(
                             onClick = {
                                 when {
                                     recording -> broadcastViewModel.stopVoiceRecording()
-                                    ready -> broadcastViewModel.sendVoiceRecording(channelName)
+                                    // the speed picked in the fee panel, taken now (iOS 7d3fc478)
+                                    ready -> {
+                                        feeSpeeds.close()
+                                        broadcastViewModel.sendVoiceRecording(channelName, feeSpeeds.takeVoiceScale())
+                                    }
                                     else -> {}
                                 }
                             },
@@ -1091,7 +1209,8 @@ fun BroadcastChannelScreen(
                         // iOS feeBubble: the fee, or - while a re-price waits for its pause - the shimmering
                         // placeholder (TypingFeeGate).
                         ComposerFeePill(
-                            feeSompi = estimatedFee,
+                            // at the text's speed (iOS 7d3fc478)
+                            feeSompi = panelFeeSompi,
                             estimating = isEstimatingFee,
                             onTap = { openFeeEditor(it) },
                             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -1133,7 +1252,11 @@ fun BroadcastChannelScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .chatComposerFieldModifier()
-                                    .onFocusChanged { composerFocused = it.isFocused },
+                                    .onFocusChanged {
+                                        composerFocused = it.isFocused
+                                        // the keyboard back: the fee panel it stood in for goes (iOS 7d3fc478)
+                                        if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close()
+                                    },
                                 textStyle = chatComposerTextStyle(),
                                 cursorBrush = SolidColor(KaspaTeal),
                                 // Load-bearing, same value as the 1:1 composer. Without a cap this
@@ -1178,28 +1301,28 @@ fun BroadcastChannelScreen(
                             RoomComposerSquareButton(
                                 contentDescription = stringResource(R.string.send),
                                 enabled = !sending,
-                                onClick = {
-                                    val messageText = messageTextState.value
-                                    if (!sending && messageText.isNotBlank()) {
-                                        // Editing: the composer's text replaces the message being
-                                        // edited - one edit broadcast, no new bubble.
-                                        val editing = editingMessage
-                                        if (editing != null) {
-                                            broadcastViewModel.sendEdit(channelName, editing.id, messageText)
-                                        } else {
-                                            // its bubble flies from the text field, never for an edit (iOS 7e0a520b)
-                                            com.kachat.app.ui.components.SendFlight.expect()
-                                            broadcastViewModel.sendBroadcast(channelName, messageText)
-                                        }
-                                        broadcastViewModel.setMessageText("")
-                                    }
-                                },
+                                // an edit, or the text at its speed (sendRoomText, iOS 7d3fc478)
+                                onClick = { sendRoomText() },
                             ) {
                                 RoomSendGlyph(enabled = !sending)
                             }
                         }
                     }
                 }
+            }
+            // The Network Fee panel in the keyboard's place (owner, 2026-12-08, iOS 7d3fc478)
+            if (feeSpeeds.showPanel) {
+                MessageFeePanel(
+                    feeTier = feeSpeeds.tier,
+                    isCustomFee = feeSpeeds.isCustom(feeSubject, textFeeTyped),
+                    isEstimatingFee = isEstimatingFee,
+                    feeSompi = panelFeeSompi,
+                    minimumSompi = feeBaseOf(feeSubject),
+                    onTierTapped = applyFeeTier,
+                    onTyped = applyTypedPanelFee,
+                    onCancel = { feeSpeeds.cancel { typedRate -> broadcastViewModel.setFeeRateOverride(typedRate) } },
+                    onDone = { feeSpeeds.close() },
+                )
             }
             }
         }
@@ -2030,7 +2153,8 @@ fun BroadcastChannelScreen(
             }
         }
 
-        if (showScrollToBottom && messages.isNotEmpty()) {
+        // hidden while the fee panel is up (iOS 7d3fc478, audit 2026-12-08 L12)
+        if (showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
             val scrollToLatestLabel = stringResource(R.string.scroll_to_latest)
             // iOS: a 36 disc of regularMaterial edged white at 18% with a soft shadow, holding
             // chevron.down 14 semibold in the label colour - 12 in from the trailing edge and 12
@@ -2079,67 +2203,47 @@ fun BroadcastChannelScreen(
         onDone = { deleteTarget = null },
     )
 
-    if (showFeeEditor) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showFeeEditor = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.adjust_network_fee), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(R.string.if_the_network_is_busy_a),
-                        color = LocalAppColors.current.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    com.kachat.app.ui.theme.IosTextField(
-                        value = feeEditorInput,
-                        onValueChange = { feeEditorInput = it },
-                        label = { Text(KaspaUnit.label(stringResource(R.string.fee_kas))) },
-                        singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = LocalAppColors.current.textPrimary,
-                            unfocusedTextColor = LocalAppColors.current.textPrimary,
-                            focusedBorderColor = KaspaTeal,
-                            unfocusedBorderColor = LocalAppColors.current.textSecondary,
-                            focusedLabelColor = KaspaTeal,
-                            unfocusedLabelColor = LocalAppColors.current.textSecondary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+    // The "Adjust Network Fee" alert is the Network Fee panel now (MessageFeePanel, iOS 7d3fc478).
+
+    // "Fee Too High" and "Use a High Fee?": the app's panels, never system alerts (iOS 7d3fc478, audit 2026-12-08-4 L28)
+    com.kachat.app.ui.components.FeeTooHighNotice(showFeeTooHigh) { showFeeTooHigh = false }
+
+    pendingHighFeeSompi.let { highFeeSompi ->
+        com.kachat.app.ui.components.HighFeeQuestion(
+            isPresented = highFeeSompi != null,
+            note = highFeeSompi?.let {
+                KaspaUnit.label(stringResource(R.string.message_fee_much_more_than_network_needs, com.kachat.app.repository.ChatRepository.formatKas(it)))
+            }.orEmpty(),
+            onDone = {
+                pendingHighFeeSompi = null
+                feeSpeeds.syncTier(feeSubject, textFeeTyped)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    // The one exact parser for typed KAS (iOS 16b64bc): "1,5" or "1.5", never a crash.
-                    val desiredFeeSompi = KaspaUnit.sompiFromUserText(feeEditorInput)
-                    val currentFeeSompi = estimatedFee ?: 0L
-                    if (desiredFeeSompi != null && desiredFeeSompi > 0 && currentFeeSompi > 0 && effectiveRate > 0) {
-                        val impliedMass = currentFeeSompi / effectiveRate
-                        broadcastViewModel.setFeeRateOverride(kotlin.math.ceil(desiredFeeSompi / impliedMass).toLong())
-                    } else {
-                        broadcastViewModel.setFeeRateOverride(null)
-                    }
-                    showFeeEditor = false
-                }) {
-                    Text(stringResource(R.string.save), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { broadcastViewModel.setFeeRateOverride(null); showFeeEditor = false }) {
-                        Text(stringResource(R.string.use_default), color = LocalAppColors.current.textSecondary)
-                    }
-                    TextButton(onClick = { showFeeEditor = false }) {
-                        Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                    }
-                }
-            }
+            onUse = { if (highFeeSompi != null) applyTypedRoomFee(highFeeSompi) },
         )
     }
+
+    // A speed past the limit: a voice note's past 1 KAS, a text's past 0.01 KAS (iOS 7d3fc478, audit 2026-12-08 M4);
+    // from Send, "Use It" sends (-3 M1). Read as it shows: onDone runs before Use It.
+    val pendingHighSpeed = feeSpeeds.pendingHigh
+    val highSpeedFromSend = feeSpeeds.highFeeFromSend
+    com.kachat.app.ui.components.HighFeeQuestion(
+        isPresented = pendingHighSpeed != null,
+        note = pendingHighSpeed?.let { (subject, scale) ->
+            KaspaUnit.label(
+                stringResource(
+                    R.string.message_fee_much_more_than_network_needs,
+                    com.kachat.app.repository.ChatRepository.formatKas(com.kachat.app.util.FeeSpeed.scaled(feeBaseOf(subject) ?: 0L, scale)),
+                )
+            )
+        }.orEmpty(),
+        onDone = { feeSpeeds.dismissHigh(feeSubject, textFeeTyped) },
+        onUse = {
+            if (pendingHighSpeed != null) {
+                feeSpeeds.accept(pendingHighSpeed, textFeeTyped)
+                if (highSpeedFromSend) sendRoomText()
+            }
+        },
+    )
     }
 }
 

@@ -130,6 +130,22 @@ object KaPostTipLedger {
         return null
     }
 
+    /** What a payment is, as far as Posts knows (iOS 7d3fc478 `TipAnswer`, audit 2026-12-07-4 L6): a tip, not a tip, or
+     *  not known yet (its transaction couldn't be read now), never taking the last for the second. */
+    sealed class TipAnswer {
+        data class Tip(val postId: String) : TipAnswer()
+        data object NotTip : TipAnswer()
+        data object Unknown : TipAnswer()
+    }
+
+    /** [tipPostId], telling "not a tip" from "couldn't read" (iOS 7d3fc478 `tipAnswer`, audit 2026-12-07-4 L6). */
+    suspend fun tipAnswer(context: Context, txId: String): TipAnswer {
+        val key = txId.lowercase()
+        if (!isTxId(key)) return TipAnswer.NotTip
+        tipPostId(context, key)?.let { return TipAnswer.Tip(it) }
+        return if (synchronized(lock) { key in loadedNotTip(context) }) TipAnswer.NotTip else TipAnswer.Unknown
+    }
+
     /** The payment's payload hex ("" for none), or null when the REST API didn't answer. */
     private suspend fun readPayload(context: Context, txId: String): String? = try {
         val network = dagger.hilt.android.EntryPointAccessors

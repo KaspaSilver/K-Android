@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
+<resources>
+    <string name="a7db72_changed_your_mind">Đổi ý? Hủy trước đó trong Kaspa Hub &gt; Covenants. Sau đó K gửi khi được mở và nhắc bạn.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s đang chờ gửi cho %2$s và không được bắt đầu trên điện thoại này. Không phải bạn? Hủy trong Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_waits_first">Nó chờ %1$s trước. Trước khi nó đi, bạn có thể hủy trong Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_room_name_reserved">Tên đó thuộc về K. Hãy chọn tên khác.</string>
+    <string name="a7db72_room_name_rules">Tên phòng dài 1-%1$d ký tự, không có khoảng trắng hay ký hiệu như : / ? # @ &lt; &gt;.</string>
+</resources>

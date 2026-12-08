@@ -26,7 +26,10 @@ class UtxoEntry(
     val blockDaaScore: Long,
     val isCoinbase: Boolean = false,
     /** KIP-20 covenant id the UTXO carries (gaps and names: the registry id). */
-    val covenantId: ByteArray? = null
+    val covenantId: ByteArray? = null,
+    /** Read from the REST API (no node answered): never funds a transaction (iOS 7d3fc478
+     *  `UTXO.fromRest`, audit 2026-12-07-4 M3). Not part of equality. */
+    val fromRest: Boolean = false
 ) {
     override fun equals(other: Any?): Boolean =
         other is UtxoEntry && amount == other.amount && scriptVersion == other.scriptVersion &&

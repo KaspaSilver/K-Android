@@ -54,6 +54,14 @@ object ExplorerDeepLink {
     @Volatile private var waitingForGame = false
     @Volatile private var gameWaitFromOutside = false
 
+    /** Log Out or a switch: the page waiting (for a game or a sheet to close) goes with the account (iOS 7d3fc478
+     *  `clearForSignOut`, audit 2026-12-08-3 L27). */
+    fun clearForSignOut() {
+        _pending.value = null
+        waitingForGame = false
+        waitingForSheets = false
+    }
+
     fun sheetLocked() {
         lockedSheets.incrementAndGet()
     }

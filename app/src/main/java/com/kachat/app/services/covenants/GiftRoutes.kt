@@ -37,13 +37,42 @@ object GiftRequestChatRoute {
  * opening's transaction id.
  */
 object GiftOpenedChatRoute {
-    val pending = MutableStateFlow<String?>(null)
+    /**
+     * The opening's transaction ([txId]) and, when the push's outputs said, whoever opened it ([opener]): the chat is found
+     * by either, waited for up to 25 s while the reads that file its row go on (iOS 7d3fc478 `openOpenersChat`, audit
+     * 2026-12-07-2 M1). At least one is set.
+     */
+    data class Target(
+        val txId: String?,
+        val opener: String? = null,
+        /** An invite's opening: with no chat to open, Chats' Invites lists it, Kaspa Gifts doesn't (iOS 7d3fc478, audit
+         *  2026-12-07-4 L4). */
+        val isInvite: Boolean = false,
+    )
+
+    val pending = MutableStateFlow<Target?>(null)
 
     /** The intent extra K's own notification names the opening's transaction by. */
     const val EXTRA_TX = "gift_opened_tx"
 
+    /** The intent extra saying what the notification is about (iOS 7d3fc478 `gift_event`, audit 2026-12-07-3 M1): [EVENT_RETURNED]
+     *  (a gift come home: Kaspa Gifts at once, no opener to wait for) or [EVENT_INVITE_OPENED]; absent for a gift opened. */
+    const val EXTRA_EVENT = "gift_event"
+    const val EVENT_RETURNED = "returned"
+    const val EVENT_INVITE_OPENED = "invite_opened"
+
+    /** The intent extra naming whoever opened it, from the push's outputs (iOS 7d3fc478, audit 2026-12-07-2 M1). */
+    const val EXTRA_OPENER = "gift_opened_opener"
+
     /** A transaction id as the chain writes one, lowercase; null for anything else (any app can send the extras). */
     fun txId(raw: String?): String? = raw?.trim()?.lowercase()?.takeIf { id -> id.length == 64 && id.all { it in HEX_LOWER } }
+
+    /** A Kaspa address, lowercase; null for anything else (any app can send the extras). */
+    fun opener(raw: String?): String? = raw?.trim()?.lowercase()?.takeIf { com.kachat.app.util.KaspaAddress.isValid(it) }
+
+    /** The route for a tap, or null when it names nothing (Kaspa Gifts then). */
+    fun target(txId: String?, opener: String?): Target? =
+        if (txId == null && opener == null) null else Target(txId, opener)
 
     private const val HEX_LOWER = "0123456789abcdef"
 }
@@ -55,6 +84,13 @@ object GiftsRoute {
 
     /** A bell row's target that opens Kaspa Gifts (iOS `GiftLinkWatch.bellTarget`). */
     const val BELL_TARGET = "route:gifts"
+}
+
+/** Chats' Invites asked for (an invite of yours opened, its notification or bell row, with no opener's chat to show: iOS
+ *  7d3fc478 `InvitesRoute`, audit 2026-12-07-4 L4). Chats shows its Invites and sets this back to false. Cleared at sign-out
+ *  ([com.kachat.app.ui.PendingRoutes]). */
+object InvitesRoute {
+    val pending = MutableStateFlow(false)
 }
 
 /** An invite opened in the Welcome Guide whose Say Hi was tapped: the inviter's chat opens once the guide is done (iOS

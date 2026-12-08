@@ -7,6 +7,7 @@ import com.kachat.app.services.TransactionOutput
 import com.kachat.app.services.TransactionResponse
 import com.kachat.app.services.explorer.ExplorerTxKind
 import com.kachat.app.services.historyKind
+import com.kachat.app.services.tokens.Kusdt
 import com.kachat.app.util.KaspaNetwork
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,7 +33,7 @@ class AddressHistoryKindTest {
         assertEquals(ExplorerTxKind.PAYMENT, tx(null).historyKind)
         assertEquals(ExplorerTxKind.KACHAT_MESSAGE, tx("kchat:1:comm:alias:sealed").historyKind)
         assertEquals(ExplorerTxKind.PUBLIC_CHAT, tx("kchat:1:bcast:general:hello").historyKind)
-        val token = com.kachat.app.services.explorer.ExplorerParsing.kusdtTokenIdHex(KaspaNetwork.Type.MAINNET)
+        val token = Kusdt.deployment(KaspaNetwork.Type.MAINNET).covenantIdHex
         assertEquals(ExplorerTxKind.KUSDT_TRANSFER, tx(null, covenant = token).historyKind)
         // the coin it spends counts too
         assertEquals(ExplorerTxKind.KUSDT_TRANSFER, tx(null, spentCovenant = token).historyKind)

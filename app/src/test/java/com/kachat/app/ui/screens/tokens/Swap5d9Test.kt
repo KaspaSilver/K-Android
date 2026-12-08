@@ -2,7 +2,9 @@ package com.kachat.app.ui.screens.tokens
 
 import com.kachat.app.models.SwapCoin
 import com.kachat.app.models.SwapTransaction
+import com.kachat.app.services.Outpoint
 import com.kachat.app.services.SwapService
+import com.kachat.app.services.tokens.TrestlyTrade
 import com.kachat.app.ui.screens.portfolio.PortfolioCandidateTransaction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,27 +13,48 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Swap, Buy and Buy/Sell History from iOS 5d9bb760 (owner 2026-12-01; the kUSDT pieces, audit
- *  2026-12-01 M3 and L8, left with Trestly, iOS cf8b57dd). */
+/** Swap, Buy and Buy/Sell History from iOS 5d9bb760 (audit 2026-12-01 M3, L8; owner 2026-12-01). */
 class Swap5d9Test {
+
+    // L8: kUSDT amounts keep at most 6 decimals
+
+    @Test
+    fun `a kUSDT amount is cut to 6 decimals`() {
+        assertEquals("1.123456", SwapService.capDecimals("1.12345678", 6))
+        assertEquals("1.123456", SwapService.capDecimals("1.123456", 6))
+        assertEquals("1.5", SwapService.capDecimals("1.5", 6))
+        assertEquals("12", SwapService.capDecimals("12", 6))
+        assertEquals("0.", SwapService.capDecimals("0.", 6))
+        assertEquals("", SwapService.capDecimals("", 6))
+    }
 
     // The new Swap structure
 
     @Test
-    fun `Swap and Buy start with nothing picked`() {
-        assertTrue(swapStartResetsPick(SwapStart.SWAP))
-        assertTrue(swapStartResetsPick(SwapStart.BUY))
-        assertFalse(swapStartResetsPick(SwapStart.HISTORY))
+    fun `each Swap start has its mode, Buy and the rest none`() {
+        assertEquals(SwapMode.KUSDT, swapModeFor(SwapStart.SWAP_KUSDT))
+        assertEquals(SwapMode.OTHER, swapModeFor(SwapStart.SWAP_OTHER))
+        assertNull(swapModeFor(SwapStart.BUY))
+        assertNull(swapModeFor(SwapStart.FORM))
+        assertNull(swapModeFor(SwapStart.HISTORY))
     }
 
     @Test
-    fun `Swap picks from Kaspa and ChangeNOW coins, never kUSDT`() {
+    fun `both Swaps start with nothing picked`() {
+        assertTrue(swapStartResetsPick(SwapStart.SWAP_KUSDT))
+        assertTrue(swapStartResetsPick(SwapStart.SWAP_OTHER))
+        assertTrue(swapStartResetsPick(SwapStart.BUY))
+        assertFalse(swapStartResetsPick(SwapStart.FORM))
+    }
+
+    @Test
+    fun `Other Cryptos picks from Kaspa and ChangeNOW coins, never kUSDT`() {
         val coins = swapOtherPickerCoins()
         assertTrue(SwapCoin.KAS in coins)
-        assertTrue(coins.none { it.ticker == "kusdt" })
+        assertFalse(SwapCoin.KUSDT in coins)
         assertTrue(SwapCoin.BTC in coins)
         val first = swapOtherFirstCoin(SwapCoin.BTC)
-        assertTrue(first.ticker != "kusdt" && first != SwapCoin.KAS)
+        assertTrue(first != SwapCoin.KUSDT && first != SwapCoin.KAS)
     }
 
     @Test
@@ -51,6 +74,26 @@ class Swap5d9Test {
         assertEquals(SwapCoinPick(flip = false, otherCoin = SwapCoin.ETH), swapCoinPick(SwapCoin.ETH, SwapCoinSide.PAY, kasIsSendSide = false))
         assertEquals(SwapCoinPick(flip = false, otherCoin = SwapCoin.ETH), swapCoinPick(SwapCoin.ETH, SwapCoinSide.GET, kasIsSendSide = true))
         assertEquals(SwapCoinPick(flip = true, otherCoin = SwapCoin.ETH), swapCoinPick(SwapCoin.ETH, SwapCoinSide.PAY, kasIsSendSide = true))
+    }
+
+    @Test
+    fun `Swap's address steps can go back, with keys of their own`() {
+        assertTrue(SwapStep.KusdtAddress.canGoBack)
+        assertEquals("kusdtAddress", SwapStep.KusdtAddress.key)
+    }
+
+    // M3: a K send still going out is waited out, at most 4 times
+
+    @Test
+    fun `a coin a K send holds is waited for, at most 4 s`() {
+        val held = Outpoint("a".repeat(64), 0)
+        val free = Outpoint("b".repeat(64), 1)
+        val isHeld: (String, Int) -> Boolean = { txid, index -> txid == held.transactionId && index == held.index }
+        assertTrue(TrestlyTrade.coinsAwaitingSettle(listOf(free, held), 0, isHeld))
+        assertTrue(TrestlyTrade.coinsAwaitingSettle(listOf(held), TrestlyTrade.MAX_SETTLE_WAITS - 1, isHeld))
+        assertFalse(TrestlyTrade.coinsAwaitingSettle(listOf(held), TrestlyTrade.MAX_SETTLE_WAITS, isHeld))
+        assertFalse(TrestlyTrade.coinsAwaitingSettle(listOf(free), 0, isHeld))
+        assertFalse(TrestlyTrade.coinsAwaitingSettle(emptyList(), 0, isHeld))
     }
 
     // Add to Portfolio for swaps: the full two-step sheet
@@ -92,7 +135,7 @@ class Swap5d9Test {
     }
 
     @Test
-    fun `a past Trestly sale records the address that traded`() {
+    fun `a Trestly sale records the address that traded`() {
         val candidate = SwapService.portfolioCandidate(swap("kas", "kusdt", "100", "2.5", provider = SwapTransaction.TRESTLY))!!
         assertEquals("kaspa:payin", candidate.address)
     }

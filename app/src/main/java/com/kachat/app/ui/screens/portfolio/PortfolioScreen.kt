@@ -1813,29 +1813,42 @@ private fun PortfolioRangeSelector(selectedDays: Int, onSelect: (Int) -> Unit, y
         365 to tr(R.string.kp_range_1y),
         com.kachat.app.repository.PortfolioRepository.ALL_TIME_DAYS to tr(R.string.kp_range_all),
     )
-    // iOS PortfolioRangePicker: HStack(spacing: 8) of subheadline-semibold labels, each filling
-    // its share, 8 above and below; the selected one in the accent on the accent at 20% in a
-    // 10pt rounded rectangle, the rest secondary on nothing.
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ranges.forEach { (days, label) ->
-            val active = days == selectedDays
-            Text(
-                text = label,
-                color = if (active) KaspaTeal else LocalAppColors.current.textSecondary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (active) KaspaTeal.copy(alpha = 0.2f) else Color.Transparent)
-                    .clickable { onSelect(days) }
-                    .padding(vertical = 8.dp)
-            )
-        }
+    // The cycle button, as every time switch in K: time frames are never a row of pills (iOS 7d3fc478, owner 2026-12-08;
+    // audit 2026-12-08-4 L29). By position, not day count: YTD can equal 7, 30 or 90 days, and the cycle looped (audit
+    // 2026-12-08-5 L32).
+    var picked by remember { mutableStateOf<Int?>(null) }
+    val days = ranges.map { it.first }
+    val shown = PortfolioRangeCycle.shownIndex(picked, days, selectedDays)
+    // a range whose chart didn't load is asked for again each time this shows: the cycle always moves on, so a tap can't
+    // retry it (iOS 7612c310, audit 2026-12-08-6 L38)
+    LaunchedEffect(Unit) { onSelect(selectedDays) }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        com.kachat.app.ui.components.CycleCapsuleButton(
+            options = ranges.indices.toList(),
+            selection = shown,
+            onSelect = { index ->
+                picked = index
+                onSelect(days[index])
+            },
+            title = { ranges[it].second },
+            hint = tr(R.string.ex_switches_period),
+        )
     }
+}
+
+/** Which of the Portfolio's ranges the cycle button shows (iOS 7d3fc478 `PortfolioRangePicker`, audit 2026-12-08-5 L32). */
+internal object PortfolioRangeCycle {
+    /** The one [picked] when it's still the range shown ([selectedDays]), so YTD on a day it equals 1W stays YTD;
+     *  otherwise the last range of [selectedDays], or the last range (All) for none. */
+    fun shownIndex(picked: Int?, days: List<Int>, selectedDays: Int): Int {
+        if (picked != null && picked in days.indices && days[picked] == selectedDays) return picked
+        val last = days.lastIndexOf(selectedDays)
+        return if (last >= 0) last else days.lastIndex.coerceAtLeast(0)
+    }
+
+    /** The range shown asked for again (the picker coming on screen): fetched only when its chart never loaded ([cached]
+     *  false) and nothing is fetching it now (iOS 7612c310 `setPriceRangeDays`, audit 2026-12-08-6 L38). */
+    fun refetchesShownRange(cached: Boolean, fetching: Boolean): Boolean = !cached && !fetching
 }
 
 // MARK: full-screen chart destinations (registered in KaChatApp's NavHost)

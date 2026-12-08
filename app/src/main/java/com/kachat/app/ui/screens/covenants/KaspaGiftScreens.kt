@@ -85,6 +85,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -304,7 +306,14 @@ fun KaspaGiftsScreen(
     val gifts = remember(given, states) { KaspaGiftManager.sent(given, states) }
     var isGiving by remember { mutableStateOf(false) }
     var isReceiving by remember { mutableStateOf(false) }
-    LookWhileShown(ownAddress) { manager.run() }
+    // left for another Hub section, when Covenants is kept alive: its sheets go, or they covered the screen a route opened.
+    // A gift being sent goes on; its QR is on its row (iOS 7d3fc478 `onHubSectionLeft`, audit 2026-12-08-2 M5).
+    com.kachat.app.ui.screens.OnHubSectionLeft {
+        isGiving = false
+        isReceiving = false
+    }
+    // on the foreground beat, as every poll (iOS 7d3fc478, audit 2026-12-07-2 L4)
+    LookWhileShown(ownAddress, beatOffsetMs = 3_000L) { manager.run() }
 
     CovenantPage(title = stringResource(R.string.covuibb_kaspa_gifts), onBack = onBack) {
         if (gifts.isEmpty()) {
@@ -344,6 +353,8 @@ fun KaspaGiftsScreen(
     }
     if (isReceiving) {
         var isBusy by remember { mutableStateOf(false) }
+        // its send under way: a route waits for it (iOS 7612c310, audit 2026-12-08-6 M7)
+        com.kachat.app.ui.HoldsRoutes(isBusy)
         IosFullSheet(onDismissed = { isReceiving = false }, swipeToDismiss = !isBusy) { close ->
             KaspaGiftReceive(walletViewModel, onClose = close, onBusyChange = { isBusy = it })
         }
@@ -373,7 +384,9 @@ fun GivenGiftsSection(
     val gifts = remember(given, states) { KaspaGiftManager.sent(given, states) }
     val locked = remember(given, states) { KaspaGiftManager.lockedSompi(given, states) }
     var opened by remember { mutableStateOf<String?>(null) }
-    if (keepsCurrent) LookWhileShown(ownAddress) { manager.run() }
+    // a gift's sheet goes when another Hub section opens (iOS 7d3fc478 `onHubSectionLeft`, audit 2026-12-08-2 M5)
+    com.kachat.app.ui.screens.OnHubSectionLeft { opened = null }
+    if (keepsCurrent) LookWhileShown(ownAddress, beatOffsetMs = 3_000L) { manager.run() }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (gifts.isEmpty()) {
@@ -410,6 +423,8 @@ fun GivenGiftsSection(
 
     opened?.let { address ->
         val busy by manager.busy.collectAsState()
+        // Take It Back under way: a route waits for it (iOS 7612c310, audit 2026-12-08-6 M7)
+        com.kachat.app.ui.HoldsRoutes(address in busy)
         IosFullSheet(onDismissed = { opened = null }, swipeToDismiss = address !in busy, qrScreen = true) { close ->
             KaspaGiftDetail(address, manager, walletViewModel, onClose = close)
         }
@@ -436,7 +451,9 @@ private fun KaspaGiftRow(gift: KaspaGiftGiven, state: KaspaGiftState, onClick: (
                 WaitingPeriodText.amount(state.sompi ?: gift.amountSompi), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
-            Text(KaspaGiftText.line(gift, state), color = colors.textSecondary, fontSize = 12.sp)
+            // "Checking…" turns to no node answered (and back) as it happens (iOS 7d3fc478, audit 2026-12-08-2 L23)
+            val noNode by com.kachat.app.services.NodeAnswerWatch.noNode.collectAsState()
+            Text(KaspaGiftText.line(gift, state, noNode = noNode), color = colors.textSecondary, fontSize = 12.sp)
         }
         Text(rowDay(gift.createdAt), color = colors.textSecondary, fontSize = 12.sp)
         Spacer(Modifier.size(14.dp))
@@ -497,7 +514,9 @@ private fun KaspaGiftDetail(address: String, manager: KaspaGiftManager, walletVi
                 verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
             ) {
                 if (gift != null) {
-                    KaspaGiftAmount(state.sompi ?: gift.amountSompi, KaspaGiftText.line(gift, state))
+                    // no node answering said so, as it happens (iOS 7d3fc478, audit 2026-12-08-2 L23)
+                    val noNode by com.kachat.app.services.NodeAnswerWatch.noNode.collectAsState()
+                    KaspaGiftAmount(state.sompi ?: gift.amountSompi, KaspaGiftText.line(gift, state, noNode = noNode))
                     link?.takeIf { !state.isOver }?.let { KaspaGiftQr(it) }
                     problem?.let { Text(it, color = colors.danger, fontSize = 13.sp, textAlign = TextAlign.Center) }
                     gift.txId?.let { explorer.txUrl(it) }?.let { url ->
@@ -692,12 +711,15 @@ internal fun KaspaGiftLinkContent(
         KaspaGiftState.Unknown, KaspaGiftState.Empty -> null
     }
     val namedGiver = giverName
+    // "Checking…", or that no Kaspa node answers (iOS 7d3fc478 `NodeAnswerWatch.checking`, audit 2026-12-08-2 L23)
+    val noNode by com.kachat.app.services.NodeAnswerWatch.noNode.collectAsState()
     val line = if (state is KaspaGiftState.Waiting && !isOwn && namedGiver != null) {
         // "alice sent you a Kaspa gift." (iOS 68c27b0d)
-        stringResource(R.string.g68_sent_you_a_kaspa_gift, namedGiver)
+        // Egyptian Arabic in ar-EG (iOS 7d3fc478, audit 2026-12-07-4 L25)
+        stringResource(R.string.a7db734_sent_you_kaspa_gift, namedGiver)
     } else stringResource(
         when (state) {
-            KaspaGiftState.Unknown -> R.string.indexer_status_checking
+            KaspaGiftState.Unknown -> if (noNode) R.string.a7dchat2_no_node_answered else R.string.indexer_status_checking
             KaspaGiftState.Empty -> R.string.covuibb_still_on_its_way
             is KaspaGiftState.Waiting -> if (isOwn) R.string.covuibb_own_link else R.string.covuibb_someone_sent_you
             is KaspaGiftState.Opened -> when {
@@ -806,8 +828,9 @@ fun KaspaGiftLinkHost(isHeld: Boolean, walletViewModel: WalletViewModel) {
             if (walletViewModel.pendingWelcomeGuide.value || com.kachat.app.ui.screens.WelcomeGuideRun.isOnboardingRunPending) return@collect
             // a gift or an invite, the same way (iOS 7e0a520b `GiftOrInviteView`)
             val link = pending ?: return@collect
-            // a post, profile or Posts search over the tabs would sit on top of it (iOS audit 2026-12-04 M11)
-            KaPostsDock.closeCovers.tryEmit(Unit)
+            // a post, profile or Posts search over the tabs would sit on top of it (iOS audit 2026-12-04 M11); a route out, so
+            // a composer it closes drops what waited for it (iOS 7d3fc478, audit 2026-12-08-2 L27)
+            KaPostsDock.routeOut()
             // Whatever is closing has gone by then. The link stays pending until it's shown (iOS 1e8a5e22, audit 2026-12-06
             // M14): taken out first, a host that left in between lost it. A sheet already up (a link tapped in Message
             // Requests) is no problem here: each sheet is its own window, and this one comes up over it.
@@ -848,69 +871,112 @@ fun sendFixedRecipientLeast(isForInvites: Boolean, fixedRecipient: SendFixedReci
     else -> null
 }
 
-/** Over the keypad: where the Kaspa leaves from (a tap changes it) and how long there is to open the gift. [lifetimeMs] null:
- *  a day was picked, and [dayTitle] says which. */
+/** Over the keypad: where the Kaspa leaves from and when the gift expires, a pill each; a tap on either goes to its own step
+ *  and back (iOS 7d3fc478 `giftPills`, owner 2026-12-08: time frames are never a row of pills). [expiresTitle]: the length
+ *  picked, or the date. */
 @Composable
 internal fun KaspaGiftSetup(
     sourceName: String,
     onFrom: () -> Unit,
-    lifetimeMs: Long?,
-    onLifetime: (Long) -> Unit,
-    dayTitle: String,
-    onDay: () -> Unit,
+    expiresTitle: String,
+    onExpires: () -> Unit,
 ) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GiftSetupPill(stringResource(R.string.from), sourceName, Modifier.weight(1f, fill = false), onFrom)
+        GiftSetupPill(stringResource(R.string.kn_expires), expiresTitle, Modifier.weight(1f, fill = false), onExpires)
+    }
+}
+
+/** One of the gift's pills over the keypad: its name, what's set, and a chevron. */
+@Composable
+private fun GiftSetupPill(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .sendKaspaGlass(18.dp)
+            .clickable(role = Role.Button) {
+                haptic(IosHaptic.IMPACT_LIGHT)
+                onClick()
+            }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .sendKaspaGlass(18.dp)
-                .clickable(role = Role.Button) {
-                    haptic(IosHaptic.IMPACT_LIGHT)
-                    onFrom()
-                }
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-        ) {
-            Text(stringResource(R.string.from), color = colors.textSecondary, fontSize = 15.sp)
-            Text(
-                sourceName, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+        Text(label, color = colors.textSecondary, fontSize = 15.sp, maxLines = 1)
+        Text(
+            value, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+    }
+}
+
+/**
+ * Expires' choices (iOS 7d3fc478 `expiryStep`): each length a row with a check on the one picked (a tap takes it and goes
+ * back), then Choose a Date, which opens [calendar] under it; the step's Done takes the date.
+ */
+@Composable
+internal fun ColumnScope.KaspaGiftExpiryChoices(
+    lifetimeMs: Long?,
+    choosingDate: Boolean,
+    onLifetime: (Long) -> Unit,
+    onChooseDate: () -> Unit,
+    calendar: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(R.string.covuibb_how_long_to_open), color = LocalAppColors.current.textSecondary, fontSize = 15.sp)
+        KaspaGift.LIFETIMES_MS.forEach { lifetime ->
+            ExpiryRow(remember(lifetime) { KaspaGiftText.length(lifetime) }, isPicked = !choosingDate && lifetimeMs == lifetime) { onLifetime(lifetime) }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.covuibb_how_long_to_open), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 20.dp))
-            // the one picked in view, whichever it is (iOS ecf192bc)
-            val scroll = rememberScrollState()
-            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            var pickedCenter by remember { mutableStateOf<Int?>(null) }
-            LaunchedEffect(Unit) {
-                val center = snapshotFlow { pickedCenter.takeIf { scroll.viewportSize > 0 } }.filterNotNull().first()
-                val from = if (isRtl) scroll.maxValue + scroll.viewportSize - center else center
-                scroll.scrollTo(from - scroll.viewportSize / 2)
-            }
-            val spot = Modifier.onPlaced { if (pickedCenter == null) pickedCenter = it.positionInParent().x.toInt() + it.size.width / 2 }
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                KaspaGift.LIFETIMES_MS.forEach { lifetime ->
-                    val isPicked = lifetimeMs == lifetime
-                    LifetimePill(remember(lifetime) { KaspaGiftText.length(lifetime) }, isPicked, if (isPicked) spot else Modifier) { onLifetime(lifetime) }
-                }
-                LifetimePill(dayTitle, isPicked = lifetimeMs == null, if (lifetimeMs == null) spot else Modifier, onClick = onDay)
-            }
+        ExpiryRow(stringResource(R.string.covuibb_choose_a_date), isPicked = choosingDate) { if (!choosingDate) onChooseDate() }
+        if (choosingDate) {
+            // the calendar scrolls on its own: given a height of its own inside this list
+            Column(modifier = Modifier.fillMaxWidth().height(560.dp)) { calendar() }
         }
     }
 }
 
+/** One of Expires' choices: a row, a check on the one picked. */
+@Composable
+private fun ExpiryRow(title: String, isPicked: Boolean, onClick: () -> Unit) {
+    val colors = LocalAppColors.current
+    val haptic = rememberHaptics()
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(shape)
+            .background(colors.surface)
+            .border(if (isPicked) 1.5.dp else 0.8.dp, if (isPicked) KaspaTeal else Color.White.copy(alpha = 0.12f), shape)
+            .clickable(role = Role.RadioButton) {
+                haptic(IosHaptic.SELECTION)
+                onClick()
+            }
+            // TalkBack reads the picked one as selected (iOS `.isSelected`)
+            .semantics { selected = isPicked }
+            .padding(horizontal = 16.dp),
+    ) {
+        Text(title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+        if (isPicked) Icon(Icons.Filled.Check, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** A pill of the calendar's quarter-hour row. */
 @Composable
 private fun LifetimePill(title: String, isPicked: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = LocalAppColors.current
@@ -1012,7 +1078,8 @@ internal fun KaspaGiftReady(link: KaspaGiftLink, amountSompi: Long?, onDone: () 
             // when it can really come back (iOS 1e8a5e22, audit 2026-12-06 L4)
             KaspaGiftAmount(amountSompi, stringResource(R.string.covuibb_not_opened_by, remember(link) { KaspaGiftText.day(KaspaGiftText.yoursAgain(link.expiresAt)) }))
             KaspaGiftQr(link)
-            Text(stringResource(R.string.covuibb_find_it_again), color = colors.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+            // where Kaspa Gifts is now (iOS 7d3fc478, audit 2026-12-07-4 L5)
+            Text(stringResource(R.string.a7db734_find_gift_again), color = colors.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
         }
         SendContinueButton(title = stringResource(R.string.done), isEnabled = true, action = onDone)
     }

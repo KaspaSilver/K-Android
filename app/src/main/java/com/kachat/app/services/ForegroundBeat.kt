@@ -5,7 +5,7 @@ import kotlinx.coroutines.delay
 /**
  * One shared beat for K's foreground polls (iOS 961fc05a `ForegroundBeat`, audit 2026-11-25 B4).
  *
- * The room sweep, KaPost's poll, the kUSDT poll (gone with Trestly) and the group pass each used to wake on their own
+ * The room sweep, KaPost's poll, the kUSDT poll and the group pass each used to wake on their own
  * schedule (20 s, 20 s, 30 s, 30-60 s), so on cellular the radio, which stays in high power for
  * about 10 s after any traffic, never went idle while K was open. Now each loop sleeps to the same
  * wall-clock beat (every 30 s on Wi-Fi, 60 s on a metered path) and they run within a second or

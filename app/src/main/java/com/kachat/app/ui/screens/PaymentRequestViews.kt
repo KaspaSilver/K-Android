@@ -105,6 +105,13 @@ object PaymentRequestRouter {
     fun dismiss(id: Long) {
         if (_pending.value?.id == id) _pending.value = null
     }
+
+    /** Log Out or a switch: a request left waiting (for a Welcome Guide, say) was the old account's (iOS 7d3fc478
+     *  `PendingRoutes.clearForSignOut`, audit 2026-12-07-4 L21). */
+    @Synchronized
+    fun clearForSignOut() {
+        _pending.value = null
+    }
 }
 
 /**
@@ -156,19 +163,25 @@ object PaymentRequestPaste {
  * from a chat or anywhere else (iOS 148a5331), opens Send Kaspa from the chatting address with the
  * address locked and the amount and memo filled in - every send check as always, and nothing goes
  * out until slide to send.
+ *
+ * [isHeld]: the Welcome Guide is up, or still to come: the request waits for it, as a gift link
+ * does (iOS 7d3fc478 `PaymentRequestSheetPresenter(isHeld:)`, audit 2026-12-08 L30).
  */
 @Composable
-fun PaymentRequestSheetHost(walletViewModel: WalletViewModel, chatViewModel: ChatViewModel) {
+fun PaymentRequestSheetHost(walletViewModel: WalletViewModel, chatViewModel: ChatViewModel, isHeld: Boolean = false) {
     val pending by PaymentRequestRouter.pending.collectAsState()
     val current = pending ?: return
+    if (isHeld) return
     key(current.id) {
         var isOwn by remember { mutableStateOf<Boolean?>(null) }
         LaunchedEffect(Unit) {
             // A post, profile or Posts search over the tabs closes first: it would sit on top of this
-            // (iOS 7d1617b9, audit 2026-12-04 M11).
-            KaPostsDock.closeCovers.tryEmit(Unit)
+            // (iOS 7d1617b9, audit 2026-12-04 M11). A route out: a composer it closes drops what waited for it (iOS 7d3fc478,
+            // audit 2026-12-08-2 L27).
+            KaPostsDock.routeOut()
             val own = withContext(Dispatchers.Default) { current.request.isOwn }
-            kotlinx.coroutines.delay(350)
+            // as long as the gift link's presenter waits: every route waits 0.6 s (iOS 7d3fc478, audit 2026-12-08-2 L26)
+            kotlinx.coroutines.delay(600)
             isOwn = own
         }
         when (isOwn) {
@@ -256,6 +269,8 @@ fun CreatePaymentRequestSheet(
     walletViewModel: WalletViewModel,
     onDismissed: () -> Unit,
     priceViewModel: com.kachat.app.viewmodels.KasPriceViewModel = hiltViewModel(),
+    /** A regular address picked here is watched for kUSDT like Receive's (iOS 961fc05a, M2). */
+    tokenViewModel: com.kachat.app.viewmodels.TokenViewModel = hiltViewModel(),
 ) {
     IosFullSheet(onDismissed = onDismissed, swipeToDismiss = true) { close ->
         val colors = LocalAppColors.current
@@ -426,7 +441,17 @@ fun CreatePaymentRequestSheet(
                                     walletViewModel = walletViewModel,
                                     onPick = { picked ->
                                         chosenAddress = picked.address(chattingAddress)
-                                        // (a regular pick was watched for kUSDT here until kUSDT left, iOS cf8b57dd)
+                                        // A regular spending address handed out here can be sent
+                                        // kUSDT too: watched like Receive's (audit 2026-11-25 M2).
+                                        // Fresh Address and quantum picks are quantum, where
+                                        // tokens never live.
+                                        val index = picked.spendingIndex
+                                        val address = picked.address(chattingAddress)
+                                        if (index != null && !com.kachat.app.services.WalletManager.isQuantumIndex(index) && address != null) {
+                                            tokenViewModel.noteReceiveAddressShown(address)
+                                            // picked for a request: given out (iOS 7d3fc478, audit 2026-12-08-3 M14)
+                                            tokenViewModel.noteAddressHandedOut(address)
+                                        }
                                     },
                                 )
                             }

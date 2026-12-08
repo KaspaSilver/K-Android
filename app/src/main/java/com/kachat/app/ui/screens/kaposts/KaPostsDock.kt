@@ -51,6 +51,31 @@ object KaPostsDock {
      *  `closePostsScreens(keepingBell: true)`, audit 2026-12-07 L16). Every other route closes it. */
     val closeCoversKeepingBell = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    /** A route out of Posts just closed its screens ([routeOut]): a feed composer closed by it drops what waited for it,
+     *  never opened over the chat, tab or sheet just routed to (iOS 7d3fc478 `KaPostsDeepLink.routedOut`, audit 2026-12-08
+     *  L29). */
+    @Volatile var routedOut: Boolean = false
+        private set
+    private val routeOutCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** [closeCovers] for a route out of Posts: marks [routedOut] for 1.5 s, cleared only by this route's own wait, so a
+     *  second route isn't cut short (iOS 7d3fc478 `routeOut()`, audits 2026-12-08 L29, 2026-12-08-2 L27). */
+    fun routeOut() {
+        routedOut = true
+        val mine = routeOutCount.incrementAndGet()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (routeOutCount.get() == mine) routedOut = false
+        }, 1_500L)
+        closeCovers.tryEmit(Unit)
+    }
+
+    /** [closeCovers] for a route into Posts: what it set waits for the feed, so an earlier route out's mark ends here. */
+    fun routeIn() {
+        routeOutCount.incrementAndGet()
+        routedOut = false
+        closeCovers.tryEmit(Unit)
+    }
+
     /** A tab tapped on the copy, by its route, for the shell to show (iOS `.kaPostsSelectDockTab`). */
     val tabRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
 

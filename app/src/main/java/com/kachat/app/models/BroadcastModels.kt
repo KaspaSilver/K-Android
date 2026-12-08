@@ -111,6 +111,14 @@ object FeaturedBroadcastChannels {
      */
     val SERVICE_CHANNELS: Set<String> = setOf(ARENA_CHANNEL)
 
+    /** A room K runs itself, never one anyone joins as a chat (iOS 7d3fc478 `PublicChatService.isReservedRoom`). */
+    fun isReservedRoom(name: String): Boolean = name in SERVICE_CHANNELS || name in HIDDEN_INDEXER_ROOMS
+
+    /** Machinery rooms among [joined] that a name or link joined before they were refused (the chess bots, the arcade):
+     *  left at load, as K never joins them itself; the arena it does, and keeps (iOS 7d3fc478, audit 2026-12-07-4 L24). */
+    fun strayMachineryRooms(joined: List<String>): List<String> =
+        joined.filter { it in HIDDEN_INDEXER_ROOMS && it !in SERVICE_CHANNELS }.distinct()
+
     /**
      * Whether the indexer keeps this room's history: the curated rooms, and any other room the
      * indexer tracks - one the operator adds on the indexer (it then keeps its history) needs no

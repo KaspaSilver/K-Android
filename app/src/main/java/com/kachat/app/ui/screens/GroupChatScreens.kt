@@ -56,6 +56,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -320,17 +321,7 @@ fun GroupChatThreadScreen(
     // 7c5c22e3 PhotoQualitySheet).
     var showPhotoQualitySheet by remember { mutableStateOf(false) }
     val groupPhotoTierFees by chatViewModel.groupPhotoTierFees.collectAsState()
-    if (showPhotoQualitySheet) {
-        PhotoQualitySheet(
-            fees = groupPhotoTierFees,
-            isGif = pendingPhotoIsGif,
-            onChoose = { tier ->
-                showPhotoQualitySheet = false
-                chatViewModel.sendPendingGroupPhoto(groupId, tier)
-            },
-            onDismiss = { showPhotoQualitySheet = false },
-        )
-    }
+    // the quality question is asked with the photo's speed below (iOS 7d3fc478)
     val showFeeEstimate by settingsViewModel.showFeeEstimate.collectAsState()
     val estimatedFeeRaw by chatViewModel.groupEstimatedFeeSompi.collectAsState()
     val estimatedFee = estimatedFeeRaw
@@ -423,14 +414,49 @@ fun GroupChatThreadScreen(
         draft = TextFieldValue(newText, TextRange(start + domain.length + 2))
         mentionQuery = null
     }
-    var showFeeEditor by remember { mutableStateOf(false) }
-    var feeEditorInput by remember { mutableStateOf("") }
     // Above MessageFeeLimit.MAX_SOMPI the editor refuses; above WARN_SOMPI it asks first (iOS
     // 83806b3d). Messages don't ask for a fingerprint, so this is their guard.
     var showFeeTooHigh by remember { mutableStateOf(false) }
     var pendingHighFeeSompi by remember { mutableStateOf<Long?>(null) }
     val effectiveRate = feeRateOverride?.toDouble() ?: networkFeeRate
-    // The fee pill's Save, once it passed the cap: the typed fee as a rate on the text's mass.
+    // The composer's speeds (owner, 2026-12-08, as in a 1:1 chat; iOS 7d3fc478): the Network Fee panel under the
+    // composer, the keyboard's size, for a text's, a voice note's or an on-chain photo's fee. One set per group: a
+    // swap starts over (audit 2026-12-08 L8, -4 M5).
+    val feeSpeeds = remember(groupId) { MessageFeeSpeeds() }
+    /** The on-chain photo's quality (asked as soon as it's picked) shown in a pill over it (owner, 2026-12-08). */
+    var pendingPhotoTier by remember(groupId) { mutableStateOf<com.kachat.app.util.PhotoTier?>(null) }
+    var sendAfterQuality by remember(groupId) { mutableStateOf(false) }
+    /** Send with a speed while the text's fee was still being worked out: the text it was tapped with, sent once a
+     *  current estimate is there (iOS 7612c310 `sendAfterEstimateText`, audit 2026-12-08-6 M2, as 1:1's). */
+    var groupSendAfterEstimateText by remember(groupId) { mutableStateOf<String?>(null) }
+    val groupCouldntReachNetwork = stringResource(R.string.covuibb_couldnt_reach)
+    val photoGoesOnChain = pendingPhotoUri != null &&
+        nextcloudStaged.let { it == null || it.phase is ChatViewModel.NextcloudStagedMedia.Phase.Failed }
+    val textFeeTyped = feeRateOverride != null
+    val feeSubject = when {
+        photoGoesOnChain -> MessageFeeSpeeds.Subject.PHOTO
+        voiceRecordingState.isActive -> MessageFeeSpeeds.Subject.VOICE
+        else -> MessageFeeSpeeds.Subject.TEXT
+    }
+    /** Each subject's own fee at the network's rate: what its speeds multiply (a typed text fee divided back out,
+     *  audit 2026-12-08-2 M1). */
+    val feeBaseOf: (MessageFeeSpeeds.Subject) -> Long? = { subject ->
+        when (subject) {
+            MessageFeeSpeeds.Subject.PHOTO -> pendingPhotoTier?.let { groupPhotoTierFees[it] }
+            MessageFeeSpeeds.Subject.VOICE -> if (voiceRecordingState.viaNextcloud) estimatedFeeRaw else groupVoiceNoteFee
+            MessageFeeSpeeds.Subject.TEXT -> estimatedFeeRaw?.let { fee ->
+                feeRateOverride?.let { com.kachat.app.util.FeeSpeed.baseFromFee(fee, it.toDouble(), networkFeeRate) } ?: fee
+            }
+        }
+    }
+    /** The fee the pill and the panel show: at the speed, or the typed text fee. */
+    val panelFeeSompi: Long? = when (feeSubject) {
+        MessageFeeSpeeds.Subject.PHOTO -> feeBaseOf(feeSubject)?.let { com.kachat.app.util.FeeSpeed.scaled(it, feeSpeeds.photoScale) }
+        MessageFeeSpeeds.Subject.VOICE -> feeBaseOf(feeSubject)?.let { com.kachat.app.util.FeeSpeed.scaled(it, feeSpeeds.voiceScale) }
+        MessageFeeSpeeds.Subject.TEXT -> if (textFeeTyped) estimatedFeeRaw else estimatedFeeRaw?.let { com.kachat.app.util.FeeSpeed.scaled(it, feeSpeeds.textScale) }
+    }
+    // The fee pill's Save, once it passed the cap: the typed fee as a rate on the text's mass; it replaces the speed
+    // only once accepted (audit 2026-12-08-2 L2).
     val applyGroupFeeOverride: (Long) -> Unit = { desiredFeeSompi ->
         val currentFeeSompi = estimatedFeeRaw ?: 0L
         if (currentFeeSompi > 0 && effectiveRate > 0) {
@@ -439,14 +465,148 @@ fun GroupChatThreadScreen(
         } else {
             chatViewModel.setFeeRateOverride(null)
         }
+        feeSpeeds.typedFeeAccepted()
     }
-    val openFeeEditor: (Long) -> Unit = { currentFeeSompi ->
-        feeEditorInput = "%.8f".format(java.util.Locale.US, currentFeeSompi / 100_000_000.0)
-        showFeeEditor = true
-        // The shown fee may lag the text by a pause (see TypingFeeGate): price the exact text
-        // now, so the rate Save derives from the fee matches what is being sent.
+    /** The fee pill: the Network Fee panel takes the keyboard's place (iOS 7d3fc478 `openFeePanel`). */
+    val openFeeEditor: (Long) -> Unit = {
+        // The shown fee may lag the text by a pause (see TypingFeeGate): price the exact text now.
         chatViewModel.refreshGroupFeePreview()
+        plusFocusManager.clearFocus()
+        feeSpeeds.open(feeSubject, feeRateOverride)
     }
+    /** A speed tapped: a typed text fee goes with it; past the limit it asks first (audit 2026-12-08 M4). */
+    val applyFeeTier: (FeeTier) -> Unit = { picked ->
+        feeSpeeds.tier = picked
+        val base = feeBaseOf(feeSubject)
+        if (feeSubject == MessageFeeSpeeds.Subject.TEXT && textFeeTyped) chatViewModel.setFeeRateOverride(null)
+        feeSpeeds.askOrSet(feeSubject, picked.multiplier.toDouble(), base)
+        if (feeSpeeds.pendingHigh == null) feeSpeeds.syncTier(feeSubject, typed = false)
+    }
+    /** The panel's Edit: a text's typed fee within the message fee's limits; a voice note's or photo's whole fee spread
+     *  over its parts as a scale, never under the network's or past Priority (M4). */
+    val applyTypedPanelFee: (Long) -> Unit = { typed ->
+        if (feeSubject == MessageFeeSpeeds.Subject.TEXT) {
+            when {
+                typed > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI -> showFeeTooHigh = true
+                typed > com.kachat.app.util.MessageFeeLimit.WARN_SOMPI -> pendingHighFeeSompi = typed
+                else -> applyGroupFeeOverride(typed)
+            }
+        } else {
+            val base = feeBaseOf(feeSubject)
+            com.kachat.app.util.FeeSpeed.scaleFor(typed, base)?.let { feeSpeeds.askOrSet(feeSubject, it, base) }
+            feeSpeeds.syncTier(feeSubject, typed = false)
+        }
+    }
+    /** The composer's Send for its text: an edit, or a new message at the text's speed. */
+    val sendGroupText: () -> Unit = send@{
+        // Each member with a username: "@alice" or "@alice.kachat" (any case) becomes "@<their address>", the group
+        // wire format (iOS encodeMentions, 2026-11-24). A name that isn't a member's stays text.
+        val text = if (!com.kachat.app.util.MentionsFeature.ENABLED) draft.text.trim()
+        else GroupMentionCodec.encodeUsernames(draft.text.trim(), groupMembers)
+        if (text.isEmpty()) return@send
+        // as typed, "@alice" and all, for the composer if it comes back (L9 below)
+        val typed = draft.text.trim()
+        // Editing: the composer's text replaces the message being edited - one edit transaction, no new bubble.
+        val editing = groupEditingMessage
+        // a speed with no current estimate (one waiting for a pause in typing, or none): Send waits for it, so the
+        // question below is asked about the real fee, as 1:1's (iOS 7612c310, audit 2026-12-08-6 M2)
+        if (editing == null && !textFeeTyped && com.kachat.app.util.FeeSpeed.isFaster(feeSpeeds.textScale) &&
+            (isEstimatingFee || estimatedFeeRaw == null)
+        ) {
+            groupSendAfterEstimateText = typed
+            chatViewModel.refreshGroupFeePreview()
+            return@send
+        }
+        groupSendAfterEstimateText = null
+        // a speed whose fee grew past 0.01 KAS with the text asks first, and the text stays; one already said yes to
+        // isn't asked again (iOS 7d3fc478, audit 2026-12-08-2 M3, -3 M1)
+        if (editing == null && !textFeeTyped &&
+            feeSpeeds.askAtSend(estimatedFeeRaw?.let { com.kachat.app.util.FeeSpeed.scaled(it, feeSpeeds.textScale) })
+        ) return@send
+        // its bubble flies from the text field, never for an edit (iOS 7e0a520b)
+        if (editing == null) com.kachat.app.ui.components.SendFlight.expect()
+        draft = TextFieldValue("")
+        errorMessage = null
+        feeSpeeds.close()
+        if (editing != null) {
+            chatViewModel.sendGroupEdit(groupId, editing.txId, text) { error -> errorMessage = error }
+        } else {
+            chatViewModel.sendGroupMessage(
+                text, groupId,
+                // never sealed, so never sent: the text comes back to the composer (iOS f5def5c8, audit 2026-12-05 L9)
+                onNotSealed = { if (draft.text.isEmpty()) draft = TextFieldValue(typed, TextRange(typed.length)) },
+                onError = { error -> errorMessage = error },
+                feeScale = feeSpeeds.takeTextScale(),
+            )
+        }
+    }
+    // The Send that waited for a current estimate goes, only with the text it was tapped with and the speed still set;
+    // else quietly not. No estimate coming says so (iOS 7612c310, audit 2026-12-08-6 M2). A change of a key starts this
+    // over.
+    LaunchedEffect(groupSendAfterEstimateText, isEstimatingFee, estimatedFeeRaw) {
+        val tapped = groupSendAfterEstimateText ?: return@LaunchedEffect
+        if (isEstimatingFee) return@LaunchedEffect
+        val stillWanted = { draftState.value.text.trim() == tapped && com.kachat.app.util.FeeSpeed.isFaster(feeSpeeds.textScale) &&
+            !textFeeTyped && groupEditingMessage == null }
+        if (estimatedFeeRaw == null) {
+            // the forced re-price may not have started yet
+            delay(1_500L)
+            groupSendAfterEstimateText = null
+            if (stillWanted()) errorMessage = groupCouldntReachNetwork
+            return@LaunchedEffect
+        }
+        groupSendAfterEstimateText = null
+        if (stillWanted()) sendGroupText()
+    }
+    /** An on-chain photo goes at the quality and speed its pills show. */
+    val sendPhotoAt: (com.kachat.app.util.PhotoTier) -> Unit = { tier ->
+        feeSpeeds.close()
+        chatViewModel.sendPendingGroupPhoto(groupId, tier, feeScale = feeSpeeds.takePhotoScale())
+        pendingPhotoTier = null
+    }
+    /** A quality picked: a speed set before is asked about again past 1 KAS (audit 2026-12-08-2 M3); from Send it goes. */
+    val photoQualityPicked: (com.kachat.app.util.PhotoTier, Boolean) -> Unit = { tier, sendOnPick ->
+        pendingPhotoTier = tier
+        sendAfterQuality = false
+        if (!feeSpeeds.askForPhotoQuality(groupPhotoTierFees[tier]) && sendOnPick) sendPhotoAt(tier)
+    }
+    if (showPhotoQualitySheet) {
+        // read as it shows: the question's onDone (a Cancel too) runs before a pick, and clears it (audit 2026-12-08 L3)
+        val sendOnPick = sendAfterQuality
+        PhotoQualitySheet(
+            // each at the speed picked (iOS 7d3fc478, audit 2026-12-08 L6)
+            fees = groupPhotoTierFees.mapValues { com.kachat.app.util.FeeSpeed.scaled(it.value, feeSpeeds.photoScale) },
+            isGif = pendingPhotoIsGif,
+            onChoose = { tier -> photoQualityPicked(tier, sendOnPick) },
+            onDismiss = {
+                showPhotoQualitySheet = false
+                sendAfterQuality = false
+            },
+        )
+    }
+    // A photo picked to go on chain: its quality now (owner, 2026-12-08), never over a send (audit 2026-12-08 L6); the
+    // photo gone, its speed and quality go too (L3).
+    val photoAskedUri = remember(groupId) { mutableStateOf(pendingPhotoUri) }
+    LaunchedEffect(pendingPhotoUri) {
+        pendingPhotoTier = null
+        sendAfterQuality = false
+        feeSpeeds.photoCleared()
+        if (pendingPhotoUri == null) {
+            photoAskedUri.value = null
+            return@LaunchedEffect
+        }
+        delay(450)
+        if (!chatViewModel.groupPendingPhotoGoesOnChain) return@LaunchedEffect
+        pendingPhotoTier = com.kachat.app.util.PhotoTier.LOW
+        chatViewModel.prepareGroupPhotoTiers()
+        // asked once per photo, not again when the group is opened with it staged
+        if (photoAskedUri.value != pendingPhotoUri) {
+            photoAskedUri.value = pendingPhotoUri
+            showPhotoQualitySheet = true
+        }
+    }
+    // a voice note started or ended: the text's and the note's speeds start over
+    LaunchedEffect(voiceRecordingState.isActive) { feeSpeeds.voiceChanged() }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -781,11 +941,25 @@ fun GroupChatThreadScreen(
                 ) {
                     if (pendingPhotoUri != null) {
                         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            // Show Fee Estimate covers the Nextcloud link; an on-chain photo's fee
-                            // is chosen in the quality sheet at Send (iOS 7c5c22e3).
-                            if (showFeeEstimate && chatViewModel.groupPhotoViaNextcloud) {
-                                // A custom fee is for text only: photos and voice notes show their
-                                // own price and can't be tapped (iOS 83806b3d feeIsAdjustable).
+                            // A photo's fee always shows, whatever the setting (owner, 2026-12-08, iOS 7d3fc478): on
+                            // chain, its quality and fee pills, each a tap to change; via Nextcloud, the link's fee.
+                            if (photoGoesOnChain) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                ) {
+                                    PhotoQualityPill(pendingPhotoTier) {
+                                        chatViewModel.prepareGroupPhotoTiers()
+                                        showPhotoQualitySheet = true
+                                    }
+                                    ComposerFeePill(
+                                        feeSompi = panelFeeSompi,
+                                        estimating = panelFeeSompi == null,
+                                        onTap = { openFeeEditor(it) },
+                                    )
+                                }
+                            } else if (chatViewModel.groupPhotoViaNextcloud) {
                                 groupFeePill(estimatedFee)
                             }
                             groupPhotoPreviewRow(
@@ -795,9 +969,16 @@ fun GroupChatThreadScreen(
                                 onCancel = { chatViewModel.cancelGroupPendingPhoto() },
                                 onSend = {
                                     if (chatViewModel.groupPendingPhotoGoesOnChain) {
-                                        // On chain: the quality first.
-                                        chatViewModel.prepareGroupPhotoTiers()
-                                        showPhotoQualitySheet = true
+                                        // On chain: at the quality and speed its pills show; none yet (a Nextcloud
+                                        // upload that failed), asked now (iOS 7d3fc478)
+                                        val tier = pendingPhotoTier
+                                        if (tier != null) {
+                                            sendPhotoAt(tier)
+                                        } else {
+                                            chatViewModel.prepareGroupPhotoTiers()
+                                            sendAfterQuality = true
+                                            showPhotoQualitySheet = true
+                                        }
                                     } else {
                                         chatViewModel.sendPendingGroupPhoto(groupId)
                                     }
@@ -806,14 +987,15 @@ fun GroupChatThreadScreen(
                         }
                     } else if (voiceRecordingState.isActive) {
                         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            // On chain the sum over the parts it goes as (iOS 7c5c22e3); via
-                            // Nextcloud the link's fee under Show Fee Estimate.
-                            // Not tappable while a voice note is in the composer (iOS 83806b3d).
-                            if (voiceRecordingState.viaNextcloud) {
-                                if (showFeeEstimate) groupFeePill(estimatedFee)
-                            } else {
-                                groupFeePill(groupVoiceNoteFee)
-                            }
+                            // On chain the sum over the parts it goes as (iOS 7c5c22e3); via Nextcloud the link's fee.
+                            // Always shown, at its speed; ready, a tap opens the Network Fee panel (owner, 2026-12-08,
+                            // iOS 7d3fc478).
+                            groupFeePill(
+                                panelFeeSompi,
+                                onClick = if (voiceRecordingState.status == ChatViewModel.VoiceRecordingStatus.READY && panelFeeSompi != null) {
+                                    { openFeeEditor(panelFeeSompi) }
+                                } else null,
+                            )
                             // Like 1:1 (iOS ca013fc8): stop, "Encoding…", "Audio ready" with a
                             // preview, then send; the trash discards at any stage.
                             VoiceNoteComposerRow(
@@ -821,7 +1003,11 @@ fun GroupChatThreadScreen(
                                 onTrash = { chatViewModel.cancelGroupVoiceRecording() },
                                 onStop = { chatViewModel.stopGroupVoiceRecording() },
                                 onTogglePreview = { chatViewModel.toggleGroupVoicePreview() },
-                                onSend = { chatViewModel.sendRecordedGroupVoice(groupId) },
+                                onSend = {
+                                    feeSpeeds.close()
+                                    // the speed picked in the fee panel, taken now
+                                    chatViewModel.sendRecordedGroupVoice(groupId, feeSpeeds.takeVoiceScale())
+                                },
                             )
                         }
                     } else {
@@ -932,10 +1118,11 @@ fun GroupChatThreadScreen(
                         if (showFeeEstimate && !draftIsEmpty && (estimatedFee != null || isEstimatingFee)) {
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 groupFeePill(
-                                    estimatedFee,
+                                    // at the text's speed (iOS 7d3fc478)
+                                    panelFeeSompi,
                                     modifier = Modifier.align(Alignment.Center),
                                     estimating = isEstimatingFee,
-                                    onClick = { openFeeEditor(estimatedFee ?: 0L) }
+                                    onClick = { openFeeEditor(panelFeeSompi ?: 0L) }
                                 )
                             }
                         }
@@ -1002,7 +1189,9 @@ fun GroupChatThreadScreen(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .chatComposerFieldModifier(),
+                                    .chatComposerFieldModifier()
+                                    // the keyboard back: the fee panel it stood in for goes (iOS 7d3fc478)
+                                    .onFocusChanged { if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close() },
                                 textStyle = chatComposerTextStyle(),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
                                 // The input bubble is the text field only: the camera moved
@@ -1091,33 +1280,8 @@ fun GroupChatThreadScreen(
                                 }
                             } else {
                                 IconButton(
-                                    onClick = {
-                                        // Each member with a username: "@alice" or "@alice.kachat"
-                                        // (any case) becomes "@<their address>", the group wire
-                                        // format (iOS encodeMentions, 2026-11-24). A name that
-                                        // isn't a member's stays text.
-                                        val text = if (!com.kachat.app.util.MentionsFeature.ENABLED) draft.text.trim()
-                                        else GroupMentionCodec.encodeUsernames(draft.text.trim(), groupMembers)
-                                        if (text.isEmpty()) return@IconButton
-                                        // as typed, "@alice" and all, for the composer if it comes back (L9 below)
-                                        val typed = draft.text.trim()
-                                        // Editing: the composer's text replaces the message being
-                                        // edited - one edit transaction, no new bubble.
-                                        val editing = groupEditingMessage
-                                        // its bubble flies from the text field, never for an edit (iOS 7e0a520b)
-                                        if (editing == null) com.kachat.app.ui.components.SendFlight.expect()
-                                        draft = TextFieldValue("")
-                                        errorMessage = null
-                                        if (editing != null) {
-                                            chatViewModel.sendGroupEdit(groupId, editing.txId, text) { error -> errorMessage = error }
-                                        } else {
-                                            chatViewModel.sendGroupMessage(
-                                                text, groupId,
-                                                // never sealed, so never sent: the text comes back to the composer (iOS f5def5c8, audit 2026-12-05 L9)
-                                                onNotSealed = { if (draft.text.isEmpty()) draft = TextFieldValue(typed, TextRange(typed.length)) },
-                                            ) { error -> errorMessage = error }
-                                        }
-                                    },
+                                    // an edit, or the text at its speed (sendGroupText, iOS 7d3fc478)
+                                    onClick = { sendGroupText() },
                                     // The same send button as a 1:1 chat's (iOS 2026-11-24): the
                                     // arrow at title size on a 44 x 44 glass square, radius 14.
                                     modifier = Modifier
@@ -1136,6 +1300,24 @@ fun GroupChatThreadScreen(
                         }
                     }
                 }
+            }
+            // The Network Fee panel in the keyboard's place (owner, 2026-12-08, iOS 7d3fc478)
+            if (feeSpeeds.showPanel) {
+                MessageFeePanel(
+                    feeTier = feeSpeeds.tier,
+                    isCustomFee = feeSpeeds.isCustom(feeSubject, textFeeTyped),
+                    isEstimatingFee = if (feeSubject == MessageFeeSpeeds.Subject.PHOTO) feeBaseOf(feeSubject) == null else isEstimatingFee,
+                    feeSompi = panelFeeSompi,
+                    minimumSompi = feeBaseOf(feeSubject),
+                    onTierTapped = applyFeeTier,
+                    onTyped = applyTypedPanelFee,
+                    onCancel = {
+                        feeSpeeds.cancel { typedRate ->
+                            chatViewModel.setFeeRateOverride(typedRate, typedRate?.let { com.kachat.app.util.ConversationOwnership.group(groupId) })
+                        }
+                    },
+                    onDone = { feeSpeeds.close() },
+                )
             }
             }
         }
@@ -1320,7 +1502,8 @@ fun GroupChatThreadScreen(
 
             // Way back down after a deliberate scroll-up - same button as the 1:1 thread,
             // needed here for the same reason: arrivals no longer force-scroll the viewport.
-            if (showScrollToBottom && messages.isNotEmpty()) {
+            // hidden while the fee panel is up (iOS 7d3fc478, audit 2026-12-08 L12)
+            if (showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
                 IconButton(
                     onClick = {
                         coroutineScope.launch { listState.animateScrollToItem(messages.size - 1) }
@@ -1348,107 +1531,47 @@ fun GroupChatThreadScreen(
     // the composer's + panel, over everything (iOS 1de489f0)
     com.kachat.app.ui.components.PanelMenuOverlay(plusPanel)
 
-    if (showFeeEditor) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showFeeEditor = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.adjust_network_fee), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(R.string.if_the_network_is_busy_a),
-                        color = LocalAppColors.current.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    com.kachat.app.ui.theme.IosTextField(
-                        value = feeEditorInput,
-                        onValueChange = { feeEditorInput = it },
-                        label = { Text(KaspaUnit.label(stringResource(R.string.fee_kas))) },
-                        singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = LocalAppColors.current.textPrimary,
-                            unfocusedTextColor = LocalAppColors.current.textPrimary,
-                            focusedBorderColor = KaspaTeal,
-                            unfocusedBorderColor = LocalAppColors.current.textSecondary,
-                            focusedLabelColor = KaspaTeal,
-                            unfocusedLabelColor = LocalAppColors.current.textSecondary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+    // The "Adjust Network Fee" alert is the Network Fee panel now (MessageFeePanel, iOS 7d3fc478).
+
+    // "Fee Too High" and "Use a High Fee?": the app's panels, never system alerts (iOS 7d3fc478, audit 2026-12-08-4 L28)
+    com.kachat.app.ui.components.FeeTooHighNotice(showFeeTooHigh) { showFeeTooHigh = false }
+
+    pendingHighFeeSompi.let { highFeeSompi ->
+        com.kachat.app.ui.components.HighFeeQuestion(
+            isPresented = highFeeSompi != null,
+            note = highFeeSompi?.let {
+                KaspaUnit.label(stringResource(R.string.message_fee_much_more_than_network_needs, ChatRepository.formatKas(it)))
+            }.orEmpty(),
+            onDone = {
+                pendingHighFeeSompi = null
+                feeSpeeds.syncTier(feeSubject, textFeeTyped)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    // The one exact parser for typed KAS (iOS 16b64bc): "1,5" or "1.5", never a crash.
-                    val desiredFeeSompi = KaspaUnit.sompiFromUserText(feeEditorInput)
-                    showFeeEditor = false
-                    // Capped and warned (iOS 83806b3d commitFeeOverride); below the network
-                    // minimum the send raises it.
-                    when {
-                        desiredFeeSompi == null || desiredFeeSompi <= 0 -> Unit
-                        desiredFeeSompi > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI -> { showFeeTooHigh = true }
-                        desiredFeeSompi > com.kachat.app.util.MessageFeeLimit.WARN_SOMPI -> { pendingHighFeeSompi = desiredFeeSompi }
-                        else -> { applyGroupFeeOverride(desiredFeeSompi) }
-                    }
-                }) {
-                    Text(stringResource(R.string.save), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { chatViewModel.setFeeRateOverride(null); showFeeEditor = false }) {
-                        Text(stringResource(R.string.use_default), color = LocalAppColors.current.textSecondary)
-                    }
-                    TextButton(onClick = { showFeeEditor = false }) {
-                        Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                    }
-                }
-            }
+            onUse = { if (highFeeSompi != null) applyGroupFeeOverride(highFeeSompi) },
         )
     }
 
-    if (showFeeTooHigh) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showFeeTooHigh = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.fee_too_high), color = LocalAppColors.current.textPrimary) },
-            text = { Text(KaspaUnit.label(stringResource(R.string.a_message_fee_can_be_at_most_1_kas)), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { showFeeTooHigh = false }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
-
-    pendingHighFeeSompi?.let { highFeeSompi ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { pendingHighFeeSompi = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.use_a_high_fee), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Text(
-                    KaspaUnit.label(stringResource(R.string.message_fee_much_more_than_network_needs, ChatRepository.formatKas(highFeeSompi))),
-                    color = LocalAppColors.current.textSecondary
+    // A speed past the limit: a voice note's or photo's past 1 KAS, a text's past 0.01 KAS (iOS 7d3fc478, audit
+    // 2026-12-08 M4); from Send, "Use It" sends (-3 M1). Read as it shows: onDone runs before Use It.
+    val pendingHighSpeed = feeSpeeds.pendingHigh
+    val highSpeedFromSend = feeSpeeds.highFeeFromSend
+    com.kachat.app.ui.components.HighFeeQuestion(
+        isPresented = pendingHighSpeed != null,
+        note = pendingHighSpeed?.let { (subject, scale) ->
+            KaspaUnit.label(
+                stringResource(
+                    R.string.message_fee_much_more_than_network_needs,
+                    ChatRepository.formatKas(com.kachat.app.util.FeeSpeed.scaled(feeBaseOf(subject) ?: 0L, scale)),
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    applyGroupFeeOverride(highFeeSompi)
-                    pendingHighFeeSompi = null
-                }) {
-                    Text(stringResource(R.string.use_it), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingHighFeeSompi = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
+            )
+        }.orEmpty(),
+        onDone = { feeSpeeds.dismissHigh(feeSubject, textFeeTyped) },
+        onUse = {
+            if (pendingHighSpeed != null) {
+                feeSpeeds.accept(pendingHighSpeed, textFeeTyped)
+                if (highSpeedFromSend) sendGroupText()
             }
-        )
-    }
+        },
+    )
 
     if (showDeleteMessagesConfirmation) {
         com.kachat.app.ui.theme.IosAlertDialog(

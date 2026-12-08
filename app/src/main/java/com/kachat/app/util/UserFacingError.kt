@@ -100,6 +100,8 @@ object UserFacingError {
         "Something went wrong. Please try again." to R.string.kp_9a3ea0598e7f,
         "No spendable UTXOs available" to R.string.rel_wallet_err_no_spendable_available,
         "No spendable UTXOs" to R.string.no_spendable_utxos,
+        // only the REST API answered a coin read (iOS 7d3fc478, audit 2026-12-07-4 L14)
+        "No Kaspa node answered. Try again in a moment." to R.string.a7db734_no_node_answered,
         "Could not get private key" to R.string.rel_wallet_err_no_private_key,
         "Insufficient funds for payment" to R.string.rel_wallet_err_insufficient_payment,
         "Insufficient funds after fee" to R.string.rel_wallet_err_insufficient_after_fee,

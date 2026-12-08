@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
+<resources>
+    <string name="a7db72_changed_your_mind">改变主意了？在那之前到 Kaspa Hub &gt; Covenants 取消。之后 K 会在打开时把它发出，并提醒你。</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s 正等待发给 %2$s，而且不是在这部手机上发起的。不是你？到 Kaspa Hub &gt; Covenants 取消。</string>
+    <string name="a7db72_waits_first">它会先等%1$s。发出前你可以在 Kaspa Hub &gt; Covenants 取消。</string>
+    <string name="a7db72_room_name_reserved">这个名称是 K 自己用的。请换一个。</string>
+    <string name="a7db72_room_name_rules">房间名称为 1-%1$d 个字符，不能有空格或 : / ? # @ &lt; &gt; 等符号。</string>
+</resources>

@@ -1024,7 +1024,13 @@ class KaPostsService @Inject constructor(
      * mentioned_pubkeys array and the indexer turns each into a `contentType: "mention"`
      * notification for that user. Deduped; malformed entries and the author's own key dropped.
      */
-    suspend fun submitPost(text: String, mentionedPubkeys: List<String> = emptyList(), expectedOwner: String? = null): String {
+    suspend fun submitPost(
+        text: String,
+        mentionedPubkeys: List<String> = emptyList(),
+        expectedOwner: String? = null,
+        /** The text the composer's fee panel picked a speed for ([KaPostFeeChoice]); null: Normal. */
+        feeScaleFor: String? = null,
+    ): String {
         // Posts off: nothing posts (iOS 46bde0ad, audit 2026-12-01-2 L13).
         if (!com.kachat.app.ui.KaPostsFeature.isEnabled) throw postsOff()
         checkOwner(expectedOwner)
@@ -1032,7 +1038,7 @@ class KaPostsService @Inject constructor(
         val pubkey = requesterPubkey()
         val mentions = mentionsJson(mentionedPubkeys, pubkey)
         val signature = sign(KaPostsProtocol.postSigningString(b64, mentions))
-        return submitPayloadTx(KaPostsProtocol.postPayload(pubkey, signature, b64, mentions), expectedOwner)
+        return submitPayloadTx(KaPostsProtocol.postPayload(pubkey, signature, b64, mentions), expectedOwner, feeScaleFor)
     }
 
     /**
@@ -1047,6 +1053,8 @@ class KaPostsService @Inject constructor(
         parentAuthorPubkey: String?,
         mentionedPubkeys: List<String> = emptyList(),
         expectedOwner: String? = null,
+        /** The text the composer's fee panel picked a speed for ([KaPostFeeChoice]); null: Normal. */
+        feeScaleFor: String? = null,
     ): String {
         checkOwner(expectedOwner)
         requireWellFormed(ids = listOf(postId))
@@ -1054,7 +1062,7 @@ class KaPostsService @Inject constructor(
         val pubkey = requesterPubkey()
         val mentions = mentionsJson(listOfNotNull(parentAuthorPubkey) + mentionedPubkeys, pubkey)
         val signature = sign(KaPostsProtocol.replySigningString(postId, b64, mentions))
-        return submitPayloadTx(KaPostsProtocol.replyPayload(pubkey, signature, postId, b64, mentions), expectedOwner)
+        return submitPayloadTx(KaPostsProtocol.replyPayload(pubkey, signature, postId, b64, mentions), expectedOwner, feeScaleFor)
     }
 
     /**
@@ -1084,6 +1092,8 @@ class KaPostsService @Inject constructor(
         closesAtMs: Long,
         mentionedPubkeys: List<String> = emptyList(),
         expectedOwner: String? = null,
+        /** The question the composer's fee panel picked a speed for ([KaPostFeeChoice]); null: Normal. */
+        feeScaleFor: String? = null,
     ): String {
         // Posts off: nothing posts (iOS 46bde0ad, audit 2026-12-01-2 L13).
         if (!com.kachat.app.ui.KaPostsFeature.isEnabled) throw postsOff()
@@ -1093,7 +1103,7 @@ class KaPostsService @Inject constructor(
         val pubkey = requesterPubkey()
         val mentions = mentionsJson(mentionedPubkeys, pubkey)
         val signature = sign(KaPostsProtocol.pollSigningString(b64, csv, closesAtMs, mentions))
-        return submitPayloadTx(KaPostsProtocol.pollPayload(pubkey, signature, b64, csv, closesAtMs, mentions), expectedOwner)
+        return submitPayloadTx(KaPostsProtocol.pollPayload(pubkey, signature, b64, csv, closesAtMs, mentions), expectedOwner, feeScaleFor)
     }
 
     /**
@@ -1251,12 +1261,19 @@ class KaPostsService @Inject constructor(
      * counter). A PLAIN repost is a quote whose message is just the KaChat marker; a
      * quote-with-commentary carries marker + text.
      */
-    suspend fun submitQuote(text: String?, contentId: String, quotedAuthorPubkey: String, expectedOwner: String? = null): String {
+    suspend fun submitQuote(
+        text: String?,
+        contentId: String,
+        quotedAuthorPubkey: String,
+        expectedOwner: String? = null,
+        /** The text the composer's fee panel picked a speed for ([KaPostFeeChoice]); null: Normal. */
+        feeScaleFor: String? = null,
+    ): String {
         checkOwner(expectedOwner)
         requireWellFormed(ids = listOf(contentId), pubkeys = listOf(quotedAuthorPubkey))
         val b64 = KaPostsProtocol.b64(KaPostsProtocol.KACHAT_MARKER + (text ?: ""))
         val signature = sign(KaPostsProtocol.quoteSigningString(contentId, b64, quotedAuthorPubkey))
-        return submitPayloadTx(KaPostsProtocol.quotePayload(requesterPubkey(), signature, contentId, b64, quotedAuthorPubkey), expectedOwner)
+        return submitPayloadTx(KaPostsProtocol.quotePayload(requesterPubkey(), signature, contentId, b64, quotedAuthorPubkey), expectedOwner, feeScaleFor)
     }
 
     /** Removal counter-action: withdraws our quote/repost of [contentId]. */
@@ -1306,17 +1323,24 @@ class KaPostsService @Inject constructor(
      * attached. WalletService routes payload txs over gRPC (the REST gateway rejects them) and
      * refreshes the balance after submit.
      */
-    private suspend fun submitPayloadTx(payload: String, expectedOwner: String? = null): String {
+    private suspend fun submitPayloadTx(payload: String, expectedOwner: String? = null, feeScaleFor: String? = null): String {
         checkOwner(expectedOwner)
         val account = walletManager.getAddress()
         if (!payloadFitsOneTransaction(payload)) throw tooLong()
+        // The speed the composer's fee panel picked for this text (iOS 7d3fc478 `feeScaleFor`): the network's rate times
+        // it, priced from the transaction built (audit 2026-12-08-4 L21) and capped by the builder within the message
+        // fee's limits. Kept through a failed try, so its retry pays it too; used up once it went or may have (audit
+        // 2026-12-08-5 M8).
+        val feeScale = feeScaleFor?.let { com.kachat.app.util.KaPostFeeChoice.scale(it, account) } ?: 1.0
         val txId = try {
             walletService.sendKaspa(
                 toAddress = account,
                 amountSompi = 0,
                 payloadBytes = payload.toByteArray(Charsets.UTF_8),
-            )
+                feeRateOverride = com.kachat.app.util.FeeSpeed.rate(feeScale),
+            ).also { feeScaleFor?.let { com.kachat.app.util.KaPostFeeChoice.done(it, account) } }
         } catch (e: Exception) {
+            if (e is SendOutcomeUnknownException) feeScaleFor?.let { com.kachat.app.util.KaPostFeeChoice.done(it, account) }
             // The wait outlasted the account: said as the account change it is (iOS f954738
             // throws `accountChanged` there, not `missingWallet`).
             if (e !is SendOutcomeUnknownException && runCatching { walletManager.getAddress() }.getOrNull() != account) {

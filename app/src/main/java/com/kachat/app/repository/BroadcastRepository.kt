@@ -221,8 +221,11 @@ class BroadcastRepository @Inject constructor(
     }
 
     /** Removes the channel from the joined list AND permanently deletes every cached message for it — the UI must confirm this with the user first, since it's destructive and can't be undone (rejoining later starts with no history). Any room can be left, default rooms too (iOS 824a30bb, owner 2026-11-26: every room is one the person added). */
-    suspend fun leaveChannel(channelName: String) {
+    suspend fun leaveChannel(channelName: String, keepRows: Boolean = false) {
         database.broadcastDao().leaveChannel(channelName, walletManager.getAddress())
+        // the room's record only (a stray machinery room's): its rows stay, a bot or arcade stamp in flight among them
+        // (iOS 7612c310 `leaveChannel(keepRows:)`, audit 2026-12-08-6 L41)
+        if (keepRows) return
         // The message table is shared by every account on this device (iOS keeps one store per
         // account): the history goes only once no other account still has the room.
         if (database.broadcastDao().countJoinedAccounts(channelName) == 0) {
@@ -2714,8 +2717,12 @@ class BroadcastRepository @Inject constructor(
         // waits (iOS f5def5c8 `expectedSender ?? shown.walletAddress`, audit 2026-12-05 L12).
         val sender = expectedSender ?: myAddress
         val stillWanted: () -> Boolean = { isStillSignedIn(sender) }
+        // its retries (the wait for a coin, Retry) go with the fee this first try had (iOS 7d3fc478
+        // `retryFeeByPending`, audit 2026-12-08 L5); an edit's or a reaction's row has no Retry
+        if (!dropRowOnFailure) retryFeeRates.remember(feeRateOverride, pendingId)
         try {
             val txId = submitBroadcast(channelName, content, feeRateOverride, stillWanted)
+            retryFeeRates.forget(pendingId)
             pendingSendsThisRun.remove(pendingId)
             // Signed here, so its sender is known when it comes back from the chain (XP-012).
             senderVerifier.rememberOwnBroadcast(txId, myAddress)
@@ -2838,7 +2845,15 @@ class BroadcastRepository @Inject constructor(
      * holds. [onQueued] runs once the parts show (the caller drops its reply then). A note of one
      * part goes as an ordinary voice message ([sendBroadcast]) instead.
      */
-    suspend fun sendVoiceParts(channelName: String, parts: List<ByteArray>, onQueued: () -> Unit = {}) {
+    suspend fun sendVoiceParts(
+        channelName: String,
+        parts: List<ByteArray>,
+        /** The note's speed as a fee rate (iOS 7d3fc478 `feeScale`): every part pays its own fee
+         *  times it, counted by the balance check (audit 2026-12-08 M5) and kept for each part's
+         *  retries (-4 L16). Null at Normal. */
+        feeRateOverride: Long? = null,
+        onQueued: () -> Unit = {},
+    ) {
         if (parts.size < 2 || parts.size > com.kachat.app.util.VoicePartTag.MAX_PARTS || parts.any { it.isEmpty() }) {
             throw IllegalArgumentException("Audio file is empty")
         }
@@ -2859,7 +2874,7 @@ class BroadcastRepository @Inject constructor(
                 )
             }
             // The whole note first, before a single part goes out.
-            ensureSufficientBalanceForVoiceParts(channelName, built, myAddress)
+            ensureSufficientBalanceForVoiceParts(channelName, built, myAddress, feeRateOverride)
             built
         }
         // the check took a while: never this account's parts in another's room (iOS f5def5c8, audit 2026-12-05 M5)
@@ -2879,6 +2894,8 @@ class BroadcastRepository @Inject constructor(
         }
         for (row in pending) {
             pendingSendsThisRun.add(row.id)
+            // every part's speed kept by its row before the first goes ([sendPendingRow] reads it)
+            retryFeeRates.remember(feeRateOverride, row.id)
             dao.insertMessage(row)
         }
         onQueued()
@@ -2902,10 +2919,8 @@ class BroadcastRepository @Inject constructor(
             }
             if (!sent) {
                 // This part waits for a confirmed coin and retries itself; the rest follow it the
-                // same way (iOS `sendPublicChatVoiceParts`).
-                for (later in pending.drop(offset + 1)) {
-                    scheduleNoCoinRetry(later, keepTime = true, delayMs = nextNoCoinRetryDelayMs(later.id))
-                }
+                // same way (iOS `sendPublicChatVoiceParts`), each after the one before it (audit 2026-12-08-6 L15).
+                scheduleBehind(row.id, pending.drop(offset + 1))
                 return
             }
         }
@@ -2947,14 +2962,16 @@ class BroadcastRepository @Inject constructor(
             if (!went) {
                 // This part waits for a confirmed coin and retries itself: the rest follow it the
                 // same way, in order, as in [sendVoiceParts] - not straight away, ahead of it
-                // (iOS b78fdb0 `retryPublicChatVoiceParts`).
-                for (later in claimed.drop(offset + 1)) {
-                    scheduleNoCoinRetry(later, keepTime = true, delayMs = nextNoCoinRetryDelayMs(later.id))
-                }
+                // (iOS b78fdb0 `retryPublicChatVoiceParts`), each after the one before it (audit 2026-12-08-6 L15).
+                scheduleBehind(part.id, claimed.drop(offset + 1))
                 return
             }
         }
     }
+
+    /** The custom fee rate each room message's first try went with, by its pending id, for its
+     *  retries (iOS 7d3fc478 `retryFeeByPending`, audit 2026-12-08 L5). */
+    private val retryFeeRates = com.kachat.app.util.RetryFeeMemory()
 
     /**
      * Sends a row that is already pending, under its own id (iOS `resendPending`): true once it
@@ -2968,8 +2985,10 @@ class BroadcastRepository @Inject constructor(
         val dao = database.broadcastDao()
         try {
             // only from the account it was shown for, at its turn too (iOS f5def5c8, audit 2026-12-05 L12)
-            val txId = submitBroadcast(row.channelName, row.content, stillWanted = { isStillSignedIn(row.senderAddress) })
+            // with the fee its first try had (iOS 7d3fc478, audit 2026-12-08 L5)
+            val txId = submitBroadcast(row.channelName, row.content, retryFeeRates.feeFor(row.id), stillWanted = { isStillSignedIn(row.senderAddress) })
             clearNoCoinRetryState(row.id)
+            retryFeeRates.forget(row.id)
             senderVerifier.rememberOwnBroadcast(txId, row.senderAddress)
             dao.deleteMessage(row.id)
             // a room's own message keeps its shown time too; only the arena's take the send's (iOS f5def5c8 L7)
@@ -3017,6 +3036,16 @@ class BroadcastRepository @Inject constructor(
         val base = minOf(60.0, Math.pow(2.0, maxOf(0, attempt - 1).toDouble()))
         val jitter = kotlin.random.Random.nextDouble(0.10, 0.35)
         return ((base + base * jitter) * 1000.0).toLong()
+    }
+
+    /** The parts [later] behind [firstId], which waits for a confirmed coin: each scheduled after the one before it, in
+     *  order (iOS 7612c310 `delaysBehind`, audit 2026-12-08-6 L15). */
+    private fun scheduleBehind(firstId: String, later: List<BroadcastMessageEntity>) {
+        val delays = com.kachat.app.util.DeferredPartDelays.behind(
+            noCoinRetryCounts[firstId] ?: 1,
+            later.map { nextNoCoinRetryDelayMs(it.id) },
+        )
+        for ((k, part) in later.withIndex()) scheduleNoCoinRetry(part, keepTime = true, delayMs = delays[k])
     }
 
     /** iOS `clearNoInputRetryState`. */
@@ -3084,12 +3113,13 @@ class BroadcastRepository @Inject constructor(
      * 1b15521 `ensureSufficientBalanceForVoiceParts`). A check that can't be made (the node
      * unreachable) lets the send go on and fail on its own.
      */
-    private suspend fun ensureSufficientBalanceForVoiceParts(channelName: String, contents: List<String>, walletAddress: String) {
+    private suspend fun ensureSufficientBalanceForVoiceParts(channelName: String, contents: List<String>, walletAddress: String, feeRate: Long? = null) {
         var totalFee = 0L
         for (content in contents) {
             val payload = MessageProtocol.buildBcastPayload(channelName, content)
             val mass = com.kachat.app.util.KaspaMass.calculateMass(numInputs = 1, outputScriptLens = listOf(34), payloadSize = payload.size)
-            totalFee += com.kachat.app.util.KaspaMass.calculateFee(mass, null)
+            // each part at the note's speed (iOS 7d3fc478, audit 2026-12-08 M5)
+            totalFee += com.kachat.app.util.KaspaMass.calculateFee(mass, feeRate)
         }
         val utxos = try {
             walletEngine.fetchUtxosOrThrow(walletAddress)

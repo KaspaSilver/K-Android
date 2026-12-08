@@ -161,9 +161,14 @@ internal object KaspaGiftText {
         return if (isEnglish) CovenantTime.capitalized(text) else text
     }
 
-    /** A gift of one's own, in a line. */
-    fun line(gift: KaspaGiftGiven, state: KaspaGiftState): String = when (state) {
-        KaspaGiftState.Unknown -> tr(R.string.indexer_status_checking)
+    /** A gift of one's own, in a line. [noNode]: no Kaspa node answers, said instead of "Checking…" (iOS 7d3fc478
+     *  `NodeAnswerWatch.checking`, audit 2026-12-08-2 L23). */
+    fun line(
+        gift: KaspaGiftGiven,
+        state: KaspaGiftState,
+        noNode: Boolean = com.kachat.app.services.NodeAnswerWatch.noNode.value,
+    ): String = when (state) {
+        KaspaGiftState.Unknown -> com.kachat.app.services.NodeAnswerWatch.checking(noNode)
         KaspaGiftState.Empty -> tr(R.string.covuibb_on_its_way)
         is KaspaGiftState.Waiting ->
             if (KaspaGiftManager.isExpired(gift.expiresAt)) tr(R.string.covuibb_coming_back)

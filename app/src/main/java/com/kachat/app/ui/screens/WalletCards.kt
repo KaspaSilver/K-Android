@@ -108,9 +108,10 @@ internal object WalletSquarePress {
 
 /**
  * One of Wallet's squares, two across (iOS 52d9b709 `WalletSquare`, owner 2026-12-07; three across with Covenants from
- * 2026-12-03): K's green wash and edge ([tint]), the icon in a glowing circle, the figure big ([detail], what it's worth or
- * how many it holds; null keeps its line, so the squares stay level) over the name, the icon again big and faint in the
- * corner, and sinking a little when pressed (`WalletSquarePressStyle`). [badge] sits at the top right, else a small arrow.
+ * 2026-12-03): K's green wash and edge ([tint]), the icon in a glowing circle with the name beside it (iOS 7d3fc478), a
+ * small arrow at the top right, the figure big below ([detail], what it's worth or how many it holds; null keeps its line,
+ * so the squares stay level), the icon again big and faint in the corner, and sinking a little when pressed
+ * (`WalletSquarePressStyle`). [badge] sits beside the figure (iOS 7d3fc478, audit 2026-12-08-3 L29).
  * Those in a Row of `height(IntrinsicSize.Min)` with `weight(1f).fillMaxHeight()` are as tall as each other.
  */
 @Composable
@@ -176,32 +177,39 @@ fun WalletSquare(
             ) {
                 Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
             }
-            Box(Modifier.weight(1f).padding(start = 6.dp), contentAlignment = Alignment.TopEnd) {
-                if (badge != null) {
-                    badge()
-                } else {
-                    Icon(Icons.Filled.NorthEast, contentDescription = null, tint = tint.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
-                }
+            // its name beside the icon, white and bold, as Kaspa Price and Assets are (iOS 7d3fc478, owner 2026-12-08)
+            Box(Modifier.weight(1f).heightIn(min = 36.dp).padding(start = 10.dp, end = 6.dp), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    title,
+                    color = colors.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    lineHeight = 20.sp,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
             }
+            Icon(Icons.Filled.NorthEast, contentDescription = null, tint = tint.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
         }
         Spacer(Modifier.heightIn(min = 10.dp).weight(1f))
-        // its line is kept with nothing to say, so the squares stay level
-        CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.merge(TextStyle(fontFeatureSettings = "tnum"))) {
-            KachatFitText(
-                detail ?: " ",
-                color = colors.textPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                minScale = 0.5f,
-            )
+        // its line is kept with nothing to say, so the squares stay level; a badge ("1 Expired") beside the value, never
+        // beside the name, which it left no room (iOS 7d3fc478, audit 2026-12-08-3 L29)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.merge(TextStyle(fontFeatureSettings = "tnum"))) {
+                    KachatFitText(
+                        detail ?: " ",
+                        color = colors.textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        minScale = 0.5f,
+                    )
+                }
+            }
+            if (badge != null) {
+                Box(Modifier.padding(start = 6.dp)) { badge() }
+            }
         }
-        KachatFitText(
-            title,
-            color = colors.textSecondary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            minScale = 0.7f,
-        )
     }
 }
 
@@ -290,7 +298,7 @@ fun ShareProfileSheet(address: String, shareUrl: String, onDismiss: () -> Unit) 
                 title = com.kachat.app.models.addressDisplayName(address),
                 address = address,
                 addressLabel = stringResource(R.string.chatting_address),
-                notes = listOf(ReceiveNotes.kaspaOnly()),
+                notes = listOf(ReceiveNotes.kaspaAndKusdt()),
                 modifier = Modifier.weight(1f),
                 icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = address) },
             )

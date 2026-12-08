@@ -27,6 +27,7 @@ class SpendingChangeSettler @Inject constructor(
     private val walletManager: WalletManager,
     private val nodePoolManager: NodePoolManager,
     private val settings: AppSettingsRepository,
+    private val tokenWallet: dagger.Lazy<com.kachat.app.services.tokens.TokenWallet>,
 ) {
     /**
      * A send from spending address [sourceIndex] was accepted and its change landed on the fresh
@@ -57,8 +58,10 @@ class SpendingChangeSettler @Inject constructor(
 
     /**
      * The new address takes the emptied one's place (iOS 46bde0ad `replaceSpendingAddress`). The
-     * old one stays shown (audit 2026-12-01-3 S3) when it holds a .kachat name (kUSDT too until it
-     * left with Trestly, iOS cf8b57dd), or when a fresh read still finds Kaspa on it beyond [spentOutpoints] and the coins sends from this app hold. A read that
+     * old one stays shown (audit 2026-12-01-3 S3) when it holds a .kachat name or kUSDT (covenant
+     * coins, never in the send's own coin list, so "emptied" can't see them), when that can't be
+     * told (kUSDT for an account that isn't the active one), or when a fresh read still finds
+     * Kaspa on it beyond [spentOutpoints] and the coins sends from this app hold. A read that
      * fails leaves the hide to the waiting set: a reserved coin whose send never lands is
      * unreserved after its time and brings the address back on the next live read.
      */
@@ -100,11 +103,13 @@ class SpendingChangeSettler @Inject constructor(
     /**
      * Whether a source a send emptied must stay on Manage Addresses (iOS 46bde0ad
      * `mustKeepReplacedAddressShown`, audit 2026-12-01-3 S3), as Manage Addresses' one-time tidy
-     * keeps them: it holds a .kachat name. Only what's on the phone is read: the saved identity and
-     * Your Usernames' saved names. (It held or was listed for kUSDT too until kUSDT left, iOS cf8b57dd.)
+     * keeps them: it holds a .kachat name, or it holds or is listed for kUSDT. Only what's on the
+     * phone is read: the name from the saved identity and Your Usernames' saved names, kUSDT from
+     * Manage kUSDT's list, the last balances and the token history. kUSDT is known only for the
+     * active account, so for another one the address is kept.
      */
     private fun mustKeepReplacedAddressShown(index: Int, address: String?, owner: String): Boolean {
-        // only a regular (P2PK) address holds a name
+        // only a regular (P2PK) address holds a name or kUSDT
         if (WalletManager.isQuantumIndex(index)) return false
         if (address != null) {
             val key = KachatNamesRegistry.keyOf(address)
@@ -115,7 +120,8 @@ class SpendingChangeSettler @Inject constructor(
                 }
             }
         }
-        return false
+        if (walletManager.getActiveAccount()?.address != owner) return true
+        return runCatching { tokenWallet.get().possibleHoldingIndices() }.getOrDefault(emptySet()).contains(index)
     }
 
     /**

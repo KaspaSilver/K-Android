@@ -322,6 +322,8 @@ private fun ExplorerHome(viewModel: ExplorerViewModel, running: Boolean, open: (
     var searchFocused by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var notFound by remember { mutableStateOf(false) }
+    // another Hub section opened over the Explorer: its alert doesn't stay over it (iOS 7d3fc478, audit 2026-12-08 M11)
+    com.kachat.app.ui.screens.OnHubSectionLeft { notFound = false }
     var page by rememberSaveable { mutableStateOf(ExplorerHomePage.BLOCKS) }
     var kPeriod by rememberSaveable { mutableStateOf(ExplorerKPeriod.DAY) }
     var typedMatch by remember { mutableStateOf<TypedMatch>(TypedMatch.None) }

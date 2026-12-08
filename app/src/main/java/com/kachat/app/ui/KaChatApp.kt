@@ -111,6 +111,8 @@ private val settingsPushedRoutes = setOf(
     "quick_reaction_settings",
     // Settings > Chats & Posts > Who Can Message You? (iOS 2026-11-23)
     com.kachat.app.ui.screens.WhoCanMessageRoutes.SETTINGS,
+    // Settings > Help & About > kUSDT Guide
+    SettingsShellRoutes.TOKEN_GUIDE,
     // Settings > Appearance > Kaspa Hub (iOS 09c9e601)
     SettingsShellRoutes.KASPA_HUB,
     // Profile's Referral Link, a NavigationLink on Profile's stack (iOS cbf88b2d): Profile lit, the dock kept
@@ -137,7 +139,8 @@ internal const val SPENDING_ADDRESS_DETAIL_ROUTE = "spending_address_detail/{ind
 
 /** Routes the shell adds for Settings' new rows (iOS 148a5331 SettingsView). */
 object SettingsShellRoutes {
-    // TOKEN_GUIDE ("token_guide", Settings > Help & About > kUSDT Guide) left with kUSDT (iOS cf8b57dd).
+    /** Settings > Help & About > kUSDT Guide ([com.kachat.app.ui.screens.tokens.TokenGuideScreen]). */
+    const val TOKEN_GUIDE = "token_guide"
     /** Settings > Help & About > .kachat Names Guide ([KachatSetupGuideScreen]), full screen. */
     const val KACHAT_NAMES_GUIDE = "kachat_names_guide"
     /** Settings > Help & About > Terms of Use ([TermsOfUseScreen]). */
@@ -147,9 +150,10 @@ object SettingsShellRoutes {
     const val KASPA_HUB = "kaspa_hub_settings"
 }
 
-/** Wallet's pushed pages: Manage Addresses and its address pages, Portfolio, Cold Storage and
+/** Wallet's pushed pages: Assets, Manage Addresses and its address pages, Portfolio, Cold Storage and
  *  the two charts (iOS a512e744, owner 2026-12-02: they left Kaspa Hub for here), Your Usernames. */
 private val walletPushedRoutes = setOf(
+    com.kachat.app.ui.screens.WalletRoutes.ASSETS,
     com.kachat.app.ui.screens.WalletRoutes.PORTFOLIO,
     com.kachat.app.ui.screens.WalletRoutes.COLD_STORAGE,
     com.kachat.app.ui.screens.WalletRoutes.GIFTS,
@@ -425,10 +429,18 @@ fun MainShell(
 
     /** A post, profile or Search open full screen over Posts or Profile closes before anything opened from
      *  outside shows, or the screen asked for could come up behind it (iOS 345a03c3 `closePostsScreens`,
-     *  audit 2026-12-03 M8). */
-    fun closePostsScreens() {
-        com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+     *  audit 2026-12-03 M8). A route out of Posts ([routesOut]) marks it, so a feed composer it closes drops what waited
+     *  for it (iOS 7d3fc478 `KaPostsDeepLink.routeOut`, audit 2026-12-08 L29). */
+    fun closePostsScreens(routesOut: Boolean = true) {
+        if (routesOut) com.kachat.app.ui.screens.KaPostsDock.routeOut()
+        else com.kachat.app.ui.screens.KaPostsDock.routeIn()
     }
+
+    /** The shell's routes' waits: gone with the shell (a Log Out or switch rebuilds it). */
+    val routeScope = rememberCoroutineScope()
+    /** A route that would close or replace what's on screen: now, or, with a send under way there, once it's over; any
+     *  later route or tab switch drops it (iOS 7612c310 `TabSheets.whenFree`, audit 2026-12-08-6 M7, M9, M10, M11, L32). */
+    fun routeWhenFree(key: String, run: () -> Unit) = TabSheets.route(key, routeScope, run)
 
     /**
      * Puts [tab] on screen: its dock slot, or Kaspa Hub with it open there (iOS
@@ -438,6 +450,8 @@ fun MainShell(
      */
     fun show(tab: AppTab) {
         showHubMenu = false
+        // counted: a route waiting for a send is dropped once another tab shows (iOS 7612c310 `RouteTick`)
+        TabSheets.noteRoute()
         // Posts switched off: nothing opens it, a cold-start push or a link included, and a target
         // left waiting for it is dropped (iOS 09c9e601, audit 2026-11-28 M2)
         if (tab == AppTab.KAPOSTS && !com.kachat.app.ui.KaPostsFeature.isEnabled) {
@@ -472,21 +486,26 @@ fun MainShell(
     // chat list and have to go find it yourself.
     LaunchedEffect(pendingContactId) {
         if (pendingContactId != null) {
-            closePostsScreens()
-            // Already in that chat: a second copy of it isn't pushed on top.
-            val current = navController.currentBackStackEntry
-            val inThatChat = com.kachat.app.util.ConversationOwnership.isChatWith(current?.destination?.route, current?.arguments?.getString("contactId"), pendingContactId)
-            if (!inThatChat) navController.navigate("chat/$pendingContactId")
+            val contactId: String = pendingContactId
+            // a send under way where the user is: the chat opens once it's over, never dropped (audit 2026-12-08-6 M9)
+            routeWhenFree("openChat") {
+                closePostsScreens()
+                // Already in that chat: a second copy of it isn't pushed on top.
+                val current = navController.currentBackStackEntry
+                val inThatChat = com.kachat.app.util.ConversationOwnership.isChatWith(current?.destination?.route, current?.arguments?.getString("contactId"), contactId)
+                if (!inThatChat) navController.navigate("chat/$contactId")
+            }
             onPendingContactHandled()
         }
     }
 
     /** Chats, then the group on top of it. One already open is kept, with what's typed in it, never closed
      *  and opened afresh (iOS 345a03c3, audit 2026-12-03 M9). */
-    fun openGroupChat(groupId: String) {
+    fun openGroupChat(groupId: String) = routeWhenFree("chatsRoute") {
+        // never from under a send that's running: once it's over (audit 2026-12-08-6 M10)
         closePostsScreens()
         val current = navController.currentBackStackEntry
-        if (current?.destination?.route == "group_chat/{groupId}" && current.arguments?.getString("groupId") == groupId) return
+        if (current?.destination?.route == "group_chat/{groupId}" && current.arguments?.getString("groupId") == groupId) return@routeWhenFree
         show(AppTab.CHATS)
         navController.navigate("group_chat/$groupId")
     }
@@ -506,8 +525,10 @@ fun MainShell(
     // group_chat/<blinded id> route that resolves to an empty, unusable thread.
     LaunchedEffect(pendingOpenGroups) {
         if (pendingOpenGroups) {
-            closePostsScreens()
-            show(AppTab.CHATS)
+            routeWhenFree("chatsRoute") {
+                closePostsScreens()
+                show(AppTab.CHATS)
+            }
             onPendingOpenGroupsHandled()
         }
     }
@@ -517,10 +538,20 @@ fun MainShell(
     LaunchedEffect(pendingWalletActivityKind) {
         val kind = pendingWalletActivityKind
         if (kind != null) {
-            // A "Received kUSDT" notification an older build left (kind "token"): just the Wallet tab,
-            // as any other receipt - kUSDT has no screen since it left with Trestly (iOS cf8b57dd).
-            closePostsScreens()
-            show(AppTab.WALLET)
+            // "Received kUSDT": that token's Manage screen, on the Wallet tab (iOS 5b7c772c
+            // TokenRoute / .openToken). The Wallet screen opens it once it is up.
+            if (kind == com.kachat.app.services.tokens.TokenWallet.NOTIFICATION_KIND) {
+                walletViewModel.openTokenRoute(com.kachat.app.services.tokens.WalletToken.KUSDT.id)
+            }
+            routeWhenFree("walletRoute") {
+                closePostsScreens()
+                show(AppTab.WALLET)
+                // Portfolio, Cold Storage or Assets left open there makes room: the Wallet screen under it
+                // opens the token (iOS 345a03c3, audit 2026-12-03 L9)
+                if (kind == com.kachat.app.services.tokens.TokenWallet.NOTIFICATION_KIND) {
+                    navController.popBackStack(AppTab.WALLET.route, inclusive = false)
+                }
+            }
             onPendingWalletActivityHandled()
         }
     }
@@ -535,64 +566,82 @@ fun MainShell(
     // Only when one arrives with none waiting: with both pending, the one Wallet took first left the other set, and
     // popping again closed the first's screen (audit 2026-12-07 L31; Wallet now takes both in one pass too).
     val giftRouteWasPending = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    LaunchedEffect(pendingGifts, pendingGiftRequests) {
-        val anyPending = pendingGifts || pendingGiftRequests
+    LaunchedEffect(pendingGiftRequests) {
+        val anyPending = pendingGiftRequests
         val wasPending = giftRouteWasPending.getAndSet(anyPending)
         if (anyPending && !wasPending) {
+            routeWhenFree("walletRoute") {
+                closePostsScreens()
+                show(AppTab.WALLET)
+                navController.popBackStack(AppTab.WALLET.route, inclusive = false)
+            }
+        }
+    }
+    // Kaspa Gifts opens inside Kaspa Hub > Covenants, where it lives, not on Wallet, which no longer links to it (iOS
+    // 7d3fc478 `GiftsRoute.open()`, audit 2026-12-07-2 L14). Taken here: Wallet leaves this route alone.
+    LaunchedEffect(pendingGifts) {
+        if (!pendingGifts) return@LaunchedEffect
+        if (!com.kachat.app.services.covenants.GiftsRoute.pending.compareAndSet(true, false)) return@LaunchedEffect
+        routeWhenFree("hubSection") {
             closePostsScreens()
-            show(AppTab.WALLET)
-            navController.popBackStack(AppTab.WALLET.route, inclusive = false)
+            show(AppTab.COVENANTS)
+            if (navController.currentDestination?.route != com.kachat.app.ui.screens.covenants.CovenantsRoutes.GIFTS) {
+                navController.navigate(com.kachat.app.ui.screens.covenants.CovenantsRoutes.GIFTS) { launchSingleTop = true }
+            }
+        }
+    }
+    // An invite of yours opened, with no opener's chat to show: Chats, whose Invite opens Invites, which lists it (iOS 7d3fc478
+    // `InvitesRoute`, audit 2026-12-07-4 L4: Kaspa Gifts lists no invites). Chats takes the route.
+    val pendingInvites by com.kachat.app.services.covenants.InvitesRoute.pending.collectAsState()
+    LaunchedEffect(pendingInvites) {
+        if (!pendingInvites) return@LaunchedEffect
+        routeWhenFree("chatsRoute") {
+            closePostsScreens()
+            show(AppTab.CHATS)
+            navController.popBackStack(AppTab.CHATS.route, inclusive = false)
         }
     }
     // A gift request's notification (iOS bf7867f7, audit 2026-12-07 L11): a request is a chat now, so the pot is read and
     // the asker's chat opens, else Chats. Cleared only once taken: clearing it first would cancel this effect.
     val pendingGiftRequestChat by com.kachat.app.services.covenants.GiftRequestChatRoute.pending.collectAsState()
     val giftRequestRouting: com.kachat.app.viewmodels.GiftRequestViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    val giftRequestShellUpAt = remember { android.os.SystemClock.elapsedRealtime() }
     LaunchedEffect(pendingGiftRequestChat) {
         val target = pendingGiftRequestChat ?: return@LaunchedEffect
+        // a cold start: the account's tabs settle first, then where the user is is taken (iOS 7612c310, audit 2026-12-08-6 L29)
+        val sinceUp = android.os.SystemClock.elapsedRealtime() - giftRequestShellUpAt
+        if (sinceUp in 0L until 1_000L) kotlinx.coroutines.delay(1_000L - sinceUp)
+        fun place(): List<Any?> {
+            val entry = navController.currentBackStackEntry
+            return listOf(
+                entry?.destination?.route, entry?.arguments?.getString("contactId"), entry?.arguments?.getString("groupId"),
+                currentDockTab(), HubRouter.openSection.value,
+            )
+        }
+        val here = place()
+        val account = chatViewModel.activeAddress?.lowercase()
         val asker = runCatching { giftRequestRouting.manager.chatForPush(target) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .getOrNull()
-        closePostsScreens()
-        if (asker != null) {
-            val current = navController.currentBackStackEntry
-            val inThatChat = com.kachat.app.util.ConversationOwnership.isChatWith(current?.destination?.route, current?.arguments?.getString("contactId"), asker)
-            if (!inThatChat) {
+        // somewhere else by now, or another account: left where they are (L29)
+        if (chatViewModel.activeAddress?.lowercase() != account || place() != here) {
+            com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value = null
+            return@LaunchedEffect
+        }
+        routeWhenFree("chatsRoute") {
+            closePostsScreens()
+            if (asker != null) {
+                val current = navController.currentBackStackEntry
+                val inThatChat = com.kachat.app.util.ConversationOwnership.isChatWith(current?.destination?.route, current?.arguments?.getString("contactId"), asker)
+                if (!inThatChat) {
+                    show(AppTab.CHATS)
+                    navController.navigate("chat/$asker")
+                }
+            } else {
                 show(AppTab.CHATS)
-                navController.navigate("chat/$asker")
             }
-        } else {
-            show(AppTab.CHATS)
         }
         com.kachat.app.services.covenants.GiftRequestChatRoute.pending.value = null
-    }
-
-    // A gift or invite of yours someone opened, tapped (iOS 46d49917, owner 2026-12-07): the chat holding the opening's row,
-    // where Accept or Reject is, once the gifts have been read (a few seconds at most); a gift come back, or no chat yet,
-    // still opens Kaspa Gifts. Cleared only once taken, as the request's route is.
-    val pendingGiftOpenedChat by com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.collectAsState()
-    LaunchedEffect(pendingGiftOpenedChat) {
-        val txId = pendingGiftOpenedChat ?: return@LaunchedEffect
-        var chat: String? = null
-        for (attempt in 0 until 12) {
-            chat = runCatching { chatViewModel.chatHoldingRow(txId) }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                .getOrNull()
-            if (chat != null) break
-            kotlinx.coroutines.delay(500L)
-        }
-        closePostsScreens()
-        if (chat != null) {
-            val current = navController.currentBackStackEntry
-            val inThatChat = com.kachat.app.util.ConversationOwnership.isChatWith(current?.destination?.route, current?.arguments?.getString("contactId"), chat)
-            if (!inThatChat) {
-                show(AppTab.CHATS)
-                navController.navigate("chat/$chat")
-            }
-        } else {
-            com.kachat.app.services.covenants.GiftsRoute.pending.value = true
-        }
-        com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = null
     }
 
     // ---------------------------------------------------------------------------------------
@@ -634,8 +683,11 @@ fun MainShell(
             // Over another tab (your own post on Profile), a post open there closes first; over Posts itself
             // its screen decides, so a link inside a thread opens on top of it (iOS 345a03c3 `openPosts`,
             // audit 2026-12-03 M8).
-            if (currentDockTab() != AppTab.KAPOSTS) closePostsScreens()
-            show(AppTab.KAPOSTS)
+            // a route into Posts: what it set waits for it, never dropped as a route out's (audit 2026-12-08 L29)
+            routeWhenFree("postsRoute") {
+                if (currentDockTab() != AppTab.KAPOSTS) closePostsScreens(routesOut = false)
+                show(AppTab.KAPOSTS)
+            }
         }
     }
     // A push naming no post, or a wallet row asking for the bell: Profile, whose bell opens.
@@ -643,9 +695,13 @@ fun MainShell(
     val pendingKaPostBell by com.kachat.app.ui.screens.KaPostsDeepLink.pendingOpenNotifications.collectAsState()
     LaunchedEffect(pendingBell, pendingKaPostBell) {
         if (pendingBell || pendingKaPostBell) {
-            // the bell stays if it's up: it's where this goes (iOS bf7867f7, audit 2026-12-07 L16)
-            com.kachat.app.ui.screens.KaPostsDock.closeCoversKeepingBell.tryEmit(Unit)
-            show(AppTab.PROFILE)
+            // Settings over Profile holding something that can't be closed (an NFC backup, a send): the bell waits for it,
+            // never popping it (iOS 7612c310 `openBellFromRoute`, audit 2026-12-08-6 M11)
+            routeWhenFree("bellRoute") {
+                // the bell stays if it's up: it's where this goes (iOS bf7867f7, audit 2026-12-07 L16)
+                com.kachat.app.ui.screens.KaPostsDock.closeCoversKeepingBell.tryEmit(Unit)
+                show(AppTab.PROFILE)
+            }
         }
     }
     // A public room from a link, a banner or a push: Chats, whose list joins it if need be and
@@ -653,8 +709,11 @@ fun MainShell(
     val pendingRoom by BroadcastDeepLink.pendingChannel.collectAsState()
     LaunchedEffect(pendingRoom) {
         if (pendingRoom != null) {
-            com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
-            show(AppTab.CHATS)
+            // a chat open under a send that's running isn't popped for it: once it's over (audit 2026-12-08-6 M10)
+            routeWhenFree("chatsRoute") {
+                com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+                show(AppTab.CHATS)
+            }
         }
     }
     // A Kaspa Hub card's link (`.../hub/<slug>`, iOS 961fc05a `.openHubSection`): that
@@ -664,8 +723,12 @@ fun MainShell(
     LaunchedEffect(pendingHubCard) {
         val tab = pendingHubCard ?: return@LaunchedEffect
         com.kachat.app.ui.screens.HubLinkRouter.consume()
-        com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
-        show(tab)
+        // a section (or a chat) never swapped from under a send that's running: once it's over (iOS 7612c310
+        // `openHubSection`, audit 2026-12-08-6 L32, M7)
+        routeWhenFree("hubSection") {
+            com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+            show(tab)
+        }
     }
     // A bot challenge (a KaPost card, a kachatchess:// link): KaPlay, which opens Chess and the
     // bot. Covers over KaPost close first (iOS `.openGames`). A challenge waiting from a cold
@@ -673,8 +736,10 @@ fun MainShell(
     LaunchedEffect(Unit) {
         if (com.kachat.app.services.chess.ChessBotLinkRouter.challenge.value != null) show(AppTab.GAMES)
         com.kachat.app.services.chess.ChessBotLinks.openGames.collect {
-            com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
-            show(AppTab.GAMES)
+            routeWhenFree("hubSection") {
+                com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+                show(AppTab.GAMES)
+            }
         }
     }
     // An arcade score challenge (a KaPost card's Play, a kachatarcade:// link; iOS 518fdc8c
@@ -682,10 +747,12 @@ fun MainShell(
     LaunchedEffect(Unit) {
         if (com.kachat.app.services.arcade.ArcadeLinkRouter.challenge.value != null) show(AppTab.GAMES)
         com.kachat.app.services.arcade.ArcadeLinkRouter.openGames.collect {
-            com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
-            // Already on one of KaPlay's pages: going to the tab would pop them, a game included;
-            // ArcadeChallengeRouting below takes it from there (audit 2026-11-24 #11).
-            if (navController.currentDestination?.route !in com.kachat.app.ui.screens.arcade.ArcadeRoutes.kaPlayPages) show(AppTab.GAMES)
+            routeWhenFree("hubSection") {
+                com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+                // Already on one of KaPlay's pages: going to the tab would pop them, a game included;
+                // ArcadeChallengeRouting below takes it from there (audit 2026-11-24 #11).
+                if (navController.currentDestination?.route !in com.kachat.app.ui.screens.arcade.ArcadeRoutes.kaPlayPages) show(AppTab.GAMES)
+            }
         }
     }
     // A challenge past a page over KaPlay's tab: closes an arcade game's home or Chess's pages
@@ -701,14 +768,93 @@ fun MainShell(
         val wantsNames = pendingKachatTab || pendingKachatMarket ||
             (pendingKachatName != null && com.kachat.app.services.kachatnames.KachatNamesService.isLaunched)
         if (wantsNames) {
-            com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
-            show(AppTab.KACHAT_NAMES)
+            routeWhenFree("hubSection") {
+                com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+                show(AppTab.KACHAT_NAMES)
+            }
         }
     }
     // A tab tapped on the dock copy over KaPost's full-screen screens (iOS `.kaPostsSelectDockTab`).
     LaunchedEffect(Unit) {
         com.kachat.app.ui.screens.KaPostsDock.tabRequests.collect { route ->
             AppTab.fromRoute(route)?.let { show(it) }
+        }
+    }
+    // A gift or invite of yours someone opened, tapped (iOS 46d49917, owner 2026-12-07): the chat holding the opening's row,
+    // where Accept or Reject is, once the gifts have been read (a few seconds at most); a gift come back, or no chat yet,
+    // still opens Kaspa Gifts. Cleared only once taken, as the request's route is.
+    val pendingGiftOpenedChat by com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.collectAsState()
+    // when this signed-in shell came up: a tap taken just after a sign-in lets the new tabs settle first, or where the user
+    // "is" was taken before they did (iOS 7d3fc478 `openGiftNotification`, audit 2026-12-08 L27)
+    val shellUpAt = remember { android.os.SystemClock.elapsedRealtime() }
+    LaunchedEffect(pendingGiftOpenedChat) {
+        val target = pendingGiftOpenedChat ?: return@LaunchedEffect
+        val sinceUp = android.os.SystemClock.elapsedRealtime() - shellUpAt
+        if (sinceUp in 0L until 1_000L) kotlinx.coroutines.delay(1_000L)
+        // up to 25 s, by the opening's transaction or by whoever the push's outputs name: the reads that file its row may
+        // still be going, and a few seconds sent the giver to Kaspa Gifts (iOS 7d3fc478 `openOpenersChat`, audit 2026-12-07-2
+        // M1). Their chat deleted or blocked: Kaspa Gifts at once.
+        // For this account only, and only while the user stays where they were when they tapped: going into another chat,
+        // tab or Hub section ends the wait, never replaced 10 s later (iOS 7d3fc478 `GiftLinkWatch.Place`, audits 2026-12-07-3
+        // M1, 2026-12-07-4 M5). With no opener named (a bell row, a push without outputs) it looks once and falls back at
+        // once. An invite falls back to Chats' Invites, which lists it (L4).
+        fun place(): List<Any?> {
+            val entry = navController.currentBackStackEntry
+            return listOf(
+                entry?.destination?.route, entry?.arguments?.getString("contactId"), entry?.arguments?.getString("groupId"),
+                currentDockTab(), HubRouter.openSection.value,
+            )
+        }
+        val here = place()
+        val account = chatViewModel.activeAddress?.lowercase()
+        val tries = if (target.opener == null) 1 else com.kachat.app.services.covenants.GiftLinkWatchRules.OPENER_CHAT_TRIES
+        var chat: String? = null
+        var leftOff = false
+        for (attempt in 0 until tries) {
+            if (chatViewModel.activeAddress?.lowercase() != account || place() != here) {
+                leftOff = true
+                break
+            }
+            val found = runCatching { chatViewModel.giftOpenersChat(target.txId, target.opener) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
+            if (found is com.kachat.app.repository.ChatRepository.OpenersChat.Found) chat = found.contactId
+            if (chat != null || found == com.kachat.app.repository.ChatRepository.OpenersChat.Gone) break
+            if (attempt + 1 < tries) kotlinx.coroutines.delay(500L)
+        }
+        // the user went elsewhere, or another account signed in, meanwhile: nothing opens over where they are now
+        if (leftOff || chatViewModel.activeAddress?.lowercase() != account || place() != here) {
+            com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = null
+            return@LaunchedEffect
+        }
+        val openersChat = chat
+        if (openersChat != null) {
+            // never from under a send that's running: once it's over (iOS 7612c310, audit 2026-12-08-6 M10)
+            routeWhenFree("chatsRoute") {
+                closePostsScreens()
+                val current = navController.currentBackStackEntry
+                val inThatChat = com.kachat.app.util.ConversationOwnership.isChatWith(current?.destination?.route, current?.arguments?.getString("contactId"), openersChat)
+                if (!inThatChat) {
+                    show(AppTab.CHATS)
+                    navController.navigate("chat/$openersChat")
+                }
+            }
+        } else if (target.isInvite) {
+            com.kachat.app.services.covenants.InvitesRoute.pending.value = true
+        } else {
+            com.kachat.app.services.covenants.GiftsRoute.pending.value = true
+        }
+        com.kachat.app.services.covenants.GiftOpenedChatRoute.pending.value = null
+    }
+
+    // Done in Trestly: back to the top of the Wallet tab (iOS: Manage kUSDT, Manage Addresses and
+    // the sheet close). WalletScreen closes its own; a page pushed over Wallet goes here.
+    LaunchedEffect(Unit) {
+        com.kachat.app.ui.screens.tokens.TrestlyRoute.done.collect {
+            if (navController.currentDestination?.route in walletPushedRoutes) {
+                val home = if (AppTab.WALLET in DockLayout.dock.value) AppTab.WALLET.route else AppTab.HUB.route
+                navController.popBackStack(home, inclusive = false)
+            }
         }
     }
     // KaPost is on screen (its dock slot, or open in Kaspa Hub): its background sweep pages only then.
@@ -753,14 +899,23 @@ fun MainShell(
     LaunchedEffect(Unit) {
         if (com.kachat.app.services.explorer.ExplorerDeepLink.pending.value != null) show(AppTab.EXPLORER)
         com.kachat.app.services.explorer.ExplorerDeepLink.opens.collect {
-            ownAddressSheet = null
-            com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
-            show(AppTab.EXPLORER)
+            // never from under a send that's running: once it's over (iOS 7612c310, audit 2026-12-08-6 L32)
+            routeWhenFree("hubSection") {
+                ownAddressSheet = null
+                com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+                show(AppTab.EXPLORER)
+            }
         }
     }
-    LaunchedEffect(pendingOwnAddress) {
+    // The Welcome Guide first: a Received notification tapped during it waits for it, as payment and gift links do, and
+    // is taken once it's gone (iOS 7d3fc478, audit 2026-12-08-2 L26). The gift link's hold, read here.
+    val ownAddressGuidePending by walletViewModel.pendingWelcomeGuide.collectAsState()
+    val ownAddressGuideMarker by walletViewModel.onboardingWizardPending.collectAsState()
+    val ownAddressHeld = ownAddressGuidePending || ownAddressGuideMarker != false ||
+        currentTopRoute?.startsWith("welcome_guide") == true
+    LaunchedEffect(pendingOwnAddress, ownAddressHeld) {
         val address = pendingOwnAddress
-        if (address != null) {
+        if (address != null && !ownAddressHeld) {
             closePostsScreens()
             ownAddressSheet = address
             onPendingOwnAddressHandled()
@@ -769,8 +924,9 @@ fun MainShell(
     // A bell "Received" / "Balance increased" row that carries its address: the same sheet
     // (iOS 95e2cba, OwnAddressRoute.pending + .openOwnAddress).
     val pendingBellOwnAddress by OwnAddressRoute.pending.collectAsState()
-    LaunchedEffect(pendingBellOwnAddress) {
+    LaunchedEffect(pendingBellOwnAddress, ownAddressHeld) {
         val address = pendingBellOwnAddress ?: return@LaunchedEffect
+        if (ownAddressHeld) return@LaunchedEffect
         closePostsScreens()
         ownAddressSheet = address
         OwnAddressRoute.pending.value = null
@@ -828,8 +984,10 @@ fun MainShell(
         } else {
             // Untargeted: surface the Chats list wherever the user currently is; whichever chat
             // the user opens next hands the share to the same compose sheet.
-            closePostsScreens()
-            show(AppTab.CHATS)
+            routeWhenFree("chatsRoute") {
+                closePostsScreens()
+                show(AppTab.CHATS)
+            }
         }
     }
 
@@ -866,18 +1024,18 @@ fun MainShell(
         // Can Message You?. A stranger's link opens User Info and saves nothing (iOS audit
         // 2026-11-24 #20); KaPost's own Chat button opens the chat as before.
         val known = chatViewModel.isKnownChatPartner(address)
-        when {
-            mine != null && mine.equals(address, ignoreCase = true) ->
-                navController.navigate("chat_info/$mine")
-            link.openChat && (known || !link.external) -> chatViewModel.openProfile(address) { navController.navigate("chat/$it") }
-            known -> chatViewModel.openProfile(address) { navController.navigate("chat_info/$it") }
-            else -> navController.navigate("chat_info/$address")
+        // pushed over what's open (the chat it was tapped in stays under it), but never over a send that's running: once
+        // it's over (iOS 7612c310, audit 2026-12-08-6 L34, M10)
+        routeWhenFree("openChat") {
+            when {
+                mine != null && mine.equals(address, ignoreCase = true) ->
+                    navController.navigate("chat_info/$mine")
+                link.openChat && (known || !link.external) -> chatViewModel.openProfile(address) { navController.navigate("chat/$it") }
+                known -> chatViewModel.openProfile(address) { navController.navigate("chat_info/$it") }
+                else -> navController.navigate("chat_info/$address")
+            }
         }
     }
-
-    // A payment request tapped, pasted or opened from outside the app (iOS c6851d6
-    // PaymentRequestSheetPresenter): Send Kaspa with it filled in, or your own to copy or share.
-    com.kachat.app.ui.screens.PaymentRequestSheetHost(walletViewModel = walletViewModel, chatViewModel = chatViewModel)
 
     // Shows the Welcome Guide automatically the first time this shell renders after an account is
     // added — whether created or imported — see `WalletViewModel.pendingWelcomeGuide`. Always shown
@@ -936,6 +1094,15 @@ fun MainShell(
     com.kachat.app.ui.screens.covenants.KaspaGiftLinkHost(
         isHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true,
         walletViewModel = walletViewModel,
+    )
+
+    // A payment request tapped, pasted or opened from outside the app (iOS c6851d6
+    // PaymentRequestSheetPresenter): Send Kaspa with it filled in, or your own to copy or share.
+    // A new account's waits for its Welcome Guide, as a gift link does (iOS 7d3fc478, audit 2026-12-08 L30).
+    com.kachat.app.ui.screens.PaymentRequestSheetHost(
+        walletViewModel = walletViewModel,
+        chatViewModel = chatViewModel,
+        isHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true,
     )
 
     // ---------------------------------------------------------------------------------------
@@ -1026,6 +1193,8 @@ fun MainShell(
      */
     fun openHubSection(tab: AppTab) {
         showHubMenu = false
+        // a section switch: a route waiting for a send is dropped (iOS 7612c310 `RouteTick`)
+        TabSheets.noteRoute()
         // Posts switched off: not opened from anywhere (audit 2026-11-28 M2)
         if (tab == AppTab.KAPOSTS && !com.kachat.app.ui.KaPostsFeature.isEnabled) {
             com.kachat.app.ui.KaPostsFeature.clearPending()
@@ -1083,6 +1252,8 @@ fun MainShell(
     /** What a tap on a dock tab does (iOS `handleTabSelectionChange`) - shared by the dock, a
      *  slide along it, and the copy of it over KaPost's screens. */
     fun goToDockTab(tab: AppTab, onCopy: Boolean = false) {
+        // a tab tapped: a route waiting for a send is dropped, the person went elsewhere (iOS 7612c310 `RouteTick`)
+        TabSheets.noteRoute()
         // Kaspa Hub is a menu (iOS bfb902b7): never a Hub screen of its own.
         if (tab == AppTab.HUB) {
             hubTapped()
@@ -1622,10 +1793,17 @@ fun MainShell(
             }
 
             // ---- Back since iOS 148a5331 -------------------------------------------------
-            // Pushed on the Wallet tab since iOS a512e744 (owner 2026-12-02): Portfolio and Cold
-            // Storage, each with a back button; then the charts, on the Wallet tab's view model. (Assets,
-            // Kaspa and kUSDT a row each, left with kUSDT: Wallet's Kaspa row opens Manage Addresses,
-            // iOS cf8b57dd.)
+            // Pushed on the Wallet tab since iOS a512e744 (owner 2026-12-02): Assets, Portfolio and Cold
+            // Storage, each with a back button; then the charts, on the Wallet tab's view model.
+            composable(com.kachat.app.ui.screens.WalletRoutes.ASSETS) {
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.WalletAssetsScreen(
+                        viewModel = walletViewModel,
+                        navController = navController,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+            }
             composable(com.kachat.app.ui.screens.WalletRoutes.PORTFOLIO) {
                 val portfolioVm = sharedPortfolioViewModel(navController)
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
@@ -1809,6 +1987,11 @@ fun MainShell(
             // KaPlay's and the Leaderboard tab's pages.
             kaPlayGraph(navController, dockInset)
             // Settings > Help & About's guides and Terms of Use, Settings > Appearance > Kaspa Hub.
+            composable(SettingsShellRoutes.TOKEN_GUIDE) {
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.tokens.TokenGuideScreen(onBack = { navController.popBackStack() })
+                }
+            }
             composable(SettingsShellRoutes.KACHAT_NAMES_GUIDE) {
                 KachatSetupGuideScreen(onClose = { navController.popBackStack() })
             }

@@ -261,7 +261,8 @@ class ChatPaymentSender @Inject constructor(
      * iOS `ensureSufficientBalanceForPaymentSend`, before any bubble exists: the reason a payment
      * can't go, or null to go on. With no confirmed coins but some on the way that is the deferral,
      * not a refusal; a read that fails says nothing about the balance, and the send itself will
-     * report it. Coin control and the extra aren't priced here, as on iOS.
+     * report it. Coin control isn't priced here, as on iOS; the speed's or typed fee's extra is, so
+     * one the balance can't pay says so (iOS 7612c310 `extraFeeSompi`, audit 2026-12-08-6 L12).
      */
     private suspend fun balanceRefusal(request: Request): String? {
         val sourceAddress = request.sourceSpendingIndex?.let { walletManager.deriveSpendingAddress(it) } ?: walletManager.getAddress()
@@ -279,6 +280,7 @@ class ChatPaymentSender @Inject constructor(
         val payloadSize = MessageProtocol.estimatedPaymentPayloadSize(request.memo, request.amountSompi)
         val recipientScriptLen = KaspaAddress.getScriptPublicKey(request.contactId).length / 2
         val senderScriptLen = KaspaAddress.getScriptPublicKey(sourceAddress).length / 2
+        val extra = request.extraFeeSompi.coerceAtLeast(0L)
         val estimate = runCatching {
             SendFeeModel.estimate(
                 utxos = spendable,
@@ -287,14 +289,16 @@ class ChatPaymentSender @Inject constructor(
                 payloadSize = payloadSize,
                 recipientScriptLen = recipientScriptLen,
                 changeScriptLen = senderScriptLen,
+                extraFeeSompi = extra,
             )
         }
-        // The fee when it can be priced, else iOS's estimateSendAllFee over the coins there are.
+        // The fee when it can be priced (its extra in it), else iOS's estimateSendAllFee over the coins there are, plus
+        // the extra.
         val estimatedFee = estimate.getOrNull()?.networkFeeSompi ?: (
             KaspaMass.calculateFee(
                 KaspaMass.calculateMass(spendable.size, listOf(recipientScriptLen, senderScriptLen), payloadSize),
                 KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM,
-            ) + KaspaUtxoSelector.FEE_BUFFER_SOMPI
+            ) + KaspaUtxoSelector.FEE_BUFFER_SOMPI + extra
             )
         val plannedSpend = request.amountSompi + estimatedFee
         val insufficient = String.format(
@@ -787,6 +791,8 @@ class ChatPaymentSender @Inject constructor(
                 lowered.contains("no confirmed spendable utxos available") ||
                 lowered.contains("no spendable utxos available") ||
                 lowered.contains("no utxos available")
+            // "No Kaspa node answered" isn't among them: it fails with Retry, never re-queued (iOS 7d3fc478, audit
+            // 2026-12-08 L13)
         }
 
         /** iOS `isInsufficientFundsError`. */

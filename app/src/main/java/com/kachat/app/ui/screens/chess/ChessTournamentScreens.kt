@@ -1413,6 +1413,8 @@ private fun ChessWaitingRoom(
     )
     var showLeaveWarning by remember { mutableStateOf(false) }
     var isLeaving by remember { mutableStateOf(false) }
+    // waiting isn't sending: a route may close it, never while leaving's transaction goes (iOS 7612c310, audit 2026-12-08-6 L31)
+    com.kachat.app.ui.HoldsRoutes(isLeaving)
     var handedOff by remember { mutableStateOf(false) }
     // Whether this player has actually been seen in the room. A join takes a few seconds to land,
     // and a room someone else is already waiting in EXISTS before then - so "not seated" on its

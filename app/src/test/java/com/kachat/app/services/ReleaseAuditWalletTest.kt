@@ -1,5 +1,8 @@
 package com.kachat.app.services
 
+import com.kachat.app.services.tokens.PermitRequest
+import com.kachat.app.services.tokens.TokenWallet
+import com.kachat.app.services.tokens.TrestlyTrade
 import com.kachat.app.ui.screens.managedKasAmount
 import com.kachat.app.ui.screens.ownAddressListOrder
 import com.kachat.app.util.UserFacingError
@@ -91,8 +94,47 @@ class ReleaseAuditWalletTest {
         assertFalse(KaChatSiteWallet.sendHoldKey("kaspa:qa", "kasshi.io") == KaChatSiteWallet.sendHoldKey("kaspa:qb", "kasshi.io"))
     }
 
-    // R6, C6 (the card-buy permit), the Trestly hold and the kUSDT poll: their tests left with the
-    // code, kUSDT and the debit card buy (iOS cf8b57dd).
+    // R6, C6: the order's amount
+
+    @Test
+    fun `only finite order amounts up to a million dollars count`() {
+        assertEquals(50.0, PermitRequest.knownDollars("50.00")!!, 0.0)
+        assertEquals(1_000_000.0, PermitRequest.knownDollars("1000000")!!, 0.0)
+        assertNull(PermitRequest.knownDollars("1000000.01"))
+        assertNull(PermitRequest.knownDollars("Infinity"))
+        assertNull(PermitRequest.knownDollars("NaN"))
+        assertNull(PermitRequest.knownDollars("1e300"))
+        assertNull(PermitRequest.knownDollars("0"))
+        assertNull(PermitRequest.knownDollars(null))
+        assertNull(PermitRequest.capUnits("1e300"))
+    }
+
+    @Test
+    fun `a permit is capped at the known amount, and not refused while it isn't known`() {
+        assertFalse(PermitRequest.exceedsDollars(51_500_000L, 50.0))
+        assertTrue(PermitRequest.exceedsDollars(51_500_001L, 50.0))
+        assertFalse(PermitRequest.exceedsDollars(1_000_000_000_000L, null))
+        assertFalse(PermitRequest.exceedsDollars(1_000_000_000_000L, Double.POSITIVE_INFINITY))
+    }
+
+    // Low: a Trestly hold after a relaunch
+
+    @Test
+    fun `a gone coin ends a hold only while this run still reserves every coin`() {
+        val keys = listOf("${txid}:0", "${"b".repeat(64)}:3")
+        assertTrue(TrestlyTrade.allStillReserved(keys) { _, _ -> true })
+        assertFalse(TrestlyTrade.allStillReserved(keys) { id, _ -> id == txid })
+        assertFalse(TrestlyTrade.allStillReserved(keys) { _, _ -> false })
+        assertFalse(TrestlyTrade.allStillReserved(listOf("garbage")) { _, _ -> true })
+    }
+
+    // Received kUSDT always in the bell: the poll keeps going with Address Activity off
+
+    @Test
+    fun `the token poll slows to five minutes with Address Activity off`() {
+        assertEquals(25_000L, TokenWallet.pollMaxAgeMs(true))
+        assertEquals(290_000L, TokenWallet.pollMaxAgeMs(false))
+    }
 
     // Choose an Address: regular ones by number, then quantum ones by number
 

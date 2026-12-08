@@ -218,104 +218,7 @@ internal object GiftAskText {
     fun secondsUntil(atMs: Long, nowMs: Long): Long = maxOf(0L, (atMs - nowMs + 999L) / 1000L)
 }
 
-// MARK: - Kaspa Gifts' first screen
-
-/**
- * What Wallet's Kaspa Gifts opens on (iOS b4ca4a7b `KaspaGiftsHomeView`, owner 2026-12-05): send a gift or receive one, your
- * gift request link, and the gifts you've given under them ([GiftRequests.IS_PREVIEW] is the one switch; off, Wallet opens
- * [KaspaGiftsScreen]).
- */
-@Composable
-fun KaspaGiftsHomeScreen(
-    walletViewModel: WalletViewModel,
-    onBack: () -> Unit,
-    onOpenGiven: () -> Unit,
-    onOpenRequests: () -> Unit,
-    giftViewModel: KaspaGiftViewModel = hiltViewModel(),
-    requestViewModel: GiftRequestViewModel = hiltViewModel(),
-) {
-    val colors = LocalAppColors.current
-    val manager = giftViewModel.manager
-    val requestManager = requestViewModel.manager
-    val ownAddress by walletViewModel.address.collectAsState()
-    val balanceSompi by walletViewModel.balanceSompi.collectAsState()
-    val given by manager.given.collectAsState()
-    val states by manager.states.collectAsState()
-    val sent = remember(given, states) { KaspaGiftManager.sent(given, states) }
-    val locked = remember(given, states) { KaspaGiftManager.lockedSompi(given, states) }
-    val requests by requestManager.requests.collectAsState()
-    val waitingCount = requests.count { it.isWaiting }
-    var isGiving by remember { mutableStateOf(false) }
-    var isReceiving by remember { mutableStateOf(false) }
-    LaunchedEffect(ownAddress) {
-        if (ownAddress == null) return@LaunchedEffect
-        try {
-            requestManager.refresh()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-    }
-
-    CovenantPage(title = stringResource(R.string.covuibb_kaspa_gifts), onBack = onBack) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 12.dp, bottom = 24.dp + LocalDockInset.current),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            SendStepQuestion(stringResource(R.string.grui_b4_what_do_you_want))
-            ActionSheetRow(Icons.Filled.CardGiftcard, stringResource(R.string.grui_b4_send_gift), stringResource(R.string.grui_b4_send_gift_sub)) {
-                isGiving = true
-            }
-            ActionSheetRow(Icons.Filled.QrCodeScanner, stringResource(R.string.grui_b4_receive_gift), stringResource(R.string.grui_b4_receive_gift_sub)) {
-                isReceiving = true
-            }
-            ActionSheetRow(
-                Icons.Filled.PanTool,
-                // Share Your Referral Link (iOS cbf88b2d, owner 2026-12-06)
-                stringResource(R.string.rq8_share_referral_link),
-                if (waitingCount == 0) stringResource(R.string.grui_b4_create_link_sub)
-                else stringResource(R.string.grui_b4_create_link_sub_waiting, waitingCount),
-                onClick = onOpenRequests,
-            )
-            Text(
-                stringResource(R.string.grui_b4_gifts_given), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            ActionSheetRow(
-                Icons.Filled.MoveToInbox,
-                if (sent.isEmpty()) stringResource(R.string.grui_b4_none_yet) else stringResource(R.string.grui_b4_n_given, sent.size),
-                if (locked > 0L) stringResource(R.string.grui_b4_waiting_to_be_opened, WaitingPeriodText.amount(locked))
-                else stringResource(R.string.grui_b4_each_gift_shows),
-                onClick = onOpenGiven,
-            )
-        }
-    }
-
-    val from = ownAddress
-    if (isGiving && from != null) {
-        IosFullSheet(onDismissed = { isGiving = false }, swipeToDismiss = false) { close ->
-            SpendingAddressSendFlow(
-                fromAddress = from,
-                balanceSompi = balanceSompi,
-                title = stringResource(R.string.covuibb_gift_kaspa),
-                viewModel = walletViewModel,
-                onDone = close,
-                isGift = true,
-            )
-        }
-    }
-    if (isReceiving) {
-        var isBusy by remember { mutableStateOf(false) }
-        IosFullSheet(onDismissed = { isReceiving = false }, swipeToDismiss = !isBusy) { close ->
-            KaspaGiftReceive(walletViewModel, onClose = close, onBusyChange = { isBusy = it })
-        }
-    }
-}
+// (Kaspa Gifts' old first screen, `KaspaGiftsHomeScreen`, referenced nowhere, is gone: iOS 7d3fc478, audit 2026-12-07-4 L9.)
 
 // MARK: - The owner's side: Kaspa Gifts > Gift Requests
 
@@ -366,7 +269,8 @@ fun GiftRequestsScreen(
         copied = false
     }
     // now and on every foreground beat while it's in front (iOS bf7867f7, audit 2026-12-07 L12)
-    LookWhileShown(ownAddress, beatOffsetMs = 2_600L) { store.refresh(force = true) }
+    // the pot every beat; people's histories only every 10 minutes (iOS 7d3fc478, audit 2026-12-08-3 L20)
+    LookWhileShown(ownAddress, beatOffsetMs = 2_600L) { store.refresh(force = true, scansGifts = false) }
     /** When the pot takes its next request (iOS cbf88b2d `potTurnAt`): a coin just added (or just used) waits 10 minutes
      *  first, and a test right after Add Kaspa counted down for no reason the owner could see (owner, 2026-12-06). */
     var potTurnAt by remember { mutableStateOf<Long?>(null) }
@@ -402,7 +306,8 @@ fun GiftRequestsScreen(
     }
 
     // Referral Link (iOS cbf88b2d, owner 2026-12-06)
-    val title = if (page == GiftRequestsPage.LINK) stringResource(R.string.rq8_referral_link) else stringResource(page.nameRes)
+    // "لينك الإحالة" in ar-EG, as Share Your Referral Link says (iOS 7d3fc478, audit 2026-12-07-4 L25)
+    val title = if (page == GiftRequestsPage.LINK) stringResource(R.string.a7db734_referral_link) else stringResource(page.nameRes)
     CovenantPage(
         title = title,
         onBack = onBack,
@@ -572,7 +477,8 @@ fun GiftRequestsScreen(
                         scope.launch {
                             delay(4_000L)
                             try {
-                                store.refresh(force = true)
+                                // the pot; people's histories keep their 10-minute rule (iOS 7d3fc478, audit 2026-12-08-5 L22)
+                                store.refresh(force = true, scansGifts = false)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -641,7 +547,7 @@ private fun GiftRequestLinkCard(copied: Boolean, potEmpty: Boolean, onCopy: () -
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 // Your Referral Link (iOS cbf88b2d)
-                Text(stringResource(R.string.rq8_your_referral_link), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.a7db734_your_referral_link), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.grui_b4_your_link_sub), color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

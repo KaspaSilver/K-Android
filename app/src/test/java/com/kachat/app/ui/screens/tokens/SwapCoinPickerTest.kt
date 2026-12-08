@@ -5,33 +5,34 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Buy / Sell's coin screens (iOS 824a30bb `SwapCoinChoiceList`): USD Coin and Tether folded by
- *  network, then the rest (kUSDT first until iOS cf8b57dd). */
+/** Buy / Sell's coin screens (iOS 824a30bb `SwapCoinChoiceList`): kUSDT, then USD Coin and Tether
+ *  folded by network, then the rest. */
 class SwapCoinPickerTest {
 
     private val coins = SwapCoinChoices.everyCoin(includingKaspa = false)
 
     @Test
-    fun `every coin, USD Coin's and Tether's networks first, then the rest`() {
+    fun `every coin, kUSDT first, then USD Coin's and Tether's networks, then the rest`() {
+        assertEquals(SwapCoin.KUSDT, coins[0])
         assertTrue(coins.none { it == SwapCoin.KAS })
-        assertTrue(coins.none { it.ticker == "kusdt" })
         val usdc = SwapCoin.CURATED.filter { it.ticker == "usdc" }
         val usdt = SwapCoin.CURATED.filter { it.ticker == "usdt" }
-        assertEquals(usdc, coins.subList(0, usdc.size))
-        assertEquals(usdt, coins.subList(usdc.size, usdc.size + usdt.size))
-        assertEquals(SwapCoin.BTC, coins[usdc.size + usdt.size])
-        assertEquals(SwapCoin.CURATED.size, coins.size)
+        assertEquals(usdc, coins.subList(1, 1 + usdc.size))
+        assertEquals(usdt, coins.subList(1 + usdc.size, 1 + usdc.size + usdt.size))
+        assertEquals(SwapCoin.BTC, coins[1 + usdc.size + usdt.size])
+        assertEquals(1 + SwapCoin.CURATED.size, coins.size)
         assertEquals(SwapCoin.KAS, SwapCoinChoices.everyCoin(includingKaspa = true).first())
     }
 
     @Test
     fun `USD Coin and Tether are one row each, folded by network`() {
         val rows = SwapCoinChoices.rows(coins, emptySet(), "")
-        assertEquals("g-usdc", rows[0].id)
-        assertEquals("g-usdt", rows[1].id)
-        assertEquals("c-btc-btc", rows[2].id)
+        assertEquals("c-kusdt-kaspa-trestly", rows[0].id)
+        assertEquals("g-usdc", rows[1].id)
+        assertEquals("g-usdt", rows[2].id)
+        assertEquals("c-btc-btc", rows[3].id)
         assertTrue(rows.none { it is SwapCoinChoices.Row.Coin && (it.coin.ticker == "usdc" || it.coin.ticker == "usdt") })
-        assertEquals(2 + 14, rows.size)
+        assertEquals(1 + 2 + 14, rows.size)
     }
 
     @Test
@@ -47,8 +48,8 @@ class SwapCoinPickerTest {
 
     @Test
     fun `a ticker on one network is never folded`() {
-        val rows = SwapCoinChoices.rows(listOf(SwapCoin.USDC_POLYGON, SwapCoin.BTC), emptySet(), "")
-        assertEquals(listOf("c-usdc-matic", "c-btc-btc"), rows.map { it.id })
+        val rows = SwapCoinChoices.rows(listOf(SwapCoin.KUSDT, SwapCoin.USDC_POLYGON, SwapCoin.BTC), emptySet(), "")
+        assertEquals(listOf("c-kusdt-kaspa-trestly", "c-usdc-matic", "c-btc-btc"), rows.map { it.id })
     }
 
     @Test
@@ -57,11 +58,12 @@ class SwapCoinPickerTest {
         val tether = SwapCoinChoices.rows(coins, emptySet(), " Teth ")
         assertEquals(7, tether.size)
         assertTrue(tether.all { it is SwapCoinChoices.Row.Coin && it.coin.ticker == "usdt" })
-        assertTrue(SwapCoinChoices.rows(coins, emptySet(), "KUSDT").isEmpty())
+        assertEquals(SwapCoin.KUSDT, (SwapCoinChoices.rows(coins, emptySet(), "KUSDT").single() as SwapCoinChoices.Row.Coin).coin)
     }
 
     @Test
     fun `the symbol under a coin's name`() {
+        assertEquals("kUSDT", SwapCoinChoices.symbol(SwapCoin.KUSDT))
         assertEquals("USDT", SwapCoinChoices.symbol(SwapCoin.USDT_TRX))
     }
 }

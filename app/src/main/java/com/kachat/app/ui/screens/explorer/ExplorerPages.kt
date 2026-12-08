@@ -90,6 +90,7 @@ import com.kachat.app.services.explorer.ExplorerIO
 import com.kachat.app.services.explorer.ExplorerRoute
 import com.kachat.app.services.explorer.ExplorerTransaction
 import com.kachat.app.services.explorer.ExplorerTxKind
+import com.kachat.app.services.tokens.WalletToken
 import com.kachat.app.ui.components.PageCycleBar
 import com.kachat.app.ui.screens.ContactAvatar
 import com.kachat.app.ui.screens.IosToasts
@@ -99,6 +100,7 @@ import com.kachat.app.ui.screens.SheetBarBackButton
 import com.kachat.app.ui.screens.ToolbarGlassGroup
 import com.kachat.app.ui.screens.ToolbarIconButton
 import com.kachat.app.ui.screens.rememberQrBitmapPainter
+import com.kachat.app.ui.screens.tokens.TokenIcon
 import com.kachat.app.ui.theme.IosActivityIndicator
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
@@ -740,6 +742,8 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
     val copied = stringResource(R.string.ab_copied)
     var page by rememberSaveable { mutableStateOf(AddressPage.HISTORY) }
     var showQR by remember { mutableStateOf(false) }
+    // hidden in Kaspa Hub: the QR doesn't stay over the section opened (iOS 7d3fc478, audit 2026-12-08 M11)
+    com.kachat.app.ui.screens.OnHubSectionLeft { showQR = false }
     // pages of history loaded after the first
     var morePages by remember { mutableStateOf<List<ExplorerTransaction>>(emptyList()) }
     var nextBefore by remember { mutableStateOf<Long?>(info.nextPageBefore) }
@@ -818,6 +822,13 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                     Text(stringResource(R.string.balance).uppercase(), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     KachatFitText(ExplorerFormat.kas(info.balance), color = colors.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Rounded, minScale = 0.5f)
                     Text(ExplorerFormat.usd(info.balance, price), color = colors.textSecondary, fontSize = 15.sp)
+                    info.kusdtUnits?.let { units ->
+                        ExplorerDivider(0.dp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TokenIcon(WalletToken.KUSDT, size = 20.dp)
+                            Text(ExplorerFormat.kusdt(units), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular)
+                        }
+                    }
                 }
             }
         }
@@ -870,7 +881,7 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                 }
             }
             AddressPage.ASSETS -> {
-                // Kaspa (kUSDT was beside it until Trestly closed, iOS cf8b57dd)
+                // Kaspa and kUSDT, always both: kUSDT shows at 0 too (owner, 2026-11-25)
                 explorerSection("assets") {
                     val price = rememberExplorerPrice(viewModel)
                     ExplorerCard(Modifier.padding(horizontal = 16.dp)) {
@@ -881,6 +892,17 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                             value = ExplorerFormat.usd(info.balance, price),
                         ) {
                             Image(painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(36.dp))
+                        }
+                        ExplorerDivider(62.dp)
+                        // a lookup that failed is "–", never 0 or $0.00 (iOS 7d3fc478, audit 2026-12-08 L18)
+                        val units = info.kusdtUnits
+                        AssetRow(
+                            name = "kUSDT",
+                            detail = stringResource(R.string.ex_kusdt_coin),
+                            amount = units?.let { ExplorerFormat.kusdt(it) } ?: "–",
+                            value = units?.let { ExplorerFormat.usdValue(it / 1_000_000.0) } ?: "–",
+                        ) {
+                            TokenIcon(WalletToken.KUSDT, size = 36.dp)
                         }
                     }
                 }

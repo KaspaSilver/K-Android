@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
+<resources>
+    <string name="a7db72_changed_your_mind">Berubah pikiran? Batalkan sebelum itu di Kaspa Hub &gt; Covenants. Setelahnya, K mengirimnya saat dibuka, dan mengingatkan Anda.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s menunggu dikirim ke %2$s, dan tidak dimulai di ponsel ini. Bukan Anda? Batalkan di Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_waits_first">Kiriman menunggu %1$s dulu. Sebelum berangkat, Anda bisa membatalkannya di Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_room_name_reserved">Nama itu milik K. Pilih yang lain.</string>
+    <string name="a7db72_room_name_rules">Nama ruang 1-%1$d karakter, tanpa spasi atau simbol seperti : / ? # @ &lt; &gt;.</string>
+</resources>

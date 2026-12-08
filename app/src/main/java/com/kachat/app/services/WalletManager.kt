@@ -180,33 +180,17 @@ class WalletManager @Inject constructor(
             if (isQuantumIndex(account.spendingAddressIndex)) 0 else account.spendingAddressIndex,
         )
 
-        /** [isFreshIndexTaken]'s rule, pure for tests (iOS e0ecf6ec). Either chain since iOS cf8b57dd: Receive hands
-         *  out quantum slots too. */
+        /** [isFreshIndexTaken]'s rule, pure for tests (iOS e0ecf6ec). Either chain (iOS 7d3fc478 `isFreshIndexTaken`,
+         *  kept from cf8b57dd): a quantum slot handed out (a request's, the retired Receive pointer) is taken too. */
         internal fun freshIndexTaken(index: Int, waiting: Set<Int>, handedOut: Set<Int>, receivePointer: Int?, holds: Collection<Int>): Boolean =
             index in waiting || index in handedOut || receivePointer == index || index in holds
 
-        /**
-         * Whether a probed quantum slot can't be Receive's (iOS cf8b57dd `verifiedFreshQuantumSlot(skippingHandedOut:
-         * true)`): the probe awaited, and meanwhile the account's fresh end ([nextFresh]) may have moved past it, a send
-         * may hold it as change ([inFlightChange]), or it may have been handed out this run (a change's or a request's,
-         * [handedOutThisRun]). Pure, for tests.
-         */
-        internal fun receiveQuantumSlotTaken(index: Int, nextFresh: Int, inFlightChange: Collection<Int>, handedOutThisRun: Boolean): Boolean =
-            index < nextFresh || index in inFlightChange || handedOutThisRun
-
-        /**
-         * Receive's Rule 1 (iOS cf8b57dd `freshReceiveAddress`): last time's pointer is handed out again only while it's a
-         * quantum slot, not a send's change in flight, its key never revealed by a spend and not known used ([knownUsed]
-         * true; unknown keeps it). A regular pointer (an older build's) is never reused. Pure, for tests.
-         */
-        internal fun keepsReceivePointer(index: Int?, changeInFlight: Boolean, spentLocally: Boolean, knownUsed: Boolean): Boolean =
-            index != null && isQuantumIndex(index) && !changeInFlight && !spentLocally && !knownUsed
-
-        /** The handed-out set with an older build's regular Receive [pointer] kept in it (iOS cf8b57dd
-         *  `retireRegularReceivePointer`), so a regular address once shown is never given out again; null when nothing
-         *  changes (no pointer, a quantum one, or already there). Pure, for tests. */
-        internal fun retiredRegularPointer(handedOut: Set<Int>, pointer: Int?): Set<Int>? =
-            if (pointer == null || isQuantumIndex(pointer) || pointer in handedOut) null else handedOut + pointer
+        /** The quantum chain's floor from Receive (iOS 7d3fc478 `retireQuantumReceivePointer`, audit 2026-12-08-2 L18,
+         *  2026-12-08-3 L14): the pointer while it's a quantum slot (builds 10 and 11 handed those out), else the
+         *  retired one; null when neither is quantum. Fresh quantum slots (change, requests, Generate) go past it.
+         *  Pure, for tests. */
+        internal fun receiveQuantumFloor(pointer: Int?, retired: Int?): Int? =
+            listOfNotNull(pointer?.takeIf { isQuantumIndex(it) }, retired?.takeIf { isQuantumIndex(it) }).maxOrNull()
 
         /** One past [legacyMax], past every slot [taken] says is handed out; bounded, so a
          *  corrupt pointer or hold can never spin here (iOS `nextFreshRegularIndex`'s 1000). */
@@ -814,9 +798,12 @@ class WalletManager @Inject constructor(
     fun forgetWaitingReceive(walletAddress: String, index: Int) {
         val waiting = waitingReceiveIndices(walletAddress)
         if (index in waiting) setWaitingReceiveIndices(walletAddress, waiting - index)
+        // nor one K hid by itself (iOS 7d3fc478, audit 2026-12-08-4 L26)
+        val auto = autoHiddenIndices(walletAddress)
+        if (index in auto) setAutoHiddenIndices(walletAddress, auto - index)
     }
 
-    /** A fresh receive address handed out (Receive, a swap's payout): revealed, so it's
+    /** A fresh receive address handed out (Kaspa or kUSDT Receive, a card buy): revealed, so it's
      *  watched for payments, but hidden until something lands on it (iOS 09c9e601
      *  `hideWaitingReceiveAddress`). */
     fun hideWaitingReceiveAddress(walletAddress: String, index: Int) {
@@ -836,8 +823,7 @@ class WalletManager @Inject constructor(
 
     /** [hideWaitingReceiveAddress] for several slots in one write of each set (iOS 46bde0ad
      *  `hideWaitingReceiveAddresses`). The handed-out set keeps these slots from being recycled
-     *  (Generate's hidden unused rows), on both chains: Receive hands out quantum slots too (iOS
-     *  cf8b57dd). */
+     *  (Generate's hidden unused rows), on both chains (iOS 7d3fc478, kept from cf8b57dd). */
     fun hideWaitingReceiveAddresses(walletAddress: String, indices: Collection<Int>) {
         if (indices.isEmpty()) return
         setSpendingAddressesHidden(walletAddress, getHiddenSpendingIndices(walletAddress) + indices)
@@ -851,13 +837,93 @@ class WalletManager @Inject constructor(
         sharedPrefs.edit().putStringSet("receive_handed_out_$walletAddress", indices.map { it.toString() }.toSet()).apply()
     }
 
-    /** The Receive pointer of a build that handed out regular addresses: kept as handed out when it moves to the
-     *  quantum chain, so a regular address once shown is never given out again (iOS cf8b57dd
-     *  `retireRegularReceivePointer`). */
-    fun retireRegularReceivePointer(walletAddress: String) {
-        retiredRegularPointer(handedOutReceiveIndices(walletAddress), getReceiveAddressIndex(walletAddress))
-            ?.let { setHandedOutReceiveIndices(walletAddress, it) }
+    // Slots K covered and hid by itself, never by the person (a chain raised past them, Discover's covering): back on
+    // the list once they hold Kaspa, as waiting ones are (iOS 7d3fc478 `autoHidden`, audit 2026-12-08-4 L26,
+    // 2026-12-08-5 L31). Cleared by hiding or showing by hand and by Hide All. Removed with the account
+    // (`spending_auto_hidden_`).
+    fun autoHiddenIndices(walletAddress: String): Set<Int> =
+        sharedPrefs.getStringSet("spending_auto_hidden_$walletAddress", null)?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
+
+    fun setAutoHiddenIndices(walletAddress: String, indices: Set<Int>) {
+        val key = "spending_auto_hidden_$walletAddress"
+        if (indices.isEmpty()) sharedPrefs.edit().remove(key).apply()
+        else sharedPrefs.edit().putStringSet(key, indices.map { it.toString() }.toSet()).apply()
     }
+
+    /** [indices] hidden by K, not the person: plainly hidden, and back on the list once paid (L26). */
+    private fun hideAutoHidden(walletAddress: String, indices: Collection<Int>) {
+        if (indices.isEmpty()) return
+        setSpendingAddressesHidden(walletAddress, getHiddenSpendingIndices(walletAddress) + indices)
+        val auto = autoHiddenIndices(walletAddress)
+        if (!auto.containsAll(indices)) setAutoHiddenIndices(walletAddress, auto + indices)
+    }
+
+    /** Slots a chain raise or Discover covered (iOS 7d3fc478, audit 2026-12-08-3 L12, 2026-12-08-4 L25, 2026-12-08-5
+     *  L31): a regular one handed out elsewhere waits for its payment, the rest are hidden by K and come back once
+     *  paid. */
+    fun hideCoveredSlots(walletAddress: String, covered: Collection<Int>) {
+        if (covered.isEmpty()) return
+        val taken = covered.filter { isFreshRegularIndexTaken(it, walletAddress) }
+        hideWaitingReceiveAddresses(walletAddress, taken)
+        hideAutoHidden(walletAddress, covered - taken.toSet())
+    }
+
+    /**
+     * A regular address given out by hand (copied, its QR on screen a second, made with Generate, picked for a
+     * request): never handed out again as fresh, even once hidden (iOS 7d3fc478 `noteAddressHandedOut`, audit
+     * 2026-12-08-3 M14). From the derived-address cache and the held slots only, never a key derivation for someone
+     * else's QR (audit 2026-12-08-4 L24). The Chatting Address and quantum slots are left out.
+     */
+    fun noteAddressHandedOut(address: String) {
+        if (isLoggedOut) return
+        val owner = getActiveAccount()?.address ?: return
+        val wanted = address.trim().lowercase()
+        if (wanted.isEmpty() || wanted == owner.lowercase()) return
+        val cached = cachedSpendingAddressIndices(owner)
+        // a quantum address too, from the saved list when the cache hasn't it (its public index, as Generate's checks
+        // read it): one copied or shown, then hidden, never comes back as new (iOS 7612c310, audit 2026-12-08-6 L21)
+        val index = cached.entries.firstOrNull { it.value.lowercase() == wanted }?.key
+            ?: savedListIndex(owner, wanted)
+            ?: return
+        noteIndexHandedOut(index, owner)
+    }
+
+    /** [wanted]'s slot in [owner]'s saved Manage Addresses list (iOS 7612c310 `cachedSpendingAddressList`); null when it
+     *  isn't there or the list can't be read. */
+    private fun savedListIndex(owner: String, wanted: String): Int? = try {
+        getManageAddressesSnapshot(owner)?.let { json ->
+            val type = object : com.google.gson.reflect.TypeToken<List<WalletService.SpendingAddressEntry>>() {}.type
+            gson.fromJson<List<WalletService.SpendingAddressEntry>?>(json, type)
+                ?.firstOrNull { it.address.trim().lowercase() == wanted }?.index
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** [noteAddressHandedOut] by slot, for [owner] (the active account when null). */
+    fun noteIndexHandedOut(index: Int, owner: String? = null) {
+        val account = owner ?: getActiveAccount()?.address ?: return
+        val handedOut = handedOutReceiveIndices(account)
+        if (index !in handedOut) setHandedOutReceiveIndices(account, handedOut + index)
+    }
+
+    /**
+     * The Receive pointer of the builds that handed out quantum-protected addresses (Android builds 10 and 11, iOS
+     * cf8b57dd): kept as handed out, and as the quantum chain's floor, when Receive moves back to the regular chain,
+     * so an address once shown is never given out again (iOS 7d3fc478 `retireQuantumReceivePointer`).
+     */
+    fun retireQuantumReceivePointer(walletAddress: String) {
+        val pointer = getReceiveAddressIndex(walletAddress)?.takeIf { isQuantumIndex(it) } ?: return
+        noteIndexHandedOut(pointer, walletAddress)
+        val retired = sharedPrefs.getInt("receive_retired_quantum_$walletAddress", -1).takeIf { it >= 0 }
+        if (retired == null || pointer > retired) sharedPrefs.edit().putInt("receive_retired_quantum_$walletAddress", pointer).apply()
+    }
+
+    /** [receiveQuantumFloor] for [walletAddress]: fresh quantum slots go past it. */
+    private fun quantumReceiveFloor(walletAddress: String): Int? = receiveQuantumFloor(
+        getReceiveAddressIndex(walletAddress),
+        sharedPrefs.getInt("receive_retired_quantum_$walletAddress", -1).takeIf { it >= 0 },
+    )
 
     /**
      * Raises [walletAddress]'s quantum chain end to [quantumIndex] (chain index, not public), every
@@ -921,7 +987,7 @@ class WalletManager @Inject constructor(
      * Once per account (iOS 46bde0ad `hideEmptyUsedAddressesOnce`, owner 2026-12-01): Manage
      * Addresses had filled with addresses K added by itself (old send change, old requests). The
      * caller's [targets] (shown, used and holding nothing, by a live read) are hidden, except
-     * [keep] (Tips From) and the primary. Reversible in
+     * [keep] (Tips From, anything holding or listed for kUSDT) and the primary. Reversible in
      * Address Visibility. Only for the active account; marks the tidy done for [owner] either
      * way. Returns the indices hidden.
      */
@@ -940,7 +1006,9 @@ class WalletManager @Inject constructor(
     private fun noteWaitingReceive(walletAddress: String, index: Int) {
         setWaitingReceiveIndices(walletAddress, waitingReceiveIndices(walletAddress) + index)
         val handedOut = handedOutReceiveIndices(walletAddress)
-        if (index !in handedOut) setHandedOutReceiveIndices(walletAddress, handedOut + index)
+        if (index !in handedOut) {
+            sharedPrefs.edit().putStringSet("receive_handed_out_$walletAddress", (handedOut + index).map { it.toString() }.toSet()).apply()
+        }
     }
 
     // Every receive address ever handed out this way, kept after it stops waiting (Hide All, a
@@ -960,18 +1028,19 @@ class WalletManager @Inject constructor(
     // are in memory, one per purpose and account: reopening the same screen gets the same address
     // while it is still past the chain's end.
 
-    /** Who holds a fresh slot: one at a time per purpose (iOS `FreshSlotPurpose`). A swap's payout
-     *  only since the card buy, kUSDT Receive and Trestly left (iOS cf8b57dd). */
-    enum class FreshSlotPurpose { SWAP_PAYOUT }
+    /** Who holds a fresh slot: one at a time per purpose (iOS `FreshSlotPurpose`). Receive's, Generate's and kUSDT
+     *  Generate's while their slot is checked on chain (iOS 7d3fc478, audit 2026-12-08 M2, 2026-12-08-2 L16). */
+    enum class FreshSlotPurpose { CARD_BUY, KUSDT_RECEIVE, TRESTLY_OPEN, SWAP_PAYOUT, RECEIVE, GENERATE, KUSDT_GENERATE }
 
     private val freshRegularHolds = HashMap<String, Int>()
 
     private fun freshHoldKey(owner: String, purpose: FreshSlotPurpose) = "$owner|${purpose.name}"
 
-    /** Whether slot [index] (either chain, iOS cf8b57dd `isFreshIndexTaken`: Receive hands out
-     *  quantum slots too) is already handed out: waiting for its first payment (or ever handed out
-     *  as a receive address), the Receive QR's pointer, or held for a purpose (other than [except]). */
-    fun isFreshIndexTaken(index: Int, owner: String? = null, except: FreshSlotPurpose? = null): Boolean {
+    /** Whether regular slot [index] is already handed out: waiting for its first payment (or ever
+     *  handed out as a receive address), the Receive QR's pointer, or held for a purpose (other
+     *  than [except]). Never a quantum slot. */
+    fun isFreshRegularIndexTaken(index: Int, owner: String? = null, except: FreshSlotPurpose? = null): Boolean {
+        if (isQuantumIndex(index)) return false
         val account = owner ?: getActiveAccount()?.address ?: return false
         val holds = synchronized(freshRegularHolds) { freshRegularHolds.toMap() }
         return freshIndexTaken(
@@ -983,10 +1052,20 @@ class WalletManager @Inject constructor(
         )
     }
 
+    /** Whether slot [index], on either chain, is already handed out (iOS 7d3fc478 `isFreshIndexTaken`): a regular one
+     *  as [isFreshRegularIndexTaken]; a quantum one waiting for its first payment, ever handed out (the retired Receive
+     *  pointer), or a send's change still out (audit 2026-12-07-2 L21). */
+    fun isFreshIndexTaken(index: Int, owner: String? = null, except: FreshSlotPurpose? = null): Boolean {
+        if (!isQuantumIndex(index)) return isFreshRegularIndexTaken(index, owner, except)
+        val account = owner ?: getActiveAccount()?.address ?: return false
+        if (freshIndexTaken(index, waitingReceiveIndices(account), handedOutReceiveIndices(account), getReceiveAddressIndex(account), emptyList())) return true
+        return synchronized(spendingIndexAllocationLock) { pendingQuantumChange[account]?.contains(index) == true }
+    }
+
     /** One past the regular chain's end, past every slot already handed out (and [excluding]). */
     fun nextFreshRegularIndex(excluding: Set<Int> = emptySet(), except: FreshSlotPurpose? = null): Int {
         val account = getActiveAccount() ?: return 0
-        return nextFreshIndex(legacyMaxSpendingIndex(account)) { it in excluding || isFreshIndexTaken(it, account.address, except) }
+        return nextFreshIndex(legacyMaxSpendingIndex(account)) { it in excluding || isFreshRegularIndexTaken(it, account.address, except) }
     }
 
     /** A fresh regular slot held for [purpose]: the one it already holds while that is still past
@@ -998,16 +1077,17 @@ class WalletManager @Inject constructor(
         val key = freshHoldKey(account.address, purpose)
         val held = synchronized(freshRegularHolds) { freshRegularHolds[key] }
         if (held != null && held > legacyMaxSpendingIndex(account) && held !in excluding &&
-            !isFreshIndexTaken(held, account.address, except = purpose)
+            !isFreshRegularIndexTaken(held, account.address, except = purpose)
         ) return held
         val index = nextFreshRegularIndex(excluding, except = purpose)
         synchronized(freshRegularHolds) { freshRegularHolds[key] = index }
         return index
     }
 
-    /** [purpose] no longer shows its fresh slot (its screen closed unused). */
-    fun releaseFreshRegularIndex(purpose: FreshSlotPurpose) {
-        val account = getActiveAccount()?.address ?: return
+    /** [purpose] no longer shows its fresh slot (its screen closed unused), for [owner] (the account the hold was taken
+     *  for; the active one when null, iOS 7d3fc478, audit 2026-12-08-2 L15). */
+    fun releaseFreshRegularIndex(purpose: FreshSlotPurpose, owner: String? = null) {
+        val account = owner ?: getActiveAccount()?.address ?: return
         synchronized(freshRegularHolds) { freshRegularHolds.remove(freshHoldKey(account, purpose)) }
     }
 
@@ -1016,25 +1096,85 @@ class WalletManager @Inject constructor(
      * (the active account when null). Slots it passes over that are handed out elsewhere (the
      * Receive QR's pointer, a held slot) are revealed hidden, as receive addresses waiting for
      * their first payment: watched, not listed empty, and never handed out again (iOS e0ecf6ec
-     * `extendRegularChain(to:)`).
+     * `extendRegularChain(to:)`). Every other slot it covers is hidden too, by K, and comes back
+     * on the list once it holds Kaspa (iOS 7d3fc478, audit 2026-12-08-3 L12, 2026-12-08-4 L26).
      */
     fun extendRegularChain(index: Int, owner: String? = null) {
         val account = (if (owner != null) getAccounts().find { it.address == owner } else getActiveAccount()) ?: return
         if (isQuantumIndex(index)) return
         val max = legacyMaxSpendingIndex(account)
         if (index <= max) return
-        val passed = ((max + 1) until index).filter { isFreshIndexTaken(it, account.address) }
+        val covered = ((max + 1) until index).toList()
+        val passed = covered.filter { isFreshRegularIndexTaken(it, account.address) }
         ensureMaxSpendingAddressIndexAtLeast(account.address, index)
-        for (skipped in passed) hideWaitingReceiveAddress(account.address, skipped)
+        hideWaitingReceiveAddresses(account.address, passed)
+        hideAutoHidden(account.address, covered - passed.toSet())
     }
 
-    /** Manage Addresses' Generate (regular, iOS `generateFreshRegularAddress`): a new slot past the
-     *  chain's end and past every slot handed out elsewhere, revealed. Returns its index. */
-    fun generateFreshRegularAddress(): Int? {
-        val account = getActiveAccount() ?: return null
-        val index = nextFreshRegularIndex()
-        extendRegularChain(index, account.address)
+    /** Manage Addresses' Generate (regular, iOS 7d3fc478 `generateFreshRegularAddress`): a new slot past the chain's end
+     *  and past every slot handed out elsewhere, held while it's checked on chain (audit 2026-12-08-2 L16), revealed and
+     *  given out (2026-12-08-3 M14). Null when no account is signed in or the account changed meanwhile (2026-12-08-3
+     *  L11): the other account's chain is never raised to this one's slot. */
+    suspend fun generateFreshRegularAddress(isUsed: suspend (String) -> Boolean?): Int? {
+        val owner = getActiveAccount()?.address ?: return null
+        val index = checkedFreshRegularIndex(FreshSlotPurpose.GENERATE, isUsed = isUsed) ?: return null
+        if (getActiveAccount()?.address != owner) return null
+        extendRegularChain(index, owner)
+        noteIndexHandedOut(index, owner)
         return index
+    }
+
+    /**
+     * A fresh regular slot past the chain's end, held for [purpose] while each candidate is checked on chain
+     * ([isUsed]); used ones are passed over ([passOverUsedFreshSlot]), and one something else took meanwhile, or the
+     * chain grew past, is skipped (iOS 7d3fc478 `checkedFreshRegularIndex`, audit 2026-12-08 M2, 2026-12-08-2 L15/L16).
+     * The hold is let go for the account it was taken for. An unanswered check takes the slot as is. Null when no
+     * account is signed in, or another one is by the time a check answers. Derives, so off the main thread.
+     */
+    suspend fun checkedFreshRegularIndex(
+        purpose: FreshSlotPurpose,
+        excluding: Set<Int> = emptySet(),
+        isUsed: suspend (String) -> Boolean?,
+    ): Int? {
+        val owner = getActiveAccount()?.address ?: return null
+        val passed = excluding.toMutableSet()
+        try {
+            repeat(20) {
+                val index = holdFreshRegularIndex(purpose, passed) ?: return null
+                val address = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { deriveSpendingAddresses(listOf(index))[index] }.getOrNull()
+                } ?: return null
+                val used = isUsed(address) == true
+                if (getActiveAccount()?.address != owner) return null
+                if (used) {
+                    passed += index
+                    passOverUsedFreshSlot(index, owner)
+                    return@repeat
+                }
+                // something took it while it was checked, or the chain grew past it
+                val account = getActiveAccount() ?: return null
+                if (isFreshIndexTaken(index, owner, except = purpose) || index <= legacyMaxSpendingIndex(account)) {
+                    passed += index
+                    return@repeat
+                }
+                return index
+            }
+            return nextFreshRegularIndex(passed)
+        } finally {
+            releaseFreshRegularIndex(purpose, owner)
+        }
+    }
+
+    /** A fresh slot the chain says another device used (iOS 7d3fc478 `passOverUsedFreshSlot`, audit 2026-12-08 L15):
+     *  covered by the chain, so nothing hands it out again, and hidden as waiting (it shows once it holds Kaspa);
+     *  slots it passes that were handed out elsewhere stay waiting too. Only for [owner] while it's the active account
+     *  (audit 2026-12-08-3 L11). */
+    fun passOverUsedFreshSlot(index: Int, owner: String?) {
+        if (owner == null || getActiveAccount()?.address != owner || isQuantumIndex(index)) return
+        val account = getActiveAccount() ?: return
+        val newlyCovered = index > legacyMaxSpendingIndex(account)
+        extendRegularChain(index, owner)
+        if (newlyCovered && getActiveAccount()?.address == owner) hideWaitingReceiveAddress(owner, index)
     }
 
     /**
@@ -1417,6 +1557,9 @@ class WalletManager @Inject constructor(
             editor.remove("receive_index_$variant")
             editor.remove("receive_waiting_$variant")
             editor.remove("receive_handed_out_$variant")
+            // K's own hides and the retired quantum Receive pointer (iOS 7d3fc478)
+            editor.remove("spending_auto_hidden_$variant")
+            editor.remove("receive_retired_quantum_$variant")
             editor.remove(emptyUsedCleanupKey(variant))
             editor.remove("${PREF_MANAGE_ADDRESSES_SNAPSHOT}_$variant")
             editor.remove(addedAtKey(variant))
@@ -1768,6 +1911,12 @@ class WalletManager @Inject constructor(
             .filter { com.kachat.app.util.KaspaNetwork.isSameAccount(it.walletAddress, ofAccount) }
             .map { it.address }
 
+    /** [ofAccount]'s derived-address cache by slot, no derivation (iOS 7d3fc478 `DerivedAddressStore.addresses`). */
+    fun cachedSpendingAddressIndices(ofAccount: String): Map<Int, String> =
+        getAllCachedSpendingAddresses()
+            .filter { com.kachat.app.util.KaspaNetwork.isSameAccount(it.walletAddress, ofAccount) }
+            .associate { it.index to it.address }
+
     private fun cacheSpendingAddresses(walletAddress: String, byIndex: Map<Int, String>) {
         if (byIndex.isEmpty()) return
         val existing = getAllCachedSpendingAddresses()
@@ -1848,7 +1997,8 @@ class WalletManager @Inject constructor(
         nextFreshQuantumIndex(
             maxQuantumAddressIndex(),
             active?.let { pendingQuantumChange[it.address] }.orEmpty(),
-            active?.let { getReceiveAddressIndex(it.address) },
+            // past the retired quantum Receive pointer too (iOS 7d3fc478, audit 2026-12-08-2 L18)
+            active?.let { quantumReceiveFloor(it.address) },
         )
     }
 
@@ -1893,7 +2043,7 @@ class WalletManager @Inject constructor(
         nextFreshQuantumIndex(
             sweepAccountRecord(account)?.let { maxQuantumIndex(it) } ?: -1,
             pendingQuantumChange[account.owner].orEmpty(),
-            getReceiveAddressIndex(account.owner),
+            quantumReceiveFloor(account.owner),
         )
     }
 
@@ -1933,9 +2083,10 @@ class WalletManager @Inject constructor(
         val account = getAccounts().firstOrNull { it.address == walletAddress } ?: getActiveAccount()
         val revealedMax = account?.let { maxQuantumIndex(it) } ?: -1
         val inFlight = pendingQuantumChange[walletAddress].orEmpty()
-        val index = nextFreshQuantumIndex(revealedMax, inFlight, getReceiveAddressIndex(walletAddress))
-        inFlight.filter { it - QUANTUM_INDEX_BASE > revealedMax }
-            .forEach { setSpendingAddressHidden(walletAddress, it, true) }
+        val index = nextFreshQuantumIndex(revealedMax, inFlight, quantumReceiveFloor(walletAddress))
+        // every slot skipped on the way (a send's change still out, the retired Receive pointer) stays hidden until
+        // paid: only the one asked for shows (iOS 7d3fc478, audit 2026-12-07-3 L13)
+        raiseQuantumChainEndHidden(walletAddress, index - QUANTUM_INDEX_BASE - 1)
         ensureMaxQuantumAddressIndexAtLeast(walletAddress, index - QUANTUM_INDEX_BASE)
         setSpendingAddressHidden(walletAddress, index, hidden = false)
         index
@@ -2272,7 +2423,7 @@ class WalletManager @Inject constructor(
      */
     fun pickFreshQuantumChange(account: SpendingSweepAccount): QuantumChangePick? = synchronized(spendingIndexAllocationLock) {
         val revealedMax = sweepAccountRecord(account)?.let { maxQuantumIndex(it) }
-        val index = freshQuantumAllocation(revealedMax, pendingQuantumChange[account.owner].orEmpty(), 1, getReceiveAddressIndex(account.owner))?.single()
+        val index = freshQuantumAllocation(revealedMax, pendingQuantumChange[account.owner].orEmpty(), 1, quantumReceiveFloor(account.owner))?.single()
             ?: return@synchronized null
         val address = deriveSpendingAddresses(listOf(index), account)[index] ?: return@synchronized null
         pendingQuantumChange.getOrPut(account.owner) { HashSet() }.add(index)
@@ -2313,54 +2464,6 @@ class WalletManager @Inject constructor(
         return null
     }
 
-    /**
-     * Receive's fresh quantum-protected slot (iOS cf8b57dd `verifiedFreshQuantumSlot(skippingHandedOut: true,
-     * holdAsChange: false)`): past [owner]'s quantum chain end, every send's change in flight and the Receive pointer,
-     * checked on chain ([verifyFreshQuantumIndex]'s walk). The probe awaits, and meanwhile a payment request or a send's
-     * change may take the slot, so after each probe it's checked again under the allocation lock
-     * ([receiveQuantumSlotTaken]) and the next one probed when it was taken. The one returned is recorded as handed
-     * out this run, so nothing else takes it before the caller makes it the Receive pointer. Slot and address from
-     * [owner]'s own chain, whichever account is active. Null when no such account is saved, it was removed meanwhile,
-     * or the address can't be derived. Never a recycled slot.
-     */
-    suspend fun verifiedFreshReceiveQuantumSlot(owner: String, isUsed: suspend (String) -> Boolean?): Pair<Int, String>? {
-        val account = spendingSweepAccount(owner) ?: return null
-        var atLeast = 0
-        repeat(MAX_USED_FRESH_QUANTUM_SKIPS) {
-            val index = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                firstFreshQuantumSlot(
-                    next = { maxOf(nextFreshQuantumIndex(account), atLeast) },
-                    address = { index -> deriveSpendingAddresses(listOf(index), account)[index] },
-                    isUsed = isUsed,
-                    skip = { index -> skipUsedQuantumSlot(account, index) },
-                )
-            }
-            val address = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                deriveSpendingAddresses(listOf(index), account)[index]
-            } ?: return null
-            val claimed = synchronized(spendingIndexAllocationLock) {
-                if (sweepAccountRecord(account) == null) return null
-                val next = nextFreshQuantumIndex(account)
-                val key = handedOutKey(account.owner, index)
-                if (receiveQuantumSlotTaken(index, next, pendingQuantumChange[account.owner].orEmpty(), key in quantumSlotsHandedOut)) {
-                    atLeast = maxOf(index + 1, next)
-                    false
-                } else {
-                    quantumSlotsHandedOut.add(key)
-                    true
-                }
-            }
-            if (claimed) return index to address
-        }
-        return null
-    }
-
-    /** Whether quantum slot [index] is a send's change still in flight on [owner] (iOS cf8b57dd
-     *  `isFreshChangeInFlight`): Receive never hands it out. */
-    fun isQuantumChangeInFlight(owner: String, index: Int): Boolean = synchronized(spendingIndexAllocationLock) {
-        pendingQuantumChange[owner]?.contains(index) == true
-    }
-
     /** A [pickFreshQuantumChange] pick: the account it was picked under, the slot's public index
      *  and its address. */
     data class QuantumChangePick(val walletAddress: String, val index: Int, val address: String)
@@ -2379,9 +2482,6 @@ class WalletManager @Inject constructor(
     fun finishQuantumChangePick(pick: QuantumChangePick, reveal: Boolean) {
         synchronized(spendingIndexAllocationLock) {
             if (reveal) revealSpendingAddress(pick.walletAddress, pick.index)
-            // A slot it revealed is behind the chain's end by now; one it didn't (no change, a failed send) is free for
-            // the next fresh slot again, Receive's too (iOS cf8b57dd `releaseFreshChange`)
-            quantumSlotsHandedOut.remove(handedOutKey(pick.walletAddress, pick.index))
             pendingQuantumChange[pick.walletAddress]?.let { picks ->
                 picks.remove(pick.index)
                 if (picks.isEmpty()) pendingQuantumChange.remove(pick.walletAddress)
@@ -2409,14 +2509,17 @@ class WalletManager @Inject constructor(
             val (record, revealed) = spendingReveal(stored, before, index) ?: return@synchronized null
             val newlyRevealed = stored != null && isNewlyRevealed(stored, index)
             if (record != stored) saveAccounts(accounts.map { if (it.address == owner) record else it })
-            revealHidden(revealed, index, shown, newlyRevealed, wasHidden = index in before)
+            revealHidden(revealed, index, shown, newlyRevealed, wasHidden = index in before) to (revealed - before - index)
         } ?: return@synchronized false
-        val (hidden, waits) = result
+        val (hidden, waits) = result.first
         setSpendingAddressesHidden(owner, hidden)
         if (waits) {
             noteWaitingReceive(owner, index)
             noteFreshHandedOut(owner, listOf(index))
         }
+        // the slots it newly covered: one handed out elsewhere waits for its payment, the rest are hidden by K and come
+        // back once paid (iOS 7d3fc478, audit 2026-12-08-4 L25, L26)
+        hideCoveredSlots(owner, result.second)
         true
     }
 
@@ -2441,7 +2544,8 @@ class WalletManager @Inject constructor(
         val inFlight = pendingQuantumChange[account.owner].orEmpty()
         // past any slot a send in flight picked for its change, too - kept hidden as the bound
         // passes it, as a reveal past it would; its send lists it if it goes through
-        val indices = freshQuantumAllocation(revealedMax, inFlight, count, getReceiveAddressIndex(account.owner)) ?: return@synchronized emptyList()
+        // past the retired quantum Receive pointer too (iOS 7d3fc478, audit 2026-12-08-3 L14)
+        val indices = freshQuantumAllocation(revealedMax, inFlight, count, quantumReceiveFloor(account.owner)) ?: return@synchronized emptyList()
         val derived = try { account.derive(indices) } catch (e: Exception) { return@synchronized emptyList() }
         val result = indices.map { index -> index to (derived[index] ?: return@synchronized emptyList()) }
         indices.forEach { quantumSlotsHandedOut.add(handedOutKey(account.owner, it)) }
@@ -2465,7 +2569,7 @@ class WalletManager @Inject constructor(
      */
     fun nextFreshSpendingAddress(account: SpendingSweepAccount): String? {
         val index = synchronized(spendingIndexAllocationLock) {
-            freshQuantumAllocation(sweepAccountRecord(account)?.let { maxQuantumIndex(it) }, pendingQuantumChange[account.owner].orEmpty(), 1, getReceiveAddressIndex(account.owner))?.single()
+            freshQuantumAllocation(sweepAccountRecord(account)?.let { maxQuantumIndex(it) }, pendingQuantumChange[account.owner].orEmpty(), 1, quantumReceiveFloor(account.owner))?.single()
         } ?: return null
         return deriveSpendingAddresses(listOf(index), account)[index]
     }

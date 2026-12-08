@@ -44,18 +44,22 @@ class GiftRequestGiftsTest {
 
     @Test
     fun `a payment spends one of this account's addresses and pays them, oldest first`() {
+        // block times past 2010: an earlier one is a missing time (iOS 7d3fc478, audit 2026-12-07-2 M5)
+        val t = 1_700_000_000_000L
         val history = listOf(
-            tx("late", "kaspa:minetoo", asker, 2_000, 300L),
-            tx("early", "kaspa:mine", asker, 1_000, 100L),
-            tx("theirs", "kaspa:someone", asker, 9_000, 50L),
-            tx("pending", "kaspa:mine", asker, 9_000, 60L, accepted = false),
+            tx("late", "kaspa:minetoo", asker, 2_000, t + 300L),
+            tx("early", "kaspa:mine", asker, 1_000, t + 100L),
+            tx("theirs", "kaspa:someone", asker, 9_000, t + 50L),
+            tx("pending", "kaspa:mine", asker, 9_000, t + 60L, accepted = false),
             tx("noTime", "kaspa:mine", asker, 9_000, null),
-            tx("elsewhere", "kaspa:mine", "kaspa:other", 9_000, 70L),
-            tx("counted", "kaspa:mine", asker, 9_000, 80L),
+            tx("elsewhere", "kaspa:mine", "kaspa:other", 9_000, t + 70L),
+            tx("counted", "kaspa:mine", asker, 9_000, t + 80L),
         )
-        val payments = GiftRequestGifts.payments(history, asker, mine, used = setOf("counted"))
-        assertEquals(listOf("early", "late"), payments.map { it.txId })
+        // one not in a block yet is dated now, not dropped (iOS 7d3fc478, audit 2026-12-07-2 M5)
+        val payments = GiftRequestGifts.payments(history, asker, mine, used = setOf("counted"), now = t + 1_000L)
+        assertEquals(listOf("early", "late", "notime"), payments.map { it.txId })
         assertEquals(1_000L, payments.first().sompi)
+        assertEquals(t + 1_000L, payments.last().atMs)
     }
 
     @Test

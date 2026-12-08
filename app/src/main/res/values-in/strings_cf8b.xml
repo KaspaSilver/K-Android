@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Trestly closed (iOS cf8b57dd, 2026-12-07): kUSDT left K. -->
-<resources>
-    <string name="cf8b_regular_address_hint">Alamat Kaspa biasa.</string>
-    <string name="cf8b_notif_empty_all">Saat seseorang menyukai, membalas, atau membagikan postinganmu, atau Kaspa masuk ke dompetmu, itu muncul di sini.</string>
-</resources>

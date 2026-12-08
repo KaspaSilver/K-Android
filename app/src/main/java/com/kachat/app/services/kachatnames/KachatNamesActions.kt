@@ -810,7 +810,7 @@ class KachatNamesActions @Inject constructor(
         // (iOS 1652437). The fee itself comes from the send below, a zero-amount self-send whose
         // change is everything less the real fee, so no fixed allowance is ever given away.
         val plain = service.unreservedUtxos(utxos)
-            .filter { it.entry.covenantId == null && it.entry.blockDaaScore > 0 && !it.entry.isCoinbase }
+            .filter { it.entry.covenantId == null && !it.entry.fromRest && it.entry.blockDaaScore > 0 && !it.entry.isCoinbase }
             .sortedByDescending { it.entry.amount }
             .take(com.kachat.app.util.KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION)
         val total = plain.sumOf { it.entry.amount }

@@ -131,9 +131,15 @@ internal object InviteText {
     /** "0.2 KAS": what each one gives. */
     val given: String get() = WaitingPeriodText.amount(InviteContracts.GIVEN_SOMPI)
 
-    /** One invite made, in a line. */
-    fun line(item: InviteManager.Made, state: KaspaGiftState, now: Long = System.currentTimeMillis()): String = when (state) {
-        KaspaGiftState.Unknown -> tr(R.string.indexer_status_checking)
+    /** One invite made, in a line. [noNode]: no Kaspa node answers, said instead of "Checking…" (iOS 7d3fc478
+     *  `NodeAnswerWatch.checking`, audit 2026-12-08-2 L23). */
+    fun line(
+        item: InviteManager.Made,
+        state: KaspaGiftState,
+        now: Long = System.currentTimeMillis(),
+        noNode: Boolean = com.kachat.app.services.NodeAnswerWatch.noNode.value,
+    ): String = when (state) {
+        KaspaGiftState.Unknown -> com.kachat.app.services.NodeAnswerWatch.checking(noNode)
         KaspaGiftState.Empty -> tr(R.string.covuibb_on_its_way)
         is KaspaGiftState.Waiting -> {
             val ends = InviteRules.backToPotAt(item.createdAt, InviteContracts.current.linkBack)
@@ -163,6 +169,12 @@ fun InviteBesideTitle(
     val ownsAny by names.model.ownsAny.collectAsState()
     var isShown by remember { mutableStateOf(false) }
     val shows = showsInvite && ownsAny
+    // an invite of yours opened, tapped with no opener's chat to show: Invites, which lists it (iOS 7d3fc478 `InvitesRoute`,
+    // audit 2026-12-07-4 L4)
+    val invitesAsked by com.kachat.app.services.covenants.InvitesRoute.pending.collectAsState()
+    LaunchedEffect(invitesAsked) {
+        if (invitesAsked && com.kachat.app.services.covenants.InvitesRoute.pending.compareAndSet(true, false)) isShown = true
+    }
     // read ahead while Invite shows, so Invites opens with its numbers (iOS cbf88b2d `.task { refreshIfStale() }`, owner
     // 2026-12-06): at most every two minutes
     LaunchedEffect(shows) {
@@ -236,6 +248,8 @@ private fun InviteChatsLabel(isEnvelopeOnly: Boolean, onClick: () -> Unit) {
 @Composable
 private fun InvitesSheet(walletViewModel: WalletViewModel, onDismissed: () -> Unit, viewModel: InviteViewModel = hiltViewModel()) {
     val isMaking by viewModel.manager.isMaking.collectAsState()
+    // an invite being made: a route waits for it (iOS 7612c310, audit 2026-12-08-6 M10)
+    com.kachat.app.ui.HoldsRoutes(isMaking)
     IosFullSheet(onDismissed = onDismissed, swipeToDismiss = !isMaking) { close ->
         InvitesScreen(walletViewModel, onClose = close)
     }
@@ -375,6 +389,8 @@ internal fun InvitesScreen(walletViewModel: WalletViewModel, onClose: () -> Unit
 
     shown?.let { address ->
         val working by manager.working.collectAsState()
+        // its Take It Back under way: a route waits for it (iOS 7612c310, audit 2026-12-08-6 M10)
+        com.kachat.app.ui.HoldsRoutes(address in working)
         IosFullSheet(onDismissed = { shown = null }, swipeToDismiss = address !in working, qrScreen = true) { close ->
             InviteDetail(address, manager, walletViewModel, onClose = close)
         }
@@ -408,6 +424,9 @@ internal fun InvitesScreen(walletViewModel: WalletViewModel, onClose: () -> Unit
 @Composable
 private fun readyLine(isLoaded: Boolean, hasUsername: Boolean, savedCount: Int, nextDate: Long?): String {
     val what = stringResource(R.string.invui7e_each_gives, InviteText.given)
+    // not read yet because no node answers: said so, never "…" for the whole outage (iOS 7d3fc478, audit 2026-12-08-2 L23)
+    val noNode by com.kachat.app.services.NodeAnswerWatch.noNode.collectAsState()
+    if (!isLoaded && noNode) return what + "\n" + stringResource(R.string.a7dchat2_no_node_answered)
     return when (InviteRules.readyMore(isLoaded, hasUsername, savedCount, nextDate)) {
         InviteRules.ReadyMore.NOTHING -> what
         InviteRules.ReadyMore.OWN_A_USERNAME -> what + "\n" + stringResource(R.string.invui7e_own_a_username)
@@ -493,8 +512,10 @@ private fun InviteRow(item: InviteManager.Made, state: KaspaGiftState, onClick: 
         Box(Modifier.size(44.dp).background(tint.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(state.inviteIcon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
         }
+        // read here, so "Checking…" turns to no node answered (and back) as it happens (audit 2026-12-08-2 L23)
+        val noNode by com.kachat.app.services.NodeAnswerWatch.noNode.collectAsState()
         Text(
-            InviteText.line(item, state), color = colors.textPrimary, fontSize = 15.sp,
+            InviteText.line(item, state, noNode = noNode), color = colors.textPrimary, fontSize = 15.sp,
             modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
         )
         Text(rowDay(item.createdAt), color = colors.textSecondary, fontSize = 12.sp)
@@ -601,7 +622,9 @@ private fun InviteDetail(address: String, manager: InviteManager, walletViewMode
                                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                             )
                         }
-                        Text(InviteText.line(item, state), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+                        // no node answering said so, as it happens (iOS 7d3fc478, audit 2026-12-08-2 L23)
+                        val noNode by com.kachat.app.services.NodeAnswerWatch.noNode.collectAsState()
+                        Text(InviteText.line(item, state, noNode = noNode), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
                     }
                     link?.takeIf { !state.isOver }?.let { own ->
                         GiftLinkQr(remember(own) { own.url }, stringResource(R.string.inv7e_invite_link), stringResource(R.string.invui7e_qr_note))
@@ -744,8 +767,10 @@ internal fun InviteOpenContent(
         openChatInKaChat(context, inviterAddress)
     }
 
+    // "Checking…", or that no Kaspa node answers (iOS 7d3fc478 `NodeAnswerWatch.checking`, audit 2026-12-08-2 L23)
+    val noNode by com.kachat.app.services.NodeAnswerWatch.noNode.collectAsState()
     val line = when (state) {
-        KaspaGiftState.Unknown -> stringResource(R.string.indexer_status_checking)
+        KaspaGiftState.Unknown -> stringResource(if (noNode) R.string.a7dchat2_no_node_answered else R.string.indexer_status_checking)
         KaspaGiftState.Empty -> stringResource(R.string.invui7e_still_on_its_way)
         is KaspaGiftState.Waiting -> when {
             isOwn -> stringResource(R.string.inv7e_own_invite)

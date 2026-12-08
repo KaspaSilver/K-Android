@@ -54,7 +54,8 @@ class GiftRequest1e8aTest {
         transactionId = id,
         inputsOrNull = listOf(TransactionInput("p", 0, from, 10_000L, script)),
         outputs = emptyList(),
-        blockTime = 5_000L,
+        // past 2010: an earlier one reads as not in a block yet, dated now (iOS 7d3fc478, audit 2026-12-07-2 M5)
+        blockTime = 1_700_000_005_000L,
         payload = id,
         isAccepted = accepted,
     )
@@ -78,7 +79,7 @@ class GiftRequest1e8aTest {
         )
         assertEquals(listOf("a"), found?.map { it.id })
         assertEquals("kaspatest:asker-a", found?.single()?.address)
-        assertEquals(5_000L, found?.single()?.at)
+        assertEquals(1_700_000_005_000L, found?.single()?.at)
         // the owner's own note is never a request
         val own = GiftRequestManager.requestsIn(listOf(ask("b")), pot, owner, emptySet(), emptySet()) { GiftRequestNote(a = owner, m = "", d = "") }
         assertEquals(emptyList<GiftRequestManager.Request>(), own)

@@ -25,6 +25,7 @@ import com.kachat.app.services.WalletManager
 import com.kachat.app.util.MessageReaction
 import com.kachat.app.util.MessageReply
 import com.kachat.app.util.KaspaMass
+import com.kachat.app.util.FeeSpeed
 import com.kachat.app.util.MessageProtocol
 import com.kachat.app.util.VoiceMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -357,9 +358,34 @@ class BroadcastViewModel @Inject constructor(
 
     // Rooms the app uses as machinery (the chess arena) are never chats: out of the list, the
     // unread counts and every room summary (iOS BroadcastService.serviceChannels).
+    // Every machinery room, not only the arena: one joined by an older build never lists, and is left (iOS 7d3fc478,
+    // audit 2026-12-07-4 L24).
     val joinedChannels: StateFlow<List<BroadcastChannelEntity>> = broadcastRepository.getJoinedChannels()
-        .map { channels -> channels.filter { it.channelName !in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS } }
+        .map { channels ->
+            leaveStrayMachineryRooms(channels.map { it.channelName })
+            channels.filter { !com.kachat.app.models.FeaturedBroadcastChannels.isReservedRoom(it.channelName) }
+        }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** The chess bots' or the arcade's room joined by a name or link before they were refused: left once (iOS 7d3fc478,
+     *  audit 2026-12-07-4 L24). The arena stays. */
+    private fun leaveStrayMachineryRooms(joined: List<String>) {
+        val strays = com.kachat.app.models.FeaturedBroadcastChannels.strayMachineryRooms(joined)
+            .filter { synchronized(strayRoomsLeft) { strayRoomsLeft.add(it) } }
+        if (strays.isEmpty()) return
+        viewModelScope.launch {
+            for (name in strays) {
+                try {
+                    // its record only: a stamp in flight there keeps its row (iOS 7612c310, audit 2026-12-08-6 L41)
+                    broadcastRepository.leaveChannel(name, keepRows = true)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("BroadcastViewModel", "Leaving the machinery room $name failed", e)
+                }
+            }
+        }
+    }
 
     /**
      * Each joined room's newest message and unread count, for the Public Chats list: the one
@@ -621,7 +647,15 @@ class BroadcastViewModel @Inject constructor(
         // (audit 2026-11-25 C2).
         val name = com.kachat.app.services.publicchats.PublicChatLink.normalizeAndValidateChannel(rawName)
         if (name == null) {
-            onError(appContext.getString(com.kachat.app.R.string.pc_channel_name_rules, MessageProtocol.MAX_BROADCAST_CHANNEL_NAME_LENGTH))
+            // what's wrong, said as it is (iOS 7d3fc478, audit 2026-12-07-2 L24, L27)
+            val bare = MessageProtocol.normalizeChannelName(rawName.trim().trimStart('#'))
+            onError(
+                if (com.kachat.app.services.publicchats.PublicChatLink.isReservedRoom(bare)) {
+                    appContext.getString(com.kachat.app.R.string.a7db72_room_name_reserved)
+                } else {
+                    appContext.getString(com.kachat.app.R.string.a7db72_room_name_rules, MessageProtocol.MAX_BROADCAST_CHANNEL_NAME_LENGTH)
+                },
+            )
             return
         }
         viewModelScope.launch {
@@ -1131,13 +1165,16 @@ class BroadcastViewModel @Inject constructor(
         content: String,
         isVoice: Boolean = false,
         failurePrefix: String = "Failed to send",
+        /** The speed picked in the fee panel (iOS 7d3fc478 `feeScale`): the network's rate times it, priced from the
+         *  message it builds (audit 2026-12-08 M6). A typed text fee wins over it. */
+        feeScale: Double = 1.0,
     ) {
         if (content.isBlank()) return
         if (!isVoice && _sendBroadcastState.value.status == SendBroadcastStatus.SENDING) return
         val reply = _replyingTo.value
-        // A voice note never takes the fee override, one part or many, and leaves it for the next
-        // text (iOS sends voice without `feeOverride`).
-        val feeRate = if (isVoice) null else _feeRateOverride.value
+        // A voice note never takes the typed fee, one part or many, and leaves it for the next
+        // text (iOS sends voice without `feeOverride`); it goes at its own speed.
+        val feeRate = if (isVoice) FeeSpeed.rate(feeScale) else (_feeRateOverride.value ?: FeeSpeed.rate(feeScale))
         if (!isVoice) _feeRateOverride.value = null
         val payload = if (reply != null) {
             // The quote iOS builds (`MessageReplyCodec.previewText`): a reply's own text, and a
@@ -1284,18 +1321,19 @@ class BroadcastViewModel @Inject constructor(
 
     /** The button once there's a preview: sends the note as it was encoded (iOS 5d533a44 `sendRecording`). The upload
      *  and the send outlive the room (see [BroadcastRepository.sendScope]). */
-    fun sendVoiceRecording(channelName: String) {
+    fun sendVoiceRecording(channelName: String, feeScale: Double = 1.0) {
         val ready = voiceNote.take() ?: return
         _nextcloudVoiceRequested.value = false
+        // the speed picked in the fee panel (iOS 7d3fc478 `voiceFeeScale`)
         when (ready) {
-            is VoiceNoteComposer.Ready.Nextcloud -> sendVoiceMessage(channelName, ready.file, viaNextcloud = true)
+            is VoiceNoteComposer.Ready.Nextcloud -> sendVoiceMessage(channelName, ready.file, viaNextcloud = true, feeScale = feeScale)
             is VoiceNoteComposer.Ready.OnChain -> broadcastRepository.sendScope.launch {
                 if (ready.parts.isEmpty()) {
                     // iOS's encoder throws for this (WebMOpusEncodingError.noSamples), word for word.
                     showFailureToast("Failed to send voice message", IllegalStateException(appContext.getString(com.kachat.app.R.string.misc09c_no_audio_samples)))
                     return@launch
                 }
-                sendVoiceNote(channelName, ready.parts)
+                sendVoiceNote(channelName, ready.parts, feeScale)
             }
         }
     }
@@ -1305,10 +1343,11 @@ class BroadcastViewModel @Inject constructor(
      * parts, one transaction each (2:50 at most) - no reply, and the reply being written is
      * dropped once they show; one part, an ordinary voice message as before.
      */
-    private suspend fun sendVoiceNote(channelName: String, parts: List<ByteArray>) {
+    private suspend fun sendVoiceNote(channelName: String, parts: List<ByteArray>, feeScale: Double = 1.0) {
         if (parts.size == 1) {
             try {
-                sendOnChainVoice(channelName, parts[0])
+                // a single note at its speed too (iOS 7d3fc478, audit 2026-12-08-5 L12)
+                sendOnChainVoice(channelName, parts[0], feeScale)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1318,7 +1357,7 @@ class BroadcastViewModel @Inject constructor(
             return
         }
         try {
-            broadcastRepository.sendVoiceParts(channelName, parts) {
+            broadcastRepository.sendVoiceParts(channelName, parts, feeRateOverride = FeeSpeed.rate(feeScale)) {
                 // A part is never a reply, and the next message isn't one either.
                 _replyingTo.value = null
             }
@@ -1332,7 +1371,7 @@ class BroadcastViewModel @Inject constructor(
 
     /** One voice note on chain, as iOS `sendPublicChatAudio` writes it: [BroadcastMediaFileEnvelope]'s
      *  field order, "voice.webm", the file base64'd in a data URL. */
-    private fun sendOnChainVoice(channelName: String, bytes: ByteArray) {
+    private fun sendOnChainVoice(channelName: String, bytes: ByteArray, feeScale: Double = 1.0) {
         val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         val json = com.kachat.app.util.BroadcastMediaFileEnvelope.json(
             name = "voice.webm",
@@ -1340,7 +1379,7 @@ class BroadcastViewModel @Inject constructor(
             mimeType = "audio/webm",
             dataUrlContent = "data:audio/webm;base64,$base64",
         )
-        sendBroadcast(channelName, json, isVoice = true, failurePrefix = "Failed to send voice message")
+        sendBroadcast(channelName, json, isVoice = true, failurePrefix = "Failed to send voice message", feeScale = feeScale)
     }
 
     /** Retry on a long voice note's bubble: only its failed parts, in order (iOS 1b15521
@@ -1376,7 +1415,7 @@ class BroadcastViewModel @Inject constructor(
      *  normal [sendBroadcast] pipeline; any upload/share failure falls back to the embedded
      *  on-chain audio envelope below, with a toast so the sender knows. Mirrors ChatViewModel's
      *  1:1/group Nextcloud voice gates exactly. */
-    private fun sendVoiceMessage(channelName: String, file: java.io.File, viaNextcloud: Boolean) {
+    private fun sendVoiceMessage(channelName: String, file: java.io.File, viaNextcloud: Boolean, feeScale: Double = 1.0) {
         // The upload and the send both outlive the room (see [BroadcastRepository.sendScope]).
         broadcastRepository.sendScope.launch {
             try {
@@ -1392,8 +1431,9 @@ class BroadcastViewModel @Inject constructor(
                         }
                         // The recorder already names files voice_<timestamp>.<ext> — keep that name.
                         val url = nextcloudService.uploadMediaAndShare(bytes, file.name, mimeType)
-                        // A voice note: never dropped because a text send is still going out.
-                        sendBroadcast(channelName, url, isVoice = true, failurePrefix = "Failed to send voice message")
+                        // A voice note: never dropped because a text send is still going out. The link at the note's
+                        // speed; the on-chain fallback below at Normal (iOS 7d3fc478, audit 2026-12-08-2 L1).
+                        sendBroadcast(channelName, url, isVoice = true, failurePrefix = "Failed to send voice message", feeScale = feeScale)
                         // Warm the preview cache in the background so the sender's own bubble
                         // renders the audio attachment card immediately instead of after its
                         // LinkPreviewCard's lazy fetch round-trips.
@@ -1481,6 +1521,9 @@ class BroadcastViewModel @Inject constructor(
     }
 
     companion object {
+        /** Machinery rooms already left this process ([leaveStrayMachineryRooms]): each view model of this kind asks once. */
+        private val strayRoomsLeft = HashSet<String>()
+
         /** Rough on-chain payload size of a Nextcloud share link — the message is just the URL.
          *  Same figure as ChatViewModel's identically-named constant. */
         private const val NEXTCLOUD_LINK_PREVIEW_BYTES = 100

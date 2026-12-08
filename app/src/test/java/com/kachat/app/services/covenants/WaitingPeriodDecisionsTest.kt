@@ -24,7 +24,8 @@ class WaitingPeriodDecisionsTest {
     private val friend = KaspaAddress.encode("kaspa", 0x00, bytes(0x44))
     private val rule = chain[0]
     private val after = chain[1]
-    private val started = 1_000_000_000_000L
+    // past GiftRequestChat.EPOCH_FLOOR_MS: an earlier block time reads as none (iOS 7612c310, audit 2026-12-08-6 M8)
+    private val started = 1_700_000_000_000L
     private val hold = WaitingPeriodHold(
         txId = txId(0xaa), wait = 600, index = 0, address = rule.holdAddress(friend)!!, to = friend, sompi = 5 * KAS, startedAt = started,
         isUnsure = true, spent = listOf("${txId(1)}:0"),
@@ -102,10 +103,12 @@ class WaitingPeriodDecisionsTest {
     fun `sent or cancelled, only the accepted spend says`() {
         val now = started + 5 * MINUTE
         val arrived = transaction(hold.txId, pays = listOf(hold.address to 5 * KAS))
-        fun spend(to: String, isAccepted: Boolean? = true) =
-            transaction(txId(0xbb), listOf(Spent(hold.txId, 0, hold.address)), listOf(to to 4 * KAS), at = 42L, isAccepted = isAccepted)
-        assertEquals(Fate.Ended(WaitingPeriodHold.End.SENT, txId(0xbb), 42L), WaitingPeriodDecisions.settle(hold, listOf(spend(friend), arrived), now))
-        assertEquals(Fate.Ended(WaitingPeriodHold.End.CANCELLED, txId(0xbb), 42L), WaitingPeriodDecisions.settle(hold, listOf(spend(after.address), arrived), now))
+        fun spend(to: String, isAccepted: Boolean? = true, at: Long? = started + 42L) =
+            transaction(txId(0xbb), listOf(Spent(hold.txId, 0, hold.address)), listOf(to to 4 * KAS), at = at, isAccepted = isAccepted)
+        assertEquals(Fate.Ended(WaitingPeriodHold.End.SENT, txId(0xbb), started + 42L), WaitingPeriodDecisions.settle(hold, listOf(spend(friend), arrived), now))
+        assertEquals(Fate.Ended(WaitingPeriodHold.End.CANCELLED, txId(0xbb), started + 42L), WaitingPeriodDecisions.settle(hold, listOf(spend(after.address), arrived), now))
+        // a 0 block time is now, never 1970 (iOS 7612c310, audit 2026-12-08-6 M8)
+        assertEquals(Fate.Ended(WaitingPeriodHold.End.SENT, txId(0xbb), now), WaitingPeriodDecisions.settle(hold, listOf(spend(friend, at = 0L), arrived), now))
         assertEquals(Fate.Unknown, WaitingPeriodDecisions.settle(hold, listOf(spend(friend, isAccepted = false), arrived), now))
         // another coin on the same address: the same person paid again
         val other = transaction(txId(0xbc), listOf(Spent(txId(0xcc), 0, hold.address)), listOf(friend to KAS))
@@ -139,6 +142,9 @@ class WaitingPeriodDecisionsTest {
         // one the network never accepted says nothing at all
         val refused = WaitingPeriodDecisions.read(rule, listOf(start("kmr:1:hold:$friend").copy(isAccepted = false)), emptySet(), started)
         assertTrue(refused.spent.isEmpty() && refused.holds.isEmpty())
+        // a 0 block time is dated when it's found, never 1970: a hold that read as already over never warned (M8)
+        val unblocked = WaitingPeriodDecisions.read(rule, listOf(start("kmr:1:hold:$friend").copy(blockTime = 0L)), emptySet(), now = started + DAY)
+        assertEquals(started + DAY, unblocked.holds.single().startedAt)
     }
 
     @Test

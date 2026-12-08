@@ -212,7 +212,8 @@ class GiftRequestPot private constructor(
 
         /** A coin a request can use: ordinary, and able to pay one. */
         fun takesRequests(coin: UtxoEntry): Boolean =
-            coin.utxoEntry.covenantId.isNullOrEmpty() && coin.utxoEntry.amount >= LEAST + MAX_FEE
+            // not a REST-read coin either (iOS 7d3fc478 `isPlainSpendable`, audit 2026-12-07-4 L2)
+            coin.utxoEntry.isPlainSpendable && coin.utxoEntry.amount >= LEAST + MAX_FEE
 
         /** Which way a spend with this tag went; null for neither. */
         fun entry(tag: ByteArray): Entry? = Entry.entries.firstOrNull { it.tag.contentEquals(tag) }

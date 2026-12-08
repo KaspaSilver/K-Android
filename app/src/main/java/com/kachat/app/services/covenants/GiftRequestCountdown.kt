@@ -58,6 +58,14 @@ class GiftRequestCountdown @Inject constructor(
     /** The asker's row in the owner's chat ([GiftRequestChat.askId], iOS cbf88b2d). */
     val rowId: StateFlow<String?> = _rowId.asStateFlow()
 
+    /** Its row settled elsewhere (found to have gone, or let go): the countdown no longer speaks for it, so a countdown
+     *  phase never shows over a late result (iOS 7d3fc478 `settled`, audit 2026-12-08-5 L19). */
+    fun settled(row: String) {
+        if (_rowId.value != row) return
+        _phase.value = null
+        _rowId.value = null
+    }
+
     /** A prepared request on its way, counted down from [turnAt]: false when one is already going (audit 2026-12-06 L5). */
     fun start(request: GiftRequestAsker.Prepared, turnAt: Long? = null): Boolean {
         // Its first state before it starts on the asker's thread, so the sender's first answer (onWait) isn't overwritten

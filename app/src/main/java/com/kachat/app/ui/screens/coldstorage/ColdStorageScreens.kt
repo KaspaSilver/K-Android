@@ -768,8 +768,11 @@ fun ColdStorageDetailScreen(
     // while the signed transaction is going out.
     sendFromRow?.let { row ->
         var isSending by remember { mutableStateOf(false) }
+        // however it closes (Done, Cancel, or a route after Sent, which never calls onDismissed), the balances are read
+        // again (iOS 7612c310, audit 2026-12-08-6 L39)
+        DisposableEffect(Unit) { onDispose { viewModel.refreshAddressesSoonAfterSend(accountId) } }
         IosFullSheet(
-            onDismissed = { sendFromRow = null; viewModel.refreshAddressesSoonAfterSend(accountId) },
+            onDismissed = { sendFromRow = null },
             swipeToDismiss = !isSending,
         ) { close ->
             ColdSendFlow(
@@ -1726,8 +1729,12 @@ private fun ColdSendFlow(
     var isBroadcasting by remember { mutableStateOf(false) }
     var broadcastError by remember { mutableStateOf<String?>(null) }
     var broadcastOutcomeUnknown by remember { mutableStateOf(false) }
-    // the presenting sheet refuses a swipe down while the signed transaction goes out
-    LaunchedEffect(isBroadcasting) { onSendingChange(isBroadcasting) }
+    // the presenting sheet refuses a swipe down while the signed transaction goes out, and while the KasSigner signs it (its
+    // QR shown, its reply scanned, the signed one waiting to go): never swiped or routed away then, so the unsigned
+    // transaction isn't lost mid-signing (iOS 7612c310 `isMidSigning`, audit 2026-12-08-6 L39)
+    val isMidSigning = screen is ColdSendScreen.Qr || screen is ColdSendScreen.Signed
+    LaunchedEffect(isBroadcasting, isMidSigning) { onSendingChange(isBroadcasting || isMidSigning) }
+    com.kachat.app.ui.HoldsRoutes(isMidSigning)
     var sentTransaction by remember { mutableStateOf<SentTransaction?>(null) }
     /** Sending from a KasSigner quantum-resistant (KCC-3) address: every coin goes, the change (or
      *  a compound) goes to another quantum address, and the request is KSPT 0x06 (iOS 961fc05a). */
@@ -2736,12 +2743,15 @@ fun ColdStorageTxHistoryScreen(
     // account's card for this address (iOS b49a021d, owner 2026-11-27), as on Manage Addresses.
     if (showCompoundFlow) {
         var isSending by remember { mutableStateOf(false) }
-        IosFullSheet(
-            onDismissed = {
-                showCompoundFlow = false
+        // however it closes, a route after Sent included, the address is read again (iOS 7612c310, audit 2026-12-08-6 L39)
+        DisposableEffect(Unit) {
+            onDispose {
                 viewModel.loadTxHistory(address, multisigWallet)
                 viewModel.loadUtxos(address)
-            },
+            }
+        }
+        IosFullSheet(
+            onDismissed = { showCompoundFlow = false },
             swipeToDismiss = !isSending,
         ) { close ->
             ColdSendFlow(
@@ -3212,7 +3222,8 @@ private fun ColdUtxoListEmptyRow(loadError: String?, retry: () -> Unit) {
 
 /**
  * A Cold Storage address's receive page (iOS 3d126db `ColdStorageAddressQRView`) on the shared
- * receive screen, Kaspa only: its name and balance and the cold-storage note.
+ * receive screen, Kaspa only: its name and balance, the cold-storage note, and that kUSDT can't
+ * be received here.
  */
 @Composable
 private fun ColdStorageReceivePage(
@@ -3230,8 +3241,10 @@ private fun ColdStorageReceivePage(
             addressLabel = label,
             balanceLine = balanceSompi?.let { KaspaUnit.groupedAmount(it) } ?: "-- ${KaspaUnit.symbol}",
             privacyNote = ReceiveNote(ReceiveNote.Kind.INFO, tr(R.string.kp_receive_note_cold_storage)),
-            // Kaspa only; its "Don't send kUSDT here" left with kUSDT (iOS cf8b57dd)
-            notes = listOf(ReceiveNotes.kaspaOnly()),
+            notes = listOf(
+                ReceiveNotes.kaspaOnly(),
+                ReceiveNote(ReceiveNote.Kind.WARNING, tr(R.string.kp_receive_note_no_kusdt_cold_storage)),
+            ),
             icon = { KaspaLogoIcon() },
         )
     }

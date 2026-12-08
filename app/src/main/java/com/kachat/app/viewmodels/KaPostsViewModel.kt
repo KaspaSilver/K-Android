@@ -78,6 +78,8 @@ class KaPostsViewModel @Inject constructor(
     private val bookmarkStore: com.kachat.app.services.KaPostsBookmarkStore,
     /** Reposts made here, per account: the indexer doesn't say who reposted (iOS f954738). */
     private val repostStore: com.kachat.app.services.KaPostsRepostStore,
+    /** kUSDT balances for the tip chooser (iOS f954738 `KaPostTipFlow`). */
+    private val tokenWallet: com.kachat.app.services.tokens.TokenWallet,
     /** Tips go through the chat payment path (iOS 148a5331 `ChatService.sendPayment(tip:)`). */
     private val tipSender: com.kachat.app.services.KaPostTipSender,
     /** A self-follow checked on chain before an unfollow of it is paid for (audit L9). */
@@ -161,7 +163,23 @@ class KaPostsViewModel @Inject constructor(
     suspend fun fetchTippers(postId: String, before: String? = null): com.kachat.app.services.KPage<com.kachat.app.services.KTip> =
         kaPostsService.fetchTippersPage(postId, before = before)
 
-    // Tip In's kUSDT balance (refreshKusdtIfStale, kusdtBalanceText) left with kUSDT (iOS cf8b57dd).
+    /** Tip In's chooser shows the kUSDT balance: refreshed when it's old (iOS f954738
+     *  `KaPostTipFlow` runs `tokens.refreshIfStale()`). */
+    suspend fun refreshKusdtIfStale() {
+        try {
+            tokenWallet.refreshIfStale()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "kUSDT balance refresh failed", e)
+        }
+    }
+
+    /** "125.50 kUSDT" across this account's addresses, or null while it isn't known. */
+    fun kusdtBalanceText(): String? =
+        tokenWallet.balance(com.kachat.app.services.tokens.WalletToken.KUSDT)?.let {
+            com.kachat.app.services.tokens.TokenAmount.amount(it, com.kachat.app.services.tokens.WalletToken.KUSDT)
+        }
 
     // MARK: - Scheduled posts (KAPOSTS_INDEXER.md section 5.10)
 
@@ -2499,7 +2517,29 @@ class KaPostsViewModel @Inject constructor(
 
     // MARK: - Posting (optimistic insert + 5s undo, then on-chain submit)
 
+    /** The speed the post composer's fee panel picked (owner, 2026-12-08, iOS 7d3fc478 `postFeeScale`), taken by the
+     *  next post, thread, poll, quote or reply it sends; the composer puts it back to Normal when it closes. */
+    @Volatile
+    var composerFeeScale: Double = 1.0
+
+    private fun takeComposerFeeScale(): Double {
+        val scale = composerFeeScale
+        composerFeeScale = 1.0
+        return scale
+    }
+
+    /** The speed of each text about to go (Normal too), kept by account and text until it went
+     *  ([com.kachat.app.util.KaPostFeeChoice], audit 2026-12-08 L2, -3 L5). */
+    private fun pickFeeScale(scale: Double, texts: List<String>, owner: String) {
+        for (text in texts) com.kachat.app.util.KaPostFeeChoice.set(scale, text, owner)
+    }
+
+    /** A Retry's text: its speed when one is still kept for it, else Normal (null). */
+    private fun keptFeeScaleFor(text: String, owner: String): String? =
+        text.takeIf { com.kachat.app.util.KaPostFeeChoice.has(it, owner) }
+
     fun schedulePost(text: String) {
+        val feeScale = takeComposerFeeScale()
         val myAddress = myAddress() ?: return
         val newPost = KaPostDraft(
             text = text,
@@ -2514,6 +2554,8 @@ class KaPostsViewModel @Inject constructor(
         showUndoToast(UndoToast(key, newPost.id, System.currentTimeMillis() + UNDO_DELAY_MS, appContext.getString(R.string.l53_undo_posting), draftText = text))
         scheduleUndoable(key) {
             clearUndoToast(key)
+            // its speed, once the undo countdown is over (iOS 7d3fc478)
+            pickFeeScale(feeScale, listOf(text), myAddress)
             submitScheduledPost(newPost.id, text, myAddress)
         }
     }
@@ -2684,11 +2726,11 @@ class KaPostsViewModel @Inject constructor(
     private suspend fun submitScheduledPost(localId: String, text: String, owner: String) {
         try {
             // Sent as the account that wrote it, never one signed in meanwhile (iOS f954738).
-            val txId = kaPostsService.submitPost(text, mentionedPubkeys(text), expectedOwner = owner)
+            val txId = kaPostsService.submitPost(text, mentionedPubkeys(text), expectedOwner = owner, feeScaleFor = text)
             heldPosts.release(localId)
             mutateEverywhere(localId) { it.copy(remoteId = txId, deliveryStatus = KaPostDraft.Delivery.SENT) }
         } catch (e: Exception) {
-            mutateEverywhere(localId) { it.copy(deliveryStatus = failureStatus(e)) }
+            failPost(localId, text, owner, e)
             Log.w(TAG, "Post submit failed", e)
         }
     }
@@ -2701,6 +2743,7 @@ class KaPostsViewModel @Inject constructor(
      * action gets, then one transaction.
      */
     fun createPoll(question: String, options: List<String>, closesAtMs: Long) {
+        val feeScale = takeComposerFeeScale()
         val myAddress = myAddress() ?: return
         val clean = options.map { it.trim() }.filter { it.isNotEmpty() }
         if (clean.size < KaPostsService.POLL_MIN_OPTIONS || clean.size > KaPostsService.POLL_MAX_OPTIONS) return
@@ -2726,12 +2769,14 @@ class KaPostsViewModel @Inject constructor(
         showUndoToast(UndoToast(key, newPost.id, System.currentTimeMillis() + UNDO_DELAY_MS, appContext.getString(R.string.l53_undo_posting_poll), draftText = question, pollOptions = clean))
         scheduleUndoable(key) {
             clearUndoToast(key)
+            // its speed, once the undo countdown is over (iOS 7d3fc478)
+            pickFeeScale(feeScale, listOf(question), myAddress)
             try {
-                val txId = kaPostsService.submitPoll(question, clean, closesAtMs, mentionedPubkeys(question), expectedOwner = myAddress)
+                val txId = kaPostsService.submitPoll(question, clean, closesAtMs, mentionedPubkeys(question), expectedOwner = myAddress, feeScaleFor = question)
                 heldPosts.release(newPost.id)
                 mutateEverywhere(newPost.id) { it.copy(remoteId = txId, deliveryStatus = KaPostDraft.Delivery.SENT) }
             } catch (e: Exception) {
-                mutateEverywhere(newPost.id) { it.copy(deliveryStatus = failureStatus(e)) }
+                failPost(newPost.id, question, myAddress, e)
                 Log.w(TAG, "Poll submit failed", e)
             }
         }
@@ -2936,6 +2981,7 @@ class KaPostsViewModel @Inject constructor(
     fun scheduleThread(segments: List<String>) {
         val first = segments.firstOrNull() ?: return
         if (segments.size == 1) { schedulePost(first); return }
+        val feeScale = takeComposerFeeScale()
         val myAddress = myAddress() ?: return
         val newPost = KaPostDraft(
             text = first,
@@ -2960,6 +3006,8 @@ class KaPostsViewModel @Inject constructor(
         ))
         scheduleUndoable(key) {
             clearUndoToast(key)
+            // every post of the thread at its speed, each kept until it went (iOS 7d3fc478, audit 2026-12-08-2 L5)
+            pickFeeScale(feeScale, segments, myAddress)
             threadRemainders[newPost.id] = ThreadRemainder(first, segments.drop(1), null)
             continueThread(newPost.id)
         }
@@ -2978,7 +3026,7 @@ class KaPostsViewModel @Inject constructor(
                 val rootText = state.rootText
                 if (rootText != null) {
                     val txId = submitWithUtxoRetry(owner) {
-                        kaPostsService.submitPost(rootText, mentionedPubkeys(rootText), expectedOwner = owner)
+                        kaPostsService.submitPost(rootText, mentionedPubkeys(rootText), expectedOwner = owner, feeScaleFor = keptFeeScaleFor(rootText, owner))
                     }
                     mutateEverywhere(localId) { it.copy(remoteId = txId) }
                     state = state.copy(rootText = null, parentTxId = txId)
@@ -3000,7 +3048,7 @@ class KaPostsViewModel @Inject constructor(
                     }
                     val segmentMentions = mentionedPubkeys(segment)
                     val txId = submitWithUtxoRetry(owner) {
-                        kaPostsService.submitReply(segment, parent, myPubkey, segmentMentions, expectedOwner = owner)
+                        kaPostsService.submitReply(segment, parent, myPubkey, segmentMentions, expectedOwner = owner, feeScaleFor = keptFeeScaleFor(segment, owner))
                     }
                     threadRemainders[localId] = current.copy(segments = current.segments.drop(1), parentTxId = txId)
                     holdThreadRemainder(localId)
@@ -3044,6 +3092,14 @@ class KaPostsViewModel @Inject constructor(
      *  (iOS e5a9b11 `failureStatus`). */
     private fun failureStatus(e: Throwable): KaPostDraft.Delivery =
         if (e is com.kachat.app.services.SendOutcomeUnknownException) KaPostDraft.Delivery.UNCONFIRMED else KaPostDraft.Delivery.FAILED
+
+    /** A post that failed: its status, and unless it may have gone, its speed taken out of the queue
+     *  and kept with it for its Retry (iOS 7612c310 `failPost`, audit 2026-12-08-6 M3). */
+    private fun failPost(id: String, text: String, owner: String, e: Throwable) {
+        val status = failureStatus(e)
+        val scale = if (status == KaPostDraft.Delivery.UNCONFIRMED) null else com.kachat.app.util.KaPostFeeChoice.failed(text, owner)
+        mutateEverywhere(id) { it.copy(deliveryStatus = status, feeScale = scale ?: it.feeScale) }
+    }
 
     /**
      * Rapid sequential sends spend change the node hasn't indexed yet - retry with settle gaps.
@@ -3262,7 +3318,9 @@ class KaPostsViewModel @Inject constructor(
             _actionError.value = appContext.getString(R.string.kp5_account_changed_not_sent)
             return
         }
-        mutateEverywhere(post.id) { it.copy(deliveryStatus = KaPostDraft.Delivery.PENDING) }
+        mutateEverywhere(post.id) { it.copy(deliveryStatus = KaPostDraft.Delivery.PENDING, feeScale = null) }
+        // its own speed, back in line for this try (iOS 7612c310, audit 2026-12-08-6 M3)
+        (current.feeScale ?: post.feeScale)?.let { com.kachat.app.util.KaPostFeeChoice.set(it, post.text, owner) }
         viewModelScope.launch {
             try {
                 val quoted = post.quoted
@@ -3272,29 +3330,30 @@ class KaPostsViewModel @Inject constructor(
                     // a failed quote is retried as the quote it was, never as plain text
                     val contentId = quoted.remoteId ?: error("Quoted post is not on-chain yet")
                     val author = quoted.posterPubkey ?: error("Quoted post has no author key")
-                    kaPostsService.submitQuote(post.text, contentId, author, expectedOwner = owner)
+                    // its speed still kept through the failed try (iOS 7d3fc478, audit 2026-12-08-5 M8)
+                    kaPostsService.submitQuote(post.text, contentId, author, expectedOwner = owner, feeScaleFor = keptFeeScaleFor(post.text, owner))
                 } else if (poll != null) {
                     // and a failed poll as the poll - its full length again from now, so a late
                     // retry never puts an already-closed poll on chain (iOS 1d4b895, IOS-093)
                     val length = poll.retryLengthMs(post.timestamp)
                     val closesAtMs = System.currentTimeMillis() + length
                     mutateEverywhere(post.id) { it.copy(poll = it.poll?.copy(closesAtMs = closesAtMs)) }
-                    kaPostsService.submitPoll(post.text, poll.options, closesAtMs, mentionedPubkeys(post.text), expectedOwner = owner)
+                    kaPostsService.submitPoll(post.text, poll.options, closesAtMs, mentionedPubkeys(post.text), expectedOwner = owner, feeScaleFor = keptFeeScaleFor(post.text, owner))
                 } else if (parent != null) {
                     val parentRemoteId = parent.remoteId ?: error("Parent post is not on-chain yet")
-                    kaPostsService.submitReply(post.text, parentRemoteId, parent.posterPubkey, mentionedPubkeys(post.text), expectedOwner = owner)
+                    kaPostsService.submitReply(post.text, parentRemoteId, parent.posterPubkey, mentionedPubkeys(post.text), expectedOwner = owner, feeScaleFor = keptFeeScaleFor(post.text, owner))
                 } else if (post.parentRemoteId != null) {
                     // A comment whose parent has left memory is still a comment (iOS ee5ec98).
-                    kaPostsService.submitReply(post.text, post.parentRemoteId, post.parentPosterPubkey, mentionedPubkeys(post.text), expectedOwner = owner)
+                    kaPostsService.submitReply(post.text, post.parentRemoteId, post.parentPosterPubkey, mentionedPubkeys(post.text), expectedOwner = owner, feeScaleFor = keptFeeScaleFor(post.text, owner))
                 } else if (post.id in sessionReplyIds) {
                     error("Unexpected response from the KaPost indexer")
                 } else {
-                    kaPostsService.submitPost(post.text, mentionedPubkeys(post.text), expectedOwner = owner)
+                    kaPostsService.submitPost(post.text, mentionedPubkeys(post.text), expectedOwner = owner, feeScaleFor = keptFeeScaleFor(post.text, owner))
                 }
                 heldPosts.release(post.id)
                 mutateEverywhere(post.id) { it.copy(remoteId = txId, deliveryStatus = KaPostDraft.Delivery.SENT) }
             } catch (e: Exception) {
-                mutateEverywhere(post.id) { it.copy(deliveryStatus = failureStatus(e)) }
+                failPost(post.id, post.text, owner, e)
                 Log.w(TAG, "Retry failed", e)
             }
         }
@@ -3415,6 +3474,9 @@ class KaPostsViewModel @Inject constructor(
     val repliedTo: kotlinx.coroutines.flow.SharedFlow<String> = _repliedTo
 
     fun submitReply(parent: KaPostDraft, text: String) {
+        // the composer's speed for its reply; a thread's reply bar has none, so Normal (iOS 7d3fc478, audit
+        // 2026-12-08-3 L4)
+        val feeScale = takeComposerFeeScale()
         // A post still sending, failed or not confirmed has nothing on chain to reply to: a
         // comment kept on this phone only, shown as sent, would never reach anyone (iOS 33095ac).
         if (parent.remoteId == null) {
@@ -3447,15 +3509,16 @@ class KaPostsViewModel @Inject constructor(
         ))
         scheduleUndoable(key) {
             clearUndoToast(key)
+            pickFeeScale(feeScale, listOf(text), myAddress)
             try {
                 val parentRemoteId = parent.remoteId ?: error("Post is not on-chain yet")
                 // @mentions work in comments exactly like in posts: resolved client-side to pubkeys.
-                val txId = kaPostsService.submitReply(text, parentRemoteId, parent.posterPubkey, mentionedPubkeys(text), expectedOwner = myAddress)
+                val txId = kaPostsService.submitReply(text, parentRemoteId, parent.posterPubkey, mentionedPubkeys(text), expectedOwner = myAddress, feeScaleFor = text)
                 heldPosts.release(comment.id)
                 mutateEverywhere(comment.id) { it.copy(remoteId = txId, deliveryStatus = KaPostDraft.Delivery.SENT) }
                 if (parent.posterAddress == myAddress) extendSelfThreadChain(parent.id, comment.id)
             } catch (e: Exception) {
-                mutateEverywhere(comment.id) { it.copy(deliveryStatus = failureStatus(e)) }
+                failPost(comment.id, text, myAddress, e)
                 Log.w(TAG, "Reply submit failed", e)
             }
         }
@@ -3701,6 +3764,7 @@ class KaPostsViewModel @Inject constructor(
 
     /** Quote with commentary: optimistic quote card in the feed + undo toast, like posting. */
     fun scheduleQuote(target: KaPostDraft, text: String) {
+        val feeScale = takeComposerFeeScale()
         val myAddress = myAddress() ?: return
         val quotePost = KaPostDraft(
             text = text,
@@ -3722,6 +3786,8 @@ class KaPostsViewModel @Inject constructor(
         showUndoToast(UndoToast(key, quotePost.id, System.currentTimeMillis() + UNDO_DELAY_MS, appContext.getString(R.string.l53_undo_posting_quote), draftText = text, quoteTarget = target))
         scheduleUndoable(key) {
             clearUndoToast(key)
+            // its speed, once the undo countdown is over (iOS 7d3fc478)
+            pickFeeScale(feeScale, listOf(text), myAddress)
             performRepost(target, text, quotePost.id)
         }
     }
@@ -3741,7 +3807,11 @@ class KaPostsViewModel @Inject constructor(
             if (!post.repostedByMe) post.copy(repostedByMe = true, reposts = post.reposts + 1) else post
         }
         try {
-            val txId = kaPostsService.submitQuote(text, contentId, author, expectedOwner = owner)
+            // a quote with words of its own at the composer's speed; a plain repost at Normal
+            val txId = kaPostsService.submitQuote(
+                text, contentId, author, expectedOwner = owner,
+                feeScaleFor = text?.takeIf { localQuoteId != null }?.let { keptFeeScaleFor(it, owner) },
+            )
             // Remembered for this account, so a refresh doesn't offer Repost (and a second
             // payment) again: the indexer doesn't say who reposted.
             if (myAddress() == owner) repostStore.set(contentId, true)
@@ -3755,7 +3825,7 @@ class KaPostsViewModel @Inject constructor(
             }
         } catch (e: Exception) {
             if (localQuoteId != null) {
-                mutateEverywhere(localQuoteId) { it.copy(deliveryStatus = failureStatus(e)) }
+                failPost(localQuoteId, text.orEmpty(), owner, e)
             }
             Log.w(TAG, "Quote submit failed", e)
             if (e is com.kachat.app.services.SendOutcomeUnknownException) {

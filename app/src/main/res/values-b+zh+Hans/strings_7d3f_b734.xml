@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
+<resources>
+    <string name="a7db734_no_node_answered">没有 Kaspa 节点响应。请稍后重试。</string>
+    <string name="a7db734_find_gift_again">你可以在 Kaspa Hub &gt; Covenants &gt; Kaspa 礼物 中再次找到它。</string>
+    <string name="a7db734_sent_you_kaspa_gift">%1$s 送你一份 Kaspa 礼物。</string>
+    <string name="a7db734_referral_link">推荐链接</string>
+    <string name="a7db734_your_referral_link">你的推荐链接</string>
+</resources>

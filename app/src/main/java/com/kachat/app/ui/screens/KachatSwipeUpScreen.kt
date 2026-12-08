@@ -434,6 +434,8 @@ fun KachatSwipeUpToSendScreen(
     val c = remember { SwipeUpController(scope) }
     val currentOnSendingChange by rememberUpdatedState(onSendingChange)
 
+    // a claim or renewal going out: a route never closes it, it waits until it's over (iOS 7612c310, audit 2026-12-08-6 M7)
+    com.kachat.app.ui.HoldsRoutes(isBusy)
     LaunchedEffect(isBusy) {
         if (isBusy) {
             c.sendStarted = true

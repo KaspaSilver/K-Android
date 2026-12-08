@@ -17,7 +17,8 @@ internal suspend fun KaspaRestApi.coldUtxosOfAddress(address: String): List<Utxo
     val fetched = kotlinx.coroutines.withTimeoutOrNull(COLD_REST_UTXO_LOOKUP_TIMEOUT_MS) { getUtxos(address) }
         ?: throw IllegalStateException("Kaspa REST API timed out on UTXO lookup")
     val asked = address.trim().lowercase()
-    return fetched.filter { it.address.trim().lowercase() == asked }
+    // marked: shown, never spent (iOS 7d3fc478 `fromRest`, audit 2026-12-07-3 M6)
+    return fetched.filter { it.address.trim().lowercase() == asked }.markedFromRest()
 }
 
 /** A plain coin: not bound to a covenant, so a plain send may spend it (KaPay's

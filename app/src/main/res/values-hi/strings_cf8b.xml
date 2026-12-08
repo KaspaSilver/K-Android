@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Trestly closed (iOS cf8b57dd, 2026-12-07): kUSDT left K. -->
-<resources>
-    <string name="cf8b_regular_address_hint">एक सामान्य Kaspa पता।</string>
-    <string name="cf8b_notif_empty_all">जब कोई आपकी पोस्ट को लाइक करता है, जवाब देता है या शेयर करता है, या आपके वॉलेट में Kaspa आता है, तो वह यहाँ दिखता है।</string>
-</resources>

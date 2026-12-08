@@ -140,9 +140,11 @@ class ChatRequestStore @Inject constructor(
         update(wallet) { it.copy(accepted = it.accepted - k, privateChats = it.privateChats - k) }
     }
 
-    fun markInboxTagged(address: String) {
+    /** [wallet]: the account that sent the tagged message, never whichever is signed in when its submit returns (iOS
+     *  7d3fc478, audit 2026-12-08-3 L8). */
+    fun markInboxTagged(address: String, wallet: String? = activeWallet()) {
         val k = address.lowercase()
-        update { it.copy(inboxTagged = it.inboxTagged + k) }
+        update(wallet) { it.copy(inboxTagged = it.inboxTagged + k) }
     }
 
     fun setInboxCursor(wallet: String, cursor: Long) {
@@ -226,12 +228,17 @@ class ChatRequestStore @Inject constructor(
             state: ChatRequestState,
             firstMessageAt: Long?,
             anySent: Boolean,
+            /** What came from them is only rows K made (gift requests, gift and invite notes): a request whatever its
+             *  date, as a restore or a second phone files them dated before [ChatRequestState.startedAt] (iOS 7d3fc478
+             *  `isOnlyLocalRows`, audit 2026-12-07-2 M2). */
+            onlyLocalRows: Boolean = false,
         ): Boolean {
             val address = contactId.lowercase()
             if (myAddress != null && address == myAddress.lowercase()) return false
             if (address in state.accepted || address in state.privateChats || address in state.blocked) return false
             if (anySent) return false
             val first = firstMessageAt ?: return false
+            if (onlyLocalRows) return true
             return first >= state.startedAt && contactAddedAt >= state.startedAt
         }
 

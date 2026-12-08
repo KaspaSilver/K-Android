@@ -257,6 +257,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                     pushText(R.string.e15d_gift_returned_title),
                     pushText(R.string.covcorebb_nobody_opened_your_gift, amount),
                     txId ?: "gift:$address", fromPush = true,
+                    // its tap goes to Kaspa Gifts at once: nobody opened it (iOS 7d3fc478 `gift_event`, audit 2026-12-07-3 M1)
+                    event = com.kachat.app.services.covenants.GiftOpenedChatRoute.EVENT_RETURNED,
                 )
                 return
             }
@@ -266,7 +268,13 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             txId?.let { notificationHelper.claimWithoutNotifying(it) }
             return
         }
-        val who = GiftLinkWatchRules.opener(paid, address)?.let { giftOpenerName(it) }
+        val opener = GiftLinkWatchRules.opener(paid, address)
+        // a blocked address rings nothing, an opening included (iOS 7d3fc478, audit 2026-12-08-3 L26)
+        if (opener != null && runCatching { chatRepository.isChatBlocked(opener) }.getOrDefault(false)) {
+            txId?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
+        val who = opener?.let { giftOpenerName(it) }
         val title: String
         val body: String
         if (isInvite) {
@@ -284,7 +292,14 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                 else -> pushText(R.string.ntfb4_someone_opened_your_gift_no_amount)
             }
         }
-        notificationHelper.showGiftOpened(title, body, txId ?: "gift:$address", fromPush = true)
+        // its tap opens whoever opened it, found by the push's outputs too (iOS 7d3fc478 `opener(inPush:)`, audit 2026-12-07-2
+        // M1)
+        val openerAddress = GiftLinkWatchRules.openerInPush(paid, address, setOfNotNull(owner))
+        notificationHelper.showGiftOpened(
+            title, body, txId ?: "gift:$address", fromPush = true, opener = openerAddress,
+            // an invite's tap with no opener's chat falls back to Chats' Invites (iOS 7d3fc478, audit 2026-12-07-4 L4)
+            event = if (isInvite) com.kachat.app.services.covenants.GiftOpenedChatRoute.EVENT_INVITE_OPENED else null,
+        )
         // K reads what became of it now, not on the next opening (iOS `handleRemoteNotification`): that files the bell's row,
         // and again over the next minutes while the history catches up, so the opener reaches Message & Gift Requests (iOS
         // 68c27b0d `followOpened`)
@@ -415,7 +430,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             val manager = giftRequestManagerLazy.get()
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
                 try {
-                    manager.refresh(force = true)
+                    // the pot now; people's histories keep their 10-minute rule (iOS 7d3fc478, audit 2026-12-08-4 L10)
+                    manager.refresh(force = true, scansGifts = false)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1249,7 +1265,11 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                 val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
                 myAddress.isNullOrBlank() || !pool.content.address.trim().equals(myAddress, ignoreCase = true)
             }
-            // a token payment's notice (kUSDT, gone with Trestly) is silent: K drops it (iOS cf8b57dd)
+            // a token payment's notice (Send Dollars) is announced the same way (iOS 5b7c772c)
+            is com.kachat.app.util.PaymentPoolProtocol.Envelope.TokenNotice -> {
+                val myAddress = runCatching { walletManager.getAddress() }.getOrNull()
+                myAddress.isNullOrBlank() || !pool.content.address.trim().equals(myAddress, ignoreCase = true)
+            }
             else -> true
         }
         if (silentPoolEnvelope) {

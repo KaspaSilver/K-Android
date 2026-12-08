@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
+<resources>
+    <string name="a7db734_no_node_answered">مفيش عقدة Kaspa ردّت. جرّب تاني كمان شوية.</string>
+    <string name="a7db734_find_gift_again">هتلاقيها تاني في Kaspa Hub &gt; Covenants &gt; هدايا Kaspa.</string>
+    <string name="a7db734_sent_you_kaspa_gift">%1$s بعتلك هدية Kaspa.</string>
+    <string name="a7db734_referral_link">لينك الإحالة</string>
+    <string name="a7db734_your_referral_link">لينك الإحالة بتاعك</string>
+</resources>

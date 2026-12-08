@@ -69,6 +69,13 @@ class SwapServiceTest {
     }
 
     @Test
+    fun `the kUSDT minimum is 1 percent under the quote`() {
+        assertEquals(990L, SwapService.minimumOut(1000L))
+        assertEquals(99L, SwapService.minimumOut(100L))
+        assertEquals(99L, SwapService.minimumOut(99L))
+    }
+
+    @Test
     fun `history and agreements are kept per account`() {
         assertEquals("kachat_swap_history_kaspa:qabc", SwapService.historyKey("kaspa:qabc"))
         assertEquals("kachat_swap_agreements_v1_kaspa:qabc", SwapService.agreementsStorageKey(1, "kaspa:qabc"))
@@ -122,9 +129,9 @@ class SwapServiceTest {
     }
 
     @Test
-    fun `kUSDT is not in ChangeNOW's list`() {
-        // iOS cf8b57dd: no kUSDT coin at all since Trestly closed
-        assertFalse(SwapCoin.CURATED.any { it.ticker == "kusdt" })
+    fun `kUSDT goes through Trestly and is not in ChangeNOW's list`() {
+        assertTrue(SwapCoin.KUSDT.isTrestly)
+        assertFalse(SwapCoin.CURATED.any { it.isTrestly })
         assertEquals(30, SwapCoin.CURATED.size)
         assertEquals(SwapCoin.CURATED.size, SwapCoin.CURATED.map { it.ticker to it.network }.toSet().size)
     }

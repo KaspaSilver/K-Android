@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
+<resources>
+    <string name="a7db734_no_node_answered">Nenhum nó Kaspa respondeu. Tente novamente em instantes.</string>
+    <string name="a7db734_find_gift_again">Você o encontra de novo em Kaspa Hub &gt; Covenants &gt; Presentes em Kaspa.</string>
+    <string name="a7db734_sent_you_kaspa_gift">%1$s enviou um presente em Kaspa para você.</string>
+    <string name="a7db734_referral_link">Link de indicação</string>
+    <string name="a7db734_your_referral_link">Seu link de indicação</string>
+</resources>

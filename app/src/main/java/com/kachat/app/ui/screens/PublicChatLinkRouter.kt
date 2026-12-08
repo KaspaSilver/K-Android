@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
 interface PublicChatLinkDeps {
     fun broadcastRepository(): com.kachat.app.repository.BroadcastRepository
+    fun walletManager(): com.kachat.app.services.WalletManager
 }
 
 /**
@@ -28,6 +29,13 @@ object PublicChatLinkRouter {
 
     private fun deps(context: Context): PublicChatLinkDeps =
         dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, PublicChatLinkDeps::class.java)
+
+    /** Whether a room link tapped under [owner] (null: none signed in yet, a cold start) still opens or asks, with
+     *  [current] signed in now: someone must be, and the same one (iOS 7d3fc478, audit 2026-12-08-3 L27). */
+    internal fun joinAskStillWanted(owner: String?, current: String?, loggedOut: Boolean): Boolean {
+        if (loggedOut || current.isNullOrBlank()) return false
+        return owner == null || owner.equals(current, ignoreCase = true)
+    }
 
     /** True when [channel] is already in this account's list (waits for the account on a cold
      *  start, up to 10 s, as iOS waits for the store). Default rooms too since iOS 824a30bb: no
@@ -54,8 +62,15 @@ object PublicChatLinkRouter {
     fun open(context: Context, channel: String) {
         val name = PublicChatLink.normalizeAndValidateChannel(channel) ?: return
         val activity = context.findFragmentActivity()
+        val wallets = deps(context).walletManager()
+        // for the account it was tapped under: never asked over the sign-in screen or in the next account, after the wait
+        // for the store (iOS 7d3fc478, audit 2026-12-08-3 L27)
+        val owner = wallets.activeAddressFlow.value
         scope.launch {
-            if (isListed(context, name)) {
+            val listed = isListed(context, name)
+            val current = wallets.activeAddressFlow.value
+            if (!joinAskStillWanted(owner, current, wallets.loggedOutFlow.value)) return@launch
+            if (listed) {
                 BroadcastDeepLink.request(name)
                 return@launch
             }

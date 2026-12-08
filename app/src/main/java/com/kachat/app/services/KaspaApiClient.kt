@@ -189,8 +189,23 @@ data class UtxoData(
     /** The covenant this coin is bound to (version-1 transactions), null for a plain coin. A
      *  bound coin can only be spent under its covenant's rules, so no plain send, message or
      *  record picks it (iOS 83806b3d `UTXO.covenantId`). */
-    @SerializedName(value = "covenantId", alternate = ["covenant_id"]) val covenantId: String? = null
-)
+    @SerializedName(value = "covenantId", alternate = ["covenant_id"]) val covenantId: String? = null,
+    /** Read from the REST API (no node answered), which can't be trusted to say whether a covenant
+     *  binds a coin (a kUSDT coin, say): shown in balances, never spent (iOS 7d3fc478, audit
+     *  2026-12-07-3 M6). Set only by [markedFromRest]; the REST JSON never carries it. */
+    val fromRest: Boolean = false
+) {
+    /** Spendable in a plain send, message or record: no covenant, and known not to have one
+     *  (iOS 7d3fc478 `UTXO.isPlainSpendable`). */
+    val isPlainSpendable: Boolean get() = covenantId.isNullOrEmpty() && !fromRest
+}
+
+/** These REST-read coins, marked [UtxoData.fromRest] (iOS 7d3fc478 `getUtxosByAddressesViaRest`). */
+fun List<UtxoEntry>.markedFromRest(): List<UtxoEntry> = map { it.copy(utxoEntry = it.utxoEntry.copy(fromRest = true)) }
+
+/** Every one of these coins came from the REST API: no node answered the read (iOS 7d3fc478,
+ *  audit 2026-12-07-4 L14). False for an empty list. */
+fun List<UtxoEntry>.allFromRest(): Boolean = isNotEmpty() && all { it.utxoEntry.fromRest }
 
 // -------------------------------------------------------------------------
 // Retrofit interface — Kaspa REST API

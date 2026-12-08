@@ -51,7 +51,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * This account's waiting periods (Wallet > Covenants): what each holds, and the sends on hold. Each is a chain of
+ * This account's waiting periods (Kaspa Hub > Covenants): what each holds, and the sends on hold. Each is a chain of
  * addresses, one for every spend, and its Kaspa moves along it ([WaitingPeriod]). Everything comes back from the words:
  * the addresses are worked out from them, and a send's own transaction says who it's for (iOS bbb15042
  * `WaitingPeriodManager`).
@@ -404,13 +404,17 @@ class WaitingPeriodManager @Inject constructor(
         val rules = chain(wait)
         if (rules.isEmpty()) throw WaitingPeriodManagerException(Failure.SIGNED_OUT)
         val byAddress = rules.take(currentIndex(wait) + 2).associateBy { it.address }
-        val coins = network.coins(byAddress.keys.toList()).filter { isFree(it) && it.utxoEntry.amount >= WaitingPeriodDecisions.SPECK_SOMPI && !isSpentHere(coinName(it)) }
+        val read = network.coins(byAddress.keys.toList())
+        // only the REST API answered: say so, never "not enough" (iOS 7d3fc478, audit 2026-12-08-2 L21)
+        if (read.isNotEmpty() && read.all { it.utxoEntry.fromRest }) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
+        val coins = read.filter { isFree(it) && it.utxoEntry.amount >= WaitingPeriodDecisions.SPECK_SOMPI && !isSpentHere(coinName(it)) }
         val most = coins.groupBy { it.address.lowercase() }.maxByOrNull { ContractSpend.total(it.value) } ?: return null
         return byAddress[most.key]?.let { Source(it, most.value) }
     }
 
     /** Not one a transaction from this app is spending or has just spent, nor bound to a covenant of its own. */
-    private fun isFree(coin: UtxoEntry): Boolean = coin.utxoEntry.covenantId.isNullOrEmpty() && !OutpointReservations.shared.isReserved(coin.outpoint)
+    // not a REST-read coin either (iOS 7d3fc478 `isPlainSpendable`, audit 2026-12-07-4 L2)
+    private fun isFree(coin: UtxoEntry): Boolean = coin.utxoEntry.isPlainSpendable && !OutpointReservations.shared.isReserved(coin.outpoint)
 
     private fun root(owner: String): ByteArray = CovenantKeys.root(walletManager, owner) ?: throw WaitingPeriodManagerException(Failure.SIGNED_OUT)
 
@@ -513,7 +517,13 @@ class WaitingPeriodManager @Inject constructor(
 
     // Cancelling, and letting one through
 
-    private suspend fun coin(hold: WaitingPeriodHold): UtxoEntry? = WaitingPeriodDecisions.coinOf(hold, network.coins(listOf(hold.address)))
+    private suspend fun coin(hold: WaitingPeriodHold): UtxoEntry? {
+        val read = network.coins(listOf(hold.address))
+        // no node answered: said so, never "it has already left", and a REST-read coin is never spent (iOS 7d3fc478,
+        // audit 2026-12-07-4 L2)
+        if (read.isNotEmpty() && read.all { it.utxoEntry.fromRest }) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
+        return WaitingPeriodDecisions.coinOf(hold, read.filter { it.utxoEntry.isPlainSpendable })
+    }
 
     private suspend fun rule(hold: WaitingPeriodHold): WaitingPeriod? = chain(hold.wait).getOrNull(hold.index)
 
@@ -676,7 +686,20 @@ class WaitingPeriodManager @Inject constructor(
             // the REST API takes one request an address: only what matters now (iOS audit 2026-12-04 L6)
             asked = nearest + holdAddresses
             if (!isStill(owner)) return
-            found = quietly { network.coins(asked.toList()) }
+            // told by the read itself (iOS 7d3fc478 `getUtxosByAddressesSourced`, audit 2026-12-08-4 L13)
+            val sourced = quietly { network.coinsSourced(asked.toList()) } ?: return
+            // the REST API alone: an empty answer is no "nothing held", and its coins can't be spent anyway; nothing
+            // changes until a node answers (iOS 7d3fc478, audit 2026-12-08-4 L9). The holds waiting to be told cancelled
+            // or sent need only the REST history, which still answers (audit 2026-12-08-5 L25).
+            if (sourced.fromRest && sourced.coins.isEmpty()) {
+                for (hold in open) {
+                    if (hold.pending == null) continue
+                    if (!isStill(owner)) return
+                    settle(hold, owner)
+                }
+                return
+            }
+            found = sourced.coins
         }
         val all = found ?: return
         val now = System.currentTimeMillis()
@@ -981,12 +1004,15 @@ class WaitingPeriodManager @Inject constructor(
         if (!isStill(owner)) return
         val amount = amount(hold.sompi)
         val title = covenantText(R.string.covcorebb_a_send_was_started, "A send was started")
+        // where it's cancelled now: Kaspa Hub > Covenants, and its bell row opens it (iOS 7d3fc478, audit 2026-12-07-2 M7:
+        // it said Wallet, which has had no Covenants since 52d9b709)
         val body = covenantText(
-            R.string.covcorebb_not_started_on_this_phone,
-            "$amount is on hold for $who, and it wasn't started on this phone. Not you? Cancel it in Wallet > Covenants.", amount, who,
+            R.string.a7db72_not_started_on_this_phone,
+            "$amount is on hold for $who, and it wasn't started on this phone. Not you? Cancel it in Kaspa Hub > Covenants.", amount, who,
         )
         notificationCenter.get().record(
-            id = foreignId(hold.txId), source = "wallet", title = title, body = body, timestampMs = System.currentTimeMillis(), targetId = null,
+            id = foreignId(hold.txId), source = "wallet", title = title, body = body, timestampMs = System.currentTimeMillis(),
+            targetId = BELL_TARGET,
         )
         if (settings.notificationsEnabled.first()) notificationHelper.showMoneyRules(foreignId(hold.txId), title, body)
     }
@@ -1013,6 +1039,9 @@ class WaitingPeriodManager @Inject constructor(
 
     companion object {
         private const val TAG = "WaitingPeriods"
+
+        /** A bell row's target that opens Kaspa Hub > Covenants (iOS 7d3fc478 `Covenants.bellTarget`, audit 2026-12-07-2 M7). */
+        const val BELL_TARGET = "route:covenants"
 
         /** Covenants aren't out yet (iOS 66c47099, owner 2026-12-04: gifts first): Wallet's square says Coming soon, and
          *  nothing new goes under one. */

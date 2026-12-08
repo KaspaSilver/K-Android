@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Trestly closed (iOS cf8b57dd, 2026-12-07): kUSDT left K. -->
-<resources>
-    <string name="cf8b_regular_address_hint">일반 Kaspa 주소.</string>
-    <string name="cf8b_notif_empty_all">누군가 내 게시물에 좋아요, 답글, 공유를 하거나 지갑에 Kaspa가 들어오면 여기에 표시됩니다.</string>
-</resources>

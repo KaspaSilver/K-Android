@@ -70,6 +70,10 @@ data class KaPostDraft(
     /** Deleted, behind the five seconds Undo can lift it: the card dims until the countdown
      *  ends and the delete goes on chain. */
     val pendingDeletion: Boolean = false,
+    /** The speed a post that failed for good was going at: out of [com.kachat.app.util.KaPostFeeChoice]
+     *  (the next post of the same words never takes it), back in on its Retry (iOS 7612c310, audit
+     *  2026-12-08-6 M3). */
+    val feeScale: Double? = null,
     /** Set when this post is a poll: its options, the counts so far, our own vote and when
      *  voting closes (KAPOSTS_INDEXER.md section 5.9). */
     val poll: KaPostPoll? = null,

@@ -2,6 +2,7 @@ package com.kachat.app.services
 
 import com.kachat.app.models.SwapCoin
 import com.kachat.app.models.SwapTransaction
+import com.kachat.app.services.tokens.TrestlyTarget
 import com.kachat.app.viewmodels.ColdStorageViewModel
 import com.kachat.app.viewmodels.generateRecyclePick
 import com.kachat.app.viewmodels.knownSpendingSompi
@@ -34,8 +35,9 @@ class AddrE0eTest {
         assertTrue(taken(5))
         assertTrue(taken(6))
         assertFalse(taken(7))
-        // either chain since iOS cf8b57dd: Receive hands out quantum slots too
+        // either chain (iOS 7d3fc478 `isFreshIndexTaken`): a request's quantum address or the retired pointer too
         assertTrue(WalletManager.freshIndexTaken(q + 1, setOf(q + 1), emptySet(), null, emptyList()))
+        assertTrue(WalletManager.freshIndexTaken(q + 1, emptySet(), setOf(q + 1), null, emptyList()))
         assertFalse(WalletManager.freshIndexTaken(q + 2, setOf(q + 1), emptySet(), q + 1, listOf(q + 1)))
     }
 
@@ -115,7 +117,7 @@ class AddrE0eTest {
 
     @Test
     fun `a sale's refund address is the Chatting Address unless the pick is this account's`() {
-        val pick = com.kachat.app.models.SwapAddress("Address #3", "kaspa:a3", 3)
+        val pick = TrestlyTarget("Address #3", "kaspa:a3", 3)
         assertEquals("kaspa:a3", SwapService.saleRefundAddress(SwapCoin.KAS, pick, "kaspa:chat", soldFromIsOwn = true))
         assertEquals("kaspa:chat", SwapService.saleRefundAddress(SwapCoin.KAS, pick, "kaspa:chat", soldFromIsOwn = false))
         assertNull(SwapService.saleRefundAddress(btc, pick, "kaspa:chat"))

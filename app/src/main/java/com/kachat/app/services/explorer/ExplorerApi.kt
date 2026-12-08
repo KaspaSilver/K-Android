@@ -11,6 +11,8 @@ import com.kachat.app.services.NameServicesClient
 import com.kachat.app.services.covenants.CovenantReader
 import com.kachat.app.services.covenants.OwnCovenants
 import com.kachat.app.services.kachatnames.KachatNamesRegistry
+import com.kachat.app.services.tokens.Kusdt
+import com.kachat.app.services.tokens.KusdtBalances
 import com.kachat.app.util.KaPostsProtocol
 import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KaspaNetwork
@@ -49,6 +51,7 @@ sealed class ExplorerFailure(message: String) : Exception(message) {
 class ExplorerApi @Inject constructor(
     private val nameServices: NameServicesClient,
     private val registry: KachatNamesRegistry,
+    private val kusdtBalances: KusdtBalances,
     private val portfolioRepository: PortfolioRepository,
     private val liveProvider: Provider<ExplorerLive>,
 ) {
@@ -177,6 +180,7 @@ class ExplorerApi @Inject constructor(
             runCatchingNonCancel { ExplorerParsing.long(getObject("/addresses/$address/transactions-count").get("total"))?.toInt() }
         }
         val page = async { addressPage(address, before = null, limit = FIRST_ADDRESS_PAGE) }
+        val kusdt = async { runCatchingNonCancel { kusdtBalances.fetch(address).units } }
         val identity = async { runCatchingNonCancel { registry.refreshIdentity(address) } }
         val (txs, next) = page.await()
         // received and sent over the last 30 days, from the history page (complete when it
@@ -195,6 +199,7 @@ class ExplorerApi @Inject constructor(
             address = address,
             username = identity.await()?.label?.let { KachatNameLabel.display(it) },
             balance = balance.await(),
+            kusdtUnits = kusdt.await(),
             received30d = received,
             sent30d = sent,
             summaryCoversMonth = coversMonth,
@@ -365,21 +370,16 @@ object ExplorerParsing {
      *  name all fit in its first 128 bytes, so a 100 KB photo isn't decoded to label a row. */
     private const val KIND_PREFIX_HEX_LENGTH = 256
 
-    /** kUSDT's pool and token covenant ids as hex (kusdt-open's deployments), so past kUSDT
-     *  transactions keep their label after kUSDT left K with Trestly (iOS cf8b57dd). */
-    private val kusdtIds: Map<KaspaNetwork.Type, Pair<String, String>> = mapOf(
-        KaspaNetwork.Type.MAINNET to (
-            "28e7758e6fc0e2054cceb7f87f9da44a53accfa0a1795c8075c80fb99c83aaad" to
-                "50b3477e7368d0c5bfbd64483b4607350ec411377972f33e40b2d4b6d1513fd3"
-            ),
-        KaspaNetwork.Type.TESTNET to (
-            "99445008e36139d0a57040f562414e298a3022fb739c0e9374b1dbb9f4c42171" to
-                "a1d9fd1347128011ad0036b077949d63274d5d3b8ac8351776c30c945ef2c2fb"
-            ),
-    )
+    /** kUSDT's and its pool's covenant ids as hex, made once per network rather than for every
+     *  transaction (audit 2026-11-25 E1). */
+    private val kusdtIds: Map<KaspaNetwork.Type, Pair<String, String>> by lazy {
+        KaspaNetwork.Type.entries.associateWith { network ->
+            val d = Kusdt.deployment(network)
+            hex(d.poolId) to d.covenantIdHex.lowercase()
+        }
+    }
 
-    /** The kUSDT token's covenant id on [network], as hex: past transactions' label only (iOS cf8b57dd). */
-    internal fun kusdtTokenIdHex(network: KaspaNetwork.Type): String = kusdtIds.getValue(network).second
+    private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     /** Hex as bytes; null for odd lengths or anything not hex. */
     fun hexBytes(text: String): ByteArray? {

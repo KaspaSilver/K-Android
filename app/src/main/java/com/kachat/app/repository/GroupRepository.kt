@@ -1067,18 +1067,20 @@ class GroupRepository @Inject constructor(
         fileName: String = "photo.jpg",
         mimeType: String = "image/jpeg",
         owner: String? = null,
+        /** The photo's speed as a fee rate (iOS 7d3fc478 `feeScale`); null at Normal. */
+        feeRateOverride: Long? = null,
         /** The reply it's sent in, around the one message a small photo goes as; parts never are one. */
         wrap: (String) -> String = { it },
     ): String {
         // Bigger than one transaction carries (Medium, High): its chunks, as one multi-part
         // photo (iOS 7c5c22e3).
         val chunks = com.kachat.app.util.PhotoPolicy.chunks(imageBytes, forGroup = true)
-        if (chunks.size > 1) return sendGroupMediaParts(chunks, groupId, mimeType, owner)
+        if (chunks.size > 1) return sendGroupMediaParts(chunks, groupId, mimeType, owner, feeRateOverride)
         val base64 = android.util.Base64.encodeToString(imageBytes, android.util.Base64.NO_WRAP)
         val json = com.kachat.app.util.ImageMessage.encode(fileName = fileName, sizeBytes = imageBytes.size.toLong(), base64Image = base64, mimeType = mimeType)
         // decoded first, so the photo flies in and not its placeholder (iOS fb6829bf `MediaFile.prime`)
         com.kachat.app.ui.screens.primeSentPhoto(json, imageBytes)
-        return sendGroupMessage(wrap(json), groupId, owner = owner)
+        return sendGroupMessage(wrap(json), groupId, feeRateOverride = feeRateOverride, owner = owner)
     }
 
     /**
@@ -1094,7 +1096,16 @@ class GroupRepository @Inject constructor(
      *   resends only the failed parts.
      * Returns the first part's txId.
      */
-    suspend fun sendGroupMediaParts(parts: List<ByteArray>, groupId: String, mimeType: String, owner: String? = null): String {
+    suspend fun sendGroupMediaParts(
+        parts: List<ByteArray>,
+        groupId: String,
+        mimeType: String,
+        owner: String? = null,
+        /** The note's or photo's speed as a fee rate (iOS 7d3fc478 `feeScale`): every part pays its
+         *  own fee times it, counted by the balance check (audit 2026-12-08 M5) and kept for each
+         *  part's Retry (-3 L3). Null at Normal. */
+        feeRateOverride: Long? = null,
+    ): String {
         if (parts.size !in 2..com.kachat.app.util.VoicePartTag.MAX_PARTS || parts.any { it.isEmpty() }) {
             throw IllegalStateException("Audio file is empty")
         }
@@ -1117,7 +1128,8 @@ class GroupRepository @Inject constructor(
         // The whole note first, before a single part goes out; the dust threshold stays over so
         // the last part still has a change output to stand on. Skipped while the balance isn't known.
         if (walletService.balanceKnown.value) {
-            val fee = com.kachat.app.util.MediaPartPayload.feeSompi(parts.map { it.size }, forGroup = true, feeRate = null)
+            // each part at the speed (iOS 7d3fc478, audit 2026-12-08 M5)
+            val fee = com.kachat.app.util.MediaPartPayload.feeSompi(parts.map { it.size }, forGroup = true, feeRate = feeRateOverride)
             val required = fee + 20_000_000L
             val available = walletService.balance.value
             if (available < required) throw IllegalStateException("Insufficient funds: Needed $required, have $available")
@@ -1136,7 +1148,7 @@ class GroupRepository @Inject constructor(
                 sealed to before
             }
             before?.await()
-            return submitShownGroupMediaParts(sealed, walletAddress)
+            return submitShownGroupMediaParts(sealed, walletAddress, feeRateOverride)
         } finally {
             mine.complete(Unit)
         }
@@ -1176,12 +1188,16 @@ class GroupRepository @Inject constructor(
 
     /** The sealed parts sent one after another, each spending the previous one's change; the first
      *  that fails stops the rest, marked failed too. The first part's txId. */
-    private suspend fun submitShownGroupMediaParts(sealed: List<SealedGroupPart>, walletAddress: String): String {
+    private suspend fun submitShownGroupMediaParts(sealed: List<SealedGroupPart>, walletAddress: String, feeRateOverride: Long? = null): String {
+        // every part's speed kept by its row before the first goes, for its Retry (iOS 7d3fc478
+        // `rememberRetryFee`, audit 2026-12-08-3 L3)
+        for (part in sealed) retryFeeRates.remember(feeRateOverride, part.pendingId)
         var firstTxId = ""
         for ((offset, part) in sealed.withIndex()) {
             try {
                 // Each part at its own turn, never under an account switched to since (iOS 83806b3d).
-                val txId = sendSelfStash(walletAddress, part.payload)
+                val txId = sendSelfStash(walletAddress, part.payload, feeRateOverride)
+                retryFeeRates.forget(part.pendingId)
                 database.groupDao().deleteMessage(part.pendingId, walletAddress)
                 database.groupDao().insertMessage(part.entity.copy(txId = txId, deliveryStatus = "sent"))
                 if (offset == 0) firstTxId = txId
@@ -1191,6 +1207,7 @@ class GroupRepository @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 val status = if (e is com.kachat.app.services.SendOutcomeUnknownException) "warning" else "failed"
+                if (status == "warning") retryFeeRates.forget(part.pendingId)
                 database.groupDao().updateMessageStatus(part.pendingId, walletAddress, status)
                 // The rest never went: failed too, so one Retry resends them in order.
                 for (rest in sealed.drop(offset + 1)) database.groupDao().updateMessageStatus(rest.pendingId, walletAddress, "failed")
@@ -1207,11 +1224,13 @@ class GroupRepository @Inject constructor(
         fileName: String = "voice.webm",
         mimeType: String = "audio/webm",
         owner: String? = null,
+        /** The note's speed as a fee rate (iOS 7d3fc478 `feeScale`); null at Normal. */
+        feeRateOverride: Long? = null,
         wrap: (String) -> String = { it },
     ): String {
         val base64 = android.util.Base64.encodeToString(audioBytes, android.util.Base64.NO_WRAP)
         val json = com.kachat.app.util.VoiceMessage.encode(fileName = fileName, sizeBytes = audioBytes.size.toLong(), base64Audio = base64, mimeType = mimeType)
-        return sendGroupMessage(wrap(json), groupId, owner = owner)
+        return sendGroupMessage(wrap(json), groupId, feeRateOverride = feeRateOverride, owner = owner)
     }
 
     /** One group message: sealed, on screen as pending, then sent. [feeRateOverride]: the fee
@@ -1417,8 +1436,11 @@ class GroupRepository @Inject constructor(
         val senderId = shown.sealed.senderId
         val msgId = shown.sealed.msgId
         val ciphertext = shown.sealed.ciphertext
+        // a Retry keeps the fee its first try had (iOS 7d3fc478 `retryFeeByPending`, audit 2026-12-08 L5)
+        val sendFeeRate = retryFeeRates.remember(feeRateOverride, pendingId)
         try {
-            val txId = sendSelfStash(walletAddress, shown.sealed.payloadString, feeRateOverride)
+            val txId = sendSelfStash(walletAddress, shown.sealed.payloadString, sendFeeRate)
+            retryFeeRates.forget(pendingId)
             database.groupDao().deleteMessage(pendingId, walletAddress)
             database.groupDao().insertMessage(
                 GroupMessageEntity(
@@ -1437,10 +1459,15 @@ class GroupRepository @Inject constructor(
             // copy arrives and [GroupDao.deletePlaceholders] replaces it (iOS d23e6f7a
             // `markMessageFailed(status: .warning)`).
             val status = if (e is com.kachat.app.services.SendOutcomeUnknownException) "warning" else "failed"
+            if (status == "warning") retryFeeRates.forget(pendingId)
             database.groupDao().updateMessageStatus(pendingId, walletAddress, status)
             throw e
         }
     }
+
+    /** The custom fee rate each group text's first try went with, by its pending id, for its
+     *  Retry (iOS 7d3fc478 `retryFeeByPending`, audit 2026-12-08 L5). */
+    private val retryFeeRates = com.kachat.app.util.RetryFeeMemory()
 
     /**
      * Reacts to [targetTxId] with [emoji] ("add"), or removes this wallet's existing reaction on
@@ -3109,11 +3136,15 @@ class GroupRepository @Inject constructor(
         val restoringKeys = prepareToRestoreMissingGroupKeys(walletAddress)
 
         syncGroupControlByRecipient(api, walletAddress)
+        // the account this pass is for, checked after every await of its first phase too (iOS 7d3fc478, audit 2026-12-08-4 L33)
+        if (!signedInAs(walletAddress)) return null
         // After the catch-up: an admin's second device must not sign a roster it hasn't updated.
         resendSignedRootsToLegacyGroups(walletAddress)
+        if (!signedInAs(walletAddress)) return null
 
         // The admin's stream for a group being restored too: with no keys yet, the loop below skips it.
         for (group in restoringKeys) {
+            if (!signedInAs(walletAddress)) return null
             if (group.adminAddress.isNotEmpty()) syncGroupControlBySender(api, walletAddress, group.adminAddress)
         }
 
@@ -3134,7 +3165,9 @@ class GroupRepository @Inject constructor(
             }
         }
 
-        // The indexer went down during this pass.
+        // The indexer went down during this pass. The account this pass is for, before that too (iOS 7d3fc478, audit
+        // 2026-12-08-5 L17): never the old account's chain catch-up as the one switched to.
+        if (!signedInAs(walletAddress)) return null
         if (IndexerHealth.isDown.value) {
             catchUpGroupsFromChain(walletAddress)
             return walletAddress

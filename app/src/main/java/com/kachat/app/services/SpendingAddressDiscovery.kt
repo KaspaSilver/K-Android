@@ -458,7 +458,12 @@ class SpendingAddressDiscovery @Inject constructor(
             balances = { fetchBalances(it) },
             stillSaved = { walletManager.sweepAccountStillSaved(account) },
             previousMax = { walletManager.sweepAccountRecord(account)?.let { WalletManager.maxQuantumIndex(it) } },
-            setHidden = walletManager::setSpendingAddressHidden,
+            // a slot the scan covers is hidden by K, not the person: back on the list once paid (iOS 7d3fc478, audit
+            // 2026-12-08-5 L31)
+            setHidden = { owner, index, hidden ->
+                if (hidden) walletManager.hideCoveredSlots(owner, listOf(index))
+                else walletManager.setSpendingAddressHidden(owner, index, false)
+            },
             raiseBound = walletManager::ensureMaxQuantumAddressIndexAtLeast,
             onDropped = { Log.i("SpendingAddressDiscovery", "Quantum discovery dropped: its account was removed during the sweep") },
             onBalancesUnavailable = onBalancesUnavailable,
@@ -475,7 +480,13 @@ class SpendingAddressDiscovery @Inject constructor(
         if (addresses.isEmpty()) return emptyMap()
         val api = networkService.kaspaRestApi.value ?: return null
         return try {
-            api.getBalances(BalancesRequest(addresses)).associate { it.address to it.balance }
+            val rows = api.getBalances(BalancesRequest(addresses))
+            // an empty answer to a read that asked for addresses isn't "nothing funded": unknown (iOS 7612c310, audit
+            // 2026-12-08-6 L17: an empty REST-only answer)
+            if (rows.isEmpty()) return null
+            rows.associate { it.address to it.balance }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w("SpendingAddressDiscovery", "Batched balances unavailable, falling back per address", e)
             val out = mutableMapOf<String, Long>()

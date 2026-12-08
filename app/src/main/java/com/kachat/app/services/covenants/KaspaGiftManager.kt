@@ -138,6 +138,8 @@ class KaspaGiftManager @Inject constructor(
         _busy.value = emptySet()
         _given.value = emptyList()
         _openedHere.value = emptySet()
+        // the next account follows its own (iOS 7d3fc478, audit 2026-12-07-2 L3)
+        followedGone.clear()
     }
 
     /** The signed-in account, its own read again after a switch. */
@@ -435,10 +437,12 @@ class KaspaGiftManager @Inject constructor(
         if (outcome == null) {
             // its Kaspa left, and the history doesn't say how yet: read again over the next minutes, once per gift (a funded
             // one: what's known of it is nothing yet right after K opens) (iOS 68c27b0d)
+            // never one funded minutes ago, whose coin may not be read yet (iOS 7d3fc478, audit 2026-12-07-2 L3)
+            val now = System.currentTimeMillis()
             val follow = synchronized(lock) {
                 GiftLinkWatchRules.followsGone(
                     held = coins.isNotEmpty(),
-                    funded = _given.value.any { it.address == address && it.txId != null },
+                    funded = _given.value.any { it.address == address && it.txId != null && GiftLinkWatchRules.fundedLongEnough(it.createdAt, now) },
                     followedBefore = address in followedGone,
                 ).also { if (it) followedGone.add(address) }
             }
@@ -459,7 +463,22 @@ class KaspaGiftManager @Inject constructor(
             save()
             _given.value.any { it.address == address }
         } ?: return known
-        val at = outcome.atMs ?: System.currentTimeMillis()
+        // a spend not in a block yet reads 0: now, so "Your gift has returned" isn't lost to a 1970 date (iOS 7d3fc478, audit
+        // 2026-12-07-2 L1)
+        val at = GiftRequestChat.datedOrNow(outcome.atMs ?: 0L)
+        // whoever gave it joins Chats, with the gift in it, so a thank-you is one tap away (iOS 0e2946a6, owner 2026-12-07):
+        // filed once the chain says this account got it, so a lost answer still files it and a lost race never does; read,
+        // with no banner, since the opener did it (iOS 7d3fc478, audit 2026-12-07-2 L2). The giver is in the gift's own script.
+        // the note owed for it is filed now, or never: someone else's spend (iOS 7d3fc478, audit 2026-12-07-3 M8)
+        forgetUnnoted(gift, owner)
+        if (outcome.isOurs && !wentHome && !isOwnGiver(gift.senderAddress, owner)) {
+            val amount = "${KaspaUnit.plain(outcome.sompi)} ${KaspaUnit.symbol}"
+            giftRequestChat.get().postNote(
+                id = outcome.txId?.takeIf { it.isNotBlank() } ?: GiftRequestChat.noteId("gift:$address"), address = gift.senderAddress,
+                text = covenantText(R.string.gn0e_sent_you_gift, "Sent you a gift: $amount", amount),
+                icon = GiftRequestChat.NOTE_GIFT, atMs = at, accepted = true, quiet = true,
+            )
+        }
         // someone else opened one this account gave (owner, 2026-12-05; iOS d866f750): who, in the bell and as a banner, unless
         // its push (`gift_opened`) already said so (once: a gift already over never gets here)
         if (!wentHome && !outcome.isOurs && isOwnGift) {
@@ -473,6 +492,48 @@ class KaspaGiftManager @Inject constructor(
         return state
     }
 
+    /** [gift], opened here, owes its giver a note until a read sees the spend ([UnnotedGifts]; iOS 7d3fc478 `rememberUnnoted`,
+     *  audit 2026-12-07-3 M8). Kept under [owner] whoever is signed in by then. */
+    private fun rememberUnnoted(gift: KaspaGift, owner: String) {
+        val key = CovenantStore.giftsUnnoted(owner)
+        synchronized(lock) {
+            if (isDeleted) return
+            val list = KaspaGiftStorage.decodeNames(prefs.getString(key, null))
+            val next = UnnotedGifts.adding(list, UnnotedGifts.entry(gift))
+            if (next != list) prefs.edit().putString(key, KaspaGiftStorage.encodeNames(next)).apply()
+        }
+    }
+
+    private fun forgetUnnoted(gift: KaspaGift, owner: String) {
+        val key = CovenantStore.giftsUnnoted(owner)
+        synchronized(lock) {
+            val list = KaspaGiftStorage.decodeNames(prefs.getString(key, null))
+            val entry = UnnotedGifts.entry(gift)
+            if (entry in list) prefs.edit().putString(key, KaspaGiftStorage.encodeNames(list - entry)).apply()
+        }
+    }
+
+    /** The gifts opened here whose note isn't filed yet, read again ([refreshNow] files it, or drops it for someone else's
+     *  spend); one gone two days past its end is dropped (iOS 7d3fc478 `refreshUnnoted`, audit 2026-12-07-3 M8). */
+    private suspend fun refreshUnnoted(owner: String) {
+        val entries = synchronized(lock) { KaspaGiftStorage.decodeNames(prefs.getString(CovenantStore.giftsUnnoted(owner), null)) }
+        for (entry in entries) {
+            val gift = UnnotedGifts.gift(entry) ?: continue
+            if (!isStill(owner)) return
+            if (UnnotedGifts.givenUp(gift.expiresAt, System.currentTimeMillis())) {
+                forgetUnnoted(gift, owner)
+                continue
+            }
+            try {
+                refreshNow(gift)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "A gift's owed note wasn't read: ${e.message}")
+            }
+        }
+    }
+
     /** Called with the lock held. */
     private fun noteOpened(address: String, isOurs: Boolean) {
         if (isOurs == (address in _openedHere.value)) return
@@ -484,8 +545,15 @@ class KaspaGiftManager @Inject constructor(
     private fun isReal(coin: UtxoEntry): Boolean = coin.utxoEntry.amount >= 1_000_000L && coin.utxoEntry.covenantId.isNullOrEmpty()
 
     /** What's on a gift's address; the largest first, as many as one transaction carries easily. */
-    private suspend fun coins(address: String): List<UtxoEntry> =
-        network.coins(listOf(address)).filter { isReal(it) }.sortedByDescending { it.utxoEntry.amount }.take(20)
+    private suspend fun coins(address: String): List<UtxoEntry> {
+        // only the REST API answered, its empty answer too: no node answered is said, never "this gift isn't there any
+        // more", and its coins are never spent (iOS 7d3fc478 `nodeAnsweredUtxos`, audits 2026-12-07-4 L2, 2026-12-08 L21,
+        // 2026-12-08-4 L13)
+        val sourced = network.coinsSourced(listOf(address))
+        if (sourced.fromRest) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
+        val read = sourced.coins
+        return read.filter { isReal(it) && it.utxoEntry.isPlainSpendable }.sortedByDescending { it.utxoEntry.amount }.take(20)
+    }
 
     // Opening, and taking back
 
@@ -526,6 +594,9 @@ class KaspaGiftManager @Inject constructor(
             // one's own gift taken back by hand: its push (`gift_opened`) isn't news, and isn't "Nobody opened your gift
             // link" either (iOS 1e8a5e22, audit 2026-12-06 M11)
             if (entry == KaspaGift.Entry.OPEN && isOwnGiver(gift.senderAddress, owner)) GiftLinkWatch.noteTakenBack(context, owner, txId)
+            // someone else's gift: its note to the giver is owed until a read sees the spend, kept whatever the submit says
+            // ([run] asks the chain whether this went or someone else's did; iOS 7d3fc478, audit 2026-12-07-3 M8)
+            if (entry == KaspaGift.Entry.OPEN && !isOwnGiver(gift.senderAddress, owner)) rememberUnnoted(gift, owner)
             // an answer that was lost is thrown too: the gift's address says what happened, and a second try spends the
             // same coins
             network.submit(transaction)
@@ -536,29 +607,23 @@ class KaspaGiftManager @Inject constructor(
                 if (state is KaspaGiftState.Opened) noteOpened(address, isOurs = true)
                 setState(address, state)
             } ?: return txId
-            // whoever gave it joins Chats, with the gift in it, so a thank-you is one tap away (iOS 0e2946a6, owner
-            // 2026-12-07); the giver is in the gift's own script
-            val sentTx = txId
-            if (state is KaspaGiftState.Opened && sentTx != null) {
-                val giver = gift.senderAddress
-                scope.launch {
-                    val amount = "${KaspaUnit.plain(sompi)} ${KaspaUnit.symbol}"
-                    giftRequestChat.get().postNote(
-                        id = sentTx, address = giver,
-                        text = covenantText(R.string.gn0e_sent_you_gift, "Sent you a gift: $amount", amount),
-                        icon = GiftRequestChat.NOTE_GIFT, atMs = System.currentTimeMillis(), accepted = true,
-                    )
-                }
-            }
+            // (the giver's chat and its note come from what the chain says of it, [refreshNow]: iOS 7d3fc478, audit
+            // 2026-12-07-2 L2)
         } finally {
             synchronized(lock) { _busy.value = _busy.value - address }
         }
         addressActivityNotifier.get().noteOwnActivity(setOf(owner))
         scope.launch { walletService.get().refreshBalance() }
-        // what the chain says of it, once it's there
+        // what the chain says of it, once it's there: read at 6, 20 and 60 s, so the giver's note comes soon (iOS 7d3fc478,
+        // audit 2026-12-07-2 L2; once at 95 s before)
         scope.launch {
-            delay(95_000L)
-            if (isStill(owner)) refreshNow(gift)
+            for (wait in GiftLinkWatchRules.AFTER_SPEND_READS_S) {
+                delay(wait * 1_000L)
+                if (!isStill(owner)) return@launch
+                // [refreshNow] reads a gift already over no more: once it's settled, nothing to wait for
+                if (synchronized(lock) { address in over }) return@launch
+                refreshNow(gift)
+            }
         }
         return txId
     }
@@ -583,6 +648,9 @@ class KaspaGiftManager @Inject constructor(
             // gift notes an earlier build dated 1969 (a spend's 0 block time): now (iOS 68c27b0d `redateEpochNotes`)
             giftRequestChat.get().redateEpochNotes()
             discover(owner)
+            if (!isStill(owner)) return
+            // gifts opened here whose note to the giver isn't filed yet (iOS 7d3fc478, audit 2026-12-07-3 M8)
+            refreshUnnoted(owner)
             if (!isStill(owner)) return
             for (item in _given.value) {
                 if (!isStill(owner)) return
