@@ -1193,6 +1193,8 @@ fun GroupChatThreadScreen(
                                     // the keyboard back: the fee panel it stood in for goes (iOS 7d3fc478)
                                     .onFocusChanged { if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close() },
                                 textStyle = chatComposerTextStyle(),
+                                // a message starts with a capital, as the phone's keyboard does elsewhere (owner 2026-12-08)
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
                                 // The input bubble is the text field only: the camera moved
                                 // into the "+" panel, as in 1:1 chats (iOS 8b13460).

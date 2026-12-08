@@ -176,6 +176,20 @@ class WalletViewModel @Inject constructor(
             balance.takeIf { known }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
+    /** For which account and when the chat's + panel last read the account's Kaspa. */
+    private var plusPanelKaspaReadAt: Pair<String?, Long>? = null
+
+    /** True (and stamped) when the chat's + panel may read the account's Kaspa again: at most every 30 s for the same
+     *  account (iOS 7d3fc478 `lookUpKaspaTotal`, audit 2026-12-08 L17). */
+    fun claimPlusPanelKaspaRead(): Boolean {
+        val now = System.currentTimeMillis()
+        val account = walletManager.activeAddressFlow.value
+        val last = plusPanelKaspaReadAt
+        if (last != null && last.first == account && now - last.second < 30_000L) return false
+        plusPanelKaspaReadAt = account to now
+        return true
+    }
+
     /** For which account and when (unix ms) Wallet's appear last ran its balance requests. */
     private var walletAppearRefreshed: Pair<String?, Long>? = null
 

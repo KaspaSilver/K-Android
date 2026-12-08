@@ -1258,6 +1258,8 @@ fun BroadcastChannelScreen(
                                         if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close()
                                     },
                                 textStyle = chatComposerTextStyle(),
+                                // a message starts with a capital, as the phone's keyboard does elsewhere (owner 2026-12-08)
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                                 cursorBrush = SolidColor(KaspaTeal),
                                 // Load-bearing, same value as the 1:1 composer. Without a cap this
                                 // field grows a line per line of text; the Scaffold measures its

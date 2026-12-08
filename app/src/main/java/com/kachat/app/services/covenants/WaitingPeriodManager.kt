@@ -606,7 +606,7 @@ class WaitingPeriodManager @Inject constructor(
     }
 
     private fun noteActivity(address: String) {
-        addressActivityNotifier.get().noteOwnActivity(setOf(address))
+        addressActivityNotifier.get().noteOwnActivity(setOf(address), settling = true)
         scope.launch { walletService.get().refreshBalance() }
     }
 

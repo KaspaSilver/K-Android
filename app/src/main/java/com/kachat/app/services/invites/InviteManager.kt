@@ -951,8 +951,8 @@ class InviteManager @Inject constructor(
                 postInvitedNote(address, link.inviterAddress, System.currentTimeMillis())
             }
             // iOS posts `.ownAddressActivity`: the balance shows it
-            addressActivityNotifier.get().noteOwnActivity(setOf(owner))
-            scope.launch { walletService.get().refreshBalance() }
+            addressActivityNotifier.get().noteOwnActivity(setOf(owner), settling = true)
+            scope.launch { walletService.get().refreshBalanceSettling() }
         } finally {
             submitted.remove(address)
             if (claimed) openingLink = null

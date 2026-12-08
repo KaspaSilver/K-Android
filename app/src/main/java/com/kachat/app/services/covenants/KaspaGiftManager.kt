@@ -612,8 +612,8 @@ class KaspaGiftManager @Inject constructor(
         } finally {
             synchronized(lock) { _busy.value = _busy.value - address }
         }
-        addressActivityNotifier.get().noteOwnActivity(setOf(owner))
-        scope.launch { walletService.get().refreshBalance() }
+        addressActivityNotifier.get().noteOwnActivity(setOf(owner), settling = true)
+        scope.launch { walletService.get().refreshBalanceSettling() }
         // what the chain says of it, once it's there: read at 6, 20 and 60 s, so the giver's note comes soon (iOS 7d3fc478,
         // audit 2026-12-07-2 L2; once at 95 s before)
         scope.launch {

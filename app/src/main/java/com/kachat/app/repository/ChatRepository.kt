@@ -2455,6 +2455,17 @@ class ChatRepository @Inject constructor(
         scope.launch {
             try {
                 ingestPushedMessages(me, networkService.indexerApi.value)
+                // The push often comes before the indexer has the message: read again shortly, not only at
+                // the next sweep (up to a minute away with push on), so the chat and its row show it on their
+                // own instead of after a pull (iOS PushNotificationManager `scheduleRetryFetchIfActive`, 5 / 15
+                // / 30 s; owner 2026-12-08).
+                for (wait in PUSHED_FOLLOW_UP_MS) {
+                    delay(wait)
+                    if (pushedMessageQueue.entries(me).none { it.txId == txId }) break
+                    ingestPushedMessages(me, networkService.indexerApi.value, followUp = true)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w("ChatRepository", "Storing a pushed message failed", e)
             }
@@ -2474,6 +2485,8 @@ class ChatRepository @Inject constructor(
     suspend fun ingestPushedMessages(
         myAddress: String = runCatching { walletManager.getAddress() }.getOrDefault(""),
         api: KasiaIndexerApi? = networkService.indexerApi.value,
+        /** A push's own follow-up read ([PUSHED_FOLLOW_UP_MS]): not held back by the sweep's spacing. */
+        followUp: Boolean = false,
     ) {
         if (myAddress.isEmpty() || api == null || onboardingGate.isHeld) return
         if (pushedMessageQueue.entries(myAddress).isEmpty()) return
@@ -2508,7 +2521,7 @@ class ChatRepository @Inject constructor(
                 done += entries.filterNot { it in open }.map { it.txId }
                 if (open.isEmpty()) continue
                 // Spaced tries: a sender fetched moments ago is left for the next pass.
-                if (open.all { now - (pushedAttempts[it.txId]?.second ?: 0L) < PUSHED_RETRY_SPACING_MS }) continue
+                if (!followUp && open.all { now - (pushedAttempts[it.txId]?.second ?: 0L) < PUSHED_RETRY_SPACING_MS }) continue
                 if (sender.equals(myAddress, ignoreCase = true) || chatRequestStore.isBlocked(sender) ||
                     !KaspaAddress.isValid(sender) || !com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(sender)
                 ) {
@@ -5606,7 +5619,11 @@ class ChatRepository @Inject constructor(
 
         /** Tries per pushed message before the ingest leaves it to the regular sync, and the
          *  least time between two of them. */
-        private const val PUSHED_MAX_ATTEMPTS = 6
+        private const val PUSHED_MAX_ATTEMPTS = 9
+
+        /** A pushed message not stored yet is read again after these waits, one after another: 3, 8, 18 and
+         *  38 s after its push (iOS retries at 5, 15 and 30 s). */
+        internal val PUSHED_FOLLOW_UP_MS = longArrayOf(3_000L, 5_000L, 10_000L, 20_000L)
         private const val PUSHED_RETRY_SPACING_MS = 10_000L
         /** Between contacts in a sweep (iOS 120 ms) - see [syncContextualMessages]. */
         private const val CONTACT_SWEEP_SPACING_MS = 110L

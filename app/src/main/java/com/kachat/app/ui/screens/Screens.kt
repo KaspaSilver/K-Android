@@ -269,6 +269,10 @@ fun ChatThreadScreen(
     val messages = threadModel.messages
     // An empty bot chat, on an account with Kaspa to send a message with (iOS shouldShowBotPrompt).
     val chattingBalanceSompi by walletViewModel.balanceSompi.collectAsState()
+    // the + panel's Kaspa row: the Chatting Address and every spending address; null ("--") until both are read
+    val plusPanelChattingSompi by walletViewModel.knownChattingSompi.collectAsState()
+    val plusPanelSpendingSompi by walletViewModel.spendingTotalSompi.collectAsState()
+    val plusPanelKaspaTotal = plusPanelChattingSompi?.let { chatting -> plusPanelSpendingSompi?.let { chatting + it } }
     val shouldShowBotPrompt = isBotChat && botThreadLoaded && messages.isEmpty() && chattingBalanceSompi > 0L
     // Hides incoming photos until ChatRepository.photosUnlockAt; the tick redraws the chat the
     // moment that passes with the chat open (iOS incomingPhotosBlocked).
@@ -1524,6 +1528,8 @@ fun ChatThreadScreen(
                                     .backKeyPassesKeyboard(chatBackDispatcher)
                                     .chatComposerFieldModifier(),
                                 textStyle = chatComposerTextStyle(),
+                                // a message starts with a capital, as the phone's keyboard does elsewhere (owner 2026-12-08)
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(KaspaTeal),
                                 // The input bubble is the text field only: the camera, mic and
                                 // Kaspa logo moved into the "+" panel (iOS 8b13460).
@@ -1558,7 +1564,15 @@ fun ChatThreadScreen(
                                     menu = plusPanel,
                                     onOpen = {
                                         chatFocusManager.clearFocus()
-                                        if (!isBotChat) lookUpDollarBalances()
+                                        if (!isBotChat) {
+                                            lookUpDollarBalances()
+                                            // the Kaspa row's figure, read at most every 30 s (iOS 7d3fc478 `lookUpKaspaTotal`,
+                                            // audit 2026-12-08 L17)
+                                            if (walletViewModel.claimPlusPanelKaspaRead()) {
+                                                walletViewModel.refreshBalance()
+                                                walletViewModel.refreshSpendingAddress()
+                                            }
+                                        }
                                     },
                                     items = buildList<com.kachat.app.ui.components.FloatingActionItem> {
                                         fun add(title: String, hint: String, icon: ImageVector, image: Int? = null, action: () -> Unit) {
@@ -1582,11 +1596,16 @@ fun ChatThreadScreen(
                                                     // 2026-12-08: Send Dollars folded in)
                                                     stringResource(R.string.a7dchat_send_kaspa_kusdt_or_gift),
                                                     image = R.drawable.ic_kaspa_logo,
+                                                    // the Kaspa and kUSDT logos together (iOS 7d3fc478 `showsAssetLogos`)
+                                                    leading = { com.kachat.app.ui.screens.tokens.KaspaAndKusdtLogos() },
                                                     next = listOf(
                                                         com.kachat.app.ui.components.FloatingActionItem(
                                                             stringResource(R.string.kaspa),
                                                             Icons.Outlined.MonetizationOn,
-                                                            stringResource(R.string.composer_pay_subtitle),
+                                                            // under it, the account's whole Kaspa (Chatting Address and every
+                                                            // spending address), as kUSDT shows its total (iOS 7d3fc478
+                                                            // `kaspaTotalText`, owner 2026-12-08)
+                                                            plusPanelKaspaTotal?.let { KaspaUnit.groupedAmount(it) } ?: "--",
                                                             startsGroup = true,
                                                             image = R.drawable.ic_kaspa_logo,
                                                             showsHint = true,
@@ -1598,7 +1617,7 @@ fun ChatThreadScreen(
                                                     }) + listOf(
                                                         com.kachat.app.ui.components.FloatingActionItem(
                                                             stringResource(R.string.linksbb_kaspa_gift),
-                                                            Icons.Default.CardGiftcard,
+                                                            com.kachat.app.ui.theme.IosSymbols.GiftFill,
                                                             stringResource(R.string.covuibb_gift_kaspa_note),
                                                             showsHint = true,
                                                         ) {

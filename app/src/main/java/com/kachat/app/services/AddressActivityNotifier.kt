@@ -86,8 +86,19 @@ class AddressActivityNotifier @Inject constructor(
 
     /** Kaspa of one's own has just moved by K's own hand (a gift opened, a send on hold over): the
      *  screens showing a balance read it again (iOS bbb15042 posts `.ownAddressActivity`). */
-    fun noteOwnActivity(addresses: Set<String>) {
+    fun noteOwnActivity(addresses: Set<String>, settling: Boolean = false) {
         _utxoActivityEvents.tryEmit(addresses)
+        // [settling]: the Kaspa it moves was only just sent, so a read right now can miss it (a node counts a coin
+        // once a block holds it). Said again over the next seconds, so a balance on screen catches up on its own
+        // instead of on the next screen (owner 2026-12-08: the balance stayed put after opening a gift).
+        if (settling) {
+            scope.launch {
+                for (wait in SETTLING_REPEATS_MS) {
+                    kotlinx.coroutines.delay(wait)
+                    _utxoActivityEvents.tryEmit(addresses)
+                }
+            }
+        }
     }
 
     init {
@@ -1057,6 +1068,9 @@ class AddressActivityNotifier @Inject constructor(
     }
 
     companion object {
+        /** When [noteOwnActivity] with `settling` says it again: 2, 5, 12 and 25 s after the first. */
+        internal val SETTLING_REPEATS_MS = longArrayOf(2_000L, 3_000L, 7_000L, 13_000L)
+
         private const val TAG = "AddressActivity"
         private const val PREFS_NAME = "kachat_address_activity"
         private const val HANDLED_TX_ID_CAP = 500

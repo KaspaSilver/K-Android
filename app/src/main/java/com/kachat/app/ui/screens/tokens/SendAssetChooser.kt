@@ -342,6 +342,8 @@ fun dollarTokenItems(
             icon = Icons.Default.AttachMoney,
             hint = balance,
             showsHint = true,
+            // the token's own logo (iOS 7d3fc478 `Item.token`, owner 2026-12-08)
+            leading = { TokenIcon(token, size = 34.dp) },
         ) {
             tokenViewModel.discoverIfStale(token)
             onPick(token)

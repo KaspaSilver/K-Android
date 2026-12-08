@@ -122,6 +122,17 @@ class WalletService @Inject constructor(
         }
     }
 
+    /** [refreshBalance] now and again as Kaspa only just sent to the Chatting Address settles: a node counts it once a
+     *  block holds it, so one read right after the send can miss it (owner 2026-12-08: the balance stayed put after
+     *  opening a gift until another screen read it). Repeats as [AddressActivityNotifier.SETTLING_REPEATS_MS]. */
+    suspend fun refreshBalanceSettling() {
+        refreshBalance()
+        for (wait in AddressActivityNotifier.SETTLING_REPEATS_MS) {
+            kotlinx.coroutines.delay(wait)
+            refreshBalance()
+        }
+    }
+
     /** When [refreshBalance] / [refreshSpendingBalance] last succeeded, and for which address. */
     @Volatile private var balanceReadAt: Pair<String, Long>? = null
     @Volatile private var spendingBalanceReadAt: Pair<String, Long>? = null

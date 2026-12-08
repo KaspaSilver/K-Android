@@ -231,6 +231,37 @@ object IosSymbols {
      * outlined one. Drawn here (Apple's symbol artwork stays on Apple's platforms) to the same shape, measured off the
      * symbol on a Mac (owner, 2026-12-07).
      */
+    /** A wrapped gift, solid: lid and box with the ribbon running down through both, a bow on top (an original drawing
+     *  in the spirit of "gift.fill", which the chat's + panel shows for Kaspa Gift, iOS 7d3fc478). */
+    val GiftFill: ImageVector by lazy {
+        val builder = ImageVector.Builder(
+            name = "GiftFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        )
+        val black = SolidColor(Color.Black)
+        // lid and box; the ribbon's band down the middle is left open (even-odd)
+        val box = androidx.compose.ui.graphics.vector.PathBuilder().apply {
+            roundRect(3f, 8.2f, 21f, 12.1f, 1.1f, clockwise = true)
+            roundRect(4.6f, 13.1f, 19.4f, 21f, 1.6f, clockwise = true)
+            moveTo(11.15f, 8.2f); lineTo(12.85f, 8.2f); lineTo(12.85f, 21f); lineTo(11.15f, 21f); close()
+        }.nodes
+        builder.addPath(pathData = box, pathFillType = PathFillType.EvenOdd, fill = black)
+        // the bow: two loops meeting at the knot
+        val bow = androidx.compose.ui.graphics.vector.PathBuilder().apply {
+            moveTo(12f, 7.6f)
+            curveTo(10.6f, 4.1f, 6.9f, 3.4f, 7.1f, 5.8f)
+            curveTo(7.25f, 7.4f, 9.6f, 7.75f, 12f, 7.6f)
+            moveTo(12f, 7.6f)
+            curveTo(13.4f, 4.1f, 17.1f, 3.4f, 16.9f, 5.8f)
+            curveTo(16.75f, 7.4f, 14.4f, 7.75f, 12f, 7.6f)
+        }.nodes
+        builder.addPath(pathData = bow, stroke = black, strokeLineWidth = 1.5f)
+        builder.build()
+    }
+
     val CheckmarkSealFill: ImageVector by lazy { checkmarkSeal(filled = true) }
     val CheckmarkSeal: ImageVector by lazy { checkmarkSeal(filled = false) }
 

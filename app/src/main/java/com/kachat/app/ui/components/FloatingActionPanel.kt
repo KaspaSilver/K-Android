@@ -93,6 +93,9 @@ class FloatingActionItem(
     val isDestructive: Boolean = false,
     /** A picture in place of the icon (the Kaspa logo). */
     @DrawableRes val image: Int? = null,
+    /** Drawn in place of the icon, 34 dp: a token's own logo, or the Kaspa and kUSDT logos together on Send (iOS
+     *  7d3fc478 `FloatingActionMenu.Item.token` / `showsAssetLogos`). */
+    val leading: (@Composable () -> Unit)? = null,
     /** Chess' own icon, as in Arcade, in place of [icon] (iOS 345a03c3 `isChess`). */
     val isChess: Boolean = false,
     /** Shows [hint] as a line under the name. */
@@ -293,7 +296,9 @@ fun FloatingActionPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (item.image != null) {
+                if (item.leading != null) {
+                    Box(Modifier.size(34.dp)) { item.leading.invoke() }
+                } else if (item.image != null) {
                     Image(painterResource(item.image), contentDescription = null, modifier = Modifier.size(34.dp))
                 } else {
                     Box(

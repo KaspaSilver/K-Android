@@ -106,7 +106,7 @@ val TokenIconGreen = Color(0xFF26A17B)
  * small Kaspa logo at the corner: it's the bridged token on Kaspa, not USDT itself.
  */
 @Composable
-fun TokenIcon(token: WalletToken, size: Dp = 40.dp, modifier: Modifier = Modifier) {
+fun TokenIcon(token: WalletToken, size: Dp = 40.dp, modifier: Modifier = Modifier, showsBadge: Boolean = true) {
     val background = LocalAppColors.current.background
     Box(modifier = modifier.size(size).clearAndSetSemantics { }) {
         Box(
@@ -133,8 +133,8 @@ fun TokenIcon(token: WalletToken, size: Dp = 40.dp, modifier: Modifier = Modifie
                 Icon(Icons.Filled.Hexagon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.5f))
             }
         }
-        // the small Kaspa logo: it lives on Kaspa L1
-        Image(
+        // the small Kaspa logo: it lives on Kaspa L1 (left off where the Kaspa logo is drawn beside it, iOS `showsBadge`)
+        if (showsBadge) Image(
             painter = painterResource(R.drawable.ic_kaspa_logo),
             contentDescription = null,
             modifier = Modifier
@@ -143,6 +143,27 @@ fun TokenIcon(token: WalletToken, size: Dp = 40.dp, modifier: Modifier = Modifie
                 .size(size * 0.38f)
                 .clip(CircleShape)
                 .border(1.5.dp, background, CircleShape),
+        )
+    }
+}
+
+/**
+ * The Kaspa and kUSDT logos together, 34 dp: the chat's + panel Send, a choice of what to send (iOS 7d3fc478
+ * `showsAssetLogos`, owner 2026-12-08). Kaspa's at the top left over kUSDT's, which sits 10 dp down and right with a ring
+ * the colour of the page.
+ */
+@Composable
+fun KaspaAndKusdtLogos() {
+    val background = LocalAppColors.current.background
+    Box(Modifier.size(34.dp).clearAndSetSemantics { }) {
+        TokenIcon(
+            WalletToken.KUSDT, size = 24.dp, showsBadge = false,
+            modifier = Modifier.offset(x = 10.dp, y = 10.dp).border(1.5.dp, background, CircleShape),
+        )
+        Image(
+            painter = painterResource(R.drawable.ic_kaspa_logo),
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
         )
     }
 }
