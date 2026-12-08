@@ -40,6 +40,10 @@ fun ComposerFeePill(
     onTap: (Long) -> Unit,
     modifier: Modifier = Modifier,
     adjustable: Boolean = true,
+    /** Red: the fee can't be worked out (iOS `paymentFeeError`). */
+    isError: Boolean = false,
+    /** A tap works with no fee shown too (the staged payment's pill opens its speeds, iOS `openStagedFeeOptions`). */
+    tappableWithoutFee: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val shape = RoundedCornerShape(14.dp)
@@ -50,7 +54,7 @@ fun ComposerFeePill(
     }
     Text(
         KaspaUnit.label(text),
-        color = colors.textSecondary,
+        color = if (isError) colors.danger else colors.textSecondary,
         fontSize = 11.sp,
         textDecoration = if (adjustable && !estimating && feeSompi != null) TextDecoration.Underline else null,
         modifier = modifier
@@ -58,10 +62,10 @@ fun ComposerFeePill(
             .clip(shape)
             .then(if (estimating) Modifier.feeShimmer() else Modifier)
             .clickable(
-                enabled = adjustable && !estimating && feeSompi != null,
+                enabled = adjustable && !estimating && (feeSompi != null || tappableWithoutFee),
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { feeSompi?.let(onTap) }
+            ) { onTap(feeSompi ?: 0L) }
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
 }

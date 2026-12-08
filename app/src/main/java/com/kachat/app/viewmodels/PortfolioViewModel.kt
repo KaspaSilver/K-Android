@@ -112,8 +112,10 @@ class PortfolioViewModel @Inject constructor(
 
     /** Flipped series by unit and base ("btc|90", "xau|1"...), kept across pair switches (owner, 2026-12-07: back to a
      *  pair already seen shows at once rather than loading again), and the latest flipped price by unit. */
-    private val alternateHistoryCache = mutableMapOf<String, List<Pair<Long, Double>>>()
-    private val alternatePriceCache = mutableMapOf<String, Double>()
+    // Kept for the whole process, not this view model: Wallet's price card gets a new one each time the tab comes back,
+    // and the flipped chart loaded again every time (owner 2026-12-08). Read through [freshAlternate].
+    private val alternateHistoryCache get() = AlternateChartCache.history
+    private val alternatePriceCache get() = AlternateChartCache.price
     private var alternateJob: Job? = null
 
     /** The cache key of what a flip shows now: the pair and the unit it counts in. */
@@ -170,7 +172,8 @@ class PortfolioViewModel @Inject constructor(
     /** The flipped chart fetched ahead while the price page shows, so the first tap or pick is instant (owner,
      *  2026-12-07). Nothing when it's already here. */
     fun prefetchAlternateChart() {
-        if (alternateHistoryCache[alternateKey(baseDaysFor(_priceRangeDays.value))] != null) return
+        val key = alternateKey(baseDaysFor(_priceRangeDays.value))
+        if (alternateHistoryCache[key] != null && AlternateChartCache.isFresh(key)) return
         if (alternateJob?.isActive == true) return
         loadAlternateChart()
     }
@@ -196,7 +199,7 @@ class PortfolioViewModel @Inject constructor(
             if (isBitcoinPair) {
                 val code = alternateUnitCode()
                 // the series and the price at the same time, not one after the other (owner, 2026-12-07)
-                val history = async { alternateHistoryCache[key] ?: repository.getPriceHistory(base, code) }
+                val history = async { alternateHistoryCache[key]?.takeIf { AlternateChartCache.isFresh(key) } ?: repository.getPriceHistory(base, code) }
                 val latest = async { repository.getCurrentPriceUsd(code)?.price }
                 val series = history.await()
                 coroutineContext.ensureActive()
@@ -212,7 +215,7 @@ class PortfolioViewModel @Inject constructor(
                 return@launch
             }
             // KAS in dollars over the pair in dollars, at the same moments: the three reads at once (owner, 2026-12-07)
-            val haveSeries = alternateHistoryCache[key] != null
+            val haveSeries = alternateHistoryCache[key] != null && AlternateChartCache.isFresh(key)
             val kas = async {
                 if (haveSeries) null
                 else priceHistoryCache[base]?.takeIf { currency.value == "usd" } ?: repository.getPriceHistory(base, "usd")
@@ -779,14 +782,20 @@ class PortfolioViewModel @Inject constructor(
                 _priceHistory.value = cutToRange(cached, days)
                 return
             }
-            repository.readPersistedPriceHistory(baseDays, currencyCode)?.let { persisted ->
-                if (System.currentTimeMillis() - persisted.fetchedAtMillis < PortfolioRepository.PRICE_HISTORY_CACHE_TTL_MILLIS) {
-                    priceHistoryCache[baseDays] = persisted.points
-                    _priceHistory.value = cutToRange(persisted.points, days)
-                    return
-                }
-            }
         }
+        val persisted = repository.readPersistedPriceHistory(baseDays, currencyCode)
+        if (!force && persisted != null &&
+            System.currentTimeMillis() - persisted.fetchedAtMillis < PortfolioRepository.PRICE_HISTORY_CACHE_TTL_MILLIS
+        ) {
+            priceHistoryCache[baseDays] = persisted.points
+            _priceHistory.value = cutToRange(persisted.points, days)
+            return
+        }
+        // The line this range last read, however old, is drawn at once and the fresh one replaces it when it lands:
+        // past the cache's 10 minutes the card stood empty until the network answered (owner 2026-12-08: Wallet's
+        // KAS price chart took a while to load).
+        val shownNow = priceHistoryCache[baseDays] ?: persisted?.points
+        if (!shownNow.isNullOrEmpty()) _priceHistory.value = cutToRange(shownNow, days)
         priceHistoryJob?.cancel()
         priceHistoryJob = viewModelScope.launch {
             // spotHint: Gate.io's fallback scales its dollar candles by today's price (iOS).
@@ -1261,4 +1270,26 @@ class PortfolioViewModel @Inject constructor(
             return amount to (amount / basePoint.second) * 100.0
         }
     }
+}
+
+/**
+ * The flipped price chart's series and prices (Bitcoin, gold, silver...), for the whole process: a new
+ * [PortfolioViewModel] (Wallet's tab coming back) draws what was read before at once (owner 2026-12-08: the chart took a
+ * while to load). An entry older than [FRESH_MS] is still drawn, and read again behind it.
+ */
+internal object AlternateChartCache {
+    const val FRESH_MS = 10 * 60 * 1000L
+    private val readAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    val history: MutableMap<String, List<Pair<Long, Double>>> = object : java.util.concurrent.ConcurrentHashMap<String, List<Pair<Long, Double>>>() {
+        override fun put(key: String, value: List<Pair<Long, Double>>): List<Pair<Long, Double>>? {
+            readAt[key] = System.currentTimeMillis()
+            return super.put(key, value)
+        }
+    }
+    val price: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
+
+    /** Whether [key]'s series was read within [FRESH_MS]. */
+    fun isFresh(key: String, now: Long = System.currentTimeMillis()): Boolean =
+        readAt[key]?.let { now - it in 0 until FRESH_MS } ?: false
 }

@@ -175,7 +175,7 @@ fun CovenantsScreen(
             Text(stringResource(R.string.c52_covenants_blurb), color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 4.dp))
             CovenantsRow(
                 title = stringResource(R.string.covuibb_kaspa_gifts),
-                icon = Icons.Filled.CardGiftcard,
+                icon = com.kachat.app.ui.theme.IosSymbols.GiftFill,
                 detail = when (val d = giftsDetail) {
                     is CovenantsRows.GiftsDetail.Waiting -> stringResource(R.string.grui_b4_waiting_to_be_opened, WaitingPeriodText.amount(d.sompi))
                     is CovenantsRows.GiftsDetail.Given -> stringResource(R.string.grui_b4_n_given, d.count)

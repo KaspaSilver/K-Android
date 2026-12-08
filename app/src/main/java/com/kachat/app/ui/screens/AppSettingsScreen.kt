@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.MiscellaneousServices
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -47,11 +44,11 @@ fun AppSettingsHubScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                SettingsNavigationItem(stringResource(R.string.appearance), Icons.Outlined.Brush, onClick = onOpenAppearance)
+                SettingsNavigationItem(stringResource(R.string.appearance), com.kachat.app.ui.theme.IosSymbols.PaintbrushPointed, onClick = onOpenAppearance)
                 SettingsDivider(inset = IosRowTextInset)
                 SettingsNavigationItem(stringResource(R.string.security), com.kachat.app.ui.theme.IosSymbols.LockShield, onClick = onOpenSecurity)
                 SettingsDivider(inset = IosRowTextInset)
-                SettingsNavigationItem(stringResource(R.string.a51settings_advanced), Icons.Outlined.MiscellaneousServices, onClick = onOpenAdvanced)
+                SettingsNavigationItem(stringResource(R.string.a51settings_advanced), com.kachat.app.ui.theme.IosSymbols.Gearshape2, onClick = onOpenAdvanced)
             }
         }
         Spacer(Modifier.height(IosFormSectionGap))

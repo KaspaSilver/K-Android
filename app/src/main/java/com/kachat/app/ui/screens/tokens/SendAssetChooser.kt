@@ -188,7 +188,7 @@ private fun SendAssetChooserList(
             SendAssetOption(
                 icon = {
                     Box(Modifier.size(44.dp).background(KaspaTeal.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+                        Icon(com.kachat.app.ui.theme.IosSymbols.GiftFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
                     }
                 },
                 title = stringResource(R.string.linksbb_kaspa_gift),

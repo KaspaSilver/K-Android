@@ -298,6 +298,218 @@ object IosSymbols {
         return builder.build()
     }
 
+    // The settings and composer symbols below are original line drawings in the spirit of the SF Symbols iOS shows
+    // in the same places (Apple's symbol artwork stays on Apple's platforms), measured against each symbol rendered on
+    // a Mac at regular weight, 2026-12-08. Each is drawn in the symbol's own units, where its circle symbols are 17.1
+    // across, and scaled about the centre so a circle fills 2..22 like Material's, its lines ~1.6 thick; the wider ones
+    // are scaled down to stay inside the grid, their lines kept as heavy.
+
+    /** "person.crop.circle" (iOS's Settings > Account): a ring with a solid head, and shoulders that fill the ring's
+     *  bottom. */
+    val PersonCropCircle: ImageVector by lazy {
+        lineSymbol("PersonCropCircle", 1.1675f) {
+            line("M19.83,12A7.83,7.83 0 1 1 4.17,12A7.83,7.83 0 1 1 19.83,12Z", 1.42f)
+            solid("M15.0,10.33A3.0,3.0 0 1 1 9.0,10.33A3.0,3.0 0 1 1 15.0,10.33Z")
+            // the shoulders: an ellipse cut off by the ring
+            clipped("M20.0,12A8.0,8.0 0 1 1 4.0,12A8.0,8.0 0 1 1 20.0,12Z") {
+                solid("M19.1,19.9A7.1,5.1 0 1 1 4.9,19.9A7.1,5.1 0 1 1 19.1,19.9Z")
+            }
+        }
+    }
+
+    /** "bell.badge" (iOS's Settings > Notifications): a bell with its clapper, and a solid dot at its top right with
+     *  the bell cut back round it. */
+    val BellBadge: ImageVector by lazy {
+        lineSymbol("BellBadge", 1.1675f) {
+            // everything but a ring round the dot (the circle runs the other way, so a hole by winding)
+            clipped("M0,0H24V24H0Z M20.12,6.9A3.95,3.95 0 1 0 12.22,6.9A3.95,3.95 0 1 0 20.12,6.9Z") {
+                line(
+                    "M12,4.65A1.65,1.65 0 0 0 10.35,6.3C8.2,6.9 7.15,8.7 7.1,11.2L7.05,13.5C7.0,15.3 4.7,16.0 4.75,17.0" +
+                        "Q4.8,17.53 5.7,17.53L18.3,17.53Q19.2,17.53 19.25,17.0C19.3,16.0 17.0,15.3 16.95,13.5" +
+                        "L16.9,11.2C16.85,8.7 15.8,6.9 13.65,6.3A1.65,1.65 0 0 0 12,4.65Z",
+                    1.4f,
+                )
+            }
+            line("M9.45,17.85A2.55,2.55 0 0 0 14.55,17.85", 1.4f)
+            solid("M19.02,6.9A2.85,2.85 0 1 1 13.32,6.9A2.85,2.85 0 1 1 19.02,6.9Z")
+        }
+    }
+
+    /** "bubble.left.and.bubble.right" (iOS's Settings > Chats & Posts): two speech bubbles, the right one in front and
+     *  lower, their tails down at opposite ends. */
+    val BubbleLeftAndBubbleRight: ImageVector by lazy {
+        lineSymbol("BubbleLeftAndBubbleRight", 0.97f) {
+            // the back bubble stops where the front one starts
+            line(
+                "M9.58,15.17L4.88,19.3L4.88,15.8L3.63,15.8A2.9,2.9 0 0 1 0.73,12.9L0.73,6.12A2.9,2.9 0 0 1 3.63,3.22" +
+                    "L14.75,3.22A2.9,2.9 0 0 1 17.65,6.12L17.65,7.4",
+                1.6f,
+            )
+            line(
+                "M12.28,7.4L20.55,7.4A2.7,2.7 0 0 1 23.25,10.1L23.25,15.08A2.7,2.7 0 0 1 20.55,17.78L19.49,17.78" +
+                    "L19.45,20.75L15.3,17.78L12.28,17.78A2.7,2.7 0 0 1 9.58,15.08L9.58,10.1A2.7,2.7 0 0 1 12.28,7.4Z",
+                1.6f,
+            )
+        }
+    }
+
+    /** "paintbrush.pointed" (iOS's Settings > Appearance): a brush lying up to the right, a long pointed handle, its
+     *  band, and a round tuft of bristles with a curled tip. */
+    val PaintbrushPointed: ImageVector by lazy {
+        lineSymbol("PaintbrushPointed", 1.1675f) {
+            line(
+                "M10.3,11.0C13.3,8.5 16.4,6.0 18.5,4.4C19.8,3.4 21.1,4.5 20.3,5.7C18.7,8.45 16.1,11.75 13.75,13.85" +
+                    "Q12.3,12.4 10.3,11.0Z",
+                1.4f,
+            )
+            line("M10.3,11.0C9.55,11.6 8.95,12.4 8.95,13.3C9.55,14.3 10.75,15.15 11.95,15.45C12.8,15.25 13.4,14.6 13.75,13.85", 1.4f)
+            line(
+                "M9.15,13.95C8.35,13.45 7.15,13.85 6.55,14.75C5.95,15.65 6.05,16.95 4.85,17.55C4.15,17.85 3.5,17.95 3.6,18.45" +
+                    "C3.8,19.3 5.6,19.8 7.4,19.7C9.35,19.6 10.95,18.4 10.95,16.75C10.95,16.15 10.8,15.65 10.5,15.15",
+                1.4f,
+            )
+        }
+    }
+
+    /** "internaldrive" (iOS's Settings > Storage): a drive seen from the front, a sloped top over a rounded base with
+     *  five slots at its right. */
+    val InternalDrive: ImageVector by lazy {
+        lineSymbol("InternalDrive", 1.1675f) {
+            line(
+                "M5.85,12.28L18.15,12.28A3.0,3.0 0 0 1 21.15,15.28L21.15,15.43A3.0,3.0 0 0 1 18.15,18.43L5.85,18.43" +
+                    "A3.0,3.0 0 0 1 2.85,15.43L2.85,15.28A3.0,3.0 0 0 1 5.85,12.28Z",
+                1.35f,
+            )
+            line("M3.75,12.9L6.0,7.1Q6.6,5.52 8.3,5.52L15.7,5.52Q17.4,5.52 18.0,7.1L20.25,12.9", 1.35f)
+            line("M10.085,14.5V16.2M11.99,14.5V16.2M13.905,14.5V16.2M15.81,14.5V16.2M17.735,14.5V16.2", 0.93f)
+        }
+    }
+
+    /** "gearshape.2" (iOS's Settings > Advanced Settings): two eight-toothed gears, a larger one up at the left and a
+     *  smaller one down at the right, each with a ring at its middle. */
+    val Gearshape2: ImageVector by lazy {
+        lineSymbol("Gearshape2", 1f) {
+            line(androidx.compose.ui.graphics.vector.PathBuilder().apply {
+                gear(7.09f, 9.49f, tip = 6.0f, root = 4.5f, tipHalfDegrees = 12.5f, rootHalfDegrees = 17.5f, tipCut = 0.7f, rootCut = 0.6f)
+            }.nodes, 1.45f)
+            line("M8.99,9.49A1.9,1.9 0 1 1 5.19,9.49A1.9,1.9 0 1 1 8.99,9.49Z", 1.35f)
+            line(androidx.compose.ui.graphics.vector.PathBuilder().apply {
+                gear(17.95f, 15.55f, tip = 5.0f, root = 3.8f, tipHalfDegrees = 13f, rootHalfDegrees = 18.5f, tipCut = 0.6f, rootCut = 0.5f)
+            }.nodes, 1.45f)
+            line("M19.36,15.55A1.41,1.41 0 1 1 16.54,15.55A1.41,1.41 0 1 1 19.36,15.55Z", 1.25f)
+        }
+    }
+
+    /** "questionmark.circle" (iOS's Settings > Help & About): a ring with a question mark, lighter and smaller than
+     *  Material's HelpOutline. */
+    val QuestionmarkCircle: ImageVector by lazy {
+        lineSymbol("QuestionmarkCircle", 1.1675f) {
+            line("M19.83,12A7.83,7.83 0 1 1 4.17,12A7.83,7.83 0 1 1 19.83,12Z", 1.42f)
+            line("M10.15,9.65C10.25,8.8 11.0,8.25 12.0,8.25C13.15,8.25 14.0,9.0 14.0,9.95C14.0,11.4 11.85,11.6 11.85,13.05", 1.42f)
+            solid("M12.7,15.32A0.88,0.88 0 1 1 10.94,15.32A0.88,0.88 0 1 1 12.7,15.32Z")
+        }
+    }
+
+    /** "chart.bar" (iOS's Poll chip in the post composer, and Post Activity's empty list): three outlined bars,
+     *  bottoms level, rising left to right. */
+    val ChartBar: ImageVector by lazy {
+        lineSymbol("ChartBar", 1.05f) {
+            line(
+                "M3.24,9.7H5.71A1.2,1.2 0 0 1 6.91,10.9V17.95A1.2,1.2 0 0 1 5.71,19.15H3.24A1.2,1.2 0 0 1 2.04,17.95V10.9A1.2,1.2 0 0 1 3.24,9.7Z" +
+                    "M10.76,7.3H13.24A1.2,1.2 0 0 1 14.44,8.5V17.95A1.2,1.2 0 0 1 13.24,19.15H10.76A1.2,1.2 0 0 1 9.56,17.95V8.5A1.2,1.2 0 0 1 10.76,7.3Z" +
+                    "M18.26,4.88H20.76A1.2,1.2 0 0 1 21.96,6.08V17.95A1.2,1.2 0 0 1 20.76,19.15H18.26A1.2,1.2 0 0 1 17.06,17.95V6.08A1.2,1.2 0 0 1 18.26,4.88Z",
+                1.4f,
+            )
+        }
+    }
+
+    /** "square.and.arrow.down" (iOS's Save Draft, closing the post composer): a rounded tray open at the top, an arrow
+     *  coming down into it. */
+    val SquareAndArrowDown: ImageVector by lazy {
+        lineSymbol("SquareAndArrowDown", 1.1f) {
+            // the tray's top ends cut square, as the symbol's are
+            line(
+                "M9.75,9.0L7.65,9.0A2.4,2.4 0 0 0 5.25,11.4L5.25,18.58A2.4,2.4 0 0 0 7.65,20.98L16.35,20.98" +
+                    "A2.4,2.4 0 0 0 18.75,18.58L18.75,11.4A2.4,2.4 0 0 0 16.35,9.0L14.25,9.0",
+                1.33f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Butt,
+            )
+            line("M12,4.6L12,15.25M9.25,12.6L12,15.35L14.75,12.6", 1.33f)
+        }
+    }
+
+    /** What a [lineSymbol] is drawn with: round-ended lines, solid shapes and clipped parts, all in black (the icon's
+     *  tint colours them). */
+    private class SymbolDrawing(private val builder: ImageVector.Builder) {
+        private val black = SolidColor(Color.Black)
+
+        fun line(
+            pathData: String,
+            width: Float,
+            cap: androidx.compose.ui.graphics.StrokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+        ) {
+            line(addPathNodes(pathData), width, cap)
+        }
+
+        fun line(
+            nodes: List<androidx.compose.ui.graphics.vector.PathNode>,
+            width: Float,
+            cap: androidx.compose.ui.graphics.StrokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+        ) {
+            builder.addPath(
+                pathData = nodes, stroke = black, strokeLineWidth = width,
+                strokeLineCap = cap, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+            )
+        }
+
+        fun solid(pathData: String) {
+            builder.addPath(pathData = addPathNodes(pathData), fill = black)
+        }
+
+        fun clipped(clipPathData: String, draw: SymbolDrawing.() -> Unit) {
+            builder.addGroup(clipPathData = addPathNodes(clipPathData))
+            draw()
+            builder.clearGroup()
+        }
+    }
+
+    /** A 24 grid icon drawn in the symbol's own units and scaled by [scale] about the centre. */
+    private fun lineSymbol(name: String, scale: Float, draw: SymbolDrawing.() -> Unit): ImageVector {
+        val builder = ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        )
+        builder.addGroup(scaleX = scale, scaleY = scale, pivotX = 12f, pivotY = 12f)
+        SymbolDrawing(builder).draw()
+        builder.clearGroup()
+        return builder.build()
+    }
+
+    /** An eight-toothed gear's outline about ([cx], [cy]): each tooth runs from the root circle [root] out to the tip
+     *  circle [tip], [rootHalfDegrees] either side of its middle at the root and [tipHalfDegrees] at the tip, the first
+     *  pointing straight up; corners rounded by [tipCut] and [rootCut]. */
+    private fun androidx.compose.ui.graphics.vector.PathBuilder.gear(
+        cx: Float, cy: Float, tip: Float, root: Float,
+        tipHalfDegrees: Float, rootHalfDegrees: Float, tipCut: Float, rootCut: Float,
+    ) {
+        val points = mutableListOf<Triple<Float, Float, Float>>()
+        val tipHalf = Math.toRadians(tipHalfDegrees.toDouble())
+        val rootHalf = Math.toRadians(rootHalfDegrees.toDouble())
+        for (i in 0 until 8) {
+            val middle = -Math.PI / 2 + i * Math.PI / 4
+            for ((angle, radius, cut) in listOf(
+                Triple(middle - rootHalf, root, rootCut), Triple(middle - tipHalf, tip, tipCut),
+                Triple(middle + tipHalf, tip, tipCut), Triple(middle + rootHalf, root, rootCut),
+            )) {
+                points += Triple(cx + radius * kotlin.math.cos(angle).toFloat(), cy + radius * kotlin.math.sin(angle).toFloat(), cut)
+            }
+        }
+        roundedPolygon(points)
+    }
+
     /** The seal's outline about (12, 12): the square of half side [halfSquare] and the diamond of half diagonal
      *  [halfDiamond] merged, the square's corners rounded by [corner], the diamond's points by [tip] (rounder, as the
      *  symbol's are) and the 8 corners between them by [inner]. */

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 7d3fc478 / 7612c310: a 1:1 chat's Send panels under the composer (owner, 2026-12-08) -->
+<resources>
+    <string name="pnl_gift_still_going_out">Un regalo è ancora in invio. Riprova tra un momento.</string>
+</resources>

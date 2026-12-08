@@ -59,23 +59,16 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Dock
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SaveAlt
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.MiscellaneousServices
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.CardGiftcard
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Group
@@ -437,9 +430,44 @@ fun ChatThreadScreen(
     /** This payment's steps end on the swipe-up Review, fixed when they open: a Message Requests chat has no composer to
      *  stage in, and the chat being accepted by the gift mustn't change that mid-send (iOS 7d3fc478, audit 2026-12-08-2 M7). */
     var paymentInFullSheet by remember { mutableStateOf(false) }
+    // + > Send > Kaspa, kUSDT and Kaspa Gift show their steps in a panel under the composer, where the keyboard would be
+    // (owner, 2026-12-08, iOS 7d3fc478 / 7612c310 `paymentPanel`, `tokenSendPanel`, `giftPanel`; ChatSendPanel): one at a
+    // time, the message field taking the keyboard back. A Message Requests chat keeps Send KAS's full sheet.
+    val panelFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    val panelHaptic = com.kachat.app.util.rememberHaptics()
+    /** The + panel's Send > Kaspa Gift: a gift's own steps, its link going into the message field (iOS 7d3fc478
+     *  `giftPanelShown`). Not saveable: leaving the chat closes it, as on iOS. */
+    var showGiftSheet by remember { mutableStateOf(false) }
+    /** The open gift panel's guard: whether its send runs (iOS 7d3fc478 `giftGuard`, audit 2026-12-08-5 H1, M3, M4). */
+    var giftGuard by remember(contactId) { mutableStateOf(GiftSendGuard()) }
+    /** Send > kUSDT's pick: its steps in the panel, to this chat (iOS 7d3fc478 `tokenPanel`). */
+    var dollarSendToken by remember { mutableStateOf<com.kachat.app.services.tokens.WalletToken?>(null) }
+    /** The staged payment's fee pill tapped: the Send KAS panel opens on its speeds (iOS `openStagedFeeOptions`). */
+    var paymentSheetFeeOptions by remember { mutableStateOf(false) }
+    /** Counts Send KAS's openings: each starts its steps over on From, even with the panel already up (iOS `openPaymentSheet`
+     *  sets `paymentStep = .from`). */
+    var paymentPanelOpenings by remember { mutableStateOf(0) }
+    val giftStillGoingOut = stringResource(R.string.pnl_gift_still_going_out)
+    /** A choice that waits for the gift going out says so, never a tap that does nothing (iOS audit 2026-12-08-6 L5). */
+    val giftStillSending: () -> Unit = {
+        panelHaptic(com.kachat.app.util.IosHaptic.ERROR)
+        IosToasts.error(giftStillGoingOut)
+    }
     val openPaymentSheet: () -> Unit = openPaymentSheet@{
         // a payment still going out: the next waits for it, never wiping it as if sent (iOS 7d3fc478, audit 2026-12-08-2 M8)
         if (paymentSending) return@openPaymentSheet
+        // never over a gift still going out: its panel stays until it's done, and its link never becomes this payment's memo
+        // (iOS 7d3fc478, audit 2026-12-08-5 M3)
+        if (giftGuard.isSending) {
+            giftStillSending()
+            return@openPaymentSheet
+        }
+        // one panel at a time under the composer
+        dollarSendToken = null
+        showGiftSheet = false
+        panelFocus.clearFocus()
+        paymentSheetFeeOptions = false
+        paymentPanelOpenings++
         paymentInFullSheet = isMessageRequest
         // a payment staged before gives way; its memo stays as text
         paymentStaged = false
@@ -455,9 +483,6 @@ fun ChatThreadScreen(
         resetPaymentFeeAndCoins()
         showPaymentSheet = true
     }
-    /** The + panel's Send > Kaspa Gift: a gift's own steps, ending on its QR code and link (iOS 52d9b709
-     *  `showGiftSheet`). Not saveable: leaving the chat closes it, as on iOS. */
-    var showGiftSheet by remember { mutableStateOf(false) }
     val closePaymentSheet: () -> Unit = {
         showPaymentSheet = false
         // nothing staged outlives the payment it was (iOS 7d3fc478)
@@ -475,8 +500,7 @@ fun ChatThreadScreen(
     // Staged in the composer (iOS 7d3fc478, owner 2026-12-08): Send KAS's Review and Send > kUSDT's Review put what they
     // built in the message bubble as a card, and the Send arrow sends it. A Message Requests chat has no composer: its
     // Send a Gift keeps the swipe-up Review.
-    /** The staged payment's fee pill tapped: the Send KAS sheet opens on its speeds (iOS `openStagedFeeOptions`). */
-    var paymentSheetFeeOptions by remember { mutableStateOf(false) }
+    // (The staged payment's fee pill's `paymentSheetFeeOptions` is with the panels, above.)
     val chatTokenViewModel: com.kachat.app.viewmodels.TokenViewModel = hiltViewModel()
     // one card per chat: staging in another never replaces this one's (iOS 7612c310 `stagedTokens`, audit 2026-12-08-6 L2)
     val stagedTokenAll by chatViewModel.stagedTokens.collectAsState()
@@ -488,6 +512,9 @@ fun ChatThreadScreen(
     val stagedPaymentFeeError by chatViewModel.paymentFeeError.collectAsState()
     /** Send with a payment staged: set by the payment's own block further down, which holds what it sends. */
     val sendStagedPaymentRef = remember { arrayOfNulls<() -> Unit>(1) }
+    /** Send KAS's steps, set by the payment's own block further down (which holds what they show and send), for the panel
+     *  under the composer to draw (`inPanel` true) or the full sheet (a Message Requests chat). */
+    val paymentStepsSlot = remember { mutableStateOf<(@Composable (inPanel: Boolean) -> Unit)?>(null) }
     /** Review: the sheet goes and the payment waits in the composer, what's typed its memo (iOS `stagePayment`). */
     val stagedTokenNotConfirmed = stringResource(R.string.a7dchat_not_confirmed_tap_send)
     val giftLinkInItsChat = stringResource(R.string.a76cht_gift_link_in_its_chat)
@@ -516,6 +543,51 @@ fun ChatThreadScreen(
         chatViewModel.saveContactDraft(contactId, messageTextState.value)
         closePaymentSheet()
         chatViewModel.refreshFeePreview()
+    }
+    /** Send KAS's panel goes (iOS `showPaymentSheet = false`): a staged payment, or one going out, stays in the composer; one
+     *  still being set up is dropped, as its Cancel does. A Message Requests chat's full sheet is left alone. */
+    val hidePaymentPanel: () -> Unit = {
+        if (showPaymentSheet && !paymentInFullSheet) {
+            if (paymentStaged || paymentSending) {
+                showPaymentSheet = false
+                paymentSheetFeeOptions = false
+            } else {
+                closePaymentSheet()
+            }
+        }
+    }
+    /** + > Send > kUSDT (iOS 7d3fc478 `openTokenPanel`): never while kUSDT is going out here, nor over a gift still going
+     *  out (its panel stays until it's done, M3). */
+    val openTokenPanel: (com.kachat.app.services.tokens.WalletToken) -> Unit = open@{ token ->
+        if (isSendingToken) return@open
+        if (giftGuard.isSending) {
+            giftStillSending()
+            return@open
+        }
+        panelFocus.clearFocus()
+        hidePaymentPanel()
+        showGiftSheet = false
+        dollarSendToken = token
+    }
+    /** + > Send > Kaspa Gift (iOS 7d3fc478 `openGiftSheet`): under the composer; a Message Requests chat keeps the sheet. */
+    val openGiftPanel: () -> Unit = open@{
+        panelFocus.clearFocus()
+        if (isMessageRequest) {
+            showGiftSheet = true
+            return@open
+        }
+        hidePaymentPanel()
+        dollarSendToken = null
+        // the gift's link goes in the message field, which a staged payment uses as its memo: the payment gives way, its
+        // memo back as text (iOS 7d3fc478, audit 2026-12-08-4 M6)
+        if (paymentStaged && !paymentSending) cancelStagedPayment()
+        if (paymentStaged) return@open
+        if (giftGuard.isSending) {
+            giftStillSending()
+            return@open
+        }
+        giftGuard = GiftSendGuard()
+        showGiftSheet = true
     }
     /** This chat's screen is still up: an answer that comes after it went touches no composer. */
     val chatOnScreen = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
@@ -564,8 +636,6 @@ fun ChatThreadScreen(
     val plusPanel = remember { com.kachat.app.ui.components.PanelMenu() }
     // What a + choice asks next (on chain or via Nextcloud, which dollars) is in the same panel
     // now (iOS 4b37172c; half sheets before).
-    /** Send Dollars' pick: the token's send sheet, to this chat (iOS `dollarSendToken`). */
-    var dollarSendToken by remember { mutableStateOf<com.kachat.app.services.tokens.WalletToken?>(null) }
     // "Send from Nextcloud" — only offered when a Nextcloud account is connected (Settings >
     // Storage > Nextcloud). Picking a file sends its public share link as a normal text message,
     // which the recipient's link-preview feature renders as tappable media.
@@ -630,6 +700,8 @@ fun ChatThreadScreen(
         // The shown fee may lag the text by a pause (see TypingFeeGate): price the exact text now.
         chatViewModel.refreshFeePreview()
         feePanelFocus.clearFocus()
+        // it takes Send KAS's panel's place, as on iOS, where both are one panel's steps
+        hidePaymentPanel()
         feeSpeeds.open(feeSubject, feeRateOverride)
     }
     /** A typed text fee accepted: the fee shown divided back by the rate that priced it gives the message's mass, and
@@ -898,12 +970,30 @@ fun ChatThreadScreen(
         chatFocusManager.clearFocus(force = true)
         if (threadEntry == null || navController.currentBackStackEntry?.id == threadEntry.id) navController.popBackStack()
     }
+    // Typing a message puts the keyboard back where a Send panel was (iOS 7d3fc478 `isMessageFocused`): Send KAS's goes
+    // unless a payment is going out, kUSDT's goes, and a gift's goes unless it's still going out - then the keyboard never
+    // stacks over it (audit 2026-12-08-5 M3, -6 L4).
+    val hidePaymentPanelNow by rememberUpdatedState(hidePaymentPanel)
+    val isMessageRequestNow by rememberUpdatedState(isMessageRequest)
+    LaunchedEffect(composerHasFocus) {
+        snapshotFlow { composerHasFocus.value }.collect { focused ->
+            if (!focused) return@collect
+            if (!paymentSending) hidePaymentPanelNow()
+            dollarSendToken = null
+            if (giftGuard.isSending && showGiftSheet && !isMessageRequestNow) {
+                chatFocusManager.clearFocus()
+                return@collect
+            }
+            if (!isMessageRequestNow) showGiftSheet = false
+        }
+    }
     DisposableEffect(contactId) {
         chatViewModel.enterContact(contactId)
         onDispose {
             chatViewModel.leaveContact(contactId)
-            // a gift's steps don't follow you into another chat (iOS 52d9b709)
+            // a gift's steps don't follow you into another chat (iOS 52d9b709), nor kUSDT's (iOS 7612c310)
             showGiftSheet = false
+            dollarSendToken = null
             // Leaving ends a recording, as in a group (iOS 83806b3d): the mic must not stay on
             // behind another screen, and the note can't be sent in another chat.
             chatViewModel.cancelVoiceRecording()
@@ -1419,6 +1509,9 @@ fun ChatThreadScreen(
                             ComposerFeePill(
                                 feeSompi = estimatedFee?.let { stagedPaymentBuiltFee },
                                 estimating = stagedPaymentFeeError == null && (estimatedFee == null || stagedPaymentBuiltFee == null),
+                                // red when it can't be worked out, and a tap still opens its speeds (iOS `stagedPaymentFeePill`)
+                                isError = stagedPaymentFeeError != null,
+                                tappableWithoutFee = true,
                                 onTap = {
                                     if (!paymentSending) {
                                         chatFocusManager.clearFocus()
@@ -1439,51 +1532,59 @@ fun ChatThreadScreen(
                                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
                             )
                         }
-                        // What's staged waits over the text as a card (iOS 7d3fc478, owner 2026-12-08)
-                        if (paymentStaged) {
-                            val stagedAmountSompi = KaspaUnit.sompiFromUserText(paymentAmount) ?: 0L
-                            val stagedCoinsLeftBehind by chatViewModel.paymentCoinsLeftBehind.collectAsState()
-                            val payeeName = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId)
-                            // what the Review said before sending (iOS audit 2026-12-08 M8)
-                            val notes = buildList {
-                                if (paymentFrom != SendSource.Chatting) {
-                                    if (fundingGate.active) {
-                                        add(stringResource(R.string.payment_notice_chatting_empty, payeeName) to true)
-                                    } else {
-                                        remember(stagedAmountSompi, paymentNote, paymentFrom, contactId) {
-                                            chatViewModel.paymentNoticeFeeSompi(contactId, stagedAmountSompi, paymentNote)
-                                        }?.let { noticeFee ->
-                                            add(KaspaUnit.label(stringResource(R.string.payment_notice_fee_from_chatting_address, KaspaUnit.plain(noticeFee), payeeName)) to false)
+                        // What's staged waits INSIDE the message bubble, over its memo, as a card (iOS 7d3fc478
+                        // `inputField`, owner 2026-12-08): drawn by the field's decoration below, so the list never shows
+                        // through it.
+                        val stagedCardsInBubble: (@Composable () -> Unit)? = if (paymentStaged || stagedTokenHere != null) {
+                            {
+                            // What's staged waits over the text as a card (iOS 7d3fc478, owner 2026-12-08)
+                            if (paymentStaged) {
+                                val stagedAmountSompi = KaspaUnit.sompiFromUserText(paymentAmount) ?: 0L
+                                val stagedCoinsLeftBehind by chatViewModel.paymentCoinsLeftBehind.collectAsState()
+                                val payeeName = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId)
+                                // what the Review said before sending (iOS audit 2026-12-08 M8)
+                                val notes = buildList {
+                                    if (paymentFrom != SendSource.Chatting) {
+                                        if (fundingGate.active) {
+                                            add(stringResource(R.string.payment_notice_chatting_empty, payeeName) to true)
+                                        } else {
+                                            remember(stagedAmountSompi, paymentNote, paymentFrom, contactId) {
+                                                chatViewModel.paymentNoticeFeeSompi(contactId, stagedAmountSompi, paymentNote)
+                                            }?.let { noticeFee ->
+                                                add(KaspaUnit.label(stringResource(R.string.payment_notice_fee_from_chatting_address, KaspaUnit.plain(noticeFee), payeeName)) to false)
+                                            }
                                         }
                                     }
+                                    if (stagedCoinsLeftBehind > 0) add(stringResource(R.string.coldq_coins_left_behind, stagedCoinsLeftBehind) to true)
+                                    if (stagedAmountSompi in 1L..10_000_000L) add(KaspaUnit.label(stringResource(R.string.payment_dust_warning)) to true)
                                 }
-                                if (stagedCoinsLeftBehind > 0) add(stringResource(R.string.coldq_coins_left_behind, stagedCoinsLeftBehind) to true)
-                                if (stagedAmountSompi in 1L..10_000_000L) add(KaspaUnit.label(stringResource(R.string.payment_dust_warning)) to true)
+                                // a quantum source's coins are never picked: no UTXO Selection from its card (iOS audit 2026-12-08-2 L12)
+                                val canPickCoins = paymentFrom.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } != true
+                                StagedPaymentCard(
+                                    amountSompi = stagedAmountSompi,
+                                    sourceTitle = sendSourceTitle(paymentFrom),
+                                    coinsPicked = paymentManualUtxos != null,
+                                    isSending = paymentSending,
+                                    notes = notes,
+                                    onPickCoins = if (canPickCoins) ({
+                                        chatFocusManager.clearFocus()
+                                        showPaymentCoinControl = true
+                                    }) else null,
+                                    onCancel = cancelStagedPayment,
+                                )
                             }
-                            // a quantum source's coins are never picked: no UTXO Selection from its card (iOS audit 2026-12-08-2 L12)
-                            val canPickCoins = paymentFrom.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } != true
-                            StagedPaymentCard(
-                                amountSompi = stagedAmountSompi,
-                                sourceTitle = sendSourceTitle(paymentFrom),
-                                coinsPicked = paymentManualUtxos != null,
-                                isSending = paymentSending,
-                                notes = notes,
-                                onPickCoins = if (canPickCoins) ({
-                                    chatFocusManager.clearFocus()
-                                    showPaymentCoinControl = true
-                                }) else null,
-                                onCancel = cancelStagedPayment,
-                            )
-                        }
-                        stagedTokenHere?.let { staged ->
-                            StagedTokenCard(
-                                staged = staged,
-                                recipientName = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
-                                isSending = isSendingToken,
-                                tokenViewModel = chatTokenViewModel,
-                                onCancel = { chatViewModel.clearStagedToken(staged.prepared.txid) },
-                            )
-                        }
+                            stagedTokenHere?.let { staged ->
+                                StagedTokenCard(
+                                    staged = staged,
+                                    recipientName = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
+                                    isSending = isSendingToken,
+                                    tokenViewModel = chatTokenViewModel,
+                                    onCancel = { chatViewModel.clearStagedToken(staged.prepared.txid) },
+                                )
+                            }
+
+                            }
+                        } else null
 
                         // iOS inputBar: the field and the 44pt "+" / send side by side,
                         // 12 apart.
@@ -1537,6 +1638,7 @@ fun ChatThreadScreen(
                                 decorationBox = { inner ->
                                     ChatComposerFieldDecoration(
                                         showPlaceholder = composerField.text.isEmpty(),
+                                        top = stagedCardsInBubble,
                                         trailing = {
                                             ComposerEmojiButton { emoji ->
                                                 val field = composerField
@@ -1586,7 +1688,11 @@ fun ChatThreadScreen(
                                             add(
                                                 stringResource(R.string.chats_send_kaspa), stringResource(R.string.composer_pay_subtitle),
                                                 Icons.Outlined.MonetizationOn, image = R.drawable.ic_kaspa_logo,
-                                            ) { openPaymentSheet() }
+                                            ) {
+                                                // Send KAS's panel takes the Network Fee panel's place (iOS: one panel)
+                                                feeSpeeds.close()
+                                                openPaymentSheet()
+                                            }
                                         } else {
                                             add(
                                                 com.kachat.app.ui.components.FloatingActionItem(
@@ -1609,11 +1715,17 @@ fun ChatThreadScreen(
                                                             startsGroup = true,
                                                             image = R.drawable.ic_kaspa_logo,
                                                             showsHint = true,
-                                                        ) { openPaymentSheet() },
+                                                        ) {
+                                                            // its steps in the panel under the composer, in the Network Fee
+                                                            // panel's place (iOS 7d3fc478: one panel)
+                                                            feeSpeeds.close()
+                                                            openPaymentSheet()
+                                                        },
                                                     ) + com.kachat.app.ui.screens.tokens.dollarTokenItems(onPick = { token ->
-                                                        // its steps, then a card in the composer (iOS 7d3fc478 `openTokenPanel`):
-                                                        // never while kUSDT is going out here
-                                                        if (!isSendingToken) dollarSendToken = token
+                                                        // its steps in the panel, then a card in the composer (iOS 7d3fc478
+                                                        // `openTokenPanel`): never while kUSDT is going out here
+                                                        feeSpeeds.close()
+                                                        openTokenPanel(token)
                                                     }) + listOf(
                                                         com.kachat.app.ui.components.FloatingActionItem(
                                                             stringResource(R.string.linksbb_kaspa_gift),
@@ -1621,12 +1733,10 @@ fun ChatThreadScreen(
                                                             stringResource(R.string.covuibb_gift_kaspa_note),
                                                             showsHint = true,
                                                         ) {
-                                                            chatFocusManager.clearFocus()
-                                                            // the gift's link goes in the message field, which a staged payment uses
-                                                            // as its memo: the payment gives way, its memo back as text (iOS 7d3fc478,
-                                                            // audit 2026-12-08-4 M6)
-                                                            if (paymentStaged && !paymentSending) cancelStagedPayment()
-                                                            if (!paymentStaged) showGiftSheet = true
+                                                            // its steps in the panel; a staged payment gives way, its memo back as
+                                                            // text (iOS 7d3fc478 `openGiftSheet`, audit 2026-12-08-4 M6)
+                                                            feeSpeeds.close()
+                                                            openGiftPanel()
                                                         },
                                                     ),
                                                 )
@@ -1792,6 +1902,72 @@ fun ChatThreadScreen(
                     },
                     onDone = { feeSpeeds.close() },
                 )
+            }
+            // + > Send > Kaspa, kUSDT and Kaspa Gift where the keyboard would be, not a full-screen sheet (owner, 2026-12-08,
+            // iOS 7d3fc478 / 7612c310): the slim steps in a panel a little over the keyboard's height, the messages in view
+            // above. Send KAS's steps are the payment's block's (paymentStepsSlot); a Message Requests chat keeps its sheet.
+            ChatSendPanel(visible = showPaymentSheet && !paymentInFullSheet) {
+                key(paymentPanelOpenings) { paymentStepsSlot.value?.invoke(true) }
+            }
+            // kUSDT (iOS `tokenSendPanel`): Review builds the transfer and it waits in the composer as a card; the Send arrow
+            // sends it (the bubble here and the notice that puts it in their chat too come from TokenViewModel.send). Who it
+            // goes to is this chat, fixed as it opens (iOS audit 2026-12-08-2 M6).
+            val panelToken = dollarSendToken
+            // the token it showed, while it slides away
+            var lastPanelToken by remember { mutableStateOf(panelToken) }
+            if (panelToken != null) SideEffect { lastPanelToken = panelToken }
+            ChatSendPanel(visible = panelToken != null) {
+                val token = panelToken ?: lastPanelToken
+                if (token != null) key(contactId, token.id) {
+                    BackHandler { dollarSendToken = null }
+                    val stageChat = contactId
+                    com.kachat.app.ui.screens.tokens.TokenSendScreen(
+                        token = token,
+                        chatStage = stageChat,
+                        name = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
+                        onStage = stageToken@{ prepared ->
+                            // only from a panel still open: a build that finished after Cancel stages nothing (iOS 7612c310
+                            // `tokenPanelID`, audit 2026-12-08-5 L3); only for this chat, paying its person, never over kUSDT
+                            // going out (iOS audit 2026-12-08-4 M8)
+                            if (dollarSendToken == null) return@stageToken
+                            if (!isSendingToken && com.kachat.app.util.ChatStaging.paysChat(prepared, stageChat)) {
+                                // never over this chat's card whose answer was lost: Send resends that one first (iOS 7612c310,
+                                // audit 2026-12-08-6 L2)
+                                if (com.kachat.app.util.ChatStaging.here(chatViewModel.stagedTokens.value, stageChat)?.outcomeUnknown == true) {
+                                    IosToasts.error(stagedTokenNotConfirmed)
+                                    return@stageToken
+                                }
+                                // one card at a time: a staged Kaspa payment gives way, its memo back as text
+                                if (paymentStaged && !paymentSending) cancelStagedPayment()
+                                chatViewModel.stageToken(com.kachat.app.util.StagedTokenSend(chat = stageChat.lowercase(), token = token, prepared = prepared))
+                            }
+                        },
+                        onDismiss = { dollarSendToken = null },
+                        inPanel = true,
+                    )
+                }
+            }
+            // Kaspa Gift (iOS `giftPanel`, `WithdrawKaspaView(inlineChat: true)`): once it went, its link goes into this
+            // chat's message field (this chat's draft when another shows by then, audit 2026-12-08-4 H2); a gift still going
+            // out keeps its panel (giftGuard).
+            ChatSendPanel(visible = showGiftSheet && !isMessageRequest) {
+                val from = myAddress
+                if (from != null) key(contactId) {
+                    SpendingAddressSendFlow(
+                        fromAddress = from,
+                        balanceSompi = chattingBalanceSompi,
+                        title = stringResource(R.string.linksbb_kaspa_gift),
+                        viewModel = walletViewModel,
+                        onDone = { showGiftSheet = false },
+                        isGift = true,
+                        onGiftLink = { url ->
+                            // another chat on screen by then: said where the link went (iOS 7612c310, audit 2026-12-08-6 L5)
+                            if (chatViewModel.placeGiftLink(contactId, url)) IosToasts.show(giftLinkInItsChat)
+                        },
+                        inlineChat = true,
+                        giftGuard = giftGuard,
+                    )
+                }
             }
             }
             }
@@ -2203,8 +2379,10 @@ fun ChatThreadScreen(
                                         val id = msg.id
                                         // nothing opens while a payment sends (iOS 7d3fc478, audit 2026-12-08-2 M8)
                                         if (!paymentSending) {
+                                            feeSpeeds.close()
                                             openPaymentSheet()
-                                            giftingRequestId = id
+                                            // not when it didn't open (a gift still going out, iOS 7d3fc478)
+                                            if (showPaymentSheet) giftingRequestId = id
                                         }
                                     }
                                 } else null,
@@ -2248,8 +2426,10 @@ fun ChatThreadScreen(
                 }
             }
 
-            // hidden while the fee panel is up (iOS 7d3fc478, audit 2026-12-08 L12)
-            if (showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel) {
+            // hidden while the fee panel or a Send panel is up, or a staged card waits, where it took the keypad's taps (iOS
+            // 7d3fc478 / 7612c310 `scrollToBottomButton`, audit 2026-12-08 L12)
+            val sendPanelUp = (showPaymentSheet && !paymentInFullSheet) || dollarSendToken != null || (showGiftSheet && !isMessageRequest)
+            if (showScrollToBottom && messages.isNotEmpty() && !feeSpeeds.showPanel && !sendPanelUp && !paymentStaged && stagedTokenHere == null) {
                 IconButton(
                     onClick = {
                         coroutineScope.launch { scrollState.animateScrollToItem(messages.size - 1 + olderSpinnerRows) }
@@ -2277,8 +2457,9 @@ fun ChatThreadScreen(
     // the composer's + panel, over everything (iOS 1de489f0)
     com.kachat.app.ui.components.PanelMenuOverlay(plusPanel)
     // + > Send > Kaspa Gift: the gift's own steps from the chatting address, the same flow Wallet's
-    // Send > Kaspa Gift opens (iOS 52d9b709 `WithdrawKaspaView(isGift: true)`)
-    if (showGiftSheet) {
+    // Send > Kaspa Gift opens (iOS 52d9b709 `WithdrawKaspaView(isGift: true)`). In a 1:1 chat they're in the panel under the
+    // composer (ChatSendPanel); a Message Requests chat keeps this sheet (iOS 7d3fc478 `openGiftSheet`).
+    if (showGiftSheet && isMessageRequest) {
         IosFullSheet(onDismissed = { showGiftSheet = false }, swipeToDismiss = false) { close ->
             val from = myAddress
             if (from != null) {
@@ -2512,7 +2693,9 @@ fun ChatThreadScreen(
             chatFocusManager.clearFocus()
             executePayment()
         }
-        if (showPaymentSheet) SendKasSheet(
+        val paymentSteps: @Composable (inPanel: Boolean) -> Unit = { inPanel -> SendKasSheet(
+            // where the keyboard would be, the slim steps (iOS 7d3fc478 `paymentPanel`, owner 2026-12-08)
+            inPanel = inPanel,
             recipientName = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
             recipientSavedName = conversation?.contact?.alias,
             amountSompi = amountSompi,
@@ -2647,7 +2830,11 @@ fun ChatThreadScreen(
             // Review stages it in the composer; a Message Requests chat keeps the swipe-up Review (iOS 7d3fc478)
             onStage = if (paymentInFullSheet) null else stagePayment,
             startAtFeeOptions = paymentSheetFeeOptions,
-        )
+        ) }
+        // the panel under the composer draws them (see ChatSendPanel in the bottom bar); a Message Requests chat keeps the
+        // full sheet (iOS 7d3fc478, audit 2026-12-08 M10)
+        paymentStepsSlot.value = paymentSteps
+        if (showPaymentSheet && paymentInFullSheet) paymentSteps(false)
     }
 
     // Coin control on the address this payment comes from (its From) - over the Send KAS sheet,
@@ -2678,33 +2865,8 @@ fun ChatThreadScreen(
         )
     }
 
-    dollarSendToken?.let { token ->
-        // + > Send > kUSDT (iOS 7d3fc478 `tokenSendPanel`, owner 2026-12-08): From and How much, then Review builds the
-        // transfer and it waits in the composer as a card; the Send arrow sends it (the bubble here and the notice that puts
-        // it in their chat too come from TokenViewModel.send). Who it goes to is this chat, fixed as it opens (iOS audit
-        // 2026-12-08-2 M6).
-        val stageChat = contactId
-        com.kachat.app.ui.screens.tokens.TokenSendScreen(
-            token = token,
-            chatStage = stageChat,
-            name = conversation?.contact?.displayName ?: com.kachat.app.util.KaspaAddress.shortDisplay(contactId),
-            onStage = stageToken@{ prepared ->
-                // only for this chat, paying its person, never over kUSDT going out (iOS audit 2026-12-08-4 M8)
-                if (!isSendingToken && com.kachat.app.util.ChatStaging.paysChat(prepared, stageChat)) {
-                    // never over this chat's card whose answer was lost: Send resends that one first (iOS 7612c310, audit
-                    // 2026-12-08-6 L2)
-                    if (com.kachat.app.util.ChatStaging.here(chatViewModel.stagedTokens.value, stageChat)?.outcomeUnknown == true) {
-                        IosToasts.error(stagedTokenNotConfirmed)
-                        return@stageToken
-                    }
-                    // one card at a time: a staged Kaspa payment gives way, its memo back as text
-                    if (paymentStaged && !paymentSending) cancelStagedPayment()
-                    chatViewModel.stageToken(com.kachat.app.util.StagedTokenSend(chat = stageChat.lowercase(), token = token, prepared = prepared))
-                }
-            },
-            onDismiss = { dollarSendToken = null },
-        )
-    }
+    // + > Send > kUSDT's steps are in the panel under the composer (ChatSendPanel in the bottom bar, iOS 7d3fc478
+    // `tokenSendPanel`).
 }
 
 /** Whether [body] can be a chess message (or a reply to one): it holds `"chess_`, the start of
@@ -2917,10 +3079,12 @@ internal fun PaymentCardBubble(
     txId: String? = null
 ) {
     val shape = RoundedCornerShape(18.dp)
+    val outgoingGreen = LocalAppColors.current.outgoingBubble
     val background = if (isSent) {
         Modifier.background(
             androidx.compose.ui.graphics.Brush.linearGradient(
-                colors = listOf(KaspaTeal, KaspaTeal.copy(alpha = 0.78f))
+                // the sent bubble's own green, as iOS `kaspaBubbleColor` (OutgoingBubble.color) - not the lighter accent
+                colors = listOf(outgoingGreen, outgoingGreen.copy(alpha = 0.78f))
             ),
             shape
         )
@@ -5907,6 +6071,13 @@ fun SpendingAddressSendFlow(
      *  goes to the chat's message field - heard even if this screen is gone by then - and this closes, no QR screen; unless
      *  what's left on the Chatting Address is too little to send a message, when the QR shows here as before. */
     onGiftLink: ((String) -> Unit)? = null,
+    /** Under a 1:1 chat's composer, where the keyboard would be (iOS 7d3fc478 `WithdrawKaspaView(inlineChat:)`, owner
+     *  2026-12-08): the slim steps ([SendStepScreen]'s `compact`), a tap to send instead of the swipe; [onDone] closes the
+     *  chat's panel. */
+    inlineChat: Boolean = false,
+    /** The chat's guard for its gift panel: told whether a send runs, so the panel stays until it's done (iOS 7d3fc478
+     *  `giftGuard`, audit 2026-12-08-5 M3). */
+    giftGuard: GiftSendGuard? = null,
     priceViewModel: com.kachat.app.viewmodels.KasPriceViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -6447,9 +6618,14 @@ fun SpendingAddressSendFlow(
                     viewModel.balanceSompi.value < sompi + (expectedFee ?: 0L) + 1_000_000L)
                 giftLinkGoesToChat = linkGoesToChat
                 val giftLinkTo = onGiftLink
+                // the chat's panel stays while this runs, the address check included (iOS 7d3fc478 `giftGuard`, audit
+                // 2026-12-08-5 M3)
+                val guardRef = giftGuard
+                guardRef?.isSending = true
                 viewModel.sends.start(sendId)
                 // heard even if this screen is gone by then: its address says whether a lost one went
                 viewModel.sends.whenFinished(sendId) { ended ->
+                    guardRef?.isSending = false
                     // from a chat, with this screen gone by then: the chat says what happened, since nothing here can
                     // (iOS 7d3fc478 `onGiftNotice`, audit 2026-12-08-5 M4)
                     val screenGone = giftLinkTo != null && !viewModel.sends.isOpen(sendId)
@@ -6673,11 +6849,19 @@ fun SpendingAddressSendFlow(
 
     // Back is the step's Back, else Cancel; Cancel closes the send at any time, as iOS's does -
     // mid-send too.
+    /** A chat's gift whose send got no answer: its Review is final (Done), never a second send to the same address (iOS
+     *  7d3fc478 `giftOutcomeUnknown`, audit 2026-12-08-5 M1). */
+    val giftOutcomeUnknown = inlineChat && isGift && sendOutcomeUnknown && sendError != null
     BackHandler {
         // a swap's deposit on its way stays until it's answered: closed, nothing would mark it sent
         // and the swap would offer to pay again (iOS's sheet can't be closed there either). So does a
         // website's, which waits for the txid, a gift's, whose QR code comes next, and a rule's.
         if ((isSwapDeposit || siteHost != null || isGift || rule != null || recipientIsFixed) && (isSending || sendResult != null)) return@BackHandler
+        // a chat's gift whose answer was lost: nothing to go back to (iOS 7d3fc478, M1)
+        if (giftOutcomeUnknown && currentStep == SendKaspaStep.REVIEW) {
+            onDone()
+            return@BackHandler
+        }
         val back = backStep(currentStep)
         if (back != null) go(back) else onDone()
     }
@@ -6780,8 +6964,10 @@ fun SpendingAddressSendFlow(
                     }
                     go(SendKaspaStep.AMOUNT)
                 },
+                compact = inlineChat,
             ) {
                 KaspaGiftExpiryChoices(
+                    compact = inlineChat,
                     lifetimeMs = giftLifetime,
                     choosingDate = choosingGiftDate,
                     onLifetime = { lifetime ->
@@ -6808,6 +6994,7 @@ fun SpendingAddressSendFlow(
                 onCancel = onDone,
                 canContinue = !(choosingFrom && source is SendSource.Chatting) && !sendsToItself,
                 onContinue = { go(SendKaspaStep.AMOUNT) },
+                compact = inlineChat,
             ) {
                 SendFromStepContent(
                     source = source,
@@ -6845,8 +7032,10 @@ fun SpendingAddressSendFlow(
                 canContinue = canContinueFromAmount,
                 // a gift's time counts from now, not from when this opened
                 onContinue = { if (isGift) makeGift { go(SendKaspaStep.REVIEW) } else go(SendKaspaStep.REVIEW) },
+                compact = inlineChat,
             ) {
                 if (isGift) com.kachat.app.ui.screens.covenants.KaspaGiftSetup(
+                    compact = inlineChat,
                     sourceName = sourceName,
                     onFrom = { go(SendKaspaStep.FROM) },
                     // Expires: one pill, opening its choice step (iOS 7d3fc478 `giftPills`); the length picked, or the date
@@ -6913,12 +7102,92 @@ fun SpendingAddressSendFlow(
                             isEstimatingMax = false
                         },
                         modifier = Modifier.weight(1f),
+                        compact = inlineChat,
                     )
                 }
             }
 
-            // Step 4 - Review: swipe up to send.
-            SendKaspaStep.REVIEW -> SwipeUpToSendScreen(
+            // A chat's panel (iOS 7d3fc478 `inlineReviewStep`, owner 2026-12-08): what the gift is and costs, and Send, a
+            // tap, as a staged payment's. While it sends, nothing that would make another gift or leave it (audit
+            // 2026-12-08-4 H1); an answer lost is final, never sent again here (M1).
+            SendKaspaStep.REVIEW -> if (inlineChat) SendStepScreen(
+                title = stringResource(R.string.review),
+                onBack = if (isSending || giftOutcomeUnknown) null else backStep(SendKaspaStep.REVIEW)?.let { back -> { go(back) } },
+                onCancel = onDone,
+                continueTitle = stringResource(if (giftOutcomeUnknown) R.string.done else R.string.send),
+                canContinue = giftOutcomeUnknown || (canSend && !isSending),
+                compact = true,
+                isBusy = isSending,
+                onContinue = {
+                    val now = System.currentTimeMillis()
+                    val shownGift = gift
+                    when {
+                        giftOutcomeUnknown -> onDone()
+                        // a picked date now nearly over is picked again on the calendar, never moved and sent unseen (as the
+                        // swipe's, iOS audit 2026-12-08-4 L11)
+                        isGift && giftLifetime == null && shownGift != null && !isSending &&
+                            com.kachat.app.ui.screens.covenants.CovenantTime.isNearlyOver(shownGift.link.expiresAt, now) -> {
+                            giftDayMs = com.kachat.app.ui.screens.covenants.CovenantTime.earliestGiftDay(now)
+                            choosingGiftDate = true
+                            go(SendKaspaStep.EXPIRY)
+                        }
+                        else -> send()
+                    }
+                },
+            ) {
+                val colors = LocalAppColors.current
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    SendReviewAmount(
+                        label = stringResource(if (gift != null) R.string.covuibb_youre_giving else R.string.send_youre_sending),
+                        amountSompi = amountSompi?.takeIf { it > 0 },
+                        priceInCurrency = fiatPriceInCurrency,
+                        currencyCode = fiatCurrencyCode,
+                    )
+                    gift?.let { draft ->
+                        Text(
+                            stringResource(R.string.covuibb_not_opened_by, remember(draft) {
+                                com.kachat.app.ui.screens.covenants.KaspaGiftText.day(com.kachat.app.ui.screens.covenants.KaspaGiftText.yoursAgain(draft.link.expiresAt))
+                            }),
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.network_fee), color = colors.textSecondary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        if (isEstimatingFee) {
+                            com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(16.dp), color = colors.textSecondary, strokeWidth = 2.dp)
+                        } else {
+                            Text(
+                                totalFeeSompi?.let { KaspaUnit.amount(it) } ?: "--",
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
+                    // a quantum source's coins left behind the key it reveals, as the full Review says (iOS audit L12)
+                    if (coinsLeftBehind > 0) {
+                        Text(stringResource(R.string.coldq_coins_left_behind, coinsLeftBehind), color = colors.warning, fontSize = 12.sp)
+                    }
+                    if (isSending) {
+                        com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(16.dp), color = colors.textSecondary, strokeWidth = 2.dp)
+                    }
+                    if (giftOutcomeUnknown) {
+                        Text(stringResource(R.string.a7db734_find_gift_again), color = colors.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center)
+                    }
+                    (sendError ?: feeError)?.let { message ->
+                        Text(message, color = colors.danger, fontSize = 12.sp, textAlign = TextAlign.Center)
+                    }
+                }
+            } else SwipeUpToSendScreen(
                 screenTitle = if (isCompoundMode) stringResource(R.string.compound_utxos) else stringResource(R.string.review),
                 onCancel = onDone,
                 onBack = backStep(SendKaspaStep.REVIEW)?.let { back -> { go(back) } },
@@ -7046,7 +7315,7 @@ fun SpendingAddressSendFlow(
 
                     gift?.let { draft ->
                         com.kachat.app.ui.screens.covenants.SendReviewNote(
-                            Icons.Default.CardGiftcard,
+                            com.kachat.app.ui.theme.IosSymbols.GiftFill,
                             // when it can really come back, as the list says (iOS 1e8a5e22, audit 2026-12-06 L4)
                             stringResource(R.string.covuibb_not_opened_by, remember(draft) {
                                 com.kachat.app.ui.screens.covenants.KaspaGiftText.day(com.kachat.app.ui.screens.covenants.KaspaGiftText.yoursAgain(draft.link.expiresAt))
@@ -7128,6 +7397,7 @@ fun SpendingAddressSendFlow(
                     normalFeeSompi?.let { base -> customExtraFeeSompi = (typed - base).coerceAtLeast(0L) }
                     go(SendKaspaStep.REVIEW)
                 },
+                compact = inlineChat,
             )
 
             // A gift's QR code and link: what it all was for (iOS bbb15042 `giftLinkStep`).
@@ -9248,19 +9518,19 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column {
-                    SettingsNavigationItem(stringResource(R.string.a51settings_account), Icons.Outlined.AccountCircle, onClick = { navController.navigate("settings_section/account") })
+                    SettingsNavigationItem(stringResource(R.string.a51settings_account), com.kachat.app.ui.theme.IosSymbols.PersonCropCircle, onClick = { navController.navigate("settings_section/account") })
                     SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.notifications), Icons.Outlined.NotificationsActive, onClick = { navController.navigate("settings_section/notifications") })
+                    SettingsNavigationItem(stringResource(R.string.notifications), com.kachat.app.ui.theme.IosSymbols.BellBadge, onClick = { navController.navigate("settings_section/notifications") })
                     SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(settingsSectionTitle("chats"), Icons.Outlined.Forum, onClick = { navController.navigate("settings_section/chats") })
+                    SettingsNavigationItem(settingsSectionTitle("chats"), com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRight, onClick = { navController.navigate("settings_section/chats") })
                     SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.appearance), Icons.Outlined.Brush, onClick = { navController.navigate("settings_section/appearance") })
+                    SettingsNavigationItem(stringResource(R.string.appearance), com.kachat.app.ui.theme.IosSymbols.PaintbrushPointed, onClick = { navController.navigate("settings_section/appearance") })
                     SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.storage), Icons.Outlined.Storage, onClick = { navController.navigate("settings_section/storage") })
+                    SettingsNavigationItem(stringResource(R.string.storage), com.kachat.app.ui.theme.IosSymbols.InternalDrive, onClick = { navController.navigate("settings_section/storage") })
                     SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.a51settings_advanced), Icons.Outlined.MiscellaneousServices, onClick = { navController.navigate("settings_section/advanced") })
+                    SettingsNavigationItem(stringResource(R.string.a51settings_advanced), com.kachat.app.ui.theme.IosSymbols.Gearshape2, onClick = { navController.navigate("settings_section/advanced") })
                     SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(stringResource(R.string.a51settings_help_and_about), Icons.AutoMirrored.Outlined.HelpOutline, onClick = { navController.navigate("settings_section/help") })
+                    SettingsNavigationItem(stringResource(R.string.a51settings_help_and_about), com.kachat.app.ui.theme.IosSymbols.QuestionmarkCircle, onClick = { navController.navigate("settings_section/help") })
                     }
                 }
                 // Donate to K, on its own under the list (iOS a512e744, owner 2026-12-02): Send Kaspa
@@ -11518,7 +11788,7 @@ private enum class ConnectionPage {
     /** SF Symbols bell.badge, server.rack, at, safari, dollarsign.circle. */
     val icon: ImageVector
         get() = when (this) {
-            INDEXER -> Icons.Outlined.NotificationsActive
+            INDEXER -> com.kachat.app.ui.theme.IosSymbols.BellBadge
             NODE -> Icons.Default.Dns
             DOMAINS -> Icons.Default.AlternateEmail
             EXPLORER -> Icons.Default.Explore
@@ -13920,8 +14190,17 @@ internal fun ChatComposerFieldDecoration(
     trailing: (@Composable () -> Unit)? = null,
     /** What the field holds: a message sent from it flies from its text (iOS 7e0a520b `SendFlight`). */
     text: String? = null,
+    /** Over the text, inside the bubble: a staged payment's or kUSDT's card (iOS 7d3fc478 `inputField`). */
+    top: (@Composable () -> Unit)? = null,
     innerTextField: @Composable () -> Unit,
 ) {
+    if (top != null) {
+        Column(Modifier.padding(top = 8.dp)) {
+            Box(Modifier.padding(horizontal = 8.dp)) { top() }
+            ChatComposerFieldDecoration(showPlaceholder, trailing, text, null, innerTextField)
+        }
+        return
+    }
     Row(
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Bottom,

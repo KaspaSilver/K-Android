@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -192,8 +193,11 @@ fun TokenSendScreen(
     onDismiss: () -> Unit,
     tokenViewModel: TokenViewModel = hiltViewModel(),
     walletViewModel: WalletViewModel = hiltViewModel(),
+    /** Where the keyboard would be (iOS 7d3fc478 `tokenSendPanel`, owner 2026-12-08): the slim steps, drawn here for the
+     *  chat's panel under its composer rather than in a sheet; [onDismiss] closes the panel (Cancel, or staged). */
+    inPanel: Boolean = false,
 ) {
-    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = false) { close ->
+    val steps: @Composable (close: () -> Unit) -> Unit = { close ->
         TokenSendContent(
             token = token,
             startFrom = null,
@@ -206,8 +210,10 @@ fun TokenSendScreen(
             tokenViewModel = tokenViewModel,
             walletViewModel = walletViewModel,
             onStage = onStage,
+            compact = inPanel,
         )
     }
+    if (inPanel) steps(onDismiss) else IosFullSheet(onDismissed = onDismiss, swipeToDismiss = false) { close -> steps(close) }
 }
 
 /** The steps themselves, for [TokenSendScreen] and [SendAssetChooser] (which shows them in its
@@ -228,6 +234,8 @@ internal fun TokenSendContent(
      *  2026-12-08): no review here; Review builds and signs the transfer and hands it to the chat,
      *  which shows it as a card in the composer and sends it with the Send arrow. */
     onStage: ((KusdtTransfer.Prepared) -> Unit)? = null,
+    /** Keyboard-sized, under a 1:1 chat's composer (iOS 7d3fc478 `isInline`): the slim From and How much steps. */
+    compact: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
@@ -596,6 +604,7 @@ internal fun TokenSendContent(
                 canContinue = from != null,
                 onContinue = { go(TokenSendStep.AMOUNT) },
                 onBack = if (recipientLocked) null else ({ go(TokenSendStep.RECIPIENT) }),
+                compact = compact,
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -646,8 +655,10 @@ internal fun TokenSendContent(
                 onContinue = { if (onStage != null) stageInChat() else go(TokenSendStep.REVIEW) },
                 onBack = { go(if (recipientLocked || !skipsFrom) TokenSendStep.FROM else TokenSendStep.RECIPIENT) },
                 continueTitle = stringResource(R.string.review),
+                compact = compact,
             ) {
-                Column(
+                // keyboard-sized, as Send Kaspa's in a chat: the amount, Max, and what's wrong with it (iOS 7d3fc478)
+                if (!compact) Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp),
                 ) {
@@ -696,6 +707,7 @@ internal fun TokenSendContent(
                             openFunding(short)
                         }
                     },
+                    compact = compact,
                 )
             }
 
@@ -1038,9 +1050,68 @@ private fun TokenKeypadAmountEntry(
     /** A small button under the footnote (Add KAS for the fee), in a chat's Send > kUSDT (iOS
      *  7d3fc478 `footnoteAction`). */
     footnoteAction: Pair<String, () -> Unit>? = null,
+    /** Keyboard-sized, under a chat's composer (iOS 7d3fc478 `compact`): the amount with Max beside it, smaller keys. */
+    compact: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
+    if (compact) {
+        Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                KeypadAmountText(
+                    typed = text,
+                    unit = token.symbol,
+                    accessibilityName = stringResource(R.string.token_amount_accessibility, token.symbol),
+                    compact = true,
+                    modifier = Modifier.padding(horizontal = 76.dp),
+                )
+                Text(
+                    stringResource(R.string.max),
+                    color = KaspaTeal,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 16.dp)
+                        .sendKaspaGlass(14.dp)
+                        .clickable(role = Role.Button, onClick = onMax)
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
+            // why it can't be built, in full, and the button on its own line (iOS audit 2026-12-08-4 L3)
+            Text(
+                footnote,
+                color = if (footnoteIsError) colors.danger else colors.textSecondary,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                modifier = Modifier.padding(top = 2.dp).padding(horizontal = 20.dp),
+            )
+            footnoteAction?.let { (title, action) ->
+                Text(
+                    title,
+                    color = KaspaTeal,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .clickable(role = Role.Button, onClick = action)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f).heightIn(min = 4.dp))
+            KaspaKeypad(modifier = Modifier.padding(horizontal = 8.dp), compact = true) { key ->
+                val next = KaspaKeypad.applying(key, text, maxDecimals = token.decimals)
+                if (next == text) {
+                    haptic(IosHaptic.IMPACT_HEAVY)
+                } else {
+                    onTextChange(next)
+                }
+            }
+        }
+        return
+    }
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         KeypadAmountText(

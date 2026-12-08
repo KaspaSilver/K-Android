@@ -377,7 +377,7 @@ internal fun InvitesScreen(walletViewModel: WalletViewModel, onClose: () -> Unit
                 title = stringResource(R.string.invui7e_add_to_the_pot),
                 isEnabled = true,
                 secondaryTitle = stringResource(R.string.covuibb_gift_kaspa),
-                secondaryIcon = Icons.Filled.CardGiftcard,
+                secondaryIcon = com.kachat.app.ui.theme.IosSymbols.GiftFill,
                 onSecondary = { isGifting = true },
             ) { isAdding = true }
             InviteRules.Bottom.INVITE -> SendContinueButton(

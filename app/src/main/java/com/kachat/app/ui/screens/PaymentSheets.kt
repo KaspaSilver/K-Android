@@ -159,6 +159,10 @@ fun SendKasSheet(
     /** Opened from a staged payment's fee pill (iOS 7d3fc478 `openStagedFeeOptions`): its speeds and Edit only, Done
      *  closes. */
     startAtFeeOptions: Boolean = false,
+    /** A 1:1 chat's Send KAS where the keyboard would be (iOS 7d3fc478 `paymentPanel`, owner 2026-12-08): the slim steps
+     *  ([SendStepScreen]'s `compact`), drawn here for the chat's panel under its composer, not in a sheet of their own;
+     *  [onDismiss] closes the panel. */
+    inPanel: Boolean = false,
 ) {
     // What Max last wrote (as KAS text); dropped as soon as the amount is edited away from it.
     var maxFilledKasText by remember { mutableStateOf<String?>(null) }
@@ -203,7 +207,7 @@ fun SendKasSheet(
         }
     }
 
-    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = !isSending) { close ->
+    val steps: @Composable (close: () -> Unit) -> Unit = { close ->
         // Back is the step's Back; on From it is Cancel (not while the payment is going out).
         BackHandler {
             when (step) {
@@ -226,6 +230,7 @@ fun SendKasSheet(
                     onCancel = cancel,
                     canContinue = !(choosingFrom && source is SendSource.Chatting),
                     onContinue = { go(SendKasStep.AMOUNT) },
+                    compact = inPanel,
                 ) {
                     SendFromStepContent(
                         source = source,
@@ -234,7 +239,9 @@ fun SendKasSheet(
                         onChoosingFromChange = { choosingFrom = it },
                         balanceSompi = sourceBalanceSompi,
                         walletViewModel = walletViewModel,
-                        header = { SendStepChip(toLabel, recipientName) },
+                        // the chat's panel says only where from: it's under their chat (iOS 7d3fc478 `paymentFromStep`)
+                        header = { if (!inPanel) SendStepChip(toLabel, recipientName) },
+                        compact = inPanel,
                     )
                 }
 
@@ -256,8 +263,10 @@ fun SendKasSheet(
                             go(SendKasStep.REVIEW)
                         }
                     },
+                    compact = inPanel,
                 ) {
-                    Column(
+                    // the chat's panel: the amount and its keys only (iOS 7d3fc478 `paymentAmountStep`)
+                    if (!inPanel) Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
@@ -278,6 +287,7 @@ fun SendKasSheet(
                         footnote = footnote,
                         footnoteIsError = exceedsBalance,
                         modifier = Modifier.weight(1f),
+                        compact = inPanel,
                     )
                 }
 
@@ -341,6 +351,7 @@ fun SendKasSheet(
                         if (baseFeeSompi != null) onFeeTyped(typed)
                         go(if (startAtFeeOptions) SendKasStep.FEE_OPTIONS else SendKasStep.REVIEW)
                     },
+                    compact = inPanel,
                 )
 
                 // A staged payment's fee pill (iOS 7d3fc478 `paymentFeeOptionsStep`): its speeds and Edit, Done closes.
@@ -350,13 +361,14 @@ fun SendKasSheet(
                     continueTitle = stringResource(R.string.done),
                     canContinue = true,
                     onContinue = close,
+                    compact = inPanel,
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp)
-                            .padding(top = 12.dp, bottom = 24.dp),
+                            .padding(horizontal = if (inPanel) 16.dp else 20.dp)
+                            .padding(top = if (inPanel) 6.dp else 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         feeControls {
@@ -371,6 +383,8 @@ fun SendKasSheet(
             }
         }
     }
+    // in a chat: the chat's panel holds the steps (iOS 7d3fc478 `paymentPanel`); anywhere else, a sheet of their own
+    if (inPanel) steps(onDismiss) else IosFullSheet(onDismissed = onDismiss, swipeToDismiss = !isSending) { close -> steps(close) }
 }
 
 /** The steps of the Send KAS sheet, in order (iOS bc3e1ff3 `PaymentStep`); FEE_OPTIONS is a staged payment's fee pill's

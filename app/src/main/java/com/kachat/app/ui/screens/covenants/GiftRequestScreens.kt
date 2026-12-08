@@ -175,7 +175,7 @@ private val GiftRequestsPage.nameRes: Int
 private val GiftRequestsPage.icon: ImageVector
     get() = when (this) {
         GiftRequestsPage.WAITING -> Icons.Filled.HourglassEmpty
-        GiftRequestsPage.GIFTED -> Icons.Filled.CardGiftcard
+        GiftRequestsPage.GIFTED -> com.kachat.app.ui.theme.IosSymbols.GiftFill
         GiftRequestsPage.IGNORED -> Icons.Filled.DoNotTouch
         GiftRequestsPage.LINK -> Icons.Filled.Link
     }
@@ -364,7 +364,7 @@ fun GiftRequestsScreen(
                     onGift = { giftingTo = it }, onIgnore = { asksIgnore = it }, onDelete = {},
                 )
                 GiftRequestsPage.GIFTED -> GiftRequestList(
-                    gifted, stringResource(R.string.grui_b4_empty_gifted), Icons.Filled.CardGiftcard,
+                    gifted, stringResource(R.string.grui_b4_empty_gifted), com.kachat.app.ui.theme.IosSymbols.GiftFill,
                     onRefresh = { store.refresh(force = true) },
                     onGift = { giftingTo = it }, onIgnore = { asksIgnore = it }, onDelete = {},
                 )
@@ -739,7 +739,7 @@ private fun GiftRequestCard(request: GiftRequestManager.Request, onGift: () -> U
                 }
             }
             GiftRequestManager.Request.Answer.Waiting -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GiftPill(stringResource(R.string.grui_b4_gift), Icons.Filled.CardGiftcard, isFilled = true, modifier = Modifier.weight(1f), onClick = onGift)
+                GiftPill(stringResource(R.string.grui_b4_gift), com.kachat.app.ui.theme.IosSymbols.GiftFill, isFilled = true, modifier = Modifier.weight(1f), onClick = onGift)
                 GiftPill(stringResource(R.string.grui_b4_ignore), Icons.Filled.DoNotTouch, isFilled = false, modifier = Modifier.weight(1f), onClick = onIgnore)
             }
         }
@@ -784,7 +784,7 @@ private fun GiftRequestsHelp(onDone: () -> Unit) {
         Triple(Icons.Filled.AutoAwesome, R.string.grui_b4_help3_t, R.string.grui_b4_help3),
         // requests are chats, with Send a Gift and Ignore on their card (iOS bf7867f7, audit 2026-12-07 M5)
         Triple(Icons.Filled.Checklist, R.string.grui_b4_help4_t, R.string.g65_help_what_you_see),
-        Triple(Icons.Filled.CardGiftcard, R.string.grui_b4_help5_t, R.string.g65_help_gifting),
+        Triple(com.kachat.app.ui.theme.IosSymbols.GiftFill, R.string.grui_b4_help5_t, R.string.g65_help_gifting),
         // up to 5 coins, and Take Out against spam (iOS cbf88b2d)
         Triple(Icons.Filled.WaterDrop, R.string.grui_b4_help6_t, R.string.rq8_help_pot),
         Triple(Icons.Filled.Shield, R.string.grui_b4_help7_t, R.string.rq8_help_abuse),
@@ -1034,7 +1034,7 @@ internal fun GiftAskContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (phase == AskPhase.SENT) Icons.Filled.CheckCircle else Icons.Filled.CardGiftcard,
+                        if (phase == AskPhase.SENT) Icons.Filled.CheckCircle else com.kachat.app.ui.theme.IosSymbols.GiftFill,
                         contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1185,7 +1185,7 @@ fun GiftRequestChatCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = if (isOutgoing) ink else KaspaTeal, modifier = Modifier.size(17.dp))
+            Icon(com.kachat.app.ui.theme.IosSymbols.GiftFill, contentDescription = null, tint = if (isOutgoing) ink else KaspaTeal, modifier = Modifier.size(17.dp))
             Text(
                 stringResource(if (isOutgoing) R.string.rq8_you_asked else R.string.rq8_asked_you),
                 color = if (isOutgoing) ink.copy(alpha = 0.85f) else colors.textSecondary,

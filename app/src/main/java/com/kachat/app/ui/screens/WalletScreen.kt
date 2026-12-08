@@ -599,7 +599,7 @@ private fun ReceiveSwitcherSheet(
             }
             Box(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
                 CovenantCapsule(
-                    stringResource(R.string.covuibb_receive_kaspa_gift), Icons.Filled.CardGiftcard, isFilled = false,
+                    stringResource(R.string.covuibb_receive_kaspa_gift), com.kachat.app.ui.theme.IosSymbols.GiftFill, isFilled = false,
                     modifier = Modifier.fillMaxWidth(), height = 50.dp,
                 ) { receivesGift = true }
             }

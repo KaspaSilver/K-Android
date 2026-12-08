@@ -123,7 +123,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.PhoneIphone
@@ -134,7 +133,6 @@ import androidx.compose.material.icons.filled.SwapVert
 import com.kachat.app.util.currencySymbolFor
 import com.kachat.app.util.formatFiatAmount
 import com.kachat.app.util.formatKasAmount
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbDownOffAlt
@@ -4747,6 +4745,40 @@ fun KaPostComposerDialog(
                     }
                 }
             }
+            // Below the field, not floating inside it. As an overlay it covered the bottom-right
+            // of the text area, so a post long enough to reach that corner ran underneath it -
+            // the one place in the composer where your own words could be hidden. Over Poll and Schedule, as iOS
+            // orders them (threadAppendButton, then extrasRow).
+            if (threadingEnabled && text.text.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(KaspaTeal.copy(alpha = 0.15f))
+                            .clickable {
+                                threadSegments = threadSegments + text.text.trim()
+                                text = TextFieldValue("")
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            tint = KaspaTeal,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.kpui_add_to_thread), color = KaspaTeal, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                }
+            }
             // Poll and Schedule, as chips under the editor - only on a fresh post (iOS's extrasRow).
             if (pollAvailable || scheduleAvailable) {
                 Row(
@@ -4769,7 +4801,7 @@ fun KaPostComposerDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Default.BarChart,
+                            IosSymbols.ChartBar,
                             contentDescription = null,
                             tint = if (pollEnabled) Color.Black else KaspaTeal,
                             modifier = Modifier.size(17.dp),
@@ -4937,39 +4969,6 @@ fun KaPostComposerDialog(
                     )
                 }
             }
-            // Below the field, not floating inside it. As an overlay it covered the bottom-right
-            // of the text area, so a post long enough to reach that corner ran underneath it -
-            // the one place in the composer where your own words could be hidden.
-            if (threadingEnabled && text.text.isNotBlank()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(KaspaTeal.copy(alpha = 0.15f))
-                            .clickable {
-                                threadSegments = threadSegments + text.text.trim()
-                                text = TextFieldValue("")
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = null,
-                            tint = KaspaTeal,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.kpui_add_to_thread), color = KaspaTeal, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    }
-                }
-            }
             // A draft's source post hasn't loaded: why Post is off (iOS ee5ec98).
             sourceNotice?.let { notice ->
                 Text(
@@ -5020,7 +5019,8 @@ fun KaPostComposerDialog(
                 val postFeeFocus = androidx.compose.ui.platform.LocalFocusManager.current
                 Text(
                     KaspaUnit.label(stringResource(R.string.kpui_est_fee, "%.8f".format(java.util.Locale.US, shownFee / 100_000_000.0))),
-                    color = if (speedApplies) KaspaTeal else colors.textSecondary,
+                    // grey, underlined when a tap opens its speed (iOS `feeEstimateRow`: .secondary)
+                    color = colors.textSecondary,
                     fontSize = 12.sp,
                     textAlign = TextAlign.End,
                     textDecoration = if (speedApplies) androidx.compose.ui.text.style.TextDecoration.Underline else null,
@@ -8019,7 +8019,7 @@ fun KaPostEngagementOverlay(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(Icons.Outlined.BarChart, null, tint = colors.textSecondary, modifier = Modifier.size(44.dp))
+                        Icon(IosSymbols.ChartBar, null, tint = colors.textSecondary, modifier = Modifier.size(44.dp))
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(stringResource(R.string.kpui_nothing_here_yet), color = colors.textPrimary, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(6.dp))

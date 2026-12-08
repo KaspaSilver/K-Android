@@ -1506,8 +1506,32 @@ fun SendStepScreen(
     secondaryTitle: String? = null,
     secondaryIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onSecondary: (() -> Unit)? = null,
+    /** Keyboard-sized, under a 1:1 chat's composer (iOS 7d3fc478 `SendStepScreen(compact:)`, owner 2026-12-08): one
+     *  slim header line with Back, the content, and Cancel and Continue side by side under everything; no bottom bar. */
+    compact: Boolean = false,
+    /** Something is going out: Back and Cancel wait for it (a chat's slim steps; iOS audit 2026-12-08-4 H1). */
+    isBusy: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (compact) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(LocalAppColors.current.background),
+        ) {
+            SendSlimHeader(title, onBack = if (isBusy) null else onBack)
+            Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+            // Cancel and Continue under everything, the keypad too (owner, 2026-12-08)
+            SendSlimButtons(
+                onCancel = onCancel,
+                actionTitle = continueTitle,
+                canAct = canContinue && !isBusy,
+                canCancel = !isBusy,
+                action = onContinue,
+            )
+        }
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1524,6 +1548,94 @@ fun SendStepScreen(
             onSecondary = onSecondary,
             action = onContinue,
         )
+    }
+}
+
+/** A keyboard-sized step's header line (iOS 7d3fc478 `SendSlimHeader`): Back at the left when there's a step to go back to,
+ *  the title in the middle. */
+@Composable
+fun SendSlimHeader(title: String, onBack: (() -> Unit)? = null) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(top = 6.dp, bottom = 2.dp)
+            .height(30.dp),
+    ) {
+        KachatFitText(
+            title,
+            color = LocalAppColors.current.textPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            minScale = 0.7f,
+            modifier = Modifier.padding(horizontal = 48.dp),
+        )
+        if (onBack != null) {
+            SheetBarIconButton(
+                Icons.Filled.ArrowBackIosNew,
+                contentDescription = stringResource(R.string.back),
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.CenterStart).size(30.dp),
+                iconSize = 14.dp,
+            )
+        }
+    }
+}
+
+/** A keyboard-sized step's Cancel and Continue, side by side at the bottom (iOS 7d3fc478 `SendSlimButtons`). */
+@Composable
+fun SendSlimButtons(
+    onCancel: () -> Unit,
+    actionTitle: String,
+    canAct: Boolean,
+    canCancel: Boolean = true,
+    action: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(top = 6.dp, bottom = 4.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .weight(1f)
+                .height(40.dp)
+                .alpha(if (canCancel) 1f else 0.5f)
+                .clip(CircleShape)
+                .background(colors.surface)
+                .border(1.dp, KaspaTeal.copy(alpha = 0.35f), CircleShape)
+                .clickable(enabled = canCancel, role = Role.Button, onClick = onCancel),
+        ) {
+            Text(stringResource(R.string.cancel), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .weight(1f)
+                .height(40.dp)
+                .clip(CircleShape)
+                // iOS: the accent, else tertiarySystemFill with secondary text
+                .background(if (canAct) KaspaTeal else Color.Gray.copy(alpha = 0.25f))
+                .clickable(enabled = canAct, role = Role.Button) {
+                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                    action()
+                },
+        ) {
+            Text(
+                actionTitle,
+                color = if (canAct) Color.Black else colors.textSecondary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -1583,6 +1695,8 @@ fun SendFromStepContent(
     question: String = stringResource(R.string.send_step_where_from),
     pickNote: String = stringResource(R.string.send_step_pick_from),
     excludeQuantum: Boolean = false,
+    /** Keyboard-sized, under a chat's composer (iOS 7d3fc478 `paymentFromStep`'s slim padding). */
+    compact: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val chattingAddress by walletViewModel.address.collectAsState()
@@ -1590,12 +1704,17 @@ fun SendFromStepContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(androidx.compose.foundation.rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = if (compact) 16.dp else 20.dp)
+            .padding(top = if (compact) 6.dp else 12.dp, bottom = if (compact) 16.dp else 24.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
     ) {
         header()
-        SendStepQuestion(question)
+        // keyboard-sized: the question as iPhone's panel words it, subheadline-sized (iOS 7d3fc478 `paymentFromStep`)
+        if (compact) {
+            Text(question, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+        } else {
+            SendStepQuestion(question)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SelectablePill(
                 title = stringResource(R.string.chatting_address),
@@ -1913,6 +2032,8 @@ fun SendFeeEditorScreen(
     onConfirm: (Long) -> Unit,
     minimumSompi: Long? = null,
     referenceSompi: Long? = null,
+    /** Keyboard-sized ([SendStepScreen]'s `compact`, iOS 7d3fc478). */
+    compact: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
@@ -1935,26 +2056,30 @@ fun SendFeeEditorScreen(
                 onConfirm(it)
             }
         },
+        compact = compact,
     ) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                stringResource(R.string.send_set_fee),
-                color = colors.textPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Spacer(Modifier.weight(1f))
-            KeypadAmountText(typed = draft, unit = KaspaUnit.symbol, accessibilityName = stringResource(R.string.network_fee))
+            if (!compact) {
+                Text(
+                    stringResource(R.string.send_set_fee),
+                    color = colors.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Spacer(if (compact) Modifier.weight(1f).heightIn(min = 2.dp) else Modifier.weight(1f))
+            KeypadAmountText(typed = draft, unit = KaspaUnit.symbol, accessibilityName = stringResource(R.string.network_fee), compact = compact)
             Text(
                 footnote ?: " ",
                 color = if (isHigh) colors.warning else colors.textSecondary,
-                fontSize = 13.sp,
+                fontSize = if (compact) 12.sp else 13.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 10.dp).padding(horizontal = 24.dp),
+                maxLines = if (compact) 2 else Int.MAX_VALUE,
+                modifier = Modifier.padding(top = if (compact) 2.dp else 10.dp).padding(horizontal = 24.dp),
             )
-            Spacer(Modifier.weight(1f))
-            KaspaKeypad(modifier = Modifier.padding(horizontal = 12.dp)) { key ->
+            Spacer(if (compact) Modifier.weight(1f).heightIn(min = 4.dp) else Modifier.weight(1f))
+            KaspaKeypad(modifier = Modifier.padding(horizontal = 12.dp), compact = compact) { key ->
                 val text = KaspaKeypad.applying(key, draft, maxDecimals = 8)
                 if (text == draft) {
                     haptic(com.kachat.app.util.IosHaptic.IMPACT_HEAVY)
@@ -1988,21 +2113,13 @@ fun KaspaKeypadAmountEntry(
     footnote: String? = null,
     footnoteIsError: Boolean = false,
     onKeyTyped: () -> Unit = {},
+    /** Keyboard-sized (iOS 7d3fc478 `compact`, [SendStepScreen]'s): the amount with the currency switch on its left and
+     *  Max on its right, smaller keys. */
+    compact: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
-    Column(modifier = modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(1f))
-        KeypadAmountText(
-            typed = fiatAmountState.displayText,
-            unit = if (fiatAmountState.isFiatMode) currencyCode.uppercase() else KaspaUnit.symbol,
-            accessibilityName = KaspaUnit.label(stringResource(R.string.amount_kas)),
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(top = 12.dp),
-        ) {
+    val switchButton: @Composable () -> Unit = {
             if (priceInCurrency != null) {
                 val switchLabel = stringResource(R.string.payment_switch_currency)
                 Row(
@@ -2026,6 +2143,8 @@ fun KaspaKeypadAmountEntry(
                     )
                 }
             }
+    }
+    val maxButton: @Composable () -> Unit = {
             if (showsMax) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -2042,17 +2161,54 @@ fun KaspaKeypadAmountEntry(
                     }
                 }
             }
+    }
+    val unit = if (fiatAmountState.isFiatMode) currencyCode.uppercase() else KaspaUnit.symbol
+    val amountName = KaspaUnit.label(stringResource(R.string.amount_kas))
+    Column(modifier = modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (compact) {
+            Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
+            // the amount in the middle, the currency switch on its left and Max on its right (owner, 2026-12-08), room kept
+            // on both sides so a long amount shrinks before it reaches them
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                KeypadAmountText(
+                    typed = fiatAmountState.displayText,
+                    unit = unit,
+                    accessibilityName = amountName,
+                    compact = true,
+                    modifier = Modifier.padding(horizontal = 76.dp),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.matchParentSize().padding(horizontal = 16.dp),
+                ) {
+                    switchButton()
+                    Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+                    maxButton()
+                }
+            }
+        } else {
+            Spacer(Modifier.weight(1f))
+            KeypadAmountText(typed = fiatAmountState.displayText, unit = unit, accessibilityName = amountName)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 12.dp),
+            ) {
+                switchButton()
+                maxButton()
+            }
         }
         Text(
             footnote ?: " ",
             color = if (footnoteIsError) colors.danger else colors.textSecondary,
-            fontSize = 13.sp,
+            fontSize = if (compact) 12.sp else 13.sp,
             textAlign = TextAlign.Center,
-            maxLines = 2,
-            modifier = Modifier.padding(top = 10.dp).padding(horizontal = 20.dp),
+            maxLines = if (compact) 1 else 2,
+            overflow = if (compact) TextOverflow.Ellipsis else TextOverflow.Clip,
+            modifier = Modifier.padding(top = if (compact) 2.dp else 10.dp).padding(horizontal = 20.dp),
         )
-        Spacer(Modifier.weight(1f))
-        KaspaKeypad(modifier = Modifier.padding(horizontal = 12.dp)) { key ->
+        Spacer(if (compact) Modifier.weight(1f).heightIn(min = 4.dp) else Modifier.weight(1f))
+        KaspaKeypad(modifier = Modifier.padding(horizontal = if (compact) 8.dp else 12.dp), compact = compact) { key ->
             val shown = fiatAmountState.displayText
             val text = KaspaKeypad.applying(key, shown, maxDecimals = if (fiatAmountState.isFiatMode) 2 else 8)
             if (text == shown) {
@@ -2070,18 +2226,25 @@ fun KaspaKeypadAmountEntry(
  * ("12,345.5", "0" while empty) and its unit, shrinking as it grows.
  */
 @Composable
-fun KeypadAmountText(typed: String, unit: String, accessibilityName: String) {
+fun KeypadAmountText(
+    typed: String,
+    unit: String,
+    accessibilityName: String,
+    /** Keyboard-sized (iOS 7d3fc478 `compact`): 38 / 30 / 24 instead of 60 / 46 / 34. */
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalAppColors.current
     val display = if (typed.isEmpty()) "0" else KaspaAmountGrouping.grouped(typed)
     val fontSize = when {
-        display.length <= 7 -> 60.sp
-        display.length <= 10 -> 46.sp
-        else -> 34.sp
+        display.length <= 7 -> if (compact) 38.sp else 60.sp
+        display.length <= 10 -> if (compact) 30.sp else 46.sp
+        else -> if (compact) 24.sp else 34.sp
     }
     Row(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.Center,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .clearAndSetSemantics { contentDescription = "$accessibilityName, $display" },
@@ -2156,11 +2319,16 @@ object KaspaKeypad {
 
 /** The keys of [KaspaKeypad.rows], three to a row, each as wide as the others. */
 @Composable
-fun KaspaKeypad(modifier: Modifier = Modifier, onKey: (KaspaKeypad.Key) -> Unit) {
+fun KaspaKeypad(
+    modifier: Modifier = Modifier,
+    /** Smaller keys, for a keyboard-sized step (iOS 7d3fc478 `KaspaKeypad(compact:)`): 38 high, 24 sp. */
+    compact: Boolean = false,
+    onKey: (KaspaKeypad.Key) -> Unit,
+) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         KaspaKeypad.rows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { key -> KeypadKeyButton(key, onKey, Modifier.weight(1f)) }
+                row.forEach { key -> KeypadKeyButton(key, onKey, Modifier.weight(1f), compact) }
             }
         }
     }
@@ -2168,7 +2336,7 @@ fun KaspaKeypad(modifier: Modifier = Modifier, onKey: (KaspaKeypad.Key) -> Unit)
 
 /** A keypad key: a soft round highlight and a slight shrink while pressed. */
 @Composable
-private fun KeypadKeyButton(key: KaspaKeypad.Key, onKey: (KaspaKeypad.Key) -> Unit, modifier: Modifier) {
+private fun KeypadKeyButton(key: KaspaKeypad.Key, onKey: (KaspaKeypad.Key) -> Unit, modifier: Modifier, compact: Boolean = false) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
@@ -2183,7 +2351,7 @@ private fun KeypadKeyButton(key: KaspaKeypad.Key, onKey: (KaspaKeypad.Key) -> Un
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(58.dp)
+            .height(if (compact) 38.dp else 58.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -2224,16 +2392,16 @@ private fun KeypadKeyButton(key: KaspaKeypad.Key, onKey: (KaspaKeypad.Key) -> Un
             },
     ) {
         when (key) {
-            is KaspaKeypad.Key.Digit -> KeypadKeyText(key.value.toString())
-            KaspaKeypad.Key.Decimal -> KeypadKeyText(KaspaAmountGrouping.decimalPoint().toString())
-            else -> Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(26.dp))
+            is KaspaKeypad.Key.Digit -> KeypadKeyText(key.value.toString(), compact)
+            KaspaKeypad.Key.Decimal -> KeypadKeyText(KaspaAmountGrouping.decimalPoint().toString(), compact)
+            else -> Icon(Icons.AutoMirrored.Outlined.Backspace, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(if (compact) 22.dp else 26.dp))
         }
     }
 }
 
 @Composable
-private fun KeypadKeyText(text: String) {
-    Text(text, color = LocalAppColors.current.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.Medium, fontFamily = IosRoundedFontFamily)
+private fun KeypadKeyText(text: String, compact: Boolean = false) {
+    Text(text, color = LocalAppColors.current.textPrimary, fontSize = if (compact) 24.sp else 30.sp, fontWeight = FontWeight.Medium, fontFamily = IosRoundedFontFamily)
 }
 
 // MARK: - Send button

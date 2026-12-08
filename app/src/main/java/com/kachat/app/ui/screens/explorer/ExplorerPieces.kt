@@ -194,7 +194,7 @@ internal fun ExplorerTxKind.icon(): ImageVector = when (this) {
     ExplorerTxKind.KUSDT_SWAP -> Icons.Filled.Autorenew
     ExplorerTxKind.CHESS_MOVE -> Icons.Filled.GridOn
     ExplorerTxKind.ARCADE_STAMP -> Icons.Filled.SportsEsports
-    ExplorerTxKind.GIFT_SENT, ExplorerTxKind.GIFT_OPENED -> Icons.Filled.CardGiftcard
+    ExplorerTxKind.GIFT_SENT, ExplorerTxKind.GIFT_OPENED -> com.kachat.app.ui.theme.IosSymbols.GiftFill
     ExplorerTxKind.GIFT_RETURNED -> Icons.AutoMirrored.Filled.Undo
     ExplorerTxKind.WAITING_ADDED, ExplorerTxKind.WAITING_HELD -> Icons.Filled.HourglassEmpty
     ExplorerTxKind.WAITING_SENT -> Icons.Filled.HourglassBottom

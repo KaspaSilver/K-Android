@@ -1324,7 +1324,7 @@ fun KaChatInternalLinkCard(
         is KaChatLinkRef.PublicChatRoom -> Icons.Default.Tag
         // drawn as the card's own icon below ([AppTabIcon]), as the Hub grid draws it
         is KaChatLinkRef.HubSection -> ref.tab.hubIcon
-        is KaChatLinkRef.Gift -> Icons.Default.CardGiftcard
+        is KaChatLinkRef.Gift -> com.kachat.app.ui.theme.IosSymbols.GiftFill
         // envelope.fill (iOS 7e0a520b)
         is KaChatLinkRef.Invite -> Icons.Default.Email
         // hand.raised.fill (iOS b4ca4a7b)

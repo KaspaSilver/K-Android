@@ -11,7 +11,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.runtime.Composable
@@ -168,7 +167,7 @@ internal fun kaPostComposerCloseItems(
     onDiscard: () -> Unit,
 ): List<FloatingActionItem> = listOf(
     FloatingActionItem(
-        context.getString(R.string.kpui_save_draft), Icons.Default.Save,
+        context.getString(R.string.kpui_save_draft), com.kachat.app.ui.theme.IosSymbols.SquareAndArrowDown,
         hint = context.getString(R.string.kpui_save_draft_subtitle), showsHint = true, action = onSaveDraft,
     ),
     FloatingActionItem(

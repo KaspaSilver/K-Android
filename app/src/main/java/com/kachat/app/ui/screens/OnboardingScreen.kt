@@ -2243,7 +2243,7 @@ private fun LinkWaitingCard(
         }
     }
     val icon = when (link) {
-        is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Gift -> Icons.Default.CardGiftcard
+        is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Gift -> com.kachat.app.ui.theme.IosSymbols.GiftFill
         is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Invite -> Icons.Default.Email
         is com.kachat.app.services.covenants.KaspaGiftLinkRouter.Link.Ask -> Icons.Default.PanTool
     }

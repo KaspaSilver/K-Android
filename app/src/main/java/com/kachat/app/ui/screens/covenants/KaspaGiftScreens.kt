@@ -284,7 +284,7 @@ private val KaspaGiftState.icon: ImageVector
     get() = when (this) {
         is KaspaGiftState.Opened -> Icons.Filled.Check
         is KaspaGiftState.Returned -> Icons.AutoMirrored.Filled.Undo
-        KaspaGiftState.Unknown, KaspaGiftState.Empty, is KaspaGiftState.Waiting -> Icons.Filled.CardGiftcard
+        KaspaGiftState.Unknown, KaspaGiftState.Empty, is KaspaGiftState.Waiting -> com.kachat.app.ui.theme.IosSymbols.GiftFill
     }
 
 /** Kaspa Gifts (iOS `KaspaGiftsView`, owner 2026-12-03): every gift given, and how much Kaspa is still out there waiting
@@ -322,7 +322,7 @@ fun KaspaGiftsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(52.dp))
+                Icon(com.kachat.app.ui.theme.IosSymbols.GiftFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(52.dp))
                 Text(stringResource(R.string.covuibb_no_gifts_yet), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.covuibb_no_gifts_note), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
@@ -760,7 +760,7 @@ internal fun KaspaGiftLinkContent(
                         if (isOpened) {
                             Image(painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(104.dp))
                         } else {
-                            Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(80.dp))
+                            Icon(com.kachat.app.ui.theme.IosSymbols.GiftFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(80.dp))
                         }
                     }
                 }
@@ -880,39 +880,42 @@ internal fun KaspaGiftSetup(
     onFrom: () -> Unit,
     expiresTitle: String,
     onExpires: () -> Unit,
+    /** Under a chat's composer (iOS 7d3fc478 `giftSetupSlim`, `giftPills(compact: true)`): smaller pills. */
+    compact: Boolean = false,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GiftSetupPill(stringResource(R.string.from), sourceName, Modifier.weight(1f, fill = false), onFrom)
-        GiftSetupPill(stringResource(R.string.kn_expires), expiresTitle, Modifier.weight(1f, fill = false), onExpires)
+        GiftSetupPill(stringResource(R.string.from), sourceName, Modifier.weight(1f, fill = false), compact, onFrom)
+        GiftSetupPill(stringResource(R.string.kn_expires), expiresTitle, Modifier.weight(1f, fill = false), compact, onExpires)
     }
 }
 
 /** One of the gift's pills over the keypad: its name, what's set, and a chevron. */
 @Composable
-private fun GiftSetupPill(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun GiftSetupPill(label: String, value: String, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
+    val fontSize = if (compact) 12.sp else 15.sp
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
-            .sendKaspaGlass(18.dp)
+            .sendKaspaGlass(if (compact) 16.dp else 18.dp)
             .clickable(role = Role.Button) {
                 haptic(IosHaptic.IMPACT_LIGHT)
                 onClick()
             }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 8.dp else 9.dp),
     ) {
-        Text(label, color = colors.textSecondary, fontSize = 15.sp, maxLines = 1)
+        Text(label, color = colors.textSecondary, fontSize = fontSize, maxLines = 1)
         Text(
-            value, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            value, color = colors.textPrimary, fontSize = fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(if (compact) 13.dp else 16.dp))
     }
 }
 
@@ -927,6 +930,8 @@ internal fun ColumnScope.KaspaGiftExpiryChoices(
     onLifetime: (Long) -> Unit,
     onChooseDate: () -> Unit,
     calendar: @Composable ColumnScope.() -> Unit,
+    /** Under a chat's composer (iOS 7d3fc478 `inlineChat`): no question, lower rows. */
+    compact: Boolean = false,
 ) {
     Column(
         modifier = Modifier
@@ -934,14 +939,14 @@ internal fun ColumnScope.KaspaGiftExpiryChoices(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(top = 12.dp, bottom = 24.dp),
+            .padding(top = if (compact) 6.dp else 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(stringResource(R.string.covuibb_how_long_to_open), color = LocalAppColors.current.textSecondary, fontSize = 15.sp)
+        if (!compact) Text(stringResource(R.string.covuibb_how_long_to_open), color = LocalAppColors.current.textSecondary, fontSize = 15.sp)
         KaspaGift.LIFETIMES_MS.forEach { lifetime ->
-            ExpiryRow(remember(lifetime) { KaspaGiftText.length(lifetime) }, isPicked = !choosingDate && lifetimeMs == lifetime) { onLifetime(lifetime) }
+            ExpiryRow(remember(lifetime) { KaspaGiftText.length(lifetime) }, isPicked = !choosingDate && lifetimeMs == lifetime, compact = compact) { onLifetime(lifetime) }
         }
-        ExpiryRow(stringResource(R.string.covuibb_choose_a_date), isPicked = choosingDate) { if (!choosingDate) onChooseDate() }
+        ExpiryRow(stringResource(R.string.covuibb_choose_a_date), isPicked = choosingDate, compact = compact) { if (!choosingDate) onChooseDate() }
         if (choosingDate) {
             // the calendar scrolls on its own: given a height of its own inside this list
             Column(modifier = Modifier.fillMaxWidth().height(560.dp)) { calendar() }
@@ -951,7 +956,7 @@ internal fun ColumnScope.KaspaGiftExpiryChoices(
 
 /** One of Expires' choices: a row, a check on the one picked. */
 @Composable
-private fun ExpiryRow(title: String, isPicked: Boolean, onClick: () -> Unit) {
+private fun ExpiryRow(title: String, isPicked: Boolean, compact: Boolean = false, onClick: () -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     val shape = RoundedCornerShape(14.dp)
@@ -959,7 +964,7 @@ private fun ExpiryRow(title: String, isPicked: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(if (compact) 42.dp else 48.dp)
             .clip(shape)
             .background(colors.surface)
             .border(if (isPicked) 1.5.dp else 0.8.dp, if (isPicked) KaspaTeal else Color.White.copy(alpha = 0.12f), shape)

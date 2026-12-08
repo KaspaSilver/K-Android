@@ -419,7 +419,12 @@ fun rememberComposerPlaceholderAlpha(text: String?): () -> Float {
             alpha.snapTo(1f)
         }
     }
-    return { if (!started[0]) 0f else alpha.value }
+    // alpha read every time, even while it isn't started: a draw that skipped it no longer watched it, so the fade-in
+    // never redrew and the placeholder stayed hidden after a send until the chat was opened again (found 2026-12-08)
+    return {
+        val shown = alpha.value
+        if (!started[0]) 0f else shown
+    }
 }
 
 /** What's inside, drawn where nothing shows: the bubbles in it still draw (and keep their copies). */
