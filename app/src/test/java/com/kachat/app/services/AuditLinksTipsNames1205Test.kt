@@ -110,6 +110,12 @@ class AuditLinksTipsNames1205Test {
     }
 
     @Test
+    fun `the chain read behind a tip waits as long as the iPhone's`() {
+        // iOS KaPostChainReader.fetch: 20 seconds. Six refused real tips while api.kaspa.org was slow.
+        assertEquals(20_000L, KaPostTipSender.CHAIN_CHECK_TIMEOUT_MS)
+    }
+
+    @Test
     fun `a post's tip names the post and its author`() {
         val post = KaPostDraft(text = "hi", timestamp = 0L, posterAddress = "kaspa:q", remoteId = "tx", posterPubkey = author)
         assertEquals(KaPostTip("tx", author), KaPostTip.of(post))

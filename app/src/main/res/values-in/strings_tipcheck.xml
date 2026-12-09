@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A tip whose post's author couldn't be confirmed on chain (iOS KaPostsView tip(_:authorChecked:)) -->
+    <string name="kaposts_tip_author_unconfirmed">Tip tidak terkirim. Coba lagi sebentar lagi.</string>
+</resources>

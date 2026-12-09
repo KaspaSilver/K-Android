@@ -101,12 +101,12 @@ class KaPostTipSender @Inject constructor(
      *  dollars to an impostor either. */
     suspend fun verifyAuthor(address: String, tip: KaPostTip): Boolean = authorMatches(address, tip)
 
-    /** What a tip refused by [authorMatches] says, KAS or kUSDT alike. */
+    /** What a tip refused by [authorMatches] says, KAS or kUSDT alike: iOS's "Tip didn't send.
+     *  Try again in a moment." (KaPostsView `tip(_:authorChecked:)`). It used to be worded as a
+     *  JSON parse error, "The server sent something the app couldn't read ... update the app",
+     *  which sent a person whose chain read had only been slow off to look for an update. */
     fun authorMismatchMessage(): String =
-        com.kachat.app.util.UserFacingError.message(
-            com.google.gson.JsonParseException("KaPost author doesn't match the chain"),
-            fallback = "",
-        )
+        context.getString(com.kachat.app.R.string.kaposts_tip_author_unconfirmed)
 
     private suspend fun authorMatches(address: String, tip: KaPostTip): Boolean {
         val derived = KaPostsService.kaspaAddressFromPubkey(tip.authorPubkey) ?: return false
@@ -122,7 +122,9 @@ class KaPostTipSender @Inject constructor(
     }
 
     internal companion object {
-        const val CHAIN_CHECK_TIMEOUT_MS = 6_000L
+        /** iOS `KaPostChainReader.fetch` gives the read 20 seconds; 6 refused tips whenever
+         *  api.kaspa.org was slow for a moment. */
+        const val CHAIN_CHECK_TIMEOUT_MS = 20_000L
 
         /** The chain record is [tip]'s post as named: signed by its author (iOS f5def5c8 compares
          *  the record's author with the post's, nothing else). */
