@@ -13,6 +13,4 @@
     <string name="tips63_fee_secure_caption">A taxa que você paga vai para os mineradores, que protegem a rede.</string>
     <string name="tips63_fee_little_title">Um pouco rende muito</string>
     <string name="tips63_fee_little_caption">Com 5 Kaspa você envia cerca de 2.500 mensagens.</string>
-    <string name="tips63_address_more_title">Como seu endereço funciona</string>
-    <string name="tips63_address_more_body">Duas coisas que vale a pena saber.</string>
 </resources>

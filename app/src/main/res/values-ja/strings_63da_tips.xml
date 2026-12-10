@@ -13,6 +13,4 @@
     <string name="tips63_fee_secure_caption">支払った手数料は、ネットワークを保護するマイナーに渡ります。</string>
     <string name="tips63_fee_little_title">少しで十分</string>
     <string name="tips63_fee_little_caption">5 Kaspaで約2,500件のメッセージを送れます。</string>
-    <string name="tips63_address_more_title">アドレスのしくみ</string>
-    <string name="tips63_address_more_body">知っておきたい2つのこと。</string>
 </resources>

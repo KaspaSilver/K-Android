@@ -13,6 +13,4 @@
     <string name="tips63_fee_secure_caption">지불하는 수수료는 네트워크를 보호하는 채굴자에게 전달됩니다.</string>
     <string name="tips63_fee_little_title">조금으로도 충분합니다</string>
     <string name="tips63_fee_little_caption">5 Kaspa로 약 2,500개의 메시지를 보낼 수 있습니다.</string>
-    <string name="tips63_address_more_title">주소는 이렇게 작동합니다</string>
-    <string name="tips63_address_more_body">알아 두면 좋은 두 가지.</string>
 </resources>

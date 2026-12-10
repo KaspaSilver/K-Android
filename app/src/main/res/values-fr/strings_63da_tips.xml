@@ -13,6 +13,4 @@
     <string name="tips63_fee_secure_caption">Les frais que vous payez vont aux mineurs, qui sécurisent le réseau.</string>
     <string name="tips63_fee_little_title">Un peu va loin</string>
     <string name="tips63_fee_little_caption">5 Kaspa vous permettent d\'envoyer environ 2 500 messages.</string>
-    <string name="tips63_address_more_title">Comment fonctionne votre adresse</string>
-    <string name="tips63_address_more_body">Deux choses à savoir à son sujet.</string>
 </resources>

@@ -13,6 +13,4 @@
     <string name="tips63_fee_secure_caption">La commissione che paghi va ai miner, che proteggono la rete.</string>
     <string name="tips63_fee_little_title">Poco basta per molto</string>
     <string name="tips63_fee_little_caption">Con 5 Kaspa puoi inviare circa 2.500 messaggi.</string>
-    <string name="tips63_address_more_title">Come funziona il tuo indirizzo</string>
-    <string name="tips63_address_more_body">Due cose da sapere al riguardo.</string>
 </resources>

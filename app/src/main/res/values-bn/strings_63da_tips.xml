@@ -13,6 +13,4 @@
     <string name="tips63_fee_secure_caption">আপনি যে ফি দেন তা নেটওয়ার্ক সুরক্ষিত রাখা মাইনারদের কাছে যায়।</string>
     <string name="tips63_fee_little_title">অল্পতেই অনেক হয়</string>
     <string name="tips63_fee_little_caption">5 ক্যাসপা দিয়ে প্রায় 2,500টি মেসেজ পাঠানো যায়।</string>
-    <string name="tips63_address_more_title">আপনার ঠিকানা কীভাবে কাজ করে</string>
-    <string name="tips63_address_more_body">এ সম্পর্কে দুটি জানার মতো বিষয়।</string>
 </resources>

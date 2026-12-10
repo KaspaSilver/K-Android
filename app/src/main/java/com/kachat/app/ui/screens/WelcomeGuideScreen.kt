@@ -8,6 +8,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -82,14 +86,13 @@ import com.kachat.app.viewmodels.WalletViewModel
  * Settings > Connection Settings > Node). The last step shares the chatting address.
  */
 private enum class WelcomeGuideStep {
-    WELCOME, LANGUAGE, CURRENCY,
+    // no Welcome to K step (iOS a7670f6b, owner 2026-12-10): the guide opens on the language
+    LANGUAGE, CURRENCY,
     /** A new account made from a gift or invite link (owner, 2026-12-05; iOS d866f750): the gift, to open, right after the
      *  currency (so its worth shows in it) and before How K Uses Kaspa. Only with such a link. */
     GIFT,
     FEES, ADDRESS_EXPLAINER,
-    /** The rest of the address explainer (iOS 63daa3ed `addressMore`, owner 2026-12-10): its four cards didn't fit one
-     *  screen, and nothing in the guide scrolls. */
-    ADDRESS_MORE,
+    // no How Your Address Works follow-up step (iOS a7670f6b, owner 2026-12-10)
     SHARE_ADDRESS,
 }
 
@@ -146,13 +149,13 @@ fun WelcomeGuideScreen(
      * Explicit presentation context, supplied by the presenter and NEVER inferred from persisted
      * markers (matches iOS): true only for auto-presented onboarding runs (create AND import,
      * including re-presentations of an interrupted run) — those are fully unskippable end to
-     * end, from Welcome through Finish. Help replays leave this false and keep Skip and
+     * end, from Language through Finish. Help replays leave this false and keep Skip and
      * back-dismiss.
      */
     isOnboardingRun: Boolean = false,
     onFinished: () -> Unit
 ) {
-    var step by remember { mutableStateOf(WelcomeGuideStep.WELCOME) }
+    var step by remember { mutableStateOf(WelcomeGuideStep.LANGUAGE) }
     val chattingAddress by walletViewModel.address.collectAsState()
     val justImportedWallet by walletViewModel.justImportedWallet.collectAsState()
 
@@ -184,7 +187,7 @@ fun WelcomeGuideScreen(
     // The steps this run shows: the gift's only with a link (iOS d866f750 `order`).
     val order = WelcomeGuideStep.entries.filter { it != WelcomeGuideStep.GIFT || giftLink != null }
 
-    // One step back. Null at Welcome so the shared button row renders Previous disabled there.
+    // One step back. Null on the first step (Language) so the shared button row renders Previous disabled there.
     val goBack: (() -> Unit)? = order.indexOf(step).let { at ->
         if (at <= 0) null else {
             { step = order[at - 1] }
@@ -242,13 +245,6 @@ fun WelcomeGuideScreen(
             ) { shown ->
                 Box(Modifier.fillMaxSize()) {
                     when (shown) {
-                        WelcomeGuideStep.WELCOME -> GuideScaffold(
-                            icon = Icons.Default.WavingHand,
-                            title = stringResource(R.string.welcome_to_kachat),
-                            body = stringResource(R.string.lets_walk_through_the_basics_so),
-                            onPrevious = goBack,
-                            onNext = { step = WelcomeGuideStep.LANGUAGE },
-                        )
                         WelcomeGuideStep.LANGUAGE -> WelcomeGuideLanguageStep(
                             walletViewModel = walletViewModel,
                             onPrevious = goBack,
@@ -285,28 +281,8 @@ fun WelcomeGuideScreen(
                         WelcomeGuideStep.ADDRESS_EXPLAINER -> WelcomeGuideAddressExplainerStep(
                             chattingAddress = chattingAddress,
                             onPrevious = goBack,
-                            onNext = { step = WelcomeGuideStep.ADDRESS_MORE }
+                            onNext = { step = WelcomeGuideStep.SHARE_ADDRESS }
                         )
-                        WelcomeGuideStep.ADDRESS_MORE -> GuideScaffold(
-                            icon = IosSymbols.LockShield,
-                            title = stringResource(R.string.tips63_address_more_title),
-                            body = stringResource(R.string.tips63_address_more_body),
-                            onPrevious = goBack,
-                            onNext = { step = WelcomeGuideStep.SHARE_ADDRESS },
-                        ) {
-                            GuideCards {
-                                GuideCard(
-                                    icon = Icons.AutoMirrored.Filled.Send,
-                                    title = stringResource(R.string.welcome_paying_for_messages),
-                                    caption = stringResource(R.string.welcome_paying_for_messages_caption),
-                                )
-                                GuideCard(
-                                    icon = Icons.Filled.Visibility,
-                                    title = stringResource(R.string.welcome_what_others_can_see),
-                                    caption = stringResource(R.string.shell54_what_others_can_see_caption),
-                                )
-                            }
-                        }
                         // The guide's final step (iOS 824a30bb): share the chatting address so people
                         // can reach you.
                         WelcomeGuideStep.SHARE_ADDRESS -> WelcomeGuideShareStep(
@@ -429,7 +405,7 @@ private fun GuideCards(content: @Composable ColumnScope.() -> Unit) {
 
 /** A point on a step: its icon in a glowing badge, a bold title and a short line under it (iOS 63daa3ed `guideCard`). */
 @Composable
-private fun GuideCard(icon: ImageVector, title: String, caption: String, address: String = "") {
+private fun GuideCard(icon: ImageVector, title: String, caption: String, address: String = "", @DrawableRes logo: Int? = null) {
     val colors = LocalAppColors.current
     val accent = KaspaTeal
     val shape = RoundedCornerShape(18.dp)
@@ -444,7 +420,17 @@ private fun GuideCard(icon: ImageVector, title: String, caption: String, address
             .padding(16.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(
+        // `logo`: an image drawn in the badge's place (the Kaspa logo, iOS a7670f6b owner 2026-12-10)
+        if (logo != null) {
+            Image(
+                painter = painterResource(logo),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .size(40.dp)
+                    .shadow(6.dp, CircleShape, clip = false, ambientColor = accent.copy(alpha = 0.45f), spotColor = accent.copy(alpha = 0.45f)),
+            )
+        } else Box(
             Modifier
                 .size(40.dp)
                 .shadow(6.dp, CircleShape, clip = false, ambientColor = accent.copy(alpha = 0.45f), spotColor = accent.copy(alpha = 0.45f))
@@ -535,7 +521,7 @@ private fun GuideScaffold(
 /**
  * The fixed two-button bar every guide step ends with: Previous on the left, Next (or Finish)
  * on the right, always in the exact same position so the guide can be tapped through without
- * chasing buttons (iOS 63daa3ed `guideBottomBar`). On the Welcome step [onPrevious] is null and
+ * chasing buttons (iOS 63daa3ed `guideBottomBar`). On the first step (Language) [onPrevious] is null and
  * Previous renders disabled and dimmed rather than vanishing, so Next never shifts.
  */
 @Composable
@@ -673,7 +659,7 @@ private fun WelcomeGuideLanguageStep(walletViewModel: WalletViewModel, onPreviou
                 // locale change, so with no change this composable never gets torn
                 // down to consume the flag itself - it would loop this same still-alive
                 // MainShell back to a fresh "welcome_guide" destination on every tap,
-                // resetting the wizard to WELCOME with no way to progress past here.
+                // resetting the wizard to its first step with no way to progress past here.
                 if (language != current) {
                     walletViewModel.markPendingWelcomeGuide()
                     applyAppLanguage(language)
@@ -748,6 +734,7 @@ private fun WelcomeGuideFeesStep(
             )
             GuideCard(
                 icon = Icons.Filled.Bolt,
+                logo = R.drawable.ic_kaspa_logo,
                 title = stringResource(R.string.tips63_fee_little_title),
                 caption = stringResource(R.string.tips63_fee_little_caption),
             )
@@ -771,7 +758,7 @@ private fun WelcomeGuideFeesStep(
     }
 }
 
-/** Your Chatting Address (iOS 63daa3ed: two cards here, the other two on [WelcomeGuideStep.ADDRESS_MORE]). */
+/** Your Chatting Address (iOS 63daa3ed two cards; a7670f6b dropped the follow-up step). */
 @Composable
 private fun WelcomeGuideAddressExplainerStep(chattingAddress: String?, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
     GuideScaffold(

@@ -13,6 +13,4 @@
     <string name="tips63_fee_secure_caption">你支付的手续费将交给保护网络安全的矿工。</string>
     <string name="tips63_fee_little_title">一点点就够用很久</string>
     <string name="tips63_fee_little_caption">5 Kaspa 大约可以发送 2,500 条消息。</string>
-    <string name="tips63_address_more_title">你的地址如何运作</string>
-    <string name="tips63_address_more_body">关于它，有两件事值得了解。</string>
 </resources>
