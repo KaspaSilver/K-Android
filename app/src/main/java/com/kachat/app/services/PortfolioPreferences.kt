@@ -29,6 +29,11 @@ class PortfolioPreferences @Inject constructor(
     /** Portfolio's eye button: every amount on that screen reads as dots. */
     val portfolioValuesHidden: StateFlow<Boolean> = _portfolioValuesHidden.asStateFlow()
 
+    private val _walletValuesHidden = MutableStateFlow(prefs.getBoolean(KEY_WALLET_VALUES_HIDDEN, false))
+    /** Wallet's eye (iOS 217f59ed `WalletPrivacy`, owner 2026-12-09): the top bar's balance, Assets' worth and
+     *  Portfolio's value read as dots on Wallet, never Kaspa's price. Apart from Portfolio's own eye. */
+    val walletValuesHidden: StateFlow<Boolean> = _walletValuesHidden.asStateFlow()
+
     private fun readChartPair(): ChartPair = ChartPair.fromId(prefs.getString(KEY_CHART_PAIR, null)) ?: ChartPair.BITCOIN
 
     fun setChartPair(value: ChartPair) {
@@ -41,9 +46,15 @@ class PortfolioPreferences @Inject constructor(
         _portfolioValuesHidden.value = value
     }
 
+    fun setWalletValuesHidden(value: Boolean) {
+        prefs.edit().putBoolean(KEY_WALLET_VALUES_HIDDEN, value).apply()
+        _walletValuesHidden.value = value
+    }
+
     private companion object {
         const val PREFS_NAME = "kachat_portfolio_settings"
         const val KEY_CHART_PAIR = "portfolio_chart_pair"
         const val KEY_VALUES_HIDDEN = "portfolio_values_hidden"
+        const val KEY_WALLET_VALUES_HIDDEN = "kachat_wallet_values_hidden"
     }
 }

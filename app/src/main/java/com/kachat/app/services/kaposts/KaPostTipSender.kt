@@ -111,20 +111,33 @@ class KaPostTipSender @Inject constructor(
     private suspend fun authorMatches(address: String, tip: KaPostTip): Boolean {
         val derived = KaPostsService.kaspaAddressFromPubkey(tip.authorPubkey) ?: return false
         if (!derived.equals(address, ignoreCase = true)) return false
-        val record = try {
-            kotlinx.coroutines.withTimeoutOrNull(CHAIN_CHECK_TIMEOUT_MS) { chainReader.fetch(tip.postId) }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        } ?: return false
-        return chainRecordMatches(record.authorPubkey, tip)
+        val owner = runCatching { walletManager.getAddress() }.getOrNull()
+        var record = readChainRecord(tip.postId)
+        // One slow or failed read, or a post the REST API hasn't indexed yet, would refuse the tip: read once more after
+        // a short pause (iOS 74cfd3d8). An author that doesn't match is refused at once, with no second read.
+        if (record == null) {
+            kotlinx.coroutines.delay(CHAIN_CHECK_RETRY_DELAY_MS)
+            if (runCatching { walletManager.getAddress() }.getOrNull() == owner) record = readChainRecord(tip.postId)
+        }
+        return record != null && chainRecordMatches(record.authorPubkey, tip)
+    }
+
+    /** The post's own transaction, or null when the read didn't answer in time or found no KaPost there. */
+    private suspend fun readChainRecord(postId: String): KaPostChainReader.Record? = try {
+        kotlinx.coroutines.withTimeoutOrNull(CHAIN_CHECK_TIMEOUT_MS) { chainReader.fetch(postId) }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     internal companion object {
         /** iOS `KaPostChainReader.fetch` gives the read 20 seconds; 6 refused tips whenever
          *  api.kaspa.org was slow for a moment. */
         const val CHAIN_CHECK_TIMEOUT_MS = 20_000L
+
+        /** The pause before the post is read a second time (iOS 74cfd3d8: 2 seconds). */
+        const val CHAIN_CHECK_RETRY_DELAY_MS = 2_000L
 
         /** The chain record is [tip]'s post as named: signed by its author (iOS f5def5c8 compares
          *  the record's author with the post's, nothing else). */

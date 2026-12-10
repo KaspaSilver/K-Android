@@ -645,7 +645,7 @@ class NotificationHelper @Inject constructor(
      * new asked you for a gift." One per request ([key], its transaction). The tap opens [asker]'s chat once the pot is
      * read, else Chats (iOS bf7867f7, audit 2026-12-07 L11).
      */
-    suspend fun showGiftRequest(title: String, text: String, key: String, asker: String? = null) {
+    suspend fun showGiftRequest(title: String, text: String, key: String, asker: String? = null, txId: String? = null) {
         if (walletManager.isLoggedOut) return
         if (!settings.notificationsEnabled.first()) return
         val id = key.trim().lowercase()
@@ -655,6 +655,8 @@ class NotificationHelper @Inject constructor(
             putExtra(EXTRA_PUSH_TYPE, TYPE_GIFT_REQUEST)
             putExtra(EXTRA_THREAD_ID, com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID)
             asker?.let { putExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_ASKER, it) }
+            // the tap reads the pot until this request is in (iOS deca63f2)
+            txId?.let { putExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_TX, it) }
         }
         val notificationId = "gift_request:$id".hashCode()
         val pendingIntent = PendingIntent.getActivity(

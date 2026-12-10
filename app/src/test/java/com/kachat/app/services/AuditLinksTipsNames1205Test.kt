@@ -116,6 +116,12 @@ class AuditLinksTipsNames1205Test {
     }
 
     @Test
+    fun `a post the chain read missed is read once more after the iPhone's pause`() {
+        // iOS 74cfd3d8: 2 seconds, then one more read before "Tip didn't send"
+        assertEquals(2_000L, KaPostTipSender.CHAIN_CHECK_RETRY_DELAY_MS)
+    }
+
+    @Test
     fun `a post's tip names the post and its author`() {
         val post = KaPostDraft(text = "hi", timestamp = 0L, posterAddress = "kaspa:q", remoteId = "tx", posterPubkey = author)
         assertEquals(KaPostTip("tx", author), KaPostTip.of(post))

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +27,10 @@ class KaPostRepostOrigins @Inject constructor(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.kachat.app.util.StartupSafety.logOnlyHandler("KaPostRepostOrigins")),
         quoteOf = ::quote,
     )
+
+    /** Goes up each time a repost of a repost is followed to its post: the feeds fold repeat reposts again
+     *  (iOS 217f59ed `originFound`, read by `KaPostsViewModel.presentingReposts`). */
+    val originsFound: kotlinx.coroutines.flow.StateFlow<Int> get() = resolver.originsFound
 
     /** The original already found for [quoted], or null (read while drawing: no lookup). */
     fun cached(quoted: KaPostDraft.QuotedRef): KaPostDraft.QuotedRef? = resolver.cached(quoted)
@@ -73,6 +78,9 @@ class KaPostRepostOrigins @Inject constructor(
         private val found = BoundedLruMap<String, KaPostDraft.QuotedRef>(BoundedLruMap.KAPOST_CACHE_ENTRIES)
         private val failedAt = BoundedLruMap<String, Long>(BoundedLruMap.KAPOST_FAILURE_ENTRIES)
         private val running = HashMap<String, Deferred<KaPostDraft.QuotedRef?>>()
+        private val _originsFound = kotlinx.coroutines.flow.MutableStateFlow(0)
+        /** Goes up each time an original is found. */
+        val originsFound: kotlinx.coroutines.flow.StateFlow<Int> = _originsFound
 
         @Synchronized
         fun cached(quoted: KaPostDraft.QuotedRef): KaPostDraft.QuotedRef? {
@@ -95,6 +103,8 @@ class KaPostRepostOrigins @Inject constructor(
                             running.remove(id)
                             if (result != null) {
                                 found[id] = result
+                                // a repost of a repost now stands for another post: the feed folds repeat reposts again
+                                _originsFound.update { it + 1 }
                                 failedAt.remove(id)
                             } else {
                                 failedAt[id] = now()

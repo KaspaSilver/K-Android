@@ -487,6 +487,13 @@ class PortfolioViewModel @Inject constructor(
         portfolioPreferences.setPortfolioValuesHidden(!valuesHidden.value)
     }
 
+    /** Wallet's eye (iOS 217f59ed `WalletPrivacy`): what the account holds, hidden on the Wallet screen. */
+    val walletValuesHidden: StateFlow<Boolean> = portfolioPreferences.walletValuesHidden
+
+    fun toggleWalletValuesHidden() {
+        portfolioPreferences.setWalletValuesHidden(!walletValuesHidden.value)
+    }
+
     /**
      * Coming back to the app with this screen already up: a price older than five minutes, or
      * none at all, is fetched again - just the price, not the whole launch burst, which is what

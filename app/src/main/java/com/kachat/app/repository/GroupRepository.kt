@@ -3327,15 +3327,35 @@ class GroupRepository @Inject constructor(
      */
     private suspend fun applyGroupRetentionOnce(walletAddress: String) {
         if (!retentionAppliedWallets.add(walletAddress)) return
-        val cutoff = settings.backupRetention.first().cutoffMillis(System.currentTimeMillis()) ?: return
-        withContext(Dispatchers.IO) {
-            database.runInTransaction(Runnable {
-                val db = database.openHelper.writableDatabase
-                val args = arrayOf<Any?>(walletAddress, cutoff)
-                db.execSQL("DELETE FROM group_messages WHERE walletAddress = ? AND blockTimestamp < ?", args)
-                db.execSQL("DELETE FROM reactions WHERE walletAddress = ? AND blockTimestamp < ? AND groupId IS NOT NULL", args)
-                db.execSQL("DELETE FROM message_edits WHERE walletAddress = ? AND blockTimestamp < ? AND groupId IS NOT NULL", args)
-            })
+        // Never on a launch Android made in the background (a push): it runs once K is on screen, with the setting as it is
+        // then, for the account still signed in (iOS 8e1c3500 `AppActiveGate`). The sync goes on meanwhile.
+        if (!com.kachat.app.util.AppActiveGate.isActive) {
+            senderProofScope.launch {
+                com.kachat.app.util.AppActiveGate.awaitActive()
+                if (signedInAs(walletAddress)) applyGroupRetention(walletAddress)
+            }
+            return
+        }
+        applyGroupRetention(walletAddress)
+    }
+
+    /** The trim itself; a store that refuses only skips it until the next launch (iOS 8e1c3500 `KCatchObjCException`). */
+    private suspend fun applyGroupRetention(walletAddress: String) {
+        try {
+            val cutoff = settings.backupRetention.first().cutoffMillis(System.currentTimeMillis()) ?: return
+            withContext(Dispatchers.IO) {
+                database.runInTransaction(Runnable {
+                    val db = database.openHelper.writableDatabase
+                    val args = arrayOf<Any?>(walletAddress, cutoff)
+                    db.execSQL("DELETE FROM group_messages WHERE walletAddress = ? AND blockTimestamp < ?", args)
+                    db.execSQL("DELETE FROM reactions WHERE walletAddress = ? AND blockTimestamp < ? AND groupId IS NOT NULL", args)
+                    db.execSQL("DELETE FROM message_edits WHERE walletAddress = ? AND blockTimestamp < ? AND groupId IS NOT NULL", args)
+                })
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("GroupRepository", "Retention skipped, the store refused: ${e.message}")
         }
     }
 

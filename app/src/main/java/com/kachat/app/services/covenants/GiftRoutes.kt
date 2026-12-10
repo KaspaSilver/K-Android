@@ -14,7 +14,8 @@ object GiftRequestRoute {
  * the push's sealed note ([payloadHex] to [pot]) with the account's key. Memory only.
  */
 object GiftRequestChatRoute {
-    data class Target(val asker: String?, val payloadHex: String?, val pot: String?)
+    /** [txId]: the request's transaction, read until the pot's history has it (iOS deca63f2 `waitForRequest`). */
+    data class Target(val asker: String?, val payloadHex: String?, val pot: String?, val txId: String? = null)
 
     val pending = MutableStateFlow<Target?>(null)
 
@@ -22,11 +23,15 @@ object GiftRequestChatRoute {
     const val EXTRA_ASKER = "gift_request_asker"
 
     /** From a tapped notification's extras (any app can send them: only well-formed values are kept). */
-    fun target(asker: String?, payloadHex: String?, pot: String?): Target = Target(
+    fun target(asker: String?, payloadHex: String?, pot: String?, txId: String? = null): Target = Target(
         asker = asker?.trim()?.lowercase()?.takeIf { com.kachat.app.util.KaspaAddress.isValid(it) },
         payloadHex = payloadHex?.trim()?.takeIf { it.length <= GiftRequestNote.MAX_PAYLOAD_BYTES * 4 && it.all { c -> c in HEX } },
         pot = pot?.trim()?.lowercase()?.takeIf { com.kachat.app.util.KaspaAddress.isValid(it) },
+        txId = txId?.trim()?.lowercase()?.takeIf { it.length == 64 && it.all { c -> c in HEX } },
     )
+
+    /** The intent extra K's own notification names the request's transaction by (iOS deca63f2 `tx_id`). */
+    const val EXTRA_TX = "gift_request_tx"
 
     private const val HEX = "0123456789abcdefABCDEF"
 }

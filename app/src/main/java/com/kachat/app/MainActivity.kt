@@ -616,7 +616,13 @@ class MainActivity : AppCompatActivity() {
                     asker = intent.getStringExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_ASKER),
                     payloadHex = intent.getStringExtra("payload"),
                     pot = intent.getStringExtra("address"),
-                ).also { intent.removeExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_ASKER) }
+                    // the request, read until the pot's history has it (iOS deca63f2 `waitForRequest`)
+                    txId = intent.getStringExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_TX)
+                        ?: intent.getStringExtra("tx_id"),
+                ).also {
+                    intent.removeExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_ASKER)
+                    intent.removeExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_TX)
+                }
             "contextual", "payment", "handshake" ->
                 pendingContactId = routableContactId(intent.getStringExtra("sender"))
             // Only the blinded per-sender group id travels in a group push, and resolving it to a

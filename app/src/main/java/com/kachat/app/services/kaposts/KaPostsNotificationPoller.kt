@@ -239,7 +239,8 @@ class KaPostsNotificationPoller @Inject constructor(
             dataStore.edit { it[key] = newest }
             return
         }
-        val freshAll = notifications.filter { it.timestamp > lastSeen }
+        // one row per action: a reply the indexer also lists as a mention pings once, as the reply (iOS 5372bdbf)
+        val freshAll = KaPostsService.oneRowPerAction(notifications).filter { it.timestamp > lastSeen }
         dataStore.edit { it[key] = maxOf(newest, lastSeen) }
         // Muted and blocked accounts are gone from every KaPosts surface, the bell count and the
         // shade included (iOS drops them from both the unseen ingest and the banner path).

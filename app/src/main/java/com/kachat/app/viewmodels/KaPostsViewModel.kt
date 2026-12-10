@@ -24,6 +24,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -432,6 +434,97 @@ class KaPostsViewModel @Inject constructor(
     }
 
     companion object {
+        /**
+         * What Repost acts on for a row: its post id and author key (iOS 217f59ed `repostSubject`, owner 2026-12-09:
+         * two reposts of one post by the same person showed as two rows). A plain repost (no words, no poll) stands
+         * for the post it reposted, followed past reposts of reposts as far as [cached] knows: reposting it reposts
+         * that post, and undoing undoes yours of it. Any other row is itself.
+         */
+        fun repostSubject(
+            post: KaPostDraft,
+            cached: (KaPostDraft.QuotedRef) -> KaPostDraft.QuotedRef?,
+        ): Pair<String, String?>? {
+            val quoted = post.quoted
+            val quotedId = quoted?.remoteId
+            if (post.text.isNotBlank() || post.poll != null || quoted == null || quotedId.isNullOrEmpty()) {
+                return post.remoteId?.let { it to post.posterPubkey }
+            }
+            val origin = cached(quoted) ?: quoted
+            val originId = origin.remoteId
+            if (originId.isNullOrEmpty()) return quotedId to quoted.posterPubkey
+            return originId to (origin.posterPubkey ?: if (originId == quotedId) quoted.posterPubkey else null)
+        }
+
+        /** A row with no words and no poll that quotes a post: a repost (iOS 1d15c7e6 `isPlainRepost`). */
+        fun isPlainRepost(post: KaPostDraft): Boolean =
+            post.repostedBy == null && post.poll == null && !post.quoted?.remoteId.isNullOrEmpty() && post.text.isBlank()
+
+        /**
+         * Reposts as X draws them (iOS 1d15c7e6 `presentingReposts`, owner 2026-12-09: "It should do what X does"). A
+         * plain repost's row becomes the post it reposted (followed past reposts of reposts as far as [cached] knows):
+         * its author, words, counts and time, every action acting on it, with "Alice reposted" above
+         * ([KaPostDraft.repostedBy]). Its full copy is the list's own when the list holds it, else the one fetched for
+         * it ([originals]), else one built from the repost's quote until that lands. Each post shows once, where its
+         * newest appearance is (the list is in the order it's shown): the post itself further down, or anyone's other
+         * repost of it, goes. A repost of a repost whose post isn't known yet stays as it is until it is found.
+         */
+        fun presentingReposts(
+            list: List<KaPostDraft>,
+            originals: Map<String, KaPostDraft>,
+            cached: (KaPostDraft.QuotedRef) -> KaPostDraft.QuotedRef?,
+            isHidden: (String) -> Boolean,
+            repostedByMe: (String) -> Boolean = { false },
+            bookmarkedByMe: (String) -> Boolean = { false },
+        ): List<KaPostDraft> {
+            val byRemoteId = HashMap<String, KaPostDraft>()
+            for (post in list) {
+                if (isPlainRepost(post)) continue
+                post.remoteId?.let { byRemoteId.putIfAbsent(it, post) }
+            }
+            val seen = HashSet<String>()
+            val result = ArrayList<KaPostDraft>(list.size)
+            for (post in list) {
+                val quoted = post.quoted
+                if (!isPlainRepost(post) || quoted == null) {
+                    val id = post.remoteId
+                    if (id != null && !seen.add(id)) continue
+                    result.add(post)
+                    continue
+                }
+                val origin = cached(quoted) ?: quoted
+                val originId = origin.remoteId
+                if (originId.isNullOrEmpty() || origin.text.isBlank()) {
+                    // a repost of a repost not followed yet: drawn as before, folded once its post is known
+                    result.add(post)
+                    continue
+                }
+                if (!seen.add(originId)) continue
+                val shown = byRemoteId[originId] ?: originals[originId] ?: KaPostDraft(
+                    id = KaPostDraft.stableId(originId),
+                    text = origin.text,
+                    timestamp = origin.timestamp ?: post.timestamp,
+                    posterAddress = origin.posterAddress,
+                    remoteId = originId,
+                    posterPubkey = origin.posterPubkey,
+                    repostedByMe = repostedByMe(originId),
+                    bookmarkedByMe = bookmarkedByMe(originId),
+                )
+                // someone muted or blocked wrote it: gone, as their own posts are
+                if (isHidden(shown.posterAddress)) continue
+                result.add(
+                    shown.copy(
+                        repostedBy = KaPostDraft.RepostContext(
+                            address = post.posterAddress, pubkey = post.posterPubkey, repostId = post.remoteId, at = post.timestamp,
+                        ),
+                    ),
+                )
+            }
+            return result
+        }
+
+        /** Most reposted posts' full copies kept at once (iOS 1d15c7e6 `repostOriginalsLimit`). */
+        internal const val REPOST_ORIGINALS_LIMIT = 600
+
         private const val TAG = "KaPostsViewModel"
         const val UNDO_DELAY_MS = 5_000L
 
@@ -777,6 +870,86 @@ class KaPostsViewModel @Inject constructor(
     private val _globalPosts = MutableStateFlow<List<KaPostDraft>>(emptyList())
     private val _followingPosts = MutableStateFlow<List<KaPostDraft>>(emptyList())
 
+    /** Full copies of reposted posts the lists don't hold themselves, by transaction id (iOS 1d15c7e6 `repostOriginals`):
+     *  fetched once each ([fetchRepostOriginals]), kept current by [mutateWhere] and [mutateEverywhere], at most
+     *  [REPOST_ORIGINALS_LIMIT]. */
+    private val _repostOriginals = MutableStateFlow<Map<String, KaPostDraft>>(emptyMap())
+    val repostOriginals: StateFlow<Map<String, KaPostDraft>> = _repostOriginals.asStateFlow()
+    private val repostOriginalsFetching: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Goes up when a repost of a repost is followed to its post: a profile's Posts are drawn again. */
+    val repostOriginsFound: StateFlow<Int> get() = repostOrigins.originsFound
+
+    /** What reposts are drawn from: the fetched copies, again whenever a repost of a repost names its post. */
+    private val repostPresentationInputs = combine(_repostOriginals, repostOrigins.originsFound) { originals, _ -> originals }
+
+    /** [list] with its reposts drawn as X draws them (iOS 1d15c7e6 `presentingReposts`). */
+    private fun presentReposts(list: List<KaPostDraft>, originals: Map<String, KaPostDraft>, hiddenSet: Set<String>) =
+        presentingReposts(
+            list, originals, repostOrigins::cached,
+            isHidden = { it in hiddenSet },
+            repostedByMe = { repostStore.contains(it) },
+            bookmarkedByMe = { bookmarkStore.contains(it) },
+        )
+
+    /** A profile's Posts with its reposts drawn as X draws them (iOS 1d15c7e6 `presentedProfilePosts`). */
+    fun presentingProfilePosts(list: List<KaPostDraft>): List<KaPostDraft> =
+        presentReposts(list, _repostOriginals.value, muted.value + blocked.value)
+
+    /**
+     * Fetches the full copy of each post [list]'s reposts reposted that isn't held yet ([_repostOriginals]), four at a
+     * time, so their rows show its own counts, poll and time (iOS 1d15c7e6 `fetchRepostOriginals`). A repost of a repost
+     * is followed first; its post is fetched when [KaPostRepostOrigins.originsFound] goes up. A post that can't be read
+     * keeps the copy built from the repost's quote, and is asked for again with the next change to the list.
+     */
+    private fun fetchRepostOriginals(list: List<KaPostDraft>) {
+        val inList = HashSet<String>()
+        for (post in list) if (!isPlainRepost(post)) post.remoteId?.let { inList.add(it) }
+        val held = _repostOriginals.value
+        val wanted = ArrayList<String>()
+        for (post in list) {
+            if (!isPlainRepost(post)) continue
+            val quoted = post.quoted ?: continue
+            val origin = repostOrigins.cached(quoted) ?: if (com.kachat.app.services.KaPostRepostOrigins.isPlainRepost(quoted)) {
+                viewModelScope.launch { repostOrigins.original(quoted) }
+                continue
+            } else quoted
+            val id = origin.remoteId
+            if (id.isNullOrEmpty() || id in inList || id in held || id in repostOriginalsFetching || id in wanted) continue
+            wanted.add(id)
+        }
+        if (wanted.isEmpty()) return
+        repostOriginalsFetching.addAll(wanted)
+        val account = myAddress()
+        viewModelScope.launch {
+            try {
+                for (chunk in wanted.chunked(4)) {
+                    val fetched = chunk.map { id ->
+                        async {
+                            id to try { kaPostsService.fetchPost(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                        }
+                    }.awaitAll()
+                    // the account changed under the fetch: its answers belonged to the old one
+                    if (myAddress() != account) return@launch
+                    val updated = LinkedHashMap(_repostOriginals.value)
+                    for ((id, remote) in fetched) {
+                        repostOriginalsFetching.remove(id)
+                        if (remote == null || remote.id != id) continue
+                        val mapped = mapRemotePost(remote) ?: continue
+                        updated[id] = mapped
+                    }
+                    if (updated.size > REPOST_ORIGINALS_LIMIT) {
+                        val drop = updated.keys.filter { it !in chunk }.take(updated.size - REPOST_ORIGINALS_LIMIT)
+                        drop.forEach { updated.remove(it) }
+                    }
+                    if (updated != _repostOriginals.value) _repostOriginals.value = updated
+                }
+            } finally {
+                repostOriginalsFetching.removeAll(wanted.toSet())
+            }
+        }
+    }
+
     private val _isLoadingFeed = MutableStateFlow(false)
     val isLoadingFeed: StateFlow<Boolean> = _isLoadingFeed.asStateFlow()
 
@@ -876,8 +1049,11 @@ class KaPostsViewModel @Inject constructor(
 
     /** The global stream as rendered: backs the Feed and Popular tabs. */
     val visiblePosts: StateFlow<List<KaPostDraft>> = combine(
-        _localPosts, _globalPosts, combine(muted, blocked) { m, b -> m + b },
-    ) { local, remote, hiddenSet -> overlayLocal(local, remote, hiddenSet) }
+        _localPosts, _globalPosts, combine(muted, blocked) { m, b -> m + b }, repostPresentationInputs,
+    ) { local, remote, hiddenSet, originals ->
+        // reposts drawn as the posts they reposted (iOS 1d15c7e6 `presentingReposts`)
+        presentReposts(overlayLocal(local, remote, hiddenSet), originals, hiddenSet)
+    }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**
@@ -886,9 +1062,11 @@ class KaPostsViewModel @Inject constructor(
      * and the indexer lags behind it), which is exactly the shrinkage the fetch loop measures.
      */
     val visibleFollowingPosts: StateFlow<List<KaPostDraft>> = combine(
-        _localPosts, _followingPosts, combine(muted, blocked) { m, b -> m + b }, following,
-    ) { local, remote, hiddenSet, followingSet ->
-        overlayLocal(local, remote, hiddenSet).filter { it.posterAddress in followingSet }
+        _localPosts, _followingPosts, combine(muted, blocked) { m, b -> m + b }, following, repostPresentationInputs,
+    ) { local, remote, hiddenSet, followingSet, originals ->
+        // reposts drawn as the posts they reposted, after the filter: here the reposter is who you follow
+        // (iOS 1d15c7e6 `presentingReposts`)
+        presentReposts(overlayLocal(local, remote, hiddenSet).filter { it.posterAddress in followingSet }, originals, hiddenSet)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**
@@ -1935,7 +2113,8 @@ class KaPostsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             repostStore.changes.collect { change ->
-                mutateByRemoteId(change.postId) { post ->
+                // a plain repost's row stands for the post it reposted (iOS 217f59ed `repostSubject`)
+                mutateWhere({ repostSubject(it, repostOrigins::cached)?.first == change.postId }) { post ->
                     if (post.repostedByMe == change.isOn) post
                     else post.copy(
                         repostedByMe = change.isOn,
@@ -2003,6 +2182,8 @@ class KaPostsViewModel @Inject constructor(
                 _myProfileReplies.value = emptyList()
                 _posterProfilePosts.value = emptyList()
                 _posterProfileReplies.value = emptyList()
+                _repostOriginals.value = emptyMap()
+                repostOriginalsFetching.clear()
                 _notifications.value = emptyList()
             }
         }
@@ -2319,10 +2500,12 @@ class KaPostsViewModel @Inject constructor(
                     text = com.kachat.app.util.KaPostsProtocol.stripMarker(quotedText),
                     posterAddress = quotedAddress,
                     timestamp = null,
+                    // a repost on a repost's row reposts this post, which needs its author's key (iOS 217f59ed)
+                    posterPubkey = q.referencedSenderPubkey,
                 )
             } else null
         }
-        return KaPostDraft(
+        val mapped = KaPostDraft(
             id = KaPostDraft.stableId(post.id),
             text = com.kachat.app.util.KaPostsProtocol.stripMarker(content),
             timestamp = post.timestamp,
@@ -2338,8 +2521,7 @@ class KaPostsViewModel @Inject constructor(
             dislikedByMe = post.isDownvoted ?: false,
             // The indexer says nothing about our own reposts, and bookmarks never leave the
             // phone: both come from this account's stores, so a refresh doesn't forget them
-            // (iOS f954738).
-            repostedByMe = repostStore.contains(post.id),
+            // (iOS f954738). Reposts are set below, from the post a row stands for.
             bookmarkedByMe = bookmarkStore.contains(post.id),
             remoteReplyCount = post.repliesCount ?: 0,
             quoted = quoted,
@@ -2358,6 +2540,8 @@ class KaPostsViewModel @Inject constructor(
                 )
             },
         )
+        // A plain repost's row shows whether you reposted the post it reposted (iOS 217f59ed `repostSubject`).
+        return mapped.copy(repostedByMe = repostSubject(mapped, repostOrigins::cached)?.let { repostStore.contains(it.first) } ?: false)
     }
 
     // MARK: - Post tree mutation (local + remote lists; profile lists arrive in Phase B)
@@ -2413,17 +2597,37 @@ class KaPostsViewModel @Inject constructor(
             updated
         }
         if (chainsChanged) _threadChains.value = updatedChains
+        // reposted posts drawn from their fetched copies (iOS 1d15c7e6)
+        mutateRepostOriginals({ it.id == id }, transform)
+    }
+
+    /** The fetched copies of reposted posts [matches] picks, kept in step with the lists (iOS 1d15c7e6 `mutatePosts`). */
+    private fun mutateRepostOriginals(matches: (KaPostDraft) -> Boolean, transform: (KaPostDraft) -> KaPostDraft) {
+        val originals = _repostOriginals.value
+        if (originals.isEmpty()) return
+        var changed = false
+        val updated = LinkedHashMap<String, KaPostDraft>(originals.size)
+        for ((key, post) in originals) {
+            val next = if (matches(post)) transform(post) else post
+            if (next != post) changed = true
+            updated[key] = next
+        }
+        if (changed) _repostOriginals.value = updated
     }
 
     /** Every node carrying this transaction id, local cards included (they keep their own ids),
      *  in every list, comment tree and thread chain (iOS f954738 `mutatePosts(remoteId:)`). */
-    private fun mutateByRemoteId(remoteId: String, transform: (KaPostDraft) -> KaPostDraft) {
+    private fun mutateByRemoteId(remoteId: String, transform: (KaPostDraft) -> KaPostDraft) =
+        mutateWhere({ it.remoteId == remoteId }, transform)
+
+    /** Every copy of every post [matches] picks, in every list and thread. */
+    private fun mutateWhere(matches: (KaPostDraft) -> Boolean, transform: (KaPostDraft) -> KaPostDraft) {
         fun walk(items: List<KaPostDraft>): List<KaPostDraft> {
             var changed = false
             val out = items.map { post ->
                 val comments = walk(post.comments)
                 val withComments = if (comments !== post.comments) post.copy(comments = comments) else post
-                val result = if (post.remoteId == remoteId) transform(withComments) else withComments
+                val result = if (matches(post)) transform(withComments) else withComments
                 if (result !== post) changed = true
                 result
             }
@@ -2438,6 +2642,7 @@ class KaPostsViewModel @Inject constructor(
         if (updatedChains.any { (key, value) -> value !== chains[key] }) _threadChains.value = updatedChains
         val pending = walk(_pendingNewPosts.value)
         if (pending !== _pendingNewPosts.value) _pendingNewPosts.value = pending
+        mutateRepostOriginals(matches, transform)
     }
 
     fun findPost(id: String): KaPostDraft? {
@@ -2446,6 +2651,7 @@ class KaPostsViewModel @Inject constructor(
         // audit 2026-12-06 M15).
         if (threadStacks.values.any { id in it }) _chainPosts.value.firstOrNull { it.id == id }?.let { return it }
         return allPostLists().firstNotNullOfOrNull { findPostIn(it.value, id) }
+            ?: _repostOriginals.value.values.firstOrNull { it.id == id }
     }
 
     /** Each screen's thread stack (the Posts tab's, the Profile tab's), kept by [setThreadStack]: what [findPost] reads
@@ -2482,7 +2688,9 @@ class KaPostsViewModel @Inject constructor(
      * could not be loaded" (or closed) on the first tap of a notification. [_chainPosts] is emptied only on an account
      * switch, and [mutatePosts] keeps every copy current; the feed's own copy is still found first.
      */
-    fun pinOpenedPost(post: KaPostDraft) {
+    fun pinOpenedPost(opened: KaPostDraft) {
+        // A repost's row opens the post it reposted, as X does, without the repost line (iOS 1d15c7e6).
+        val post = if (opened.repostedBy != null) opened.copy(repostedBy = null) else opened
         // Opened again while pinned (a bookmark, an ancestor kept, one opened earlier), the copy handed in replaces the
         // pin, which could be minutes old; the replies the pin already loaded stay when the new copy has none (iOS
         // 65001a63, Desktop's audit 2026-12-07 M12).
@@ -2500,6 +2708,7 @@ class KaPostsViewModel @Inject constructor(
 
     fun findPostByRemoteId(remoteId: String): KaPostDraft? =
         allPostLists().firstNotNullOfOrNull { findPostByRemoteIdIn(it.value, remoteId) }
+            ?: _repostOriginals.value[remoteId]
 
     /** Recursive parent lookup: who owns this comment, at any nesting depth. */
     fun findParent(ofCommentId: String): KaPostDraft? {
@@ -3733,7 +3942,8 @@ class KaPostsViewModel @Inject constructor(
     }
 
     private suspend fun performUnrepost(target: KaPostDraft) {
-        val contentId = target.remoteId ?: return
+        // a plain repost's row undoes yours of the post it reposted (iOS 217f59ed `repostSubject`)
+        val contentId = repostSubject(target, repostOrigins::cached)?.first ?: return
         if (KaPostsActionHolds.isReposting(contentId)) return
         KaPostsActionHolds.beginRepost(contentId)
         val owner = myAddress().orEmpty()
@@ -3793,11 +4003,13 @@ class KaPostsViewModel @Inject constructor(
     }
 
     private suspend fun performRepost(target: KaPostDraft, text: String?, localQuoteId: String?) {
-        val contentId = target.remoteId ?: return
-        val author = target.posterPubkey ?: return
         // A plain repost is held per post until it ends (`KaPostsActionHolds`); a quote is a post
         // of its own and isn't (iOS f954738).
         val isPlainRepost = text == null && localQuoteId == null
+        // a plain repost of a repost's row reposts the post it reposted (iOS 217f59ed `repostSubject`)
+        val subject = if (isPlainRepost) repostSubject(target, repostOrigins::cached) else target.remoteId?.let { it to target.posterPubkey }
+        val contentId = subject?.first ?: return
+        val author = subject.second ?: return
         if (isPlainRepost) {
             if (KaPostsActionHolds.isReposting(contentId)) return
             KaPostsActionHolds.beginRepost(contentId)
@@ -4146,6 +4358,20 @@ class KaPostsViewModel @Inject constructor(
     val posterProfile: StateFlow<PosterProfile?> = _posterProfile.asStateFlow()
     private val _posterProfilePosts = MutableStateFlow<List<KaPostDraft>>(emptyList())
     val posterProfilePosts: StateFlow<List<KaPostDraft>> = _posterProfilePosts.asStateFlow()
+
+    init {
+        // After the profile lists exist (declared above this): the posts reposted in each list, fetched whole as the
+        // list changes or a repost of a repost names its post (iOS 1d15c7e6 `fetchRepostOriginals`).
+        viewModelScope.launch {
+            combine(
+                combine(_localPosts, _globalPosts, _followingPosts) { a, b, c -> a + b + c },
+                combine(_myProfilePosts, _posterProfilePosts) { a, b -> a + b },
+                repostOrigins.originsFound,
+            ) { feeds, profiles, _ -> feeds + profiles }
+                .conflate()
+                .collect { fetchRepostOriginals(it) }
+        }
+    }
     private val _posterProfileReplies = MutableStateFlow<List<KaPostDraft>>(emptyList())
     val posterProfileReplies: StateFlow<List<KaPostDraft>> = _posterProfileReplies.asStateFlow()
 
@@ -4439,7 +4665,11 @@ class KaPostsViewModel @Inject constructor(
                     mapNotification(n)
                 },
                 isVisible = { true },
-                fetch = { before -> stop.fetch { kaPostsService.fetchNotificationsPage(PAGE_LIMIT, before) } },
+                // a reply listed as a reply and as a mention reads "replied" (iOS 5372bdbf `oneRowPerAction`)
+                fetch = { before ->
+                    stop.fetch { kaPostsService.fetchNotificationsPage(PAGE_LIMIT, before) }
+                        .let { it.copy(items = KaPostsService.oneRowPerAction(it.items)) }
+                },
             )
             if (generations[key] != generation) return false
             if (result.error == null || result.items.isNotEmpty()) {
@@ -4477,7 +4707,11 @@ class KaPostsViewModel @Inject constructor(
                 idOf = com.kachat.app.services.KNotification::id,
                 map = { mapNotification(it) },
                 isVisible = { true },
-                fetch = { before -> stop.fetch { kaPostsService.fetchNotificationsPage(PAGE_LIMIT, before) } },
+                // a reply listed as a reply and as a mention reads "replied" (iOS 5372bdbf `oneRowPerAction`)
+                fetch = { before ->
+                    stop.fetch { kaPostsService.fetchNotificationsPage(PAGE_LIMIT, before) }
+                        .let { it.copy(items = KaPostsService.oneRowPerAction(it.items)) }
+                },
             )
             if (generations[key] != generation) return@launch
             // Same duplicate-drop as appendUnique: notification ids key their LazyColumn rows.
@@ -4923,7 +5157,9 @@ class KaPostsViewModel @Inject constructor(
      * The landing for a post already in hand - a profile row, a search hit. Same reply rule as
      * [openSharedPost]: a reply opens the post it answers (iOS openProfileDetail).
      */
-    suspend fun landingFor(post: KaPostDraft, includeOwnContent: Boolean = false): ThreadLanding {
+    suspend fun landingFor(tapped: KaPostDraft, includeOwnContent: Boolean = false): ThreadLanding {
+        // a repost's row opens the post it reposted, without the repost line (iOS 1d15c7e6 `openProfileDetail`)
+        val post = if (tapped.repostedBy != null) tapped.copy(repostedBy = null) else tapped
         val parentId = post.parentRemoteId?.takeIf { it.isNotEmpty() && it != post.remoteId }
         if (parentId != null) {
             var parent = findPostByRemoteId(parentId)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- iOS 7612c310, audit 2026-12-08-6 L7: From is the address being paid -->
-    <string name="a76wal_pay_from_another">Đây là địa chỉ bạn đang thanh toán. Hãy chọn địa chỉ khác để gửi.</string>
+    <string name="a289_quantum_pays_itself">Địa chỉ được bảo vệ lượng tử không thể tự thanh toán cho chính nó: lần gửi này đưa khóa của nó lên chuỗi. Hãy chọn địa chỉ khác để gửi.</string>
 </resources>

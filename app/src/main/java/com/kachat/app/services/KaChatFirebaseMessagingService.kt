@@ -368,6 +368,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             // audit 2026-12-07 L11)
             data["payload"]?.let { putExtra("payload", it) }
             data["address"]?.let { putExtra("address", it) }
+            // the request, read until the pot's history has it (iOS deca63f2)
+            data["tx_id"]?.let { putExtra(com.kachat.app.services.covenants.GiftRequestChatRoute.EXTRA_TX, it) }
         }
         val notificationId = "gift_request:$key".hashCode()
         val pendingIntent = android.app.PendingIntent.getActivity(
@@ -423,15 +425,16 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             asker = note.a
         }
         // dedupes on its transaction only (audit 2026-12-07 L8)
-        notificationHelper.showGiftRequest(pushText(R.string.ntfb4_gift_request), body, giftRequestKey(txId, pot, System.nanoTime()), asker)
+        notificationHelper.showGiftRequest(pushText(R.string.ntfb4_gift_request), body, giftRequestKey(txId, pot, System.nanoTime()), asker, txId)
         // someone asked this account for a gift: the list reads it now (iOS b4ca4a7b PushNotificationManager)
         // on its own, not within this push's budget (iOS `Task { }`)
         if (notificationHelper.isAppInForeground) {
             val manager = giftRequestManagerLazy.get()
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
                 try {
-                    // the pot now; people's histories keep their 10-minute rule (iOS 7d3fc478, audit 2026-12-08-4 L10)
-                    manager.refresh(force = true, scansGifts = false)
+                    // the pot now, and again until the REST API lists it (iOS deca63f2 `follow`); people's histories keep
+                    // their 10-minute rule (iOS 7d3fc478, audit 2026-12-08-4 L10)
+                    manager.follow(txId)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {

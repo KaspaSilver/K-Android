@@ -37,7 +37,8 @@ import java.time.format.DateTimeFormatter
 object CrashRecorder {
     private const val TAG = "CrashRecorder"
     private const val DIR = "crashes"
-    private const val MAX_KEPT = 5
+    /** The newest 20, as iPhone keeps (iOS 8e1c3500 `keptReports`). */
+    private const val MAX_KEPT = 20
     private const val PREFS = "kachat_crash_recorder"
     private const val PREF_LAST_EXIT_TS = "last_exit_timestamp"
 

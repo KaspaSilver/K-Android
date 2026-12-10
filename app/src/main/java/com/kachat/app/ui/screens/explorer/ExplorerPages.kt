@@ -605,7 +605,12 @@ private fun ExplorerBlockView(viewModel: ExplorerViewModel, block: ExplorerBlock
 // MARK: Address
 
 /** Whether an address shows its public key (iOS ad71d70b `ExplorerKeyExposureTag`). */
-internal enum class KeyExposure { CHECKING, REGULAR, HIDDEN, EXPOSED_BY_SPEND, UNKNOWN }
+internal enum class KeyExposure {
+    CHECKING, REGULAR, HIDDEN, EXPOSED_BY_SPEND,
+    /** A contract whose script checks no signature: no key exists, whatever a spend shows (iOS a8f412e1). */
+    KEYLESS,
+    UNKNOWN,
+}
 
 /** How many more pages of history the key-exposure check reads before it gives up (iOS `maxPages`). */
 private const val KEY_EXPOSURE_MAX_PAGES = 25
@@ -619,6 +624,8 @@ private const val KEY_EXPOSURE_MAX_PAGES = 25
  *   Receiving, however often, reveals nothing.
  * The P2SH answer walks the history for a spend (a few pages at most, then "Couldn't Check" rather
  * than a guess).
+ * - a contract with no key at all (no signature check in its script: the invite pot, owner
+ *   2026-12-09, iOS a8f412e1) shows nothing breakable when spent: Quantum Resistant, spent or not.
  */
 @Composable
 private fun ExplorerKeyExposureTag(viewModel: ExplorerViewModel, address: String, loaded: List<ExplorerTransaction>, nextPageBefore: Long?) {
@@ -633,7 +640,7 @@ private fun ExplorerKeyExposureTag(viewModel: ExplorerViewModel, address: String
         KeyExposure.CHECKING -> Triple(stringResource(R.string.ex_checking_exposure), Icons.Filled.Shield, colors.textSecondary)
         KeyExposure.REGULAR -> Triple(stringResource(R.string.ex_public_key_exposed), Icons.Filled.LockOpen, colors.danger)
         KeyExposure.EXPOSED_BY_SPEND -> Triple(stringResource(R.string.ex_public_key_exposed), Icons.Filled.LockOpen, colors.warning)
-        KeyExposure.HIDDEN -> Triple(stringResource(R.string.ex_quantum_resistant), Icons.Filled.VerifiedUser, colors.success)
+        KeyExposure.HIDDEN, KeyExposure.KEYLESS -> Triple(stringResource(R.string.ex_quantum_resistant), Icons.Filled.VerifiedUser, colors.success)
         KeyExposure.UNKNOWN -> Triple(stringResource(R.string.ex_couldnt_check), Icons.AutoMirrored.Filled.HelpOutline, colors.textSecondary)
     }
     Row(
@@ -671,7 +678,7 @@ internal object KeyExposureMemory {
 
     fun recall(address: String, now: Long): KeyExposure? {
         val k = kept[address] ?: return null
-        return k.exposure.takeIf { it == KeyExposure.EXPOSED_BY_SPEND || now - k.at < HIDDEN_KEPT_FOR_MS }
+        return k.exposure.takeIf { it == KeyExposure.EXPOSED_BY_SPEND || it == KeyExposure.KEYLESS || now - k.at < HIDDEN_KEPT_FOR_MS }
     }
 
     fun clear() = kept.clear()
@@ -694,13 +701,22 @@ internal suspend fun keyExposureFor(
     val isScriptHash = script.length == 70 && script.startsWith("aa20") && script.endsWith("87")
     if (!isScriptHash) return KeyExposure.REGULAR
     val lowered = address.lowercase()
-    fun spends(txs: List<ExplorerTransaction>) = txs.any { tx -> tx.inputs.any { it.address.lowercase() == lowered } }
+    // What the spend shows decides: a contract with no signature check has no key to expose (iOS a8f412e1).
+    fun spend(txs: List<ExplorerTransaction>): KeyExposure? {
+        for (tx in txs) {
+            val input = tx.inputs.firstOrNull { it.address.lowercase() == lowered } ?: continue
+            val sig = input.signatureScript
+            if (sig != null && KeyExposureScript.revealsKey(sig) == false) return KeyExposure.KEYLESS
+            return KeyExposure.EXPOSED_BY_SPEND
+        }
+        return null
+    }
     // An input kaspa.stream left unresolved (no address) could be this address's spend, so "never
     // spent" can't be said (iOS 5d9bb760, audit 2026-12-01 L14).
     fun unresolved(txs: List<ExplorerTransaction>) = txs.any { tx -> tx.inputs.any { it.address.isEmpty() } }
-    if (spends(loaded)) {
-        KeyExposureMemory.remember(lowered, KeyExposure.EXPOSED_BY_SPEND, now())
-        return KeyExposure.EXPOSED_BY_SPEND
+    spend(loaded)?.let { found ->
+        KeyExposureMemory.remember(lowered, found, now())
+        return found
     }
     KeyExposureMemory.recall(lowered, now())?.let { return it }
     var sawUnresolved = unresolved(loaded)
@@ -715,9 +731,9 @@ internal suspend fun keyExposureFor(
         } catch (_: Exception) {
             return KeyExposure.UNKNOWN
         }
-        if (spends(txs)) {
-            KeyExposureMemory.remember(lowered, KeyExposure.EXPOSED_BY_SPEND, now())
-            return KeyExposure.EXPOSED_BY_SPEND
+        spend(txs)?.let { found ->
+            KeyExposureMemory.remember(lowered, found, now())
+            return found
         }
         if (unresolved(txs)) sawUnresolved = true
         cursor = following
@@ -726,6 +742,87 @@ internal suspend fun keyExposureFor(
     if (!currentCoroutineContext().isActive || sawUnresolved) return KeyExposure.UNKNOWN
     KeyExposureMemory.remember(lowered, KeyExposure.HIDDEN, now())
     return KeyExposure.HIDDEN
+}
+
+/** Reading a script-hash spend's contract for the key-exposure tag (iOS a8f412e1 `revealsKey`). */
+internal object KeyExposureScript {
+    // OpCheckMultiSigECDSA, OpCheckSigECDSA, OpCheckSig, OpCheckSigVerify, OpCheckMultiSig, OpCheckMultiSigVerify
+    private val SIGNATURE_CHECKS = setOf(0xa9, 0xab, 0xac, 0xad, 0xae, 0xaf)
+
+    /**
+     * Whether a script-hash spend's contract (its signature script's last push) checks a signature, so has a key
+     * in play. Null when the script can't be read. Pushes are stepped over, so key or hash bytes never read as opcodes.
+     */
+    fun revealsKey(signatureScriptHex: String): Boolean? {
+        val bytes = hexBytes(signatureScriptHex) ?: return null
+        val redeem = pushes(bytes)?.lastOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        val ops = opcodes(redeem) ?: return null
+        return ops.any { it in SIGNATURE_CHECKS }
+    }
+
+    private fun hexBytes(hex: String): IntArray? {
+        if (hex.length % 2 != 0) return null
+        return IntArray(hex.length / 2) { i ->
+            val hi = Character.digit(hex[2 * i], 16)
+            val lo = Character.digit(hex[2 * i + 1], 16)
+            if (hi < 0 || lo < 0) return null
+            hi * 16 + lo
+        }
+    }
+
+    /** The data a script pushes, in order; null if it does anything but push. */
+    private fun pushes(bytes: IntArray): List<IntArray>? {
+        val out = mutableListOf<IntArray>()
+        var at = 0
+        while (at < bytes.size) {
+            val push = pushLength(bytes, at)
+            if (push == null) {
+                // OP_0 and small numbers push no bytes we need
+                val op = bytes[at]
+                if (op == 0x00 || op in 0x51..0x60 || op == 0x4f) { at += 1; continue }
+                return null
+            }
+            val (count, header) = push
+            if (at.toLong() + header + count > bytes.size) return null
+            out.add(bytes.copyOfRange(at + header, at + header + count))
+            at += header + count
+        }
+        return out
+    }
+
+    /** A script's opcodes, with what they push skipped; null if a push runs past the end. */
+    private fun opcodes(bytes: IntArray): List<Int>? {
+        val out = mutableListOf<Int>()
+        var at = 0
+        while (at < bytes.size) {
+            val push = pushLength(bytes, at)
+            if (push != null) {
+                val (count, header) = push
+                if (at.toLong() + header + count > bytes.size) return null
+                at += header + count
+            } else {
+                out.add(bytes[at])
+                at += 1
+            }
+        }
+        return out
+    }
+
+    /** A data push at [at]: how many bytes it pushes and how long its header is. */
+    private fun pushLength(bytes: IntArray, at: Int): Pair<Int, Int>? {
+        val op = bytes[at]
+        return when {
+            op in 0x01..0x4b -> op to 1
+            op == 0x4c && at + 1 < bytes.size -> bytes[at + 1] to 2
+            op == 0x4d && at + 2 < bytes.size -> (bytes[at + 1] or (bytes[at + 2] shl 8)) to 3
+            op == 0x4e && at + 4 < bytes.size -> {
+                val n = bytes[at + 1].toLong() or (bytes[at + 2].toLong() shl 8) or (bytes[at + 3].toLong() shl 16) or (bytes[at + 4].toLong() shl 24)
+                if (n > Int.MAX_VALUE) return Int.MAX_VALUE to 5
+                n.toInt() to 5
+            }
+            else -> null
+        }
+    }
 }
 
 private enum class AddressPage { HISTORY, ASSETS }

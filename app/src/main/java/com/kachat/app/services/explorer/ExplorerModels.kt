@@ -62,7 +62,14 @@ enum class ExplorerTxKind(
     val isK: Boolean get() = this != PAYMENT && this != COINBASE && this != OTHER
 }
 
-data class ExplorerIO(val index: Int, val address: String, val amount: Long)
+data class ExplorerIO(
+    val index: Int,
+    val address: String,
+    val amount: Long,
+    /** A script-hash input's signature script, which shows its contract: whether that contract has a key at all
+     *  (the key-exposure tag, iOS a8f412e1). Kept only for script-hash inputs. */
+    val signatureScript: String? = null,
+)
 
 data class ExplorerTransaction(
     val id: String,

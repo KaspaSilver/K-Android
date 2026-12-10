@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- iOS 7612c310, audit 2026-12-08-6 L7: From is the address being paid -->
-    <string name="a76wal_pay_from_another">これは支払い先のアドレスです。送金元には別のアドレスを選んでください。</string>
+    <string name="a289_quantum_pays_itself">量子耐性アドレスは自分自身に支払えません。この送金でそのアドレスの鍵がチェーン上に公開されます。送金元には別のアドレスを選んでください。</string>
 </resources>

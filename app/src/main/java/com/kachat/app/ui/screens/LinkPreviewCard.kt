@@ -5,7 +5,6 @@ import com.kachat.app.ui.components.rememberMessageHold
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.outlined.ArrowCircleUp
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.foundation.layout.Arrangement
@@ -1229,7 +1228,9 @@ fun KaChatInternalLinkCard(
     txId: String,
     kaspaExplorer: KaspaExplorer = KaspaExplorer.default,
     onSelect: (() -> Unit)? = null,
-    onDoubleTap: (() -> Unit)? = null
+    onDoubleTap: (() -> Unit)? = null,
+    /** The full width, as a post's other link cards are (iOS 217f59ed `fillsWidth`); a chat bubble keeps 280. */
+    fillsWidth: Boolean = false,
 ) {
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
@@ -1327,8 +1328,8 @@ fun KaChatInternalLinkCard(
         is KaChatLinkRef.Gift -> com.kachat.app.ui.theme.IosSymbols.GiftFill
         // envelope.fill (iOS 7e0a520b)
         is KaChatLinkRef.Invite -> Icons.Default.Email
-        // hand.raised.fill (iOS b4ca4a7b)
-        is KaChatLinkRef.GiftAsk -> Icons.Default.PanTool
+        // Profile's Referral Link symbol (iOS 289a5fed; hand.raised.fill before)
+        is KaChatLinkRef.GiftAsk -> Icons.Filled.Link
     }
     val eyebrow = when (ref) {
         // translated, and "Post" rather than the old "KaPost" (iOS d88891ea)
@@ -1379,7 +1380,7 @@ fun KaChatInternalLinkCard(
     Row(
         modifier = Modifier
             .messageHold(hold)
-            .widthIn(max = 280.dp)
+            .widthIn(max = if (fillsWidth) androidx.compose.ui.unit.Dp.Infinity else 280.dp)
             .fillMaxWidth()
             .sendKaspaGlass(14.dp)
             .pointerInput(url, onDoubleTap != null) {

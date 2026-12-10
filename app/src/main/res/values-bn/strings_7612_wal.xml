@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- iOS 7612c310, audit 2026-12-08-6 L7: From is the address being paid -->
-    <string name="a76wal_pay_from_another">এটিই সেই ঠিকানা যেখানে আপনি পাঠাচ্ছেন। পাঠানোর জন্য অন্য একটি বেছে নিন।</string>
+    <string name="a289_quantum_pays_itself">কোয়ান্টাম সুরক্ষিত ঠিকানা নিজেকে পাঠাতে পারে না: এই পাঠানো এর কী চেইনে প্রকাশ করে। পাঠানোর জন্য অন্য একটি বেছে নিন।</string>
 </resources>

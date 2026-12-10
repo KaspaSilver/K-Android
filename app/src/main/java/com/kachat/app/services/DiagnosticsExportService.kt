@@ -65,7 +65,8 @@ class DiagnosticsExportService @Inject constructor(
         // One export at a time: the last one has been shared by now, and it holds logs (iOS
         // 4f8e14bb removes it once the share is done; Android doesn't say when that is).
         exportDir.listFiles()?.forEach { runCatching { it.delete() } }
-        val zipFile = File(exportDir, "kachat-diagnostics-$fileTimestamp.zip")
+        // K-diagnostics, as iPhone names it (iOS 8e1c3500, owner 2026-12-09)
+        val zipFile = File(exportDir, "K-diagnostics-$fileTimestamp.zip")
 
         val diagnosticsJson = gson.toJson(buildDiagnosticsArchive())
         val logs = collectAppLogs()
@@ -81,6 +82,12 @@ class DiagnosticsExportService @Inject constructor(
 
             // The system's crash log buffer holds this app's fatal entries - Java and native -
             // from EARLIER processes too, which the pid-filtered app.log above cannot see.
+            // The log across launches (iOS 8e1c3500 `log-history.txt`): every line of this app's still in the system's
+            // buffer, earlier processes included - app.log above is this process only.
+            zip.putNextEntry(ZipEntry("log-history.txt"))
+            zip.write(collectAppLogs(maxLines = 20_000, thisProcessOnly = false).toByteArray())
+            zip.closeEntry()
+
             zip.putNextEntry(ZipEntry("crash-buffer.log"))
             zip.write(collectCrashBuffer().toByteArray())
             zip.closeEntry()
@@ -189,10 +196,15 @@ class DiagnosticsExportService @Inject constructor(
     }
 
     /** This process's own recent logcat output — capped since a long-running session's buffer can be large. */
-    private fun collectAppLogs(maxLines: Int = 5000): String {
+    /** [thisProcessOnly] false: every line of this app's the system still holds (an app reads only its own), earlier
+     *  launches included. */
+    private fun collectAppLogs(maxLines: Int = 5000, thisProcessOnly: Boolean = true): String {
         return try {
             val pid = Process.myPid()
-            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "--pid=$pid"))
+            val command = if (thisProcessOnly) arrayOf("logcat", "-d", "-v", "time", "--pid=$pid")
+                // unfiltered: Android hands an app its own lines only
+                else arrayOf("logcat", "-d", "-v", "time")
+            val process = Runtime.getRuntime().exec(command)
             val output = process.inputStream.bufferedReader().use { it.readText() }
             process.waitFor()
             val lines = output.lines()

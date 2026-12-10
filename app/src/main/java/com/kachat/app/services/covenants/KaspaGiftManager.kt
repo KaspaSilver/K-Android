@@ -404,6 +404,9 @@ class KaspaGiftManager @Inject constructor(
 
     fun state(address: String): KaspaGiftState = _states.value[address] ?: KaspaGiftState.Unknown
 
+    /** A gift this account's Chatting Address gave (iOS 217f59ed `KaPostGiftCard.isOwn`). */
+    fun isOwn(link: KaspaGiftLink): Boolean = signedIn()?.equals(link.gift.senderAddress, ignoreCase = true) == true
+
     /** Called with the lock held. */
     private fun recentlySent(address: String): KaspaGiftState? = justSent[address]?.takeIf { System.currentTimeMillis() - it.at < 90_000L }?.state
 

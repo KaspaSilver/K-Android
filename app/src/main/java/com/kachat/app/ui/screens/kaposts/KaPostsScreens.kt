@@ -536,6 +536,11 @@ private data class KaPostTextParts(
     /** A public chat room's link (`.../broadcast/<room>`, iOS 709ab132): drawn as a card
      *  ([PublicRoomLinkCard]) under the text, and left out of the text itself. */
     val roomLink: KaChatLinkMatch?,
+    /** Any other of K's share links (a gift, an invite, a gift request, a profile, a post, iOS 217f59ed `kLink`): drawn
+     *  as its card under the text ([KaPostGiftCard], [KaPostInviteCard], [KaPostGiftAskCard], else the chats'
+     *  [KaChatInternalLinkCard]), built with nothing fetched, and left out of the text itself (owner 2026-12-09: a gift
+     *  link showed as bare text). */
+    val kLink: KaChatLinkMatch?,
     val botChallengeLink: KaPlayBotChallenge.Match?,
     /** An arcade score challenge (`kachatarcade://`, iOS 518fdc8c): drawn as a card
      *  (KaPostArcadeChallengeCard) under the text, and left out of the text itself. */
@@ -564,6 +569,11 @@ private fun kaPostTextParts(displayedText: String, posterHasKachatName: Boolean)
         val hubLink = internalLink?.takeIf { it.ref is KaChatLinkRef.HubSection }
         // A public room's link: drawn as a card with Join or Open (iOS 709ab132 `roomLink`).
         val roomLink = internalLink?.takeIf { it.ref is KaChatLinkRef.PublicChatRoom }
+        // A gift, invite, gift request, profile or post link: the card chats show (iOS 217f59ed `kLink`).
+        val kLink = internalLink?.takeIf {
+            it.ref is KaChatLinkRef.Gift || it.ref is KaChatLinkRef.Invite || it.ref is KaChatLinkRef.GiftAsk ||
+                it.ref is KaChatLinkRef.Profile || it.ref is KaChatLinkRef.KaPost
+        }
         // A KaPlay bot challenge link in the post: drawn as a card (KaPostBotChallengeCard) under the
         // text, and left out of the text itself (iOS 9e22075).
         val botChallengeLink = KaPlayBotChallenge.match(displayedText)
@@ -584,6 +594,7 @@ private fun kaPostTextParts(displayedText: String, posterHasKachatName: Boolean)
         // The text as drawn: the post without the links drawn as cards.
         var text = displayedText
         paymentRequestLink?.let { text = text.replace(it.raw, "") }
+        kLink?.let { text = text.replaceFirst(it.raw, "") }
         hubLink?.let { text = text.replace(it.raw, "") }
         // Only this one: the same text can also be the start of a longer room's link.
         roomLink?.let { text = text.replaceFirst(it.raw, "") }
@@ -593,8 +604,8 @@ private fun kaPostTextParts(displayedText: String, posterHasKachatName: Boolean)
         siteLink?.let { text = text.replaceFirst(it.matchedText, "") }
         // the previewed link: its card stands in for it
         webLink?.let { text = text.replaceFirst(it.matchedText, "") }
-        val bodyText = if (paymentRequestLink != null || hubLink != null || roomLink != null || botChallengeLink != null || arcadeChallengeLink != null || siteLink != null || webLink != null) text.trim() else displayedText
-        KaPostTextParts(paymentRequestLink, hubLink, roomLink, botChallengeLink, arcadeChallengeLink, siteLink, webLink, bodyText).also { kaPostTextPartsCache.put(key, it) }
+        val bodyText = if (paymentRequestLink != null || hubLink != null || roomLink != null || kLink != null || botChallengeLink != null || arcadeChallengeLink != null || siteLink != null || webLink != null) text.trim() else displayedText
+        KaPostTextParts(paymentRequestLink, hubLink, roomLink, kLink, botChallengeLink, arcadeChallengeLink, siteLink, webLink, bodyText).also { kaPostTextPartsCache.put(key, it) }
     }
     // Its card's fetch, redirects and image are then held to the allow-lists (iOS); marked on
     // every use, as the marked set keeps only the newest links.
@@ -1749,6 +1760,7 @@ private fun KaPostsFeedScreen(
                                     onOpenThread = { openThread(post) },
                                     onRepostTap = { repostHandler(post) },
                                     onOpenProfile = { viewModel.openPosterProfile(post.posterAddress, post.posterPubkey) },
+                                    onOpenReposter = { address, pubkey -> viewModel.openPosterProfile(address, pubkey) },
                                     onOpenQuoted = { txId -> openShared(txId) },
                                     onViewEngagement = { engagementTarget = post },
                                     truncatesLongText = true,
@@ -2962,6 +2974,9 @@ fun KaPostCell(
     /** A reply shown outside its conversation (a profile's Replies, Bookmarks) says who it
      *  answers: "Replying to Alice" (iOS 961fc05a `replyingTo`). */
     showsReplyingTo: Boolean = false,
+    /** Tapping "Alice reposted" over a repost drawn as X draws it (iOS 1d15c7e6 `onOpenReposter`): the reposter's
+     *  profile. Null leaves the line still. */
+    onOpenReposter: ((address: String, pubkey: String?) -> Unit)? = null,
 ) {
     val kaChatLinkContext = LocalContext.current
     val colors = LocalAppColors.current
@@ -3329,6 +3344,17 @@ fun KaPostCell(
             Spacer(modifier = Modifier.height(10.dp))
             PublicRoomLinkCard(channel = link.channel)
         }
+        // A gift, invite, gift request, profile or post link: the card chats show, not the link's text (iOS 217f59ed).
+        textParts.kLink?.let { link ->
+            Spacer(modifier = Modifier.height(10.dp))
+            when (val ref = link.ref) {
+                // gifts, invites and referral links: K's own cards, as arcade challenges have (owner 2026-12-09)
+                is KaChatLinkRef.Gift -> KaPostGiftCard(ref.link, author = post.posterAddress, authorName = name)
+                is KaChatLinkRef.Invite -> KaPostInviteCard(ref.link, author = post.posterAddress, authorName = name)
+                is KaChatLinkRef.GiftAsk -> KaPostGiftAskCard(ref.link, author = post.posterAddress, authorName = name)
+                else -> KaChatInternalLinkCard(ref = ref, url = link.raw, txId = post.remoteId.orEmpty(), fillsWidth = true)
+            }
+        }
         // A KaPlay bot challenge: a card with a Challenge button, not the link's text.
         botChallengeLink?.let { link ->
             Spacer(modifier = Modifier.height(10.dp))
@@ -3516,6 +3542,35 @@ fun KaPostCell(
             actionsBlock()
             HorizontalDivider(color = colors.surfaceVariant)
         } else {
+            // X's repost line over a repost drawn as its post (iOS 1d15c7e6 `repostLineView`): the repost icon under the
+            // avatar's column, "Alice reposted" / "You reposted" where the post's name starts; a tap opens the reposter.
+            post.repostedBy?.let { by ->
+                val isMe = remember(by.address) {
+                    viewModel.myAddress()?.takeIf { it.isNotEmpty() }?.equals(by.address, ignoreCase = true) == true
+                }
+                val reposterName = posterDisplayNameState(viewModel, by.address)
+                val line = if (isMe) stringResource(R.string.kp1d15_you_reposted) else stringResource(R.string.kp1d15_reposted, reposterName)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = onOpenReposter != null) { onOpenReposter?.invoke(by.address, by.pubkey) },
+                ) {
+                    Box(modifier = Modifier.width(40.dp), contentAlignment = Alignment.CenterEnd) {
+                        Icon(Icons.Default.Repeat, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(13.dp))
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = line,
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
             Row(verticalAlignment = Alignment.Top) {
                 avatarBlock()
                 Spacer(modifier = Modifier.width(12.dp))
@@ -4716,8 +4771,8 @@ fun KaPostComposerDialog(
             // post will show, with an x that takes the link out (iOS 961fc05a). Nothing on it
             // opens, so a tap can't leave the post being written (audit 2026-11-25 L1).
             val composerCardLink = remember(text.text) {
-                KaChatLink.findFirst(text.text)
-                    ?.takeIf { it.ref is KaChatLinkRef.HubSection || it.ref is KaChatLinkRef.PublicChatRoom }
+                // and a gift, invite, gift request, profile or post link: its card (iOS 217f59ed)
+                KaChatLink.findFirst(text.text)?.takeIf { it.ref !is KaChatLinkRef.PaymentRequest }
             }
             composerCardLink?.let { match ->
                 val removeLabel = stringResource(R.string.remove)
@@ -4725,6 +4780,13 @@ fun KaPostComposerDialog(
                     when (val ref = match.ref) {
                         is KaChatLinkRef.HubSection -> KaspaHubLinkCard(tab = ref.tab, interactive = false)
                         is KaChatLinkRef.PublicChatRoom -> PublicRoomLinkCard(channel = ref.channel, interactive = false)
+                        is KaChatLinkRef.Gift -> KaPostGiftCard(ref.link, interactive = false)
+                        is KaChatLinkRef.Invite -> KaPostInviteCard(ref.link, interactive = false)
+                        is KaChatLinkRef.GiftAsk -> KaPostGiftAskCard(ref.link, interactive = false)
+                        // a preview: nothing on it opens
+                        is KaChatLinkRef.Profile, is KaChatLinkRef.KaPost -> Box(Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
+                        }) { KaChatInternalLinkCard(ref = ref, url = match.raw, txId = "", fillsWidth = true) }
                         else -> {}
                     }
                     Box(
@@ -6515,9 +6577,20 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     // every recomposition of the overlay.
     val localPosts by viewModel.localPosts.collectAsState()
     val myProfilePosts by viewModel.myProfilePosts.collectAsState()
+    // Reposts drawn as X draws them: the post reposted, under "Alice reposted" (iOS 1d15c7e6 `presentedProfilePosts`).
+    val repostOriginals by viewModel.repostOriginals.collectAsState()
+    val repostOriginsFound by viewModel.repostOriginsFound.collectAsState()
+    val mutedSet by viewModel.muted.collectAsState()
+    val blockedSet by viewModel.blocked.collectAsState()
     val myPostsList = if (isMine) {
-        remember(localPosts, myProfilePosts) { viewModel.myCombinedPosts() }
-    } else posterPosts
+        remember(localPosts, myProfilePosts, repostOriginals, repostOriginsFound, mutedSet, blockedSet) {
+            viewModel.presentingProfilePosts(viewModel.myCombinedPosts())
+        }
+    } else {
+        remember(posterPosts, repostOriginals, repostOriginsFound, mutedSet, blockedSet) {
+            viewModel.presentingProfilePosts(posterPosts)
+        }
+    }
     val repliesList = if (isMine) myProfileReplies else posterReplies
     // Follow is gated on the ADDRESS, not the caller's flag: your own address opened as a
     // poster (from search, say) must not offer to follow yourself (iOS).

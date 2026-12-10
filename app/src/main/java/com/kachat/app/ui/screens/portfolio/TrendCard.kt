@@ -271,11 +271,13 @@ internal fun PortfolioValueCard(viewModel: PortfolioViewModel, onOpen: () -> Uni
 }
 
 /** What every portfolio is worth together, on Wallet's Portfolio square (iOS a512e744
- *  `WalletPortfolioValueText`): dots while the eye hides amounts, null with no portfolio or no price. */
+ *  `WalletPortfolioValueText`): dots while Portfolio's eye or Wallet's hides amounts (iOS 217f59ed), null with
+ *  no portfolio or no price. */
 @Composable
 internal fun walletPortfolioValueText(viewModel: PortfolioViewModel): String? {
     val total by viewModel.totalValue.collectAsState()
     val hidden by viewModel.valuesHidden.collectAsState()
+    val walletHidden by viewModel.walletValuesHidden.collectAsState()
     val currencyCode by viewModel.currency.collectAsState()
-    return total?.let { if (hidden) MASKED_AMOUNT else formatPortfolioFiat(it, currencyCode) }
+    return total?.let { if (hidden || walletHidden) MASKED_AMOUNT else formatPortfolioFiat(it, currencyCode) }
 }

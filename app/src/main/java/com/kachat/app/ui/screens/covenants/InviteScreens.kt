@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -284,6 +285,8 @@ internal fun InvitesScreen(walletViewModel: WalletViewModel, onClose: () -> Unit
     var isGifting by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var asksAboutPot by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val explorer by walletViewModel.kaspaExplorer.collectAsState()
     BackHandler { if (!isMaking) onClose() }
 
     LaunchedEffect(Unit) {
@@ -416,7 +419,15 @@ internal fun InvitesScreen(walletViewModel: WalletViewModel, onClose: () -> Unit
     PanelNotice(stringResource(R.string.invui7e_couldnt_make), problem) { problem = null }
     PanelQuestion(
         question = if (asksAboutPot) PanelMenu.Question(stringResource(R.string.invui7e_shared_pot), stringResource(R.string.invui7e_pot_note)) else null,
-        choices = listOf(FloatingActionItem(stringResource(R.string.ok), Icons.Filled.Check)),
+        // the pot's address in the chosen explorer, then OK (owner 2026-12-09, iOS bfe54a84)
+        choices = buildList {
+            manager.potAddress?.let { explorer.addressUrl(it) }?.let { url ->
+                add(FloatingActionItem(stringResource(R.string.view_in_explorer), Icons.Filled.Public) {
+                    if (ExplorerDeepLink.openIfLink(url)) onClose() else uriHandler.openUri(url)
+                })
+            }
+            add(FloatingActionItem(stringResource(R.string.ok), Icons.Filled.Check))
+        },
         onDone = { asksAboutPot = false },
     )
 }

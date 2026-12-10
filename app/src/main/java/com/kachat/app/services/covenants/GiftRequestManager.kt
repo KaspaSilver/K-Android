@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
@@ -785,6 +786,68 @@ class GiftRequestManager @Inject constructor(
      * push's sealed note opened with this account's key), the pot read so their request is in its chat, then the chat to
      * open: theirs once it's there, else null (Chats).
      */
+    /** Reads of a request a push named, by its transaction id: one at a time per request (iOS deca63f2 `following`). */
+    private val following = HashMap<String, kotlinx.coroutines.Deferred<Boolean>>()
+
+    /** Whether the request [txId] is read (listed, or deleted here; iOS deca63f2 `knows`). */
+    fun knows(txId: String): Boolean {
+        val id = txId.lowercase()
+        if (synchronized(lock) { id in deletedSet }) return true
+        return _requests.value.any { it.id.equals(id, ignoreCase = true) }
+    }
+
+    /**
+     * A request a `gift_request` push named, read until the pot's history has it (iOS deca63f2 `follow`, owner 2026-12-09:
+     * the push came, tapping it did nothing, and the request showed only after K was restarted). The push comes once the
+     * request is accepted, and the Kaspa REST API often lists it seconds later, so a single read right then found nothing
+     * and the next one was two minutes off. Reads again after 3, 5, 8, 15, 30, 60 and 120 seconds, stopping once it's in.
+     */
+    suspend fun follow(txId: String?): Boolean {
+        val id = txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: run {
+            refresh(force = true, scansGifts = false)
+            return false
+        }
+        if (knows(id)) return true
+        val reading = synchronized(lock) {
+            following[id] ?: run {
+                val account = signedIn()
+                scope.async {
+                    try {
+                        for (wait in FOLLOW_WAITS_S) {
+                            if (wait > 0) delay(wait * 1_000L)
+                            if (signedIn() != account) return@async false
+                            try {
+                                refreshNow(force = true, scansGifts = false)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Reading a pushed gift request: ${e.message}")
+                            }
+                            if (knows(id)) return@async true
+                        }
+                        Log.i(TAG, "A pushed request was never found in the pot's history")
+                        false
+                    } finally {
+                        synchronized(lock) { following.remove(id) }
+                    }
+                }.also { following[id] = it }
+            }
+        }
+        return reading.await()
+    }
+
+    /** A tapped request's notification: waits for [follow] to find it, at most [upToMs], so its chat can open. The reads go
+     *  on past that (iOS deca63f2 `waitForRequest`). */
+    suspend fun waitForRequest(txId: String?, upToMs: Long) {
+        val id = txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: run {
+            refreshNow(force = true, scansGifts = false)
+            return
+        }
+        scope.launch { follow(id) }
+        val deadline = System.currentTimeMillis() + upToMs
+        while (!knows(id) && System.currentTimeMillis() < deadline) delay(500L)
+    }
+
     suspend fun chatForPush(target: GiftRequestChatRoute.Target): String? = withContext(Dispatchers.Default) {
         val owner = load() ?: return@withContext null
         val asker = target.asker ?: run {
@@ -794,8 +857,9 @@ class GiftRequestManager @Inject constructor(
             runCatching { GiftRequestNote.open(payload, key, pot) }.getOrNull()?.a?.lowercase()
         }
         try {
-            // the pot now; people's histories keep their 10-minute rule (iOS 7d3fc478, audit 2026-12-08-4 L10)
-            refreshNow(force = true, scansGifts = false)
+            // the pot now, and again until the REST API lists the request (it often does seconds after the push), up to 25
+            // seconds here; people's histories keep their 10-minute rule (iOS deca63f2, audit 2026-12-08-4 L10)
+            waitForRequest(target.txId, upToMs = 25_000L)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -815,6 +879,9 @@ class GiftRequestManager @Inject constructor(
     }
 
     companion object {
+        /** When a pushed request's pot is read again, in seconds from the push, until it's in (iOS deca63f2 `follow`). */
+        val FOLLOW_WAITS_S: List<Long> = listOf(0, 3, 5, 8, 15, 30, 60, 120)
+
         private const val TAG = "GiftRequests"
         private const val DAY_MS = 86_400_000L
         /** How often waiting requests are checked for a gift made elsewhere (iOS bcd0ca51: every 10 minutes at most). */

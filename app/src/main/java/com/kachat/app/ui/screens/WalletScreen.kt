@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -253,6 +255,8 @@ fun WalletScreen(
     val notifCenterVm: com.kachat.app.viewmodels.NotificationCenterViewModel = hiltViewModel()
 
     val haptic = com.kachat.app.util.rememberHaptics()
+    // Wallet's eye (iOS 217f59ed `WalletPrivacy`): kept across launches, apart from Portfolio's own.
+    val walletValuesHidden by portfolioViewModel.walletValuesHidden.collectAsState()
     val dockInset = LocalDockInset.current
     Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -262,8 +266,24 @@ fun WalletScreen(
         topBar = {
             MainPageHeader(
                 title = stringResource(R.string.wallet_title),
-                balanceLabel = { BalanceLabelRow(knownChattingSompi?.let { KaspaUnit.amount(it) } ?: "-- ${KaspaUnit.symbol}") },
+                balanceLabel = {
+                    BalanceLabelRow(
+                        if (walletValuesHidden) com.kachat.app.ui.screens.portfolio.MASKED_AMOUNT
+                        else knownChattingSompi?.let { KaspaUnit.amount(it) } ?: "-- ${KaspaUnit.symbol}"
+                    )
+                },
                 // No backup strip: it's on Profile only (iOS 518fdc8c, owner 2026-11-23).
+                // The eye hides every amount on this screen but Kaspa's price (iOS 217f59ed, owner 2026-12-09).
+                actions = {
+                    ToolbarIconButton(
+                        if (walletValuesHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (walletValuesHidden) stringResource(R.string.shell54_show_amounts) else stringResource(R.string.shell54_hide_amounts),
+                        onClick = {
+                            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                            portfolioViewModel.toggleWalletValuesHidden()
+                        },
+                    )
+                },
             )
         },
     ) { padding ->
@@ -294,6 +314,7 @@ fun WalletScreen(
                         kaspaSompi = walletKaspaTotal(knownChattingSompi, spendingTotalSompi),
                         priceViewModel = priceViewModel,
                         tokenViewModel = tokenViewModel,
+                        valuesHidden = walletValuesHidden,
                         onOpen = { navController.navigate(WalletRoutes.ASSETS) },
                     )
                     AnimatedVisibility(visible = isScanningAddresses, enter = fadeIn(), exit = fadeOut()) {

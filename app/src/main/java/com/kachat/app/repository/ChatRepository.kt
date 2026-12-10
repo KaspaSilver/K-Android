@@ -162,12 +162,20 @@ class ChatRepository @Inject constructor(
         // In the background: nothing while push delivers, or while nothing could be shown (signed
         // out, notifications off in K or in Android); otherwise (no push) a light pass every five
         // minutes - incoming reads only. Signed out: nothing at all until someone signs in.
+        // Message retention, once a launch, matching iOS's on-launch prune: never on a launch Android made in the background
+        // (a push), but once K is on screen, with the setting as it is then (iOS 8e1c3500 `AppActiveGate`). A store that
+        // refuses only skips it until next time.
         scope.launch {
             try {
-                pruneOldMessages() // once on startup, matching iOS's on-launch retention prune
-            } catch (e: Exception) {
-                Log.w("ChatRepository", "Startup prune failed", e)
+                com.kachat.app.util.AppActiveGate.awaitActive()
+                pruneOldMessages()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w("ChatRepository", "Retention skipped, the store refused: ${e.message}")
             }
+        }
+        scope.launch {
             // Consecutive passes in which the indexer errored (see noteIndexerError): backs the
             // tick and the sweep off so a dead indexer isn't asked at the fast cadence forever.
             var consecutiveIndexerFailures = 0

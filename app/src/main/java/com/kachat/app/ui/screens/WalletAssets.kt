@@ -130,6 +130,8 @@ internal fun WalletAssetsRow(
     kaspaSompi: Long?,
     priceViewModel: KasPriceViewModel,
     tokenViewModel: TokenViewModel,
+    /** Wallet's eye (iOS 217f59ed): the worth reads as dots. */
+    valuesHidden: Boolean = false,
     onOpen: () -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -187,7 +189,7 @@ internal fun WalletAssetsRow(
         Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) {
             if (worth != null) {
                 KachatFitText(
-                    worth,
+                    if (valuesHidden) com.kachat.app.ui.screens.portfolio.MASKED_AMOUNT else worth,
                     color = colors.textPrimary,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,

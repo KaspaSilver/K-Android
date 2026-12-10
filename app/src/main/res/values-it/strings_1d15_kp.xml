@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Posts: the line over a repost drawn as X draws it (iOS 1d15c7e6) -->
+    <string name="kp1d15_you_reposted">Hai ripubblicato</string>
+    <string name="kp1d15_reposted">%1$s ha ripubblicato</string>
+</resources>

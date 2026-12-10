@@ -77,6 +77,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -1813,30 +1814,47 @@ private fun PortfolioRangeSelector(selectedDays: Int, onSelect: (Int) -> Unit, y
         365 to tr(R.string.kp_range_1y),
         com.kachat.app.repository.PortfolioRepository.ALL_TIME_DAYS to tr(R.string.kp_range_all),
     )
-    // The cycle button, as every time switch in K: time frames are never a row of pills (iOS 7d3fc478, owner 2026-12-08;
-    // audit 2026-12-08-4 L29). By position, not day count: YTD can equal 7, 30 or 90 days, and the cycle looped (audit
-    // 2026-12-08-5 L32).
+    // A row of buttons, every time frame in view (iOS 74cfd3d8, owner 2026-12-09: these two charts only; everywhere else
+    // in K a time switch is a cycle button). Each range's points are kept once loaded, so a tap shows its chart at once.
+    // By position, not day count: YTD can equal 7, 30 or 90 days (audit 2026-12-08-5 L32).
     var picked by remember { mutableStateOf<Int?>(null) }
     val days = ranges.map { it.first }
     val shown = PortfolioRangeCycle.shownIndex(picked, days, selectedDays)
-    // a range whose chart didn't load is asked for again each time this shows: the cycle always moves on, so a tap can't
-    // retry it (iOS 7612c310, audit 2026-12-08-6 L38)
+    // a range whose chart didn't load is asked for again each time this shows (iOS 7612c310, audit 2026-12-08-6 L38)
     LaunchedEffect(Unit) { onSelect(selectedDays) }
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-        com.kachat.app.ui.components.CycleCapsuleButton(
-            options = ranges.indices.toList(),
-            selection = shown,
-            onSelect = { index ->
-                picked = index
-                onSelect(days[index])
-            },
-            title = { ranges[it].second },
-            hint = tr(R.string.ex_switches_period),
-        )
+    val colors = LocalAppColors.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ranges.forEachIndexed { index, range ->
+            val isOn = index == shown
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isOn) colors.accent.copy(alpha = 0.2f) else Color.Transparent)
+                    .semantics { selected = isOn }
+                    .clickable {
+                        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                        picked = index
+                        // the range shown tapped again asks for it again, so a chart that didn't load can be retried (L38)
+                        onSelect(days[index])
+                    }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.kachat.app.ui.screens.KachatFitText(
+                    text = range.second,
+                    color = if (isOn) colors.accent else colors.textSecondary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    minScale = 0.8f,
+                )
+            }
+        }
     }
 }
 
-/** Which of the Portfolio's ranges the cycle button shows (iOS 7d3fc478 `PortfolioRangePicker`, audit 2026-12-08-5 L32). */
+/** Which of the Portfolio's ranges the picker lights (iOS 7d3fc478, a row of buttons since 74cfd3d8 `PortfolioRangePicker`, audit 2026-12-08-5 L32). */
 internal object PortfolioRangeCycle {
     /** The one [picked] when it's still the range shown ([selectedDays]), so YTD on a day it equals 1W stays YTD;
      *  otherwise the last range of [selectedDays], or the last range (All) for none. */

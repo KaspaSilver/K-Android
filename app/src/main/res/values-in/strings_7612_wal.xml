@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- iOS 7612c310, audit 2026-12-08-6 L7: From is the address being paid -->
-    <string name="a76wal_pay_from_another">Ini alamat yang kamu bayar. Pilih alamat lain untuk mengirim.</string>
+    <string name="a289_quantum_pays_itself">Alamat terlindungi kuantum tidak bisa membayar dirinya sendiri: pengiriman ini menaruh kuncinya di chain. Pilih alamat lain untuk mengirim.</string>
 </resources>

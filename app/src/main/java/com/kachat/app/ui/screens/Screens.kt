@@ -6311,12 +6311,8 @@ fun SpendingAddressSendFlow(
             recipientInput = fromAddress
         } else if (paymentRequest != null && activeRequest == null) {
             applyRequest(paymentRequest)
-            // a request to the Chatting Address itself (kUSDT's top-up there): it can't be paid from there, so From starts
-            // on the list (iOS 7612c310, audit 2026-12-08-6 L7)
-            if (source is SendSource.Chatting && lockedSource == null &&
-                paymentRequest.address.trim().equals(viewModel.address.value?.trim(), ignoreCase = true)) {
-                choosingFrom = true
-            }
+            // (a request to the Chatting Address itself no longer starts From on the list: sending to yourself is
+            // allowed, iOS 289a5fed)
         }
     }
 
@@ -6364,9 +6360,11 @@ fun SpendingAddressSendFlow(
     // another chain, refused with its own reason under the field (iOS ce20e87).
     val isValidAddress = remember(recipientInput) { KaspaAddress.isValidOnActiveNetwork(recipientInput.trim()) }
     val effectiveAddress = gift?.address ?: knsResolvedAddress ?: recipientInput
-    /** From is the address being paid: a send to itself, a fee for nothing (iOS 7612c310 `sendsToItself`, audit
-     *  2026-12-08-6 L7). Never in Compound, which merges an address into itself on purpose. */
-    val sendsToItself = !isCompoundMode &&
+    /** Sending to yourself is allowed (iOS 289a5fed `quantumPaysItself`, owner 2026-12-09; the sixth 12-08 audit's L7 had
+     *  refused it as a fee for nothing), except a quantum-protected address paying itself: the send puts its key on chain,
+     *  so what came back would sit on an exposed key. Never in Compound, which merges an address into itself on purpose. */
+    val quantumPaysItself = !isCompoundMode &&
+        source.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } == true &&
         source.address(chattingAddress)?.trim()?.equals(effectiveAddress.trim(), ignoreCase = true) == true
     val hasValidRecipient = if (isGift) gift != null else if (knsResolvedAddress != null) true else (isValidAddress && !isResolvingKns)
     /** Too little to be given as a gift, or put under a rule (iOS bbb15042 `giftProblem`). */
@@ -6992,7 +6990,7 @@ fun SpendingAddressSendFlow(
                 title = screenTitle,
                 onBack = backStep(SendKaspaStep.FROM)?.let { back -> { go(back) } },
                 onCancel = onDone,
-                canContinue = !(choosingFrom && source is SendSource.Chatting) && !sendsToItself,
+                canContinue = !(choosingFrom && source is SendSource.Chatting) && !quantumPaysItself,
                 onContinue = { go(SendKaspaStep.AMOUNT) },
                 compact = inlineChat,
             ) {
@@ -7010,11 +7008,11 @@ fun SpendingAddressSendFlow(
                     onChoosingFromChange = { choosingFrom = it },
                     balanceSompi = sourceBalanceSompi,
                     walletViewModel = viewModel,
-                    // From is the address being paid (iOS 7612c310, audit 2026-12-08-6 L7)
+                    // a quantum-protected From paying itself (iOS 289a5fed)
                     header = {
-                        if (sendsToItself) {
+                        if (quantumPaysItself) {
                             Text(
-                                stringResource(R.string.a76wal_pay_from_another),
+                                stringResource(R.string.a289_quantum_pays_itself),
                                 color = Color(0xFFFF9500),
                                 fontSize = 13.sp,
                             )

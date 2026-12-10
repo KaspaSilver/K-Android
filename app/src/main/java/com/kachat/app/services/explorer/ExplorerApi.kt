@@ -546,10 +546,12 @@ object ExplorerParsing {
         val rawInputs = (tx.get("inputs") as? JsonArray).orEmptyObjects()
         val rawOutputs = (tx.get("outputs") as? JsonArray).orEmptyObjects()
         val inputs = rawInputs.mapIndexed { offset, input ->
+            val from = string(input.get("previous_outpoint_address")) ?: ""
             ExplorerIO(
                 index = long(input.get("index"))?.toInt() ?: offset,
-                address = string(input.get("previous_outpoint_address")) ?: "",
+                address = from,
                 amount = long(input.get("previous_outpoint_amount")) ?: 0L,
+                signatureScript = if (com.kachat.app.services.ColdStorageManager.isScriptHashAddress(from)) string(input.get("signature_script")) else null,
             )
         }
         val outputs = rawOutputs.mapIndexed { offset, output ->

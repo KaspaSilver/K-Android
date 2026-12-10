@@ -77,7 +77,19 @@ data class KaPostDraft(
     /** Set when this post is a poll: its options, the counts so far, our own vote and when
      *  voting closes (KAPOSTS_INDEXER.md section 5.9). */
     val poll: KaPostPoll? = null,
+    /** Who reposted this row's post, when the row is a plain repost drawn as X draws one (iOS 1d15c7e6, owner
+     *  2026-12-09: `presentingReposts`): the post reposted, its own counts and actions, with "Alice reposted" above. */
+    val repostedBy: RepostContext? = null,
 ) {
+    /** The repost a row drawn as its post stands for: who reposted it, with which transaction, when (iOS 1d15c7e6). */
+    @Immutable
+    data class RepostContext(
+        val address: String,
+        val pubkey: String?,
+        val repostId: String?,
+        val at: Long,
+    )
+
     /** [UNCONFIRMED]: the network never answered, so the post may have landed. It offers no Retry,
      *  which could post and pay twice (iOS e5a9b11, `SendOutcomeUnknownException`). */
     enum class Delivery { PENDING, SENT, FAILED, UNCONFIRMED }

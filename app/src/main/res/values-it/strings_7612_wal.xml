@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- iOS 7612c310, audit 2026-12-08-6 L7: From is the address being paid -->
-    <string name="a76wal_pay_from_another">Questo è l\'indirizzo che stai pagando. Scegline un altro da cui inviare.</string>
+    <string name="a289_quantum_pays_itself">Un indirizzo protetto dai quanti non può pagare sé stesso: questo invio mette la sua chiave sulla catena. Scegline un altro da cui inviare.</string>
 </resources>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- iOS 7612c310, audit 2026-12-08-6 L7: From is the address being paid -->
-    <string name="a76wal_pay_from_another">This is the address you\'re paying. Pick another one to send from.</string>
+    <string name="a289_quantum_pays_itself">A quantum-protected address can\'t pay itself: this send puts its key on chain. Pick another one to send from.</string>
 </resources>

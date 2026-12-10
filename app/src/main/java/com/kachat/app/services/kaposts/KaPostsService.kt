@@ -362,6 +362,22 @@ class KaPostsService @Inject constructor(
     private val liveFeed: KaPostsLiveChainFeed,
 ) {
     companion object {
+        /**
+         * One row per action (its txid, `id`), as the bell shows them (iOS 5372bdbf `oneRowPerAction`). A K reply
+         * signs the parent's author as a mention, so the indexer lists it twice, as a reply and as a mention: the
+         * reply's push came, then the mention row rang again once K opened (owner, 2026-12-09). The row that isn't
+         * the mention is kept; order is otherwise unchanged.
+         */
+        fun oneRowPerAction(rows: List<KNotification>): List<KNotification> {
+            val preferred = HashMap<String, Int>()
+            rows.forEachIndexed { index, row ->
+                val kept = preferred[row.id]
+                if (kept == null) { preferred[row.id] = index; return@forEachIndexed }
+                if (rows[kept].contentType == "mention" && row.contentType != "mention") preferred[row.id] = index
+            }
+            return rows.filterIndexed { index, row -> preferred[row.id] == index }
+        }
+
         private const val TAG = "KaPostsService"
 
         /** A read while the indexer is down with nothing saved, asked briefly (iOS ee5ec98). */
