@@ -23,16 +23,19 @@ class DockOwnerRoutesTest {
     }
 
     @Test
-    fun `Covenants is a Kaspa Hub section, its pages light the Hub, none of them Wallet's (iOS 52d9b709)`() {
-        assertEquals(AppTab.HUB, AppTab.COVENANTS.home)
-        assertEquals(null, AppTab.COVENANTS.insideRoute)
+    fun `Covenants is a Wallet square again, it and its pages light Wallet (iOS 63daa3ed)`() {
+        assertEquals(AppTab.WALLET, AppTab.COVENANTS.home)
+        assertEquals(WalletRoutes.COVENANTS, AppTab.COVENANTS.insideRoute)
         assertEquals(AppTab.COVENANTS, AppTab.fromKey("covenants"))
+        assertEquals(AppTab.WALLET, dockOwnerTab(WalletRoutes.COVENANTS))
         for (route in com.kachat.app.ui.screens.covenants.CovenantsRoutes.ALL) {
-            assertEquals(AppTab.COVENANTS, dockOwnerTab(route))
+            assertEquals(AppTab.WALLET, dockOwnerTab(route))
         }
         val (dock, hub) = DockLayout.arrangement(emptyList())
         assertEquals(false, AppTab.COVENANTS in dock)
-        assertEquals(true, AppTab.COVENANTS in hub)
+        assertEquals(false, AppTab.COVENANTS in hub)
+        // its link's card says Wallet above its name
+        assertEquals(AppTab.WALLET.labelRes, AppTab.COVENANTS.homeNameRes)
         // a gift-opened notice still pushes Kaspa Gifts on Wallet
         assertEquals(AppTab.WALLET, dockOwnerTab(WalletRoutes.GIFTS))
     }

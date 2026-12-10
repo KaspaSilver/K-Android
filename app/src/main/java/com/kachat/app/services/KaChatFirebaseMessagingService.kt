@@ -130,7 +130,11 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             // (iOS b4ca4a7b NotificationService `gift_request`, audit 2026-12-05-2 M4).
             val giftRequest = isMessage && !shown && !giftOpened &&
                 runCatching { intent.extras?.let { handledGiftRequestPush(RemoteMessage(it)) } ?: false }.getOrDefault(false)
-            if (!shown && !giftOpened && !giftRequest) super.handleIntent(intent)
+            // Received KAS the system would draw as the push service wrote it ("Funds received"): K's words instead,
+            // as iOS's extension rewrites it (iOS 63daa3ed `describeOwnChange`).
+            val received = isMessage && !shown && !giftOpened && !giftRequest &&
+                runCatching { intent.extras?.let { showedReceivedPushWhileAway(RemoteMessage(it)) } ?: false }.getOrDefault(false)
+            if (!shown && !giftOpened && !giftRequest && !received) super.handleIntent(intent)
             // A KaPost tip push the system just drew (app away) after the tip's payment notice.
             runCatching { intent.extras?.let { afterSystemDrawnKaPostTip(RemoteMessage(it)) } }
             // A room push that @'s you from a room you haven't joined, now shown: its bell row.
@@ -190,6 +194,40 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
      * handled, so the system never draws the push service's own words; false for any other, while the stores can't be
      * read, and when the handling ran out of time (audit 2026-12-07 L10: the system draws it then, as a room push's).
      */
+    /**
+     * A Received KAS push (`address_activity`) with a `notification` block while the app is away: the system would draw
+     * it as sent, so K draws it in its own words ([handleAddressActivityPush], iOS 63daa3ed NotificationService
+     * `describeOwnChange`): "Received 50 KAS on kaspa:qq…", or "Leftover Kaspa Moved" for a send's own leftover.
+     * [dropsBeforeTheSystemDraws] has answered whether it's wanted. False (the system draws it as before) for the other
+     * network's push, unreadable stores, or no answer in time.
+     */
+    private fun showedReceivedPushWhileAway(message: RemoteMessage): Boolean {
+        val notification = message.notification ?: return false
+        val data = message.data
+        if (data["type"] != "address_activity") return false
+        if (!com.kachat.app.util.SecureStores.accountStoresOpen(applicationContext)) return false
+        if (notificationHelper.isAppInForeground) return false
+        if (com.kachat.app.util.PushNetworkFilter.isOtherNetwork(data, com.kachat.app.util.KaspaNetwork.launch)) return false
+        val finished = runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(PRE_DRAW_BUDGET_MS) {
+                if (walletManager.isLoggedOut || walletManager.getActiveAccount() == null) return@withTimeoutOrNull false
+                try {
+                    handleAddressActivityPush(
+                        data,
+                        notification.body?.takeIf { it.isNotBlank() } ?: data["body"].orEmpty(),
+                        sentTitle = notification.title,
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to handle an address_activity push: ${e.message}")
+                }
+                true
+            }
+        }
+        return finished == true
+    }
+
     private fun handledGiftOpenedPush(message: RemoteMessage): Boolean {
         val data = message.data
         if (data["type"] != "gift_opened") return false
@@ -827,7 +865,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
      * none here, so Wallet. Nothing with Address Activity off (the registration may not have
      * caught up yet).
      */
-    private suspend fun handleAddressActivityPush(data: Map<String, String>, body: String) {
+    private suspend fun handleAddressActivityPush(data: Map<String, String>, body: String, sentTitle: String? = null) {
         val txId = data["tx_id"]?.trim()?.takeIf { it.isNotEmpty() }
         // Address Activity off, or an address that no longer notifies (its switch, its Cold
         // Storage account's): the registration may not have caught up yet (iOS 8cb4c88e).
@@ -838,9 +876,21 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         if (txId != null && !notificationHelper.claimForBanner(txId)) return
         val address = data["address"]?.trim()?.takeIf { com.kachat.app.util.KaspaAddress.isValid(it) }
         val opensHistory = address != null && addressActivityNotifierLazy.get().opensHistory(address)
+        // In K's words (iOS 63daa3ed NotificationService `describeOwnChange`): "Received 50 KAS on kaspa:qq…", and a
+        // send's own leftover, noted before it went out ([OwnChangeLedger]), as "Leftover Kaspa Moved".
+        val shown = ReceivedPushWording.rewrite(
+            sentTitle = sentTitle?.takeIf { it.isNotBlank() } ?: data["title"]?.takeIf { it.isNotBlank() } ?: "Funds received",
+            sentBody = body,
+            amountKas = data["amount_kas"],
+            address = data["address"],
+            isOwnChange = OwnChangeLedger.isOwnChange(applicationContext, txId, data["address"]),
+            received = { amount, place -> pushText(R.string.recv63_received_on, amount, place) },
+            leftoverTitle = { pushText(R.string.recv63_leftover_title) },
+            leftoverBody = { amount -> pushText(R.string.recv63_leftover_body, amount) },
+        )
         notificationHelper.showAddressActivity(
-            title = data["title"]?.takeIf { it.isNotBlank() } ?: "Funds received",
-            text = body,
+            title = shown.title,
+            text = shown.body,
             dedupeKey = txId ?: "push-${address.orEmpty().takeLast(12)}-${System.currentTimeMillis()}",
             kind = if (opensHistory) NotificationHelper.KIND_SPENDING else NotificationHelper.KIND_COLD,
             address = address.takeIf { opensHistory },

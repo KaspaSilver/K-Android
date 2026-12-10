@@ -86,16 +86,17 @@ object HubCardLinks {
     /** What a hold on [tab]'s card copies; null for a tab that isn't a Hub card. */
     fun shareUrl(tab: AppTab): String? = slug(tab)?.let { "https://${KaChatLink.WEB_HOST}/hub/$it" }
 
-    /** One line on what the card holds, for its link's card (iOS `AppTab.hubBlurb`). */
+    /** One line on what the card holds, for its link's card and Kaspa Hub's page (iOS `AppTab.hubBlurb`). */
     @StringRes
     fun blurbRes(tab: AppTab): Int? = when (tab.key) {
         "addressBook" -> R.string.kp55_hub_blurb_contacts
         "portfolio" -> R.string.kp55_hub_blurb_portfolio
         "coldStorage" -> R.string.kp55_hub_blurb_cold_storage
-        "kachatNames" -> R.string.kp55_hub_blurb_usernames
+        // "Claim, buy and sell usernames.", "Kaspa based websites." (iOS 63daa3ed, owner 2026-12-10: no ".kachat")
+        "kachatNames" -> R.string.hub63_blurb_usernames
         "kaposts" -> R.string.kp55_hub_blurb_kapost
         "games" -> R.string.kp55_hub_blurb_kaplay
-        "apps" -> R.string.kp55_hub_blurb_websites
+        "apps" -> R.string.hub63_blurb_websites
         "explorer" -> R.string.kp55_hub_blurb_explorer
         "kasshi" -> R.string.hub_blurb_kasshi
         "covenants" -> R.string.c52_covenants_blurb // iOS 52d9b709

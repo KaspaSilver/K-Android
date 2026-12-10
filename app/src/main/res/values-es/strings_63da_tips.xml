@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: starter tips and the Welcome Guide's cards (owner, 2026-12-10) -->
+<resources>
+    <string name="tips63_username_note">Un nombre de usuario hace que sea más fácil que la gente te reconozca y te encuentre en K.</string>
+    <string name="tips63_dont_show_again">No volver a mostrar</string>
+    <string name="tips63_find_people_title">Encuentra gente con quien hablar</string>
+    <string name="tips63_public_chats_note">Los chats públicos son donde conoces a otras personas en K y hablas de lo que quieras.</string>
+    <string name="tips63_find_public_chats">Buscar chats públicos</string>
+    <string name="tips63_fees_body">K te permite enviar y recibir mensajes en la propia red de Kaspa.</string>
+    <string name="tips63_fee_tiny_title">Los mensajes cuestan una comisión mínima</string>
+    <string name="tips63_fee_tiny_caption">Se necesita Kaspa para pagar las comisiones al enviar tus mensajes.</string>
+    <string name="tips63_fee_secure_title">Las comisiones protegen la red</string>
+    <string name="tips63_fee_secure_caption">La comisión que pagas va a los mineros, que protegen la red.</string>
+    <string name="tips63_fee_little_title">Un poco rinde mucho</string>
+    <string name="tips63_fee_little_caption">Con 5 Kaspa puedes enviar unos 2.500 mensajes.</string>
+    <string name="tips63_address_more_title">Cómo funciona tu dirección</string>
+    <string name="tips63_address_more_body">Dos cosas que conviene saber sobre ella.</string>
+</resources>

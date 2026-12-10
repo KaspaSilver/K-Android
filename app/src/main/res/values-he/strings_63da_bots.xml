@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: bot sharing and Received notices -->
+<resources>
+    <string name="bot63_eyebrow">בוט</string>
+    <string name="bot63_preview">בוט: %1$s</string>
+    <string name="recv63_received_on">התקבלו %1$s ב-%2$s</string>
+    <string name="recv63_balance_increased_on">היתרה עלתה ב-%1$s ב-%2$s</string>
+    <string name="recv63_leftover_title">יתרת הקספה הועברה</string>
+    <string name="recv63_leftover_body">%1$s KAS עברו לכתובת חדשה מוגנת מפני קוונטים.</string>
+</resources>

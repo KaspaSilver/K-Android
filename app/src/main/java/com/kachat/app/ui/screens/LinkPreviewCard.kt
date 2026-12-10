@@ -1011,9 +1011,11 @@ object KaChatLink {
 
     private fun refFor(match: MatchResult): KaChatLinkRef? {
         val kind = match.groupValues[1].ifEmpty { match.groupValues[2] }.lowercase()
-        // Percent-decoding only (NOT URLDecoder, which would turn a legal '+' into a space).
-        val segment = try {
-            android.net.Uri.decode(match.groupValues[3])
+        // Percent-decoding only (NOT URLDecoder, which would turn a legal '+' into a space), and
+        // only when there is any: an address has no "%" of its own.
+        val raw = match.groupValues[3]
+        val segment = if ('%' !in raw) raw else try {
+            android.net.Uri.decode(raw)
         } catch (e: Exception) {
             null
         } ?: return null
@@ -1249,9 +1251,12 @@ fun KaChatInternalLinkCard(
     // A profile card names the person the way iOS does - what you saved them as (no KNS name
     // since 2026-11-23) - and says whether a tap opens your chat or starts one.
     val profileAddress = (ref as? KaChatLinkRef.Profile)?.address
+    // A profile link to one of K's bots is drawn as the bot: its icon, name and what it does (iOS
+    // 63daa3ed, owner 2026-12-10).
+    val bot = profileAddress?.let { com.kachat.app.models.KaChatBot.bot(it) }
     var profileName by remember(profileAddress) { mutableStateOf<String?>(null) }
     var profileIsContact by remember(profileAddress) { mutableStateOf(false) }
-    if (profileAddress != null) {
+    if (profileAddress != null && bot == null) {
         val resolver: AddressResolutionViewModel = hiltViewModel()
         LaunchedEffect(profileAddress) {
             val contact = resolver.contactFor(profileAddress)
@@ -1318,7 +1323,7 @@ fun KaChatInternalLinkCard(
     val payFrom = payCreatorName?.let { stringResource(R.string.pr_from_name, it) }
     val payAction = stringResource(if (payIsOwn) R.string.pr_your_request_tap_to_view else R.string.pr_tap_to_pay)
 
-    val icon = when (ref) {
+    val icon = if (bot != null) bot.icon else when (ref) {
         is KaChatLinkRef.Profile -> Icons.Default.AccountCircle
         is KaChatLinkRef.PaymentRequest -> Icons.Outlined.ArrowCircleUp
         is KaChatLinkRef.KaPost -> Icons.AutoMirrored.Outlined.Chat
@@ -1331,7 +1336,7 @@ fun KaChatInternalLinkCard(
         // Profile's Referral Link symbol (iOS 289a5fed; hand.raised.fill before)
         is KaChatLinkRef.GiftAsk -> Icons.Filled.Link
     }
-    val eyebrow = when (ref) {
+    val eyebrow = if (bot != null) stringResource(R.string.bot63_eyebrow) else when (ref) {
         // translated, and "Post" rather than the old "KaPost" (iOS d88891ea)
         is KaChatLinkRef.Profile -> stringResource(R.string.link_card_kachat_profile)
         is KaChatLinkRef.PaymentRequest -> payEyebrow
@@ -1342,7 +1347,7 @@ fun KaChatInternalLinkCard(
         is KaChatLinkRef.Invite -> stringResource(R.string.inv7e_invite_link)
         is KaChatLinkRef.GiftAsk -> stringResource(R.string.grui_b4_link_label)
     }
-    val title = when (ref) {
+    val title = if (bot != null) stringResource(bot.nameRes) else when (ref) {
         is KaChatLinkRef.Profile -> profileName ?: com.kachat.app.util.KaspaAddress.shortDisplay(ref.address)
         is KaChatLinkRef.PaymentRequest -> "${ref.request.amountText} ${com.kachat.app.util.KaspaUnit.symbol}"
         is KaChatLinkRef.KaPost -> kaPostAuthorName ?: kaPostFallbackTitle
@@ -1353,7 +1358,9 @@ fun KaChatInternalLinkCard(
         // whose it is, as K names them (iOS `ContactsManager.displayName`)
         is KaChatLinkRef.GiftAsk -> askOwnerName ?: com.kachat.app.models.addressDisplayName(ref.link.address)
     }
-    val subtitle = when (ref) {
+    // a bot: what it does, whole (a "Tap to…" line after it was cut off at three lines; the chevron
+    // says it opens - iOS 63daa3ed)
+    val subtitle = if (bot != null) stringResource(bot.summaryRes) else when (ref) {
         is KaChatLinkRef.Profile ->
             // translated (iOS audit 2026-11-24 #33)
             if (profileIsContact) stringResource(R.string.c54_tap_open_your_chat) else stringResource(R.string.c54_tap_start_chat_on_k)

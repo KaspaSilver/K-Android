@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: bot sharing and Received notices -->
+<resources>
+    <string name="bot63_eyebrow">봇</string>
+    <string name="bot63_preview">봇: %1$s</string>
+    <string name="recv63_received_on">%2$s에서 %1$s 받음</string>
+    <string name="recv63_balance_increased_on">%2$s의 잔액이 %1$s 늘었습니다</string>
+    <string name="recv63_leftover_title">남은 Kaspa 이동됨</string>
+    <string name="recv63_leftover_body">%1$s KAS가 새 양자 보호 주소로 이동했습니다.</string>
+</resources>

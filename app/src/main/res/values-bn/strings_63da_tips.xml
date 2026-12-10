@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: starter tips and the Welcome Guide's cards (owner, 2026-12-10) -->
+<resources>
+    <string name="tips63_username_note">একটি ইউজারনেম থাকলে মানুষ K-তে আপনাকে সহজে চিনতে ও খুঁজে পায়।</string>
+    <string name="tips63_dont_show_again">আর দেখাবেন না</string>
+    <string name="tips63_find_people_title">কথা বলার মানুষ খুঁজুন</string>
+    <string name="tips63_public_chats_note">পাবলিক চ্যাটে K-তে অন্যদের সাথে দেখা করে যেকোনো বিষয়ে কথা বলতে পারেন।</string>
+    <string name="tips63_find_public_chats">পাবলিক চ্যাট খুঁজুন</string>
+    <string name="tips63_fees_body">K আপনাকে সরাসরি Kaspa নেটওয়ার্কে বার্তা পাঠাতে ও গ্রহণ করতে দেয়।</string>
+    <string name="tips63_fee_tiny_title">বার্তায় সামান্য ফি লাগে</string>
+    <string name="tips63_fee_tiny_caption">আপনার বার্তা পাঠানোর সময় ফি পরিশোধ করতে Kaspa প্রয়োজন।</string>
+    <string name="tips63_fee_secure_title">ফি নেটওয়ার্ক সুরক্ষিত রাখে</string>
+    <string name="tips63_fee_secure_caption">আপনি যে ফি দেন তা নেটওয়ার্ক সুরক্ষিত রাখা মাইনারদের কাছে যায়।</string>
+    <string name="tips63_fee_little_title">অল্পতেই অনেক হয়</string>
+    <string name="tips63_fee_little_caption">5 ক্যাসপা দিয়ে প্রায় 2,500টি মেসেজ পাঠানো যায়।</string>
+    <string name="tips63_address_more_title">আপনার ঠিকানা কীভাবে কাজ করে</string>
+    <string name="tips63_address_more_body">এ সম্পর্কে দুটি জানার মতো বিষয়।</string>
+</resources>

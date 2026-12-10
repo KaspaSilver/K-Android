@@ -10444,14 +10444,30 @@ fun <T> SettingsPickerItem(
 }
 
 /**
- * iOS's `AppWideCustomizationPickers`: Language and Currency as menu Pickers, shared by
+ * iOS's `AppWideCustomizationPickers`: Theme, Language and Currency as menu Pickers, shared by
  * Settings > Appearance and the accounts screen's App Settings (one source of truth).
  */
 @Composable
 fun AppWideCustomizationPickers(walletViewModel: WalletViewModel) {
     val currencyCode by walletViewModel.currency.collectAsState()
+    val appearance by walletViewModel.appearance.collectAsState()
     var language by remember { mutableStateOf(currentAppLanguage()) }
 
+    // System, Light or Dark (iOS 63daa3ed, owner 2026-12-10: back after K was dark only from 2026-12-03)
+    SettingsPickerItem(
+        label = stringResource(R.string.theme63_theme),
+        options = com.kachat.app.models.AppAppearance.entries,
+        selected = appearance,
+        optionLabel = {
+            when (it) {
+                com.kachat.app.models.AppAppearance.SYSTEM -> stringResource(R.string.appearance_system)
+                com.kachat.app.models.AppAppearance.LIGHT -> stringResource(R.string.theme63_light)
+                com.kachat.app.models.AppAppearance.DARK -> stringResource(R.string.theme63_dark)
+            }
+        },
+        onSelect = { walletViewModel.setAppearance(it) },
+    )
+    SettingsDivider()
     SettingsPickerItem(
         label = stringResource(R.string.language),
         options = AppLanguage.entries,
@@ -13477,13 +13493,28 @@ fun ChatInfoScreen(
 
             Spacer(Modifier.height(35.dp))
             if (isBot) {
-                // A bot's screen has only these (iOS 709ab132).
+                // A bot's screen has only these (iOS 709ab132), and its Share (iOS 63daa3ed).
+                val botShareUrl = remember(contactId) { com.kachat.app.models.KaChatBot.bot(contactId)?.shareUrl }
+                val botShareHaptic = com.kachat.app.util.rememberHaptics()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
                         .background(LocalAppColors.current.surface)
-                ) { addressRows(false) }
+                ) {
+                    // the bot's link alone, copied: pasted in a chat or a post it's the bot's card (owner, 2026-12-10)
+                    if (botShareUrl != null) InfoSectionCard(
+                        title = stringResource(R.string.share),
+                        icon = Icons.Default.IosShare,
+                        // it acts right here: no chevron
+                        trailing = {},
+                    ) {
+                        clipboardManager.setText(AnnotatedString(botShareUrl))
+                        botShareHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                        IosToasts.show(context.getString(R.string.copied_to_clipboard))
+                    }
+                    addressRows(false)
+                }
             } else {
                 // One grouped list, the way Settings lists things - each row opens a half sheet;
                 // none of them navigates away. A Form section like the card above: full width
@@ -14067,7 +14098,7 @@ internal fun ChatHeaderChipLayout(
                     .clip(pillShape)
                     // .ultraThinMaterial as it reads over the thread (sampled on the iPhone:
                     // #202020 on black); a solid stand-in, as Android cannot blur what lies under.
-                    .background(Color(0xFF202020))
+                    .background(if (colors.isDark) Color(0xFF202020) else com.kachat.app.ui.theme.IosRegularMaterialLight)
                     .border(0.5.dp, colors.textPrimary.copy(alpha = 0.12f), pillShape)
                     // Messages' header (iOS, owner 2026-11-24): a slim pill tucked just under a
                     // big photo

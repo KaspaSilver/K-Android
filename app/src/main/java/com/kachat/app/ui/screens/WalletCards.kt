@@ -81,14 +81,12 @@ internal fun CardChevron() {
 
 /** Wallet squares' colours (iOS 52d9b709 `WalletSquare.Tint`, owner 2026-12-07): each square's own, all K's green for now. */
 object WalletSquareTint {
-    val PORTFOLIO: Color = KaspaTeal
-    val COLD_STORAGE: Color = KaspaTeal
-    val USERNAMES: Color = KaspaTeal
-    val HISTORY: Color = KaspaTeal
+    // read each time: K's green is theme-aware (iOS 63daa3ed)
+    val PORTFOLIO: Color get() = KaspaTeal
+    val COLD_STORAGE: Color get() = KaspaTeal
+    val USERNAMES: Color get() = KaspaTeal
+    val HISTORY: Color get() = KaspaTeal
 }
-
-/** iOS `Color(white: 0.08)`: under a square's wash (K is always dark). */
-private val WalletSquareFill = Color(0xFF141414)
 
 /**
  * A pressed square's spring (iOS 52d9b709 `WalletSquarePressStyle`: `.spring(response: 0.3, dampingFraction: 0.7)`):
@@ -125,58 +123,11 @@ fun WalletSquare(
     tint: Color = KaspaTeal,
 ) {
     val colors = LocalAppColors.current
-    val haptic = com.kachat.app.util.rememberHaptics()
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressSpring = spring<Float>(dampingRatio = WalletSquarePress.DAMPING, stiffness = WalletSquarePress.STIFFNESS)
-    val scale by animateFloatAsState(if (pressed) WalletSquarePress.PRESSED_SCALE else 1f, pressSpring, label = "walletSquareScale")
-    val veil by animateFloatAsState(if (pressed) WalletSquarePress.PRESSED_VEIL else 0f, pressSpring, label = "walletSquareVeil")
-    val faintIcon = rememberVectorPainter(icon)
-    val shape = RoundedCornerShape(22.dp)
     Column(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .heightIn(min = 124.dp)
-            .iosShadow(22.dp, tint.copy(alpha = 0.14f), 12.dp, 6.dp)
-            .clip(shape)
-            .background(WalletSquareFill)
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.30f), tint.copy(alpha = 0.04f))))
-            // the icon again, big and faint in the corner (iOS 84 points, tipped 12 degrees back, 18 past the edges)
-            .drawBehind {
-                val side = 96.dp.toPx()
-                val past = 18.dp.toPx()
-                val left = if (layoutDirection == LayoutDirection.Rtl) -past else size.width - side + past
-                translate(left = left, top = size.height - side + past) {
-                    rotate(-12f, pivot = Offset(side / 2f, side / 2f)) {
-                        with(faintIcon) { draw(Size(side, side), alpha = 0.10f, colorFilter = ColorFilter.tint(tint)) }
-                    }
-                }
-            }
-            .border(1.dp, Brush.linearGradient(listOf(tint.copy(alpha = 0.6f), tint.copy(alpha = 0.08f))), shape)
-            .drawWithContent {
-                drawContent()
-                if (veil > 0f) drawRect(Color.Black.copy(alpha = veil))
-            }
-            .clickable(interactionSource = interaction, indication = null) {
-                haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                onClick()
-            }
-            .padding(14.dp),
+        modifier = modifier.walletSquareSurface(icon = icon, tint = tint, minHeight = 124.dp, onClick = onClick),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .iosShadow(18.dp, tint.copy(alpha = 0.55f), 8.dp, 3.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.72f)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
-            }
+            WalletSquareIcon(icon, tint)
             // its name beside the icon, white and bold, as Kaspa Price and Assets are (iOS 7d3fc478, owner 2026-12-08)
             Box(Modifier.weight(1f).heightIn(min = 36.dp).padding(start = 10.dp, end = 6.dp), contentAlignment = Alignment.CenterStart) {
                 Text(
@@ -210,6 +161,69 @@ fun WalletSquare(
                 Box(Modifier.padding(start = 6.dp)) { badge() }
             }
         }
+    }
+}
+
+/**
+ * Wallet's square look, for [WalletSquare] and Kaspa Hub's cards ([HubSquare], iOS 63daa3ed): the card's fill under
+ * K's green wash ([tint]) and edge, its soft glow, [icon] again big and faint in the corner, and sinking a little when
+ * pressed (`WalletSquarePressStyle`); a tap gives the light haptic and runs [onClick]. Padded 14 inside.
+ */
+@Composable
+internal fun Modifier.walletSquareSurface(icon: ImageVector, tint: Color, minHeight: androidx.compose.ui.unit.Dp, onClick: () -> Unit): Modifier {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressSpring = spring<Float>(dampingRatio = WalletSquarePress.DAMPING, stiffness = WalletSquarePress.STIFFNESS)
+    val scale by animateFloatAsState(if (pressed) WalletSquarePress.PRESSED_SCALE else 1f, pressSpring, label = "walletSquareScale")
+    val veil by animateFloatAsState(if (pressed) WalletSquarePress.PRESSED_VEIL else 0f, pressSpring, label = "walletSquareVeil")
+    val faintIcon = rememberVectorPainter(icon)
+    val shape = RoundedCornerShape(22.dp)
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .heightIn(min = minHeight)
+        .iosShadow(22.dp, tint.copy(alpha = 0.14f), 12.dp, 6.dp)
+        .clip(shape)
+        .background(com.kachat.app.ui.theme.KPalette.cardBase)
+        .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.30f), tint.copy(alpha = 0.04f))))
+        // the icon again, big and faint in the corner (iOS 84 points, tipped 12 degrees back, 18 past the edges)
+        .drawBehind {
+            val side = 96.dp.toPx()
+            val past = 18.dp.toPx()
+            val left = if (layoutDirection == LayoutDirection.Rtl) -past else size.width - side + past
+            translate(left = left, top = size.height - side + past) {
+                rotate(-12f, pivot = Offset(side / 2f, side / 2f)) {
+                    with(faintIcon) { draw(Size(side, side), alpha = 0.10f, colorFilter = ColorFilter.tint(tint)) }
+                }
+            }
+        }
+        .border(1.dp, Brush.linearGradient(listOf(tint.copy(alpha = 0.6f), tint.copy(alpha = 0.08f))), shape)
+        .drawWithContent {
+            drawContent()
+            if (veil > 0f) drawRect(Color.Black.copy(alpha = veil))
+        }
+        .clickable(interactionSource = interaction, indication = null) {
+            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+            onClick()
+        }
+        .padding(14.dp)
+}
+
+/** A square's icon in its glowing circle, 36 across (iOS `WalletSquare`, `HubSquare`). */
+@Composable
+internal fun WalletSquareIcon(icon: ImageVector, tint: Color) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .iosShadow(18.dp, tint.copy(alpha = 0.55f), 8.dp, 3.dp)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.72f)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
     }
 }
 

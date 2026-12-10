@@ -85,8 +85,8 @@ enum class AppTab(
     // Kasshi (iOS 35b112ce `.kasshi`, owner 2026-11-26): kasshi.io, pay-per-view video and music in
     // KAS, in the in-app browser. Its own card, no longer one of the Websites. iOS "play.rectangle.fill".
     KASSHI("kasshi", "kasshi", R.string.kasshi, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay),
-    // Covenants (iOS 52d9b709 `.covenants`, owner 2026-12-07; a Wallet square before): rules for your Kaspa that the
-    // network itself keeps, Kaspa Gifts first. iOS "checkmark.seal"; Material's Verified is the nearest.
+    // Covenants (iOS 52d9b709 `.covenants`): rules for your Kaspa that the network itself keeps, Kaspa Gifts first. A
+    // Wallet square again since iOS 63daa3ed (owner 2026-12-10; a Kaspa Hub section from 2026-12-07). iOS "checkmark.seal".
     COVENANTS("covenants", "covenants", R.string.covuibb_covenants, com.kachat.app.ui.theme.IosSymbols.CheckmarkSealFill, com.kachat.app.ui.theme.IosSymbols.CheckmarkSeal);
 
     /** Where a screen lives: its dock tab (itself, when it is one), else Kaspa Hub (iOS a512e744 `home`). */
@@ -101,6 +101,7 @@ enum class AppTab(
         get() = when (this) {
             PORTFOLIO -> "wallet_portfolio"
             COLD_STORAGE -> "wallet_cold_storage"
+            COVENANTS -> "wallet_covenants"
             ADDRESS_BOOK -> CONTACTS_ROUTE
             SETTINGS -> SETTINGS_ROUTE
             else -> null
@@ -126,9 +127,10 @@ enum class AppTab(
 
         /** Screens reached from inside a dock tab (iOS a512e744 `insideTabs`, owner 2026-12-02), so
          *  neither in the dock nor in Kaspa Hub: Portfolio and Cold Storage on Wallet, Contacts on
-         *  Chats, Settings on Profile. A link to one (`.../hub/portfolio`) opens it there. */
+         *  Chats, Settings on Profile. A link to one (`.../hub/portfolio`) opens it there. Covenants is a Wallet square
+         *  again (iOS 63daa3ed, owner 2026-12-10; a Kaspa Hub section from 2026-12-07). */
         val INSIDE_TABS: Map<AppTab, AppTab> =
-            mapOf(PORTFOLIO to WALLET, COLD_STORAGE to WALLET, ADDRESS_BOOK to CHATS, SETTINGS to PROFILE)
+            mapOf(PORTFOLIO to WALLET, COLD_STORAGE to WALLET, COVENANTS to WALLET, ADDRESS_BOOK to CHATS, SETTINGS to PROFILE)
 
         fun fromKey(key: String): AppTab? = entries.firstOrNull { it.key == key }
         fun fromRoute(route: String?): AppTab? = route?.let { r -> entries.firstOrNull { it.route == r } }
@@ -329,7 +331,7 @@ object HubRouter {
     private var leftAt: Long? = null
 
     /** How long Kaspa Hub remembers the section you left (iOS `rememberFor`, owner 2026-11-27):
-     *  after a minute on other tabs, Kaspa Hub's first tap is the menu again. */
+     *  after a minute on other tabs, Kaspa Hub's first tap shows its page (iOS 63daa3ed; the menu before). */
     const val REMEMBER_FOR_MS = 60_000L
 
     /** The clock, replaceable in tests. */
@@ -378,7 +380,7 @@ object HubRouter {
             return now() - left > REMEMBER_FOR_MS
         }
 
-    /** Forgets a stale section: Kaspa Hub reverts to nothing, and its next tap opens the menu. */
+    /** Forgets a stale section: Kaspa Hub reverts to nothing, and its next tap shows its page. */
     fun forgetIfStale(): Boolean {
         // a section with no clock while the Hub isn't showing counts as left now (audit
         // 2026-11-27 L15): it can be forgotten a minute from here

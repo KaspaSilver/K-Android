@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Hub page cards and links: what Usernames and Websites hold (iOS 63daa3ed `AppTab.hubBlurb`, owner 2026-12-10). -->
+<resources>
+    <string name="hub63_blurb_usernames">Занимайте, покупайте и продавайте имена пользователей.</string>
+    <string name="hub63_blurb_websites">Сайты на базе Kaspa.</string>
+</resources>

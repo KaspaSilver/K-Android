@@ -91,12 +91,23 @@ private val SwapStartSaver = androidx.compose.runtime.saveable.Saver<SwapStart?,
     restore = { restoredSwapStart(it, swapStartProcess) },
 )
 
+/** The Kaspa held under covenants, for Wallet's Covenants square (iOS 63daa3ed `CovenantsHeldText`). Pure. */
+internal object CovenantsHeld {
+    /** Gifts not yet opened plus any waiting period, held at the most a Long holds (iOS `addingReportingOverflow`). */
+    fun sompi(giftsLocked: Long, waiting: Long): Long {
+        val a = giftsLocked.coerceAtLeast(0L)
+        val b = waiting.coerceAtLeast(0L)
+        return if (a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
+    }
+}
+
 /**
  * The Wallet tab (iOS 5b7c772c `WalletView`, laid out as KaPay's Wallet tab): everything this
  * account holds and what you can do with it. Since iOS a512e744 (owner 2026-12-02): Kaspa's price
  * chart up top, then Assets ([WalletAssetsRow]: Kaspa and kUSDT, back with iOS 7d3fc478; its screen
  * opens Manage Addresses and Manage kUSDT); Backup Hygiene when due; then Portfolio, Cold Storage, Your Usernames and
- * Buy/Sell History as squares, two across (iOS 52d9b709; Covenants is a Kaspa Hub section since). Send, Receive, Request Payment, Swap and Buy rise out of
+ * Covenants as squares, two across (iOS 63daa3ed, owner 2026-12-10: Covenants back from Kaspa Hub in Buy/Sell History's
+ * place, which is the clock at the top left now). Send, Receive, Request Payment, Swap and Buy rise out of
  * the Transact pill at the bottom center. Own-address receipts that name no one address land here
  * (MainShell), and a "Received kUSDT" notification opens Manage kUSDT ([WalletViewModel.pendingTokenRoute]).
  */
@@ -112,6 +123,10 @@ fun WalletScreen(
     portfolioViewModel: PortfolioViewModel = hiltViewModel(),
     /** The Cold Storage square's count; Cold Storage pushed from here shares it. */
     coldStorageViewModel: ColdStorageViewModel = hiltViewModel(),
+    /** The Covenants square's figure: what any waiting period holds (iOS 63daa3ed `CovenantsHeldText`). */
+    waitingPeriodViewModel: com.kachat.app.viewmodels.WaitingPeriodViewModel = hiltViewModel(),
+    /** The Covenants square's figure: what gifts not yet opened hold (iOS 63daa3ed `CovenantsHeldText`). */
+    giftViewModel: com.kachat.app.viewmodels.KaspaGiftViewModel = hiltViewModel(),
 ) {
     val address by viewModel.address.collectAsState()
     val chattingSompi by viewModel.balanceSompi.collectAsState()
@@ -139,9 +154,7 @@ fun WalletScreen(
     val cardBuyTracker = com.kachat.app.ui.screens.tokens.rememberCardBuyTracker()
     // The Wallet tab keeps the order followed (iOS `.task(id: currentWallet)` ensurePolling).
     LaunchedEffect(address) { cardBuyTracker.ensurePolling() }
-    // Buy/Sell History's count (iOS 5d9bb760 `SwapHistoryCountText`): the service's history is
-    // state, reloaded on an account switch and on every change.
-    val swapService = hiltViewModel<com.kachat.app.viewmodels.SwapViewModel>().service
+    // (Buy/Sell History's count left with its square: it's the clock at the top left, iOS 63daa3ed.)
     /** The pull's address sweep is still going (it runs on after the spinner ends). */
     val isScanningAddresses by viewModel.isScanningAddresses.collectAsState()
     val tokens = tokenViewModel.wallet.tokens
@@ -249,7 +262,18 @@ fun WalletScreen(
     val expiredNames by expiredNamesVm.model.expired.collectAsState()
     val domainsCount = com.kachat.app.services.kachatnames.KachatExpiredNamesModel.usernamesCount(kachatOwnedCount, expiredNames.size)
 
-    // (The Covenants square and its figure left for Kaspa Hub, iOS 52d9b709.)
+    // Under Covenants: the Kaspa held under covenants, gifts not yet opened and any waiting period (iOS 63daa3ed
+    // `CovenantsHeldText`), hidden with the eye as every amount here is.
+    val givenGifts by giftViewModel.manager.given.collectAsState()
+    val giftStates by giftViewModel.manager.states.collectAsState()
+    val waitingSompi by waitingPeriodViewModel.manager.totalSompi.collectAsState()
+    LaunchedEffect(address) {
+        if (address == null) return@LaunchedEffect
+        com.kachat.app.ui.screens.covenants.quietly { waitingPeriodViewModel.manager.run() }
+    }
+    val covenantsHeldSompi = remember(givenGifts, giftStates, waitingSompi) {
+        CovenantsHeld.sompi(com.kachat.app.services.covenants.KaspaGiftManager.lockedSompi(givenGifts, giftStates), waitingSompi)
+    }
 
     // Notifications (Kaspa and kUSDT received), for the Notifications page.
     val notifCenterVm: com.kachat.app.viewmodels.NotificationCenterViewModel = hiltViewModel()
@@ -281,6 +305,17 @@ fun WalletScreen(
                         onClick = {
                             haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                             portfolioViewModel.toggleWalletValuesHidden()
+                        },
+                    )
+                },
+                // Buy/Sell History, at the top left (iOS 63daa3ed, owner 2026-12-10; a square before, which is Covenants now)
+                leadingActions = {
+                    ToolbarIconButton(
+                        Icons.Filled.History,
+                        contentDescription = stringResource(R.string.buysell_history),
+                        onClick = {
+                            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                            swapStart = SwapStart.HISTORY
                         },
                     )
                 },
@@ -342,9 +377,9 @@ fun WalletScreen(
                             refreshBalance = { viewModel.refreshBalanceAndAwait() },
                         )
                     }
-                    // Portfolio, Cold Storage, Your Usernames and Buy/Sell History as squares, two across (iOS
-                    // 52d9b709 `squares`, owner 2026-12-07: Covenants moved to Kaspa Hub, and four fill the width
-                    // evenly; three across from 2026-12-03). Portfolio and Cold Storage left Kaspa Hub for here.
+                    // Portfolio, Cold Storage, Your Usernames and Covenants as squares, two across (iOS 63daa3ed
+                    // `squares`, owner 2026-12-10: Covenants back from Kaspa Hub in Buy/Sell History's place, which is the
+                    // clock at the top left now). Portfolio and Cold Storage left Kaspa Hub for here.
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -384,11 +419,13 @@ fun WalletScreen(
                                 } else null,
                                 tint = WalletSquareTint.USERNAMES,
                             )
+                            // what's held under covenants: gifts not yet opened, and any waiting period (iOS 63daa3ed)
                             WalletSquare(
-                                title = stringResource(R.string.buysell_history),
-                                icon = Icons.Filled.History,
-                                detail = "${swapService.history.size}",
-                                onClick = { swapStart = SwapStart.HISTORY },
+                                title = stringResource(R.string.covuibb_covenants),
+                                icon = com.kachat.app.ui.AppTab.COVENANTS.hubIcon,
+                                detail = if (walletValuesHidden) com.kachat.app.ui.screens.portfolio.MASKED_AMOUNT
+                                    else "${KaspaUnit.plain(covenantsHeldSompi)} ${KaspaUnit.symbol}",
+                                onClick = { navController.navigate(WalletRoutes.COVENANTS) { launchSingleTop = true } },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 tint = WalletSquareTint.HISTORY,
                             )

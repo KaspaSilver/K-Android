@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings > Appearance > Theme (iOS 63daa3ed, owner 2026-12-10): System (appearance_system), Light or Dark. -->
+<resources>
+    <string name="theme63_theme">المظهر</string>
+    <string name="theme63_light">فاتح</string>
+    <string name="theme63_dark">داكن</string>
+</resources>

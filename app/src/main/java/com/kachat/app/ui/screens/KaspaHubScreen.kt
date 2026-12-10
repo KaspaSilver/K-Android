@@ -47,10 +47,10 @@ import com.kachat.app.ui.HubRouter
 import com.kachat.app.ui.theme.KaspaTeal
 
 /**
- * The Kaspa Hub tab (iOS `KaspaHubView`): the section picked from Kaspa Hub's menu
- * ([KaspaHubMenu]). The section owns the whole screen, exactly as it looks from its own dock slot
- * ([content] draws the same screen the dock would). The system Back closes it
- * ([HubRouter.close]), after the section's own.
+ * The Kaspa Hub tab (iOS `KaspaHubView`): Kaspa Hub's own page ([KaspaHubHomePage], iOS 63daa3ed, owner 2026-12-10),
+ * or the section picked there or from Kaspa Hub's held menu ([KaspaHubMenu]). The section owns the whole screen,
+ * exactly as it looks from its own dock slot ([content] draws the same screen the dock would). The system Back closes
+ * it ([HubRouter.close]), after the section's own, and the page shows. [onOpenSection] opens a card's section.
  *
  * A section opened here stays alive, hidden, once left (iOS 428a797b `keptSections`, audit
  * 2026-11-21 #28): KaPost, Portfolio, KaPlay, .kachat, the Explorer and Cold Storage come back exactly
@@ -65,6 +65,8 @@ import com.kachat.app.ui.theme.KaspaTeal
 @Composable
 fun KaspaHubScreen(
     content: @Composable (AppTab) -> Unit,
+    onOpenSection: (AppTab) -> Unit = { HubRouter.open(it) },
+    badgeCount: (AppTab) -> Int = { 0 },
 ) {
     val hub by DockLayout.hub.collectAsState()
     val openSection by HubRouter.openSection.collectAsState()
@@ -155,8 +157,11 @@ fun KaspaHubScreen(
     BackHandler(enabled = open != null) { HubRouter.close() }
 
     Box(Modifier.fillMaxSize()) {
-        // No grid: Kaspa Hub is a menu (owner, 2026-11-26, [KaspaHubMenu]), the way into every
-        // section; the grid and its hold sheet were removed (iOS d88891ea, audit 2026-11-27).
+        // Kaspa Hub is its own page again (iOS 63daa3ed, owner 2026-12-10): a card per section, as Wallet's squares
+        // look. Held, Kaspa Hub on the dock still brings up the menu to slide into ([KaspaHubMenu]).
+        if (open == null) {
+            KaspaHubHomePage(onOpen = onOpenSection, badgeCount = badgeCount)
+        }
         for (tab in alive) {
             // keyed, so one section's remembered state never carries into the next
             androidx.compose.runtime.key(tab) {

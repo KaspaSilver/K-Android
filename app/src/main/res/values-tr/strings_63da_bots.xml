@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: bot sharing and Received notices -->
+<resources>
+    <string name="bot63_eyebrow">Bot</string>
+    <string name="bot63_preview">Bot: %1$s</string>
+    <string name="recv63_received_on">%2$s adresine %1$s geldi</string>
+    <string name="recv63_balance_increased_on">%2$s bakiyesi %1$s arttı</string>
+    <string name="recv63_leftover_title">Kalan Kaspa Taşındı</string>
+    <string name="recv63_leftover_body">%1$s KAS yeni bir kuantuma karşı korumalı adrese gitti.</string>
+</resources>

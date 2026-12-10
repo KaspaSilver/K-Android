@@ -75,8 +75,9 @@ object WalletRoutes {
      *  once, Gift Requests on top of Kaspa Gifts, so neither closes the other's screen (audit 2026-12-07 L31). */
     fun giftRoutesToOpen(gifts: Boolean, requests: Boolean): List<String> =
         listOfNotNull(GIFTS.takeIf { gifts }, GIFT_REQUESTS.takeIf { requests })
-    // COVENANTS and WAITING_PERIODS left for Kaspa Hub > Covenants (iOS 52d9b709):
-    // [com.kachat.app.ui.screens.covenants.CovenantsRoutes].
+    /** Covenants, pushed from its square (iOS 63daa3ed `showCovenants`, owner 2026-12-10; a Kaspa Hub section from
+     *  52d9b709): [com.kachat.app.ui.AppTab.insideRoute]'s page for it. Its own pages are [com.kachat.app.ui.screens.covenants.CovenantsRoutes]. */
+    const val COVENANTS = "wallet_covenants"
 }
 
 /**

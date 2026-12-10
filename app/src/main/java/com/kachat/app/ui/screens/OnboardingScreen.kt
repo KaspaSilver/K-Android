@@ -550,6 +550,8 @@ fun SavedAccountCard(
             .height(64.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(KaChatSignInCard)
+            // an edge, so a white row shows on the pale page in Light (iOS 63daa3ed)
+            .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(12.dp))
             .clickable(enabled = enabled) {
                 if (requireBiometricLogin) {
                     context.authenticateWithDeviceCredential(
@@ -2150,17 +2152,23 @@ private fun PassphraseInputField(
 }
 
 /**
- * The near-black of the K app icon's dark version, with its green cast, rather than the app's
- * usual true black (iOS 58cfbf6f). Scoped to the sign-in screen on
- * purpose - it is the one place the product introduces itself.
+ * Dark: the near-black of the K app icon's dark version, with its green cast, rather than the app's
+ * usual true black (iOS 58cfbf6f). Light (iOS 63daa3ed `pageBackground`, owner 2026-12-10): a white
+ * with the same faint green cast. Scoped to the sign-in screen on purpose - it is the one place
+ * the product introduces itself.
  */
-internal val KaChatSignInBackground = Color(0xFF070D0E)
+internal val KaChatSignInBackground: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = if (LocalAppColors.current.isDark) Color(0xFF070D0E) else Color(0xFFF6FBFA)
 
 /** The globe's teal (its nodes), for the glow behind the sign-in logo (iOS 58cfbf6f). */
 internal val KSignInLogoGlow = Color(0xFF6BEDCC)
 
-/** One step up from [KaChatSignInBackground], same cast, for the saved-account rows. */
-internal val KaChatSignInCard = Color(0xFF1A2624)
+/** One step up from [KaChatSignInBackground], same cast, for the saved-account rows (white in
+ *  Light, iOS 63daa3ed `rowBackground`). */
+internal val KaChatSignInCard: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = if (LocalAppColors.current.isDark) Color(0xFF1A2624) else Color.White
 
 /**
  * FLAG_SECURE (no screenshots, screen recording or Recents thumbnail) for as long as the calling

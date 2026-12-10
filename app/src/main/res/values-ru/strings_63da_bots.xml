@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: bot sharing and Received notices -->
+<resources>
+    <string name="bot63_eyebrow">Бот</string>
+    <string name="bot63_preview">Бот: %1$s</string>
+    <string name="recv63_received_on">Получено %1$s на %2$s</string>
+    <string name="recv63_balance_increased_on">Баланс %2$s вырос на %1$s</string>
+    <string name="recv63_leftover_title">Остаток Kaspa перемещён</string>
+    <string name="recv63_leftover_body">%1$s KAS ушли на новый адрес с защитой от квантовых атак.</string>
+</resources>

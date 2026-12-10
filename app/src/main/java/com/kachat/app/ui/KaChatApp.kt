@@ -161,7 +161,8 @@ private val walletPushedRoutes = setOf(
     com.kachat.app.ui.screens.WalletRoutes.GIFTS_GIVEN,
     com.kachat.app.ui.screens.WalletRoutes.GIFT_REQUESTS,
     com.kachat.app.ui.screens.WalletRoutes.GIFT_REQUESTS_PAGE,
-    // Covenants and Waiting Period left for Kaspa Hub (iOS 52d9b709): [covenantsPushedRoutes]
+    // Covenants, a Wallet square again (iOS 63daa3ed); its own pages are [covenantsPushedRoutes]
+    com.kachat.app.ui.screens.WalletRoutes.COVENANTS,
     PortfolioRoutes.PRICE_CHART, PortfolioRoutes.VALUE_CHART,
     "manage_addresses", "identity_address_detail", SPENDING_ADDRESS_DETAIL_ROUTE, "kns_domains",
 )
@@ -172,7 +173,8 @@ private val roomPushedRoutes = setOf(PublicChatRoutes.ROOM, PublicChatRoutes.ROO
 /** Contacts, pushed from Chats' top left (iOS a512e744, owner 2026-12-02; a Kaspa Hub section before). */
 private val contactsPushedRoutes = setOf(AppTab.CONTACTS_ROUTE)
 
-/** Kaspa Hub > Covenants' pages, Kaspa Gifts and Waiting Period (iOS 52d9b709), the dock kept and the Hub lit. */
+/** Covenants' pages, Kaspa Gifts and Waiting Period (iOS 52d9b709), the dock kept and Wallet lit (Covenants is a Wallet
+ *  square again since iOS 63daa3ed; Kaspa Hub's from 52d9b709). */
 private val covenantsPushedRoutes = com.kachat.app.ui.screens.covenants.CovenantsRoutes.ALL
 
 /**
@@ -187,7 +189,7 @@ internal fun dockOwnerTab(route: String?): AppTab? = when (route) {
     in walletPushedRoutes -> AppTab.WALLET
     in settingsPushedRoutes -> AppTab.PROFILE
     in KaPlayRoutes.DOCKED_ROUTES, in KaPlayRoutes.GAME_ROUTES -> AppTab.GAMES
-    in covenantsPushedRoutes -> AppTab.COVENANTS
+    in covenantsPushedRoutes -> AppTab.WALLET
     else -> AppTab.fromRoute(route)
 }
 
@@ -556,8 +558,9 @@ fun MainShell(
         }
     }
 
-    // A covenant's notification opens Kaspa Hub > Covenants since iOS 52d9b709 (Wallet, which pushed Covenants, before):
-    // MainActivity leaves it with [com.kachat.app.ui.screens.HubLinkRouter], taken below as a Hub card's link is.
+    // A covenant's notification opens Covenants, on Wallet again since iOS 63daa3ed (Kaspa Hub's from 52d9b709):
+    // MainActivity leaves it with [com.kachat.app.ui.screens.HubLinkRouter], taken below as a Hub card's link is, and
+    // [show] pushes it on Wallet ([AppTab.insideRoute]).
     // A gift or invite of yours opened, or a gift request (iOS b4ca4a7b `GiftsRoute`, `GiftRequestRoute`; audit 2026-12-05-2
     // M2, L8): Wallet, which opens Kaspa Gifts or Gift Requests and takes the route. Whatever was pushed there makes room
     // (iOS `clearPushed`, audit 2026-12-05-2 L9).
@@ -577,8 +580,8 @@ fun MainShell(
             }
         }
     }
-    // Kaspa Gifts opens inside Kaspa Hub > Covenants, where it lives, not on Wallet, which no longer links to it (iOS
-    // 7d3fc478 `GiftsRoute.open()`, audit 2026-12-07-2 L14). Taken here: Wallet leaves this route alone.
+    // Kaspa Gifts opens inside Covenants, where it lives (iOS 7d3fc478 `GiftsRoute.open()`, audit 2026-12-07-2 L14):
+    // Wallet > Covenants since iOS 63daa3ed (`InsideTabRoute`). Taken here: Wallet leaves this route alone.
     LaunchedEffect(pendingGifts) {
         if (!pendingGifts) return@LaunchedEffect
         if (!com.kachat.app.services.covenants.GiftsRoute.pending.compareAndSet(true, false)) return@LaunchedEffect
@@ -875,12 +878,14 @@ fun MainShell(
             show(AppTab.CHATS)
         }
     }
-    // A section closed (Kasshi's X, Back): back to the tab you came from, never a Hub screen
-    // (iOS bfb902b7 `tabBeforeHub`).
+    // A section closed (Kasshi's X, Back): Kaspa Hub's own page shows (iOS 63daa3ed, owner 2026-12-10). Only a section
+    // shown with Kaspa Hub off the dock (iOS's `sectionWithoutHub` cover) goes back to the tab you came from
+    // (iOS bfb902b7 `tabBeforeHub`): there's no page to land on.
     LaunchedEffect(hubOpenSection) {
         if (hubOpenSection != null) return@LaunchedEffect
         if (navController.currentDestination?.route != AppTab.HUB.route) return@LaunchedEffect
         val dock = DockLayout.dock.value
+        if (AppTab.HUB in dock) return@LaunchedEffect
         val back = tabBeforeHub.takeIf { it in dock && it != AppTab.HUB }
             ?: AppTab.CHATS.takeIf { it in dock }
             ?: dock.firstOrNull { it != AppTab.HUB }
@@ -1024,12 +1029,18 @@ fun MainShell(
         // Can Message You?. A stranger's link opens User Info and saves nothing (iOS audit
         // 2026-11-24 #20); KaPost's own Chat button opens the chat as before.
         val known = chatViewModel.isKnownChatPartner(address)
+        // A bot's link (its Share, iOS 63daa3ed, owner 2026-12-10) opens its chat: a bot has no profile to see first, and
+        // starting it is safe (it's always in Chats). One that can't be messaged here opens User Info, as anyone's.
+        val bot = com.kachat.app.models.KaChatBot.bot(address)?.takeIf { it.unavailableReasonRes == null }
+        val botName = bot?.let { com.kachat.app.models.KaChatBot.name(it.address) }
         // pushed over what's open (the chat it was tapped in stays under it), but never over a send that's running: once
         // it's over (iOS 7612c310, audit 2026-12-08-6 L34, M10)
         routeWhenFree("openChat") {
             when {
                 mine != null && mine.equals(address, ignoreCase = true) ->
                     navController.navigate("chat_info/$mine")
+                bot != null && botName != null ->
+                    chatViewModel.openBotChat(bot, botName) { navController.navigate("chat/$it") }
                 link.openChat && (known || !link.external) -> chatViewModel.openProfile(address) { navController.navigate("chat/$it") }
                 known -> chatViewModel.openProfile(address) { navController.navigate("chat_info/$it") }
                 else -> navController.navigate("chat_info/$address")
@@ -1055,6 +1066,8 @@ fun MainShell(
             walletViewModel.markOnboardingWizardPending()
             // held until the guide is up: the flags above settle a moment later (iOS e15d1503)
             com.kachat.app.ui.screens.WelcomeGuideRun.isOnboardingRunPending = true
+            // no starter tips in the guide's launch (iOS 63daa3ed `StarterTips.heldThisLaunch`)
+            com.kachat.app.ui.screens.StarterTips.heldThisLaunch = true
             navController.navigate("welcome_guide?onboarding=true")
             walletViewModel.consumePendingWelcomeGuide()
         }
@@ -1085,6 +1098,7 @@ fun MainShell(
         if (onboardingWizardPendingMarker == true) {
             welcomeGuidePresentedThisSession = true
             com.kachat.app.ui.screens.WelcomeGuideRun.isOnboardingRunPending = true
+            com.kachat.app.ui.screens.StarterTips.heldThisLaunch = true
             navController.navigate("welcome_guide?onboarding=true")
         }
     }
@@ -1103,6 +1117,26 @@ fun MainShell(
         walletViewModel = walletViewModel,
         chatViewModel = chatViewModel,
         isHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true,
+    )
+
+    // Get a Username, then Find People to Talk To, when K opens (iOS 63daa3ed `StarterTipsPresenter`, owner 2026-12-10):
+    // never in the Welcome Guide's launch, nor over a sheet, a dialog or another panel (any of them takes the window's
+    // focus) or the held Kaspa Hub menu.
+    val starterTipsView = androidx.compose.ui.platform.LocalView.current
+    com.kachat.app.ui.screens.StarterTipsHost(
+        isHeld = pendingWelcomeGuide || onboardingWizardPendingMarker != false || currentTopRoute?.startsWith("welcome_guide") == true,
+        screenIsFree = {
+            starterTipsView.hasWindowFocus() && !showHubMenu &&
+                navController.currentDestination?.route?.startsWith("welcome_guide") != true
+        },
+        onClaimUsername = { KachatDeepLink.pendingTab.value = true },
+        onFindPublicChats = {
+            com.kachat.app.ui.screens.AddPublicChatRoute.pending.value = true
+            routeWhenFree("chatsRoute") {
+                closePostsScreens()
+                show(AppTab.CHATS)
+            }
+        },
     )
 
     // ---------------------------------------------------------------------------------------
@@ -1188,8 +1222,7 @@ fun MainShell(
 
     /**
      * A Hub section on screen as a Hub section: the Kaspa Hub tab, lit on the dock, with it open
-     * (iOS bfb902b7 `openHubSection`). Not as a tap on Kaspa Hub, which in a section brings the
-     * menu up.
+     * (iOS bfb902b7 `openHubSection`): a card on Kaspa Hub's page, the held menu, a link.
      */
     fun openHubSection(tab: AppTab) {
         showHubMenu = false
@@ -1211,12 +1244,12 @@ fun MainShell(
     }
 
     /**
-     * Kaspa Hub tapped, on the dock or its copy over KaPost's screens (iOS bfb902b7 `hubTapped`,
-     * owner 2026-11-27): the section you last picked is what Kaspa Hub shows, as any tab would,
-     * and tapping it while you're in it brings up the menu to pick another:
-     * - menu up: it closes;
-     * - on another tab, with a section picked before: back to that section, as you left it;
-     * - in the section, or nothing picked yet: the menu.
+     * Kaspa Hub tapped, on the dock or its copy over KaPost's screens (iOS 63daa3ed `hubTapped`, owner 2026-12-10:
+     * Kaspa Hub is its own page again, so it's a tab like the others; [com.kachat.app.ui.screens.HubTap]):
+     * - the held menu up: it closes;
+     * - from another tab: Kaspa Hub, on the section you were in (as you left it, within a minute), else its page;
+     * - on Kaspa Hub in a section: back to the page, unless it holds a send that can't be left ([TabSheets.canClose]).
+     * One section switched on: it opens straight away.
      */
     fun hubTapped() {
         shellHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
@@ -1226,27 +1259,36 @@ fun MainShell(
             showHubMenu = false
             return
         }
-        // One section left on (Settings > Customization > Kaspa Hub, owner 2026-11-28): Kaspa Hub
-        // opens it, never the menu (audit L3).
-        if (visibleHub.size == 1) {
-            showHubMenu = false
-            val only = visibleHub.first()
-            if (!onHubRoute() || HubRouter.openSection.value != only) openHubSection(only)
-            return
+        // Kaspa Hub is lit: its page or a section on screen, or a page pushed over a section (a KaPlay game)
+        val onHub = localTabOrder.getOrNull(selectedDockIndex) == AppTab.HUB
+        val only = visibleHub.singleOrNull()
+        val action = com.kachat.app.ui.screens.HubTap.action(
+            visibleCount = visibleHub.size,
+            onlyIsOpenOnHub = only != null && onHubRoute() && HubRouter.openSection.value == only,
+            menuUp = showHubMenu,
+            onHub = onHub,
+            sectionOpen = HubRouter.openSection.value != null,
+            canClose = TabSheets.canClose,
+        )
+        when (action) {
+            com.kachat.app.ui.screens.HubTap.Action.NOTHING,
+            com.kachat.app.ui.screens.HubTap.Action.CLOSE_MENU,
+            com.kachat.app.ui.screens.HubTap.Action.STAY -> showHubMenu = false
+            // One section left on (Settings > Customization > Kaspa Hub, owner 2026-11-28): Kaspa Hub opens it (audit L3).
+            com.kachat.app.ui.screens.HubTap.Action.OPEN_ONLY -> only?.let { openHubSection(it) }
+            // the section you were in, as you left it, unless that was over a minute ago (owner, 2026-11-27): then the page
+            com.kachat.app.ui.screens.HubTap.Action.GO_TO_HUB -> {
+                HubRouter.forgetIfStale()
+                com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+                noteTabBeforeHub()
+                navigateToTab(navController, AppTab.HUB.route)
+            }
+            // in a section: back to the page, as a tab tapped again goes back to its top
+            com.kachat.app.ui.screens.HubTap.Action.BACK_TO_PAGE -> {
+                if (!onHubRoute()) navigateToTab(navController, AppTab.HUB.route)
+                HubRouter.close()
+            }
         }
-        if (showHubMenu) {
-            showHubMenu = false
-            return
-        }
-        // left over a minute ago (owner, 2026-11-27): forgotten, and this tap is the menu
-        if (!onHubRoute()) HubRouter.forgetIfStale()
-        if (!onHubRoute() && HubRouter.openSection.value != null) {
-            com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
-            noteTabBeforeHub()
-            navigateToTab(navController, AppTab.HUB.route)
-            return
-        }
-        showHubMenu = true
     }
 
     /** What a tap on a dock tab does (iOS `handleTabSelectionChange`) - shared by the dock, a
@@ -1360,7 +1402,7 @@ fun MainShell(
                 )
                 if (dockDragIndex == null && selectedDockIndex >= 0) {
                     // At rest iOS 26 marks the tab with a filled capsule - #3A3A3A on the #191919
-                    // bar, 4pt inside its height - and no rim.
+                    // bar, 4pt inside its height - and no rim. Black at 7% on Light's white bar.
                     val restShape = RoundedCornerShape(percent = 50)
                     Box(
                         Modifier
@@ -1369,7 +1411,10 @@ fun MainShell(
                             .width(dockItemWidth)
                             .height(52.dp)
                             .clip(restShape)
-                            .background(Color(0xFF3A3A3A)),
+                            .background(
+                                if (LocalAppColors.current.isDark) Color(0xFF3A3A3A)
+                                else Color.Black.copy(alpha = 0.07f)
+                            ),
                     )
                 } else if (dockDragIndex != null) {
                     // While a finger slides, the lens: a nearly clear bubble with a bright rim
@@ -1631,7 +1676,8 @@ fun MainShell(
             // drawn by the Hub's own route, around the other tabs' screens
             AppTab.HUB -> {}
             // inside Wallet ([AppTab.insideRoute]): never a tab or a Hub section
-            AppTab.PORTFOLIO, AppTab.COLD_STORAGE -> {}
+            // (Covenants too, a Wallet square again since iOS 63daa3ed: [WalletRoutes.COVENANTS])
+            AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.COVENANTS -> {}
             // No backup strip on any of these: it's on Profile only, the dock's Profile icon
             // carrying a yellow dot meanwhile (iOS 518fdc8c, owner 2026-11-23).
             AppTab.KACHAT_NAMES -> KachatMarketScreen(onBack = null)
@@ -1660,14 +1706,6 @@ fun MainShell(
                     },
                 )
             }
-            // Covenants (iOS 52d9b709 `NavigationStack { MoneyRulesView() }`; a Wallet square before): Kaspa Gifts, and
-            // Waiting Period once it's out, pushed with the Hub lit
-            AppTab.COVENANTS -> com.kachat.app.ui.screens.covenants.CovenantsScreen(
-                walletViewModel = walletViewModel,
-                onBack = null,
-                onOpenGifts = { navController.navigate(com.kachat.app.ui.screens.covenants.CovenantsRoutes.GIFTS) { launchSingleTop = true } },
-                onOpenWaitingPeriods = { navController.navigate(com.kachat.app.ui.screens.covenants.CovenantsRoutes.WAITING_PERIODS) { launchSingleTop = true } },
-            )
         }
     }
 
@@ -1754,7 +1792,12 @@ fun MainShell(
                                 Box(Modifier.fillMaxWidth().weight(1f)) {
                                     // the strip takes the bottom inset: the section reserves none
                                     CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides if (closeStrip) 0.dp else dockInset) {
-                                        KaspaHubScreen(content = { section -> tabContent(section) })
+                                        KaspaHubScreen(
+                                            content = { section -> tabContent(section) },
+                                            // a card on Kaspa Hub's page (iOS 63daa3ed `HubSquare`)
+                                            onOpenSection = { section -> openHubSection(section) },
+                                            badgeCount = { section -> badgeCount(section) },
+                                        )
                                     }
                                 }
                                 if (closeStrip && !keyboardUp) {
@@ -1901,8 +1944,19 @@ fun MainShell(
                     )
                 }
             }
-            // Kaspa Hub > Covenants' pages (iOS 52d9b709; Covenants was pushed on Wallet before): Kaspa Gifts and
-            // Waiting Period, the Hub lit under them
+            // Covenants, pushed on Wallet from its square (iOS 63daa3ed `showCovenants` -> `MoneyRulesView`, owner
+            // 2026-12-10; a Kaspa Hub section from 52d9b709): Kaspa Gifts, and Waiting Period once it's out
+            composable(com.kachat.app.ui.screens.WalletRoutes.COVENANTS) {
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.covenants.CovenantsScreen(
+                        walletViewModel = walletViewModel,
+                        onBack = { navController.popBackStack() },
+                        onOpenGifts = { navController.navigate(com.kachat.app.ui.screens.covenants.CovenantsRoutes.GIFTS) { launchSingleTop = true } },
+                        onOpenWaitingPeriods = { navController.navigate(com.kachat.app.ui.screens.covenants.CovenantsRoutes.WAITING_PERIODS) { launchSingleTop = true } },
+                    )
+                }
+            }
+            // Covenants' pages (iOS 52d9b709): Kaspa Gifts and Waiting Period, Wallet lit under them (iOS 63daa3ed)
             composable(com.kachat.app.ui.screens.covenants.CovenantsRoutes.GIFTS) {
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                     com.kachat.app.ui.screens.covenants.KaspaGiftsScreen(

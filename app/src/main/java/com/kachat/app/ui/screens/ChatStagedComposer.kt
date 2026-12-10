@@ -48,11 +48,12 @@ import com.kachat.app.viewmodels.TokenViewModel
 
 private val StagedCardShape = RoundedCornerShape(14.dp)
 
-/** The card's frame: as the iPhone's, a faint fill with an accent outline. */
+/** The card's frame: as the iPhone's, a faint fill (`KPalette.subtleFill`, iOS 63daa3ed) with an accent outline. */
+@Composable
 private fun Modifier.stagedCardFrame(): Modifier = this
     .fillMaxWidth()
     .padding(bottom = 8.dp)
-    .background(Color.White.copy(alpha = 0.06f), StagedCardShape)
+    .background(com.kachat.app.ui.theme.KPalette.subtleFill, StagedCardShape)
     .border(1.dp, KaspaTeal.copy(alpha = 0.4f), StagedCardShape)
 
 /** The card's X, or a spinner while it goes out. */

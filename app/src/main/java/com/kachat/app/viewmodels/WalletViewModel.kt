@@ -2732,6 +2732,15 @@ class WalletViewModel @Inject constructor(
         viewModelScope.launch { settings.setCurrency(code) }
     }
 
+    /** Settings > Appearance > Theme (iOS 63daa3ed `AppAppearance`): System by default. Eagerly, so
+     *  the theme never waits on a screen subscribing to it. */
+    val appearance: StateFlow<com.kachat.app.models.AppAppearance> = settings.appearance
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.kachat.app.models.AppAppearance.SYSTEM)
+
+    fun setAppearance(appearance: com.kachat.app.models.AppAppearance) {
+        viewModelScope.launch { settings.setAppearance(appearance) }
+    }
+
     /** Settings > Security — whether viewing the seed phrase requires device authentication first. */
     val biometricSeedPhraseEnabled: StateFlow<Boolean> = settings.biometricSeedPhraseEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), true)

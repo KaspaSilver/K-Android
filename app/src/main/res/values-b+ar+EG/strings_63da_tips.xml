@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: starter tips and the Welcome Guide's cards (owner, 2026-12-10) -->
+<resources>
+    <string name="tips63_username_note">اليوزرنيم بيسهّل على الناس إنهم يعرفوك ويلاقوك على K.</string>
+    <string name="tips63_dont_show_again">ماتظهرش تاني</string>
+    <string name="tips63_find_people_title">لاقي ناس تتكلم معاهم</string>
+    <string name="tips63_public_chats_note">المحادثات العامة هي المكان اللي تقابل فيه ناس تانية على K وتتكلم في أي حاجة.</string>
+    <string name="tips63_find_public_chats">دوّر على محادثات عامة</string>
+    <string name="tips63_fees_body">K بيخلّيك تبعت وتستقبل رسايل على شبكة Kaspa نفسها.</string>
+    <string name="tips63_fee_tiny_title">الرسايل ليها رسوم صغيرة</string>
+    <string name="tips63_fee_tiny_caption">محتاج Kaspa علشان تدفع رسوم إرسال رسايلك.</string>
+    <string name="tips63_fee_secure_title">الرسوم بتأمّن الشبكة</string>
+    <string name="tips63_fee_secure_caption">الرسوم اللي بتدفعها بتروح للمعدّنين اللي بيأمّنوا الشبكة.</string>
+    <string name="tips63_fee_little_title">شوية صغيرين بيعملوا كتير</string>
+    <string name="tips63_fee_little_caption">5 كاسبا بيخلّوك تبعت حوالي 2,500 رسالة.</string>
+    <string name="tips63_address_more_title">عنوانك بيشتغل إزاي</string>
+    <string name="tips63_address_more_body">حاجتين مهم تعرفهم عنه.</string>
+</resources>

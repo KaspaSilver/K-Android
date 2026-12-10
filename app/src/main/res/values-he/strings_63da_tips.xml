@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: starter tips and the Welcome Guide's cards (owner, 2026-12-10) -->
+<resources>
+    <string name="tips63_username_note">שם משתמש מקל על אנשים לזהות אותך ולמצוא אותך ב-K.</string>
+    <string name="tips63_dont_show_again">אל תציג שוב</string>
+    <string name="tips63_find_people_title">מצא אנשים לדבר איתם</string>
+    <string name="tips63_public_chats_note">בצ\'אטים ציבוריים פוגשים אנשים אחרים ב-K ומדברים על כל דבר.</string>
+    <string name="tips63_find_public_chats">מצא צ\'אטים ציבוריים</string>
+    <string name="tips63_fees_body">K מאפשר לך לשלוח ולקבל הודעות ישירות ברשת Kaspa עצמה.</string>
+    <string name="tips63_fee_tiny_title">להודעות יש עמלה זעירה</string>
+    <string name="tips63_fee_tiny_caption">נדרש Kaspa כדי לשלם עמלות בעת שליחת ההודעות שלך.</string>
+    <string name="tips63_fee_secure_title">העמלות מאבטחות את הרשת</string>
+    <string name="tips63_fee_secure_caption">העמלה שאתה משלם הולכת לכורים, שמאבטחים את הרשת.</string>
+    <string name="tips63_fee_little_title">מעט מספיק להרבה</string>
+    <string name="tips63_fee_little_caption">5 Kaspa מאפשרים לשלוח כ-2,500 הודעות.</string>
+    <string name="tips63_address_more_title">איך הכתובת שלך עובדת</string>
+    <string name="tips63_address_more_body">שני דברים שכדאי לדעת עליה.</string>
+</resources>

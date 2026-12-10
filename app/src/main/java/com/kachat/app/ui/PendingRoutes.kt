@@ -26,6 +26,8 @@ object PendingRoutes {
         com.kachat.app.ui.screens.KachatDeepLink.pendingName.value = null
         com.kachat.app.ui.screens.KachatDeepLink.pendingTab.value = false
         com.kachat.app.ui.screens.KachatDeepLink.pendingMarketplace.value = false
+        // the public chats tip's Add Public Chat, not yet taken by Chats (iOS 63daa3ed `AddPublicChatRoute`)
+        com.kachat.app.ui.screens.AddPublicChatRoute.pending.value = false
         // the Explorer page (and its wait for a game), Message Requests and an arcade challenge left waiting (iOS 7d3fc478,
         // audit 2026-12-08-3 L27)
         com.kachat.app.services.explorer.ExplorerDeepLink.clearForSignOut()

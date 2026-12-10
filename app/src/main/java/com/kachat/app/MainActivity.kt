@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,7 +16,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +62,8 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var shareShortcutsLazy: dagger.Lazy<com.kachat.app.services.ShareShortcutsManager>
     // A tapped Received KAS push: the address's history, or Wallet for Cold Storage (iOS 428a797b).
     @Inject lateinit var addressActivityNotifierLazy: dagger.Lazy<com.kachat.app.services.AddressActivityNotifier>
+    // The Theme setting, put on the window too (iOS 63daa3ed `WindowAppearance`).
+    @Inject lateinit var appSettingsLazy: dagger.Lazy<com.kachat.app.repository.AppSettingsRepository>
     // Whether push works here: the battery exemption is asked for only where it doesn't.
     @Inject lateinit var pushStateLazy: dagger.Lazy<com.kachat.app.services.PushState>
     @Inject lateinit var pushRegistrationManagerLazy: dagger.Lazy<com.kachat.app.services.PushRegistrationManager>
@@ -200,14 +200,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Always dark (iOS 345a03c3, owner 2026-12-03): before super.onCreate, so AppCompat has it
-        // as the window is made.
-        guarded("window appearance") { com.kachat.app.ui.WindowAppearance.applyDark(this) }
+        // The Theme setting on this window from its first frame (iOS 63daa3ed
+        // `WindowAppearance.install`): before super.onCreate, so AppCompat applies it as the
+        // window is made. Android 12+ keeps the app's own night mode, its splash screen included.
+        guarded("window appearance") { com.kachat.app.ui.WindowAppearance.applySaved(this) }
         super.onCreate(savedInstanceState)
         accountStoresOpen = com.kachat.app.util.SecureStores.accountStoresOpen(this)
         if (!accountStoresOpen) {
             setContent {
-                KaChatTheme {
+                KaChatTheme(darkTheme = androidx.compose.foundation.isSystemInDarkTheme()) {
                     com.kachat.app.ui.screens.SecureStoreProblemScreen(
                         onTryAgain = ::restartApp,
                         onStartOver = {
@@ -229,11 +230,9 @@ class MainActivity : AppCompatActivity() {
         // No privacy cover in the task switcher (iOS 83806b3d, the owner's call 2026-11-15): the
         // app shows there as it is. The seed and private-key screens still set FLAG_SECURE for
         // themselves, which keeps them out of the thumbnail.
-        // white icons on the system bars whatever the phone is set to (the bars' own defaults ask it)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { true },
-            navigationBarStyle = SystemBarStyle.auto(DARK_BAR_SCRIM, DARK_BAR_SCRIM) { true },
-        )
+        // the system bars follow the window's night mode, which is the Theme setting's
+        // (WindowAppearance); KaChatTheme sets their icons again as Compose draws
+        enableEdgeToEdge()
         // Everything up to setContent is a side step - a permission prompt, a notification or
         // link to route. Each is guarded on its own: one that throws is logged, and the app
         // still opens (KaChatApplication's startup rule).
@@ -270,8 +269,20 @@ class MainActivity : AppCompatActivity() {
         } else {
             intent?.let { stale -> guarded("clear intent payload") { clearConsumedIntentPayload(stale) } }
         }
+        // The stored Theme, as it loads and on every change in Settings > Appearance: the window's
+        // night mode follows it, so the window under Compose, the system bars, the system's own
+        // dialogs and the next launch's splash screen are never the other appearance (iOS 63daa3ed).
+        lifecycleScope.launch {
+            runCatching {
+                appSettingsLazy.get().appearance.collect { appearance ->
+                    com.kachat.app.ui.WindowAppearance.set(this@MainActivity, appearance)
+                }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        }
         setContent {
             val walletViewModel: WalletViewModel = hiltViewModel()
+            // Settings > Appearance > Theme: System follows the phone, as on iOS.
+            val appearance by walletViewModel.appearance.collectAsState()
             val isLoggedIn by walletViewModel.isLoggedIn.collectAsState()
             // Log Out and signing back in leave the active address as it was, so the share
             // targets hear about it here: signed out there are none, signed in they are this
@@ -281,7 +292,7 @@ class MainActivity : AppCompatActivity() {
             }
             // the keyboard's height from launch, for every fee panel that takes its place (iOS 7d3fc478, audit 2026-12-08 L7)
             com.kachat.app.ui.components.KeyboardHeightMemory.Track()
-            KaChatTheme {
+            KaChatTheme(darkTheme = appearance.isDark(androidx.compose.foundation.isSystemInDarkTheme())) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -340,6 +351,20 @@ class MainActivity : AppCompatActivity() {
         }
         finishAffinity()
         Runtime.getRuntime().exit(0)
+    }
+
+    /**
+     * The night mode changed (Settings > Appearance > Theme, or the phone's own with Theme on
+     * System): this Activity handles `uiMode` itself, so Compose redraws in place - a sheet or panel
+     * already open with it - rather than the screen being rebuilt; the window's own background and
+     * the system bars follow here.
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        guarded("window background") {
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(ContextCompat.getColor(this, R.color.launch_background)))
+        }
+        if (accountStoresOpen) guarded("system bars") { enableEdgeToEdge() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -914,8 +939,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        /** Behind the 3-button navigation bar on older Androids (`enableEdgeToEdge`'s own dark one). */
-        private const val DARK_BAR_SCRIM = 0x801B1B1B.toInt()
         /** FCM data-payload keys that reach us as Intent extras when the OS drew the
          *  notification itself — see [applyFcmNotificationTarget]. */
         private const val FCM_KEY_TYPE = "type"

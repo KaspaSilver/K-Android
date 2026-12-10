@@ -281,7 +281,8 @@ fun KachatMarketScreen(
     ) { padding ->
       Box(Modifier.fillMaxSize().padding(padding).then(if (isLive) Modifier.nestedScroll(pullState.nestedScrollConnection) else Modifier)) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            // a swipe down takes the search keyboard away (owner 2026-12-09, iOS 22ddf6e1)
+            modifier = Modifier.fillMaxSize().dismissKeyboardOnScroll(downOnly = true).verticalScroll(rememberScrollState())
                 // a page: 8 under the bar; the screen's hero has its own (iOS 99ab88a pageScreen)
                 .padding(top = if (page != null) 8.dp else 0.dp, bottom = LocalDockInset.current + 24.dp),
             // 24 between the screen's sections, 18 on a page (iOS 5848fb0)
@@ -440,9 +441,10 @@ private fun KachatNameSearchCard(
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrect = false,
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                    // it searches as you type: the key only closes the keyboard (iOS 22ddf6e1)
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
                 ),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus() }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus() }),
                 modifier = Modifier.weight(1f),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {

@@ -232,8 +232,16 @@ class AppSettingsRepository @Inject constructor(
         // Device-level message retention (Forever / 30 / 90 days / 1 year) - see BackupRetention.
         val KEY_BACKUP_RETENTION = stringPreferencesKey("backup_retention")
 
-        // No Theme: K is always dark (iOS 345a03c3, owner 2026-12-03). "appearance" and
-        // "dark_mode_enabled", saved before, are read by nothing.
+        // Settings > Appearance > Theme (iOS 63daa3ed `AppSettings.appearance`, owner 2026-12-10):
+        // System / Light / Dark, stored as the enum's name; nothing stored is System. A key of its
+        // own: K was dark only from 2026-12-03, and "appearance" and "dark_mode_enabled", saved
+        // before that, are read by nothing - everyone starts on System, as on iOS.
+        val KEY_APP_APPEARANCE = stringPreferencesKey("app_appearance")
+
+        /** What [KEY_APP_APPEARANCE] holds, read: System for nothing or anything unknown. Pure. */
+        fun storedAppearance(stored: String?): com.kachat.app.models.AppAppearance =
+            com.kachat.app.models.AppAppearance.fromName(stored) ?: com.kachat.app.models.AppAppearance.SYSTEM
+
         // Settings > Security. Both on by default — the seed phrase and account login were gated
         // behind device authentication unconditionally before these toggles existed.
         val KEY_BIOMETRIC_SEED_PHRASE_ENABLED = booleanPreferencesKey("biometric_seed_phrase_enabled")
@@ -457,6 +465,11 @@ class AppSettingsRepository @Inject constructor(
      *  sticks. */
     val kaspaExplorer: Flow<com.kachat.app.models.KaspaExplorer> = dataStore.data.map {
         com.kachat.app.models.KaspaExplorer.stored(it[KEY_KASPA_EXPLORER], it[KEY_K_EXPLORER_DEFAULT_MIGRATED] == true)
+    }
+
+    /** See KEY_APP_APPEARANCE: the stored choice, else System. */
+    val appearance: Flow<com.kachat.app.models.AppAppearance> = dataStore.data.map { prefs ->
+        storedAppearance(prefs[KEY_APP_APPEARANCE])
     }
 
     /** Lowercase ISO 4217 code (e.g. "usd", "eur") - see KEY_CURRENCY. */
@@ -738,6 +751,7 @@ class AppSettingsRepository @Inject constructor(
         it[KEY_K_EXPLORER_DEFAULT_MIGRATED] = true
     }
     suspend fun setVerboseApiLogging(value: Boolean) = dataStore.edit { it[KEY_VERBOSE_API_LOGGING] = value }
+    suspend fun setAppearance(value: com.kachat.app.models.AppAppearance) = dataStore.edit { it[KEY_APP_APPEARANCE] = value.name }
     suspend fun setCurrency(value: String) = dataStore.edit { it[KEY_CURRENCY] = value }
     suspend fun setBiometricSeedPhraseEnabled(value: Boolean) = dataStore.edit { it[KEY_BIOMETRIC_SEED_PHRASE_ENABLED] = value }
     suspend fun setBiometricAccountLoginEnabled(value: Boolean) = dataStore.edit { it[KEY_BIOMETRIC_ACCOUNT_LOGIN_ENABLED] = value }

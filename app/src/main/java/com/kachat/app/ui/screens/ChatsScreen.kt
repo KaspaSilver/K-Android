@@ -182,6 +182,16 @@ fun ChatsScreen(
     val haptic = com.kachat.app.util.rememberHaptics()
     // The screen picked from the bottom-right + (iOS db9dc228 `CreateOpen`).
     var newSheet by remember { mutableStateOf<ChatsNewPage?>(null) }
+    // The public chats tip's Find Public Chats (iOS 63daa3ed `AddPublicChatRouteTaker`): Add Public Chat, once Chats is up.
+    LaunchedEffect(Unit) {
+        AddPublicChatRoute.pending.collect { pending ->
+            if (!pending) return@collect
+            AddPublicChatRoute.pending.value = false
+            // after Chats comes up (the route's tab switch closes what was open)
+            kotlinx.coroutines.delay(400L)
+            newSheet = ChatsNewPage.NEW_PUBLIC_CHAT
+        }
+    }
     // Public rooms (iOS 148a5331 ChatListView): only the ones the person added (none at the start
     // since iOS 824a30bb), by latest activity; a room handed over by a tapped notification or a
     // room link opens here.
@@ -852,6 +862,15 @@ fun ChatsScreen(
                         val isSilent = it.isSilenced
                         silenceItem(isSilent) {
                             chatViewModel.updateContactNotificationOverride(it.contact.id, if (isSilent) null else com.kachat.app.models.ContactNotificationMode.OFF)
+                        }
+                    },
+                    // its link alone, copied, as a room's Share (iOS 63daa3ed, owner 2026-12-10): pasted anywhere in K
+                    // it's the bot's card
+                    entry.bot.shareUrl?.let { url ->
+                        FloatingActionItem(context.getString(R.string.share), Icons.Outlined.Share) {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(url))
+                            haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                            IosToasts.show(context.getString(R.string.copied_to_clipboard))
                         }
                     },
                 )
@@ -1771,7 +1790,7 @@ private fun PinnedCircle(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .offset(x = (-4).dp, y = 4.dp)
-                            .background(Color.Black, CircleShape)
+                            .background(colors.background, CircleShape)
                             .size(24.dp),
                     )
                 }
@@ -1826,7 +1845,10 @@ private fun messagePreviewText(message: MessageEntity?, context: android.content
     // A message that is nothing but a link back into KaChat previews as what it OPENS rather than
     // as a raw link - matching the card the bubble itself draws for it.
     when (val link = KaChatLink.parse(unwrapped)) {
-        is KaChatLinkRef.Profile -> return context.getString(R.string.shared_a_kachat_profile)
+        // a bot's link names the bot (iOS 63daa3ed, owner 2026-12-10)
+        is KaChatLinkRef.Profile -> return com.kachat.app.models.KaChatBot.bot(link.address)
+            ?.let { context.getString(R.string.bot63_preview, context.getString(it.nameRes)) }
+            ?: context.getString(R.string.shared_a_kachat_profile)
         is KaChatLinkRef.PaymentRequest -> return com.kachat.app.util.KaspaUnit.label(
             context.getString(R.string.pr_preview, link.request.amountText)
         )

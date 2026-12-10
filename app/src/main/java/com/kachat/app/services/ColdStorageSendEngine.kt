@@ -372,6 +372,14 @@ class ColdStorageSendEngine @Inject constructor(
      *  built before the first one's change shows on chain must not pick the same address. */
     private val reservedQuantumChange: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
+    /** The change addresses reserved this session (lowercased), for [OwnChangeLedger] (iOS 63daa3ed). */
+    val reservedChangeAddresses: Set<String>
+        get() = synchronized(reservedQuantumChange) { reservedQuantumChange.mapTo(HashSet()) { it.lowercase() } }
+
+    init {
+        OwnChangeLedger.setSource("cold") { reservedChangeAddresses }
+    }
+
     /**
      * Where a send from a quantum address puts its change (and where Compound moves a quantum
      * address's coins): another quantum address of the same account that holds nothing, has never

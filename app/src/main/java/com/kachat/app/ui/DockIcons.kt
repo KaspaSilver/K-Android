@@ -75,15 +75,16 @@ private val BackupDotYellow = Color(0xFFFFCC00)
 
 /**
  * A status dot on a dock icon's top right (iOS `DockDotIcon`): 9 across, ringed 1.5 in
- * black so it stands off the symbol under it.
+ * black (white in Light, iOS 63daa3ed) so it stands off the symbol under it.
  */
 @Composable
 private fun DockDot(color: Color, modifier: Modifier = Modifier) {
+    val ring = if (LocalAppColors.current.isDark) Color.Black else Color.White
     Box(
         modifier = modifier
             .offset(x = 3.dp, y = (-3).dp)
             .size(12.dp)
-            .background(Color.Black, CircleShape),
+            .background(ring, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(9.dp).background(color, CircleShape))

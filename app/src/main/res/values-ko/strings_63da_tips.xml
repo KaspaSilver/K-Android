@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: starter tips and the Welcome Guide's cards (owner, 2026-12-10) -->
+<resources>
+    <string name="tips63_username_note">사용자 이름이 있으면 사람들이 K에서 당신을 더 쉽게 알아보고 찾을 수 있습니다.</string>
+    <string name="tips63_dont_show_again">다시 보지 않기</string>
+    <string name="tips63_find_people_title">대화할 사람 찾기</string>
+    <string name="tips63_public_chats_note">공개 채팅에서 K의 다른 사람들을 만나 무엇이든 이야기할 수 있습니다.</string>
+    <string name="tips63_find_public_chats">공개 채팅 찾기</string>
+    <string name="tips63_fees_body">K를 사용하면 Kaspa 네트워크 자체에서 메시지를 보내고 받을 수 있습니다.</string>
+    <string name="tips63_fee_tiny_title">메시지에는 아주 적은 수수료가 듭니다</string>
+    <string name="tips63_fee_tiny_caption">메시지를 보낼 때 수수료를 지불하려면 Kaspa가 필요합니다.</string>
+    <string name="tips63_fee_secure_title">수수료가 네트워크를 지킵니다</string>
+    <string name="tips63_fee_secure_caption">지불하는 수수료는 네트워크를 보호하는 채굴자에게 전달됩니다.</string>
+    <string name="tips63_fee_little_title">조금으로도 충분합니다</string>
+    <string name="tips63_fee_little_caption">5 Kaspa로 약 2,500개의 메시지를 보낼 수 있습니다.</string>
+    <string name="tips63_address_more_title">주소는 이렇게 작동합니다</string>
+    <string name="tips63_address_more_body">알아 두면 좋은 두 가지.</string>
+</resources>

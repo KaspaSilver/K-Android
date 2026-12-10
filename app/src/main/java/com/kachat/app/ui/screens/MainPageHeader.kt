@@ -199,6 +199,8 @@ fun MainPageHeader(
     /** Under the balance, above the title: the dock tabs' [AccountBackupBanner]. */
     banner: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
+    /** Leading items on their own glass, after any back arrow (Wallet's Buy/Sell History clock, iOS 63daa3ed). */
+    leadingActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
     Column(
@@ -224,6 +226,7 @@ fun MainPageHeader(
                             ToolbarIconButton(Icons.Filled.ArrowBackIosNew, androidx.compose.ui.res.stringResource(com.kachat.app.R.string.back), onBack, tint = LocalAppColors.current.textPrimary, iconSize = 20.dp)
                         }
                     }
+                    if (leadingActions != null) ToolbarGlassGroup(content = leadingActions)
                 }
             },
             principal = { if (showStatus) (balanceLabel ?: { BalanceTopBarLabel() })() },
@@ -252,7 +255,7 @@ fun MainPageHeader(
 // ---------------------------------------------------------------------------------------------
 
 /** True while drawing with the raised sheet palette ([com.kachat.app.ui.theme.IosSheetColors]):
- *  the only palette whose background is not black. */
+ *  in dark mode that is the only palette whose background is not black. */
 @Composable
 fun isInIosSheetPalette(): Boolean {
     val colors = LocalAppColors.current

@@ -137,14 +137,15 @@ fun IosSearchField(
 }
 
 /** Scrolling this list closes the keyboard, and leaves the search as typed (iOS
- *  `.scrollDismissesKeyboard(.immediately)`). */
+ *  `.scrollDismissesKeyboard(.immediately)`). [downOnly]: only a swipe down does (iOS `.interactively`). */
 @Composable
-fun Modifier.dismissKeyboardOnScroll(): Modifier {
+fun Modifier.dismissKeyboardOnScroll(downOnly: Boolean = false): Modifier {
     val focusManager = LocalFocusManager.current
-    val connection = remember(focusManager) {
+    val connection = remember(focusManager, downOnly) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.Drag && available.y != 0f) focusManager.clearFocus()
+                val swiped = if (downOnly) available.y > 0f else available.y != 0f
+                if (source == NestedScrollSource.Drag && swiped) focusManager.clearFocus()
                 return Offset.Zero
             }
         }

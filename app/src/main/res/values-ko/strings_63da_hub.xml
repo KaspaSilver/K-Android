@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaspa Hub page cards and links: what Usernames and Websites hold (iOS 63daa3ed `AppTab.hubBlurb`, owner 2026-12-10). -->
+<resources>
+    <string name="hub63_blurb_usernames">사용자 이름을 받고, 사고, 파세요.</string>
+    <string name="hub63_blurb_websites">Kaspa 기반 웹사이트.</string>
+</resources>

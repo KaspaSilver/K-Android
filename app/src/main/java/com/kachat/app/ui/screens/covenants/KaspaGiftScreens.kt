@@ -967,7 +967,7 @@ private fun ExpiryRow(title: String, isPicked: Boolean, compact: Boolean = false
             .height(if (compact) 42.dp else 48.dp)
             .clip(shape)
             .background(colors.surface)
-            .border(if (isPicked) 1.5.dp else 0.8.dp, if (isPicked) KaspaTeal else Color.White.copy(alpha = 0.12f), shape)
+            .border(if (isPicked) 1.5.dp else 0.8.dp, if (isPicked) KaspaTeal else com.kachat.app.ui.theme.KPalette.hairline, shape)
             .clickable(role = Role.RadioButton) {
                 haptic(IosHaptic.SELECTION)
                 onClick()

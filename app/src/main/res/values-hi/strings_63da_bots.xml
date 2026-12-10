@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: bot sharing and Received notices -->
+<resources>
+    <string name="bot63_eyebrow">बॉट</string>
+    <string name="bot63_preview">बॉट: %1$s</string>
+    <string name="recv63_received_on">%2$s पर %1$s प्राप्त हुए</string>
+    <string name="recv63_balance_increased_on">%2$s पर बैलेंस %1$s बढ़ा</string>
+    <string name="recv63_leftover_title">बचा हुआ कास्पा भेजा गया</string>
+    <string name="recv63_leftover_body">%1$s KAS एक नए क्वांटम सुरक्षित पते पर गए।</string>
+</resources>

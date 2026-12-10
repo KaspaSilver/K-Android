@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: starter tips and the Welcome Guide's cards (owner, 2026-12-10) -->
+<resources>
+    <string name="tips63_username_note">Nama pengguna memudahkan orang mengenali dan menemukanmu di K.</string>
+    <string name="tips63_dont_show_again">Jangan Tampilkan Lagi</string>
+    <string name="tips63_find_people_title">Cari Teman Ngobrol</string>
+    <string name="tips63_public_chats_note">Obrolan publik adalah tempat bertemu orang lain di K dan membicarakan apa saja.</string>
+    <string name="tips63_find_public_chats">Cari Obrolan Publik</string>
+    <string name="tips63_fees_body">K memungkinkan Anda mengirim dan menerima pesan di jaringan Kaspa itu sendiri.</string>
+    <string name="tips63_fee_tiny_title">Pesan Dikenai Biaya Kecil</string>
+    <string name="tips63_fee_tiny_caption">Kaspa diperlukan untuk membayar biaya saat mengirim pesan.</string>
+    <string name="tips63_fee_secure_title">Biaya Mengamankan Jaringan</string>
+    <string name="tips63_fee_secure_caption">Biaya yang Anda bayar diberikan kepada penambang, yang mengamankan jaringan.</string>
+    <string name="tips63_fee_little_title">Sedikit Sudah Cukup Banyak</string>
+    <string name="tips63_fee_little_caption">5 Kaspa cukup untuk mengirim sekitar 2.500 pesan.</string>
+    <string name="tips63_address_more_title">Cara Kerja Alamatmu</string>
+    <string name="tips63_address_more_body">Dua hal yang perlu kamu ketahui.</string>
+</resources>

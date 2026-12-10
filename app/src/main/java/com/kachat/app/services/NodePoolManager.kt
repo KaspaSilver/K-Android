@@ -1452,7 +1452,14 @@ class NodePoolManager @Inject constructor(
      * [escalateOrphan] false stops at the wait: for sends that move money and must not sit in a
      * node's orphan pool (iOS 4f8e14bb).
      */
-    suspend fun submitWaitingForParent(transaction: RawTransaction, allowOrphan: Boolean = false, escalateOrphan: Boolean = true): String =
+    suspend fun submitWaitingForParent(transaction: RawTransaction, allowOrphan: Boolean = false, escalateOrphan: Boolean = true): String {
+        // Its leftover going to a fresh quantum-protected address is noted before it goes out, so the push for it reads
+        // as that, not "Funds received" (iOS 63daa3ed `OwnChangeLedger`, owner 2026-12-10).
+        OwnChangeLedger.note(context, transaction)
+        return submitWaitingForParentNoted(transaction, allowOrphan, escalateOrphan)
+    }
+
+    private suspend fun submitWaitingForParentNoted(transaction: RawTransaction, allowOrphan: Boolean, escalateOrphan: Boolean): String =
         SubmitConfirmation.submitWaitingForParent(
             allowOrphan = allowOrphan,
             escalateOrphan = escalateOrphan,

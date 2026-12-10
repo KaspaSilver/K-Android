@@ -2398,6 +2398,18 @@ class WalletManager @Inject constructor(
      *  [spendingIndexAllocationLock]. */
     private val pendingQuantumChange = HashMap<String, MutableSet<Int>>()
 
+    /** [pendingQuantumChange]'s addresses (lowercased), by [handedOutKey], for [OwnChangeLedger]
+     *  (iOS 63daa3ed `freshChangeAddressesInFlight`). Guarded by [spendingIndexAllocationLock]. */
+    private val pendingQuantumChangeAddresses = HashMap<String, String>()
+
+    /** The change slots sends hold right now (lowercased), for [OwnChangeLedger]. */
+    val freshChangeAddressesInFlight: Set<String>
+        get() = synchronized(spendingIndexAllocationLock) { pendingQuantumChangeAddresses.values.toSet() }
+
+    init {
+        OwnChangeLedger.setSource("hot") { freshChangeAddressesInFlight }
+    }
+
     /** Slots given to a send's change or a payment request in this run. A slot only joins the
      *  chain once its send is accepted, and until the chain shows it, a probe still calls it
      *  unused: this is what keeps the Receive QR off it meanwhile (iOS 4f8e14bb). Guarded by
@@ -2427,6 +2439,7 @@ class WalletManager @Inject constructor(
             ?: return@synchronized null
         val address = deriveSpendingAddresses(listOf(index), account)[index] ?: return@synchronized null
         pendingQuantumChange.getOrPut(account.owner) { HashSet() }.add(index)
+        pendingQuantumChangeAddresses[handedOutKey(account.owner, index)] = address.lowercase()
         quantumSlotsHandedOut.add(handedOutKey(account.owner, index))
         QuantumChangePick(account.owner, index, address)
     }
@@ -2482,6 +2495,7 @@ class WalletManager @Inject constructor(
     fun finishQuantumChangePick(pick: QuantumChangePick, reveal: Boolean) {
         synchronized(spendingIndexAllocationLock) {
             if (reveal) revealSpendingAddress(pick.walletAddress, pick.index)
+            pendingQuantumChangeAddresses.remove(handedOutKey(pick.walletAddress, pick.index))
             pendingQuantumChange[pick.walletAddress]?.let { picks ->
                 picks.remove(pick.index)
                 if (picks.isEmpty()) pendingQuantumChange.remove(pick.walletAddress)

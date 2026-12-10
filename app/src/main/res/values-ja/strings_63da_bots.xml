@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 63daa3ed: bot sharing and Received notices -->
+<resources>
+    <string name="bot63_eyebrow">ボット</string>
+    <string name="bot63_preview">ボット: %1$s</string>
+    <string name="recv63_received_on">%2$s で %1$s を受け取りました</string>
+    <string name="recv63_balance_increased_on">%2$s の残高が %1$s 増えました</string>
+    <string name="recv63_leftover_title">残りのKaspaを移動しました</string>
+    <string name="recv63_leftover_body">%1$s KASが新しい量子耐性アドレスに移りました。</string>
+</resources>

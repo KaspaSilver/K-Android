@@ -50,6 +50,10 @@ class KachatExpiredNamesModel @Inject constructor(
     /** This account holds a username, on any of its addresses: Chats' Invite (iOS 7e0a520b). Kept, so it's there at once
      *  on launch. */
     val ownsAny: StateFlow<Boolean> = _ownsAny.asStateFlow()
+    /** The account whose names a complete read has checked: [ownsAny] is known for it, not only kept from before (the
+     *  username tip, `StarterTips`, asks only then; iOS 63daa3ed). Lowercased, as [loadedFor]. */
+    @Volatile var ownershipKnownFor: String? = null
+        private set
     private fun storeKey(): String? = actions.get().myAddress?.let { "kachatExpiredBannerDismissed.$it" }
 
     /** The names the banner still shows: [expired] less the dismissed ones. */
@@ -78,6 +82,7 @@ class KachatExpiredNamesModel @Inject constructor(
         if (wallet != loadedFor) {
             // another account (or none): nothing of the last one stays on screen
             loadedFor = wallet
+            ownershipKnownFor = null
             if (_expired.value.isNotEmpty()) _expired.value = emptyList()
             _dismissed.value = emptySet()
             lastLoad = null
@@ -117,6 +122,7 @@ class KachatExpiredNamesModel @Inject constructor(
                 _ownsAny.value = owns
                 prefs.edit().putBoolean(ownsKey(wallet), owns).apply()
             }
+            ownershipKnownFor = wallet
             // assigned only on a change (NameInfo has no equals of its own: compared by name and expiry)
             if (inGrace.map { key(it) } != _expired.value.map { key(it) }) _expired.value = inGrace
         }
@@ -126,6 +132,7 @@ class KachatExpiredNamesModel @Inject constructor(
      *  d88891ea resets on `$currentWallet`, audit 2026-11-27 M5). */
     fun reset() {
         loadedFor = null
+        ownershipKnownFor = null
         lastLoad = null
         if (_expired.value.isNotEmpty()) _expired.value = emptyList()
         _dismissed.value = emptySet()

@@ -1,46 +1,38 @@
 package com.kachat.app.ui.screens
 
 import com.kachat.app.R
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.PersonSearch
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.WavingHand
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,28 +42,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.kachat.app.repository.AppSettingsRepository
 import com.kachat.app.services.covenants.KaspaGiftLinkRouter
+import com.kachat.app.ui.theme.IosSymbols
+import com.kachat.app.ui.theme.KPalette
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
 import com.kachat.app.viewmodels.ConnectionViewModel
 import com.kachat.app.viewmodels.WalletViewModel
-import com.kachat.app.util.showAddressCopiedToast
 
 /**
  * The guide's steps (iOS 824a30bb, owner 2026-11-26): no Fund Your Chatting Address step ("5 Kaspa
@@ -84,14 +86,13 @@ private enum class WelcomeGuideStep {
     /** A new account made from a gift or invite link (owner, 2026-12-05; iOS d866f750): the gift, to open, right after the
      *  currency (so its worth shows in it) and before How K Uses Kaspa. Only with such a link. */
     GIFT,
-    FEES, ADDRESS_EXPLAINER, SHARE_ADDRESS,
+    FEES, ADDRESS_EXPLAINER,
+    /** The rest of the address explainer (iOS 63daa3ed `addressMore`, owner 2026-12-10): its four cards didn't fit one
+     *  screen, and nothing in the guide scrolls. */
+    ADDRESS_MORE,
+    SHARE_ADDRESS,
 }
 
-/**
- * The gift or invite link a new account came in with, taken from [KaspaGiftLinkRouter] for the guide's own step (iOS
- * d866f750 `giftLink`, `giftLeftUnopened`). Held for the process rather than the screen: picking a language recreates the
- * Activity and starts the guide again. Memory only, as the router's.
- */
 /**
  * A new account's onboarding run is on its way, from the moment the shell sends for it until the guide is up (iOS e15d1503
  * `WelcomeGuideView.isOnboardingRunPending`): read live by the gift link host, which could run first and take the link, and
@@ -102,6 +103,11 @@ object WelcomeGuideRun {
     var isOnboardingRunPending: Boolean = false
 }
 
+/**
+ * The gift or invite link a new account came in with, taken from [KaspaGiftLinkRouter] for the guide's own step (iOS
+ * d866f750 `giftLink`, `giftLeftUnopened`). Held for the process rather than the screen: picking a language recreates the
+ * Activity and starts the guide again. Memory only, as the router's.
+ */
 private object WelcomeGuideGift {
     var link by mutableStateOf<KaspaGiftLinkRouter.Link?>(null)
 
@@ -109,10 +115,27 @@ private object WelcomeGuideGift {
     var leftUnopened by mutableStateOf(false)
 }
 
+// MARK: - Look (iOS 63daa3ed `GuideStyle`)
+
+/** The globe's teal (the sign-in screen's), for the glow, the heroes and the cards' badges. */
+private val GuideGlow = Color(0xFF6BEDCC)
+
+/** The page: the sign-in screen's dark teal in Dark, white in Light. */
+@Composable
+private fun guidePage(): Color = if (LocalAppColors.current.isDark) Color(0xFF070D0E) else Color.White
+
+/** Body text: near the title's colour, so it reads at a glance. */
+@Composable
+private fun guideBodyText(): Color = LocalAppColors.current.textPrimary.copy(alpha = 0.84f)
+
 /**
  * First-run guided walkthrough shown automatically right after an account is added — whether
  * created or imported (see `WalletViewModel.pendingWelcomeGuide`) — and replayable any time from
  * the Profile screen. One screen driven by a step enum ([WelcomeGuideStep]).
+ *
+ * Bolder and easier to read (iOS 63daa3ed, owner 2026-12-10): a teal glow behind every step, the steps as dots at the top,
+ * a big glowing icon, larger and brighter text, cards with their icon in a badge. No step scrolls but Language and
+ * Currency ([GuideFitted] shrinks the icon first).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,6 +170,8 @@ fun WelcomeGuideScreen(
         if (!isOnboardingRun) return@LaunchedEffect
         // up: the guide takes the link from here (iOS e15d1503)
         WelcomeGuideRun.isOnboardingRunPending = false
+        // no starter tips in the launch the guide ran in (iOS 63daa3ed `StarterTips.heldThisLaunch`)
+        StarterTips.heldThisLaunch = true
         KaspaGiftLinkRouter.pending.collect { pending ->
             if (pending == null || WelcomeGuideGift.link != null || step.ordinal > WelcomeGuideStep.CURRENCY.ordinal) return@collect
             // only the link taken here leaves the router: one stored meanwhile stays, never cleared unseen, and the one taken
@@ -192,139 +217,326 @@ fun WelcomeGuideScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-    Scaffold(
-        topBar = {
-            // Nothing to put in the bar on an onboarding run: just iOS's 44 under the status bar.
-            if (!canSkip) Spacer(Modifier.statusBarsPadding().height(44.dp))
-            else TopAppBar(
-                title = {},
-                navigationIcon = {
-                    // Skip exists only on replays - an onboarding run has no way out until
-                    // Finish (back-dismiss swallowed too).
-                    if (canSkip) {
-                        SheetBarButton(stringResource(R.string.skip), onClick = onFinished, modifier = Modifier.padding(start = 12.dp))
-                    }
-                    // Previous-step navigation lives in the fixed bottom button row next
-                    // to Next (see WelcomeGuideButtonRow) - only skipping forward stays
-                    // forbidden.
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = LocalAppColors.current.background)
-            )
-        },
-        containerColor = LocalAppColors.current.background
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when (step) {
-                WelcomeGuideStep.WELCOME -> WelcomeGuideStepScaffold(
-                    icon = Icons.Default.WavingHand,
-                    title = stringResource(R.string.welcome_to_kachat),
-                    body = stringResource(R.string.lets_walk_through_the_basics_so),
-                    buttonLabel = stringResource(R.string.next),
-                    onPrevious = goBack,
-                    onNext = { step = WelcomeGuideStep.LANGUAGE }
-                )
-                WelcomeGuideStep.LANGUAGE -> WelcomeGuideLanguageStep(
-                    walletViewModel = walletViewModel,
-                    onPrevious = goBack,
-                    onNext = { step = WelcomeGuideStep.CURRENCY }
-                )
-                WelcomeGuideStep.CURRENCY -> WelcomeGuideCurrencyStep(
-                    walletViewModel = walletViewModel,
-                    onPrevious = goBack,
-                    onNext = { step = if (giftLink == null) WelcomeGuideStep.FEES else WelcomeGuideStep.GIFT }
-                )
-                // The gift's own screen (iOS d866f750): its buttons go on with the guide instead of closing it.
-                WelcomeGuideStep.GIFT -> giftLink?.let { link ->
-                    com.kachat.app.ui.screens.covenants.GiftOrInviteContent(
-                        link = link,
-                        walletViewModel = walletViewModel,
-                        onClose = {},
-                        onBusyChange = {},
-                        onDone = { leftUnopened ->
-                            WelcomeGuideGift.leftUnopened = leftUnopened
-                            step = WelcomeGuideStep.FEES
-                        },
+        GuideBackdrop()
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            // The bar: Skip only on replays (an onboarding run has no way out until Finish, back swallowed too), the steps
+            // as dots in the middle (iOS 63daa3ed `progressDots`). Previous lives in the bottom bar next to Next.
+            Box(
+                Modifier.fillMaxWidth().statusBarsPadding().height(44.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (canSkip) {
+                    SheetBarButton(
+                        stringResource(R.string.skip),
+                        onClick = onFinished,
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
                     )
                 }
-                WelcomeGuideStep.FEES -> WelcomeGuideFeesStep(
-                    // "Change Chatting Address" is offered ONLY on import onboarding runs: a
-                    // freshly created wallet has nothing but index 0, and a Help replay must never
-                    // let the user re-pick an identity behind their existing conversations. It
-                    // lived on the funding step until that step left (iOS 824a30bb).
-                    walletViewModel = walletViewModel,
-                    canChangeChattingAddress = isOnboardingRun && justImportedWallet,
-                    onPrevious = goBack,
-                    onNext = { step = WelcomeGuideStep.ADDRESS_EXPLAINER }
-                )
-                WelcomeGuideStep.ADDRESS_EXPLAINER -> WelcomeGuideAddressExplainerStep(
-                    chattingAddress = chattingAddress,
-                    onPrevious = goBack,
-                    onNext = { step = WelcomeGuideStep.SHARE_ADDRESS }
-                )
-                // The guide's final step (iOS 824a30bb): share the chatting address so people
-                // can reach you.
-                WelcomeGuideStep.SHARE_ADDRESS -> WelcomeGuideShareStep(
-                    chattingAddress = chattingAddress,
-                    onPrevious = goBack,
-                    onNext = {
-                        // Reaching Finish is what completes an onboarding run — clear the
-                        // persisted re-presentation marker (no-op on replays, which never set it).
-                        walletViewModel.clearOnboardingWizardPending()
-                        finish()
+                GuideProgressDots(count = order.size, at = order.indexOf(step).coerceAtLeast(0))
+            }
+            Crossfade(
+                targetState = step,
+                animationSpec = tween(220),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                label = "welcomeGuideStep",
+            ) { shown ->
+                Box(Modifier.fillMaxSize()) {
+                    when (shown) {
+                        WelcomeGuideStep.WELCOME -> GuideScaffold(
+                            icon = Icons.Default.WavingHand,
+                            title = stringResource(R.string.welcome_to_kachat),
+                            body = stringResource(R.string.lets_walk_through_the_basics_so),
+                            onPrevious = goBack,
+                            onNext = { step = WelcomeGuideStep.LANGUAGE },
+                        )
+                        WelcomeGuideStep.LANGUAGE -> WelcomeGuideLanguageStep(
+                            walletViewModel = walletViewModel,
+                            onPrevious = goBack,
+                            onNext = { step = WelcomeGuideStep.CURRENCY }
+                        )
+                        WelcomeGuideStep.CURRENCY -> WelcomeGuideCurrencyStep(
+                            walletViewModel = walletViewModel,
+                            onPrevious = goBack,
+                            onNext = { step = if (giftLink == null) WelcomeGuideStep.FEES else WelcomeGuideStep.GIFT }
+                        )
+                        // The gift's own screen (iOS d866f750): its buttons go on with the guide instead of closing it.
+                        WelcomeGuideStep.GIFT -> giftLink?.let { link ->
+                            com.kachat.app.ui.screens.covenants.GiftOrInviteContent(
+                                link = link,
+                                walletViewModel = walletViewModel,
+                                onClose = {},
+                                onBusyChange = {},
+                                onDone = { leftUnopened ->
+                                    WelcomeGuideGift.leftUnopened = leftUnopened
+                                    step = WelcomeGuideStep.FEES
+                                },
+                            )
+                        }
+                        WelcomeGuideStep.FEES -> WelcomeGuideFeesStep(
+                            // "Change Chatting Address" is offered ONLY on import onboarding runs: a
+                            // freshly created wallet has nothing but index 0, and a Help replay must never
+                            // let the user re-pick an identity behind their existing conversations. It
+                            // lived on the funding step until that step left (iOS 824a30bb).
+                            walletViewModel = walletViewModel,
+                            canChangeChattingAddress = isOnboardingRun && justImportedWallet,
+                            onPrevious = goBack,
+                            onNext = { step = WelcomeGuideStep.ADDRESS_EXPLAINER }
+                        )
+                        WelcomeGuideStep.ADDRESS_EXPLAINER -> WelcomeGuideAddressExplainerStep(
+                            chattingAddress = chattingAddress,
+                            onPrevious = goBack,
+                            onNext = { step = WelcomeGuideStep.ADDRESS_MORE }
+                        )
+                        WelcomeGuideStep.ADDRESS_MORE -> GuideScaffold(
+                            icon = IosSymbols.LockShield,
+                            title = stringResource(R.string.tips63_address_more_title),
+                            body = stringResource(R.string.tips63_address_more_body),
+                            onPrevious = goBack,
+                            onNext = { step = WelcomeGuideStep.SHARE_ADDRESS },
+                        ) {
+                            GuideCards {
+                                GuideCard(
+                                    icon = Icons.AutoMirrored.Filled.Send,
+                                    title = stringResource(R.string.welcome_paying_for_messages),
+                                    caption = stringResource(R.string.welcome_paying_for_messages_caption),
+                                )
+                                GuideCard(
+                                    icon = Icons.Filled.Visibility,
+                                    title = stringResource(R.string.welcome_what_others_can_see),
+                                    caption = stringResource(R.string.shell54_what_others_can_see_caption),
+                                )
+                            }
+                        }
+                        // The guide's final step (iOS 824a30bb): share the chatting address so people
+                        // can reach you.
+                        WelcomeGuideStep.SHARE_ADDRESS -> WelcomeGuideShareStep(
+                            chattingAddress = chattingAddress,
+                            onPrevious = goBack,
+                            onNext = {
+                                // Reaching Finish is what completes an onboarding run — clear the
+                                // persisted re-presentation marker (no-op on replays, which never set it).
+                                walletViewModel.clearOnboardingWizardPending()
+                                finish()
+                            }
+                        )
                     }
-                )
+                }
             }
         }
     }
+}
+
+/** The page behind every step: dark teal (white in Light) with the globe's glow at the top (iOS 63daa3ed `GuideBackdrop`). */
+@Composable
+private fun GuideBackdrop() {
+    val page = guidePage()
+    BoxWithConstraints(Modifier.fillMaxSize().background(page)) {
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    colors = listOf(GuideGlow.copy(alpha = 0.20f), Color.Transparent),
+                    center = Offset(widthPx * 0.5f, heightPx * 0.2f),
+                    radius = (widthPx * 0.85f).coerceAtLeast(1f),
+                )
+            )
+        )
+    }
+}
+
+/** Where this step is among the run's steps, as dots (iOS 63daa3ed `progressDots`). */
+@Composable
+private fun GuideProgressDots(count: Int, at: Int) {
+    val colors = LocalAppColors.current
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clearAndSetSemantics {},
+    ) {
+        repeat(count) { index ->
+            val width by animateDpAsState(
+                if (index == at) 22.dp else 8.dp,
+                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                label = "guideDot",
+            )
+            Box(
+                Modifier
+                    .size(width = width, height = 8.dp)
+                    .clip(CircleShape)
+                    .background(if (index <= at) KaspaTeal else colors.textPrimary.copy(alpha = 0.18f))
+            )
+        }
+    }
+}
+
+/** A step's icon, big, in a glowing teal circle (iOS 63daa3ed `GuideHero`). */
+@Composable
+private fun GuideHero(icon: ImageVector, size: Dp) {
+    val accent = KaspaTeal
+    Box(
+        Modifier.size(size + 34.dp).clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.matchParentSize().clip(CircleShape).background(GuideGlow.copy(alpha = 0.10f)))
+        Box(
+            Modifier
+                .size(size)
+                .shadow(18.dp, CircleShape, clip = false, ambientColor = accent.copy(alpha = 0.6f), spotColor = accent.copy(alpha = 0.6f))
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(GuideGlow, accent))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(size * 0.46f))
+        }
     }
 }
 
 @Composable
-private fun WelcomeGuideStepScaffold(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    buttonLabel: String,
-    onPrevious: (() -> Unit)?,
-    onNext: () -> Unit
-) {
+private fun GuideTitle(text: String) {
+    Text(
+        text,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        fontWeight = FontWeight.Bold,
+        color = LocalAppColors.current.textPrimary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+    )
+}
+
+@Composable
+private fun GuideBody(text: String) {
+    Text(
+        text,
+        fontSize = 17.sp,
+        lineHeight = 25.sp,
+        color = guideBodyText(),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+    )
+}
+
+/** The cards of a step, 12 apart, 24 in from the edges. */
+@Composable
+private fun GuideCards(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+/** A point on a step: its icon in a glowing badge, a bold title and a short line under it (iOS 63daa3ed `guideCard`). */
+@Composable
+private fun GuideCard(icon: ImageVector, title: String, caption: String, address: String = "") {
+    val colors = LocalAppColors.current
+    val accent = KaspaTeal
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(KPalette.cardBase)
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.03f))))
+            .border(1.dp, accent.copy(alpha = 0.28f), shape)
+            .semantics(mergeDescendants = true) {}
+            .padding(16.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Box(
+            Modifier
+                .size(40.dp)
+                .shadow(6.dp, CircleShape, clip = false, ambientColor = accent.copy(alpha = 0.45f), spotColor = accent.copy(alpha = 0.45f))
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(GuideGlow, accent))),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(56.dp))
-            Spacer(Modifier.height(20.dp))
-            Text(
-                title,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = LocalAppColors.current.textPrimary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(20.dp))
-            Text(
-                body,
-                color = LocalAppColors.current.textSecondary,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center
-            )
+            Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext, nextLabel = buttonLabel)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            if (address.isNotEmpty()) {
+                MiddleEllipsisText(
+                    address,
+                    color = GuideGlow,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+            Text(caption, fontSize = 15.sp, lineHeight = 20.sp, color = guideBodyText())
+        }
     }
 }
 
 /**
- * The fixed two-button row every guide step ends with: Previous on the left, Next (or Finish)
+ * Every step fits the screen, with nothing to scroll (iOS 63daa3ed `fitted`, owner 2026-12-10): its big icon shrinks, then
+ * goes, before anything would. Only past that (a small phone at a very large text size) does the step scroll, rather than
+ * cut anything off. Centred in the space it has.
+ */
+@Composable
+private fun GuideFitted(heroSize: Dp, modifier: Modifier = Modifier, content: @Composable (Dp?) -> Unit) {
+    val scroll = rememberScrollState()
+    SubcomposeLayout(modifier) { constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val probe = Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = Constraints.Infinity)
+        val options: List<Dp?> = listOf(heroSize, minOf(heroSize, 64.dp), null)
+        var chosen: List<Placeable>? = null
+        for ((index, hero) in options.withIndex()) {
+            val measured = subcompose("fit$index") { content(hero) }.map { it.measure(probe) }
+            if ((measured.maxOfOrNull { it.height } ?: 0) <= height) {
+                chosen = measured
+                break
+            }
+        }
+        val placeables = chosen ?: subcompose("scroll") {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)) { content(null) }
+        }.map { it.measure(Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = height)) }
+        layout(width, height) {
+            placeables.forEach { it.place(0, ((height - it.height) / 2).coerceAtLeast(0)) }
+        }
+    }
+}
+
+/** A step: its hero, title and body, and what else it shows ([extra]), fitted above the fixed Previous / Next bar (iOS
+ *  63daa3ed `scaffold`). */
+@Composable
+private fun GuideScaffold(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    onPrevious: (() -> Unit)?,
+    onNext: () -> Unit,
+    heroSize: Dp = 104.dp,
+    nextLabel: String = stringResource(R.string.next),
+    extra: @Composable ColumnScope.() -> Unit = {},
+) {
+    Column(Modifier.fillMaxSize()) {
+        GuideFitted(heroSize, Modifier.weight(1f).fillMaxWidth()) { hero ->
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                if (hero != null) GuideHero(icon, hero)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    GuideTitle(title)
+                    GuideBody(body)
+                }
+                extra()
+            }
+        }
+        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext, nextLabel = nextLabel)
+    }
+}
+
+/**
+ * The fixed two-button bar every guide step ends with: Previous on the left, Next (or Finish)
  * on the right, always in the exact same position so the guide can be tapped through without
- * chasing buttons (matches iOS WelcomeGuideView.guideBottomBar). On the Welcome step
- * [onPrevious] is null and Previous renders disabled and dimmed rather than vanishing, so
- * Next never shifts.
+ * chasing buttons (iOS 63daa3ed `guideBottomBar`). On the Welcome step [onPrevious] is null and
+ * Previous renders disabled and dimmed rather than vanishing, so Next never shifts.
  */
 @Composable
 private fun WelcomeGuideButtonRow(
@@ -332,36 +544,105 @@ private fun WelcomeGuideButtonRow(
     onNext: () -> Unit,
     nextLabel: String = stringResource(R.string.next),
 ) {
+    val colors = LocalAppColors.current
+    val accent = KaspaTeal
+    val shape = RoundedCornerShape(16.dp)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Button(
-            onClick = { onPrevious?.invoke() },
-            enabled = onPrevious != null,
-            shape = RoundedCornerShape(14.dp),
-            // iOS systemGray5, the whole button at 0.35 on the first step.
-            colors = ButtonDefaults.buttonColors(
-                containerColor = LocalAppColors.current.incomingBubble,
-                disabledContainerColor = LocalAppColors.current.incomingBubble.copy(alpha = 0.35f)
-            ),
-            modifier = Modifier.weight(1f).height(48.dp)
+        Box(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 54.dp)
+                .alpha(if (onPrevious != null) 1f else 0.35f)
+                .clip(shape)
+                .background(colors.textPrimary.copy(alpha = 0.08f))
+                .border(1.dp, KPalette.hairline, shape)
+                .clickable(enabled = onPrevious != null, role = Role.Button) { onPrevious?.invoke() },
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                stringResource(R.string.previous),
-                color = LocalAppColors.current.textPrimary.copy(alpha = if (onPrevious != null) 1f else 0.35f),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Text(stringResource(R.string.previous), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
-        Button(
-            onClick = onNext,
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = KaspaTeal),
-            modifier = Modifier.weight(1f).height(48.dp)
+        Box(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 54.dp)
+                .shadow(10.dp, shape, clip = false, ambientColor = accent.copy(alpha = 0.5f), spotColor = accent.copy(alpha = 0.5f))
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(GuideGlow, accent)))
+                .clickable(role = Role.Button, onClick = onNext),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(nextLabel, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(nextLabel, color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+/** A language or currency to pick: bigger, and the picked one lit in teal (iOS 63daa3ed `GuideChoiceRow`). */
+@Composable
+private fun GuideChoiceRow(title: String, isSelected: Boolean, onClick: () -> Unit) {
+    val colors = LocalAppColors.current
+    val accent = KaspaTeal
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .background(if (isSelected) accent.copy(alpha = 0.18f) else KPalette.cardBase)
+            .border(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else KPalette.hairline, shape)
+            .clickable(onClick = onClick)
+            .semantics { selected = isSelected }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            color = colors.textPrimary,
+            fontSize = 17.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.weight(1f).padding(vertical = 12.dp)
+        )
+        Icon(
+            if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (isSelected) accent else colors.textPrimary.copy(alpha = 0.25f),
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
+/** Language and Currency: the two steps whose list scrolls (iOS 63daa3ed: every other step fits the screen). */
+@Composable
+private fun GuideListStep(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    onPrevious: (() -> Unit)?,
+    onNext: () -> Unit,
+    rows: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(12.dp))
+        GuideHero(icon, 80.dp)
+        Spacer(Modifier.height(18.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            GuideTitle(title)
+            GuideBody(body)
+        }
+        Spacer(Modifier.height(18.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = rows,
+        )
+        Spacer(Modifier.height(10.dp))
+        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext)
     }
 }
 
@@ -374,76 +655,31 @@ private fun WelcomeGuideButtonRow(
 @Composable
 private fun WelcomeGuideLanguageStep(walletViewModel: WalletViewModel, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
     val current = currentAppLanguage()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    GuideListStep(
+        icon = Icons.Default.Language,
+        title = stringResource(R.string.choose_your_language),
+        body = stringResource(R.string.select_the_language_youd_like_to),
+        onPrevious = onPrevious,
+        onNext = onNext,
     ) {
-        Icon(Icons.Default.Language, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(56.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.choose_your_language),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = LocalAppColors.current.textPrimary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.select_the_language_youd_like_to),
-            color = LocalAppColors.current.textSecondary,
-            fontSize = 15.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(16.dp))
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-        ) {
-            AppLanguage.entries.forEach { language ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(LocalAppColors.current.surface)
-                        .clickable {
-                            // No-op re-tap of the already-active language (most commonly "System",
-                            // the pre-checked top row) must not re-arm the restart flag below:
-                            // setApplicationLocales() only recreates the Activity on an actual
-                            // locale change, so with no change this composable never gets torn
-                            // down to consume the flag itself - it would loop this same still-alive
-                            // MainShell back to a fresh "welcome_guide" destination on every tap,
-                            // resetting the wizard to WELCOME with no way to progress past here.
-                            if (language != current) {
-                                walletViewModel.markPendingWelcomeGuide()
-                                applyAppLanguage(language)
-                            }
-                        }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        if (language == AppLanguage.SYSTEM) stringResource(R.string.system_default) else language.displayName,
-                        color = LocalAppColors.current.textPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (current == language) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
-                    }
+        AppLanguage.entries.forEach { language ->
+            GuideChoiceRow(
+                title = if (language == AppLanguage.SYSTEM) stringResource(R.string.system_default) else language.displayName,
+                isSelected = current == language,
+            ) {
+                // No-op re-tap of the already-active language (most commonly "System",
+                // the pre-checked top row) must not re-arm the restart flag below:
+                // setApplicationLocales() only recreates the Activity on an actual
+                // locale change, so with no change this composable never gets torn
+                // down to consume the flag itself - it would loop this same still-alive
+                // MainShell back to a fresh "welcome_guide" destination on every tap,
+                // resetting the wizard to WELCOME with no way to progress past here.
+                if (language != current) {
+                    walletViewModel.markPendingWelcomeGuide()
+                    applyAppLanguage(language)
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
-
-        Spacer(Modifier.height(16.dp))
-        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext)
     }
 }
 
@@ -456,72 +692,25 @@ private fun WelcomeGuideLanguageStep(walletViewModel: WalletViewModel, onPreviou
 private fun WelcomeGuideCurrencyStep(walletViewModel: WalletViewModel, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
     val currencyCode by walletViewModel.currency.collectAsState()
     val current = AppCurrency.fromCode(currencyCode)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    GuideListStep(
+        icon = Icons.Outlined.MonetizationOn,
+        title = stringResource(R.string.choose_your_currency),
+        body = stringResource(R.string.select_the_currency_youd_like_prices),
+        onPrevious = onPrevious,
+        onNext = onNext,
     ) {
-        Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(56.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.choose_your_currency),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = LocalAppColors.current.textPrimary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.select_the_currency_youd_like_prices),
-            color = LocalAppColors.current.textSecondary,
-            fontSize = 15.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(16.dp))
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-        ) {
-            AppCurrency.entries.forEach { currency ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(LocalAppColors.current.surface)
-                        .clickable { walletViewModel.setCurrency(currency.code) }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        currency.displayName,
-                        color = LocalAppColors.current.textPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (current == currency) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
+        AppCurrency.entries.forEach { currency ->
+            GuideChoiceRow(title = currency.displayName, isSelected = current == currency) {
+                if (current != currency) walletViewModel.setCurrency(currency.code)
             }
         }
-
-        Spacer(Modifier.height(16.dp))
-        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext)
     }
 }
 
 /**
- * How K Uses Kaspa (iOS 824a30bb): the fees, with "5 Kaspa lets you send around 2,500 messages",
- * and on an import's onboarding run, Change Chatting Address (an imported seed may hold its real
- * identity at a nonzero index). The picker takes over the step while open and pops back here on
- * Back or after a switch.
+ * How K Uses Kaspa (iOS 63daa3ed: three short cards in place of one long paragraph, owner 2026-12-10), and on an import's
+ * onboarding run, Change Chatting Address (an imported seed may hold its real identity at a nonzero index). The picker
+ * takes over the step while open and pops back here on Back or after a switch.
  */
 @Composable
 private fun WelcomeGuideFeesStep(
@@ -539,52 +728,80 @@ private fun WelcomeGuideFeesStep(
         )
         return
     }
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    GuideScaffold(
+        icon = Icons.Filled.Hub,
+        title = stringResource(R.string.how_kachat_uses_kaspa),
+        body = stringResource(R.string.tips63_fees_body),
+        onPrevious = onPrevious,
+        onNext = onNext,
     ) {
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(Icons.Default.Language, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(56.dp))
-            Spacer(Modifier.height(20.dp))
-            Text(
-                stringResource(R.string.how_kachat_uses_kaspa),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = LocalAppColors.current.textPrimary,
-                textAlign = TextAlign.Center
+        GuideCards {
+            GuideCard(
+                icon = Icons.AutoMirrored.Filled.Send,
+                title = stringResource(R.string.tips63_fee_tiny_title),
+                caption = stringResource(R.string.tips63_fee_tiny_caption),
             )
-            Spacer(Modifier.height(20.dp))
-            Text(
-                stringResource(R.string.welcome2_fees_body),
-                color = LocalAppColors.current.textSecondary,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center
+            GuideCard(
+                icon = Icons.Filled.Shield,
+                title = stringResource(R.string.tips63_fee_secure_title),
+                caption = stringResource(R.string.tips63_fee_secure_caption),
             )
-            if (canChangeChattingAddress) {
-                Spacer(Modifier.height(12.dp))
-                TextButton(onClick = {
-                    walletViewModel.resetChattingAddressScan()
-                    showChattingAddressPicker = true
-                }) {
-                    Icon(Icons.Outlined.Badge, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.change_chatting_address), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
+            GuideCard(
+                icon = Icons.Filled.Bolt,
+                title = stringResource(R.string.tips63_fee_little_title),
+                caption = stringResource(R.string.tips63_fee_little_caption),
+            )
+        }
+        if (canChangeChattingAddress) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) {
+                        walletViewModel.resetChattingAddressScan()
+                        showChattingAddressPicker = true
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Badge, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.change_chatting_address), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext)
+    }
+}
+
+/** Your Chatting Address (iOS 63daa3ed: two cards here, the other two on [WelcomeGuideStep.ADDRESS_MORE]). */
+@Composable
+private fun WelcomeGuideAddressExplainerStep(chattingAddress: String?, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
+    GuideScaffold(
+        icon = Icons.Filled.Badge,
+        title = stringResource(R.string.welcome_your_chatting_address),
+        body = stringResource(R.string.welcome_chatting_address_phone_number),
+        onPrevious = onPrevious,
+        onNext = onNext,
+    ) {
+        GuideCards {
+            GuideCard(
+                icon = IosSymbols.BubbleLeftAndBubbleRight,
+                title = stringResource(R.string.welcome_how_people_reach_you),
+                address = chattingAddress.orEmpty(),
+                caption = stringResource(R.string.welcome_how_people_reach_you_caption),
+            )
+            // a username makes the address easy to find (iOS 824a30bb)
+            GuideCard(
+                icon = Icons.Filled.AlternateEmail,
+                title = stringResource(R.string.welcome2_get_username),
+                caption = stringResource(R.string.welcome2_get_username_caption),
+            )
+        }
     }
 }
 
 /**
- * Share Your Chatting Address, the guide's last step (iOS 824a30bb `shareAddressStep`): its QR,
- * the address, Share (the system share sheet) and Copy Share Link, as Profile's Share Profile has
- * them (the same link), then Finish.
+ * Share Your Chatting Address, the guide's last step (iOS 824a30bb `shareAddressStep`, restyled 63daa3ed): its QR, the
+ * address, Share (the system share sheet) and Copy Share Link, as Profile's Share Profile has them (the same link), then
+ * Finish. A small hero, so the QR, the address and its buttons fit above the bar.
  */
 @Composable
 private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
@@ -594,58 +811,43 @@ private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> U
     val haptic = com.kachat.app.util.rememberHaptics()
     val address = chattingAddress.orEmpty()
     val shareUrl = remember(address) { if (address.isEmpty()) null else KaChatLink.profileWebUrl(address) }
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val accent = KaspaTeal
+    GuideScaffold(
+        icon = Icons.Outlined.IosShare,
+        heroSize = 64.dp,
+        title = stringResource(R.string.welcome2_share_title),
+        body = stringResource(R.string.welcome2_share_body),
+        nextLabel = stringResource(R.string.finish),
+        onPrevious = onPrevious,
+        onNext = onNext,
     ) {
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(Icons.Outlined.IosShare, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(56.dp))
-            Spacer(Modifier.height(20.dp))
-            Text(
-                stringResource(R.string.welcome2_share_title),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(20.dp))
-            Text(
-                stringResource(R.string.welcome2_share_body),
-                color = colors.textSecondary,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center
-            )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (address.isNotEmpty()) {
-                Spacer(Modifier.height(20.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .shadow(16.dp, RoundedCornerShape(20.dp), clip = false,
+                            ambientColor = GuideGlow.copy(alpha = 0.35f), spotColor = GuideGlow.copy(alpha = 0.35f))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(Color.White)
                         .padding(12.dp)
-                        .size(180.dp),
+                        .size(168.dp),
                 ) {
                     androidx.compose.foundation.Image(
                         painter = rememberQrBitmapPainter(address),
                         contentDescription = stringResource(R.string.qr_code),
-                        modifier = Modifier.size(180.dp),
+                        modifier = Modifier.size(168.dp),
                     )
                 }
-                Spacer(Modifier.height(14.dp))
                 Text(
                     address,
-                    fontSize = 13.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontSize = 15.sp,
+                    fontFamily = FontFamily.Monospace,
                     color = colors.textPrimary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 24.dp)
                 )
             }
             if (shareUrl != null) {
-                Spacer(Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -654,9 +856,9 @@ private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> U
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(KaspaTeal)
-                            .clickable {
+                            .clip(CircleShape)
+                            .background(accent)
+                            .clickable(role = Role.Button) {
                                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(android.content.Intent.EXTRA_TEXT, shareUrl)
@@ -674,9 +876,9 @@ private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> U
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(KaspaTeal.copy(alpha = 0.15f))
-                            .clickable {
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.15f))
+                            .clickable(role = Role.Button) {
                                 clipboardManager.setText(AnnotatedString(shareUrl))
                                 haptic(com.kachat.app.util.IosHaptic.SUCCESS)
                                 IosToasts.show(context.getString(R.string.share_link_copied))
@@ -684,107 +886,12 @@ private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> U
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Link, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Filled.Link, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.copy_share_link), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(stringResource(R.string.copy_share_link), color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(16.dp))
-        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext, nextLabel = stringResource(R.string.finish))
-    }
-}
-
-@Composable
-private fun WelcomeGuideAddressExplainerStep(chattingAddress: String?, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Column(
-        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            stringResource(R.string.welcome_your_chatting_address),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = LocalAppColors.current.textPrimary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(20.dp))
-        Text(
-            stringResource(R.string.welcome_chatting_address_phone_number),
-            fontSize = 15.sp,
-            color = LocalAppColors.current.textSecondary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(20.dp))
-        AddressMockRow(
-            icon = Icons.Filled.Forum,
-            title = stringResource(R.string.welcome_how_people_reach_you),
-            address = chattingAddress.orEmpty(),
-            caption = stringResource(R.string.welcome_how_people_reach_you_caption)
-        )
-        Spacer(Modifier.height(12.dp))
-        // a username makes the address easy to find (iOS 824a30bb)
-        AddressMockRow(
-            icon = Icons.Filled.AlternateEmail,
-            title = stringResource(R.string.welcome2_get_username),
-            address = "",
-            caption = stringResource(R.string.welcome2_get_username_caption)
-        )
-        Spacer(Modifier.height(12.dp))
-        AddressMockRow(
-            icon = Icons.AutoMirrored.Filled.Send,
-            title = stringResource(R.string.welcome_paying_for_messages),
-            address = "",
-            caption = stringResource(R.string.welcome_paying_for_messages_caption)
-        )
-        Spacer(Modifier.height(12.dp))
-        AddressMockRow(
-            icon = Icons.Filled.Visibility,
-            title = stringResource(R.string.welcome_what_others_can_see),
-            address = "",
-            caption = stringResource(R.string.shell54_what_others_can_see_caption)
-        )
-    }
-        Spacer(Modifier.height(16.dp))
-        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext)
-    }
-}
-
-@Composable
-private fun AddressMockRow(icon: ImageVector, title: String, address: String, caption: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(LocalAppColors.current.surface)
-            .padding(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = KaspaTeal,
-            modifier = Modifier.width(28.dp).height(22.dp)
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, color = LocalAppColors.current.textPrimary, fontSize = 15.sp)
-            if (address.isNotEmpty()) {
-                MiddleEllipsisText(
-                    address,
-                    color = LocalAppColors.current.textSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(caption, color = LocalAppColors.current.textSecondary, fontSize = 12.sp)
         }
     }
 }

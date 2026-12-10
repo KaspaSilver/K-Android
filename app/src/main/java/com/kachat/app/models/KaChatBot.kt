@@ -31,6 +31,13 @@ data class KaChatBot(
             else -> null
         }
 
+    /** What Share copies (iOS 63daa3ed `shareURL`, owner 2026-12-10): the bot's profile link,
+     *  `https://share.kdigitalfreedom.app/u/<address>`, the same builder anyone's profile Share uses.
+     *  K draws it as the bot's card in chats and posts and opens the bot's chat from it; the site
+     *  shows its profile page. Null for a bot with no address yet. */
+    val shareUrl: String?
+        get() = address.trim().takeIf { it.isNotEmpty() }?.let { com.kachat.app.ui.screens.KaChatLink.profileWebUrl(it) }
+
     companion object {
         /** Every bot, in the order Chats shows the ones never written to (iOS 82ab31d, 7dd508a;
          *  the mainnet addresses from 64ce0c7). */

@@ -118,7 +118,11 @@ fun KaspaLogoIcon(size: Dp = 34.dp) {
  *  very dark green, its bar and edges too. */
 internal val QrScreenDarkBackground = Color(0xFF151913)
 
-fun qrScreenBackground(): Color = QrScreenDarkBackground
+/** [QrScreenDarkBackground] in dark mode; light mode keeps the system's white (iOS 63daa3ed
+ *  `.systemBackground`). For every full-screen QR, its bar and edges too. */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+fun qrScreenBackground(): Color = if (LocalAppColors.current.isDark) QrScreenDarkBackground else Color.White
 
 /**
  * [AddressReceiveView] lays out on one screen, no scrolling (iOS 5d9bb760 `\.receiveFitsScreen`,

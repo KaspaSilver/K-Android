@@ -28,9 +28,9 @@ class DockLayoutTest {
     }
 
     @Test
-    fun `Portfolio and Cold Storage live on Wallet, Contacts on Chats, Settings on Profile`() {
+    fun `Portfolio, Cold Storage and Covenants live on Wallet, Contacts on Chats, Settings on Profile`() {
         val (dock, hub) = DockLayout.arrangement(emptyList())
-        assertEquals(setOf(AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.ADDRESS_BOOK, AppTab.SETTINGS), AppTab.INSIDE_TABS.keys)
+        assertEquals(setOf(AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.COVENANTS, AppTab.ADDRESS_BOOK, AppTab.SETTINGS), AppTab.INSIDE_TABS.keys)
         for ((tab, home) in AppTab.INSIDE_TABS) {
             assertTrue(tab !in dock && tab !in hub)
             assertEquals(home, tab.home)

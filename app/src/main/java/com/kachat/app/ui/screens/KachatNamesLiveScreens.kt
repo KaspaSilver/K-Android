@@ -973,6 +973,8 @@ private fun KachatLiveForm(
     /** Held by the caller when the form steps away and comes back (a review shown in its place)
      *  and has to come back where it was, as under an iOS sheet. */
     scrollState: androidx.compose.foundation.ScrollState = rememberScrollState(),
+    /** The bar's top-right button while the form isn't finished (Edit KaChat Profile's Save, iOS 22ddf6e1). */
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onClose)
@@ -991,6 +993,7 @@ private fun KachatLiveForm(
                 },
                 actions = {
                     if (finished) SheetBarButton(stringResource(R.string.done), onClick = onClose, modifier = Modifier.padding(end = 12.dp))
+                    else trailing?.invoke()
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = colors.background)
             )
@@ -5508,7 +5511,17 @@ fun KachatLiveProfileEditorScreen(
     @Composable
     fun invalidHandleNote() = FormFooter(stringResource(R.string.kn_handle_bad), colors.danger)
 
-    KachatLiveForm(title = stringResource(R.string.edit_kachat_profile), onClose = onBack, scrollState = formScroll) {
+    KachatLiveForm(
+        title = stringResource(R.string.edit_kachat_profile), onClose = onBack, scrollState = formScroll,
+        // Save sits top right (owner 2026-12-09, iOS 22ddf6e1); it was a row under Links.
+        // Saves on every network: a profile is a self-send, with no registry behind it (iOS d36fc42).
+        trailing = {
+            SheetBarButton(
+                stringResource(R.string.save), onClick = { showSave = true }, modifier = Modifier.padding(end = 12.dp),
+                enabled = loaded && !blocked && KachatNamesService.profilesEnabled, emphasized = true,
+            )
+        },
+    ) {
         // First, and called Username (owner's call, iOS 518fdc8c, 2026-11-23).
         FormSection(header = stringResource(R.string.nc_username)) {
             // The primary name needs the registry: until it launches on this network (mainnet)
@@ -5566,17 +5579,18 @@ fun KachatLiveProfileEditorScreen(
         }
         FormSection(
             header = stringResource(R.string.kn_links),
-            footer = if (badLinktree) ({ FormFooter(stringResource(R.string.kn_linktree_username_bad), colors.danger) }) else null
+            footer = if (badLinktree || hasUncheckedLinks) ({
+                Column {
+                    if (badLinktree) FormFooter(stringResource(R.string.kn_linktree_username_bad), colors.danger)
+                    if (hasUncheckedLinks) FormFooter(stringResource(R.string.kn_save_unchecked_links))
+                }
+            }) else null
         ) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("linktr.ee/", color = colors.textSecondary)
                 com.kachat.app.ui.theme.IosPlainTextField(linktree, { linktree = it }, stringResource(R.string.kn_username), Modifier.weight(1f), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrect = false, keyboardType = KeyboardType.Uri))
                 if (linktree.isNotEmpty()) FormClearButton { linktree = "" }
             }
-        }
-        // Saves on every network: a profile is a self-send, with no registry behind it (iOS d36fc42).
-        FormSection(footer = if (hasUncheckedLinks) ({ FormFooter(stringResource(R.string.kn_save_unchecked_links)) }) else null) {
-            FormButtonRow(stringResource(R.string.kn_save_profile), enabled = loaded && !blocked && KachatNamesService.profilesEnabled) { showSave = true }
         }
         FormSection {
             // Same gate as saving: a clear IS a save, of the empty record.

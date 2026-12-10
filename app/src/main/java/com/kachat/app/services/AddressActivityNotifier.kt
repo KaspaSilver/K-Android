@@ -824,8 +824,10 @@ class AddressActivityNotifier @Inject constructor(
         // The chatting address: the payment sync may have bannered this payment already.
         // One notice per transaction (iOS 428a797b `InAppBanner.claim`): the payment sync, or this
         // transaction's Received push (`address_activity`, same tx_id) already showing, means none.
-        // in the app's language (iOS audit 2026-11-27 M10)
-        val title = notice(com.kachat.app.R.string.notice_received, "${com.kachat.app.repository.ChatRepository.formatKas(totalSompi)} ${KaspaUnit.symbol}")
+        // in the app's language (iOS audit 2026-11-27 M10). "Received 50 KAS on kaspa:qq…" (iOS 63daa3ed, owner
+        // 2026-12-10): the address it landed on, nothing under it - no "Chatting address" label, which read like where it
+        // came from.
+        val title = notice(com.kachat.app.R.string.recv63_received_on, "${com.kachat.app.repository.ChatRepository.formatKas(totalSompi)} ${KaspaUnit.symbol}", shortAddress(address))
         val pushShowing = notificationHelper.isReceivedPushShowing(dedupeKey, totalSompi)
         // A Cold Storage address has no history sheet of its own here: the tap opens Wallet (iOS
         // 428a797b).
@@ -835,7 +837,7 @@ class AddressActivityNotifier @Inject constructor(
         if (banner && !notificationHelper.pushArrived(dedupeKey) && notificationHelper.claimForBanner(dedupeKey) && !pushShowing) {
             notificationHelper.showAddressActivity(
                 title = title,
-                text = describe(address),
+                text = "",
                 dedupeKey = dedupeKey,
                 kind = kindOf(address),
                 // One address per notification here (each receipt is posted per address), so the
@@ -845,7 +847,7 @@ class AddressActivityNotifier @Inject constructor(
         }
         // Also list it in the Profile notifications bell; the row opens the same address's
         // History (iOS 95e2cba).
-        notificationCenter.record("wallet-$dedupeKey", "wallet", title, describe(address), happenedAtMs ?: System.currentTimeMillis(), address.takeIf { opensAddress })
+        notificationCenter.record("wallet-$dedupeKey", "wallet", title, "", happenedAtMs ?: System.currentTimeMillis(), address.takeIf { opensAddress })
         Log.i(TAG, "Notified external receive $dedupeKey")
     }
 
@@ -860,7 +862,8 @@ class AddressActivityNotifier @Inject constructor(
         // catch-up's fallback when it can't find the transaction, so when the Kaspa came is
         // unknown and it may be long ago (owner, 2026-11-25: no ping for the past; iOS 961fc05a).
         // the bell's row opens the same address's History (iOS 95e2cba)
-        notificationCenter.record("wallet-$dedupeKey", "wallet", notice(com.kachat.app.R.string.notice_balance_increased, "${com.kachat.app.repository.ChatRepository.formatKas(delta)} ${KaspaUnit.symbol}"), describe(address), System.currentTimeMillis(), address.takeIf { opensAddress })
+        // "Balance increased by 50 KAS on kaspa:qq…" (iOS 63daa3ed): the address in the title, nothing under it
+        notificationCenter.record("wallet-$dedupeKey", "wallet", notice(com.kachat.app.R.string.recv63_balance_increased_on, "${com.kachat.app.repository.ChatRepository.formatKas(delta)} ${KaspaUnit.symbol}", shortAddress(address)), "", System.currentTimeMillis(), address.takeIf { opensAddress })
     }
 
     /** Which wallet screen the notification's tap should open - mirrors iOS's `kindKey(for:)`,
@@ -874,13 +877,6 @@ class AddressActivityNotifier @Inject constructor(
     /** A notice's text in the app's language (Settings > Language), as iOS `AppLocalization`. */
     private fun notice(res: Int, vararg args: Any): String =
         runCatching { com.kachat.app.util.tr(res, *args) }.getOrElse { context.stringOrFormat(res, *args) }
-
-    private fun describe(address: String): String {
-        if (address == walletAddressOrNull()) return notice(com.kachat.app.R.string.notice_chatting_address, shortAddress(address))
-        // e.g. "Cold storage address kaspa:qq... (Savings)" (iOS)
-        coldLabelByAddress[address]?.let { return notice(com.kachat.app.R.string.notice_cold_storage_address, shortAddress(address), it) }
-        return notice(com.kachat.app.R.string.notice_spending_address, shortAddress(address))
-    }
 
     // --- Persistence (per wallet) -----------------------------------------------------
 
