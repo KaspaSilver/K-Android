@@ -438,6 +438,168 @@ object IosSymbols {
         }
     }
 
+    // The Welcome Guide's symbols (iOS 63daa3ed `WelcomeGuideView`): original drawings of the same objects iOS shows there,
+    // in its bold weight (heavier lines than the settings symbols above), so they read at the guide's sizes on its teal
+    // discs. Apple's symbol artwork stays on Apple's platforms.
+
+    /** "globe" (the guide's language step): a ring with a meridian ellipse, the axis, the equator and two parallels. */
+    val Globe: ImageVector by lazy {
+        lineSymbol("Globe", 1f) {
+            line("M21,12A9,9 0 1 1 3,12A9,9 0 1 1 21,12Z", 1.8f)
+            line("M12,3C9.3,5.5 8.0,8.6 8.0,12C8.0,15.4 9.3,18.5 12,21C14.7,18.5 16.0,15.4 16.0,12C16.0,8.6 14.7,5.5 12,3Z", 1.6f)
+            line("M12,3.2V20.8M3.2,12H20.8", 1.6f)
+            line("M4.9,7.4Q12,9.2 19.1,7.4M4.9,16.6Q12,14.8 19.1,16.6", 1.6f)
+        }
+    }
+
+    /** "network" (the guide's How K Uses Kaspa): a sphere drawn as a net, its meridians and parallels all curved. */
+    val Network: ImageVector by lazy {
+        lineSymbol("Network", 1f) {
+            line("M21,12A9,9 0 1 1 3,12A9,9 0 1 1 21,12Z", 1.8f)
+            // two meridians bowing out from the poles, and the middle one
+            line("M12,3C7.6,6.6 7.6,17.4 12,21M12,3C16.4,6.6 16.4,17.4 12,21M12,3.2V20.8", 1.6f)
+            // three parallels seen from a little above, so they bow down
+            line("M4.2,8.2C9.0,10.6 15.0,10.6 19.8,8.2M3.1,13.2C8.8,15.6 15.2,15.6 20.9,13.2M6.4,18.6C10.0,19.8 14.0,19.8 17.6,18.6", 1.6f)
+        }
+    }
+
+    /** "dollarsign.circle" (the guide's currency step): a ring with a dollar sign. */
+    val DollarsignCircle: ImageVector by lazy {
+        lineSymbol("DollarsignCircle", 1f) {
+            line("M21,12A9,9 0 1 1 3,12A9,9 0 1 1 21,12Z", 1.8f)
+            line(
+                "M14.7,9.4C14.4,8.2 13.4,7.6 12.0,7.6C10.4,7.6 9.3,8.4 9.3,9.7C9.3,12.4 14.8,11.4 14.8,14.4" +
+                    "C14.8,15.7 13.6,16.5 12.0,16.5C10.5,16.5 9.4,15.8 9.1,14.6",
+                1.8f,
+            )
+            line("M12,5.6V7.6M12,16.5V18.4", 1.8f)
+        }
+    }
+
+    /** "paperplane.fill" (Messages Cost a Tiny Fee): a solid paper plane flying up to the right, the crease from its tip
+     *  to the fold left open. */
+    val PaperplaneFill: ImageVector by lazy {
+        lineSymbol("PaperplaneFill", 1f) {
+            // the near wing, the crease's left side
+            solid(androidx.compose.ui.graphics.vector.PathBuilder().apply {
+                roundedPolygon(listOf(Triple(21.0f, 3.0f, 0.5f), Triple(2.6f, 10.6f, 1.0f), Triple(9.55f, 13.55f, 0.3f)))
+            }.nodes)
+            // the far wing and the keel, its right side
+            solid(androidx.compose.ui.graphics.vector.PathBuilder().apply {
+                roundedPolygon(listOf(Triple(21.0f, 3.0f, 0.5f), Triple(10.45f, 14.45f, 0.3f), Triple(13.4f, 21.4f, 1.0f)))
+            }.nodes)
+        }
+    }
+
+    /** "shield.lefthalf.filled" (Fees Secure the Network): a shield outline, its left half solid. */
+    val ShieldLefthalfFilled: ImageVector by lazy {
+        val shield = "M12,2.7L18.9,5.3Q19.7,5.6 19.7,6.4L19.7,11.2C19.7,16.0 16.5,19.5 12,21.3" +
+            "C7.5,19.5 4.3,16.0 4.3,11.2L4.3,6.4Q4.3,5.6 5.1,5.3Z"
+        lineSymbol("ShieldLefthalfFilled", 1f) {
+            line(shield, 1.8f)
+            clipped("M0,0H12V24H0Z") { solid(shield) }
+        }
+    }
+
+    /** "person.text.rectangle.fill" (the guide's Your Chatting Address): a solid card, a person cut out at its left and
+     *  lines of text at its right. */
+    val PersonTextRectangleFill: ImageVector by lazy {
+        lineSymbol("PersonTextRectangleFill", 1f) {
+            solid(androidx.compose.ui.graphics.vector.PathBuilder().apply {
+                roundRect(1.8f, 4.4f, 22.2f, 19.6f, 2.8f, clockwise = true)
+                personOnCard()
+                textLinesOnCard()
+            }.nodes, evenOdd = true)
+        }
+    }
+
+    /** "person.text.rectangle" (Change Chatting Address): the card's outline, the person and the lines solid inside it. */
+    val PersonTextRectangle: ImageVector by lazy {
+        lineSymbol("PersonTextRectangle", 1f) {
+            line(androidx.compose.ui.graphics.vector.PathBuilder().apply {
+                roundRect(2.6f, 5.2f, 21.4f, 18.8f, 2.4f, clockwise = true)
+            }.nodes, 1.6f)
+            solid(androidx.compose.ui.graphics.vector.PathBuilder().apply {
+                personOnCard()
+                textLinesOnCard()
+            }.nodes)
+        }
+    }
+
+    /** The person on [PersonTextRectangleFill]'s card: a round head and the shoulders under it. */
+    private fun androidx.compose.ui.graphics.vector.PathBuilder.personOnCard() {
+        circle(7.9f, 9.9f, 2.05f)
+        moveTo(4.4f, 15.9f)
+        curveTo(4.6f, 13.9f, 6.0f, 12.9f, 7.9f, 12.9f)
+        curveTo(9.8f, 12.9f, 11.2f, 13.9f, 11.4f, 15.9f)
+        quadTo(11.45f, 16.5f, 10.85f, 16.5f)
+        lineTo(4.95f, 16.5f)
+        quadTo(4.35f, 16.5f, 4.4f, 15.9f)
+        close()
+    }
+
+    /** Its three lines of text, the last shorter. */
+    private fun androidx.compose.ui.graphics.vector.PathBuilder.textLinesOnCard() {
+        roundRect(13.4f, 8.6f, 19.4f, 10.2f, 0.8f, clockwise = true)
+        roundRect(13.4f, 11.2f, 19.4f, 12.8f, 0.8f, clockwise = true)
+        roundRect(13.4f, 13.8f, 17.2f, 15.4f, 0.8f, clockwise = true)
+    }
+
+    /** "bubble.left.and.bubble.right.fill" (How People Reach You): [BubbleLeftAndBubbleRight] solid, the back bubble cut
+     *  back from the front one so the two stay apart. */
+    val BubbleLeftAndBubbleRightFill: ImageVector by lazy {
+        lineSymbol("BubbleLeftAndBubbleRightFill", 0.97f) {
+            // the back bubble, up to a gap round the front one's corner
+            solid(
+                "M3.63,3.22L14.75,3.22A2.9,2.9 0 0 1 17.65,6.12L12.28,6.12A3.98,3.98 0 0 0 8.3,10.1L8.3,15.8" +
+                    "L4.88,19.3L4.88,15.8L3.63,15.8A2.9,2.9 0 0 1 0.73,12.9L0.73,6.12A2.9,2.9 0 0 1 3.63,3.22Z",
+            )
+            solid(
+                "M12.28,7.4L20.55,7.4A2.7,2.7 0 0 1 23.25,10.1L23.25,15.08A2.7,2.7 0 0 1 20.55,17.78L19.49,17.78" +
+                    "L19.45,20.75L15.3,17.78L12.28,17.78A2.7,2.7 0 0 1 9.58,15.08L9.58,10.1A2.7,2.7 0 0 1 12.28,7.4Z",
+            )
+        }
+    }
+
+    /** "square.and.arrow.up" (the guide's Share): [SquareAndArrowDown]'s tray, an arrow rising out of it. */
+    val SquareAndArrowUp: ImageVector by lazy {
+        lineSymbol("SquareAndArrowUp", 1.1f) {
+            line(
+                "M9.75,9.0L7.65,9.0A2.4,2.4 0 0 0 5.25,11.4L5.25,18.58A2.4,2.4 0 0 0 7.65,20.98L16.35,20.98" +
+                    "A2.4,2.4 0 0 0 18.75,18.58L18.75,11.4A2.4,2.4 0 0 0 16.35,9.0L14.25,9.0",
+                1.5f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Butt,
+            )
+            line("M12,14.6L12,3.4M9.25,6.15L12,3.4L14.75,6.15", 1.5f)
+        }
+    }
+
+    /** "link" (Copy Share Link): two chain links lying up to the right, each running through the other. */
+    val Link: ImageVector by lazy {
+        lineSymbol("Link", 1f) {
+            line(androidx.compose.ui.graphics.vector.PathBuilder().apply { capsule(8.75f, 15.25f, 3.1f, 3.2f) }.nodes, 1.9f)
+            line(androidx.compose.ui.graphics.vector.PathBuilder().apply { capsule(15.25f, 8.75f, 3.1f, 3.2f) }.nodes, 1.9f)
+        }
+    }
+
+    /** A capsule about ([cx], [cy]) lying up to the right at 45 degrees: its end circles [half] from the middle, [r] round. */
+    private fun androidx.compose.ui.graphics.vector.PathBuilder.capsule(cx: Float, cy: Float, half: Float, r: Float) {
+        val d = 0.70710677f
+        // along it (up to the right) and across it
+        val ax = d; val ay = -d
+        val nx = d; val ny = d
+        val p1x = cx - ax * half; val p1y = cy - ay * half
+        val p2x = cx + ax * half; val p2y = cy + ay * half
+        moveTo(p1x + nx * r, p1y + ny * r)
+        lineTo(p2x + nx * r, p2y + ny * r)
+        arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = p2x + ax * r, y1 = p2y + ay * r)
+        arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = p2x - nx * r, y1 = p2y - ny * r)
+        lineTo(p1x - nx * r, p1y - ny * r)
+        arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = p1x - ax * r, y1 = p1y - ay * r)
+        arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = p1x + nx * r, y1 = p1y + ny * r)
+        close()
+    }
+
     /** What a [lineSymbol] is drawn with: round-ended lines, solid shapes and clipped parts, all in black (the icon's
      *  tint colours them). */
     private class SymbolDrawing(private val builder: ImageVector.Builder) {
@@ -464,6 +626,14 @@ object IosSymbols {
 
         fun solid(pathData: String) {
             builder.addPath(pathData = addPathNodes(pathData), fill = black)
+        }
+
+        /** A filled shape; [evenOdd]: where its contours overlap is a hole (cut-outs drawn inside it). */
+        fun solid(nodes: List<androidx.compose.ui.graphics.vector.PathNode>, evenOdd: Boolean = false) {
+            builder.addPath(
+                pathData = nodes, fill = black,
+                pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero,
+            )
         }
 
         fun clipped(clipPathData: String, draw: SymbolDrawing.() -> Unit) {

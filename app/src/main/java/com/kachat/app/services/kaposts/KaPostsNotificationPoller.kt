@@ -80,6 +80,10 @@ class KaPostsNotificationPoller @Inject constructor(
     }
 
     private fun lastSeenKey(address: String) = longPreferencesKey("kaposts_notifs_last_seen_$address")
+    /** The ids of the notifications polls have already read, newest last (iOS 1c54aa68, audit 2026-12-10-3 L9). */
+    private fun seenIdsKey(address: String) = androidx.datastore.preferences.core.stringPreferencesKey("kaposts_notifs_last_seen_${address}_ids")
+    /** The cursor the id list was last written against: trusted only while they match (iOS audit 2026-12-10-5 L2). */
+    private fun seenIdsCursorKey(address: String) = longPreferencesKey("kaposts_notifs_last_seen_${address}_ids_cursor")
 
     /**
      * The open-conversation rule for KaPosts: while the Notifications list is on screen the
@@ -174,7 +178,12 @@ class KaPostsNotificationPoller @Inject constructor(
     /** Delete Account: the last notification already surfaced for [address] (iOS 428a797b
      *  `kaposts_notifications_last_seen_<wallet>` in `removeLocalData`). */
     suspend fun removeAllData(address: String) {
-        dataStore.edit { it.remove(lastSeenKey(address)) }
+        dataStore.edit {
+            it.remove(lastSeenKey(address))
+            // and the id list and its stamp (iOS 1c54aa68 `removeSeenState`)
+            it.remove(seenIdsKey(address))
+            it.remove(seenIdsCursorKey(address))
+        }
     }
 
     /** Called when the app leaves the foreground — background KaPosts pings are push's job. */
@@ -194,7 +203,12 @@ class KaPostsNotificationPoller @Inject constructor(
         if (upTo <= 0L) return
         dataStore.edit { prefs ->
             val key = lastSeenKey(address)
-            if ((prefs[key] ?: 0L) < upTo) prefs[key] = upTo
+            val current = prefs[key] ?: 0L
+            if (current < upTo) {
+                prefs[key] = upTo
+                // the id list still matches the cursor this moved (iOS 1c54aa68)
+                if (prefs[seenIdsCursorKey(address)] == current) prefs[seenIdsCursorKey(address)] = upTo
+            }
         }
     }
 
@@ -234,14 +248,38 @@ class KaPostsNotificationPoller @Inject constructor(
         // the old one, and counting them now would add them to the new account's bell (iOS 369794e).
         if ((try { walletManager.getAddress() } catch (_: Exception) { null }) != address) return
         val newest = notifications.maxOfOrNull { it.timestamp } ?: return
+        // Every id read this time joins the seen list (newest 500), whatever is counted below (iOS 1c54aa68).
+        val idsKey = seenIdsKey(address)
+        val stampKey = seenIdsCursorKey(address)
+        val stored = dataStore.data.first()
+        val savedIds = stored[idsKey]?.let(KaPostsSeenIds::decode)
+        val nextIds = KaPostsSeenIds.encode(KaPostsSeenIds.remember(savedIds, notifications.map { it.id as String? }))
         if (lastSeen == null) {
             // First run for this wallet: baseline silently instead of replaying history.
-            dataStore.edit { it[key] = newest }
+            dataStore.edit {
+                it[key] = newest
+                it[stampKey] = newest
+                it[idsKey] = nextIds
+            }
             return
         }
-        // one row per action: a reply the indexer also lists as a mention pings once, as the reply (iOS 5372bdbf)
-        val freshAll = KaPostsService.oneRowPerAction(notifications).filter { it.timestamp > lastSeen }
-        dataStore.edit { it[key] = maxOf(newest, lastSeen) }
+        // Trusted only when written against this very cursor: else the cursor alone, this once (iOS audit 2026-12-10-5 L2).
+        val trustedIds = if (stored[stampKey] == lastSeen) savedIds?.toSet() else null
+        // one row per action: a reply the indexer also lists as a mention pings once, as the reply (iOS 5372bdbf); a
+        // late-listed action under the cursor, within the banner window, whose id no poll has read counts too (iOS
+        // 1c54aa68, audit 2026-12-10-3 L9)
+        val freshAll = KaPostsService.oneRowPerAction(notifications).filter {
+            KaPostsSeenIds.isUnseen(
+                timestampMs = milliseconds(it.timestamp), isNewer = it.timestamp > lastSeen, id = it.id,
+                seenIds = trustedIds, lateFloorMs = milliseconds(lastSeen) - BANNER_MAX_AGE_MS,
+            )
+        }
+        dataStore.edit {
+            val cursor = maxOf(newest, lastSeen)
+            it[key] = cursor
+            it[stampKey] = cursor
+            it[idsKey] = nextIds
+        }
         // Muted and blocked accounts are gone from every KaPosts surface, the bell count and the
         // shade included (iOS drops them from both the unseen ingest and the banner path).
         val hidden = settingsRepository.kapostsMuted(address).first() + settingsRepository.kapostsBlocked(address).first()
@@ -382,4 +420,36 @@ class KaPostsNotificationPoller @Inject constructor(
 
     private fun notice(res: Int, vararg args: Any): String =
         runCatching { com.kachat.app.util.tr(res, *args) }.getOrElse { appContext.stringOrFormat(res, *args) }
+}
+
+/**
+ * The notifications polls have already read, by id (iOS 1c54aa68 `KaPostsNotificationService`, audit 2026-12-10-3 L9):
+ * the timestamp cursor alone never counted an action the indexer listed late, under a newer one already seen. Pure.
+ */
+internal object KaPostsSeenIds {
+    const val MAX = 500
+
+    /** [saved] with every new id of [read] after it, the newest [MAX] kept. */
+    fun remember(saved: List<String>?, read: List<String?>): List<String> {
+        val ids = ArrayList(saved.orEmpty())
+        val known = HashSet(ids)
+        // an id the indexer left out (null from JSON) is skipped
+        for (id in read) if (!id.isNullOrEmpty() && known.add(id)) ids.add(id)
+        return if (ids.size > MAX) ids.subList(ids.size - MAX, ids.size).toList() else ids
+    }
+
+    /**
+     * Newer than the cursor ([isNewer]) and not read before, or a late-listed action under it, within the banner window
+     * ([lateFloorMs]), whose id no poll has read. With no trusted id list ([seenIds] null), the cursor alone, so nothing
+     * counts twice.
+     */
+    fun isUnseen(timestampMs: Long, isNewer: Boolean, id: String?, seenIds: Set<String>?, lateFloorMs: Long): Boolean {
+        if (isNewer) return seenIds == null || id == null || id !in seenIds
+        if (seenIds == null || id.isNullOrEmpty() || id in seenIds) return false
+        return timestampMs >= lateFloorMs
+    }
+
+    fun encode(ids: List<String>): String = ids.joinToString("\n")
+
+    fun decode(raw: String): List<String> = raw.split('\n').filter { it.isNotEmpty() }
 }

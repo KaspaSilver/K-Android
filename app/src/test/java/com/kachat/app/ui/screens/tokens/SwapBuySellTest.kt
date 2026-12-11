@@ -17,9 +17,10 @@ class SwapBuySellTest {
     // Buy opens
 
     @Test
-    fun `Buy offers crypto or debit card on mainnet, goes straight to crypto on testnet`() {
+    fun `Buy offers crypto or debit card on mainnet, and on testnet the sheet that says buying is mainnet only`() {
         assertEquals(BuyOpening.CHOOSER, buyOpening(isTestnet = false))
-        assertEquals(BuyOpening.CRYPTO, buyOpening(isTestnet = true))
+        // never straight to ChangeNOW's coin list off mainnet (iOS 1c54aa68, audit 2026-12-10-5 M2)
+        assertEquals(BuyOpening.CHOOSER, buyOpening(isTestnet = true))
         assertTrue(DebitCardBuyOffer.isOffered(isTestnet = false))
         assertFalse(DebitCardBuyOffer.isOffered(isTestnet = true))
     }
@@ -30,9 +31,10 @@ class SwapBuySellTest {
         assertTrue(mainnet.showSheet)
         assertNull(mainnet.swapStart)
         assertTrue(mainnet.isOpen)
+        // off mainnet the sheet that says buying is mainnet only, never ChangeNOW's coin list (iOS 1c54aa68, audit 2026-12-10-5 M2)
         val testnet = BuyKaspaFlowState().apply { open(isTestnet = true) }
-        assertFalse(testnet.showSheet)
-        assertEquals(SwapStart.BUY, testnet.swapStart)
+        assertTrue(testnet.showSheet)
+        assertNull(testnet.swapStart)
         assertFalse(BuyKaspaFlowState().isOpen)
     }
 

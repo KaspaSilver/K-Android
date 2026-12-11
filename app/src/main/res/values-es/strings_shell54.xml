@@ -4,7 +4,6 @@
     <string name="shell54_usernames">Nombres de usuario</string>
     <string name="shell54_tipping_footer">Lo que envía Propina, en una publicación y en un chat.</string>
     <string name="shell54_chatting_picker_intro">Si estas palabras ya guardan tu identidad en otra dirección - un nombre .kachat o un saldo de chat con fondos -, elígela aquí. Solo se muestran direcciones con saldo o nombres.</string>
-    <string name="shell54_what_others_can_see_caption">Cualquiera puede ver esta dirección y su saldo en la red Kaspa, pero no puede leer tus mensajes. Úsala solo para chatear y para nombres de usuario.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... o nombre de usuario</string>
     <string name="shell54_looking_up_username">Buscando nombre de usuario...</string>
     <string name="shell54_portfolio_add_address_footer">Introduce una dirección de Kaspa o un nombre de usuario como @name. Cada transacción recibida en esta dirección se convierte en una compra y cada enviada en una venta, al precio histórico de KAS de ese día. Si vuelves a añadir la misma dirección más tarde, solo se importan las transacciones nuevas desde la última importación.</string>

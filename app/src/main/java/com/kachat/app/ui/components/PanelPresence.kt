@@ -29,6 +29,9 @@ object PanelPresence {
         if (holder?.get() === who) holder = null
     }
 
+    /** A panel menu or question is up somewhere (the starter tips wait for it, iOS 1c54aa68, audit 2026-12-10 L1). */
+    val isAnyUp: Boolean get() = holder?.get()?.isPanelUp == true
+
     /** For tests. */
     internal fun reset() {
         holder = null

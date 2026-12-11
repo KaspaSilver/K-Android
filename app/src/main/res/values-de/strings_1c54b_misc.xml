@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Richte auf diesem Telefon eine Bildschirmsperre ein (Einstellungen &gt; Sicherheit), um dich mit Biometrie für die Kontoanmeldung anzumelden, oder schalte sie unter App-Einstellungen &gt; Sicherheit aus.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">Du trittst dieser Gruppe nicht bei. Deine Antwort geht als kleine verschlüsselte Transaktion raus.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">Portfolio konnte seine gespeicherten Einträge nicht lesen, deine Änderung ist daher noch nicht gespeichert. Entsperre dein Telefon und versuche es erneut.</string>
+</resources>

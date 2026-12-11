@@ -199,20 +199,11 @@ fun WalletScreen(
     // b4ca4a7b `takeGiftsRoute`, `takeGiftRequestRoute`). The same way: the shell has closed what was pushed here, and what
     // this screen shows itself makes room (audit 2026-12-05-2 L9 `clearPushed`).
     // Kaspa Gifts' route is the shell's since iOS 7d3fc478 (audit 2026-12-07-2 L14): it opens inside Kaspa Hub > Covenants.
+    // Gift Requests is Profile's Referral Link, never pushed on Wallet: a route to them left here is only dropped (iOS
+    // 1c54aa68, audit 2026-12-10-4 L6; the shell opens Profile for an old bell row)
     val pendingGiftRequests by com.kachat.app.services.covenants.GiftRequestRoute.pending.collectAsState()
     LaunchedEffect(pendingGiftRequests) {
-        if (!pendingGiftRequests) return@LaunchedEffect
-        delay(400L)
-        val wasPushed = showNotifications || openToken != null
-        showNotifications = false
-        openToken = null
-        if (wasPushed) delay(500L)
-        // nothing waits after this: taking the route ends this effect
-        val gifts = false
-        val requests = com.kachat.app.services.covenants.GiftRequestRoute.pending.compareAndSet(true, false)
-        for (route in WalletRoutes.giftRoutesToOpen(gifts = gifts, requests = requests)) {
-            navController.navigate(route) { launchSingleTop = true }
-        }
+        if (pendingGiftRequests) com.kachat.app.services.covenants.GiftRequestRoute.pending.value = false
     }
 
     // Pull to refresh (iOS 5b7c772c `scanAndRefresh`, audit #18): the balances are read first and
@@ -696,7 +687,9 @@ private fun SwapStartSheet(onDismiss: () -> Unit) {
                         subtitle = stringResource(R.string.wallet_swap_kusdt_sub),
                         onClick = { start = SwapStart.SWAP_KUSDT },
                     )
-                    ActionSheetRow(
+                    // ChangeNOW is mainnet only: on testnet its payout and refund would be kaspatest: addresses, and real
+                    // coins could be paid in (iOS 1c54aa68, audit 2026-12-10-5 M2)
+                    if (!com.kachat.app.util.KaspaNetwork.isTestnet) ActionSheetRow(
                         icon = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
                         title = stringResource(R.string.wallet_swap_other),
                         subtitle = stringResource(R.string.wallet_swap_other_sub),

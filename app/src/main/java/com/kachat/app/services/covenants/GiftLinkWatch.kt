@@ -216,6 +216,8 @@ class GiftLinkWatch @Inject constructor(
      * (under 3 minutes old) and its push didn't already show it. [kind]: [GIFT] or [INVITE]; [sompi] only for a gift.
      */
     fun announceOpened(kind: String, txId: String, opener: String?, sompi: Long?, atMs: Long, owner: String? = null) {
+        // a gift or invite this phone took back is never "opened" (iOS 7aea37ee, found testing 2026-12-10)
+        if (wasTakenBackHere(context, txId)) return
         // a spend not yet in a block reads 0 from the REST API: now, never Dec 31, 1969 (iOS 68c27b0d, owner 2026-12-07)
         val at = GiftRequestChat.datedOrNow(atMs)
         scope.launch { announceNow(kind, txId, opener, sompi, at, owner) }
@@ -410,6 +412,13 @@ class GiftLinkWatch @Inject constructor(
          *  account's), or paid into the shared invite pot ([paid] its outputs). Never "opened". */
         fun sentBackOrToPot(context: Context, txId: String?, paid: List<Pair<String, Long>>): Boolean =
             GiftLinkWatchRules.sentBackOrToPot(readTakenBack(context), txId, paid, readInvitePot(context))
+
+        /** Whether this phone took a gift back with that spend ([noteTakenBack]): never news, never "opened" (iOS 7aea37ee
+         *  `wasTakenBackHere`, found testing 2026-12-10). Every account's take-backs. */
+        fun wasTakenBackHere(context: Context, txId: String?): Boolean {
+            val id = txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+            return id in readTakenBack(context)
+        }
 
         /** Every account's take-backs (the lists outlive Delete Account, iOS 65001a63). */
         private fun readTakenBack(context: Context): List<String> {

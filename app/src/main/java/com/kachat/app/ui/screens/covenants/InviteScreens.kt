@@ -302,7 +302,8 @@ internal fun InvitesScreen(walletViewModel: WalletViewModel, onClose: () -> Unit
             }
         }
     }
-    LookWhileShown(Unit, everyMs = 30_000L) { if (!manager.isMaking.value) manager.refresh() }
+    // on the foreground beat, and nothing while K isn't active (iOS 1c54aa68, audit 2026-12-10 L3)
+    LookWhileShown(Unit, beatOffsetMs = 4_000L) { if (!manager.isMaking.value) manager.refresh() }
 
     fun make() {
         haptic(IosHaptic.IMPACT_MEDIUM)
@@ -330,7 +331,8 @@ internal fun InvitesScreen(walletViewModel: WalletViewModel, onClose: () -> Unit
     LaunchedEffect(pullState.isRefreshing) {
         if (pullState.isRefreshing) {
             try {
-                manager.refresh()
+                // a pull looks for links made on any device too, not only the counts (iOS 1c54aa68, owner 2026-12-10)
+                manager.rescan()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -342,7 +344,8 @@ internal fun InvitesScreen(walletViewModel: WalletViewModel, onClose: () -> Unit
     Column(Modifier.fillMaxSize().background(colors.background)) {
         SheetNavBar(
             title = stringResource(R.string.inv7e_invites),
-            trailing = { SheetBarButton(stringResource(R.string.done), onClick = onClose) },
+            // not while an invite is being made, as a swipe can't close it then (iOS 1c54aa68, audit 2026-12-10-4 L5)
+            trailing = { SheetBarButton(stringResource(R.string.done), onClick = onClose, enabled = !isMaking) },
         )
         Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(pullState.nestedScrollConnection)) {
             Column(
@@ -738,7 +741,13 @@ internal fun InviteOpenContent(
             }
             if (now.isOver) break
             looks += 1
-            delay(InviteRules.openWaitSeconds(now, looks) * 1_000L)
+            // one waiting is looked at on the shared foreground beat, never a 15 s timer of its own (iOS 1c54aa68, audit
+            // 2026-12-10-6 B6)
+            if (now == KaspaGiftState.Unknown || now == KaspaGiftState.Empty) {
+                delay(InviteRules.openWaitSeconds(now, looks) * 1_000L)
+            } else {
+                com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(2_500L)
+            }
         }
     }
 

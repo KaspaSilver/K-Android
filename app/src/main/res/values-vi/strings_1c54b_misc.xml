@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Hãy đặt khóa màn hình trên điện thoại này (Cài đặt &gt; Bảo mật) để đăng nhập bằng Sinh trắc học cho đăng nhập tài khoản, hoặc tắt nó trong Cài đặt ứng dụng &gt; Bảo mật.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">Bạn sẽ không tham gia nhóm này. Câu trả lời của bạn được gửi dưới dạng một giao dịch nhỏ đã mã hóa.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">Danh mục đầu tư không đọc được các mục đã lưu, nên thay đổi của bạn chưa được lưu. Hãy mở khóa điện thoại và thử lại.</string>
+</resources>

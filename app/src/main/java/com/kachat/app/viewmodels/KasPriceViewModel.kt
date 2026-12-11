@@ -56,6 +56,7 @@ class KasPriceViewModel @Inject constructor(
         val saved = repository.readPersisted(code)
         if (saved != null && System.currentTimeMillis() - saved.fetchedAtMillis < WALLET_STALE_MILLIS) {
             _currentPrice.value = saved.price
+            com.kachat.app.util.KasPriceAge.note(code, saved.fetchedAtMillis)
         } else {
             refresh(code)
         }
@@ -65,11 +66,14 @@ class KasPriceViewModel @Inject constructor(
         retryJob?.cancel()
         val persisted = repository.readPersisted(currencyCode)
         _currentPrice.value = persisted?.price
+        // its age shows: an old saved price is marked stale, never shown as current (iOS 1c54aa68, audit 2026-12-10-5 M8)
+        com.kachat.app.util.KasPriceAge.note(currencyCode, persisted?.fetchedAtMillis)
         if (persisted != null && System.currentTimeMillis() - persisted.fetchedAtMillis < KasPriceRepository.FRESH_MILLIS) return
         viewModelScope.launch {
             val price = repository.fetch(currencyCode)
             if (price != null) {
                 _currentPrice.value = price
+                com.kachat.app.util.KasPriceAge.note(currencyCode, System.currentTimeMillis())
                 retryBackoffMillis = INITIAL_RETRY_BACKOFF_MILLIS
             } else {
                 scheduleRetry(currencyCode)

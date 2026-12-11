@@ -35,6 +35,11 @@ class PhotoTierPrep(
      *  until then). */
     val fees: StateFlow<Map<PhotoTier, Long>> = _fees.asStateFlow()
 
+    private val _failedPhoto = MutableStateFlow<Uri?>(null)
+    /** The photo that couldn't be made small enough for any quality: its fee pill says so instead of waiting, and
+     *  [prepare] tries it again (iOS 1c54aa68, audit 2026-12-10-6 B8). */
+    val failedPhoto: StateFlow<Uri?> = _failedPhoto.asStateFlow()
+
     private var uri: Uri? = null
     private var gif = false
     private var data: Map<PhotoTier, ByteArray> = emptyMap()
@@ -42,8 +47,10 @@ class PhotoTierPrep(
 
     /** Starts compressing [photo] for every tier, unless that is already done or running. */
     fun prepare(photo: Uri, gif: Boolean = false) {
-        if (uri == photo && this.gif == gif) return
+        // a failed photo tries again (its quality pill, B8)
+        if (uri == photo && this.gif == gif && _failedPhoto.value != photo) return
         job?.cancel()
+        _failedPhoto.value = null
         uri = photo
         this.gif = gif
         data = emptyMap()
@@ -57,10 +64,15 @@ class PhotoTierPrep(
                 }
             } catch (e: Exception) {
                 Log.w("PhotoTierPrep", "Could not compress the photo for its tiers", e)
+                if (uri == photo && this@PhotoTierPrep.gif == gif && e !is kotlinx.coroutines.CancellationException) _failedPhoto.value = photo
                 return@launch
             }
             if (uri != photo || this@PhotoTierPrep.gif != gif) return@launch
             val byTier = budgets.mapNotNull { (tier, budget) -> results[budget]?.let { tier to it } }.toMap()
+            if (byTier.isEmpty()) {
+                _failedPhoto.value = photo
+                return@launch
+            }
             data = byTier
             _fees.value = byTier.mapValues { PhotoPolicy.estimatedFeeSompi(it.value.size, forGroup) }
         }
@@ -88,5 +100,6 @@ class PhotoTierPrep(
         gif = false
         data = emptyMap()
         _fees.value = emptyMap()
+        _failedPhoto.value = null
     }
 }

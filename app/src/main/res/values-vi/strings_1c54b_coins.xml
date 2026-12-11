@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_coins_import_failed">Nhập không thành công</string>
+    <string name="a1c54b_coins_invalid_kpub">Đây có vẻ không phải là khóa công khai mở rộng Kaspa (kpub) hợp lệ.</string>
+</resources>

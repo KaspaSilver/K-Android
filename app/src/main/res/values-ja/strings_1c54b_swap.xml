@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">KはChangeNOWへのリクエストを作成できませんでした。</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOWへのリクエストが現在多すぎます。1分後にもう一度お試しください。</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOWは現在利用できません。数分後にもう一度お試しください。</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOWは現在このペアを扱っていません。別のコインをお試しください。</string>
+    <string name="a1c54b_swap_cn_amount">この金額はChangeNOWがこのペアで受け付ける範囲外です。別の金額をお試しください。</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOWによると、このアドレスはこのコインでは無効です。確認してもう一度お試しください。</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOWは現在これを実行できませんでした。少ししてからもう一度お試しください。</string>
+    <string name="a1c54b_swap_cn_last_checked">ChangeNOWに接続できませんでした。最終確認: %1$s。</string>
+    <string name="a1c54b_swap_trestly_bad_address">Kはこの種類のアドレスから取引できません。</string>
+    <string name="a1c54b_swap_trestly_held">このアドレスからの前回の取引は応答がなく、まだ成立する可能性があります。アドレスの履歴を確認してください。その取引がネットワークに表示されるか、約%1$d分後に、Kはこのアドレスからの取引を再び受け付けます。</string>
+    <string name="a1c54b_swap_trestly_declined">Kで拒否しました。何も送信されていません。</string>
+    <string name="a1c54b_swap_trestly_no_key">Kはこのアドレスの鍵を解除できませんでした。</string>
+    <string name="a1c54b_swap_trestly_no_result">Trestlyのプールコードから結果が返りませんでした。</string>
+    <string name="a1c54b_swap_trestly_stopped">Trestlyのプールコードは、取引が送信されたかどうかを示す前に停止しました。</string>
+    <string name="a1c54b_swap_trestly_refused">Trestlyのプールはこの取引を実行できませんでした。何も送信されていません。</string>
+    <string name="a1c54b_swap_quote_timeout">見積もりを取得できませんでした。もう一度お試しください。</string>
+    <string name="a1c54b_swap_kusdt_check_failed">KはkUSDTの残高を確認できませんでした。少し待ってからもう一度試すか、先にkUSDTを買ってください。</string>
+</resources>

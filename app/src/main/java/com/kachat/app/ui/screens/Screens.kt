@@ -286,6 +286,13 @@ fun ChatThreadScreen(
     val reactionsFlow = remember(contactId) { chatViewModel.getReactions(contactId) }
     val reactions by reactionsFlow.collectAsStateWhileStarted(initial = emptyList())
     val reactionsByTxId = remember(reactions) { reactions.groupBy { it.targetTxId } }
+    // Incoming messages shown before their sender was checked: each bubble gets its tag (iOS 1c54aa68, audit 2026-12-10-7)
+    val senderChecks by com.kachat.app.services.UnverifiedSenders.info.collectAsState()
+    // Reply quotes show the stored original's sender and text, never the envelope's claim (iOS 1c54aa68, audit
+    // 2026-12-10-3 M2): this window's rows, then the store, read once per original.
+    val messagesByTxId = remember(messages) { messages.associateBy { it.id } }
+    val storedReplyOriginals = remember(contactId) { androidx.compose.runtime.mutableStateMapOf<String, MessageEntity>() }
+    val askedReplyOriginals = remember(contactId) { HashSet<String>() }
     // The newest edit per message (see MessageEdit) - applied to the bubble as it is drawn, the
     // stored row is never rewritten.
     val editsFlow = remember(contactId) { chatViewModel.getEdits(contactId) }
@@ -351,6 +358,7 @@ fun ChatThreadScreen(
     // Send on an on-chain photo asks High / Medium / Low first (iOS 7c5c22e3 PhotoQualitySheet).
     var showPhotoQualitySheet by remember { mutableStateOf(false) }
     val photoTierFees by chatViewModel.photoTierFees.collectAsState()
+    val photoPrepFailedUri by chatViewModel.photoTierFailed.collectAsState()
     // the quality question is asked with the photo's speed below (iOS 7d3fc478)
     val anyReplyingTo by chatViewModel.replyingTo.collectAsState()
     val replyingTo = anyReplyingTo?.takeIf { it.contactId == contactId }
@@ -641,6 +649,15 @@ fun ChatThreadScreen(
     // which the recipient's link-preview feature renders as tappable media.
     val nextcloudAccount by chatViewModel.nextcloud.account.collectAsState()
     var showNextcloudPicker by remember { mutableStateOf(false) }
+    // a picked share link lands in the composer with the keyboard up (iOS `stageNextcloudLink`: isMessageFocused = true)
+    val nextcloudPickFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var nextcloudPicks by remember { mutableStateOf(0) }
+    LaunchedEffect(nextcloudPicks) {
+        if (nextcloudPicks > 0) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { nextcloudPickFocus.requestFocus() }
+        }
+    }
     // Local-only multi-select for deleting individual messages (never the whole chat - see
     // ChatsScreen's own delete for that) - toggled from the top bar's "Select" action.
     var isSelectingMessages by remember { mutableStateOf(false) }
@@ -1317,6 +1334,8 @@ fun ChatThreadScreen(
                                     feeSompi = panelFeeSompi,
                                     estimating = panelFeeSompi == null,
                                     onTap = { openFeeEditor(it) },
+                                    // a photo no quality could be made of says so, and stops waiting (iOS 1c54aa68, audit 2026-12-10-6 B8)
+                                    failedText = if (photoPrepFailedUri != null && photoPrepFailedUri == pendingPhotoUri) stringResource(R.string.a1c54_chats_couldnt_prepare_photo) else null,
                                 )
                             }
                         } else if (nextcloudStaged != null && estimatedFee != null) {
@@ -1386,6 +1405,7 @@ fun ChatThreadScreen(
                                 // the speed picked in the fee panel, taken now
                                 chatViewModel.sendRecordedVoice(contactId, feeSpeeds.takeVoiceScale())
                             },
+                            onSendFirstOnChain = { chatViewModel.sendVoiceFirstPartOnChain(contactId) },
                         )
                     }
                 } else {
@@ -1626,6 +1646,7 @@ fun ChatThreadScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .onFocusChanged { composerHasFocus.value = it.isFocused }
+                                    .focusRequester(nextcloudPickFocus)
                                     .backKeyPassesKeyboard(chatBackDispatcher)
                                     .chatComposerFieldModifier(),
                                 textStyle = chatComposerTextStyle(),
@@ -1813,12 +1834,15 @@ fun ChatThreadScreen(
                                     NextcloudPickerDialog(
                                         service = chatViewModel.nextcloud,
                                         onDismiss = { showNextcloudPicker = false },
-                                        onPick = { link ->
+                                        onPick = { link, file ->
                                             showNextcloudPicker = false
+                                            // its card stored from the picker's facts (iOS `stageNextcloudLink`)
+                                            seedNextcloudPickedPreview(link, file)
                                             // Stage the link in the composer for review instead of
                                             // auto-sending — the user presses send themselves.
-                                            val current = messageTextState.value.trim()
+                                            val current = messageTextState.value
                                             chatViewModel.setMessageText(if (current.isEmpty()) link else "$current $link")
+                                            nextcloudPicks++
                                         }
                                     )
                                 }
@@ -2287,6 +2311,17 @@ fun ChatThreadScreen(
                         // part present, and the note's combined status. Reply and react target
                         // this, its first part (iOS 7c5c22e3).
                         val partGroupForRow = mediaPartGroups.groupsByAnchorTxId[msg.id]
+                        val replyToIdForRow = remember(msg.plaintextBody) {
+                            MessageReply.parseOrNull(msg.plaintextBody)?.replyToId?.takeIf { it.isNotEmpty() }
+                        }
+                        val replyOriginalForRow = replyToIdForRow?.let { messagesByTxId[it] ?: storedReplyOriginals[it] }
+                        if (replyToIdForRow != null && replyOriginalForRow == null) {
+                            LaunchedEffect(replyToIdForRow) {
+                                if (askedReplyOriginals.add(replyToIdForRow)) {
+                                    chatViewModel.storedReplyOriginal(replyToIdForRow, contactId)?.let { storedReplyOriginals[replyToIdForRow] = it }
+                                }
+                            }
+                        }
                         // a gift request's card (iOS cbf88b2d `GiftRequestChat.card(for:)`), null for any other message
                         val giftCardForRow = com.kachat.app.services.covenants.GiftRequestChat.card(
                             txId = msg.id, isOutgoing = msg.direction == "sent", ids = giftRequestRows, account = myAddress,
@@ -2336,6 +2371,22 @@ fun ChatThreadScreen(
                                 },
                                 onReply = { chatViewModel.startReplyTo(msg) },
                                 isEdited = editForRow != null,
+                                // the stored original's sender and text (with its edit), or a quote with no name
+                                replyOriginal = replyOriginalForRow?.let { original ->
+                                    val content = editsByTxId[original.id]?.let { com.kachat.app.util.MessageEdit.apply(it.text, original.plaintextBody) }
+                                        ?: com.kachat.app.util.PaymentDisplayText.readableBodyOrNull(original.type, original.plaintextBody)
+                                        ?: original.plaintextBody
+                                    ReplyOriginal(
+                                        isMine = original.direction == "sent",
+                                        preview = MessageReply.previewText(content).take(160),
+                                    )
+                                },
+                                // "Checking sender…" / "Sender not verified": a multi-part voice note or photo shows the worst of its parts'
+                                senderCheckTag = if (msg.direction == "sent" || senderChecks.isEmpty()) null
+                                    else com.kachat.app.services.UnverifiedSenders.worst(
+                                        (partGroupForRow?.parts ?: listOf(msg)).filter { it.direction != "sent" }
+                                            .map { com.kachat.app.services.UnverifiedSenders.tag(senderChecks, it.id, contactId) }
+                                    ),
                                 // Offered on your own delivered text messages only - never on a
                                 // photo, voice note, chess move or payment (iOS's
                                 // MessageEditCodec.isEditable gate, same conditions).
@@ -2521,40 +2572,23 @@ fun ChatThreadScreen(
 
     // The "Adjust Network Fee" alert is the Network Fee panel now (MessageFeePanel, iOS 7d3fc478).
 
-    if (showDeleteMessagesConfirmation) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showDeleteMessagesConfirmation = false },
-            containerColor = LocalAppColors.current.surface,
-            title = {
-                Text(
-                    if (selectedMessageIds.size == 1) stringResource(R.string.delete_one_message) else stringResource(R.string.delete_n_messages, selectedMessageIds.size),
-                    color = LocalAppColors.current.textPrimary
-                )
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-4 L6)
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showDeleteMessagesConfirmation) com.kachat.app.ui.components.PanelMenu.Question(
+            if (selectedMessageIds.size == 1) stringResource(R.string.delete_one_message) else stringResource(R.string.delete_n_messages, selectedMessageIds.size),
+            stringResource(R.string.this_only_deletes_the_message_recipient),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
+                // A long voice note or multi-part photo goes with every part.
+                chatViewModel.deleteMessages(mediaPartGroups.expanded(selectedMessageIds))
+                isSelectingMessages = false
+                selectedMessageIds = emptySet()
             },
-            text = {
-                Text(
-                    stringResource(R.string.this_only_deletes_the_message_recipient),
-                    color = LocalAppColors.current.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    // A long voice note or multi-part photo goes with every part.
-                    chatViewModel.deleteMessages(mediaPartGroups.expanded(selectedMessageIds))
-                    showDeleteMessagesConfirmation = false
-                    isSelectingMessages = false
-                    selectedMessageIds = emptySet()
-                }) {
-                    Text(stringResource(R.string.delete), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteMessagesConfirmation = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { showDeleteMessagesConfirmation = false },
+    )
 
     // the payment's state is kept whether its steps show or it waits in the composer as a card (iOS 7d3fc478)
     if (showPaymentSheet || paymentStaged) {
@@ -2581,7 +2615,9 @@ fun ChatThreadScreen(
         /** A quantum From's coins one transaction can't carry (iOS 5d9bb760, audit 2026-12-01 M2). */
         val paymentCoinsLeftBehind by chatViewModel.paymentCoinsLeftBehind.collectAsState()
         /** The From address's balance: the amount's Available and its check. */
-        val paymentFromBalanceSompi = rememberSendSourceBalance(paymentFrom, walletViewModel)
+        // a failed read says so, with Try Again (iOS 1c54aa68 ChatDetailView, audit 2026-12-10-4 L5)
+        val paymentFromBalance = rememberSendSourceBalanceState(paymentFrom, walletViewModel)
+        val paymentFromBalanceSompi = paymentFromBalance.balanceSompi
         /** The payment goes: the sheet's swipe, or the composer's Send with it staged (iOS `executePayment`). */
         val executePayment: () -> Unit = executePayment@{
             if (paymentAmount.isNotEmpty() && !paymentSending) {
@@ -2717,6 +2753,8 @@ fun ChatThreadScreen(
                 }
             },
             sourceBalanceSompi = paymentFromBalanceSompi,
+            sourceBalanceFailed = paymentFromBalance.failed,
+            onRetrySourceBalance = paymentFromBalance.retry,
             sourceAddress = paymentFrom.address(myAddress),
             walletViewModel = walletViewModel,
             // the Review's To with their picture and full address (iOS 46bde0ad, owner 2026-12-01)
@@ -3158,6 +3196,9 @@ internal fun PaymentCardBubble(
     }
 }
 
+/** A reply's original as the chat holds it (iOS 1c54aa68): whose it is and its quote text. */
+data class ReplyOriginal(val isMine: Boolean, val preview: String)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageBubble(
@@ -3226,6 +3267,13 @@ fun MessageBubble(
     giftRequest: com.kachat.app.services.covenants.GiftRequestChat.Card? = null,
     onGift: (() -> Unit)? = null,
     onIgnoreGift: (() -> Unit)? = null,
+    /** An incoming message shown before its sender was checked against the transaction's inputs:
+     *  "Checking sender…" until settled, then "Sender not verified" (orange, never red) when it
+     *  couldn't be proven (iOS 1c54aa68 `senderCheckTag`). */
+    senderCheckTag: com.kachat.app.services.UnverifiedSenders.Tag? = null,
+    /** The message a reply quotes, as this chat holds it; null when it isn't loaded: the quote then
+     *  has no name (iOS 1c54aa68 `replySenderDisplayName` / `replyQuotePreview`, audit 2026-12-10-3 M2). */
+    replyOriginal: ReplyOriginal? = null,
 ) {
     // Retry, unless this is a chess action the game has since moved past (iOS dd03c4e).
     val retryOffered = remember(message.deliveryStatus, message.direction, message.type, message.plaintextBody, chessSummary) {
@@ -3475,20 +3523,23 @@ fun MessageBubble(
                     .clickable { onJumpToReply(replyContent.replyToId) }
             ) {
                 Column(modifier = Modifier.padding(8.dp)) {
+                    // The stored original's sender, or nobody: never the name the envelope claims (iOS 1c54aa68,
+                    // audit 2026-12-10-3 M2). Ours says "You"; theirs is named, not called "Them".
                     Text(
-                        // Ours says "You"; anyone else is named, not called "Them" (iOS
-                        // replyDisplayName). The short address is the last resort, for a reply
-                        // to someone who is not this chat's contact.
-                        if (replyContent.replyToSender == message.walletAddress) stringResource(R.string.reactions_you)
-                        else contactDisplayName.ifBlank { KaspaAddress.shortDisplay(replyContent.replyToSender) },
-                        color = KaspaTeal,
+                        when {
+                            replyOriginal == null -> stringResource(R.string.pc_original_message_not_loaded)
+                            replyOriginal.isMine -> stringResource(R.string.reactions_you)
+                            else -> contactDisplayName.ifBlank { KaspaAddress.shortDisplay(contactAddress.orEmpty()) }
+                        },
+                        color = if (replyOriginal == null) LocalAppColors.current.textSecondary else KaspaTeal,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        replyContent.shownPreview,
+                        replyOriginal?.preview ?: replyContent.shownPreview,
                         color = LocalAppColors.current.textSecondary,
                         fontSize = 12.sp,
+                        fontStyle = if (replyOriginal == null) androidx.compose.ui.text.font.FontStyle.Italic else null,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -3834,6 +3885,19 @@ fun MessageBubble(
             )
         }
 
+        if (!isSent && senderCheckTag != null) {
+            Text(
+                text = stringResource(
+                    if (senderCheckTag == com.kachat.app.services.UnverifiedSenders.Tag.NOT_VERIFIED) R.string.a1c54_chats_sender_not_verified
+                    else R.string.a1c54_chats_checking_sender
+                ),
+                color = if (senderCheckTag == com.kachat.app.services.UnverifiedSenders.Tag.NOT_VERIFIED) LocalAppColors.current.warning
+                    else LocalAppColors.current.textSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+
         // A reaction (not the message) that failed to send: red "Retry" under the message, paired
         // with the error icon shown on the reaction pill. Shown for reactions on any message (yours
         // or the contact's), so it isn't gated by isSent like the message-status row above.
@@ -4090,7 +4154,8 @@ private fun ChessLogEntry(
 @Composable
 fun ChessBoardThumbnail(board: com.kachat.app.util.ChessBoard, sizeDp: Dp = 160.dp) {
     val squareSize = sizeDp / 8
-    Column {
+    // never mirrored in a right-to-left language (iOS 1c54aa68, audit 2026-12-10-3 M8)
+    com.kachat.app.ui.theme.LeftToRight { Column {
         for (rank in 7 downTo 0) {
             Row {
                 for (file in 0..7) {
@@ -4109,7 +4174,7 @@ fun ChessBoardThumbnail(board: com.kachat.app.util.ChessBoard, sizeDp: Dp = 160.
                 }
             }
         }
-    }
+    } }
 }
 
 /** Classic wood-tone board colors (matches chess.com/lichess's default theme) - shared by the
@@ -4376,7 +4441,7 @@ fun AudioBubble(voiceContent: VoiceMessageContent, isSent: Boolean, onLongPress:
             Icon(Icons.Default.GraphicEq, contentDescription = null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (isReady && durationMs > 0) VoiceMessage.formatDuration(durationMs) else "...",
+                text = if (isReady && durationMs > 0) VoiceMessage.formatBubbleDuration(durationMs) else "...", // "00:14", as iOS's AudioBubble
                 color = LocalAppColors.current.textPrimary,
                 fontSize = 13.sp
             )
@@ -4530,7 +4595,7 @@ fun AudioFileBubble(file: java.io.File, isSent: Boolean, onLongPress: () -> Unit
             Icon(Icons.Default.GraphicEq, contentDescription = null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (isReady) VoiceMessage.formatDuration(durationMs) else "...",
+                text = if (isReady) VoiceMessage.formatBubbleDuration(durationMs) else "...", // "00:14", as iOS's AudioBubble
                 color = LocalAppColors.current.textPrimary,
                 fontSize = 13.sp
             )
@@ -4952,6 +5017,31 @@ fun ManageAddressesScreen(
         // its own coroutine: the Used / Unused probes don't wait on Trestly (audit #19)
         viewModel.showKusdtListedAddresses()
         kusdtListed = viewModel.kusdtListedSpendingIndices()
+    }
+    // Coins moved on this account's own addresses: the list again, a second after the last such change, and one more
+    // time after a load still running - only while on screen (showing again loads) and never for Cold Storage's or a
+    // multisig's coins (iOS 1c54aa68 `reloadAfterActivity`, audit 2026-12-10-2 M7).
+    val manageAddressesRunning = rememberScreenRunning()
+    val latestManageAddresses by rememberUpdatedState(addresses)
+    LaunchedEffect(manageAddressesRunning) {
+        if (!manageAddressesRunning) return@LaunchedEffect
+        val due = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        launch {
+            viewModel.ownAddressUtxoActivity.collect { posted ->
+                if (com.kachat.app.util.CoinActivityFilter.concernsManageAddresses(
+                        posted, latestManageAddresses.map { it.address }, viewModel::isOwnHotAddress,
+                    )
+                ) due.trySend(Unit)
+            }
+        }
+        // the receive event with no addresses named: always (iOS `.ownAddressActivity`)
+        launch { viewModel.ownAddressActivity.collect { due.trySend(Unit) } }
+        while (true) {
+            due.receive()
+            // a newer change restarts the wait
+            while (kotlinx.coroutines.withTimeoutOrNull(1_000L) { due.receive() } != null) Unit
+            viewModel.loadManageAddressesAndAwait()
+        }
     }
 
     // Pull-to-refresh owns its spinner end-to-end (same pattern as the Profile and Domains
@@ -5570,43 +5660,36 @@ fun AddressVisibilityScreen(
         }
     }
 
-    if (showHideAllConfirm) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showHideAllConfirm = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.hide_all_addresses_title), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.hide_all_addresses_message), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showHideAllConfirm = false
-                    // Every revealed address hidden, both chains - only what Manage kUSDT lists
-                    // holding kUSDT stays shown: its empty ones come off it too (iOS 09c9e601).
-                    // kUSDT balances are read first; when they can't be, every address that may
-                    // hold kUSDT stays shown, and it says so (iOS e0ecf6ec, audit 2026-11-29).
-                    if (!isHidingAll) {
-                        isHidingAll = true
-                        scope.launch {
-                            try {
-                                if (viewModel.hideAllSpendingAddressesKeepingKusdt() == false) {
-                                    hideAllHaptic(com.kachat.app.util.IosHaptic.ERROR)
-                                    showHideAllKusdtNote = true
-                                }
-                            } finally {
-                                isHidingAll = false
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showHideAllConfirm) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.hide_all_addresses_title),
+            stringResource(R.string.hide_all_addresses_message),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.hide_all), Icons.Default.VisibilityOff, isDestructive = true) {
+                // Every revealed address hidden, both chains - only what Manage kUSDT lists
+                // holding kUSDT stays shown: its empty ones come off it too (iOS 09c9e601).
+                // kUSDT balances are read first; when they can't be, every address that may
+                // hold kUSDT stays shown, and it says so (iOS e0ecf6ec, audit 2026-11-29).
+                if (!isHidingAll) {
+                    isHidingAll = true
+                    scope.launch {
+                        try {
+                            if (viewModel.hideAllSpendingAddressesKeepingKusdt() == false) {
+                                hideAllHaptic(com.kachat.app.util.IosHaptic.ERROR)
+                                showHideAllKusdtNote = true
                             }
+                        } finally {
+                            isHidingAll = false
                         }
                     }
-                }) {
-                    Text(stringResource(R.string.hide_all), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showHideAllConfirm = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close),
+        ),
+        onDone = { showHideAllConfirm = false },
+    )
     // the app's panel, never a system alert (iOS 7d3fc478, audit 2026-12-08-5 L40)
     com.kachat.app.ui.components.PanelNotice(
         stringResource(R.string.e0e_some_addresses_stay_shown),
@@ -6201,7 +6284,9 @@ fun SpendingAddressSendFlow(
     /** The From step's Choose an Address is on (its list shows), before or after a pick. */
     var choosingFrom by remember { mutableStateOf(false) }
     /** The From address's balance: the amount's Available and its check. */
-    val sourceBalanceSompi = if (rule != null && ruleManager != null) com.kachat.app.ui.screens.covenants.rememberRuleBalance(rule, ruleManager) else rememberSendSourceBalance(source, viewModel)
+    // a failed read of the From balance says so, with Retry (iOS 1c54aa68, audit 2026-12-10-4 L5)
+    val sourceBalanceState = if (rule != null && ruleManager != null) null else rememberSendSourceBalanceState(source, viewModel)
+    val sourceBalanceSompi = if (rule != null && ruleManager != null) com.kachat.app.ui.screens.covenants.rememberRuleBalance(rule, ruleManager) else sourceBalanceState?.balanceSompi
     val chattingAddress by viewModel.address.collectAsState()
     val sourceIndex = if (isCompoundMode) spendingIndex else source.spendingIndex
     val sourceAddress = if (isCompoundMode) fromAddress else (source.address(chattingAddress) ?: fromAddress)
@@ -6844,6 +6929,22 @@ fun SpendingAddressSendFlow(
             go(SendKaspaStep.FEE)
         }
     }
+    /** A typed fee past 1 KAS, waiting for "Use a High Fee?" (iOS 1c54aa68, audit 2026-12-10-6 MO4). */
+    var pendingSendHighFee by remember { mutableStateOf<Long?>(null) }
+    /** The fee editor's whole fee, never under the network's minimum, then back to the Review. */
+    fun applyTypedFee(typed: Long) {
+        val base = normalFeeSompi ?: return
+        customExtraFeeSompi = (typed - base).coerceAtLeast(0L)
+        go(SendKaspaStep.REVIEW)
+    }
+    pendingSendHighFee.let { highFee ->
+        com.kachat.app.ui.components.HighFeeQuestion(
+            isPresented = highFee != null,
+            note = stringResource(R.string.send_fee_much_more),
+            onDone = { pendingSendHighFee = null },
+            onUse = { if (highFee != null) applyTypedFee(highFee) },
+        )
+    }
 
     // Back is the step's Back, else Cancel; Cancel closes the send at any time, as iOS's does -
     // mid-send too.
@@ -7008,6 +7109,8 @@ fun SpendingAddressSendFlow(
                     onChoosingFromChange = { choosingFrom = it },
                     balanceSompi = sourceBalanceSompi,
                     walletViewModel = viewModel,
+                    balanceFailed = sourceBalanceState?.failed == true,
+                    onRetryBalance = sourceBalanceState?.retry,
                     // a quantum-protected From paying itself (iOS 289a5fed)
                     header = {
                         if (quantumPaysItself) {
@@ -7355,6 +7458,8 @@ fun SpendingAddressSendFlow(
                         coinControlSummary = coinControlSummary(manualUtxos),
                         onCoinControl = { if (!isSending) showCoinControl = true },
                         onEditFee = openFeeEditor,
+                        // a custom fee lights no speed (iOS 1c54aa68, audit 2026-12-10-4 M11)
+                        isCustomFee = customExtraFeeSompi != null,
                     )
 
                     // The send's or Max's error, else why the fee couldn't be worked out - for a
@@ -7392,8 +7497,15 @@ fun SpendingAddressSendFlow(
                 minimumSompi = normalFeeSompi,
                 onCancel = { go(SendKaspaStep.REVIEW) },
                 onConfirm = { typed ->
-                    normalFeeSompi?.let { base -> customExtraFeeSompi = (typed - base).coerceAtLeast(0L) }
-                    go(SendKaspaStep.REVIEW)
+                    // never under the network's minimum; past 1 KAS it asks first, and Cancel keeps the fee it had
+                    // (iOS 1c54aa68, audit 2026-12-10-6 MO4)
+                    if (normalFeeSompi != null) {
+                        if (typed > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI) {
+                            pendingSendHighFee = typed
+                        } else {
+                            applyTypedFee(typed)
+                        }
+                    }
                 },
                 compact = inlineChat,
             )
@@ -7490,8 +7602,6 @@ fun SpendingAddressTxHistoryScreen(
     val optionsMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     var showPublicKey by remember { mutableStateOf(false) }
     var utxoLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var labelingUtxoKey by remember { mutableStateOf<String?>(null) }
-    var labelInput by remember { mutableStateOf("") }
     // A username opened from this address's Domains tab: its page (iOS 518fdc8c AddressDomainsTab,
     // .kachat only).
     var openedUsername by remember { mutableStateOf<com.kachat.app.services.kachatnames.NameInfo?>(null) }
@@ -7663,9 +7773,10 @@ fun SpendingAddressTxHistoryScreen(
                     labels = utxoLabels,
                     onRetry = { utxoListAddress?.let { viewModel.loadSpendingAddressUtxos(it) } },
                     onCompound = { showCompoundFlow = true },
-                    onRename = { key ->
-                        labelingUtxoKey = key
-                        labelInput = utxoLabels[key] ?: ""
+                    // in place, never a pop-up (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+                    onSaveLabel = { key, label ->
+                        viewModel.setSpendingUtxoLabel(address, key, label)
+                        utxoLabels = viewModel.getSpendingUtxoLabels(address)
                     },
                     bottomPadding = barInset,
                 )
@@ -7706,45 +7817,6 @@ fun SpendingAddressTxHistoryScreen(
 
     if (showPrivateKey) {
         SpendingAddressPrivateKeyOverlay(privateKeyHex = viewModel.getSpendingPrivateKeyHex(index), onDismiss = { showPrivateKey = false })
-    }
-
-    labelingUtxoKey?.let { key ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { labelingUtxoKey = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.rename_utxo), color = LocalAppColors.current.textPrimary) },
-            text = {
-                com.kachat.app.ui.theme.IosTextField(
-                    value = labelInput,
-                    onValueChange = { labelInput = it },
-                    label = { Text(stringResource(R.string.name)) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = LocalAppColors.current.textPrimary,
-                        unfocusedTextColor = LocalAppColors.current.textPrimary,
-                        focusedBorderColor = KaspaTeal,
-                        unfocusedBorderColor = LocalAppColors.current.textSecondary,
-                        focusedLabelColor = KaspaTeal,
-                        unfocusedLabelColor = LocalAppColors.current.textSecondary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.setSpendingUtxoLabel(address, key, labelInput)
-                    utxoLabels = viewModel.getSpendingUtxoLabels(address)
-                    labelingUtxoKey = null
-                }) {
-                    Text(stringResource(R.string.save), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { labelingUtxoKey = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
     }
 
     // a tapped transaction's actions, in the app's panel (iOS 4b37172c)
@@ -7846,8 +7918,6 @@ fun IdentityAddressDetailScreen(
     val optionsMenu = remember { com.kachat.app.ui.components.PanelMenu() }
     var showPublicKey by remember { mutableStateOf(false) }
     var utxoLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var labelingUtxoKey by remember { mutableStateOf<String?>(null) }
-    var labelInput by remember { mutableStateOf("") }
     // A username opened from this address's Domains tab: its page (iOS 518fdc8c AddressDomainsTab,
     // .kachat only).
     var openedUsername by remember { mutableStateOf<com.kachat.app.services.kachatnames.NameInfo?>(null) }
@@ -8008,9 +8078,12 @@ fun IdentityAddressDetailScreen(
                     labels = utxoLabels,
                     onRetry = { utxoListAddress?.let { viewModel.loadSpendingAddressUtxos(it) } },
                     onCompound = { showCompoundFlow = true },
-                    onRename = { key ->
-                        labelingUtxoKey = key
-                        labelInput = utxoLabels[key] ?: ""
+                    // in place, never a pop-up (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+                    onSaveLabel = { key, label ->
+                        address?.let { addr ->
+                            viewModel.setSpendingUtxoLabel(addr, key, label)
+                            utxoLabels = viewModel.getSpendingUtxoLabels(addr)
+                        }
                     },
                     bottomPadding = barInset,
                 )
@@ -8047,46 +8120,6 @@ fun IdentityAddressDetailScreen(
 
     if (showPrivateKey) {
         SpendingAddressPrivateKeyOverlay(privateKeyHex = viewModel.getPrivateKeyHex(), onDismiss = { showPrivateKey = false })
-    }
-
-    labelingUtxoKey?.let { key ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { labelingUtxoKey = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.rename_utxo), color = LocalAppColors.current.textPrimary) },
-            text = {
-                com.kachat.app.ui.theme.IosTextField(
-                    value = labelInput,
-                    onValueChange = { labelInput = it },
-                    label = { Text(stringResource(R.string.name)) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = LocalAppColors.current.textPrimary,
-                        unfocusedTextColor = LocalAppColors.current.textPrimary,
-                        focusedBorderColor = KaspaTeal,
-                        unfocusedBorderColor = LocalAppColors.current.textSecondary,
-                        focusedLabelColor = KaspaTeal,
-                        unfocusedLabelColor = LocalAppColors.current.textSecondary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val addr = address ?: return@TextButton
-                    viewModel.setSpendingUtxoLabel(addr, key, labelInput)
-                    utxoLabels = viewModel.getSpendingUtxoLabels(addr)
-                    labelingUtxoKey = null
-                }) {
-                    Text(stringResource(R.string.save), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { labelingUtxoKey = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
     }
 
     // a tapped transaction's actions, in the app's panel (iOS 4b37172c)
@@ -8477,6 +8510,8 @@ private fun SpendingAddressUtxoRow(
     utxo: AddressHistoryService.AddressUtxo,
     label: String? = null,
     onRenameClick: () -> Unit = {},
+    /** Being renamed: the name as a field in its place, the pencil a checkmark (iOS 1c54aa68). */
+    rename: InlineUtxoRename? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalAppColors.current
@@ -8501,7 +8536,15 @@ private fun SpendingAddressUtxoRow(
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (!label.isNullOrBlank()) {
+            if (rename != null) {
+                InlineRenameField(
+                    placeholder = stringResource(R.string.name),
+                    draft = rename.draft,
+                    onDraftChange = rename.onDraftChange,
+                    onEnd = rename.onEnd,
+                    fontSize = 12.sp,
+                )
+            } else if (!label.isNullOrBlank()) {
                 Text(
                     label,
                     color = KaspaTeal,
@@ -8535,10 +8578,18 @@ private fun SpendingAddressUtxoRow(
             modifier = Modifier.size(32.dp).clickable(onClick = onRenameClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.Edit, stringResource(R.string.rename), tint = KaspaTeal, modifier = Modifier.size(21.dp))
+            Icon(
+                if (rename != null) Icons.Default.Check else Icons.Default.Edit,
+                stringResource(if (rename != null) R.string.done else R.string.rename),
+                tint = KaspaTeal,
+                modifier = Modifier.size(21.dp),
+            )
         }
     }
 }
+
+/** A coin's in-place rename: the name typed so far, and where it goes and ends. */
+private class InlineUtxoRename(val draft: String, val onDraftChange: (String) -> Unit, val onEnd: () -> Unit)
 
 /** iOS 26 `.insetGrouped` corner radius and the gap above a list's first section. */
 private val InsetGroupedRadius = 26.dp
@@ -8676,11 +8727,22 @@ private fun AddressUtxoList(
     labels: Map<String, String>,
     onRetry: () -> Unit,
     onCompound: () -> Unit,
-    onRename: (String) -> Unit,
+    /** A coin's name, saved when its in-place rename ends (an empty name clears it). */
+    onSaveLabel: (key: String, label: String) -> Unit,
     /** Extra room at the list's end for what floats over the page's foot (Receive / Send, the dock). */
     bottomPadding: Dp = 0.dp,
 ) {
     val colors = LocalAppColors.current
+    // The coin being renamed in its row (iOS 1c54aa68 `renamingUtxo`, audit 2026-12-10-6 UI4: in place, never a pop-up)
+    var renamingKey by remember { mutableStateOf<String?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    /** Saved once, when the rename ends; only [key]'s own end counts, so starting another coin's leaves that one open. */
+    fun finishRename(key: String? = renamingKey) {
+        val renaming = renamingKey ?: return
+        if (key != renaming) return
+        renamingKey = null
+        onSaveLabel(renaming, renameDraft)
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = InsetGroupedTopGap, bottom = 16.dp + bottomPadding),
@@ -8738,10 +8800,21 @@ private fun AddressUtxoList(
             }
             else -> itemsIndexed(utxos, key = { _, u -> "${u.transactionId}:${u.index}" }) { i, utxo ->
                 val key = "${utxo.transactionId}:${utxo.index}"
+                val isRenaming = renamingKey == key
                 SpendingAddressUtxoRow(
                     utxo = utxo,
                     label = labels[key],
-                    onRenameClick = { onRename(key) },
+                    onRenameClick = {
+                        if (isRenaming) {
+                            finishRename(key)
+                        } else {
+                            // another coin's rename ends (and saves) first
+                            finishRename()
+                            renameDraft = labels[key].orEmpty()
+                            renamingKey = key
+                        }
+                    },
+                    rename = if (isRenaming) InlineUtxoRename(renameDraft, { renameDraft = it }, { finishRename(key) }) else null,
                     modifier = Modifier.insetGroupedCell(i, utxos.size, separatorStart = 54.dp),
                 )
             }
@@ -9469,11 +9542,13 @@ fun SettingsScreen(
             ) {
                 SheetBarBackButton(onClick = onBack)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BalanceLabelRow(balance, copyOnTap = true) }
+                // iOS ConnectionStatusIndicator as a lone toolbar item: its 44 target in the bar's glass capsule,
+                // 63 wide and 44 tall (measured on the iPhone 2026-12-11), not a disc.
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(width = 63.dp, height = 44.dp)
                         .barGlass()
-                        .clip(CircleShape)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                         .clickable { ConnectionStatusOverlayState.open() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -9647,6 +9722,7 @@ fun SettingsScreen(
                         notBackedUp = backupOwed,
                         onViewSeedPhrase = { openOverWarning("seed_phrase") },
                         onBackUp = { openOverWarning("account_backup") },
+                        accountAddress = accountAddress,
                         // Deleting asks the device's lock first (iOS d1844582).
                         onConfirm = {
                             context.authenticateWithDeviceCredential(
@@ -9748,27 +9824,23 @@ fun SettingsScreen(
                         )
                     }
                 }
-                if (notificationPermissionDenied) {
-                    com.kachat.app.ui.theme.IosAlertDialog(
-                        onDismissRequest = { notificationPermissionDenied = false },
-                        title = { Text(stringResource(R.string.notifications_disabled), color = LocalAppColors.current.textPrimary) },
-                        text = { Text(stringResource(R.string.to_receive_notifications_please_enable_them_in), color = LocalAppColors.current.textPrimary) },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                notificationPermissionDenied = false
-                                notificationSettingsContext.startActivity(
-                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                        .putExtra(Settings.EXTRA_APP_PACKAGE, notificationSettingsContext.packageName)
-                                )
-                            }) { Text(stringResource(R.string.open_settings), color = KaspaTeal) }
+                // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+                com.kachat.app.ui.components.PanelQuestion(
+                    question = if (notificationPermissionDenied) com.kachat.app.ui.components.PanelMenu.Question(
+                        stringResource(R.string.notifications_disabled),
+                        stringResource(R.string.to_receive_notifications_please_enable_them_in),
+                    ) else null,
+                    choices = listOf(
+                        com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.open_settings), Icons.Default.Settings) {
+                            notificationSettingsContext.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, notificationSettingsContext.packageName)
+                            )
                         },
-                        dismissButton = {
-                            TextButton(onClick = { notificationPermissionDenied = false }) {
-                                Text(stringResource(R.string.cancel), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
-                            }
-                        },
-                    )
-                }
+                        com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close) {},
+                    ),
+                    onDone = { notificationPermissionDenied = false },
+                )
 
                 // All on this page (iOS a512e744, owner 2026-12-02; a page each for Chats, Wallet and
                 // Posts before). Chats, groups and public chats are switched on their own screens.
@@ -10337,13 +10409,15 @@ fun SettingsSubpageBar(
     title: String,
     onBack: () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {},
+    /** False at the root of a sheet, which iOS gives no back chevron (Kaspa Hub's settings from its page, 63daa3ed). */
+    showBack: Boolean = true,
 ) {
     SheetNavBar(
         title = title,
         // Inside the Settings sheet the status bar is already consumed; on a full-screen page
         // (the accounts screen's App Settings) this keeps the bar below it.
         modifier = Modifier.background(LocalAppColors.current.background).statusBarsPadding(),
-        leading = { SheetBarBackButton(onClick = onBack) },
+        leading = { if (showBack) SheetBarBackButton(onClick = onBack) },
         trailing = trailing,
     )
 }
@@ -10357,11 +10431,12 @@ fun SettingsFormPage(
     title: String,
     onBack: () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {},
+    showBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
-        topBar = { SettingsSubpageBar(title = title, onBack = onBack, trailing = trailing) }
+        topBar = { SettingsSubpageBar(title = title, onBack = onBack, trailing = trailing, showBack = showBack) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -11070,24 +11145,20 @@ fun ConnectionStatusScreen(
     // the whole pool look "Verified" before a single probe had actually completed.
     val verifiedCount = remember(allNodes) { allNodes.count { (it.status == "Active" || it.status == "Suspect") && it.latency != "—" } }
 
-    if (showClearPoolConfirm) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showClearPoolConfirm = false },
-            title = { Text(stringResource(R.string.clear_connection_pool_confirm_title), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.clear_connection_pool_confirm_message), color = LocalAppColors.current.textPrimary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showClearPoolConfirm = false
-                    viewModel.clearPool()
-                }) { Text(stringResource(R.string.clear), color = LocalAppColors.current.danger) }
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showClearPoolConfirm) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.clear_connection_pool_confirm_title),
+            stringResource(R.string.clear_connection_pool_confirm_message),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.clear), Icons.Outlined.Delete, isDestructive = true) {
+                viewModel.clearPool()
             },
-            dismissButton = {
-                TextButton(onClick = { showClearPoolConfirm = false }) {
-                    Text(stringResource(R.string.cancel), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
-                }
-            },
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close) {},
+        ),
+        onDone = { showClearPoolConfirm = false },
+    )
 
     // iOS presents Connection Status as a sheet holding a Form (ConnectionStatusDetailView): the
     // grouped sheet palette, rounded top 10 below the status bar, the screen behind dimmed, an
@@ -11164,6 +11235,9 @@ fun ConnectionStatusScreen(
                         else -> stringResource(R.string.grpc_plaintext)
                     }
                 )
+                // A pinned node this build can't use is said, not ignored; and push registration's state
+                // (iOS 1c54aa68, audit 2026-12-10-5 M13, L6).
+                ConnectionStatusPinAndPushRows(viewModel)
                 // gRPC unreachable: public wss nodes stand in (NodePoolManager's public fallback).
                 if (usingPublicFallback) {
                     Text(
@@ -11356,6 +11430,63 @@ private fun ConnectionStatusRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * Connection Status's Pinned Node: Not Used row, when the pin saved in Settings can't be used (a ws:// node on a
+ * public host), and the Push Notifications row: Registered, Failing (the reason under it, with Retry) or Not
+ * Registered, while K's notifications are on (iOS 1c54aa68 `ConnectionStatusDetailView`, audit 2026-12-10-5 M13, L6).
+ */
+@Composable
+private fun ConnectionStatusPinAndPushRows(viewModel: ConnectionViewModel) {
+    val colors = LocalAppColors.current
+    val unusablePin by viewModel.unusablePinnedNode.collectAsState()
+    val push by viewModel.pushStatus.collectAsState()
+    val retrying by viewModel.isRetryingPush.collectAsState()
+    unusablePin?.let { pin ->
+        SettingsDivider()
+        ConnectionStatusRow(stringResource(R.string.a1c54_infra_pinned_node), stringResource(R.string.a1c54_infra_not_used), valueColor = colors.warning)
+        Text(
+            stringResource(R.string.a1c54_infra_pinned_unusable, pin),
+            color = colors.textSecondary,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+        )
+    }
+    push?.let { status ->
+        SettingsDivider()
+        ConnectionStatusRow(
+            stringResource(R.string.a1c54_infra_push_notifications),
+            when (status.state) {
+                com.kachat.app.viewmodels.PushRowStatus.State.REGISTERED -> stringResource(R.string.a1c54_infra_push_registered)
+                com.kachat.app.viewmodels.PushRowStatus.State.FAILING -> stringResource(R.string.a1c54_infra_push_failing)
+                com.kachat.app.viewmodels.PushRowStatus.State.NOT_REGISTERED -> stringResource(R.string.a1c54_infra_push_not_registered)
+            },
+            dot = when (status.state) {
+                com.kachat.app.viewmodels.PushRowStatus.State.REGISTERED -> colors.success
+                com.kachat.app.viewmodels.PushRowStatus.State.FAILING -> colors.danger
+                com.kachat.app.viewmodels.PushRowStatus.State.NOT_REGISTERED -> colors.warning
+            },
+        )
+        val reason = status.reason
+        if (status.state == com.kachat.app.viewmodels.PushRowStatus.State.FAILING && reason != null) {
+            Text(
+                reason,
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            )
+            SettingsDivider()
+            ConnectionActionRow(
+                stringResource(R.string.a1c54_infra_retry),
+                color = KaspaTeal,
+                busy = retrying,
+                enabled = !retrying,
+            ) { viewModel.retryPushRegistration() }
+        }
     }
 }
 
@@ -11623,12 +11754,18 @@ private fun KaspaNodeQuickAccessSection(viewModel: ConnectionViewModel) {
                             viewModel.setTrustedNodeAddress("")
                         }
                     )
+                    val wsRefused = stringResource(R.string.a1c54_infra_ws_refused)
                     savedNodeAddresses.forEach { entry ->
                         DropdownMenuItem(
                             text = { Text(entry.label.ifBlank { entry.address }) },
                             onClick = {
                                 expanded = false
-                                viewModel.setTrustedNodeAddress(entry.address)
+                                // a ws:// node on a public host: say to use wss://, not pin it (iOS 1c54aa68, audit 2026-12-10-5 M13)
+                                if (com.kachat.app.services.grpc.isRefusedPlainWebSocket(entry.address)) {
+                                    IosToasts.error(wsRefused)
+                                } else {
+                                    viewModel.setTrustedNodeAddress(entry.address)
+                                }
                             }
                         )
                     }
@@ -11707,7 +11844,10 @@ private fun AddressBookSection(viewModel: ConnectionViewModel) {
                 onClick = {
                     val trimmed = newAddress.trim()
                     if (trimmed.isEmpty()) return@IconButton
-                    if (com.kachat.app.services.grpc.parseNodeAddress(trimmed) == null) {
+                    // a ws:// node on a public host: checked first, with the rule the pool uses (iOS 1c54aa68, audit 2026-12-10-5 M13)
+                    if (com.kachat.app.services.grpc.isRefusedPlainWebSocket(trimmed)) {
+                        addError = context.getString(R.string.a1c54_infra_ws_refused)
+                    } else if (com.kachat.app.services.grpc.parseNodeAddress(trimmed) == null) {
                         addError = context.getString(R.string.nodes_enter_as_host_port_grpcs_or_wss)
                     } else {
                         addError = null
@@ -12278,14 +12418,24 @@ fun QrPageSheet(onDismiss: () -> Unit, white: Boolean, content: @Composable () -
 object DockCover {
     var count by mutableStateOf(0)
     val active: Boolean get() = count > 0
+    /** Of [count], the pages iOS doesn't present but only hides its tab bar under (Kasshi, a Hub section). */
+    var sections by mutableStateOf(0)
+    /** A page iOS presents (a sheet, a fullScreenCover) is up: what the starter tips never show over (iOS 63daa3ed
+     *  `StarterTips.screenIsFree`). */
+    val presented: Boolean get() = count - sections > 0
 }
 
-/** Hides the dock for as long as the calling page is composed. */
+/** Hides the dock for as long as the calling page is composed. [asSection]: a page iOS doesn't present but shows in
+ *  place with its tab bar hidden ([DockCover.sections]). */
 @Composable
-fun CoverDock() {
-    DisposableEffect(Unit) {
+fun CoverDock(asSection: Boolean = false) {
+    DisposableEffect(asSection) {
         DockCover.count++
-        onDispose { DockCover.count-- }
+        if (asSection) DockCover.sections++
+        onDispose {
+            DockCover.count--
+            if (asSection) DockCover.sections--
+        }
     }
 }
 
@@ -12712,7 +12862,8 @@ fun CreateChatScreen(
                         contentPadding = PaddingValues(0.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = KaspaTeal,
-                            contentColor = Color.White,
+                            // black reads on the accent in Light and Dark (iOS 1c54aa68, audit 2026-12-10-3 L15)
+                            contentColor = Color.Black,
                             disabledContainerColor = LocalAppColors.current.textPrimary.copy(alpha = 0.12f),
                             disabledContentColor = LocalAppColors.current.textTertiary,
                         )
@@ -13850,18 +14001,8 @@ fun ChatInfoScreen(
 
             // Why Save (or a notification choice) wasn't kept: one of your own accounts is never a
             // contact (iOS 5d9bb760 "Not Saved", audit 2026-12-01 M6).
-            saveRefusal?.let { refusal ->
-                com.kachat.app.ui.theme.IosAlertDialog(
-                    onDismissRequest = { saveRefusal = null },
-                    title = { Text(stringResource(R.string.msg_not_saved), color = LocalAppColors.current.textPrimary) },
-                    text = { Text(refusal, color = LocalAppColors.current.textSecondary) },
-                    confirmButton = {
-                        TextButton(onClick = { saveRefusal = null }) {
-                            Text(stringResource(R.string.ok), color = KaspaTeal)
-                        }
-                    },
-                )
-            }
+            // The app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4).
+            com.kachat.app.ui.components.PanelNotice(stringResource(R.string.msg_not_saved), saveRefusal) { saveRefusal = null }
 
             // The header's Following / Followers (iOS 2251f15c `KaPostsFollowListView`): your own
             // list when this is you (null = the signed-in account's), else theirs by their key.

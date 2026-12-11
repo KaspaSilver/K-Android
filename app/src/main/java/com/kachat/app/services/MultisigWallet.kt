@@ -253,10 +253,13 @@ internal object MultisigStorage {
         })
     }.toString()
 
-    fun decodeWallets(json: String?): List<MultisigWallet> = objects(json) { o ->
-        val group = MultisigGroup(o.int("required") ?: return@objects null, o.getAsJsonArray("kpubs").map { it.asString })
-        MultisigWallet(
-            id = o.string("id")?.takeIf { it.isNotEmpty() } ?: return@objects null,
+    fun decodeWallets(json: String?): List<MultisigWallet> = objects(json, ::decodeWallet)
+
+    /** One saved wallet; null (or a throw) when this build can't read it. */
+    fun decodeWallet(o: JsonObject): MultisigWallet? {
+        val group = MultisigGroup(o.int("required") ?: return null, o.getAsJsonArray("kpubs").map { it.asString })
+        return MultisigWallet(
+            id = o.string("id")?.takeIf { it.isNotEmpty() } ?: return null,
             label = o.string("label").orEmpty(),
             group = group,
             ownPosition = o.int("ownPosition")?.takeIf { it in 0 until group.total },
@@ -287,12 +290,15 @@ internal object MultisigStorage {
         })
     }.toString()
 
-    fun decodeSpends(json: String?): List<MultisigSpend> = objects(json) { o ->
-        val kspt = o.string("kspt") ?: return@objects null
+    fun decodeSpends(json: String?): List<MultisigSpend> = objects(json, ::decodeSpend)
+
+    /** One saved spend; null (or a throw) when this build can't read it. */
+    fun decodeSpend(o: JsonObject): MultisigSpend? {
+        val kspt = o.string("kspt") ?: return null
         Base64.getDecoder().decode(kspt)
-        MultisigSpend(
-            id = o.string("id")?.takeIf { it.isNotEmpty() } ?: return@objects null,
-            walletId = o.string("walletId") ?: return@objects null,
+        return MultisigSpend(
+            id = o.string("id")?.takeIf { it.isNotEmpty() } ?: return null,
+            walletId = o.string("walletId") ?: return null,
             createdAt = o.long("createdAt") ?: 0L,
             ksptBase64 = kspt,
             recipientName = o.string("recipientName"),

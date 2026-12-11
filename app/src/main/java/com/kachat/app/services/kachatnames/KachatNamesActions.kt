@@ -19,6 +19,7 @@ import com.kachat.app.services.kachatnames.KachatNames.unhex
 import com.kachat.app.services.kachatnames.KachatNames.unhex32
 import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KaspaNetwork
+import com.kachat.app.util.SavedJsonList
 import com.kachat.app.util.Secp256k1
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -35,7 +36,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,7 +96,10 @@ data class PendingRegistration(
     /** A fee of the person's own (the claim review's Edit), as a rate in sompi per gram: used for
      *  the commit and the register in place of [feeTier]. Null (claims from before, or a speed):
      *  [feeTier] (iOS 05db583). */
-    val customFeerate: Double? = null
+    val customFeerate: Double? = null,
+    /** A newer claim of the same name started while this one had failed (its id): this one's Try Again is refused
+     *  while that one runs, so two commits never go out for one name (iOS 1c54aa68, audit 2026-12-10-6 R1). */
+    val supersededBy: String? = null,
 ) {
     enum class Stage {
         /** the commit transaction was built and is being submitted */
@@ -243,6 +250,11 @@ class KachatNamesActions @Inject constructor(
         /** registry v5: registering opens at the migration deadline, once the old registry's names
          *  are imported (iOS dd836cb) */
         class RegistrationNotOpen(val opensMs: Long) : ActionError(registrationNotOpenNote(opensMs))
+
+        /** A claim of [name] is already running on this account ([id]): a second would pay a second commit (iOS
+         *  1c54aa68 `alreadyClaiming`, audit 2026-12-10-5 M1). */
+        class AlreadyClaiming(val name: String, val id: String) :
+            ActionError("You're already claiming ${com.kachat.app.models.KachatNameLabel.display(name)}. Its progress is under Names being claimed.")
 
         /** Registering can't start yet - shown as a notice, not an error (iOS c6ebf74, 48d194d). */
         val isNotOpenYet: Boolean get() = this is RegistrationNotOpen
@@ -706,24 +718,23 @@ class KachatNamesActions @Inject constructor(
     private suspend fun context(s: Signer, rate: Double? = null, includingHeld: Boolean = false): Context3 {
         val builder = service.builder()
         val env = service.environment(s.privateKey, rate ?: feerate())
-        _virtualDaa.value = env.blockDaa
+        setVirtualDaa(env.blockDaa)
         // not coins a send still in flight spent (iOS 1652437)
         val fetched = service.utxosByAddresses(listOf(s.address))
         val utxos = if (includingHeld) fetched else service.unreservedUtxos(fetched)
         return Context3(builder, env, KachatNamesService.fundingUtxos(utxos, s.me, env.blockDaa))
     }
 
-    /** Reads the virtual DAA score (for "refundable now" on offers). */
-    suspend fun refreshVirtualDaa() {
-        service.currentVirtualDaaScore()?.let { _virtualDaa.value = it }
+    /** Published only when it moved about five seconds' worth (50 DAA) or more, or was unknown: it was republished every
+     *  tick and redrew whatever watches it (iOS 1c54aa68 `setVirtualDaa`, audit 2026-12-10-2 L10). Readers compare it with
+     *  block scores seconds to days apart (a commit's maturity, refund times); a stale value only reads a little early. */
+    private fun setVirtualDaa(daa: Long) {
+        _virtualDaa.update { known -> if (virtualDaaPublishes(known, daa)) daa else known }
     }
 
-    /** What the wallet can spend on names right now (sompi). */
-    suspend fun spendable(): Long = withContext(Dispatchers.IO) {
-        val s = buyerSigner()
-        val utxos = service.unreservedUtxos(service.utxosByAddresses(listOf(s.address)))
-        val daa = service.currentVirtualDaaScore() ?: 0L
-        KachatNamesService.fundingUtxos(utxos, s.me, daa).sumOf { it.entry.amount }
+    /** Reads the virtual DAA score (for "refundable now" on offers). */
+    suspend fun refreshVirtualDaa() {
+        service.currentVirtualDaaScore()?.let { setVirtualDaa(it) }
     }
 
     // Live records
@@ -951,22 +962,23 @@ class KachatNamesActions @Inject constructor(
     ): String = withContext(Dispatchers.IO) {
         val s = signer(op)
         val rate = if (exactFeerate != null) KachatNames.safeFeerate(exactFeerate) else feerate(fee, op, s)
-        val (txId, plan) = submit(op, s, maxPrice, rate, maxNetworkFee)
+        // A name that leaves this owner takes no offers with it: the ones made to this owner can
+        // never be accepted any more, so they go back to their buyers (iOS 49c0baa) - once the
+        // change is in a block, never while it could still be dropped (iOS 5848fb0). Worked out before the send, so a send
+        // whose answer was lost is followed with it too (iOS 1c54aa68, audit 2026-12-10-5 L6).
+        val onAccepted: (() -> Unit)? = when (op) {
+            is Operation.Transfer -> { { declineOpenOffers(op.name, except = null) } }
+            is Operation.Release -> { { declineOpenOffers(op.name, except = null) } }
+            is Operation.Accept -> { { declineOpenOffers(op.name, except = op.offer) } }
+            else -> null
+        }
+        val (txId, plan) = submit(op, s, maxPrice, rate, maxNetworkFee, onAccepted)
         // An offer you withdrew or refunded yourself isn't news in the Profile bell; the ones this
         // app returns on its own (expired, made to an earlier owner) are (iOS 86471dd).
         when (op) {
             is Operation.Withdraw -> if (op.offer.id !in _withdrawingOffers.value) KachatNamesNotifier.selfClosedOffers.add(op.offer.id)
             is Operation.Refund -> if (op.offer.id !in _returningOffers.value) KachatNamesNotifier.selfClosedOffers.add(op.offer.id)
             else -> Unit
-        }
-        // A name that leaves this owner takes no offers with it: the ones made to this owner can
-        // never be accepted any more, so they go back to their buyers (iOS 49c0baa) - once the
-        // change is in a block, never while it could still be dropped (iOS 5848fb0).
-        val onAccepted: (() -> Unit)? = when (op) {
-            is Operation.Transfer -> { { declineOpenOffers(op.name, except = null) } }
-            is Operation.Release -> { { declineOpenOffers(op.name, except = null) } }
-            is Operation.Accept -> { { declineOpenOffers(op.name, except = op.offer) } }
-            else -> null
         }
         follow(txId, plan, onAccepted)
         txId
@@ -976,7 +988,9 @@ class KachatNamesActions @Inject constructor(
      * Signs and submits [op], rebuilt against live UTXOs. It never pays more than [maxPrice], the
      * price the person confirmed (iOS c8f1086: no price shard to lose, so no retry on another).
      */
-    private suspend fun submit(op: Operation, s: Signer, maxPrice: Long?, rate: Double?, maxNetworkFee: Long? = null): Pair<String, Plan> {
+    private suspend fun submit(
+        op: Operation, s: Signer, maxPrice: Long?, rate: Double?, maxNetworkFee: Long? = null, onAccepted: (() -> Unit)? = null,
+    ): Pair<String, Plan> {
         val (plan, env) = try {
             build(op, s, rate)
         } catch (e: KachatNames.Failure) {
@@ -990,7 +1004,14 @@ class KachatNamesActions @Inject constructor(
         if (maxNetworkFee != null && plan.networkFee > maxNetworkFee + maxNetworkFee / 20 + 1_000) {
             throw ActionError.FeeChanged(plan.networkFee)
         }
-        val txId = service.signAndSubmit(plan, s.privateKey, env)
+        val txId = try {
+            service.signAndSubmit(plan, s.privateKey, env)
+        } catch (unknown: com.kachat.app.services.SendOutcomeUnknownException) {
+            // it may still land: followed like a sent one, so the registry (and any offers it closes) catch up if it does,
+            // instead of its txid being thrown away (iOS 1c54aa68, audit 2026-12-10-5 L6)
+            follow(unknown.txId, plan, onAccepted)
+            throw unknown
+        }
         val o = plan.newOffer
         if (op is Operation.Offer && o != null) {
             registry.trackOffer(
@@ -1031,11 +1052,24 @@ class KachatNamesActions @Inject constructor(
         val index = outputs.indexOfFirst { KachatNamesService.p2shAddress(it.script) != null }.let { if (it < 0) 0 else it }
         val address: String? = outputs.getOrNull(index)?.let { KachatNamesService.p2shAddress(it.script) ?: p2pkAddress(it.script) }
         val id = txId.lowercase()
+        val account = myAddress
         scope.launch {
             var sawMempool = false
-            val started = System.currentTimeMillis()
+            var started = System.currentTimeMillis()
             fun elapsed() = System.currentTimeMillis() - started
+            // 1, 2, 4, 8, then every 15 s, not every second for five minutes (iOS 1c54aa68, audit 2026-12-10-2 L10)
+            var pause = 1_000L
             while (elapsed() < 300_000) {
+                // the account changed: not this one's any more; K not in front: it waits for K, never on a timer, and the
+                // time away doesn't count against the five minutes
+                if (myAddress != account) return@launch
+                val foreground = notificationHelper.get().appForegroundFlow
+                if (!foreground.value) {
+                    val away = System.currentTimeMillis()
+                    foreground.first { it }
+                    started += System.currentTimeMillis() - away
+                    continue
+                }
                 if (address != null) {
                     val utxos = try {
                         service.utxosByAddresses(listOf(address))
@@ -1073,7 +1107,8 @@ class KachatNamesActions @Inject constructor(
                         return@launch
                     }
                 }
-                delay(1_000)
+                delay(pause)
+                pause = minOf(pause * 2, 15_000L)
             }
             setStage(txId, TxStage.DROPPED)
         }
@@ -1402,6 +1437,17 @@ class KachatNamesActions @Inject constructor(
             maxPrice = maxPrice, feeTier = feeTier.label, customFeerate = customFeerate,
             commitInputs = inputKeys(plan),
         )
+        // A failed claim of the same name is retired: its Try Again can't send a second commit while this one runs. It
+        // keeps its salt (its commit may have landed and still need cancelling) unless it provably never can
+        // ([dismissUnsent], checked once this commit is out) (iOS 1c54aa68, audit 2026-12-10-6 R1).
+        val retired = synchronized(lock) {
+            if (pendingWallet == walletAddress.lowercase()) {
+                _pending.value.filter { it.name == name && it.stage == PendingRegistration.Stage.FAILED && it.id != id }
+            } else {
+                emptyList()
+            }
+        }
+        for (old in retired) store(old.copy(supersededBy = id), walletAddress)
         // into this wallet's own claims, even if another account was loaded meanwhile (audit M3)
         store(record, walletAddress)
         try {
@@ -1418,32 +1464,46 @@ class KachatNamesActions @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "reclaim of ${lapsed.name} failed: ${e.message ?: e}")
+                    Log.w(TAG, "reclaim of name ${logTag(lapsed.name)} failed: ${e.message ?: e}")
                 }
             }
         } catch (e: Exception) {
-            // The node may still have taken it: keep the record (and the salt) until the driver
-            // sees the commit on chain or gives up on it.
-            record = record.copy(lastError = e.message ?: e.toString(), updatedAt = System.currentTimeMillis())
+            val at = System.currentTimeMillis()
+            if (commitMayHaveGone(e)) {
+                // The answer was lost: the commit may still land. The claim goes on (the driver finds it on chain, or
+                // gives up on it), and the screen shows it started, never "Failed" with a Try Again that would start a
+                // second claim (iOS 1c54aa68, audit 2026-12-10-5 M1).
+                val sentId = (e as? com.kachat.app.services.SendOutcomeUnknownException)?.txId?.takeIf { it.isNotBlank() } ?: record.commitTxId
+                record = record.copy(
+                    commitTxId = sentId, commitTxIds = listOf(sentId), commitSentAt = at,
+                    stage = PendingRegistration.Stage.WAITING, lastError = e.message ?: e.toString(), updatedAt = at,
+                )
+                store(record, walletAddress)
+                Log.i(TAG, "commit for a claim: outcome unknown, followed")
+                if (myAddress == walletAddress) startDriver()
+                if (e is CancellationException) throw e
+                return@withContext record.commitTxId
+            }
+            // A node refused it (the network doesn't have it): failed, not driven and never sent again by itself. The
+            // salt stays, so a commit that landed after all can still be cancelled; Done appears once it provably
+            // can't ([canDismissUnsent]) (iOS 1c54aa68, audit 2026-12-10-5 M1).
+            record = record.copy(stage = PendingRegistration.Stage.FAILED, lastError = e.message ?: e.toString(), updatedAt = at)
             store(record, walletAddress)
-            if (myAddress == walletAddress) startDriver()
             throw e
+        } finally {
+            // the retired ones go, salt and all, once they provably never can land (iOS 1c54aa68 `dismissUnsent`)
+            if (retired.isNotEmpty()) dismissRetired(retired, walletAddress)
         }
         if (myAddress == walletAddress) startDriver()
         record.commitTxId
     }
 
     /** A claim for [name] (normalized) that is still going in this wallet's list: a second one is
-     *  refused (security audit M4). */
+     *  refused (security audit M4), naming the one running so the screen can show its progress (iOS 1c54aa68
+     *  `alreadyClaiming`, audit 2026-12-10-5 M1). */
     private fun refuseSecondClaim(name: String) {
-        val open = synchronized(lock) {
-            _pending.value.any {
-                it.name == name && it.stage in setOf(
-                    PendingRegistration.Stage.COMMITTING, PendingRegistration.Stage.WAITING, PendingRegistration.Stage.REGISTERING
-                )
-            }
-        }
-        if (open) throw KachatNames.Failure.forPeople(tr(R.string.kn_err_claim_in_progress, com.kachat.app.models.KachatNameLabel.display(name)))
+        val open = synchronized(lock) { _pending.value.firstOrNull { it.name == name && it.needsDriving } }
+        if (open != null) throw ActionError.AlreadyClaiming(name, open.id)
     }
 
     /**
@@ -1483,11 +1543,24 @@ class KachatNamesActions @Inject constructor(
         txId
     }
 
-    /** Try a failed registration again. */
-    fun retry(p: PendingRegistration) {
+    /** Try a failed registration again. Refused (false, the reason in its `lastError`) while another claim of the same
+     *  name is running, or a newer claim retired this one: a second commit would lock a second 0.2 KAS (iOS 1c54aa68,
+     *  audit 2026-12-10-6 R1). An old registered record of the name doesn't count. */
+    fun retry(p: PendingRegistration): Boolean {
+        val list = _pending.value
+        val current = list.firstOrNull { it.id == p.id } ?: p
+        val open = retryBlockedBy(current, list)
+        if (open != null) {
+            set(p) {
+                it.copy(lastError = tr(R.string.kn_err_claim_in_progress, com.kachat.app.models.KachatNameLabel.display(p.name)),
+                    updatedAt = System.currentTimeMillis())
+            }
+            return false
+        }
         combinedFor.remove(p.id) // Try Again may combine coins again (iOS f1c16ec)
-        set(p) { it.copy(stage = PendingRegistration.Stage.WAITING, lastError = null, commitResends = 0) }
+        set(p) { it.copy(stage = PendingRegistration.Stage.WAITING, lastError = null, commitResends = 0, supersededBy = null) }
         startDriver()
+        return true
     }
 
     /** Drop a finished (registered or cancelled) registration from the list. */
@@ -1549,11 +1622,13 @@ class KachatNamesActions @Inject constructor(
      * Brings this wallet's own profile up to date with the chain (every network), then loads its
      * registrations and drives the open ones (on a network with a live registry). Call when a
      * screen appears and when the app comes to the foreground (KaChatApplication, iOS app-active).
+     * [drive] false only loads the account's claims from disk (the names screen when the registry can't be prepared):
+     * they show, and are driven once it can (iOS 1c54aa68, audit 2026-12-10-5 M3).
      */
-    fun resume() {
+    fun resume(drive: Boolean = true) {
         val address = myAddress
         // Every network: a profile saved on another device (iPhone, Desktop) shows here too (iOS 5d4ce87).
-        if (address != null) scope.launch { registry.syncOwnProfile(address) }
+        if (address != null) syncOwnProfileSoon(address)
         // Launched networks only (iOS 7227d69): mainnet never drives a registration.
         if (!KachatNamesService.isLaunched || address == null) {
             driver?.cancel()
@@ -1573,6 +1648,7 @@ class KachatNamesActions @Inject constructor(
             }
         }
         loadPending(address)
+        if (!drive) return
         startDriver()
         // A claim still in progress when the app starts: its half sheet comes back up once (iOS b219bb0).
         synchronized(lock) {
@@ -1584,13 +1660,32 @@ class KachatNamesActions @Inject constructor(
         }
     }
 
+    /** When each account's own profile was last synced: [resume] runs at sign-in and on every return to K, so once a
+     *  minute per account is plenty (iOS 1c54aa68, audit 2026-12-10-6 R4). */
+    private val profileSyncedAt = HashMap<String, Long>()
+
+    /** The own-profile sync, only while K is active (a background launch waits for K to open) and at most once a minute
+     *  per account (iOS 1c54aa68 `syncOwnProfileSoon`, audit 2026-12-10-6 R4). */
+    private fun syncOwnProfileSoon(address: String) {
+        scope.launch {
+            com.kachat.app.util.AppActiveGate.awaitActive()
+            if (myAddress != address) return@launch
+            val due = synchronized(profileSyncedAt) {
+                val now = System.currentTimeMillis()
+                ownProfileSyncDue(profileSyncedAt[address], now).also { if (it) profileSyncedAt[address] = now }
+            }
+            if (due) registry.syncOwnProfile(address)
+        }
+    }
+
     private fun startDriver() {
         synchronized(lock) {
             if (driver?.isActive == true || _pending.value.none { it.needsDriving }) return
             driver = scope.launch {
                 try {
-                    // passes in a row in which the node or the registry couldn't be asked
-                    var unansweredPasses = 0
+                    // Passes in a row that changed nothing: the wait grows 5 -> 30 -> 60 s, so a registry or node that can't
+                    // be read doesn't keep K waking every few seconds for good (iOS 1c54aa68, audit 2026-12-10 L2).
+                    var idleTicks = 0
                     while (isActive) {
                         // In the background it sleeps until the app is back in front: no node
                         // reads every 2-5 s with the screen off (audit 2026-11-25 B9).
@@ -1601,16 +1696,69 @@ class KachatNamesActions @Inject constructor(
                         if (!KachatNamesService.isLaunched || address == null || address != pendingWallet ||
                             service.registryUpgrading.value || _pending.value.none { it.needsDriving }
                         ) break
-                        unansweredThisPass = false
+                        val before = _pending.value
                         for (p in _pending.value.filter { it.needsDriving }) advance(p)
-                        unansweredPasses = if (unansweredThisPass) unansweredPasses + 1 else 0
-                        // waiting for a registration's acceptance: check often, so the receipt
-                        // shows within a couple of seconds of it (iOS d65fd1a)
-                        val registering = _pending.value.any { it.stage == PendingRegistration.Stage.REGISTERING }
-                        delay(KachatNamesActions.driverDelayMs(registering, unansweredPasses))
+                        idleTicks = if (_pending.value == before) idleTicks + 1 else 0
+                        // waiting for a registration's acceptance, or the commit's short maturity: check often, so the
+                        // receipt shows within a couple of seconds of it (iOS d65fd1a, 1c54aa68)
+                        val now = System.currentTimeMillis()
+                        val registering = _pending.value.any { it.stage == PendingRegistration.Stage.REGISTERING && now - it.updatedAt < 120_000L }
+                        val maturing = _pending.value.any {
+                            it.stage == PendingRegistration.Stage.WAITING && it.commitDaa != null && now - it.updatedAt < 600_000L
+                        }
+                        delay(KachatNamesActions.driverDelayMs(registering, maturing, idleTicks))
                     }
                 } finally {
                     synchronized(lock) { if (driver === coroutineContext[Job]) driver = null }
+                }
+            }
+        }
+    }
+
+    /** Failed claims a newer claim of their name retired: each is dropped once it provably can't land
+     *  ([dismissUnsent]); the rest stay, refused Try Again while the newer one runs. */
+    private fun dismissRetired(retired: List<PendingRegistration>, walletAddress: String) {
+        scope.launch {
+            for (old in retired) {
+                if (pendingWallet != walletAddress.lowercase()) break
+                val current = _pending.value.firstOrNull { it.id == old.id } ?: continue
+                try {
+                    dismissUnsent(current)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    /** Log Out and every switch (iOS 1c54aa68 `resetForSignOut`, audit 2026-12-10-5 M3): the claims on screen, their
+     *  driver and the once-per-launch progress sheet were the account leaving's. The next sign-in's [resume] loads its own. */
+    fun resetForSignOut() {
+        synchronized(lock) {
+            driver?.cancel()
+            driver = null
+            // a step under way finishes into its own account's file ([walletOfRecord], audit M3)
+            _pending.value = emptyList()
+            unreadablePending = emptyList()
+            pendingWallet = null
+            autoPresentedThisLaunch = false
+            autoPresentedRegistration.value = null
+        }
+        combinedFor.clear()
+    }
+
+    init {
+        // Claims reset at Log Out and resume after sign-in, with no trip to the background between (iOS 1c54aa68: resume
+        // runs from loadWallet; audit 2026-12-10-5 M3).
+        scope.launch {
+            kotlinx.coroutines.flow.combine(walletManager.activeAddressFlow, walletManager.loggedOutFlow) { address, out ->
+                if (out) null else address?.lowercase()
+            }.distinctUntilChanged().drop(1).collect { address ->
+                if (address == null) {
+                    resetForSignOut()
+                } else if (KachatNamesService.profilesEnabled) {
+                    resume()
                 }
             }
         }
@@ -1647,7 +1795,7 @@ class KachatNamesActions @Inject constructor(
         val txId = hex(u.outpoint.txid)
         val newest = _pending.value.firstOrNull { it.id == p.id }
         if (newest != null && newest.commitTxId.lowercase() != txId) {
-            Log.i(TAG, "the commit for ${p.name} that landed is ${txId.take(12)}")
+            Log.i(TAG, "the commit for name ${logTag(p.name)} that landed is ${txId.take(12)}")
             set(newest) { it.copy(commitTxId = txId) }
         }
         return CommitRead.Live(u)
@@ -1695,19 +1843,16 @@ class KachatNamesActions @Inject constructor(
             // (audit M3). Never added to this list through a stale copy.
             val a = walletOfRecord[p.id] ?: return
             if (a == pendingWallet) return
-            val list = readPendingFile(a).toMutableList()
+            val read = readPendingList(a)
+            val list = read.items.toMutableList()
             val i = list.indexOfFirst { it.id == p.id }
             if (i < 0) return
             list[i] = change(list[i]).copy(updatedAt = System.currentTimeMillis())
-            writePendingFile(a, list)
+            writePendingFile(a, list, read.unreadable)
         }
     }
 
     /** One step of one registration. */
-    /** Set by [advance] when the node or the registry couldn't be asked this pass: the driver
-     *  backs off after a few such passes in a row (audit 2026-11-25 B9). */
-    @Volatile private var unansweredThisPass = false
-
     private suspend fun advance(p: PendingRegistration) {
         val now = System.currentTimeMillis()
         val sinceUpdate = now - p.updatedAt
@@ -1717,10 +1862,7 @@ class KachatNamesActions @Inject constructor(
                     is CommitRead.Live -> read.utxo
                     // the node couldn't be asked: asked again on the next tick, never read as "gone"
                     // (a hiccup would fail a claim whose commit is on chain, or resend the commit)
-                    CommitRead.Unknown -> {
-                        unansweredThisPass = true
-                        return
-                    }
+                    CommitRead.Unknown -> return
                     CommitRead.Gone -> null
                 }
                 if (commit == null) {
@@ -1751,7 +1893,7 @@ class KachatNamesActions @Inject constructor(
                             set(p) { it.copy(stage = PendingRegistration.Stage.FAILED, lastError = why) }
                         }
                         // the registry can't be read right now: asked again on the next tick, not failed (iOS 2da5f4b)
-                        null -> unansweredThisPass = true
+                        null -> Unit
                     }
                     return
                 }
@@ -1764,10 +1906,9 @@ class KachatNamesActions @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    unansweredThisPass = true
                     return
                 }
-                _virtualDaa.value = dag.virtualDaaScore
+                setVirtualDaa(dag.virtualDaaScore)
                 // a little past maturity, so the block that takes it is surely deep enough
                 if (dag.virtualDaaScore < commit.entry.blockDaaScore + m.params.tCommit + 20) return
                 register(p, commit)
@@ -1778,8 +1919,6 @@ class KachatNamesActions @Inject constructor(
                 // gone from the UTXO set (only this owner's register or cancel can spend it).
                 // Node only (iOS e426432).
                 val spent = if (tx != null && !service.isInMempool(tx)) commitSpent(p) else false
-                // the node couldn't say: the driver backs off if that keeps up (audit 2026-11-25 B9)
-                if (spent == null) unansweredThisPass = true
                 if (tx != null && spent == true && !commitInMempool(p)) {
                     // Accepted is registered: the gap only accepts a register that mints this
                     // owner's name. The receipt shows now; the registry catches up in the
@@ -1842,14 +1981,14 @@ class KachatNamesActions @Inject constructor(
             val script = plan.newCommit?.utxo?.entry?.script
             if (script == null || hex(script) != p.commitScript) throw KachatNames.Failure("commit: a different script")
             val txId = service.signAndSubmit(plan, s.privateKey, c.env)
-            Log.i(TAG, "commit for ${p.name} sent again: ${txId.take(12)}")
+            Log.i(TAG, "commit for name ${logTag(p.name)} sent again: ${txId.take(12)}")
             // unknown stays unknown: the first send's coins weren't kept (iOS f5def5c8)
             set(p) { commitResent(it, txId, System.currentTimeMillis()).let { r -> r.copy(commitInputs = r.commitInputs?.plus(inputKeys(plan))) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             val message = e.message ?: e.toString()
-            Log.w(TAG, "resending the commit for ${p.name} failed: $message")
+            Log.w(TAG, "resending the commit for name ${logTag(p.name)} failed: $message")
             set(p) { commitResendFailed(it, message, System.currentTimeMillis()) }
         }
     }
@@ -1981,14 +2120,26 @@ class KachatNamesActions @Inject constructor(
             // Never pay more than the person confirmed (the fixed prices make this a safeguard;
             // iOS 4f5d95e, c8f1086).
             checkPriceCap(plan.priceFee, p.maxPrice)
-            val txId = service.signAndSubmit(plan, s.privateKey, c.env)
+            val txId = try {
+                service.signAndSubmit(plan, s.privateKey, c.env)
+            } catch (unknown: com.kachat.app.services.SendOutcomeUnknownException) {
+                // It may still land: kept as this claim's register and followed. REGISTERING sends it again only after two
+                // minutes with the commit still unspent, and both spend that commit, so at most one lands (iOS 1c54aa68,
+                // audit 2026-12-10-5 L6).
+                set(p) {
+                    it.copy(stage = PendingRegistration.Stage.REGISTERING, registerTxId = unknown.txId,
+                        registerTxIds = registerSends(it) + unknown.txId, lastError = unknown.message)
+                }
+                follow(unknown.txId, plan)
+                return
+            }
             set(p) { it.copy(stage = PendingRegistration.Stage.REGISTERING, registerTxId = txId, registerTxIds = registerSends(it) + txId, lastError = null) }
             registry.refreshAfter(txId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             val message = e.message ?: e.toString()
-            Log.w(TAG, "register ${p.name} failed: $message")
+            Log.w(TAG, "register of name ${logTag(p.name)} failed: $message")
             // funds, a missing salt and a price above the confirmed one need the person; anything
             // else (a gap that just moved, a node hiccup) is retried on the next tick
             val fatal = message.contains("insufficient funds") || e is ActionError
@@ -2041,29 +2192,35 @@ class KachatNamesActions @Inject constructor(
         synchronized(lock) {
             if (pendingWallet == a) return
             pendingWallet = a
-            _pending.value = readPendingFile(a)
+            val read = readPendingList(a)
+            _pending.value = read.items
+            unreadablePending = read.unreadable
         }
     }
 
-    /** [address]'s claims as saved (lowercased address). Records each one's wallet in
-     *  [walletOfRecord]. */
-    private fun readPendingFile(a: String): List<PendingRegistration> {
-        val data = registry.readFile(file(a))
-        val list = data?.let {
-            runCatching { gson.fromJson<List<PendingRegistration>>(String(it, Charsets.UTF_8), PENDING_LIST_TYPE) }.getOrNull()
+    /** [a]'s claims as saved (lowercased address), entry by entry, with the raw JSON of any this build can't read: one
+     *  unreadable claim no longer empties the list for the next save to write over, losing a commit's 0.2 KAS (iOS
+     *  1c54aa68 `savedList`, audit 2026-12-10-3 M1). A file that isn't a list at all is copied aside first. Records each
+     *  one's wallet in [walletOfRecord]. */
+    private fun readPendingList(a: String): SavedJsonList.Read<PendingRegistration> {
+        val text = registry.readFile(file(a))?.let { String(it, Charsets.UTF_8) }
+        val read = SavedJsonList.read(text) { element -> decodePending(gson, element) }
+        if (read.notAList && text != null) {
+            val aside = file(a) + ".unreadable"
+            if (registry.readFile(aside) == null) registry.writeFile(aside, text.toByteArray(Charsets.UTF_8))
+            Log.w(TAG, "saved claims unreadable: kept aside")
         }
-        // Gson leaves absent fields null whatever their Kotlin type: drop damaged records
-        @Suppress("SENSELESS_COMPARISON")
-        val kept = list.orEmpty().filter {
-            it != null && it.id != null && it.name != null && it.stage != null && it.commitTxId != null && it.commitScript != null && it.owner != null
-        }
-        for (p in kept) walletOfRecord[p.id] = a
-        return kept
+        for (p in read.items) walletOfRecord[p.id] = a
+        return read
     }
 
-    private fun writePendingFile(a: String, list: List<PendingRegistration>) {
-        registry.writeFile(file(a), gson.toJson(list).toByteArray(Charsets.UTF_8))
+    /** Writes [a]'s claims, the unreadable ones after them as they were (iOS 1c54aa68). */
+    private fun writePendingFile(a: String, list: List<PendingRegistration>, unreadable: List<com.google.gson.JsonElement>) {
+        registry.writeFile(file(a), SavedJsonList.keeping(gson.toJson(list), unreadable).toByteArray(Charsets.UTF_8))
     }
+
+    /** Saved claims this build couldn't read, of [pendingWallet]: written back unchanged on every save. */
+    @Volatile private var unreadablePending: List<com.google.gson.JsonElement> = emptyList()
 
     /**
      * Which wallet's claims file each record belongs to (lowercased). A step of the driver, or a
@@ -2086,16 +2243,17 @@ class KachatNamesActions @Inject constructor(
                 upsert(p)
                 return
             }
-            val list = readPendingFile(a).toMutableList()
+            val read = readPendingList(a)
+            val list = read.items.toMutableList()
             val i = list.indexOfFirst { it.id == p.id }
             if (i >= 0) list[i] = p else list += p
-            writePendingFile(a, list)
+            writePendingFile(a, list, read.unreadable)
         }
     }
 
     private fun save() {
         val address = pendingWallet ?: return
-        registry.writeFile(file(address), gson.toJson(_pending.value).toByteArray(Charsets.UTF_8))
+        writePendingFile(address, _pending.value, unreadablePending)
     }
 
     private fun upsert(p: PendingRegistration) {
@@ -2115,7 +2273,8 @@ class KachatNamesActions @Inject constructor(
                 save()
             } else {
                 // another wallet's claim, finished after a switch: out of its own file
-                writePendingFile(a, readPendingFile(a).filterNot { it.id == id })
+                val read = readPendingList(a)
+                writePendingFile(a, read.items.filterNot { it.id == id }, read.unreadable)
             }
         }
     }
@@ -2157,21 +2316,59 @@ class KachatNamesActions @Inject constructor(
 
     companion object {
         /**
-         * The registration driver's wait before its next pass (audit 2026-11-25 B9): 2 s while a
-         * register waits for acceptance, 5 s otherwise; after 3 passes in a row in which the node
-         * or the registry couldn't be asked, 30 s, and 60 s after 10, so a node that never answers
-         * doesn't keep it reading every few seconds for good.
+         * The registration driver's wait before its next pass (iOS 1c54aa68, audit 2026-12-10 L2): 2 s while a register
+         * sent in the last 2 minutes waits for acceptance, 5 s while a commit seen in the last 10 minutes matures or for
+         * the first 3 passes that changed nothing, then 30 s, and 60 s after 6 such passes in a row.
          */
-        internal fun driverDelayMs(registering: Boolean, unansweredPasses: Int): Long = when {
-            unansweredPasses >= 10 -> 60_000L
-            unansweredPasses >= 3 -> 30_000L
+        /** Whether an account's own profile is synced again: never since launch, or a minute after the last (iOS 1c54aa68). */
+        internal fun ownProfileSyncDue(lastAtMs: Long?, nowMs: Long): Boolean = lastAtMs == null || nowMs - lastAtMs >= 60_000L
+
+        /** Whether a newly read virtual DAA score replaces [known]: unknown, lower (another node), or 50 or more ahead. */
+        internal fun virtualDaaPublishes(known: Long?, daa: Long): Boolean =
+            known == null || daa < known || daa - known >= 50
+
+        internal fun driverDelayMs(registering: Boolean, maturing: Boolean, idleTicks: Int): Long = when {
             registering -> 2_000L
-            else -> 5_000L
+            maturing || idleTicks < 3 -> 5_000L
+            idleTicks < 6 -> 30_000L
+            else -> 60_000L
         }
 
         private const val TAG = "KachatNames"
         private const val SALT_PREFS_NAME = "kachat_names_secure_prefs"
-        private val PENDING_LIST_TYPE = object : TypeToken<List<PendingRegistration>>() {}.type
+        /** A name in a log line: the first bytes of its hash, never the name, so the diagnostics don't pair a claim still
+         *  being committed (hidden until it registers) with its commit (iOS 1c54aa68 `logTag`, audit 2026-12-10-4 L4). */
+        internal fun logTag(name: String): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(name.lowercase().toByteArray(Charsets.UTF_8))
+                .take(4).joinToString("") { "%02x".format(it) }
+
+        /** One saved claim, or null when it can't be read: Gson leaves absent fields null whatever their Kotlin type. */
+        @Suppress("SENSELESS_COMPARISON")
+        internal fun decodePending(gson: Gson, element: com.google.gson.JsonElement): PendingRegistration? {
+            if (!element.isJsonObject) return null
+            val p = gson.fromJson(element, PendingRegistration::class.java) ?: return null
+            val whole = p.id != null && p.name != null && p.stage != null && p.commitTxId != null && p.commitScript != null && p.owner != null
+            return p.takeIf { whole }
+        }
+
+        /** Whether a commit whose submit threw may be on its way anyway: an unknown outcome (the answer was lost), a send
+         *  cut short, or a node naming another id. Anything else came after the network was asked and doesn't have it,
+         *  a refusal (iOS 1c54aa68 `commitMayHaveGone`, audit 2026-12-10-5 M1). */
+        internal fun commitMayHaveGone(error: Throwable): Boolean =
+            error is com.kachat.app.services.SendOutcomeUnknownException ||
+                error is CancellationException ||
+                error is KachatNamesService.ServiceError.SubmitMismatch
+
+        /** What refuses [p]'s Try Again: another claim of its name still running, or the newer claim that retired it while
+         *  that one hasn't failed or been cancelled (iOS 1c54aa68 `retry`, audit 2026-12-10-6 R1). Null: it may go. */
+        internal fun retryBlockedBy(p: PendingRegistration, pending: List<PendingRegistration>): PendingRegistration? {
+            val running = pending.firstOrNull { it.id != p.id && it.name == p.name && it.needsDriving }
+            if (running != null) return running
+            val newer = p.supersededBy ?: return null
+            return pending.firstOrNull {
+                it.id == newer && it.stage != PendingRegistration.Stage.FAILED && it.stage != PendingRegistration.Stage.CANCELLED
+            }
+        }
         /** iOS keeps these in UserDefaults.standard (`kachat_market_addresses.<wallet>`). */
         private const val MARKET_PREFS_NAME = "kachat_market_addresses"
         private val STRING_LIST_TYPE = object : TypeToken<List<String>>() {}.type

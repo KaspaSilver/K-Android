@@ -57,6 +57,23 @@ class WalletManager @Inject constructor(
         private val ACCOUNTS_TYPE = object : TypeToken<List<Account>>() {}.type
         private val SPENDING_CACHE_TYPE = object : TypeToken<List<CachedSpendingAddress>>() {}.type
         private val USED_ADDRESSES_TYPE = object : TypeToken<Set<String>>() {}.type
+        private val USED_ADDRESSES_LIST_TYPE = object : TypeToken<List<String>>() {}.type
+
+        /** The spending and quantum chain nodes of the signed-in account, held a minute (iOS 1c54aa68
+         *  `DerivedNodeCache`, audit 2026-12-10-2 L11): every spending key, address and sweep redid the PBKDF2 seed.
+         *  Here, not on the instance, so it exists before any init block runs. */
+        private val derivedNodes = DerivedNodeCache()
+
+        /** The newest this many used addresses are kept per account (iOS 1c54aa68 `usedAddressCacheCap`). */
+        const val USED_ADDRESS_CAP = 20_000
+
+        /** [stored] (oldest first) with [added] after it, each once, the oldest dropped past [cap]. */
+        fun usedAddressesCapped(stored: List<String>, added: List<String>, cap: Int = USED_ADDRESS_CAP): List<String> {
+            val seen = LinkedHashSet(stored)
+            for (address in added) seen.add(address)
+            val all = seen.toList()
+            return if (all.size > cap) all.drop(all.size - cap) else all
+        }
 
         /**
          * True when [written] (the account list read back after an import / create) still holds
@@ -238,11 +255,30 @@ class WalletManager @Inject constructor(
             address: suspend (Int) -> String?,
             isUsed: suspend (String) -> Boolean?,
             skip: (Int) -> Boolean,
-        ): Int {
+        ): Int = firstFreshQuantumSlot(next, address, isUsed, skip, unknownIsTaken = false) ?: next()
+
+        /**
+         * [firstFreshQuantumSlot], and with [unknownIsTaken] a slot whose used check couldn't be read (or whose address
+         * couldn't be worked out) gives null - nothing handed out - instead of counting as fresh. Payment requests pass
+         * it: a request to an address already used elsewhere is what the check is for (iOS 1c54aa68 `unknownIsTaken`,
+         * audit 2026-12-10-4 L5). Change and Generate keep the old answer, so a send doesn't fail on a slow REST API.
+         */
+        internal suspend fun firstFreshQuantumSlot(
+            next: () -> Int,
+            address: suspend (Int) -> String?,
+            isUsed: suspend (String) -> Boolean?,
+            skip: (Int) -> Boolean,
+            unknownIsTaken: Boolean,
+        ): Int? {
             var index = next()
             repeat(MAX_USED_FRESH_QUANTUM_SKIPS) {
-                val candidate = address(index) ?: return index
-                if (isUsed(candidate) != true) return index
+                val candidate = address(index) ?: return if (unknownIsTaken) null else index
+                val used = isUsed(candidate)
+                if (used == null && unknownIsTaken) {
+                    runCatching { android.util.Log.i("WalletManager", "Couldn't check a fresh slot for a payment request; not handing it out") }
+                    return null
+                }
+                if (used != true) return index
                 if (!skip(index)) return index + 1
                 index = next()
             }
@@ -1545,15 +1581,14 @@ class WalletManager @Inject constructor(
         saveSpendingAddressLabels(getAllSpendingAddressLabels().filterNot { isThisAccount(it.walletAddress) })
         saveSpendingUtxoLabels(getAllSpendingUtxoLabels().filterNot { it.address in ownAddresses })
         spendingAddressCacheMemo = cached.filterNot { isThisAccount(it.walletAddress) }
-        val used = usedAddresses() - ownAddresses
-        usedAddressesMemo = used
         val quantumSpent = quantumSpentAddresses() - ownLowered
         quantumSpentMemo = quantumSpent
         val editor = sharedPrefs.edit()
             .putString(PREF_SPENDING_ADDRESS_CACHE, gson.toJson(spendingAddressCacheMemo))
-            .putString(PREF_USED_SPENDING_ADDRESSES, gson.toJson(used))
             .putString(PREF_QUANTUM_SPENT_ADDRESSES, gson.toJson(quantumSpent))
         for (variant in owned.flatMap { com.kachat.app.util.KaspaNetwork.accountAddressVariants(it) }) {
+            // the account's used-address list (iOS 1c54aa68, audit 2026-12-10-3 L17)
+            removeUsedAddressCache(variant, editor)
             editor.remove("receive_index_$variant")
             editor.remove("receive_waiting_$variant")
             editor.remove("receive_handed_out_$variant")
@@ -1863,6 +1898,8 @@ class WalletManager @Inject constructor(
 
     private fun clearIdentityKeyCache() {
         cachedIdentityKey = null
+        // the spending and quantum chain nodes go with it: Log Out, a switch, Delete Account (iOS 1c54aa68)
+        derivedNodes.reset()
         // what gifts' and covenants' keys come from (iOS bbb15042 `resetCovenants`, audit 2026-12-04 L20)
         com.kachat.app.services.covenants.CovenantKeys.reset()
     }
@@ -1911,6 +1948,19 @@ class WalletManager @Inject constructor(
             .filter { com.kachat.app.util.KaspaNetwork.isSameAccount(it.walletAddress, ofAccount) }
             .map { it.address }
 
+    /** Whether [address] is the signed-in account's chatting address or one of its spending addresses derived on this
+     *  phone (hidden ones too), from what's held only - no derivation: for screens deciding whether a coin event is
+     *  theirs (iOS 1c54aa68 `isOwnHotAddress`, audit 2026-12-10-2 M7). */
+    fun isOwnHotAddress(address: String): Boolean {
+        val lowered = address.trim().lowercase()
+        if (lowered.isEmpty()) return false
+        val account = getActiveAccount()?.address ?: return false
+        if (account.lowercase() == lowered) return true
+        return getAllCachedSpendingAddresses().any {
+            it.address.lowercase() == lowered && com.kachat.app.util.KaspaNetwork.isSameAccount(it.walletAddress, account)
+        }
+    }
+
     /** [ofAccount]'s derived-address cache by slot, no derivation (iOS 7d3fc478 `DerivedAddressStore.addresses`). */
     fun cachedSpendingAddressIndices(ofAccount: String): Map<Int, String> =
         getAllCachedSpendingAddresses()
@@ -1951,8 +2001,15 @@ class WalletManager @Inject constructor(
      * every revealed address (pool validation, address-activity watch sets). Mirrors iOS's
      * `spendingChangeKey()` optimization.
      */
-    private fun spendingChainKey(): DeterministicKey =
+    private fun spendingChainKey(): DeterministicKey = heldChainNode(DerivedNodeCache.Chain.SPENDING) {
         spendingChainNode(seedFor(activeMnemonicWords(), activePassphrase(), activePassphraseForm()))
+    }
+
+    private inline fun heldChainNode(chain: DerivedNodeCache.Chain, derive: () -> DeterministicKey): DeterministicKey {
+        val owner = getActiveAccount()?.address ?: return derive()
+        derivedNodes.node(chain, owner)?.let { return it }
+        return derive().also { derivedNodes.keep(chain, owner, it) }
+    }
 
     // --- Quantum-safe chain (KIP-22) --------------------------------------------------------
     //
@@ -1964,8 +2021,9 @@ class WalletManager @Inject constructor(
 
     /** The quantum chain node (m/22'/111111'/0'/0), one seed derivation per call like
      *  [spendingChainKey]. */
-    private fun quantumChainKey(): DeterministicKey =
+    private fun quantumChainKey(): DeterministicKey = heldChainNode(DerivedNodeCache.Chain.QUANTUM) {
         quantumChainNode(seedFor(activeMnemonicWords(), activePassphrase(), activePassphraseForm()))
+    }
 
     /** The active account's highest revealed quantum chain index; -1 before the first one. */
     fun maxQuantumAddressIndex(): Int = getActiveAccount()?.let { maxQuantumIndex(it) } ?: -1
@@ -2035,6 +2093,19 @@ class WalletManager @Inject constructor(
                 address = { index -> deriveSpendingAddresses(listOf(index), account)[index] },
                 isUsed = isUsed,
                 skip = { index -> skipUsedQuantumSlot(account, index) },
+            )
+        }
+
+    /** [verifyFreshQuantumIndex] for a payment request: null - nothing handed out - when a slot's used check couldn't
+     *  be read (iOS 1c54aa68 `unknownIsTaken`, audit 2026-12-10-4 L5). */
+    suspend fun verifyFreshQuantumIndexForRequest(account: SpendingSweepAccount, isUsed: suspend (String) -> Boolean?): Int? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            firstFreshQuantumSlot(
+                next = { nextFreshQuantumIndex(account) },
+                address = { index -> deriveSpendingAddresses(listOf(index), account)[index] },
+                isUsed = isUsed,
+                skip = { index -> skipUsedQuantumSlot(account, index) },
+                unknownIsTaken = true,
             )
         }
 
@@ -2319,34 +2390,75 @@ class WalletManager @Inject constructor(
     fun sweepAccountStillSaved(account: SpendingSweepAccount): Boolean = sweepAccountRecord(account) != null
 
     // --- "Ever used" cache: monotonic (a used address can never become unused), so positive
-    // answers persist forever and skip the network history probe — mirrors iOS. Address-keyed:
-    // used-ness is intrinsic to the address, not the wallet.
-    /** Same memo again, for the set every address row asks about. */
+    // answers persist and skip the network history probe — mirrors iOS. Per account since iOS
+    // 1c54aa68 (audit 2026-12-10-3 L17: it was one global list, never pruned, that outlived Delete
+    // Account): the newest [USED_ADDRESS_CAP] of the signed-in account's, removed with the account.
+    /** The signed-in account's list, in the order marked (oldest first). */
     @Volatile private var usedAddressesMemo: Set<String>? = null
+    /** Whose list [usedAddressesMemo] is ("" while signed out: nothing is saved then). */
+    @Volatile private var usedAddressOwner: String? = null
+
+    private fun usedAddressOwnerNow(): String =
+        (if (_loggedOut.value) null else _activeAddress.value)?.lowercase().orEmpty()
+
+    private fun usedAddressesKey(owner: String): String = "${PREF_USED_SPENDING_ADDRESSES}_$owner"
+
+    private fun parseUsedAddresses(json: String?): List<String> = try {
+        json?.let { gson.fromJson<List<String>>(it, USED_ADDRESSES_LIST_TYPE) }.orEmpty().filterNotNull()
+    } catch (e: Exception) {
+        emptyList()
+    }
 
     private fun usedAddresses(): Set<String> {
-        usedAddressesMemo?.let { return it }
-        val json = sharedPrefs.getString(PREF_USED_SPENDING_ADDRESSES, null)
-            ?: return emptySet<String>().also { usedAddressesMemo = it }
-        val parsed = try {
-            gson.fromJson<Set<String>>(json, USED_ADDRESSES_TYPE) ?: emptySet()
-        } catch (e: Exception) {
-            emptySet()
+        val owner = usedAddressOwnerNow()
+        usedAddressesMemo?.let { if (usedAddressOwner == owner) return it }
+        synchronized(usedWriteLock) {
+            usedAddressesMemo?.let { if (usedAddressOwner == owner) return it }
+            // another account's list still waiting to be written goes to its own key first
+            flushUsedAddressesLocked()
+            var stored = if (owner.isEmpty()) emptyList() else parseUsedAddresses(sharedPrefs.getString(usedAddressesKey(owner), null))
+            val legacy = sharedPrefs.getString(PREF_USED_SPENDING_ADDRESSES, null)
+            if (owner.isNotEmpty() && legacy != null) {
+                // once: the old global list joins this account's
+                stored = usedAddressesCapped(stored, parseUsedAddresses(legacy))
+                sharedPrefs.edit()
+                    .putString(usedAddressesKey(owner), gson.toJson(stored))
+                    .remove(PREF_USED_SPENDING_ADDRESSES)
+                    .apply()
+            }
+            val set = LinkedHashSet(stored)
+            usedAddressOwner = owner
+            usedAddressesMemo = set
+            return set
         }
-        usedAddressesMemo = parsed
-        return parsed
     }
 
     fun isAddressKnownUsed(address: String): Boolean = address in usedAddresses()
 
     fun markAddressUsed(address: String) {
         if (address.isBlank()) return
+        // the signed-in account's list, loaded first
+        if (address in usedAddresses()) return
         synchronized(usedWriteLock) {
-            val current = usedAddresses()
-            if (address in current) return
-            usedAddressesMemo = current + address
+            val now = usedAddressesMemo ?: return
+            if (address in now) return
+            usedAddressesMemo = if (now.size < USED_ADDRESS_CAP) LinkedHashSet(now).apply { add(address) }
+            // the oldest go first
+            else LinkedHashSet(usedAddressesCapped(now.toList(), listOf(address)))
         }
         scheduleUsedAddressesWrite()
+    }
+
+    /** Delete Account: [account]'s used-address list, on disk and in memory (iOS 1c54aa68 `removeUsedAddressCache`). */
+    private fun removeUsedAddressCache(account: String, editor: android.content.SharedPreferences.Editor) {
+        val owner = account.lowercase()
+        synchronized(usedWriteLock) {
+            if (usedAddressOwner == owner) {
+                usedAddressesMemo = null
+                usedAddressOwner = null
+            }
+        }
+        editor.remove(usedAddressesKey(owner))
     }
 
     private val usedWriteLock = Any()
@@ -2355,6 +2467,15 @@ class WalletManager @Inject constructor(
         java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "used-addresses-write").apply { isDaemon = true }
         }
+    }
+
+    /** Writes the list in memory now, under the account it belongs to. Under [usedWriteLock]. */
+    private fun flushUsedAddressesLocked() {
+        if (!usedWriteScheduled) return
+        usedWriteScheduled = false
+        val owner = usedAddressOwner?.takeIf { it.isNotEmpty() } ?: return
+        val set = usedAddressesMemo ?: return
+        sharedPrefs.edit().putString(usedAddressesKey(owner), gson.toJson(set.toList())).apply()
     }
 
     /** The used set written once a second at most, however many rows marked themselves used
@@ -2366,11 +2487,7 @@ class WalletManager @Inject constructor(
             usedWriteScheduled = true
         }
         usedWriteExecutor.schedule({
-            val set = synchronized(usedWriteLock) {
-                usedWriteScheduled = false
-                usedAddressesMemo
-            } ?: return@schedule
-            sharedPrefs.edit().putString(PREF_USED_SPENDING_ADDRESSES, gson.toJson(set)).apply()
+            synchronized(usedWriteLock) { flushUsedAddressesLocked() }
         }, USED_WRITE_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
@@ -2408,6 +2525,12 @@ class WalletManager @Inject constructor(
 
     init {
         OwnChangeLedger.setSource("hot") { freshChangeAddressesInFlight }
+        // unknown-outcome coin marks are the signed-in account's, saved for a day (iOS 1c54aa68, audit 2026-12-10-6 MO5)
+        com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.install(
+            com.kachat.app.services.tokens.UnknownOutcomeOutpoints.prefsStorage(
+                context.getSharedPreferences("kachat_unknown_outcome_coins", Context.MODE_PRIVATE)
+            )
+        ) { if (_loggedOut.value) null else _activeAddress.value }
     }
 
     /** Slots given to a send's change or a payment request in this run. A slot only joins the
@@ -2738,8 +2861,58 @@ class WalletManager @Inject constructor(
         movePreviousChattingAddresses(from = account.address, to = newAddress)
         // Audit 2026-12-05 M2: where the old key is, for gifts it made ([chattingPrivateKey])
         sharedPrefs.edit().putInt(chattingIndexKey(account.address), account.chattingAddressIndex).apply()
+        // the spending chain's state is kept under the chatting address: carried over (the caller then runs a Discover),
+        // so a restore's addresses don't vanish from Wallet and handed-out slots aren't handed out again (iOS 1c54aa68
+        // `carrySpendingState`, audit 2026-12-10-2 M3)
+        carrySpendingState(from = account.address, to = newAddress)
         setActiveAccount(newAddress)
         return newAddress
+    }
+
+    /**
+     * The Welcome Guide's Chatting Address pick moves the account to another address of the same words. The spending
+     * chain is the words' own, but its state is kept under the chatting address, so it is carried over: names, hidden,
+     * handed-out, waiting and auto-hidden slots, the Receive pointer, the retired quantum pointer and the derived
+     * addresses. Copied, never moved or deleted: what the new address already has is kept, index sets are merged, the
+     * Receive pointers take the larger (iOS 1c54aa68 `carrySpendingState`). The chain's bounds are the account record's
+     * own here, and moved with it.
+     */
+    private fun carrySpendingState(from: String, to: String) {
+        if (from == to) return
+        val editor = sharedPrefs.edit()
+        for (prefix in listOf("receive_waiting_", "receive_handed_out_", "spending_auto_hidden_")) {
+            val old = runCatching { sharedPrefs.getStringSet(prefix + from, null) }.getOrNull() ?: continue
+            val new = runCatching { sharedPrefs.getStringSet(prefix + to, null) }.getOrNull().orEmpty()
+            editor.putStringSet(prefix + to, old + new)
+        }
+        for (prefix in listOf("receive_index_", "receive_retired_quantum_")) {
+            val old = runCatching { sharedPrefs.getInt(prefix + from, -1) }.getOrDefault(-1)
+            val new = runCatching { sharedPrefs.getInt(prefix + to, -1) }.getOrDefault(-1)
+            if (old >= 0 && (new < 0 || (prefix == "receive_retired_quantum_" && old > new))) editor.putInt(prefix + to, old)
+        }
+        if (runCatching { sharedPrefs.getBoolean(emptyUsedCleanupKey(from), false) }.getOrDefault(false)) {
+            editor.putBoolean(emptyUsedCleanupKey(to), true)
+        }
+        editor.apply()
+        runCatching {
+            val hidden = getAllHiddenSpendingAddresses()
+            val have = hidden.filter { it.walletAddress == to }.map { it.index }.toSet()
+            val carried = hidden.filter { it.walletAddress == from && it.index !in have }.map { it.copy(walletAddress = to) }
+            if (carried.isNotEmpty()) saveHiddenSpendingAddresses(hidden + carried)
+        }
+        runCatching {
+            val labels = getAllSpendingAddressLabels()
+            val have = labels.filter { it.walletAddress == to }.map { it.index }.toSet()
+            val carried = labels.filter { it.walletAddress == from && it.index !in have }.map { it.copy(walletAddress = to) }
+            if (carried.isNotEmpty()) saveSpendingAddressLabels(labels + carried)
+        }
+        runCatching {
+            val cached = getAllCachedSpendingAddresses()
+            val have = cached.filter { it.walletAddress == to }.map { it.index }.toSet()
+            val carried = cached.filter { it.walletAddress == from && it.index !in have }.associate { it.index to it.address }
+            cacheSpendingAddresses(to, carried)
+        }
+        noteSpendingListChanged()
     }
 
     // Previous chatting addresses (iOS 4f8e14bb)

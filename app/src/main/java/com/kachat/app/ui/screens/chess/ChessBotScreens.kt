@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
@@ -274,7 +275,8 @@ fun ChessBotDetailScreen(
                         .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(ChessText.format("Play %s", bot.name), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
+                    // black reads on the accent in Light and Dark (iOS 1c54aa68, audit 2026-12-10-3 L15)
+                    Text(ChessText.format("Play %s", bot.name), color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
                 }
             }
         },
@@ -528,7 +530,8 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
                 val ranks = if (flipped) (0..7).toList() else (7 downTo 0).toList()
                 val files = if (flipped) (7 downTo 0).toList() else (0..7).toList()
                 val last = moves.lastOrNull()?.move
-                Column(Modifier.matchParentSize()) {
+                // a board is never mirrored in a right-to-left language (iOS 1c54aa68, audit 2026-12-10-3 M8)
+                com.kachat.app.ui.theme.LeftToRight { Column(Modifier.matchParentSize()) {
                     for (rank in ranks) {
                         Row {
                             for (file in files) {
@@ -549,7 +552,7 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
                             }
                         }
                     }
-                }
+                } }
                 val r = result
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showEnd && r != null, enter = fadeIn(), exit = fadeOut(),
@@ -694,37 +697,22 @@ private fun ChessBotMatch(game: ChessBotGame, navController: NavController, onPl
         )
     }
 
-    // iOS's alert, its three buttons stacked as iOS stacks them.
-    pendingLeave?.let { action ->
-        val hairline = colors.textSecondary.copy(alpha = 0.3f)
-        @Composable
-        fun alertButton(title: String, color: Color, weight: FontWeight, onClick: () -> Unit) {
-            Box(
-                Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(title, color = color, fontWeight = weight, fontSize = 17.sp) }
-        }
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { pendingLeave = null },
-            title = { Text(ChessText.string("Your win isn't on Kaspa yet")) },
-            text = { Text(ChessText.string("The stamp failed. If you leave now it can't be sent again, and this win won't count on the leaderboard.")) },
-            confirmButton = {
-                Column(Modifier.fillMaxWidth()) {
-                    alertButton(ChessText.string("Retry the stamp"), KaspaTeal, FontWeight.Normal) {
-                        pendingLeave = null
-                        game.retry()
-                    }
-                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(hairline))
-                    alertButton(ChessText.string("Leave anyway"), colors.danger, FontWeight.Normal) {
-                        pendingLeave = null
-                        perform(action)
-                    }
-                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(hairline))
-                    alertButton(ChessText.string("Stay"), KaspaTeal, FontWeight.SemiBold) { pendingLeave = null }
-                }
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4); a tap outside stays
+    val leaveAction = pendingLeave
+    PanelQuestion(
+        question = if (leaveAction != null) PanelMenu.Question(
+            ChessText.string("Your win isn't on Kaspa yet"),
+            ChessText.string("The stamp failed. If you leave now it can't be sent again, and this win won't count on the leaderboard."),
+        ) else null,
+        choices = listOf(
+            FloatingActionItem(ChessText.string("Retry the stamp"), Icons.Default.Refresh) { game.retry() },
+            FloatingActionItem(ChessText.string("Leave anyway"), Icons.AutoMirrored.Filled.ExitToApp, isDestructive = true) {
+                if (leaveAction != null) perform(leaveAction)
             },
-        )
-    }
+            FloatingActionItem(ChessText.string("Stay"), Icons.Default.Close),
+        ),
+        onDone = { pendingLeave = null },
+    )
 
     // Resign, and the back button while the game is on, ask in the app's panel (iOS 4b37172c; half
     // sheets before); a tap outside stays.
@@ -846,7 +834,8 @@ private fun ChessBotEndOverlay(
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(KaspaTeal).clickable { onPlayAgain() }.padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(ChessText.string("Play again"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                    // black reads on the accent in Light and Dark (iOS 1c54aa68, audit 2026-12-10-3 L15)
+                ) { Text(ChessText.string("Play again"), color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.2f)).clickable { onDone() }.padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,

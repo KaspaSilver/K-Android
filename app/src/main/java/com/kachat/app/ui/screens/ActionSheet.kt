@@ -1172,6 +1172,9 @@ fun DeleteAccountSheet(
     onViewSeedPhrase: (() -> Unit)? = null,
     /** Settings only: into the backup steps, in place of the seed phrase row. */
     onBackUp: (() -> Unit)? = null,
+    /** The account being deleted (its chatting address): the total of every address it has on this network shows above
+     *  Delete, so what's on it is seen before it goes (iOS 1c54aa68, owner 2026-12-10). */
+    accountAddress: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1215,6 +1218,7 @@ fun DeleteAccountSheet(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(bottom = 8.dp),
         )
+        if (accountAddress != null) DeleteAccountTotalBalanceCard(accountAddress)
         if (notBackedUp && onBackUp != null) {
             ActionSheetRow(
                 icon = Icons.Default.GppMaybe,

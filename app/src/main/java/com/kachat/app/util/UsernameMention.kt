@@ -201,23 +201,41 @@ object KaPostMentionSources {
 
     private val lock = Any()
     private val recent = ArrayList<String>()
+    /** The account [recent] was gathered for: another account starts with none of its names (iOS 1c54aa68, audit
+     *  2026-12-10-5 L3: the last account's posters were offered after a switch). */
+    private var recentOwner: String? = null
+
+    /** Forgets the posters read under another account; the first owner seen is adopted. Under [lock]. */
+    private fun forgetIfAccountChanged(owner: String?) {
+        val key = owner?.lowercase()
+        if (recentOwner == key) return
+        if (recentOwner != null) recent.clear()
+        recentOwner = key
+    }
 
     /** A poster whose post was read (the feed, threads, profiles - every post goes through
-     *  `KaPostsViewModel.mapRemotePost`): offered by the @. Newest first, [KEEP] kept. */
-    fun notePoster(address: String) {
+     *  `KaPostsViewModel.mapRemotePost`) by [owner], the account open: offered by the @. Newest first, [KEEP] kept. */
+    fun notePoster(address: String, owner: String? = null) {
         val key = address.lowercase()
         synchronized(lock) {
+            if (owner != null) forgetIfAccountChanged(owner)
             recent.remove(key)
             recent.add(0, key)
             if (recent.size > KEEP) recent.subList(KEEP, recent.size).clear()
         }
     }
 
-    /** The posters [notePoster] has seen, newest first. */
-    fun recentPosters(): List<String> = synchronized(lock) { recent.toList() }
+    /** The posters [notePoster] has seen under [owner] (the account open), newest first. */
+    fun recentPosters(owner: String? = null): List<String> = synchronized(lock) {
+        if (owner != null) forgetIfAccountChanged(owner)
+        recent.toList()
+    }
 
     /** Forgets the recent posters (tests). */
-    internal fun clearRecent() = synchronized(lock) { recent.clear() }
+    internal fun clearRecent() = synchronized(lock) {
+        recent.clear()
+        recentOwner = null
+    }
 
     /**
      * The usernames to offer for [query] (what's typed after the "@"), as K shows names: each

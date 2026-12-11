@@ -4,7 +4,6 @@ import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.util.Log
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -167,13 +166,20 @@ class KaPostsScheduledStore @Inject constructor(
         val wallet = walletAddressOrNull()
         if (wallet == null) {
             _entries.value = emptyList()
+            unreadableEntries = emptyList()
+            unreadableReserved = emptySet()
             loadedWallet = null
             publishReserved()
             return
         }
         if (loadedWallet == wallet) return
         loadedWallet = wallet
-        _entries.value = read(wallet)
+        // One entry at a time: an entry this build can't read is kept and written back, and its coins stay reserved;
+        // a saved text that isn't a list is set aside, never written over (iOS 1c54aa68 `SavedList`, audit 2026-12-10-4 M1).
+        val saved = readSaved(wallet)
+        _entries.value = saved.items
+        unreadableEntries = saved.unreadable
+        unreadableReserved = reservedOutpoints(inUnreadable = saved.unreadable)
         publishReserved()
         // Posts off (owner, 2026-12-01): an account signed in with Posts off has its scheduled
         // posts cancelled and deleted too (iOS 5d9bb760).
@@ -184,6 +190,13 @@ class KaPostsScheduledStore @Inject constructor(
 
     private fun read(wallet: String): List<KaPostScheduledEntry> = readEntries(prefs, wallet)
 
+    private fun readSaved(wallet: String): com.kachat.app.util.SavedJsonList.Read<KaPostScheduledEntry> = readSavedEntries(prefs, wallet)
+
+    /** Saved entries of the loaded wallet this build couldn't read, written back unchanged (iOS 1c54aa68, audit 2026-12-10-4 M1). */
+    @Volatile private var unreadableEntries: List<com.google.gson.JsonElement> = emptyList()
+    /** The coins those entries hold, kept out of other spends while they read as scheduled. */
+    @Volatile private var unreadableReserved: Set<String> = emptySet()
+
     /** Writes [entries] as the loaded wallet's - the wallet they were read for, not whichever
      *  one is active by now (an account switch lands in [reloadIfNeeded] a moment later). */
     @Synchronized
@@ -191,7 +204,8 @@ class KaPostsScheduledStore @Inject constructor(
         val wallet = loadedWallet ?: return
         val sorted = entries.sortedBy { it.notBeforeMs }
         _entries.value = sorted
-        prefs.edit().putString(key(wallet), gson.toJson(sorted)).apply()
+        // what this build can't read is written back as it was (audit 2026-12-10-4 M1)
+        prefs.edit().putString(key(wallet), com.kachat.app.util.SavedJsonList.keeping(gson.toJson(sorted), unreadableEntries)).apply()
         publishReserved()
     }
 
@@ -199,7 +213,7 @@ class KaPostsScheduledStore @Inject constructor(
         reservedOutpoints = _entries.value
             .filter { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }
             .flatMap { it.spentOutpoints }
-            .toSet()
+            .toSet() + unreadableReserved
         runCatching { holdReservedCoins() }
     }
 
@@ -264,10 +278,11 @@ class KaPostsScheduledStore @Inject constructor(
     private fun update(entry: KaPostScheduledEntry, wallet: String? = loadedWallet) {
         if (wallet == null) return
         if (wallet != loadedWallet) {
-            val stored = read(wallet)
-            if (stored.none { it.txId == entry.txId }) return
+            val saved = readSaved(wallet)
+            val stored = saved.items
+            if (saved.notAList || stored.none { it.txId == entry.txId }) return
             val sorted = (stored.filterNot { it.txId == entry.txId } + entry).sortedBy { it.notBeforeMs }
-            prefs.edit().putString(key(wallet), gson.toJson(sorted)).apply()
+            prefs.edit().putString(key(wallet), com.kachat.app.util.SavedJsonList.keeping(gson.toJson(sorted), saved.unreadable)).apply()
             return
         }
         if (_entries.value.none { it.txId == entry.txId }) return
@@ -348,9 +363,11 @@ class KaPostsScheduledStore @Inject constructor(
     private fun removeEntry(txId: String, wallet: String?) {
         if (wallet == null) return
         if (wallet != loadedWallet) {
-            val stored = read(wallet)
-            if (stored.none { it.txId == txId }) return
-            prefs.edit().putString(key(wallet), gson.toJson(entriesWithout(stored, txId))).apply()
+            val saved = readSaved(wallet)
+            val stored = saved.items
+            if (saved.notAList || stored.none { it.txId == txId }) return
+            // unreadable entries are written back as they were (audit 2026-12-10-4 M1)
+            prefs.edit().putString(key(wallet), com.kachat.app.util.SavedJsonList.keeping(gson.toJson(entriesWithout(stored, txId)), saved.unreadable)).apply()
             return
         }
         persist(entriesWithout(_entries.value, txId))
@@ -894,6 +911,8 @@ class KaPostsScheduledStore @Inject constructor(
     private fun forget(wallet: String) {
         if (loadedWallet != wallet) return
         _entries.value = emptyList()
+        unreadableEntries = emptyList()
+        unreadableReserved = emptySet()
         publishReserved()
     }
 
@@ -948,15 +967,54 @@ class KaPostsScheduledStore @Inject constructor(
             return if (lostCancel) ServerCancelOutcome.RESCHEDULE else ServerCancelOutcome.MARK_CANCELLED
         }
 
-        private fun readEntries(prefs: android.content.SharedPreferences, wallet: String): List<KaPostScheduledEntry> {
-            val raw = prefs.getString(key(wallet), null) ?: return emptyList()
-            return try {
-                val type = object : TypeToken<List<KaPostScheduledEntry>>() {}.type
-                gson.fromJson<List<KaPostScheduledEntry>>(raw, type).orEmpty().sortedBy { it.notBeforeMs }
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not read scheduled posts", e)
-                emptyList()
+        private fun readEntries(prefs: android.content.SharedPreferences, wallet: String): List<KaPostScheduledEntry> =
+            readSavedEntries(prefs, wallet).items
+
+        /**
+         * [wallet]'s list one entry at a time (iOS 1c54aa68 `SavedList.read`, audit 2026-12-10-4 M1): an entry this
+         * build can't read is kept as it was, and a saved text that isn't a list is copied aside (once) and reads as
+         * empty. Items in time order.
+         */
+        private fun readSavedEntries(prefs: android.content.SharedPreferences, wallet: String): com.kachat.app.util.SavedJsonList.Read<KaPostScheduledEntry> {
+            val storeKey = key(wallet)
+            val raw = runCatching { prefs.getString(storeKey, null) }.getOrNull()
+            val read = parseEntries(raw)
+            if (read.notAList) {
+                val aside = com.kachat.app.util.SavedJsonList.asideKey(storeKey)
+                if (!prefs.contains(aside)) prefs.edit().putString(aside, raw).apply()
+                Log.w(TAG, "Saved scheduled posts unreadable: kept aside")
+            } else if (read.unreadable.isNotEmpty()) {
+                Log.w(TAG, "${read.unreadable.size} scheduled posts unreadable: kept as they were")
             }
+            return com.kachat.app.util.SavedJsonList.Read(read.items.sortedBy { it.notBeforeMs }, read.unreadable, read.notAList)
+        }
+
+        /** The saved text entry by entry; an entry missing what every entry has is unreadable. Pure, for the tests. */
+        internal fun parseEntries(raw: String?): com.kachat.app.util.SavedJsonList.Read<KaPostScheduledEntry> =
+            com.kachat.app.util.SavedJsonList.read(raw) { element ->
+                if (!element.isJsonObject) return@read null
+                val entry = gson.fromJson(element, KaPostScheduledEntry::class.java) ?: return@read null
+                // Gson leaves a missing field null whatever Kotlin says
+                @Suppress("USELESS_CAST")
+                if ((entry.txId as String?) == null || (entry.text as String?) == null || (entry.status as String?) == null ||
+                    (entry.spentOutpoints as List<String>?) == null || (entry.transaction as RawTransaction?) == null
+                ) null else entry
+            }
+
+        /**
+         * "txid:index" of every coin an unreadable entry still holds: its `spentOutpoints` while its status is
+         * scheduled (or missing), read from the raw JSON (iOS 1c54aa68 `reservedOutpoints(inUnreadable:)`).
+         */
+        internal fun reservedOutpoints(inUnreadable: List<com.google.gson.JsonElement>): Set<String> {
+            val out = HashSet<String>()
+            for (element in inUnreadable) {
+                val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                val status = obj.get("status")?.takeIf { it.isJsonPrimitive }?.asString
+                if (status != null && status != KaPostScheduledEntry.STATUS_SCHEDULED) continue
+                val outpoints = obj.get("spentOutpoints")?.takeIf { it.isJsonArray }?.asJsonArray ?: continue
+                for (o in outpoints) if (o.isJsonPrimitive && o.asJsonPrimitive.isString) out += o.asString
+            }
+            return out
         }
 
         /**
@@ -968,10 +1026,10 @@ class KaPostsScheduledStore @Inject constructor(
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             for (storedKey in prefs.all.keys) {
                 if (!storedKey.startsWith(KEY_PREFIX)) continue
+                // entry by entry: one this build can't read doesn't hide the others (audit 2026-12-10-4 M1)
                 val entries = try {
                     val raw = prefs.getString(storedKey, null) ?: continue
-                    val type = object : TypeToken<List<KaPostScheduledEntry>>() {}.type
-                    gson.fromJson<List<KaPostScheduledEntry>>(raw, type).orEmpty()
+                    parseEntries(raw).items
                 } catch (_: Exception) {
                     continue
                 }
@@ -1004,7 +1062,9 @@ class KaPostsScheduledStore @Inject constructor(
             val reminder = KaPostsScheduledReminder(appContext)
             for (wallet in com.kachat.app.util.KaspaNetwork.accountAddressVariants(address)) {
                 readEntries(prefs, wallet).forEach { reminder.cancel(it.txId) }
-                prefs.edit().remove(key(wallet)).remove(lostCancelsKeyFor(wallet)).apply()
+                // and the copy set aside unreadable (iOS 1c54aa68, audit 2026-12-10-5 L3)
+                prefs.edit().remove(key(wallet)).remove(com.kachat.app.util.SavedJsonList.asideKey(key(wallet)))
+                    .remove(lostCancelsKeyFor(wallet)).apply()
                 instance?.forget(wallet)
             }
         }

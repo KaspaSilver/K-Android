@@ -77,12 +77,15 @@ data class ChangeNowTransaction(
     }
 }
 
-/** iOS `ChangeNowError`. */
+/** iOS `ChangeNowError`. Its message is a translated sentence, never ChangeNOW's raw answer: that is logged where
+ *  it's thrown (iOS 1c54aa68, audit 2026-12-10-5 M11). */
 sealed class ChangeNowError(message: String) : Exception(message) {
-    class InvalidUrl : ChangeNowError("Invalid ChangeNOW request URL.")
+    class InvalidUrl : ChangeNowError(tr(R.string.a1c54b_swap_cn_bad_request))
     class NoKey : ChangeNowError(tr(R.string.swap_changenow_unavailable))
-    class Http(val code: Int, val body: String) :
-        ChangeNowError(if (body.isEmpty()) "ChangeNOW error ($code)." else "ChangeNOW error ($code): $body")
+    class Http(val code: Int, val body: String) : ChangeNowError("") {
+        // read when shown, in the app's language
+        override val message: String get() = tr(SwapOutcomes.changeNowSentence(code, body))
+    }
 }
 
 /**
@@ -121,7 +124,9 @@ object ChangeNowApiClient {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                // ChangeNOW's 4xx answers carry the real reason in the JSON body
+                // ChangeNOW's 4xx answers carry the real reason in the JSON body: logged, never shown; the screen
+                // says a translated sentence (iOS 1c54aa68, audit 2026-12-10-5 M11)
+                android.util.Log.w("ChangeNOW", "${request.url.encodedPath} answered ${response.code}: ${body.take(300)}")
                 throw ChangeNowError.Http(response.code, body.take(300))
             }
             JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject

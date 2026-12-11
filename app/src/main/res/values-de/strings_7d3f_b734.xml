@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">Kein Kaspa-Knoten hat geantwortet. Versuche es gleich noch einmal.</string>
-    <string name="a7db734_find_gift_again">Du findest es unter Kaspa Hub &gt; Covenants &gt; Kaspa-Geschenke wieder.</string>
+    <string name="a7db734_find_gift_again">Du findest es unter Wallet &gt; Covenants &gt; Kaspa-Geschenke wieder.</string>
     <string name="a7db734_sent_you_kaspa_gift">%1$s hat dir ein Kaspa-Geschenk geschickt.</string>
     <string name="a7db734_referral_link">Empfehlungslink</string>
     <string name="a7db734_your_referral_link">Dein Empfehlungslink</string>

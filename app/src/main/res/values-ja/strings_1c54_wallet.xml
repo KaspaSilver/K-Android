@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_wallet_swap_mainnet_only">他の暗号資産とのスワップはメインネットでのみ利用できます。</string>
+    <string name="a1c54_wallet_price_out_of_date">価格が古くなっています。</string>
+    <string name="a1c54_wallet_price_as_of">%1$s 時点</string>
+</resources>

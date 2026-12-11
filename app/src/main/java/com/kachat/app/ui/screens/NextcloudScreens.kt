@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.SubcomposeAsyncImage
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import coil.request.ImageRequest
 import com.kachat.app.services.NextcloudFile
 import com.kachat.app.services.NextcloudService
@@ -102,6 +103,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
@@ -132,18 +135,21 @@ import java.util.Date
  * to [onPick] — the caller sends it and dismisses.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun NextcloudPickerDialog(
     service: NextcloudService,
     onDismiss: () -> Unit,
-    onPick: (String) -> Unit
+    /** The share link and the file it is for (iOS `onPick: (URL, NextcloudFile)`). */
+    onPick: (String, NextcloudFile) -> Unit
 ) {
-    val account by service.account.collectAsState()
-    val startFolder = account?.startFolder ?: ""
+    // where it starts, read once as the sheet opens (iOS `rootPath`)
+    val startFolder = remember { service.account.value?.startFolder ?: "" }
     // In-dialog navigation: a plain path stack instead of a nav graph — back pops one level.
     var pathStack by remember { mutableStateOf(listOf(startFolder)) }
     val currentPath = pathStack.last()
 
     var entries by remember { mutableStateOf<List<NextcloudFile>>(emptyList()) }
+    var listedPath by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     // Path of the file whose share link is currently being created — shows that cell's spinner
@@ -151,20 +157,32 @@ fun NextcloudPickerDialog(
     var sharingPath by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(currentPath) {
+    // iOS `load()`: on opening a folder and on pull to refresh; a failed refresh keeps what was listed
+    suspend fun load(path: String) {
         isLoading = true
         errorMessage = null
+        if (listedPath != path) entries = emptyList()
         // "KaChat" -> "K" settled before anything is listed, so the picker never shows the old
         // folder a move is about to rename (iOS 961fc05a, audit 2026-11-25 M3). Returns at once
         // when already settled.
         service.migrateLegacyFolderIfNeeded()
-        entries = try {
-            service.listFolder(currentPath)
+        try {
+            entries = service.listFolder(path)
+            listedPath = path
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             errorMessage = UserFacingError.message(e, "Could not load this folder.")
-            emptyList()
         }
         isLoading = false
+    }
+    LaunchedEffect(currentPath) { load(currentPath) }
+    val pullRefresh = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    LaunchedEffect(pullRefresh.isRefreshing) {
+        if (pullRefresh.isRefreshing) {
+            load(currentPath)
+            pullRefresh.endRefresh()
+        }
     }
 
     // listFolder already returns newest-first (folders grouped ahead of files), so these only split
@@ -182,7 +200,7 @@ fun NextcloudPickerDialog(
                 try {
                     val url = service.createPublicShareLink(file.path)
                     sharingPath = null
-                    onPick(url)
+                    onPick(url, file)
                 } catch (e: Exception) {
                     sharingPath = null
                     errorMessage = UserFacingError.message(e, "Could not create a share link.")
@@ -208,9 +226,12 @@ fun NextcloudPickerDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SheetBarBackButton({
-                    if (pathStack.size > 1) pathStack = pathStack.dropLast(1) else onDismiss()
-                })
+                // iOS: "Cancel" on the sheet's first page, the back chevron on a folder opened from it
+                if (pathStack.size > 1) {
+                    SheetBarBackButton({ pathStack = pathStack.dropLast(1) })
+                } else {
+                    SheetBarButton(stringResource(R.string.cancel), onClick = onDismiss)
+                }
                 Text(
                     text = currentPath.substringAfterLast('/').ifEmpty { "Nextcloud" },
                     color = LocalAppColors.current.textPrimary,
@@ -221,7 +242,8 @@ fun NextcloudPickerDialog(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
-                if (startFolder.isNotEmpty() && pathStack.first().isNotEmpty()) {
+                // on the first page only, while it isn't All Files already (iOS `if !rootPath.isEmpty`)
+                if (pathStack.size == 1 && currentPath.isNotEmpty()) {
                     SheetBarButton(stringResource(R.string.pnc_all_files), onClick = { pathStack = listOf("") })
                 }
             }
@@ -235,7 +257,7 @@ fun NextcloudPickerDialog(
                 )
             }
 
-            Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f).nestedScroll(pullRefresh.nestedScrollConnection)) {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(104.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -306,9 +328,28 @@ fun NextcloudPickerDialog(
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
+                androidx.compose.material3.pulltorefresh.PullToRefreshContainer(state = pullRefresh, modifier = Modifier.align(Alignment.TopCenter))
             }
         }
     }
+}
+
+/** What a picked file's card shows it as (iOS `stageNextcloudLink`): "image", "video", "audio", "pdf" or "file". */
+fun nextcloudPickedKind(file: NextcloudFile): String = when {
+    file.isImage -> "image"
+    file.isVideo -> "video"
+    else -> when (file.name.substringAfterLast('.', "").lowercase()) {
+        "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus" -> "audio"
+        "pdf" -> "pdf"
+        else -> "file"
+    }
+}
+
+/** The 1:1 composer's pick: its card stored from the picker's own facts when the size is known, so the bubble shows
+ *  it at once once sent (iOS `stageNextcloudLink` -> `seedNextcloudPreview`). */
+fun seedNextcloudPickedPreview(url: String, file: NextcloudFile) {
+    val size = file.size ?: return
+    com.kachat.app.services.LinkPreviewService.seedNextcloudShare(url, nextcloudPickedKind(file), file.name, size)
 }
 
 /** One tappable row for a non-media file (audio/PDF/doc/...): type icon, name, size — shared
@@ -333,7 +374,8 @@ private fun NextcloudFileRow(
             .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.size(22.dp))
+        // in the accent colour, as iOS draws it
+        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -364,7 +406,9 @@ private fun NextcloudThumbnailCell(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val thumb = remember(file.path) { service.thumbnailRequest(file.path) }
+    val thumb = remember(file.path, file.modifiedMs) { service.thumbnailRequest(file.path, file.modifiedMs) }
+    // kept on disk by account, file and change time, and removed on Disconnect (iOS 1c54aa68, audit 2026-12-10-6 B2)
+    val thumbLoader = remember(thumb) { service.thumbnailImageLoader() }
 
     Box(
         modifier = Modifier
@@ -381,12 +425,38 @@ private fun NextcloudThumbnailCell(
                 modifier = Modifier.size(28.dp)
             )
         }
-        if (thumb != null) {
+        // a file whose preview the server refused isn't asked for again (iOS 1c54aa68, audit 2026-12-10-6 B2)
+        val refused = remember(thumb) { thumb != null && service.isPreviewRefused(thumb.cacheKey) }
+        // The picker's own thumbnail when the server's didn't come (iOS `NextcloudThumbnailCell` steps 2 and 3): a
+        // photo's original decoded at grid size (a HEIC the server can't preview), a video's frame from the stream.
+        // Once made it's kept, and read before the server is asked again.
+        var own by remember(thumb) { mutableStateOf(service.cachedClientThumbnail(file)?.asImageBitmap()) }
+        var ownKept by remember(thumb) { mutableStateOf(service.hasClientThumbnail(file)) }
+        var serverFailed by remember(thumb) { mutableStateOf(thumb == null || refused) }
+        LaunchedEffect(thumb, serverFailed) {
+            if (own == null && (serverFailed || ownKept)) {
+                own = service.clientThumbnail(file)?.asImageBitmap()
+                if (own == null) ownKept = false
+            }
+        }
+        val ownImage = own
+        if (ownImage != null) {
+            Image(ownImage, contentDescription = file.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (ownKept) {
+            Box(Modifier.fillMaxSize())
+        } else if (thumb != null && !refused) {
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(thumb.url)
                     .addHeader("Authorization", thumb.authorization)
+                    .memoryCacheKey(thumb.cacheKey)
+                    .diskCacheKey(thumb.cacheKey)
                     .build(),
+                imageLoader = thumbLoader ?: coil.Coil.imageLoader(context),
+                onError = { state ->
+                    service.notePreviewFailure(thumb.cacheKey, (state.result.throwable as? coil.network.HttpException)?.response?.code)
+                    serverFailed = true
+                },
                 contentDescription = file.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -468,9 +538,12 @@ fun NextcloudFolderSelectDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SheetBarBackButton({
-                    if (pathStack.size > 1) pathStack = pathStack.dropLast(1) else onDismiss()
-                })
+                // iOS: "Cancel" on the sheet's first page, the back chevron on a folder opened from it
+                if (pathStack.size > 1) {
+                    SheetBarBackButton({ pathStack = pathStack.dropLast(1) })
+                } else {
+                    SheetBarButton(stringResource(R.string.cancel), onClick = onDismiss)
+                }
                 Text(
                     text = currentPath.substringAfterLast('/').ifEmpty { stringResource(R.string.pnc_all_files) },
                     color = LocalAppColors.current.textPrimary,
@@ -481,24 +554,31 @@ fun NextcloudFolderSelectDialog(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
-                SheetBarButton(
-                    if (currentPath.isEmpty()) stringResource(R.string.nc_use_all_files) else stringResource(R.string.nc_use_this_folder),
-                    onClick = { onSelect(currentPath.takeIf { it.isNotEmpty() }) },
-                    emphasized = true,
-                )
-            }
-
-            if (errorMessage != null) {
-                Text(
-                    errorMessage!!,
-                    color = LocalAppColors.current.danger,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
+                // the bar's other side, so the title stays centred (iOS has nothing there)
+                Spacer(Modifier.width(44.dp))
             }
 
             Box(modifier = Modifier.weight(1f)) {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    // iOS's first section: "Use All Files" / "Use This Folder", a checkmark circle beside it
+                    item(key = "use") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(currentPath.takeIf { it.isNotEmpty() }) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                if (currentPath.isEmpty()) stringResource(R.string.nc_use_all_files) else stringResource(R.string.nc_use_this_folder),
+                                color = KaspaTeal,
+                            )
+                        }
+                        HorizontalDivider(color = LocalAppColors.current.divider, thickness = 0.5.dp)
+                        Spacer(Modifier.height(20.dp))
+                    }
                     lazyListItems(folders, key = { it.path }) { folder ->
                         Row(
                             modifier = Modifier
@@ -521,6 +601,16 @@ fun NextcloudFolderSelectDialog(
                                 contentDescription = null,
                                 tint = LocalAppColors.current.textSecondary,
                                 modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                    errorMessage?.let { message ->
+                        item(key = "error") {
+                            Text(
+                                message,
+                                color = LocalAppColors.current.danger,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -836,7 +926,10 @@ fun NextcloudSettingsSection(chatViewModel: ChatViewModel) {
     val lastAutoSyncMs by chatViewModel.nextcloudLastAutoSyncMs.collectAsState()
     val connectState by chatViewModel.nextcloudConnectState.collectAsState()
     val backupState by chatViewModel.nextcloudBackupState.collectAsState()
-    val backupInfo by chatViewModel.nextcloudBackupInfo.collectAsState()
+    // checking, found, none, or couldn't check with the reason (iOS 1c54aa68 `BackupLookup`, audit 2026-12-10-5 L6)
+    val backupLookup by service.backupLookup.collectAsState()
+    // a 401 with the saved app password: likely revoked on the server (iOS 1c54aa68 `authFailed`)
+    val authFailed by service.authFailed.collectAsState()
     val is24Hour = is24HourClock()
 
     var showStartFolderPicker by remember { mutableStateOf(false) }
@@ -960,6 +1053,10 @@ fun NextcloudSettingsSection(chatViewModel: ChatViewModel) {
             NcValueRow(stringResource(R.string.nc_server), host, truncation = NcTruncation.MIDDLE)
             SettingsDivider()
             NcValueRow(stringResource(R.string.nc_username), connected.username)
+            if (authFailed) {
+                SettingsDivider()
+                NcCaptionRow(stringResource(R.string.a1c54_infra_nc_auth_failed), colors.danger)
+            }
         }
 
         // The old "Send Media via Nextcloud" switch is gone: Camera, Photo and Voice Message in a
@@ -1008,19 +1105,43 @@ fun NextcloudSettingsSection(chatViewModel: ChatViewModel) {
                 backupStartedHere = true
                 chatViewModel.nextcloudBackupNow()
             }
-            val info = backupInfo
-            val modified = info?.modifiedMs
-            if (info != null && modified != null) {
-                SettingsDivider(inset = IosRowTextInset)
-                val size = info.size?.let { " · " + com.kachat.app.util.IosByteCount.format(context, it) } ?: ""
-                NcValueRow(
-                    stringResource(R.string.nc_last_backup),
-                    com.kachat.app.util.IosDateStyle.mediumDateShortTime(modified, is24Hour) + size,
-                    caption = true
-                )
-            } else if (info == null) {
-                SettingsDivider(inset = IosRowTextInset)
-                NcCaptionRow(stringResource(R.string.nc_no_backup_yet), colors.textSecondary)
+            when (val lookup = backupLookup) {
+                null -> {
+                    SettingsDivider(inset = IosRowTextInset)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.a1c54_infra_nc_checking),
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
+                }
+                is NextcloudService.BackupLookup.Found -> {
+                    val info = lookup.file
+                    val modified = info.modifiedMs
+                    if (modified != null) {
+                        SettingsDivider(inset = IosRowTextInset)
+                        val size = info.size?.let { " · " + com.kachat.app.util.IosByteCount.format(context, it) } ?: ""
+                        NcValueRow(
+                            stringResource(R.string.nc_last_backup),
+                            com.kachat.app.util.IosDateStyle.mediumDateShortTime(modified, is24Hour) + size,
+                            caption = true
+                        )
+                    }
+                }
+                NextcloudService.BackupLookup.Missing -> {
+                    SettingsDivider(inset = IosRowTextInset)
+                    NcCaptionRow(stringResource(R.string.nc_no_backup_yet), colors.textSecondary)
+                }
+                is NextcloudService.BackupLookup.Failed -> {
+                    SettingsDivider(inset = IosRowTextInset)
+                    NcCaptionRow(stringResource(R.string.a1c54_infra_nc_backup_check_failed, lookup.reason), colors.warning)
+                }
             }
             if (backupStartedHere && backupState.status == ChatViewModel.ChatHistoryOpStatus.SUCCESS) {
                 SettingsDivider()
@@ -1069,42 +1190,26 @@ fun NextcloudSettingsSection(chatViewModel: ChatViewModel) {
             }
         )
     }
-    if (showDisconnectConfirm) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showDisconnectConfirm = false },
-            containerColor = colors.surface,
-            title = { Text(stringResource(R.string.nc_disconnect_title), color = colors.textPrimary) },
-            text = { Text(stringResource(R.string.nc_disconnect_message), color = colors.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDisconnectConfirm = false
-                    chatViewModel.disconnectNextcloud()
-                }) {
-                    Text(stringResource(R.string.nc_disconnect), color = colors.danger, fontWeight = FontWeight.Bold)
-                }
+    // the app's panels, never system alerts (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showDisconnectConfirm) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.nc_disconnect_title),
+            stringResource(R.string.nc_disconnect_message),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.nc_disconnect), Icons.Default.CloudOff, isDestructive = true) {
+                chatViewModel.disconnectNextcloud()
             },
-            dismissButton = {
-                TextButton(onClick = { showDisconnectConfirm = false }) {
-                    Text(stringResource(R.string.cancel), color = colors.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close) {},
+        ),
+        onDone = { showDisconnectConfirm = false },
+    )
     // The server didn't confirm the revoke: say so, and where to remove it by hand (iOS 83806b3d).
     val revokeFailureHost by service.appPasswordRevokeFailureHost.collectAsState()
-    revokeFailureHost?.let { host ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { service.clearRevokeFailure() },
-            containerColor = colors.surface,
-            title = { Text(stringResource(R.string.nc_revoke_failed_title), color = colors.textPrimary) },
-            text = { Text(stringResource(R.string.nc_revoke_failed_message, host), color = colors.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { service.clearRevokeFailure() }) {
-                    Text(stringResource(R.string.ok), color = colors.accent, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
+    com.kachat.app.ui.components.PanelNotice(
+        stringResource(R.string.nc_revoke_failed_title),
+        revokeFailureHost?.let { stringResource(R.string.nc_revoke_failed_message, it) },
+    ) { service.clearRevokeFailure() }
 }
 
 /** iOS's tertiaryLabel, translucent as iOS draws it: a Form field's placeholder and a disabled
@@ -1340,6 +1445,7 @@ private fun NcLabelButtonRow(
  * error.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun NextcloudFileSelectDialog(
     service: NextcloudService,
     allowedExtensions: Set<String>,
@@ -1347,35 +1453,52 @@ fun NextcloudFileSelectDialog(
     onPick: (NextcloudFile) -> Unit,
 ) {
     val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val is24Hour = is24HourClock()
     val kachatFolder = service.backupFolderPath.trim('/')
     var pathStack by remember { mutableStateOf(listOf(kachatFolder)) }
     val currentPath = pathStack.last()
     var entries by remember { mutableStateOf<List<NextcloudFile>>(emptyList()) }
+    var listedPath by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(currentPath) {
+    // iOS `NextcloudFileSelectList.load()`: on opening a folder and on pull to refresh
+    suspend fun load(path: String) {
         isLoading = true
         errorMessage = null
+        if (listedPath != path) entries = emptyList()
         // "KaChat" -> "K" settled before anything is listed (iOS 961fc05a, M3): a start in the
         // old folder the move just renamed starts in the new one.
         service.migrateLegacyFolderIfNeeded()
         val settled = service.backupFolderPath.trim('/')
-        if (pathStack.size == 1 && currentPath == kachatFolder && settled != kachatFolder) {
+        if (pathStack.size == 1 && path == kachatFolder && settled != kachatFolder) {
             pathStack = listOf(settled)
-            return@LaunchedEffect
+            return
         }
-        entries = try {
-            service.listFolder(currentPath)
+        try {
+            entries = service.listFolder(path)
+            listedPath = path
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // The K folder is only made on the first export or backup.
-            if (currentPath == kachatFolder && e.message?.contains("404") == true) emptyList()
-            else {
+            // HTTP 404: the folder isn't there (the K folder is only made on the first export or backup)
+            if (e.message?.trim() == "Nextcloud returned HTTP 404.") {
+                entries = emptyList()
+                listedPath = path
+            } else {
                 errorMessage = UserFacingError.message(e, "Could not load this folder.")
-                emptyList()
             }
         }
         isLoading = false
+    }
+    LaunchedEffect(currentPath) { load(currentPath) }
+    val pullRefresh = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    LaunchedEffect(pullRefresh.isRefreshing) {
+        if (pullRefresh.isRefreshing) {
+            load(currentPath)
+            pullRefresh.endRefresh()
+        }
     }
 
     androidx.compose.ui.window.Dialog(
@@ -1383,40 +1506,48 @@ fun NextcloudFileSelectDialog(
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding()) {
-            // iOS 26's bar: both buttons on glass capsules 16 in, the title in headline.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                SheetBarButton(
-                    stringResource(if (pathStack.size > 1) R.string.back else R.string.cancel),
-                    onClick = { if (pathStack.size > 1) pathStack = pathStack.dropLast(1) else onDismiss() },
-                )
+            // iOS 26's bar: "Cancel" on the first page and the back chevron on a folder opened from it; "All Files" on
+            // the first page while it isn't All Files already, which swaps the first page for the files root.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (pathStack.size > 1) {
+                    SheetBarBackButton({ pathStack = pathStack.dropLast(1) })
+                } else {
+                    SheetBarButton(stringResource(R.string.cancel), onClick = onDismiss)
+                }
                 Text(
-                    currentPath.substringAfterLast('/').ifEmpty { stringResource(R.string.pnc_all_files) },
+                    currentPath.substringAfterLast('/').ifEmpty { "Nextcloud" },
                     color = colors.textPrimary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                    modifier = Modifier.weight(1f)
                 )
-                SheetBarButton(
-                    stringResource(R.string.pnc_all_files),
-                    onClick = { if (currentPath.isNotEmpty()) pathStack = pathStack + "" },
-                    enabled = currentPath.isNotEmpty(),
-                )
+                if (pathStack.size == 1 && currentPath.isNotEmpty()) {
+                    SheetBarButton(stringResource(R.string.pnc_all_files), onClick = { pathStack = listOf("") })
+                }
             }
             HorizontalDivider(color = colors.divider, thickness = 0.5.dp)
-            when {
-                isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { com.kachat.app.ui.theme.IosActivityIndicator(color = KaspaTeal) }
-                errorMessage != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text(errorMessage ?: "", color = colors.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                entries.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.pnc_folder_empty), color = colors.textSecondary)
-                }
-                else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).nestedScroll(pullRefresh.nestedScrollConnection)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                    errorMessage?.let { message ->
+                        item(key = "error") {
+                            Text(
+                                message,
+                                color = colors.danger,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
                     items(entries.size) { index ->
                         val file = entries[index]
+                        // iOS: a file it can't import shows in the secondary colour and can't be tapped
                         val pickable = file.isDirectory || file.name.substringAfterLast('.', "").lowercase() in allowedExtensions
                         Row(
                             Modifier
@@ -1424,23 +1555,52 @@ fun NextcloudFileSelectDialog(
                                 .clickable(enabled = pickable) {
                                     if (file.isDirectory) pathStack = pathStack + file.path.trim('/') else onPick(file)
                                 }
-                                .alpha(if (pickable) 1f else 0.4f)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                if (file.isDirectory) Icons.Default.Folder else Icons.Default.Description,
+                                when {
+                                    file.isDirectory -> Icons.Default.Folder
+                                    pickable -> Icons.Default.Description
+                                    else -> Icons.Outlined.Description
+                                },
                                 contentDescription = null,
-                                tint = if (file.isDirectory) KaspaTeal else colors.textSecondary,
+                                tint = if (file.isDirectory || pickable) KaspaTeal else colors.textSecondary,
                                 modifier = Modifier.size(24.dp)
                             )
-                            Spacer(Modifier.width(14.dp))
-                            Text(file.name, color = colors.textPrimary, modifier = Modifier.weight(1f), maxLines = 1)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(file.name, color = if (pickable) colors.textPrimary else colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (!file.isDirectory) {
+                                    // iOS `detail(for:)`: "size · date"
+                                    val detail = listOfNotNull(
+                                        file.size?.let { com.kachat.app.util.IosByteCount.format(context, it) },
+                                        file.modifiedMs?.let { com.kachat.app.util.IosDateStyle.mediumDateShortTime(it, is24Hour) },
+                                    ).joinToString(" · ")
+                                    if (detail.isNotEmpty()) {
+                                        Text(detail, color = colors.textSecondary, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
                             if (file.isDirectory) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.textSecondary)
                         }
-                        HorizontalDivider(Modifier.padding(start = 54.dp), color = colors.divider, thickness = 0.5.dp)
+                        HorizontalDivider(Modifier.padding(start = 52.dp), color = colors.divider, thickness = 0.5.dp)
+                    }
+                    if (!isLoading && entries.isEmpty() && errorMessage == null) {
+                        item(key = "empty") {
+                            Text(
+                                stringResource(R.string.pnc_folder_empty),
+                                color = colors.textSecondary,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                     }
                 }
+                if (isLoading && entries.isEmpty()) {
+                    com.kachat.app.ui.theme.IosActivityIndicator(color = KaspaTeal, modifier = Modifier.align(Alignment.Center))
+                }
+                androidx.compose.material3.pulltorefresh.PullToRefreshContainer(state = pullRefresh, modifier = Modifier.align(Alignment.TopCenter))
             }
         }
     }

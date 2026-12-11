@@ -99,6 +99,25 @@ object ChatTimeFormat {
         return SimpleDateFormat(pattern, locale).format(Date(timestamp))
     }
 
+    /** "Dec 31" this year, "Dec 31, 2025" any other (iOS 04cbe8d9 `SharedFormatting.chatDayLabel`): without the year an
+     *  old date read as one to come. Month names in the device's language, as iOS's DateFormatter gives them. */
+    fun chatDayLabel(timestamp: Long, nowMs: Long = System.currentTimeMillis()): String {
+        val sameYear = Calendar.getInstance().apply { timeInMillis = timestamp }.get(Calendar.YEAR) ==
+            Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.YEAR)
+        return SimpleDateFormat(if (sameYear) "MMM d" else "MMM d, yyyy", Locale.getDefault()).format(Date(timestamp))
+    }
+
+    /** A room's divider between days (iOS PublicChatChannelView `formatDateDivider`): "Today", "Yesterday", else
+     *  [chatDayLabel]. Rooms don't use the 1:1 divider's weekday form. */
+    fun roomDateDivider(timestamp: Long, today: String, yesterday: String): String {
+        val now = System.currentTimeMillis()
+        return when {
+            isSameDay(timestamp, now) -> today
+            isSameDay(timestamp, now - 24L * 60 * 60 * 1000) -> yesterday
+            else -> chatDayLabel(timestamp, now)
+        }
+    }
+
     /** "10:57 AM" — iOS SharedFormatting.chatTime ("h:mm a", en_US_POSIX). */
     fun formatMessageTime(timestamp: Long): String {
         return SimpleDateFormat("h:mm a", Locale.US).format(Date(timestamp))
@@ -111,7 +130,7 @@ object ChatTimeFormat {
         val now = System.currentTimeMillis()
         if (!showsDay || isSameDay(timestamp, now)) return time
         val day = if (isSameDay(timestamp, now - 24L * 60 * 60 * 1000)) yesterday
-            else SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(timestamp))
+            else chatDayLabel(timestamp, now)
         return "$day, $time"
     }
 }

@@ -237,8 +237,6 @@
     <string name="website">وب‌سایت</string>
     <string name="language">زبان</string>
     <string name="system_default">سیستم</string>
-    <string name="welcome_to_kachat">به K خوش آمدید</string>
-    <string name="lets_walk_through_the_basics_so">بیایید اصول اولیه را مرور کنیم تا برای ارسال اولین پیام خود آماده باشید.</string>
     <string name="how_kachat_uses_kaspa">K چگونه از Kaspa استفاده می‌کند</string>
     <string name="finish">پایان</string>
     <string name="choose_your_language">زبان خود را انتخاب کنید</string>
@@ -847,9 +845,6 @@
     <string name="welcome_chatting_address_phone_number">آن را مثل شماره تلفن خود در K در نظر بگیرید.</string>
     <string name="welcome_how_people_reach_you">چطور به شما پیام می‌دهند</string>
     <string name="welcome_how_people_reach_you_caption">این آدرس را به اشتراک بگذارید تا بتوانند به شما پیام بدهند. فقط شما می‌توانید پیام‌ها را بخوانید.</string>
-    <string name="welcome_paying_for_messages">هزینه پیام‌ها</string>
-    <string name="welcome_paying_for_messages_caption">هر پیامی که می‌فرستید مقدار بسیار کمی Kaspa از این آدرس برمی‌دارد. ۱ Kaspa برای حدود ۵۰۰ پیام کافی است.</string>
-    <string name="welcome_what_others_can_see">دیگران چه می‌بینند</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">برای جلوگیری از از دست رفتن دارایی، از حساب خود نسخه پشتیبان بگیرید</string>
@@ -1203,7 +1198,6 @@
     <string name="the_active_account_changed_switch_back_to">حساب فعال تغییر کرد. به همان حساب برگردید و دوباره تلاش کنید.</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud نام کاربری یا گذرواژه برنامه را نپذیرفت.</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud یک فایل خالی فرستاد.</string>
-    <string name="that_file_is_too_large_to_import">این فایل برای وارد کردن بیش از حد بزرگ است.</string>
     <string name="selected_utxos_are_no_longer_available_please">UTXOهای انتخاب‌شده دیگر در دسترس نیستند - لطفاً دوباره انتخاب کنید</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">این‌ها پاداش‌های استخراج (coinbase) هستند که هنوز بالغ نشده‌اند. هرکدام مدت کوتاهی (حدود ۱ تا ۲ دقیقه) پس از استخراج قابل خرج می‌شوند — کمی بعد دوباره تلاش کنید.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">این‌ها پاداش‌های استخراج (coinbase) هستند که هنوز بالغ نشده‌اند. هرکدام مدت کوتاهی (حدود ۱ تا ۲ دقیقه) پس از استخراج قابل خرج می‌شوند - کمی بعد دوباره تلاش کنید.</string>
@@ -1349,7 +1343,6 @@
     <string name="cache_frees_your_messages_are_not_touched">%1$s آزاد می‌کند. پیام‌ها، مخاطبان و کلیدهای شما دست‌نخورده می‌مانند.</string>
     <string name="open_in_kachat">باز کردن در K</string>
     <string name="opens_it_right_here_in_the_app">آن را همین‌جا در برنامه باز می‌کند.</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">بارگذاری در Nextcloud ناموفق بود؛ به‌جای آن روی زنجیره ارسال می‌شود</string>
     <string name="standard_kaspa_wallet">کیف پول استاندارد Kaspa</string>
     <string name="has_history">دارای سابقه</string>
     <string name="see_every_wallet_type">دیدن همهٔ انواع کیف پول</string>

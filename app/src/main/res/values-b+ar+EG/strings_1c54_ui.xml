@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iPhone 1c54aa68 (shared UI, onboarding, Explorer): the iPhone's words for each. -->
+<resources>
+    <string name="a1c54_ui_words_not_on_phone">الـ 12 أو 24 كلمة بتوع الحساب ده مش موجودين على الموبايل ده.</string>
+    <string name="a1c54_ui_couldnt_load_more">مقدرناش نحمّل أكتر</string>
+</resources>

@@ -73,6 +73,16 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
 
+private const val ISC = """Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."""
+
+/** The kUSDT builder K runs offline (assets/kusdt, kusdt_wasm) is compiled from Rust (iOS 1c54aa68, audit 2026-12-10-4 L8). */
+private const val RUST_CRATES = "Trestly's kUSDT builder, which K runs offline, is compiled from Rust and includes rusty-kaspa (ISC), the " +
+    "secp256k1 and secp256k1-sys crates (CC0-1.0, with libsecp256k1 under MIT), blake2 (MIT or Apache 2.0), blake3 (CC0-1.0 or " +
+    "Apache 2.0), and the serde, rayon, arkworks, RISC Zero and other crates they use (MIT or Apache 2.0). Their notices:\n\n" +
+    ISC + "\n" + MIT + "\n" + APACHE_2
+
 private val NOTICES = listOf(
     LicenseNotice(
         "Opus",
@@ -146,6 +156,26 @@ private val NOTICES = listOf(
         "MIT",
         "Copyright (c) Electric Coin Company and the kotlin-bip39 authors",
         MIT,
+    ),
+    // in the kUSDT wallet logic K runs (assets/kusdt/kusdt-wallet.js), and the builder's Rust crates (iOS 1c54aa68,
+    // audit 2026-12-10-4 L8)
+    LicenseNotice(
+        "libsecp256k1",
+        "MIT",
+        "Copyright (c) 2013 Pieter Wuille and the libsecp256k1 contributors",
+        MIT,
+    ),
+    LicenseNotice(
+        "@noble/hashes",
+        "MIT",
+        "Copyright (c) 2022 Paul Miller (https://paulmillr.com)",
+        MIT,
+    ),
+    LicenseNotice(
+        "Rust crates in the kUSDT builder",
+        "ISC, CC0, MIT, Apache 2.0",
+        "Copyright the Kaspa developers, the rust-bitcoin developers, the RustCrypto developers, the BLAKE3 authors and the other crates' authors",
+        RUST_CRATES,
     ),
 )
 

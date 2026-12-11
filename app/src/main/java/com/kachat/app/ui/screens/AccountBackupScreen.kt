@@ -634,6 +634,15 @@ fun BackupHygieneScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 CreateWalletNextButton(stringResource(R.string.done), enabled = true, onClick = onClose)
             }
+            // The words couldn't be read: said, never "Enter these 0 of your words" (iOS 1c54aa68, audit 2026-12-10-4 L5).
+            asked.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.a1c54_ui_words_not_on_phone),
+                    color = colors.textSecondary,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
             checkingPassphrase -> Column(
                 modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

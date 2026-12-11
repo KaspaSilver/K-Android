@@ -85,12 +85,13 @@ interface GroupDao {
      * so this never needs the group key - counting in SQL replaces decrypting the thread.
      * A null [lastReadAt] means never opened, where every incoming message counts.
      */
-    @Query("SELECT COUNT(*) FROM group_messages WHERE groupId = :groupId AND walletAddress = :walletAddress AND isOutgoing = 0 AND (:lastReadAt IS NULL OR blockTimestamp > :lastReadAt)")
+    // "Alice joined", "photo changed": system lines aren't mail (iOS 1c54aa68, audit 2026-12-10-3 L1).
+    @Query("SELECT COUNT(*) FROM group_messages WHERE groupId = :groupId AND walletAddress = :walletAddress AND isOutgoing = 0 AND (senderAddress IS NULL OR senderAddress != 'system') AND (:lastReadAt IS NULL OR blockTimestamp > :lastReadAt)")
     fun countUnread(groupId: String, walletAddress: String, lastReadAt: Long?): Flow<Int>
 
     /** The rows [countUnread] counts, for counting a long voice note's parts once (iOS 7c5c22e3
      *  `unreadUnits`) - read only when there is more than one. */
-    @Query("SELECT * FROM group_messages WHERE groupId = :groupId AND walletAddress = :walletAddress AND isOutgoing = 0 AND (:lastReadAt IS NULL OR blockTimestamp > :lastReadAt) ORDER BY blockTimestamp ASC")
+    @Query("SELECT * FROM group_messages WHERE groupId = :groupId AND walletAddress = :walletAddress AND isOutgoing = 0 AND (senderAddress IS NULL OR senderAddress != 'system') AND (:lastReadAt IS NULL OR blockTimestamp > :lastReadAt) ORDER BY blockTimestamp ASC")
     suspend fun getUnreadOnce(groupId: String, walletAddress: String, lastReadAt: Long?): List<GroupMessageEntity>
 
     /** One-shot variant for backup export (no Flow subscription). */

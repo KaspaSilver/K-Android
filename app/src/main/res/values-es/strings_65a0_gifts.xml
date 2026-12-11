@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Gift requests (iOS bf7867f7, 65001a63; audit 2026-12-07). Verbatim from iOS. -->
 <resources>
-    <string name="g65_help_what_you_see">Cada solicitud llega a Chats como un mensaje de quien la pidió, con lo que escribió. Cada una está firmada por la dirección que indica, así que nadie puede pedir en nombre de otro. Una línea en ella te ayuda a decidir: Cuenta nueva, su nombre de usuario y Ya lo pidió antes cuando la misma persona o el mismo teléfono pidió antes.</string>
+    <string name="g65_help_what_you_see">Cada solicitud llega a Solicitudes de mensajes y regalos como un mensaje de quien la pidió, con lo que escribió. Cada una está firmada por la dirección que indica, así que nadie puede pedir en nombre de otro. Una línea en ella te ayuda a decidir: Cuenta nueva, su nombre de usuario y Ya lo pidió antes cuando la misma persona o el mismo teléfono pidió antes.</string>
     <string name="g65_help_gifting">Toca Enviar un regalo en la solicitud, elige de cuál de tus direcciones sale y cuánto, y desliza hacia arriba para enviar. Aparece en tu chat con esa persona. O toca Ignorar: no se le avisa, y aún puedes enviarle Kaspa más tarde.</string>
     <string name="g65_request_couldnt_go">Esta solicitud no se pudo enviar. Vuelve a pedir desde el enlace.</string>
 </resources>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Gift requests (iOS bf7867f7, 65001a63; audit 2026-12-07). Verbatim from iOS. -->
 <resources>
-    <string name="g65_help_what_you_see">Her istek, isteyen kişiden gelen bir mesaj olarak yazdıklarıyla birlikte Sohbetler\'e gelir. Her biri belirttiği adresle imzalıdır, yani kimse başkası adına isteyemez. Üzerindeki bir satır karar vermene yardım eder: Yeni Hesap, kullanıcı adı ve aynı kişi ya da aynı telefon daha önce istediyse Daha Önce İstedi.</string>
+    <string name="g65_help_what_you_see">Her istek, isteyen kişiden gelen bir mesaj olarak yazdıklarıyla birlikte Mesaj ve Hediye İstekleri\'ne gelir. Her biri belirttiği adresle imzalıdır, yani kimse başkası adına isteyemez. Üzerindeki bir satır karar vermene yardım eder: Yeni Hesap, kullanıcı adı ve aynı kişi ya da aynı telefon daha önce istediyse Daha Önce İstedi.</string>
     <string name="g65_help_gifting">İstekte Hediye Gönder\'e dokun, hangi adresinden ve ne kadar gideceğini seç, sonra göndermek için yukarı kaydır. Onunla olan sohbetinde görünür. Ya da Yoksay\'a dokun: ona söylenmez ve daha sonra yine de Kaspa gönderebilirsin.</string>
     <string name="g65_request_couldnt_go">Bu istek gönderilemedi. Bağlantıdan yeniden iste.</string>
 </resources>

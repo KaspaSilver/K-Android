@@ -72,10 +72,18 @@ fun InAppBrowserScreen(
     title: String,
     notice: String? = null,
     signInFirst: Boolean = false,
+    /** A Kasshi link tapped while Kasshi is open, for this same site ([com.kachat.app.ui.screens.KasshiSection]): that
+     *  page loads here, the sign-in kept (iOS 1c54aa68 `loadTick`). */
+    loadRequest: com.kachat.app.ui.KasshiRoute.InPlace? = null,
     onClose: () -> Unit,
 ) {
     val colors = LocalAppColors.current
     var currentUrl by remember(url) { mutableStateOf(url) }
+    /** The page's own alert() and confirm() (iOS 1c54aa68 `WebPageDialogs`). */
+    val pageDialog = remember(url) { mutableStateOf<WebPageDialogs.Shown?>(null) }
+    val pageDialogLog = remember(url) { WebPageDialogLog() }
+    /** The page couldn't load: its host and the page to try again (iOS 1c54aa68 `WebPageFailureView`). */
+    var loadFailure by remember(url) { mutableStateOf<Pair<String, String>?>(null) }
     var isLoading by remember(url) { mutableStateOf(true) }
     /** The header's refresh button (iOS 896e8194 `WebPageReloader`). */
     val reloader = remember(url) { WebPageReloader() }
@@ -96,7 +104,10 @@ fun InAppBrowserScreen(
     OnScreenPresence(
         appear = {
             siteWallet?.reopen()
-            if (signInFirst && !signInAsked && siteWallet != null && siteWallet.connection.value == null) {
+            // kasshi.io itself only: another subdomain's own connect raises the usual Connect sheet (iOS 1c54aa68)
+            if (signInFirst && !signInAsked && siteWallet != null && siteWallet.connection.value == null &&
+                com.kachat.app.ui.KasshiRoute.signsInFirst(url)
+            ) {
                 signInAsked = true
                 // a moment after the screen is up, not in the same pass that builds it and the web
                 // view, so the Hub's close and the sheet's rise don't stall each other (iOS
@@ -142,6 +153,19 @@ fun InAppBrowserScreen(
         val page = pageView ?: return@LaunchedEffect
         if (appStarted) com.kachat.app.services.InAppBrowserData.resumeTimers(page)
         else com.kachat.app.services.InAppBrowserData.pauseTimers(page)
+    }
+    // A Kasshi link tapped while Kasshi is open (same site): that page here. Signed in, it stays so; not yet, K asks
+    // which address again (iOS 1c54aa68, owner 2026-12-10).
+    androidx.compose.runtime.LaunchedEffect(loadRequest?.seq) {
+        val next = loadRequest?.url ?: return@LaunchedEffect
+        reloader.startUrl = next
+        loadFailure = null
+        pageView?.loadUrl(next)
+        if (!signInFirst || siteWallet == null || siteWallet.connection.value != null) return@LaunchedEffect
+        if (!com.kachat.app.ui.KasshiRoute.signsInFirst(next)) return@LaunchedEffect
+        if (showSignIn || signInWaiting || siteWallet.pending.value != null) return@LaunchedEffect
+        siteWallet.startingNewPage()
+        showSignIn = true
     }
     val headerHost = remember(currentUrl) {
         val shown = runCatching { android.net.Uri.parse(currentUrl) }.getOrNull()
@@ -213,6 +237,7 @@ fun InAppBrowserScreen(
         val goneViews = remember(url) {
             java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>())
         }
+        Box(Modifier.fillMaxSize()) {
         androidx.compose.runtime.key(browserGeneration) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -243,13 +268,26 @@ fun InAppBrowserScreen(
                     reloader.webView = this
                     reloader.startUrl = url
                     pageView = this
+                    // the page's alert() and confirm(); prompt() refused; the main frame's only (iOS 1c54aa68)
+                    val framesAtDocumentStart = WebPageDialogs.installMainFrameOnly(this)
+                    webChromeClient = WebPageDialogs.chromeClient(pageDialogLog, pageDialog)
                     webViewClient = InAppBrowserClient(
                         startUrl = url,
                         onPage = { now -> if (!now.startsWith("about:", ignoreCase = true)) currentUrl = now },
                         onLoading = { isLoading = it },
-                        onStarted = { view, started -> siteWallet?.injectOnPageStarted(view, started) },
+                        onStarted = { view, started ->
+                            // a new load: a failure shown goes (iOS `WebPageFailureView.hide`)
+                            loadFailure = null
+                            siteWallet?.injectOnPageStarted(view, started)
+                            // no document-start script here: a same-host frame's dialogs answered from the main frame
+                            if (!framesAtDocumentStart) WebPageDialogs.coverFrames(view)
+                        },
+                        onFailed = { host, failed -> loadFailure = host to failed },
                         // signed in from K's own sheet before the page was there: tell the page now
-                        onFinished = { siteWallet?.pageLoaded() },
+                        onFinished = {
+                            siteWallet?.pageLoaded()
+                            if (!framesAtDocumentStart) WebPageDialogs.coverFrames(this)
+                        },
                         onGone = { dead ->
                             goneViews.add(dead)
                             if (reloader.webView === dead) reloader.webView = null
@@ -266,6 +304,9 @@ fun InAppBrowserScreen(
             // Closing the browser frees the page (its renderer, timers and media) instead of
             // leaving it to the garbage collector.
             onRelease = { view ->
+                // a dialog the page is waiting on gets its answer
+                pageDialog.value?.answer?.sendDefault()
+                pageDialog.value = null
                 // the browser is gone: a sheet still up is declined, and the page gets no more
                 // answers (iOS b49a021d `dismantleUIView`)
                 val rebuilt = (view as? WebView)?.let { it in goneViews } == true
@@ -280,25 +321,27 @@ fun InAppBrowserScreen(
             },
         )
         }
+        // the page couldn't load: said, with Try Again (iOS 1c54aa68 `WebPageFailureView`)
+        loadFailure?.let { (host, failed) ->
+            WebPageFailure(host) {
+                loadFailure = null
+                pageView?.loadUrl(failed) ?: reloader.reload()
+            }
+        }
+        }
     }
     // a request the page makes while K's own sign-in sheet is up shows once that closes
     siteWallet?.let { SiteWalletSheetHost(it, held = showSignIn || signInWaiting) }
+    WebPageDialogHost(pageDialog)
     if (showSignIn && siteWallet != null) {
         val signInHost = remember(url) { runCatching { android.net.Uri.parse(url).host }.getOrNull().orEmpty() }
         SiteSignInSheet(siteWallet, host = signInHost, onDone = { showSignIn = false }, onFailed = { signInFailed = true })
     }
-    if (signInFailed) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { signInFailed = false },
-            title = { Text(androidx.compose.ui.res.stringResource(com.kachat.app.R.string.audit_money_signin_failed_title)) },
-            text = { Text(androidx.compose.ui.res.stringResource(com.kachat.app.R.string.audit_money_signin_failed_message)) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { signInFailed = false }) {
-                    Text(androidx.compose.ui.res.stringResource(com.kachat.app.R.string.ok), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
-                }
-            },
-        )
-    }
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelNotice(
+        androidx.compose.ui.res.stringResource(com.kachat.app.R.string.audit_money_signin_failed_title),
+        if (signInFailed) androidx.compose.ui.res.stringResource(com.kachat.app.R.string.audit_money_signin_failed_message) else null,
+    ) { signInFailed = false }
 }
 
 /**
@@ -321,6 +364,8 @@ private class InAppBrowserClient(
     private val onFinished: (() -> Unit)? = null,
     /** The page's renderer process died: this WebView is unusable and must be replaced. */
     private val onGone: ((WebView) -> Unit)? = null,
+    /** The page couldn't load (no connection, the host not found): its host and the page, for Try Again. */
+    private val onFailed: ((String, String) -> Unit)? = null,
 ) : WebViewClient() {
     /** The site the browser was opened on, without a leading "www.". */
     private val siteHost: String = run {
@@ -355,7 +400,8 @@ private class InAppBrowserClient(
                     return true
                 }
                 val firstLoad = view.copyBackForwardList().currentItem == null
-                if (request.hasGesture() || firstLoad) {
+                // a kasshi.io link opens Kasshi in K, never the phone's browser (iOS 1c54aa68)
+                if ((request.hasGesture() || firstLoad) && !com.kachat.app.ui.KasshiRoute.open(target.toString())) {
                     try {
                         view.context.startActivity(
                             android.content.Intent(android.content.Intent.ACTION_VIEW, target)
@@ -386,6 +432,15 @@ private class InAppBrowserClient(
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
         url?.let(onPage)
+    }
+
+    /** The page itself failed (not a part of it, not a load another replaced): said over the page, with Try Again,
+     *  not left blank (iOS 1c54aa68, audit 2026-12-10-3 L13). An HTTP error page is the server's own and shows. */
+    override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+        if (!request.isForMainFrame) return
+        if (error.description?.toString()?.contains("ERR_ABORTED") == true) return
+        val failed = request.url
+        onFailed?.invoke(failed.host.orEmpty(), failed.toString())
     }
 
     /** The renderer was killed or crashed: returning true keeps K alive; the screen drops this

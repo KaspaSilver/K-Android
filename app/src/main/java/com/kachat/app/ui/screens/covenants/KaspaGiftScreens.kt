@@ -244,7 +244,13 @@ internal fun GiftLinkQr(url: String, label: String, note: String) {
         copied = false
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Box(Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp)) {
+        // an edge, so the white card shows on a white page in Light (iOS 1c54aa68, audit 2026-12-10-6 UI)
+        Box(
+            Modifier
+                .background(Color.White, RoundedCornerShape(16.dp))
+                .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(16.dp))
+                .padding(16.dp)
+        ) {
             Image(
                 rememberQrBitmapPainter(url, size = 236),
                 contentDescription = label,
@@ -670,6 +676,9 @@ internal fun KaspaGiftLinkContent(
     // what the network says of it, until it's over
     val running = rememberScreenRunning(Lifecycle.State.STARTED)
     LaunchedEffect(running, link) {
+        // backs off while the gift isn't there, as an invite's does; a gift waiting is looked at on the shared foreground
+        // beat, never a timer of its own (iOS 1c54aa68, audits 2026-12-10 M11, 2026-12-10-6 B6)
+        var looks = 0L
         while (running) {
             val now = try {
                 manager.refresh(link.gift)
@@ -680,9 +689,16 @@ internal fun KaspaGiftLinkContent(
                 KaspaGiftState.Unknown
             }
             if (now.isOver) break
-            delay(if (now == KaspaGiftState.Unknown || now == KaspaGiftState.Empty) 3_000L else 15_000L)
+            looks += 1
+            if (now == KaspaGiftState.Unknown || now == KaspaGiftState.Empty) {
+                delay(minOf(60L, if (looks < 10) 3L else looks * 2) * 1_000L)
+            } else {
+                com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(2_500L)
+            }
         }
     }
+    // your own gift asks first, as the Kaspa Gifts detail does (iOS 1c54aa68, audit 2026-12-10-4 M4)
+    var asksTakeBack by remember(link) { mutableStateOf(false) }
 
     fun openIt() {
         problem = null
@@ -799,7 +815,7 @@ internal fun KaspaGiftLinkContent(
                 title = stringResource(if (isBusy) R.string.covuibb_opening else if (isOwn) R.string.covuibb_take_it_back else R.string.kp55_open),
                 isEnabled = !isBusy,
                 onCancel = { if (!isBusy) close(leftUnopened = true) },
-                action = { openIt() },
+                action = { if (isOwn) asksTakeBack = true else openIt() },
             )
         } else {
             SendContinueButton(
@@ -809,6 +825,14 @@ internal fun KaspaGiftLinkContent(
             )
         }
     }
+    PanelQuestion(
+        question = if (asksTakeBack) PanelMenu.Question(stringResource(R.string.covuibb_take_back_title), stringResource(R.string.covuibb_take_back_note)) else null,
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.covuibb_take_it_back), Icons.AutoMirrored.Filled.Undo) { openIt() },
+            FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
+        ),
+        onDone = { asksTakeBack = false },
+    )
 }
 
 /**

@@ -74,7 +74,13 @@ class ColdStorageSendEngine @Inject constructor(
          *  send that moves money out has its coins remembered after an unknown outcome (iOS
          *  46bde0ad `movesMoneyOut`, audit 2026-12-01-2 L3). */
         val movesMoneyOut: Boolean = true,
-    )
+    ) {
+        /** The addresses whose key this spend puts on chain: the source ([fromAddress]), else the inputs' own
+         *  non-empty addresses - a coin's own address can be empty from the node pool (iOS 1c54aa68
+         *  `spentFromAddresses`, audit 2026-12-10-6 MO7). */
+        val spentFromAddresses: Set<String>
+            get() = spentFromAddresses(fromAddress, inputUtxos.map { it.address })
+    }
 
     /**
      * KasSigner's KSPT wire format carries no BIP32 derivation path per input — the device
@@ -412,7 +418,8 @@ class ColdStorageSendEngine @Inject constructor(
             .map { it.value.address }
         if (ranked.isEmpty()) return null
         val funded = try {
-            nodePoolManager.getUtxosByAddressesFromNode(ranked).map { it.address.lowercase() }.toSet()
+            // by the address read for, not the coin's own (empty from some nodes) (iOS 1c54aa68, audit 2026-12-10-6 MO7)
+            fundedAskedAddresses(nodePoolManager.getUtxosByAddressesFromNode(ranked), ranked)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -420,7 +427,7 @@ class ColdStorageSendEngine @Inject constructor(
         }
         val walletService = walletServiceLazy.get()
         for (candidate in ranked) {
-            if (candidate in funded) continue
+            if (candidate.lowercase() in funded) continue
             // never used: no transaction in its history, read now; a read that failed counts as
             // used. A spend would have shown as use, but a revealed key is never change.
             if (walletService.spendingAddressUsedState(candidate, skipSessionCache = true) != false) continue
@@ -516,24 +523,22 @@ class ColdStorageSendEngine @Inject constructor(
             .filter { it.utxoEntry.isPlainSpendable }
 
     /** [utxos] without immature mining rewards. The virtual DAA score is asked only when there is a
-     *  coinbase coin; without it the coins are kept (iOS `spendableUtxos`, nil score) and the node
-     *  decides. */
+     *  coinbase coin; without it every mining reward is left out ([matureForSigning], iOS 1c54aa68,
+     *  audit 2026-12-10 L10). */
     private suspend fun matureCoins(utxos: List<UtxoEntry>): List<UtxoEntry> {
         if (utxos.none { it.utxoEntry.isCoinbase }) return utxos
         val virtualDaaScore = try {
             nodePoolManager.getBroadcastConnection().getBlockDagInfo().virtualDaaScore
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            Log.w("ColdStorageSendEngine", "virtualDaaScore timed out; keeping all coins")
-            return utxos
+            Log.w("ColdStorageSendEngine", "virtualDaaScore timed out; leaving mining rewards out")
+            null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("ColdStorageSendEngine", "Could not fetch virtualDaaScore for coinbase maturity; keeping all coins", e)
-            return utxos
+            Log.w("ColdStorageSendEngine", "Could not fetch virtualDaaScore for coinbase maturity; leaving mining rewards out", e)
+            null
         }
-        return utxos.filter {
-            !it.utxoEntry.isCoinbase || UtxoMath.isMatureCoinbase(it.utxoEntry.blockDaaScore, KaspaWalletEngine.COINBASE_MATURITY, virtualDaaScore)
-        }
+        return matureForSigning(utxos, virtualDaaScore)
     }
 
     data class CompoundInputs(val utxos: List<UtxoEntry>, val hasMore: Boolean)
@@ -567,9 +572,24 @@ class ColdStorageSendEngine @Inject constructor(
      *  that could return a slightly different quote and make the fee shown before Build not
      *  match what the real transaction costs. */
     suspend fun fetchQuotedFeeRateSompiPerGram(): Long {
+        // the node's own "normal" estimate, as hot sends price theirs (iOS 1c54aa68, audit 2026-12-10-2 M1)
+        val fromNode = try {
+            nodePoolManager.feeEstimate().second.feerate
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        nodeFeeRate(fromNode)?.let { return it }
+        // only when no node answers: the REST API's quote, clamped, so a broken or hostile REST server can't make every
+        // KasSigner sign a spend paying hundreds of KAS
         val api = networkService.kaspaRestApi.value ?: return KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM
         return try {
-            quotedFeeRate(api.getFeeEstimate().normalBuckets.firstOrNull()?.feerate)
+            restFeeRate(api.getFeeEstimate().normalBuckets.firstOrNull()?.feerate)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM
         }
@@ -717,15 +737,27 @@ class ColdStorageSendEngine @Inject constructor(
             // The account this send started on: the shield comes off there even if the person
             // switched accounts while the submit was out (iOS 5d9bb760, audit 2026-12-01 L3).
             val owner = walletManagerLazy.get().getActiveAccount()?.address
-            val txId = nodePoolManager.submitConfirmingKnown(
-                expectedTxId = runCatching { com.kachat.app.util.KaspaTransactionId.compute(signedTx) }.getOrDefault(""),
-                rest = networkService.kaspaRestApi.value,
-                spent = signedTx.inputs.map { it.previousOutpoint },
-                // only a send moving money out (iOS 46bde0ad, audit 2026-12-01-2 L3)
-                rememberUnknownOutcome = unsignedTx.movesMoneyOut,
-            ) {
-                // a send that moves money isn't left in a node's orphan pool (iOS 5848fb0)
-                nodePoolManager.submitWaitingForParent(signedTx, escalateOrphan = false)
+            val txId = try {
+                nodePoolManager.submitConfirmingKnown(
+                    expectedTxId = runCatching { com.kachat.app.util.KaspaTransactionId.compute(signedTx) }.getOrDefault(""),
+                    rest = networkService.kaspaRestApi.value,
+                    spent = signedTx.inputs.map { it.previousOutpoint },
+                    // only a send moving money out (iOS 46bde0ad, audit 2026-12-01-2 L3)
+                    rememberUnknownOutcome = unsignedTx.movesMoneyOut,
+                ) {
+                    // a send that moves money isn't left in a node's orphan pool (iOS 5848fb0)
+                    nodePoolManager.submitWaitingForParent(signedTx, escalateOrphan = false)
+                }
+            } catch (unknown: SendOutcomeUnknownException) {
+                // It may have landed: its key may be on chain and its change on the fresh quantum address, as the hot
+                // path treats an unknown outcome (iOS 1c54aa68, audit 2026-12-10-2 L7). The change address is noted
+                // by the caller (ColdStorageViewModel.noteOwnQuantumOutputSent).
+                if (unsignedTx.isQuantumSource) {
+                    unsignedTx.spentFromAddresses.forEach {
+                        walletManagerLazy.get().markQuantumAddressSpent(it, owner = owner)
+                    }
+                }
+                throw unknown
             }
             // Spent: a send built before the index catches up must not pick these again (AND-015).
             recordSpent(unsignedTx)
@@ -733,7 +765,7 @@ class ColdStorageSendEngine @Inject constructor(
             // once, not only when the REST history catches up (iOS ad71d70b). Only a send reveals
             // it; receiving never does.
             if (unsignedTx.isQuantumSource) {
-                unsignedTx.inputUtxos.map { it.address.lowercase() }.toSet().forEach {
+                unsignedTx.spentFromAddresses.forEach {
                     walletManagerLazy.get().markQuantumAddressSpent(it, owner = owner)
                 }
             }
@@ -766,6 +798,31 @@ class ColdStorageSendEngine @Inject constructor(
     )
 
     internal companion object {
+        /** The asked addresses (lowercased) that hold a coin in [coins]: a coin's own address, or when that is empty or
+         *  not one asked, the asked address whose script it carries (iOS 1c54aa68 `UTXOsByAddress.group`, audit
+         *  2026-12-10-3 R4). */
+        fun fundedAskedAddresses(coins: List<UtxoEntry>, asked: List<String>): Set<String> {
+            val askedSet = asked.map { it.trim().lowercase() }.toSet()
+            val byScript by lazy {
+                askedSet.mapNotNull { a -> runCatching { KaspaAddress.getScriptPublicKey(a).lowercase() }.getOrNull()?.let { it to a } }
+                    .distinctBy { it.first }.toMap()
+            }
+            val out = HashSet<String>()
+            for (coin in coins) {
+                val own = coin.address.trim().lowercase()
+                if (own in askedSet) { out += own; continue }
+                byScript[coin.utxoEntry.scriptPublicKey.scriptPublicKey.lowercase()]?.let { out += it }
+            }
+            return out
+        }
+
+        /** [UnsignedColdTx.spentFromAddresses], pure for tests: [source] lowercased when given, else every non-empty
+         *  input address lowercased (iOS 1c54aa68, audit 2026-12-10-6 MO7). */
+        fun spentFromAddresses(source: String?, inputAddresses: List<String>): Set<String> {
+            if (!source.isNullOrEmpty()) return setOf(source.lowercase())
+            return inputAddresses.map { it.lowercase() }.filter { it.isNotEmpty() }.toSet()
+        }
+
         /** [changeRank], pure for tests (iOS f5def5c8 `changeRank`). */
         fun quantumChangeRank(entry: ColdStorageManager.ColdQuantumAddress): Int = when {
             entry.unitMarksAsChange -> 0
@@ -805,6 +862,28 @@ class ColdStorageSendEngine @Inject constructor(
             if (quoted == null || !quoted.isFinite() || quoted < 0 || quoted > com.kachat.app.services.kachatnames.KachatNames.MAX_FEERATE) return minimum
             return ceil(quoted).toLong().coerceAtLeast(minimum)
         }
+
+        /** The most the REST API's fee quote is taken at: 10x the relay floor. Only a node is trusted for more
+         *  (iOS 1c54aa68 `restFeeRateCapSompiPerGram`, audit 2026-12-10-2 M1). */
+        val REST_FEE_RATE_CAP_SOMPI_PER_GRAM: Long = KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM * 10
+
+        /** A node's quoted rate, floored at the network minimum; null when it gave none usable (then REST is asked). */
+        fun nodeFeeRate(quoted: Double?): Long? {
+            if (quoted == null || !quoted.isFinite() || quoted < 0 || quoted > com.kachat.app.services.kachatnames.KachatNames.MAX_FEERATE) return null
+            return ceil(quoted).toLong().coerceAtLeast(KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM)
+        }
+
+        /** The REST API's quoted rate, floored at the minimum and clamped to [REST_FEE_RATE_CAP_SOMPI_PER_GRAM]. */
+        fun restFeeRate(quoted: Double?): Long = quotedFeeRate(quoted).coerceAtMost(REST_FEE_RATE_CAP_SOMPI_PER_GRAM)
+
+        /** [utxos] a Cold Storage or multisig spend may use when the DAA score is [virtualDaaScore]: unknown, no mining
+         *  reward at all, since a KSPT signed with one the node then refuses costs a signing round; hot sends keep their
+         *  own rule and let the node decide (iOS 1c54aa68, audit 2026-12-10 L10). */
+        fun matureForSigning(utxos: List<UtxoEntry>, virtualDaaScore: Long?): List<UtxoEntry> =
+            if (virtualDaaScore == null) utxos.filterNot { it.utxoEntry.isCoinbase }
+            else utxos.filter {
+                !it.utxoEntry.isCoinbase || UtxoMath.isMatureCoinbase(it.utxoEntry.blockDaaScore, KaspaWalletEngine.COINBASE_MATURITY, virtualDaaScore)
+            }
 
         /**
          * The sighash type input [index] was signed with, which must be SIGHASH_ALL (an absent

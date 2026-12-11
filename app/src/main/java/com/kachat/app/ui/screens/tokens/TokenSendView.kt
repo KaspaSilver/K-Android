@@ -301,6 +301,7 @@ internal fun TokenSendContent(
     val holdingsMap by tokenViewModel.holdingsFlow.collectAsState()
     val isDiscovering by tokenViewModel.isDiscovering.collectAsState()
     val isRefreshing by tokenViewModel.isRefreshing.collectAsState()
+    val balanceLookupError by tokenViewModel.lastError.collectAsState()
     val explorer by tokenViewModel.kaspaExplorer.collectAsState()
     val chattingAddress by walletViewModel.address.collectAsState()
     val chattingBalance by walletViewModel.balanceSompi.collectAsState()
@@ -637,7 +638,22 @@ internal fun TokenSendContent(
                             Text(stringResource(R.string.token_checking_addresses_for, token.symbol), color = colors.textSecondary, fontSize = 15.sp)
                         }
                     } else if (holdings.isEmpty()) {
-                        Text(stringResource(R.string.token_none_of_your_addresses, token.symbol), color = colors.textSecondary, fontSize = 15.sp)
+                        if (balanceLookupError != null) {
+                            // a failed read isn't "none held": said, with a retry (iOS 1c54aa68, audit 2026-12-10-4 L5)
+                            Text(stringResource(R.string.a1c54b_swap_kusdt_check_failed), color = colors.warning, fontSize = 15.sp)
+                            Text(
+                                stringResource(R.string.retry),
+                                color = colors.accent,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    haptic(IosHaptic.IMPACT_LIGHT)
+                                    tokenViewModel.refresh(everyAddress = true)
+                                },
+                            )
+                        } else {
+                            Text(stringResource(R.string.token_none_of_your_addresses, token.symbol), color = colors.textSecondary, fontSize = 15.sp)
+                        }
                         // buy some here: Swap Stablecoins (Trestly's site, inside KaChat since iOS 148a5331)
                         SwapStablecoinsButton(walletViewModel)
                         // or with a debit card (iOS 345a03c3, owner 2026-12-03)

@@ -166,7 +166,10 @@ internal fun MultisigSendView(
     val address = resolved?.address ?: typed.takeIf { typedIsValid }
     val sompi = KaspaUnit.sompiFromUserText(amountText)?.takeIf { it > 0L }
 
-    LaunchedEffect(Unit) { rate = viewModel.quotedFeeRate() }
+    /** The network's rate is in: nothing is signed at the floor rate before it (iOS 1c54aa68, audit 2026-12-10-4 L5). */
+    var rateQuoted by remember { mutableStateOf(false) }
+    /** "Use a High Fee?" is up for the Review (iOS 1c54aa68, audit 2026-12-10-2 M1). */
+    var askHighFee by remember { mutableStateOf(false) }
     LaunchedEffect(input) {
         resolved = null
         resolutions = emptyList()
@@ -249,6 +252,34 @@ internal fun MultisigSendView(
         }
     }
 
+    LaunchedEffect(Unit) {
+        val quoted = viewModel.quotedFeeRate()
+        val changed = quoted != rate
+        rate = quoted
+        rateQuoted = true
+        // a spend built at the floor before the quote came is built again at the quote (audit 2026-12-10-4 L5)
+        if (changed && step == SendStep.REVIEW) build()
+    }
+
+    /** Saves the built transaction as a spend waiting for signatures and hands it to the signing screen. */
+    fun keepBuilt(close: () -> Unit) {
+        val now = built
+        if (now != null && !isKeeping) {
+            isKeeping = true
+            scope.launch {
+                try {
+                    kept = withContext(Dispatchers.Default) { manager.keep(now.transaction, walletId, now.recipientName) }
+                    haptic(IosHaptic.SUCCESS)
+                    close()
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    problem = UserFacingError.message(e, somethingWentWrong)
+                    isKeeping = false
+                }
+            }
+        }
+    }
+
     IosFullSheet(
         onDismissed = {
             onDismiss()
@@ -281,6 +312,12 @@ internal fun MultisigSendView(
         }
         val title = stringResource(R.string.mview345_send_from_multisig)
         val colors = LocalAppColors.current
+        com.kachat.app.ui.components.HighFeeQuestion(
+            isPresented = askHighFee,
+            note = stringResource(R.string.send_fee_much_more),
+            onDone = { askHighFee = false },
+            onUse = { keepBuilt(close) },
+        )
         SendStepTransition(step, order = { it.ordinal }, modifier = Modifier.fillMaxSize()) { shown ->
             when (shown) {
                 SendStep.RECIPIENT -> SendStepScreen(
@@ -364,23 +401,11 @@ internal fun MultisigSendView(
                     onBack = backToAmount,
                     onCancel = close,
                     continueTitle = stringResource(if (isBuilding) R.string.token_building_transaction else R.string.kp_sign_with_kassigner_034f5),
-                    canContinue = built != null && !isBuilding && !isKeeping,
+                    canContinue = built != null && !isBuilding && !isKeeping && rateQuoted,
                     onContinue = {
-                        val now = built
-                        if (now != null && !isKeeping) {
-                            isKeeping = true
-                            scope.launch {
-                                try {
-                                    kept = withContext(Dispatchers.Default) { manager.keep(now.transaction, walletId, now.recipientName) }
-                                    haptic(IosHaptic.SUCCESS)
-                                    close()
-                                } catch (e: Exception) {
-                                    currentCoroutineContext().ensureActive()
-                                    problem = UserFacingError.message(e, somethingWentWrong)
-                                    isKeeping = false
-                                }
-                            }
-                        }
+                        // a fee past 1 KAS asks first: every KasSigner would sign it (iOS 1c54aa68, audit 2026-12-10-2 M1)
+                        if ((built?.transaction?.fee ?: 0L) > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI) askHighFee = true
+                        else keepBuilt(close)
                     },
                 ) {
                     Column(
@@ -612,7 +637,8 @@ fun MultisigSignView(spendId: String, walletId: String, onDismiss: () -> Unit) {
         LaunchedEffect(spendId, walletId) {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    delay(30_000)
+                    // on the foreground beat, with the other polls (iOS 1c54aa68, audit 2026-12-10 L3)
+                    com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(offsetMs = 5_000L)
                     // someone else may add the last signature and send it
                     val now = live
                     if (now == null || finished != null || isSending || spendId in viewModel.sending.value) continue

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -180,6 +181,11 @@ class KachatNamesRegistry @Inject constructor(
     private var identitiesPersistJob: kotlinx.coroutines.Job? = null
     /** The launch's read of the identities kept on disk ([identityOnThisPhone] waits for it). */
     @Volatile private var identitiesReadJob: kotlinx.coroutines.Job? = null
+    /** The saved file has been read in (or cleared): only then is the map written back, so an early save can't write a
+     *  few lookups over the whole file (iOS 1c54aa68, audit 2026-12-10-4 L7). Under [identityLock]. */
+    private var identitiesLoaded = false
+    /** A save asked for before the file was read in: made once it is. Under [identityLock]. */
+    private var identitiesPersistWanted = false
     /** When each identity was last asked: the registry revision and unix ms. Not state - a
      *  re-asked answer that is unchanged re-renders nothing. */
     private val identityAsked = ConcurrentHashMap<String, Pair<Int, Long>>()
@@ -233,14 +239,25 @@ class KachatNamesRegistry @Inject constructor(
         service.onNetworkSwitched = { reset() }
         // The identities cached on the last run, off the main thread. None of them was asked in
         // this run, so each is shown at once and re-fetched on first use (iOS 5e408f7).
+        // Filed under whatever was looked up meanwhile (those are newer); a clear before they land keeps them out, and a
+        // save asked for before then is made once they have (iOS 1c54aa68 `loadSavedIdentities`, audit 2026-12-10-4 L7).
         identitiesReadJob = scope.launch {
             val stored = loadIdentities()
-            if (stored.isEmpty()) return@launch
-            synchronized(identityLock) {
-                stored.forEach { (k, v) -> identityStoredAt.putIfAbsent(k, v.second) }
-                identities = stored.mapValues { it.value.first } + identities
+            val persistNow = synchronized(identityLock) {
+                if (identitiesLoaded) return@launch
+                identitiesLoaded = true
+                if (stored.isNotEmpty()) {
+                    stored.forEach { (k, v) -> identityStoredAt.putIfAbsent(k, v.second) }
+                    identities = stored.mapValues { it.value.first } + identities
+                    trimIdentitiesInMemory()
+                }
+                identitiesPersistWanted.also { identitiesPersistWanted = false }
             }
-            com.kachat.app.services.KnownKachatNames.write(context, knownIdentityNames(com.kachat.app.services.KnownKachatNames.LIMIT))
+            if (persistNow) {
+                persistIdentities()
+            } else if (stored.isNotEmpty()) {
+                com.kachat.app.services.KnownKachatNames.write(context, knownIdentityNames(com.kachat.app.services.KnownKachatNames.LIMIT))
+            }
         }
         // The connection is back: what failed without it is asked again now, and an indexer
         // dropped for the chain while offline is checked again on the next prepare.
@@ -271,6 +288,7 @@ class KachatNamesRegistry @Inject constructor(
                 preparedNetwork = m.network
             }
             if (_source.value == null || forceSourceCheck) {
+                sourceCheckedAt = System.currentTimeMillis()
                 val chosen = chooseSource(m)
                 val was = _source.value
                 if (was != null && was != chosen) {
@@ -295,9 +313,33 @@ class KachatNamesRegistry @Inject constructor(
     /** The network [prepare] last ran for (iOS ef6b21e). */
     @Volatile private var preparedNetwork: String? = null
 
+    /** When [prepare] last asked the indexer's `/names/status` (and the node's DAA) which source to use (iOS 1c54aa68). */
+    @Volatile private var sourceCheckedAt: Long? = null
+
+    /**
+     * The chain copy is only a fallback while the indexer answers: once saved, it isn't kept in memory, and is read back
+     * from disk ([loadChainCopyIfNeeded]) when something needs it (iOS 1c54aa68 `releaseChainCopyIfIndexerServes`, audit
+     * 2026-12-10-4 M13). Not while a walk, a fee rebuild or a rebuild's totals still need it, nor while an offer is being
+     * tracked on it ([stateMutex]).
+     */
+    private fun releaseChainCopyIfIndexerServes() {
+        if (_source.value !is Source.Indexer || _chainState.value == null) return
+        if (!stateMutex.tryLock()) return
+        try {
+            if (synchronized(walkLock) { walkTask != null }) return
+            if (synchronized(feeRebuildLock) { feeRebuildJob != null || rebuiltFeeDays != null }) return
+            if (_source.value !is Source.Indexer) return
+            _chainState.value = null
+            cacheNetwork = null
+        } finally {
+            stateMutex.unlock()
+        }
+    }
+
     /** Forget everything in memory (network switch, logout). */
     fun reset() {
         preparedNetwork = null
+        sourceCheckedAt = null
         _source.value = null
         _chainState.value = null
         cacheNetwork = null
@@ -381,17 +423,21 @@ class KachatNamesRegistry @Inject constructor(
         val previousError = _lastError.value
         val previousSource = _source.value
         try {
-            val m = prepare(forceSourceCheck = true)
+            // An automatic refresh with the indexer in use asks `/names/status` at most every 5 minutes; pull to refresh,
+            // read-your-writes and a refresh on the chain always ask (iOS 1c54aa68, audit 2026-12-10-4 M13).
+            val m = prepare(forceSourceCheck = sourceCheckDue(announce, _source.value is Source.Indexer, sourceCheckedAt, System.currentTimeMillis()))
             val walkedChanges = if (_source.value == Source.Chain) {
                 walkShared(m)
             } else {
-                walkStandbyCopyIfDue(m)
+                if (!walkStandbyCopyIfDue(m)) releaseChainCopyIfIndexerServes()
                 false
             }
             _lastError.value = null
             _refreshedAt.value = System.currentTimeMillis()
-            // what changed for this wallet's names and offers (iOS 86471dd)
-            scope.launch { notifier.get().check() }
+            // what changed for this wallet's names and offers (iOS 86471dd): after something may have changed (asked for,
+            // walked, the source moved), else at most every 20 minutes (iOS 1c54aa68, audit 2026-12-10-4 M13)
+            val notifierDue = announce || walkedChanges || _source.value != previousSource || previousError != null
+            scope.launch { notifier.get().checkAfterRefresh(force = notifierDue) }
             val quiet = !announce && !walkedChanges && _source.value == previousSource && previousError == null &&
                 System.currentTimeMillis() - revisionBumpedAt < 300_000L
             if (!quiet) {
@@ -477,34 +523,49 @@ class KachatNamesRegistry @Inject constructor(
     /**
      * While the indexer answers, the chain copy is still kept up to date now and then, so the
      * moment it stops answering the names are already here instead of a walk from the genesis
-     * away. Nothing is read from this copy until then. The first walk, the whole registry from its
-     * genesis, waits for a connection that isn't metered (iOS 4f8e14bb).
+     * away. Nothing is read from this copy until then (iOS 4f8e14bb).
+     *
+     * At most every 6 hours, on an unmetered connection only (iOS 1c54aa68, audit 2026-12-10-4 M13: every 30 minutes,
+     * and the copy kept in memory, while the indexer answered). An indexer that falls behind or stops answering makes
+     * the chain the source, which walks it at once. True when it started a walk (the copy stays in memory for it).
      */
-    private fun walkStandbyCopyIfDue(m: Manifest) {
-        val expensive = meteredNetwork.isMetered
+    private suspend fun walkStandbyCopyIfDue(m: Manifest): Boolean = withContext(Dispatchers.IO) { walkStandbyCopyIfDueOnIo(m) }
+
+    /** [walkStandbyCopyIfDue] on a background thread: the copy is a large JSON file. */
+    private fun walkStandbyCopyIfDueOnIo(m: Manifest): Boolean {
+        if (meteredNetwork.isMetered) return false
         val prefs = context.getSharedPreferences(STANDBY_PREFS, Context.MODE_PRIVATE)
         val prefKey = "kachat_names_standby_walked_${m.network}"
-        val last = standbyWalkedAt ?: prefs.getLong(prefKey, 0L).takeIf { it > 0L }
+        if (standbyWalkedAt == null) standbyWalkedAt = prefs.getLong(prefKey, 0L).takeIf { it > 0L }
+        // no note yet: the saved copy says how old it is, so a launch isn't a reason to walk again
+        if (standbyWalkedAt == null) {
+            loadChainCopyIfNeeded(m)
+            _chainState.value?.verifiedAt?.let { standbyWalkedAt = it }
+        }
         val now = System.currentTimeMillis()
-        if (last != null && now - last < (if (expensive) STANDBY_WALK_METERED_MS else STANDBY_WALK_MS)) return
-        if (last == null && expensive) return
-        if (synchronized(walkLock) { walkTask != null }) return
+        if (!standbyWalkDue(standbyWalkedAt, now)) return false
+        if (synchronized(walkLock) { walkTask != null }) return false
+        loadChainCopyIfNeeded(m)
+        if (synchronized(walkLock) { walkTask != null } || preparedNetwork != m.network) return false
         standbyWalkedAt = now
         prefs.edit().putLong(prefKey, now).apply()
         scope.launch {
             try {
-                loadChainCopyIfNeeded(m)
                 walkShared(m)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "standby walk of the registry failed: ${e.message}")
             }
+            releaseChainCopyIfIndexerServes()
         }
+        return true
     }
 
     /** True when the walk applied a transaction (or started from the genesis). */
     private suspend fun walk(m: Manifest): Boolean = withContext(Dispatchers.IO) { stateMutex.withLock {
+        // a copy let go while the indexer answered is read back, never walked again from the genesis (iOS 1c54aa68)
+        if (_chainState.value == null) loadChainCopyIfNeeded(m)
         // a copy: the walk only replaces the published state once it succeeded
         var state = (_chainState.value ?: RegistryState.atGenesis(m)).copy()
         var report = walkToTip(state, m)
@@ -913,7 +974,7 @@ class KachatNamesRegistry @Inject constructor(
      * an indexer without it yet is answered from this device's own chain walk when it has one.
      */
     suspend fun inGrace(): List<NameInfo> {
-        prepare()
+        val m = prepare()
         val grace = graceMs
         val fromChain = { (_chainState.value?.names ?: emptyList()).map { RegistryState.info(it) } }
         val all = when (val src = _source.value) {
@@ -922,6 +983,8 @@ class KachatNamesRegistry @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
+                // this device's walk, read back if it was let go (iOS 1c54aa68, audit 2026-12-10-4 M13)
+                withContext(Dispatchers.IO) { loadChainCopyIfNeeded(m) }
                 fromChain()
             }
             else -> fromChain()
@@ -1192,6 +1255,7 @@ class KachatNamesRegistry @Inject constructor(
      *  it at its end, holding [stateMutex] until then). */
     private suspend fun adoptRebuiltFeeDays(m: Manifest) {
         val walkOn = stateMutex.withLock {
+            if (_chainState.value == null) loadChainCopyIfNeeded(m)
             val st = _chainState.value ?: return
             when (val adoption = withRebuiltFeeDays(st)) {
                 is FeeAdoption.Adopted -> {
@@ -1613,6 +1677,23 @@ class KachatNamesRegistry @Inject constructor(
     }
 
     /**
+     * [refreshIdentity] for many at once: one `/identity/batch` request per 200 (iOS 1c54aa68 `refreshIdentities`, audit
+     * 2026-12-10 M8). The answers filed, by lowercased address; null when the batch isn't served (the chain walker, or an
+     * indexer without it), and the caller asks one by one.
+     */
+    suspend fun refreshIdentities(addresses: Collection<String>): Map<String, Identity>? {
+        if (!KachatNamesService.profilesEnabled) return null
+        val keys = addresses.map { it.trim().lowercase() }.filter {
+            KaspaNetwork.ofAddress(it) != null && KaspaNetwork.isOnActiveNetwork(it)
+        }.distinct()
+        if (keys.isEmpty()) return null
+        val found = identitiesBatch(keys) ?: return null
+        found.keys.forEach { identityMisses.remove(it) }
+        storeFetchedIdentities(found)
+        return found
+    }
+
+    /**
      * Files fetched identities (by lowercased address) in the cache, in one update; true when any
      * changed. An unchanged answer only stamps the entry fresh. The one place the found-identity
      * bookkeeping lives - [refreshIdentity], [cachedIdentity]'s lookup and the unnamed sweep's
@@ -1630,6 +1711,7 @@ class KachatNamesRegistry @Inject constructor(
             val changed = found.filter { (key, identity) -> identities[key] != identity }
             if (changed.isEmpty()) return false
             identities = identities + changed
+            trimIdentitiesInMemory()
             persistIdentitiesSoon()
             return true
         }
@@ -1703,6 +1785,10 @@ class KachatNamesRegistry @Inject constructor(
     }
 
     private val confirmedLabels = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** The cached identity of [address] as it stands: no lookup started, nothing observed (iOS
+     *  `cachedIdentityWithoutLookup`). */
+    fun cachedIdentityWithoutLookup(address: String): Identity? = identityMap[address.trim().lowercase()]
 
     fun cachedIdentity(address: String): Identity? {
         // Every network since iOS d36fc42: profiles need no registry. Mainnet has no names yet,
@@ -1911,14 +1997,38 @@ class KachatNamesRegistry @Inject constructor(
         }
     }
 
+    /** Past [IDENTITIES_IN_MEMORY_CAP], the least recently stamped go, a hundred at a time so it isn't a sort per lookup
+     *  (iOS 1c54aa68 `trimIdentitiesInMemory`, audit 2026-12-10-4 L7). Under [identityLock]. */
+    private fun trimIdentitiesInMemory() {
+        val all = identities
+        val drop = identitiesToDrop(all.keys, IDENTITIES_IN_MEMORY_CAP) { identityStoredAt[it] ?: 0L }
+        if (drop.isEmpty()) return
+        identities = all - drop
+        drop.forEach { identityStoredAt.remove(it); identityAsked.remove(it) }
+    }
+
+    /** The trim, the encoding and the write run on [KachatProfileCache]'s queue, in order with every other profile-cache
+     *  write and clear (iOS 1c54aa68 `writeIdentities`, audit 2026-12-10-4 L2, L7). */
     private fun persistIdentities() {
-        var keep = synchronized(identityLock) { identities }
-        if (keep.size > IDENTITIES_KEEP) {
-            val oldest = keep.keys.sortedBy { identityStoredAt[it] ?: 0L }.take(keep.size - IDENTITIES_KEEP).toSet()
-            keep = keep - oldest
+        val snapshot: Map<String, Identity>
+        val stamps: Map<String, Long>
+        synchronized(identityLock) {
+            if (!identitiesLoaded) {
+                identitiesPersistWanted = true
+                return
+            }
+            snapshot = identities
+            stamps = snapshot.keys.associateWith { identityStoredAt[it] ?: 0L }
         }
-        val stored = keep.mapValues { (k, v) -> StoredIdentity(v, identityStoredAt[k] ?: 0L) }
-        KachatProfileCache.write(context, IDENTITIES_FILE, gson.toJson(stored).toByteArray(Charsets.UTF_8))
+        KachatProfileCache.writeInOrder(context, IDENTITIES_FILE) {
+            var keep = snapshot
+            if (keep.size > IDENTITIES_KEEP) {
+                val oldest = keep.keys.sortedBy { stamps[it] ?: 0L }.take(keep.size - IDENTITIES_KEEP).toSet()
+                keep = keep - oldest
+            }
+            val stored = keep.mapValues { (k, v) -> StoredIdentity(v, stamps[k] ?: 0L) }
+            gson.toJson(stored).toByteArray(Charsets.UTF_8)
+        }
         // the names a KaPost push may name people by (iOS `syncIdentityNamesForExtension`)
         com.kachat.app.services.KnownKachatNames.write(context, knownIdentityNames(com.kachat.app.services.KnownKachatNames.LIMIT))
     }
@@ -1951,13 +2061,17 @@ class KachatNamesRegistry @Inject constructor(
             identitiesPersistJob?.cancel()
             identitiesPersistJob = null
             identities = emptyMap()
+            // a launch's read of the file still under way must not bring them back (iOS 1c54aa68)
+            identitiesLoaded = true
+            identitiesPersistWanted = false
         }
         identityStoredAt.clear()
         identityAsked.clear()
         identityMisses.clear()
         identityFailed.clear()
         identityLookups.clear()
-        KachatProfileCache.remove(context, IDENTITIES_FILE)
+        // in order with the writes (iOS 1c54aa68 `removeInOrder`, audit 2026-12-10-4 L2)
+        KachatProfileCache.removeInOrder(context, IDENTITIES_FILE)
         bump()
     }
 
@@ -2020,12 +2134,16 @@ class KachatNamesRegistry @Inject constructor(
     fun trackOffer(offer: OfferInfo) {
         scope.launch {
             stateMutex.withLock {
+                // let go while the indexer answers (iOS 1c54aa68, audit 2026-12-10-4 M13): read back, tracked and saved, so a
+                // failover still knows this device's offer
+                if (_chainState.value == null) service.manifest.value?.let { loadChainCopyIfNeeded(it) }
                 val st = _chainState.value?.copy() ?: return@withLock
                 st.trackOffer(offer, System.currentTimeMillis())
                 _chainState.value = st
                 saveCache(st)
             }
             bump()
+            releaseChainCopyIfIndexerServes()
         }
     }
 
@@ -2121,6 +2239,16 @@ class KachatNamesRegistry @Inject constructor(
         /** The identities in [KachatProfileCache] (iOS 5e408f7), at most [IDENTITIES_KEEP] people. */
         private const val IDENTITIES_FILE = "identities.json"
         private const val IDENTITIES_KEEP = 1000
+        /** The most identities kept in memory; the least recently stamped go first (iOS 1c54aa68, audit 2026-12-10-4 L7). */
+        internal const val IDENTITIES_IN_MEMORY_CAP = 1_500
+
+        /** The keys to drop past [cap]: the least recently stamped, a hundred more than needed so it isn't a sort per
+         *  lookup (iOS `trimIdentitiesInMemory`). Empty at or under the cap. */
+        internal fun identitiesToDrop(keys: Collection<String>, cap: Int, stampOf: (String) -> Long): Set<String> {
+            if (keys.size <= cap) return emptySet()
+            val drop = keys.size - cap + 100
+            return keys.sortedBy(stampOf).take(drop).toSet()
+        }
         /** How long [cachedIdentity] waits to gather others into one batch (iOS `identityBatchDelay`). */
         private const val IDENTITY_BATCH_DELAY_MS = 250L
 
@@ -2132,10 +2260,21 @@ class KachatNamesRegistry @Inject constructor(
          *  listings, or 200 identities, is far below it (iOS audit 2026-11-21 #19 `maxResponseBytes`). */
         private const val NAMES_INDEXER_MAX_RESPONSE_BYTES = 4_000_000L
         private const val STANDBY_PREFS = "kachat_names_registry"
-        /** The standby copy is walked this often while the indexer is in use, or on a metered
-         *  connection (iOS 4f8e14bb). */
-        private const val STANDBY_WALK_MS = 30 * 60 * 1000L
-        private const val STANDBY_WALK_METERED_MS = 2 * 60 * 60 * 1000L
+        /** The standby copy is walked at most this often while the indexer is in use, on an unmetered connection only
+         *  (iOS 1c54aa68 `standbyWalkInterval`, audit 2026-12-10-4 M13). */
+        internal const val STANDBY_WALK_MS = 6 * 3600 * 1000L
+        /** An automatic refresh asks the indexer's status again only this often while the indexer is the source; one on
+         *  the chain asks every time, to go back to the indexer as soon as it can (iOS 1c54aa68 `sourceRecheckInterval`). */
+        internal const val SOURCE_RECHECK_MS = 5 * 60 * 1000L
+
+        /** Whether [refresh] asks which source to use: pull to refresh and read-your-writes ([announce]), any refresh not
+         *  on the indexer, or once the last check is 5 minutes old (iOS 1c54aa68, audit 2026-12-10-4 M13). */
+        internal fun sourceCheckDue(announce: Boolean, onIndexer: Boolean, checkedAtMs: Long?, nowMs: Long): Boolean =
+            announce || !onIndexer || checkedAtMs == null || nowMs - checkedAtMs >= SOURCE_RECHECK_MS
+
+        /** Whether the standby copy is due a walk: never noted, or noted 6 hours ago (iOS 1c54aa68). */
+        internal fun standbyWalkDue(walkedAtMs: Long?, nowMs: Long): Boolean =
+            walkedAtMs == null || nowMs - walkedAtMs >= STANDBY_WALK_MS
         private const val MAX_WALK_PASSES = 20
         /** A fee rebuild that failed waits this long before it's tried again (iOS 46bde0ad,
          *  audit 2026-12-01-3 R5). */
@@ -2249,6 +2388,9 @@ class KachatNamesRegistry @Inject constructor(
         /** The address's cached `.kachat` identity ([cachedIdentity]); profile only on mainnet. */
         fun cachedIdentityOf(address: String): Identity? = instance?.cachedIdentity(address)
 
+        /** [cachedIdentityWithoutLookup] on the app's registry: no lookup started. */
+        fun cachedIdentityWithoutLookupOf(address: String): Identity? = instance?.cachedIdentityWithoutLookup(address)
+
         private val identityRevisionState = MutableStateFlow(0)
         /** Moves whenever the cached identities change (iOS `identityRevision`): Message Requests
          *  re-check Who Can Message You? when a sender's name lands. */
@@ -2336,6 +2478,26 @@ object KachatProfileCache {
     fun remove(context: Context, name: String) {
         runCatching { File(directory(context), name).delete() }
     }
+
+    /** Writes and removes run here one after another, in the order asked: unordered background writes let an older
+     *  snapshot land last, or a write undo a clear (iOS 1c54aa68 `writeInOrder`, audit 2026-12-10-4 L2). */
+    private val queue: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "kachat-profile-cache").apply { isDaemon = true }
+    }
+
+    /** [make] runs on the queue (a sort and an encode kept off the main thread); null writes nothing. */
+    fun writeInOrder(context: Context, name: String, make: () -> ByteArray?) {
+        val app = context.applicationContext ?: context
+        queue.execute {
+            val data = runCatching(make).getOrNull() ?: return@execute
+            write(app, name, data)
+        }
+    }
+
+    fun removeInOrder(context: Context, name: String) {
+        val app = context.applicationContext ?: context
+        queue.execute { remove(app, name) }
+    }
 }
 
 /**
@@ -2360,7 +2522,9 @@ class KachatSocialImageResolver @Inject constructor(
     private val walletManager: com.kachat.app.services.WalletManager,
     private val database: dagger.Lazy<com.kachat.app.services.database.KaChatDatabase>,
 ) {
-    data class Entry(val profile: SocialProfile, val checkedAt: Long)
+    /** [kept]: shown for you, a contact, an Address Book entry or a profile you opened: evicted last (iOS 1c54aa68,
+     *  audit 2026-12-10-2 L10). False in files saved before. */
+    data class Entry(val profile: SocialProfile, val checkedAt: Long, val kept: Boolean = false)
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -2425,6 +2589,33 @@ class KachatSocialImageResolver @Inject constructor(
                 .distinctUntilChanged()
                 .collect { chatAddresses = it }
         }
+        // Log Out and every switch: the profiles one account opened don't open lookups for the next (iOS 1c54aa68
+        // `forgetOpenedProfiles`, audit 2026-12-10-5 L3)
+        scope.launch {
+            kotlinx.coroutines.flow.combine(walletManager.activeAddressFlow, walletManager.loggedOutFlow) { address, out ->
+                if (out) null else address?.trim()?.lowercase()
+            }.distinctUntilChanged().drop(1).collect { forgetOpenedProfiles() }
+        }
+    }
+
+    /** The cache keys of the profile links of everyone whose lookups are allowed ([mayLookUp]): their answers are kept. */
+    private fun keptLinks(): Set<String> {
+        val addresses = HashSet<String>()
+        addresses += openedAddresses
+        addresses += chatAddresses
+        walletManager.activeAddressFlow.value?.let { addresses += it.trim().lowercase() }
+        com.kachat.app.services.AddressBookManager.shared?.entries?.value?.forEach { addresses += it.address.trim().lowercase() }
+        val out = HashSet<String>()
+        for (a in addresses) {
+            val p = KachatNamesRegistry.cachedIdentityWithoutLookupOf(a)?.profile ?: continue
+            listOf(p.avatar, p.banner, p.bio).forEach { link -> key(link)?.let { out += it } }
+        }
+        return out
+    }
+
+    /** Forgets the profiles opened this session ([noteProfileOpened]). */
+    fun forgetOpenedProfiles() {
+        openedAddresses = emptySet()
     }
 
     /**
@@ -2593,7 +2784,7 @@ class KachatSocialImageResolver @Inject constructor(
                 if (_entries.value[key]?.profile == answered) {
                     recheckedAt[key] = System.currentTimeMillis()
                 } else {
-                    _entries.update { it + (key to Entry(answered, System.currentTimeMillis())) }
+                    _entries.update { it + (key to Entry(answered, System.currentTimeMillis(), kept = it[key]?.kept == true)) }
                     recheckedAt.remove(key)
                 }
                 persistSoon()
@@ -2669,7 +2860,8 @@ class KachatSocialImageResolver @Inject constructor(
             val o = v.asJsonObject
             fun s(name: String): String? = o.get(name)?.takeIf { it.isJsonPrimitive }?.asString
             val at = o.get("checkedAt")?.takeIf { it.isJsonPrimitive }?.asLong ?: continue
-            out[k] = Entry(SocialProfile(s("avatar"), s("banner"), s("bio")), at)
+            val kept = o.get("kept")?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asBoolean }.getOrNull() } ?: false
+            out[k] = Entry(SocialProfile(s("avatar"), s("banner"), s("bio")), at, kept)
         }
         out
     }.getOrNull()
@@ -2690,13 +2882,17 @@ class KachatSocialImageResolver @Inject constructor(
 
     private fun persist() {
         synchronized(lock) {
-            var all = _entries.value
-            if (all.size > MAX_ENTRIES) {
-                val oldest = all.entries.sortedBy { checkedAt(it.key, it.value) }.take(all.size - MAX_ENTRIES).map { it.key }.toSet()
-                all = all - oldest
-                _entries.value = all
-                oldest.forEach { recheckedAt.remove(it) }
+            // Strangers' answers go first, oldest first; kept ones (yours, contacts', opened profiles') only past the overall
+            // cap (iOS 1c54aa68, audit 2026-12-10-2 L10: contacts' pictures used to be the first to go).
+            val before = _entries.value
+            val keptNow = keptLinks()
+            var all = before.mapValues { (k, e) -> if (!e.kept && k in keptNow) e.copy(kept = true) else e }
+            val drop = socialEntriesToDrop(all) { k, e -> checkedAt(k, e) }
+            if (drop.isNotEmpty()) {
+                all = all - drop
+                drop.forEach { recheckedAt.remove(it) }
             }
+            if (all != before) _entries.value = all
             val root = com.google.gson.JsonObject()
             for ((k, e) in all) {
                 val o = com.google.gson.JsonObject()
@@ -2704,6 +2900,7 @@ class KachatSocialImageResolver @Inject constructor(
                 e.profile.banner?.let { o.addProperty("banner", it) }
                 e.profile.bio?.let { o.addProperty("bio", it) }
                 o.addProperty("checkedAt", checkedAt(k, e))
+                if (e.kept) o.addProperty("kept", true)
                 root.add(k, o)
             }
             KachatProfileCache.write(context, CACHE_FILE, root.toString().toByteArray(Charsets.UTF_8))
@@ -2857,7 +3054,30 @@ class KachatSocialImageResolver @Inject constructor(
          *  failure, doubling with each one in a row, at most [UNREACHABLE_RETRY_MS]. */
         internal fun unreachableRetryDelayMs(failuresInARow: Int): Long =
             (60_000L shl (failuresInARow - 1).coerceIn(0, 4)).coerceAtMost(UNREACHABLE_RETRY_MS)
+        /** Answers kept for anyone else (Posts authors, room members). */
         private const val MAX_ENTRIES = 500
+        /** All answers, kept ones included: still bounded (iOS 1c54aa68 `maxEntriesWithKept`). */
+        private const val MAX_ENTRIES_WITH_KEPT = 2_000
+
+        /** What eviction drops: past [MAX_ENTRIES] unkept, the oldest unkept; then past [MAX_ENTRIES_WITH_KEPT] in all, the
+         *  oldest of what's left (iOS 1c54aa68 `writeEntries`, audit 2026-12-10-2 L10). */
+        internal fun socialEntriesToDrop(
+            entries: Map<String, Entry>,
+            maxUnkept: Int = MAX_ENTRIES,
+            maxAll: Int = MAX_ENTRIES_WITH_KEPT,
+            checkedAt: (String, Entry) -> Long = { _, e -> e.checkedAt },
+        ): Set<String> {
+            val drop = HashSet<String>()
+            val unkept = entries.filter { !it.value.kept }
+            if (unkept.size > maxUnkept) {
+                unkept.entries.sortedBy { checkedAt(it.key, it.value) }.take(unkept.size - maxUnkept).mapTo(drop) { it.key }
+            }
+            val left = entries.filterKeys { it !in drop }
+            if (left.size > maxAll) {
+                left.entries.sortedBy { checkedAt(it.key, it.value) }.take(left.size - maxAll).mapTo(drop) { it.key }
+            }
+            return drop
+        }
         private const val MAX_BODY_BYTES = 3_000_000L
         /** Hard limit for one lookup, every step included: a preview never spins longer than
          *  this (iOS c124cb3; 20 s since 683d311, each step having its own shorter timeout). */

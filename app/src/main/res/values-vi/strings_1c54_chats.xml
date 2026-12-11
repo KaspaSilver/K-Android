@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">Đang kiểm tra người gửi…</string>
+    <string name="a1c54_chats_sender_not_verified">Chưa xác minh người gửi</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Tải lên Nextcloud thất bại.</string>
+    <string name="a1c54_chats_retry_upload">Thử tải lên lại</string>
+    <string name="a1c54_chats_send_first_on_chain">Gửi %1$s đầu tiên qua chuỗi</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">Không thể chuẩn bị ảnh này.</string>
+</resources>

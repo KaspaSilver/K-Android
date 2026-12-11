@@ -165,10 +165,12 @@ class KusdtTransfer @Inject constructor(
         for (coin in sorted) {
             if (sum >= amount || picked.size >= MAX_TOKEN_INPUTS) break
             picked += coin
-            sum = Math.addExact(sum, coin.state.amount)
+            // a server's amounts that overflow send nothing (iOS 1c54aa68, audit 2026-12-10 L7)
+            sum = try { Math.addExact(sum, coin.state.amount) } catch (e: ArithmeticException) { throw checkFailed() }
         }
         if (sum < amount) {
-            val all = sorted.fold(0L) { acc, c -> acc + c.state.amount }
+            // saturating: a server's amounts never wrap (iOS 1c54aa68, audit 2026-12-10 L7)
+            val all = sorted.fold(0L) { acc, c -> com.kachat.app.util.UtxoMath.addingSaturated(acc, c.state.amount) }
             throw if (all >= amount) mergeFirst() else notEnoughToken()
         }
 
@@ -179,7 +181,7 @@ class KusdtTransfer @Inject constructor(
         if (sum > amount) {
             outputStates += Kusdt.State.plain(senderKey, sum - amount); outputValues += deployment.tokenValue
         }
-        val kasIn = picked.fold(0L) { acc, c -> Math.addExact(acc, c.kasSompi) }
+        val kasIn = picked.fold(0L) { acc, c -> try { Math.addExact(acc, c.kasSompi) } catch (e: ArithmeticException) { throw checkFailed() } }
         val kasOut = outputValues.sum()
         val need = if (kasOut > kasIn) kasOut - kasIn else 0L
         // more coins in than out (Combine Coins, or a send of everything from several coins): the
@@ -203,7 +205,9 @@ class KusdtTransfer @Inject constructor(
 
         // 3. KAS of the same address: plain Schnorr coins, not held by another send; a "Not
         // confirmed" send's KAS coin first too, then largest first
-        val utxos = nodePool.getUtxosByAddressesFromNode(listOf(holding.address))
+        // up to three nodes asked, never REST (iOS `getUtxosByAddresses(allowRestFallback: false)`)
+        val utxos = nodePool.getUtxosByAddressesFromNodes(listOf(holding.address))
+            ?: throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
         val funding = sortedFunding(utxos.filter { u ->
             val script = Kusdt.unhexOrNull(u.utxoEntry.scriptPublicKey.scriptPublicKey)
             u.utxoEntry.covenantId == null && !u.utxoEntry.isCoinbase && script != null && script.size == 34 &&
@@ -382,7 +386,7 @@ class KusdtTransfer @Inject constructor(
         // never a coin a send is holding; a "Not confirmed" send's coin first (see `prepare`)
         val largest = sortedTokenCoins(coins, UnknownOutcomeOutpoints.shared.keys()).take(MAX_TOKEN_INPUTS)
         if (largest.size < 2) throw Failure.NothingToCombine(context.getString(R.string.kusdt_error_nothing_to_combine))
-        val amount = largest.fold(0L) { acc, c -> Math.addExact(acc, c.state.amount) }
+        val amount = largest.fold(0L) { acc, c -> try { Math.addExact(acc, c.state.amount) } catch (e: ArithmeticException) { throw checkFailed() } }
         return prepare(holding, largest, holding.address, amount)
     }
 
@@ -400,8 +404,12 @@ class KusdtTransfer @Inject constructor(
         val spent = prepared.rpc.inputsList.map { Outpoint(it.previousOutpoint.transactionId.lowercase(), it.previousOutpoint.index) }
         // an id K computed: a node's success naming another is a lost answer; the builder's alone:
         // logged below and taken (audit 2026-12-07 L18)
+        // Combine Coins pays itself: its coins mustn't steer the next send's pick (iOS 1c54aa68 `marksUnknownOutcome:
+        // false`, audit 2026-12-10-2 L7)
         val txid = nodePool.submitConfirmingKnown(
-            prepared.txid, networkService.kaspaRestApi.value, spent = spent, idIsLocal = prepared.idIsLocal,
+            prepared.txid, networkService.kaspaRestApi.value, spent = spent,
+            rememberUnknownOutcome = !isSelfSend(prepared.recipient, prepared.holding.address),
+            idIsLocal = prepared.idIsLocal,
         ) {
             nodePool.getBroadcastConnection().submitRpcTransaction(prepared.rpc)
         }
@@ -574,6 +582,10 @@ class KusdtTransfer @Inject constructor(
             val short = if (target > available) target - available else 0L
             return (maxOf(short, 10_000_000L) + 999_999L) / 1_000_000L * 1_000_000L
         }
+
+        /** A transfer to the address it comes from (Combine Coins): a self-send, whose unknown outcome marks no coins
+         *  (iOS 1c54aa68 `KusdtTransfer.send`). */
+        fun isSelfSend(recipient: String, from: String): Boolean = recipient.trim().equals(from.trim(), ignoreCase = true)
 
         /** Whether [built] is the build for what the review shows now: the same From, To and
          *  amount (KaPost's audit: a build still running when you went Back and changed it). */

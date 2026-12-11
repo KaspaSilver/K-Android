@@ -67,6 +67,9 @@ internal fun TrendCard(
     points: List<Pair<Long, Double>>,
     /** In the line's place while there's too little to draw; null: a spinner. */
     placeholder: String? = null,
+    /** "as of 2:14 PM" under a value that is old: the value is dimmed and no change is shown (iOS 1c54aa68,
+     *  audit 2026-12-10-5 M8). */
+    staleNote: String? = null,
     onTap: () -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -96,12 +99,14 @@ internal fun TrendCard(
             ) {
                 KachatFitText(
                     value,
-                    color = colors.textPrimary,
+                    color = if (staleNote == null) colors.textPrimary else colors.textSecondary,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     minScale = 0.6f,
                 )
-                if (changePercent != null) {
+                if (staleNote != null) {
+                    KachatFitText(staleNote, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Normal, minScale = 0.7f)
+                } else if (changePercent != null) {
                     val up = changePercent >= 0
                     val tint = if (up) colors.success else colors.danger
                     Row(
@@ -200,7 +205,11 @@ internal fun RefreshChartOnResume(viewModel: PortfolioViewModel) {
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(owner, viewModel) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) viewModel.refreshChartIfStale()
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshChartIfStale()
+                // rows that couldn't be read are read again once K is back (iOS 1c54aa68, audit 2026-12-10-6 R2)
+                viewModel.retryUnreadableLedger()
+            }
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
@@ -216,6 +225,12 @@ internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) 
     val history by viewModel.priceHistory.collectAsState()
     val rangeDays by viewModel.priceRangeDays.collectAsState()
     val currencyCode by viewModel.currency.collectAsState()
+    // a stale price shows "as of" its time, never a change (iOS 1c54aa68, audit 2026-12-10-5 M8)
+    val priceIsStale by com.kachat.app.util.KasPriceAge.isStale.collectAsState()
+    val priceFetchedAt by com.kachat.app.util.KasPriceAge.fetchedAt.collectAsState()
+    val asOfTemplate = stringResource(R.string.a1c54_wallet_price_as_of)
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val staleNote = if (priceIsStale && price != null) com.kachat.app.util.KasPriceAge.asOf(priceFetchedAt, asOfTemplate, locale) else null
     RefreshChartOnResume(viewModel)
     TrendCard(
         icon = {
@@ -227,9 +242,10 @@ internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) 
         },
         title = stringResource(R.string.a51wallet_kaspa_price),
         value = price?.let { formatUsdPrice(it, currencyCode) } ?: "—",
-        changePercent = PortfolioViewModel.priceCardChange(rangeDays, change24h, history),
+        changePercent = if (staleNote != null) null else PortfolioViewModel.priceCardChange(rangeDays, change24h, history),
         rangeLabel = if (history.size >= 2) rangeLabelFor(rangeDays, viewModel.yearToDateDays()) else "24h",
         points = history,
+        staleNote = staleNote,
         onTap = onOpen,
     )
 }
@@ -237,7 +253,12 @@ internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) 
 /** Worth nothing is only said with a price: without one ([value] null) it's a dash (iOS 345a03c3
  *  `worth`, audit 2026-12-03 M21). */
 internal fun portfolioWorth(value: Double?, currencyCode: String): String =
-    value?.let { formatPortfolioFiat(it, currencyCode) } ?: "—"
+    // off mainnet too: testnet Kaspa isn't worth mainnet's price (iOS 1c54aa68, audit 2026-12-10-5 L4)
+    value?.takeIf { portfolioValuesOnMainnet() }?.let { formatPortfolioFiat(it, currencyCode) } ?: "—"
+
+/** Portfolio values are only shown on mainnet: its entries aren't kept per network, and testnet Kaspa isn't worth
+ *  mainnet's price (iOS 1c54aa68 `valuesOnMainnet`, audit 2026-12-10-5 L4). */
+internal fun portfolioValuesOnMainnet(): Boolean = !com.kachat.app.util.KaspaNetwork.isTestnet
 
 /** The portfolio's value over time, the whole width (iOS a512e744 `valueCard`); dots while the eye
  *  hides amounts. */
@@ -261,10 +282,12 @@ internal fun PortfolioValueCard(viewModel: PortfolioViewModel, onOpen: () -> Uni
         title = stringResource(R.string.kp_value_8dce1),
         value = if (hidden) MASKED_AMOUNT else portfolioWorth(summary.currentValue.takeIf { price != null }, currencyCode),
         // at 24 hours, the cards' own figure: the value shown against 24 hours ago (iOS e15d1503; they disagreed before)
-        changePercent = (if (rangeDays == 1) activeId?.let { cardSummaries[it]?.todayChangePercent } else null)
-            ?: PortfolioViewModel.computeRangeChange(history)?.second,
+        changePercent = if (!portfolioValuesOnMainnet()) null
+            else (if (rangeDays == 1) activeId?.let { cardSummaries[it]?.todayChangePercent } else null)
+                ?: PortfolioViewModel.computeRangeChange(history)?.second,
         rangeLabel = rangeLabelFor(rangeDays, viewModel.yearToDateDays()),
-        points = history,
+        // no line off mainnet: it's the holdings at mainnet's price
+        points = if (portfolioValuesOnMainnet()) history else emptyList(),
         placeholder = stringResource(R.string.kp_not_enough_history_yet_check_back_7c2eb),
         onTap = onOpen,
     )
@@ -279,5 +302,6 @@ internal fun walletPortfolioValueText(viewModel: PortfolioViewModel): String? {
     val hidden by viewModel.valuesHidden.collectAsState()
     val walletHidden by viewModel.walletValuesHidden.collectAsState()
     val currencyCode by viewModel.currency.collectAsState()
-    return total?.let { if (hidden || walletHidden) MASKED_AMOUNT else formatPortfolioFiat(it, currencyCode) }
+    // nothing off mainnet (iOS 1c54aa68, audit 2026-12-10-5 L4)
+    return total?.takeIf { portfolioValuesOnMainnet() }?.let { if (hidden || walletHidden) MASKED_AMOUNT else formatPortfolioFiat(it, currencyCode) }
 }

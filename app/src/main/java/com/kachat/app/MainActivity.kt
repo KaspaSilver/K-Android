@@ -279,6 +279,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
+        // While a kUSDT trade executes the screen stays on, wherever K is (iOS 1c54aa68 `holdScreenAwake`, audit
+        // 2026-12-10-5 M7); put back after.
+        lifecycleScope.launch {
+            com.kachat.app.services.tokens.TradeScreenAwake.on.collect { on ->
+                val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                if (on) window.addFlags(flag) else window.clearFlags(flag)
+            }
+        }
         setContent {
             val walletViewModel: WalletViewModel = hiltViewModel()
             // Settings > Appearance > Theme: System follows the phone, as on iOS.
@@ -486,8 +494,8 @@ class MainActivity : AppCompatActivity() {
      * so another app can't open posts through them.
      */
     private fun consumeFeatureNotificationTarget(intent: Intent): Boolean {
-        // A send on hold that can leave, or one nobody started here: Kaspa Hub > Covenants (iOS 52d9b709, thread
-        // `money-rules`; Wallet > Covenants before). Pending, so a cold start opens it once the shell is up.
+        // A send on hold that can leave, or one nobody started here: Wallet > Covenants (iOS 1c54aa68; Kaspa Hub > Covenants
+        // in between, iOS 52d9b709, thread `money-rules`). Pending, so a cold start opens it once the shell is up.
         if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_MONEY_RULES, false)) {
             com.kachat.app.ui.screens.HubLinkRouter.open(com.kachat.app.ui.AppTab.COVENANTS)
             return true
@@ -596,7 +604,7 @@ class MainActivity : AppCompatActivity() {
                 else -> null
             }
         when (type) {
-            // A gift or invite of yours opened: Kaspa Hub > Covenants > Kaspa Gifts (iOS b4ca4a7b, audit 2026-12-05-2 M2: on iOS it fell
+            // A gift or invite of yours opened: Wallet > Covenants > Kaspa Gifts (iOS b4ca4a7b, audit 2026-12-05-2 M2: on iOS it fell
             // through to a chat with "gifts"). Kept until Wallet is there to open it.
             // ... and since iOS 46d49917 (owner 2026-12-07) the opener's chat, where Accept or Reject is, when its row is there
             NotificationHelper.TYPE_GIFT_OPENED -> {

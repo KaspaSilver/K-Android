@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_coins_import_failed">导入失败</string>
+    <string name="a1c54b_coins_invalid_kpub">这看起来不是有效的 Kaspa 扩展公钥（kpub）。</string>
+</resources>

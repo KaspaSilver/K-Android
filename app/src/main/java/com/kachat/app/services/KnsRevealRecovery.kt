@@ -65,6 +65,8 @@ class KnsRevealRecovery @Inject constructor(
      *  after [pendingAgeMs], which ties the record to the commit. */
     private fun commitSeen(): Boolean = recoveryPrefs.getBoolean(KEY_COMMIT_SEEN, false)
     private fun emptyChecks(): Int = recoveryPrefs.getInt(KEY_EMPTY_CHECKS, 0)
+    /** The reveal last submitted for the pending commit (iOS `PendingKNSReveal.revealTxId`). */
+    private fun revealTxId(): String? = recoveryPrefs.getString(KEY_REVEAL_TX_ID, null)?.takeIf { it.isNotBlank() }
     private fun setResumeState(seen: Boolean, emptyChecks: Int) {
         recoveryPrefs.edit().putBoolean(KEY_COMMIT_SEEN, seen).putInt(KEY_EMPTY_CHECKS, emptyChecks).apply()
     }
@@ -76,8 +78,9 @@ class KnsRevealRecovery @Inject constructor(
      * Finishes the reveal of [pending]. Spending the commit output is the reveal, whatever the
      * outputs (the redeem script holds the inscription), so there is no separate refund: finishing
      * the reveal is what returns the coins, to the address that funded them, minus the fee (iOS
-     * `KNSRevealRecovery.resume`). True when it needs no further look: finished, or dropped as
-     * gone.
+     * `KNSRevealRecovery.resume`). True when it needs no further look: dropped as spent (by its
+     * reveal, seen gone twice) or as gone. A submitted reveal is not the end: the record stays until
+     * the commit is seen spent (iOS 1c54aa68).
      */
     suspend fun resumeReveal(pending: PendingKnsCommit, ownerPrivateKey: ByteArray): Boolean = mutex.withLock {
         val label = pending.commitTxId.take(12)
@@ -104,14 +107,21 @@ class KnsRevealRecovery @Inject constructor(
             }
             // seen unspent: any earlier empty answers were a lagging node
             if (!seen || emptyChecks > 0) setResumeState(seen = true, emptyChecks = 0)
+            // the reveal sent last time is still waiting in a mempool: nothing to send again (iOS 1c54aa68, audit
+            // 2026-12-10-2 M2)
+            val sent = revealTxId()
+            if (sent != null && nodePoolManager.isInMempool(sent)) return@withLock false
             val commit = CommitContext(pending.commitTxId, redeemScript, pending.commitScriptPubKeyHex, pending.commitAmountSompi, pending.revealAmountSompi)
             val signedTx = buildSignedReveal(
                 commit, pending.revealTargetAddress, pending.changeAddress ?: pending.revealTargetAddress, ownerPrivateKey, REVEAL_PRIORITY_FEE_SOMPI
             )
             val revealTxId = submitRevealRetrying(signedTx)
-            Log.i(TAG, "Finished commit $label with reveal ${revealTxId.take(12)}")
-            clearPending()
-            true
+            Log.i(TAG, "Submitted reveal ${revealTxId.take(12)} for commit $label")
+            // Kept with its reveal's id, never cleared on a submit: the record is the only redeem script, and a reveal
+            // that sits as an orphan or is evicted never lands. It goes once the commit is seen spent twice, on a later
+            // look (iOS 1c54aa68 `revealTxId`, audit 2026-12-10-2 M2).
+            recoveryPrefs.edit().putString(KEY_REVEAL_TX_ID, revealTxId.lowercase()).apply()
+            false
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             Log.w(TAG, "Could not finish commit $label: ${e.message}")
@@ -126,7 +136,7 @@ class KnsRevealRecovery @Inject constructor(
         for (attempt in 0 until REVEAL_ATTEMPTS) {
             if (attempt > 0) delay(minOf(attempt * 2, 8) * 1_000L)
             try {
-                return submitRevealAllowingOrphan(signedTx)
+                return submitRevealNoOrphan(signedTx)
             } catch (unknown: SendOutcomeUnknownException) {
                 throw unknown
             } catch (e: Exception) {
@@ -138,19 +148,12 @@ class KnsRevealRecovery @Inject constructor(
         throw last
     }
 
-    private suspend fun submitRevealAllowingOrphan(signedTx: RawTransaction): String =
+    /** Never into a node's orphan pool: the commit coin was just seen unspent, so its reveal is never an orphan by right,
+     *  and one parked there may never land (iOS 1c54aa68 `submitNoOrphan`, audit 2026-12-10-2 M2). An orphan rejection
+     *  still waits for the commit to reach that node and tries once more. */
+    private suspend fun submitRevealNoOrphan(signedTx: RawTransaction): String =
         nodePoolManager.submitConfirmingKnown(signedTx, networkService.kaspaRestApi.value) {
-            try {
-                // an orphan rejection first waits for the commit to reach that node
-                nodePoolManager.submitWaitingForParent(signedTx, allowOrphan = false)
-            } catch (e: Exception) {
-                if (e.message?.contains("orphan", ignoreCase = true) == true) {
-                    Log.w(TAG, "Reveal rejected as orphan, retrying with allowOrphan=true", e)
-                    nodePoolManager.getBroadcastConnection().submitTransaction(signedTx, allowOrphan = true)
-                } else {
-                    throw e
-                }
-            }
+            nodePoolManager.submitWaitingForParent(signedTx, allowOrphan = false, escalateOrphan = false)
         }
 
     /** The reveal of [commit], signed (iOS `KaChatTransactionBuilder.buildKNSAddProfileRevealTx`):
@@ -254,6 +257,7 @@ class KnsRevealRecovery @Inject constructor(
         private const val KEY_SAVED_AT = "saved_at"
         private const val KEY_COMMIT_SEEN = "commit_seen"
         private const val KEY_EMPTY_CHECKS = "empty_checks"
+        private const val KEY_REVEAL_TX_ID = "reveal_tx_id"
 
         /** Empty looks in a row before a seen commit counts as spent: one lagging node's empty
          *  answer isn't enough. */

@@ -25,8 +25,8 @@ object PublicChatJumpRoute {
     private fun normalize(name: String) = com.kachat.app.util.MessageProtocol.normalizeChannelName(name)
 }
 
-/** A group to open from a mention in Profile's bell (iOS `pendingGroupNavigation` + `.openGroup`):
- *  the shell shows Chats, then the group on top of it. */
+/** A group to open from a mention in Profile's bell, or a group invite just accepted (iOS `pendingGroupNavigation` +
+ *  `.openGroup`): the shell shows Chats, then the group on top of it. */
 object MentionGroupRoute {
     val pending = MutableStateFlow<String?>(null)
 }

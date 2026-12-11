@@ -150,7 +150,8 @@ fun PublicRoomLinkCard(channel: String, modifier: Modifier = Modifier, interacti
         Spacer(Modifier.width(8.dp))
         Text(
             actionLabel,
-            color = Color.White,
+            // black on the accent reads in both themes (iOS 1c54aa68, audit 2026-12-10-2 L14)
+            color = Color.Black,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

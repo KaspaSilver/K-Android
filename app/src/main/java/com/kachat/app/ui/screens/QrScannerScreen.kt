@@ -315,8 +315,9 @@ internal fun ScannerPlate(text: String, refused: String? = null) {
         modifier = Modifier
             .padding(horizontal = 24.dp)
             .clip(RoundedCornerShape(8.dp))
-            // iOS's .ultraThinMaterial: a thin frosted plate over the camera.
-            .background(if (LocalAppColors.current.isDark) Color(0x591C1C1E) else Color(0x4DFFFFFF))
+            // iOS's .ultraThinMaterial: a thin frosted plate over the camera, dark glass whatever the theme so the
+            // white hint reads (iOS 1c54aa68, audit 2026-12-10-6 UI2)
+            .background(Color(0x591C1C1E))
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -441,11 +442,16 @@ private fun CameraScannerBody(
             }
         }
         // iOS 26's inline navigation bar, drawn over the camera as its transparent bar is:
-        // the title in headline, Cancel on a glass capsule 16 in.
-        SheetNavBar(
-            title = title,
-            leading = { SheetBarButton(stringResource(R.string.cancel), onClick = close) },
-            trailing = { trailing() },
-        )
+        // the title in headline, Cancel on a glass capsule 16 in. Over the camera it's dark whatever the theme, so
+        // the title and Cancel read over the picture; off it (asking, refused) it follows the theme (iOS 1c54aa68
+        // `cameraChrome`, audit 2026-12-10-6 UI2).
+        com.kachat.app.ui.theme.DarkViewer(overDark = authorized) {
+            SheetNavBar(
+                title = title,
+                modifier = if (authorized) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier,
+                leading = { SheetBarButton(stringResource(R.string.cancel), onClick = close) },
+                trailing = { trailing() },
+            )
+        }
     }
 }

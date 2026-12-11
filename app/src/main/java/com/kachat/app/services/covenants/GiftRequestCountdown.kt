@@ -5,6 +5,7 @@ import com.kachat.app.util.StartupSafety
 import com.kachat.app.util.UserFacingError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,6 +84,30 @@ class GiftRequestCountdown @Inject constructor(
             _phase.value = before.third
             return false
         }
+        follow(request, row, sending)
+        return true
+    }
+
+    /** The pot's next turn, heard by a request the ask screen started and handed over (iOS 1c54aa68 `waiting`, audit
+     *  2026-12-10-4 L5). */
+    fun waiting(next: Long?) {
+        if (_rowId.value == null || _phase.value == Phase.Sent) return
+        _phase.value = Phase.Waiting(next)
+    }
+
+    /**
+     * A request already on its way ([sending]), followed from here: the row in the owner's chat and its countdown. The ask
+     * screen hands one over when it finds the wait only after the tap (iOS 1c54aa68 `adopt`, audit 2026-12-10-4 L5).
+     */
+    fun adopt(request: GiftRequestAsker.Prepared, sending: Deferred<String>, turnAt: Long?) {
+        val row = GiftRequestChat.askId(account = request.account, owner = request.link.address, message = request.message)
+        _account.value = request.account.lowercase()
+        _rowId.value = row
+        _phase.value = Phase.Waiting(turnAt)
+        follow(request, row, sending)
+    }
+
+    private fun follow(request: GiftRequestAsker.Prepared, row: String, sending: Deferred<String>) {
         // the owner's chat, with the request in it, at once: the countdown is there (iOS cbf88b2d)
         val signedIn = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
         if (signedIn == request.account.lowercase()) {
@@ -107,7 +132,6 @@ class GiftRequestCountdown @Inject constructor(
                 }
             }
         }
-        return true
     }
 
     companion object {

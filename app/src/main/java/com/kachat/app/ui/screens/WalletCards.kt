@@ -24,6 +24,7 @@ import com.kachat.app.ui.theme.iosShadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -170,7 +171,15 @@ fun WalletSquare(
  * pressed (`WalletSquarePressStyle`); a tap gives the light haptic and runs [onClick]. Padded 14 inside.
  */
 @Composable
-internal fun Modifier.walletSquareSurface(icon: ImageVector, tint: Color, minHeight: androidx.compose.ui.unit.Dp, onClick: () -> Unit): Modifier {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun Modifier.walletSquareSurface(
+    icon: ImageVector,
+    tint: Color,
+    minHeight: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    /** Held: a Kaspa Hub card lifts with Share and Open (iOS 1c54aa68); null, a hold does nothing. */
+    onLongClick: (() -> Unit)? = null,
+): Modifier {
     val haptic = com.kachat.app.util.rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -205,7 +214,7 @@ internal fun Modifier.walletSquareSurface(icon: ImageVector, tint: Color, minHei
             drawContent()
             if (veil > 0f) drawRect(Color.Black.copy(alpha = veil))
         }
-        .clickable(interactionSource = interaction, indication = null) {
+        .combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick) {
             haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
             onClick()
         }

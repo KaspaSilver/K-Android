@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">حط قفل شاشة على الموبايل ده (الإعدادات &gt; الأمان) عشان تسجّل دخول بالقفل البيومتري لتسجيل الدخول للحساب، أو اقفله من إعدادات التطبيق &gt; الأمان.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">مش هتنضم للجروب ده. ردّك بيتبعت كمعاملة صغيرة متشفّرة.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">الاستثمارات ماقدرتش تقرا الحاجات المحفوظة، فالتغيير بتاعك لسه ماتحفظش. افتح قفل موبايلك وجرّب تاني.</string>
+</resources>

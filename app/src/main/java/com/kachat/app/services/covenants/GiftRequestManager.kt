@@ -177,8 +177,21 @@ class GiftRequestManager @Inject constructor(
         }
     }
 
+    /** Pot transactions this account's key didn't open, the newest 2,000 (iOS 1c54aa68, audit 2026-12-10-2 L11). Guarded by
+     *  [lock]; insertion order is age. */
+    private var unopenableOwner: String? = null
+    private val unopenable = LinkedHashSet<String>()
+
+    /** Called with the lock held. */
+    private fun noteUnopenable(id: String) {
+        if (!unopenable.add(id)) return
+        if (unopenable.size > 2_000) unopenable.remove(unopenable.first())
+    }
+
     /** Called with the lock held. */
     private fun clear() {
+        unopenableOwner = null
+        unopenable.clear()
         _requests.value = emptyList()
         _droppedAnswers.value = emptyMap()
         deleted = emptyList()
@@ -418,8 +431,19 @@ class GiftRequestManager @Inject constructor(
             }
         }
         val known = _requests.value.mapTo(HashSet()) { it.id }
-        val gone = synchronized(lock) { deletedSet }
-        val found = requestsIn(history, address, owner, known, gone) { payload -> GiftRequestNote.open(payload, key, address) }.orEmpty()
+        // what didn't open before (spam, another network) isn't opened again (iOS 1c54aa68, audit 2026-12-10-2 L11)
+        val gone = synchronized(lock) {
+            if (unopenableOwner != owner) {
+                unopenableOwner = owner
+                unopenable.clear()
+            }
+            deletedSet + unopenable
+        }
+        val found = requestsIn(
+            history, address, owner, known, gone,
+            open = { payload -> GiftRequestNote.open(payload, key, address) },
+            onUnopenable = { id -> synchronized(lock) { if (unopenableOwner == owner) noteUnopenable(id) } },
+        ).orEmpty()
         fillGiftAmounts(owner)
         // anything slow before rows are added re-checks the account (audit 2026-12-05-2 M8)
         if (!isStill(owner)) return
@@ -759,8 +783,9 @@ class GiftRequestManager @Inject constructor(
                 if (coins.isEmpty() || !isStill(owner)) break
                 val transaction = pot.takeOut(coins, owner, key)
                 addressActivityNotifier.get().markOwnTransaction(KaspaTransactionId.compute(transaction))
-                // an answer the network already has counts as sent (in CovenantNetwork.submit)
-                network.submit(transaction, escalateOrphan = false)
+                // an answer the network already has counts as sent (in CovenantNetwork.submit). Take Out: Kaspa leaves the
+                // pot, so an unknown outcome remembers its coins; never an orphan (iOS 1c54aa68, audit 2026-12-10-2 L7)
+                network.submit(transaction, escalateOrphan = false, marksUnknownOutcome = true)
                 coins.forEach { spent += coinName(it) }
             }
             if (!isStill(owner)) return@withContext
@@ -786,8 +811,15 @@ class GiftRequestManager @Inject constructor(
      * push's sealed note opened with this account's key), the pot read so their request is in its chat, then the chat to
      * open: theirs once it's there, else null (Chats).
      */
-    /** Reads of a request a push named, by its transaction id: one at a time per request (iOS deca63f2 `following`). */
-    private val following = HashMap<String, kotlinx.coroutines.Deferred<Boolean>>()
+    /** Requests pushes named that aren't read yet, and who waits for each: one shared loop reads the pot for all of them,
+     *  never one per request (iOS 1c54aa68, audit 2026-12-10-6 B7). Guarded by [lock]. */
+    private val followPending = LinkedHashSet<String>()
+    private val followWaiters = HashMap<String, kotlinx.coroutines.CompletableDeferred<Boolean>>()
+    private var followLoop: kotlinx.coroutines.Job? = null
+    private var followStep = 0
+    private var followAccount: String? = null
+    /** A new request: a read waiting out a long gap starts over now. */
+    private val followWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     /** Whether the request [txId] is read (listed, or deleted here; iOS deca63f2 `knows`). */
     fun knows(txId: String): Boolean {
@@ -808,32 +840,79 @@ class GiftRequestManager @Inject constructor(
             return false
         }
         if (knows(id)) return true
-        val reading = synchronized(lock) {
-            following[id] ?: run {
-                val account = signedIn()
-                scope.async {
-                    try {
-                        for (wait in FOLLOW_WAITS_S) {
-                            if (wait > 0) delay(wait * 1_000L)
-                            if (signedIn() != account) return@async false
-                            try {
-                                refreshNow(force = true, scansGifts = false)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.w(TAG, "Reading a pushed gift request: ${e.message}")
-                            }
-                            if (knows(id)) return@async true
-                        }
-                        Log.i(TAG, "A pushed request was never found in the pot's history")
-                        false
-                    } finally {
-                        synchronized(lock) { following.remove(id) }
-                    }
-                }.also { following[id] = it }
+        val waiter = synchronized(lock) {
+            val account = signedIn()
+            if (followAccount != account) {
+                finishAllFollows(false)
+                followAccount = account
             }
+            // a new push starts the schedule over, at once, for every request still waiting (iOS 1c54aa68)
+            if (followPending.add(id)) {
+                followStep = 0
+                followWake.trySend(Unit)
+            }
+            val waiter = followWaiters.getOrPut(id) { kotlinx.coroutines.CompletableDeferred() }
+            if (followLoop?.isActive != true) followLoop = scope.launch { runFollowLoop() }
+            waiter
         }
-        return reading.await()
+        return waiter.await()
+    }
+
+    private suspend fun runFollowLoop() {
+        val self = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+        // every way out lets go of the loop under the lock, so a follow arriving then starts a new one
+        fun end(finishing: Boolean) {
+            if (finishing) finishAllFollows(false)
+            if (followLoop === self) followLoop = null
+        }
+        try {
+            while (true) {
+                followWake.tryReceive()
+                val step = synchronized(lock) {
+                    if (followPending.isEmpty()) {
+                        end(finishing = false)
+                        return
+                    }
+                    followStep
+                }
+                if (step >= FOLLOW_WAITS_S.size) {
+                    Log.i(TAG, "Pushed requests were never found in the pot's history")
+                    synchronized(lock) { end(finishing = true) }
+                    return
+                }
+                val wait = FOLLOW_WAITS_S[step]
+                if (wait > 0) kotlinx.coroutines.withTimeoutOrNull(wait * 1_000L) { followWake.receive() }
+                if (signedIn() != synchronized(lock) { followAccount }) {
+                    synchronized(lock) { end(finishing = true) }
+                    return
+                }
+                try {
+                    refreshNow(force = true, scansGifts = false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Reading a pushed gift request: ${e.message}")
+                }
+                synchronized(lock) {
+                    for (id in followPending.toList()) if (knows(id)) finishFollow(id, true)
+                    // a new request meanwhile reset the schedule: this read was its first
+                    followStep = nextFollowStep(followStep, step)
+                }
+            }
+        } finally {
+            synchronized(lock) { if (followLoop === self) followLoop = null }
+        }
+    }
+
+    /** Called with [lock] held. */
+    private fun finishFollow(id: String, found: Boolean) {
+        followPending.remove(id)
+        followWaiters.remove(id)?.complete(found)
+    }
+
+    /** Called with [lock] held. */
+    private fun finishAllFollows(found: Boolean) {
+        for (id in followPending.toList() + followWaiters.keys.toList()) finishFollow(id, found)
     }
 
     /** A tapped request's notification: waits for [follow] to find it, at most [upToMs], so its chat can open. The reads go
@@ -881,6 +960,10 @@ class GiftRequestManager @Inject constructor(
     companion object {
         /** When a pushed request's pot is read again, in seconds from the push, until it's in (iOS deca63f2 `follow`). */
         val FOLLOW_WAITS_S: List<Long> = listOf(0, 3, 5, 8, 15, 30, 60, 120)
+
+        /** The shared follow loop's next step after a read at [readStep]: on, or the first after it when a new request reset
+         *  the schedule meanwhile ([current] is then 0) (iOS 1c54aa68). */
+        internal fun nextFollowStep(current: Int, readStep: Int): Int = (if (current == readStep) readStep else 0) + 1
 
         private const val TAG = "GiftRequests"
         private const val DAY_MS = 86_400_000L
@@ -1015,6 +1098,18 @@ class GiftRequestManager @Inject constructor(
             known: Set<String>,
             gone: Set<String>,
             open: (payloadHex: String) -> GiftRequestNote?,
+        ): List<Request>? = requestsIn(history, pot, owner, known, gone, onUnopenable = {}, open = open)
+
+        /** [onUnopenable]: a request this account's key couldn't open (spam, another network), remembered and not opened
+         *  again (iOS 1c54aa68, audit 2026-12-10-2 L11). */
+        internal fun requestsIn(
+            history: List<TransactionResponse>?,
+            pot: String,
+            owner: String,
+            known: Set<String>,
+            gone: Set<String>,
+            onUnopenable: (txId: String) -> Unit,
+            open: (payloadHex: String) -> GiftRequestNote?,
         ): List<Request>? {
             history ?: return null
             val seen = HashSet(known)
@@ -1026,7 +1121,11 @@ class GiftRequestManager @Inject constructor(
                 @Suppress("USELESS_CAST")
                 val script = (input.signatureScript as String?).orEmpty()
                 if (GiftRequestPot.entry(script) != GiftRequestPot.Entry.ASK) continue
-                val note = open(tx.payload.orEmpty()) ?: continue
+                val note = open(tx.payload.orEmpty())
+                if (note == null) {
+                    onUnopenable(tx.transactionId)
+                    continue
+                }
                 if (note.a == owner) continue
                 // a 0 block time (not in a block yet) is now, never 1970: dated then, it was never shown (iOS 7d3fc478
                 // `when`, audit 2026-12-07-2 M5)

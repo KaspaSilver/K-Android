@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">Memeriksa pengirim…</string>
+    <string name="a1c54_chats_sender_not_verified">Pengirim belum terverifikasi</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Unggahan ke Nextcloud gagal.</string>
+    <string name="a1c54_chats_retry_upload">Coba Unggah Lagi</string>
+    <string name="a1c54_chats_send_first_on_chain">Kirim %1$s pertama lewat chain</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">Tidak dapat menyiapkan foto ini.</string>
+</resources>

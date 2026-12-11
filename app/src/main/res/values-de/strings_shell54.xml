@@ -4,7 +4,6 @@
     <string name="shell54_usernames">Benutzernamen</string>
     <string name="shell54_tipping_footer">Was Trinkgeld sendet, bei einem Beitrag und in einem Chat.</string>
     <string name="shell54_chatting_picker_intro">Wenn diese Wörter deine Identität schon unter einer anderen Adresse halten - einen .kachat-Namen oder ein gedecktes Chat-Guthaben -, wähle sie hier. Es werden nur Adressen mit Guthaben oder Namen gezeigt.</string>
-    <string name="shell54_what_others_can_see_caption">Jeder kann diese Adresse und ihr Guthaben im Kaspa-Netzwerk sehen, aber niemand kann deine Nachrichten lesen. Verwende sie nur zum Chatten und für Benutzernamen.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... oder Benutzername</string>
     <string name="shell54_looking_up_username">Benutzername wird gesucht …</string>
     <string name="shell54_portfolio_add_address_footer">Gib eine Kaspa-Adresse oder einen Benutzernamen wie @name ein. Jede empfangene Transaktion auf dieser Adresse wird ein Kauf, jede gesendete ein Verkauf, bewertet zum historischen KAS-Preis des jeweiligen Tages. Wird dieselbe Adresse später erneut hinzugefügt, werden nur Transaktionen seit dem letzten Import übernommen.</string>

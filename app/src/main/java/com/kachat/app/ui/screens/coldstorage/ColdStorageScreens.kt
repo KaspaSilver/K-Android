@@ -4,6 +4,7 @@ import com.kachat.app.ui.screens.*
 
 import com.kachat.app.util.tr
 import com.kachat.app.R
+import com.kachat.app.ui.theme.mirrorInRtl
 import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -215,13 +216,21 @@ fun ColdStorageListScreen(
         }
     }
 
+    /** Import Failed, in the app's panel, never a system alert (iOS 1c54aa68 `importError`, audit 2026-12-10-4 L6). */
+    var importError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(importState.status) {
         if (importState.status == ColdStorageViewModel.ImportStatus.SUCCESS) {
             pendingKpub = null
             nameInput = ""
             viewModel.resetImportState()
+        } else if (importState.status == ColdStorageViewModel.ImportStatus.INVALID_KPUB) {
+            // the name sheet goes, the panel says why (iOS `completeImport`)
+            importError = importState.errorMessage ?: tr(R.string.a1c54b_coins_invalid_kpub)
+            pendingKpub = null
+            viewModel.resetImportState()
         }
     }
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.a1c54b_coins_import_failed), importError) { importError = null }
 
     // A whole multisig wallet's descriptor scanned or pasted where a kpub goes is added as one (iOS
     // 345a03c3 `openMultisig`); anything else goes on as a kpub.
@@ -243,8 +252,14 @@ fun ColdStorageListScreen(
         QrScannerSheet(
             onScanned = { scanned ->
                 openMultisigOr(scanned) {
-                    pendingKpub = scanned
-                    nameInput = tr(R.string.rel_wallet_cold_storage_n, accounts.size + 1)
+                    // checked before the name sheet: anything else is Import Failed (iOS `beginImport`)
+                    val trimmed = scanned.trim()
+                    if (!com.kachat.app.util.KaspaExtendedPublicKey.isValidKpub(trimmed)) {
+                        importError = tr(R.string.a1c54b_coins_invalid_kpub)
+                    } else {
+                        pendingKpub = trimmed
+                        nameInput = tr(R.string.rel_wallet_cold_storage_n, accounts.size + 1)
+                    }
                 }
             },
             onDismiss = { showScanner = false }
@@ -501,7 +516,6 @@ fun ColdStorageListScreen(
 
     if (pendingKpub != null) {
         val kpub = pendingKpub!!
-        val isInvalid = importState.status == ColdStorageViewModel.ImportStatus.INVALID_KPUB
         val colors = LocalAppColors.current
         // A half sheet rather than a dialog box, matching every other menu on this screen. This
         // was the one step in a sheet-shaped flow that still popped a dialog.
@@ -559,13 +573,6 @@ fun ColdStorageListScreen(
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        if (isInvalid) {
-                            Text(
-                                importState.errorMessage ?: stringResource(R.string.shell54_not_valid_kpub),
-                                color = LocalAppColors.current.danger,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -652,7 +659,8 @@ fun ColdStorageDetailScreen(
     com.kachat.app.ui.screens.OnScreenPresence(appear = { viewModel.screenAppeared(accountId) }, disappear = {})
 
     // A receipt or spend on one of this account's addresses: its balances again, so the funds show
-    // without a manual pull (iOS ColdStorageView's `.ownAddressUtxoActivity`); not while hidden in
+    // without a manual pull (iOS ColdStorageView's `.ownAddressUtxoActivity`), and on the unfiltered
+    // `.ownAddressActivity` event too, through the same wait (iOS 1c54aa68); not while hidden in
     // the Hub. Two seconds after the last such change, and balances only: the scan, the used checks
     // and the name tags run on appear and pull (iOS d88891ea `reloadAfterActivity`, audit
     // 2026-11-27 L21). A newer change restarts the wait. Hidden, it doesn't collect at all, so it
@@ -661,9 +669,12 @@ fun ColdStorageDetailScreen(
     LaunchedEffect(accountId, coldHubHidden) {
         if (coldHubHidden) return@LaunchedEffect
         var pendingReload: kotlinx.coroutines.Job? = null
-        viewModel.ownAddressActivity.collect { changed ->
+        // coins: only this account's addresses, anything while none is listed yet (iOS 1c54aa68 `concernsThisAccount`, M7)
+        com.kachat.app.util.CoinActivityFilter.coldAccountReloads(
+            viewModel.ownAddressActivity,
+            viewModel.ownAddressActivityUnfiltered,
+        ) { viewModel.addresses.value.map { it.address } }.collect {
             if (latestColdHubHidden) return@collect
-            if (viewModel.addresses.value.none { it.address in changed }) return@collect
             pendingReload?.cancel()
             pendingReload = launch {
                 kotlinx.coroutines.delay(2_000)
@@ -985,32 +996,23 @@ fun ColdStorageDetailScreen(
         )
     }
 
-    stopWatchingRow?.let { row ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { stopWatchingRow = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.coldq_stop_watching_title), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Text(
-                    KaspaUnit.label(stringResource(R.string.coldq_stop_watching_message, if (row.balanceUnknown) "--" else KaspaUnit.plain(row.balanceSompi))),
-                    color = LocalAppColors.current.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.stopWatchingQuantumAddress(accountId, row.address)
-                    stopWatchingRow = null
-                }) {
-                    Text(stringResource(R.string.coldq_stop_watching), color = Color.Red, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { stopWatchingRow = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-4 L6)
+    val stopWatchingTarget = stopWatchingRow
+    com.kachat.app.ui.components.PanelQuestion(
+        question = stopWatchingTarget?.let { row ->
+            com.kachat.app.ui.components.PanelMenu.Question(
+                stringResource(R.string.coldq_stop_watching_title),
+                KaspaUnit.label(stringResource(R.string.coldq_stop_watching_message, if (row.balanceUnknown) "--" else KaspaUnit.plain(row.balanceSompi))),
+            )
+        },
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.coldq_stop_watching), Icons.Default.VisibilityOff, isDestructive = true,
+            ) { stopWatchingTarget?.let { viewModel.stopWatchingQuantumAddress(accountId, it.address) } },
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { stopWatchingRow = null },
+    )
 }
 
 /**
@@ -1093,10 +1095,12 @@ fun ColdStorageAddressVisibilityScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 IconButton(onClick = { if (page > 0) page -= 1 }, enabled = page > 0) {
+                    // backward and forward, mirrored in a right-to-left language (iOS 1c54aa68 `chevron.backward`)
                     Icon(
                         Icons.Default.ChevronLeft,
                         stringResource(R.string.previous),
-                        tint = if (page > 0) KaspaTeal else LocalAppColors.current.textSecondary.copy(alpha = 0.4f)
+                        tint = if (page > 0) KaspaTeal else LocalAppColors.current.textSecondary.copy(alpha = 0.4f),
+                        modifier = Modifier.mirrorInRtl(),
                     )
                 }
                 Text(
@@ -1106,7 +1110,7 @@ fun ColdStorageAddressVisibilityScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
                 IconButton(onClick = { page += 1 }) {
-                    Icon(Icons.Default.ChevronRight, stringResource(R.string.next), tint = KaspaTeal)
+                    Icon(Icons.Default.ChevronRight, stringResource(R.string.next), tint = KaspaTeal, modifier = Modifier.mirrorInRtl())
                 }
             }
         }
@@ -1970,6 +1974,8 @@ private fun ColdSendFlow(
         screen = ColdSendScreen.Form
     }
 
+    /** "Use a High Fee?" is up for the Review's Build (iOS 1c54aa68, audit 2026-12-10-2 M1). */
+    var askHighFee by remember { mutableStateOf(false) }
     val buildTransaction: () -> Unit = {
         amountSompi?.let {
             // Real coin control (explicit user selection) wins if set; otherwise, if a fresh
@@ -2234,7 +2240,12 @@ private fun ColdSendFlow(
                             // (iOS 46bde0ad "Building the transaction…")
                             continueTitle = if (isBuilding) stringResource(R.string.token_building_transaction) else stringResource(R.string.build_unsigned_transaction),
                             canContinue = canBuild && !isBuilding,
-                            onContinue = buildTransaction,
+                            // a fee past 1 KAS asks "Use a High Fee?" before the KasSigner is handed anything to sign
+                            // (iOS 1c54aa68 `buildAfterFeeCheck`, audit 2026-12-10-2 M1)
+                            onContinue = {
+                                if (effectiveFeeSompi > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI) askHighFee = true
+                                else buildTransaction()
+                            },
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -2465,6 +2476,13 @@ private fun ColdSendFlow(
             }
         }
     }
+
+    com.kachat.app.ui.components.HighFeeQuestion(
+        isPresented = askHighFee,
+        note = stringResource(R.string.send_fee_much_more),
+        onDone = { askHighFee = false },
+        onUse = buildTransaction,
+    )
 }
 
 /** Where a [ColdSendFlow] is (iOS `ColdSendFlowView.Step`); the scanner is a sheet over [Qr]. */

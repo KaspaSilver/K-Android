@@ -373,6 +373,8 @@ class NextcloudSyncService @Inject constructor(
                     if (newEtag != null) it[etagKey(address)] = newEtag
                 }
                 Log.i(TAG, "Automatic Nextcloud sync merged the contacts")
+                // the password works after all (iOS 1c54aa68, audit 2026-12-10-5 L6)
+                nextcloudService.noteBackgroundSyncWorked()
             }
         } catch (e: CancellationException) {
             throw e
@@ -381,6 +383,8 @@ class NextcloudSyncService @Inject constructor(
             // not finish - no retry loop here, including for a cut-off upload
             // (NextcloudUploadCutOffException, §4.6).
             runCatching { dataStore.edit { it[pendingKey(address)] = true } }
+            // a 401: Settings' notice under Nextcloud (iOS 1c54aa68 `noteBackgroundFailure`)
+            if (walletManager.activeAddressFlow.value == address) nextcloudService.noteBackgroundFailure(e)
             Log.w(TAG, "Automatic Nextcloud sync failed (a later trigger retries)", e)
         }
     }
@@ -479,6 +483,7 @@ class NextcloudSyncService @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 consecutiveFailures++
+                if (walletManager.activeAddressFlow.value == address) nextcloudService.noteBackgroundFailure(e)
                 Log.w(TAG, "Nextcloud change watcher poll failed (backing off)", e)
             }
         }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iPhone 1c54aa68 (shared UI, onboarding, Explorer): the iPhone's words for each. -->
+<resources>
+    <string name="a1c54_ui_words_not_on_phone">This account\'s 12 or 24 words aren\'t available on this phone.</string>
+    <string name="a1c54_ui_couldnt_load_more">Couldn\'t load more</string>
+</resources>

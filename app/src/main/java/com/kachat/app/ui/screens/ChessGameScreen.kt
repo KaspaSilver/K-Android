@@ -632,16 +632,8 @@ fun ChessGameScreen(
         onDone = { showResignConfirm = false },
     )
 
-    resignError?.let { message ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { resignError = null },
-            title = { Text(stringResource(R.string.something_went_wrong)) },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { resignError = null }) { Text(stringResource(R.string.ok)) }
-            }
-        )
-    }
+    // the app's panel (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.kp_something_went_wrong_kc), resignError) { resignError = null }
 
     // The piece a pawn on the last rank becomes, drawn as the pieces: kept a sheet on purpose, as the bot
     // and tournament games (iOS b4ca4a7b `promotionPicker`, audit 2026-12-05-2 M12). Away from it: no move.
@@ -855,7 +847,9 @@ private fun InteractiveChessBoard(
     val ranks = if (orientation == ChessColor.WHITE) (7 downTo 0) else (0..7)
     val files = if (orientation == ChessColor.WHITE) (0..7) else (7 downTo 0)
 
-    Column {
+    // A board reads the same in every language: a1 at white's bottom left, never mirrored in Arabic, Persian or
+    // Hebrew (iOS 1c54aa68, audit 2026-12-10-3 M8).
+    com.kachat.app.ui.theme.LeftToRight { Column {
         FileLabelsRow(files, squareSizeDp, labelSizeDp)
         for (rank in ranks) {
             Row {
@@ -896,7 +890,7 @@ private fun InteractiveChessBoard(
             }
         }
         FileLabelsRow(files, squareSizeDp, labelSizeDp)
-    }
+    } }
 }
 
 /** File letters (a-h) shown above and below the board, in the current orientation's order. */
@@ -1035,7 +1029,7 @@ private fun ChessChatRow(message: MessageEntity, onRetry: () -> Unit) {
         }
         Text(
             chessChatPreviewText(message, androidx.compose.ui.platform.LocalContext.current),
-            color = if (isSent) Color.White else LocalAppColors.current.textPrimary,
+            color = if (isSent) LocalAppColors.current.onOutgoingBubble else LocalAppColors.current.textPrimary,
             fontSize = 13.sp,
             modifier = Modifier
                 // Room for the other side, as iOS's Spacer(minLength: 40).
@@ -1043,7 +1037,8 @@ private fun ChessChatRow(message: MessageEntity, onRetry: () -> Unit) {
                 // your own flies in as it's sent (iOS 7e0a520b `.flies()`)
                 .flies()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (isSent) KaspaTeal else LocalAppColors.current.incomingBubble)
+                // your own: every chat's outgoing bubble, white text on its deep teal (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+                .background(if (isSent) LocalAppColors.current.outgoingBubble else LocalAppColors.current.incomingBubble)
                 .combinedClickable(onClick = {}, onLongClick = { if (canRetry) retry() })
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         )

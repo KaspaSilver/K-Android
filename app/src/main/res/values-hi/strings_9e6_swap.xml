@@ -2,5 +2,5 @@
 <resources>
     <!-- Swap: a kUSDT trade on its way (iOS 9e6d97bf) -->
     <string name="swap_sending_title">भेजा जा रहा है…</string>
-    <string name="swap_sending_note">Trestly का पूल आपका ट्रेड ले रहा है। K खुला रखें; इसमें कुछ सेकंड लगते हैं।</string>
+    <string name="swap_sending_note">Trestly का पूल आपका ट्रेड ले रहा है। K खुला रखें; इसमें एक-दो मिनट लग सकते हैं।</string>
 </resources>

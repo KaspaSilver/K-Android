@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K couldn\'t build the request to ChangeNOW.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW is getting too many requests right now. Try again in a minute.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW is unavailable for the moment. Try again in a few minutes.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW doesn\'t offer this pair right now. Try another coin.</string>
+    <string name="a1c54b_swap_cn_amount">This amount is outside what ChangeNOW accepts for this pair. Try a different amount.</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW says this address isn\'t valid for this coin. Check it and try again.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW couldn\'t do this right now. Try again in a moment.</string>
+    <string name="a1c54b_swap_cn_last_checked">Couldn\'t reach ChangeNOW. Last checked %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K can\'t trade from this kind of address.</string>
+    <string name="a1c54b_swap_trestly_held">Your last trade from this address gave no answer and may still go through. Check the address\'s history. K takes trades from it again once that one shows on the network, or in about %1$d min.</string>
+    <string name="a1c54b_swap_trestly_declined">You declined in K. Nothing was sent.</string>
+    <string name="a1c54b_swap_trestly_no_key">K couldn\'t unlock this address\'s key.</string>
+    <string name="a1c54b_swap_trestly_no_result">Trestly\'s pool code gave no result.</string>
+    <string name="a1c54b_swap_trestly_stopped">Trestly\'s pool code stopped before saying whether the trade went out.</string>
+    <string name="a1c54b_swap_trestly_refused">Trestly\'s pool couldn\'t do this trade. Nothing was sent.</string>
+    <string name="a1c54b_swap_quote_timeout">Couldn\'t get a quote. Try again.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K couldn\'t check your kUSDT balance. Try again in a moment, or buy kUSDT first.</string>
+</resources>

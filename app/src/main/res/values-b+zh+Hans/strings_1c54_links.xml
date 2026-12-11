@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: links, Kasshi, in-app browser and Posts (agent area "links") -->
+<resources>
+    <string name="a1c54_links_couldnt_reach">无法连接 %1$s。</string>
+    <string name="a1c54_links_offline_saved_posts">离线：正在显示已保存的帖子</string>
+</resources>

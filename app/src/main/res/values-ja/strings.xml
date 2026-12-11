@@ -218,8 +218,6 @@
     <string name="website">ウェブサイト</string>
     <string name="language">言語</string>
     <string name="system_default">システム</string>
-    <string name="welcome_to_kachat">Kへようこそ</string>
-    <string name="lets_walk_through_the_basics_so">最初のメッセージを送信する準備ができるよう、基本を確認しましょう。</string>
     <string name="how_kachat_uses_kaspa">KがKaspaを利用する仕組み</string>
     <string name="finish">完了</string>
     <string name="choose_your_language">言語を選択してください</string>
@@ -839,9 +837,6 @@
     <string name="welcome_chatting_address_phone_number">Kでの電話番号のようなものです。</string>
     <string name="welcome_how_people_reach_you">連絡を受ける方法</string>
     <string name="welcome_how_people_reach_you_caption">このアドレスを共有すると、メッセージを受け取れます。届いた内容を読めるのはあなただけです。</string>
-    <string name="welcome_paying_for_messages">メッセージの支払い</string>
-    <string name="welcome_paying_for_messages_caption">メッセージを送るたびに、このアドレスからごく少額のKaspaが使われます。1 Kaspaで約500件送れます。</string>
-    <string name="welcome_what_others_can_see">他の人に見えるもの</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">資金を失わないよう、アカウントをバックアップしましょう</string>
@@ -1197,7 +1192,6 @@
     <string name="the_active_account_changed_switch_back_to">使用中のアカウントが変更されました。元のアカウントに戻してもう一度お試しください。</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloudにユーザー名またはアプリパスワードを拒否されました。</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloudから空のファイルが届きました。</string>
-    <string name="that_file_is_too_large_to_import">このファイルは大きすぎてインポートできません。</string>
     <string name="selected_utxos_are_no_longer_available_please">選択したUTXOは使用できなくなりました。もう一度選択してください</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">これらはまだ成熟していないマイニング（コインベース）報酬です。各報酬はマイニング後しばらく（約1〜2分）すると使用できるようになります。少し待ってからもう一度お試しください。</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">これらはまだ成熟していないマイニング（コインベース）報酬です。各報酬はマイニング後しばらく（約1〜2分）すると使用できるようになります。少し待ってからもう一度お試しください。</string>
@@ -1343,7 +1337,6 @@
     <string name="cache_frees_your_messages_are_not_touched">%1$sを解放します。メッセージ、連絡先、鍵には影響しません。</string>
     <string name="open_in_kachat">Kで開く</string>
     <string name="opens_it_right_here_in_the_app">このアプリ内で開きます。</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">Nextcloudへのアップロードに失敗しました。代わりにオンチェーンで送信します</string>
     <string name="standard_kaspa_wallet">標準のKaspaウォレット</string>
     <string name="has_history">履歴あり</string>
     <string name="see_every_wallet_type">すべてのウォレットの種類を表示</string>

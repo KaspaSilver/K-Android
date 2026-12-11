@@ -147,6 +147,11 @@ class ShareShortcutsManager @Inject constructor(
             try {
                 publishLock.withLock {
                     val owner = signedInAccount()
+                    // Log Out and every switch: the share sheet's suggestions of who the last account wrote to go, all
+                    // of them, as forgetAccount does - the cached long-lived ones the system suggests by itself, and
+                    // the ones pinned to the home screen switched off (iOS 1c54aa68 `forgetShareSuggestions`, audit
+                    // 2026-12-10-4 L3)
+                    forgetOtherAccounts(owner)
                     val existing = ShortcutManagerCompat.getDynamicShortcuts(context)
                     val allOwned = owner != null && existing.all { info ->
                         parseShortcutId(info.id)?.owner?.let { KaspaNetwork.isSameAccount(it, owner) } == true
@@ -154,6 +159,8 @@ class ShareShortcutsManager @Inject constructor(
                     if (allOwned && existing.isNotEmpty()) return@withLock
                     if (existing.isNotEmpty()) removeAll(existing.map { it.id })
                     if (owner == null) return@withLock
+                    // this account's chats pinned to the home screen work again while it's signed in
+                    enablePinned(owner)
                     val contacts = database.contactDao().getContacts(owner).first()
                     val latest = database.messageDao()
                         .getLatestMessagePerContact(owner, MessageEntity.HIDDEN_PLACEHOLDERS).first()
@@ -191,6 +198,32 @@ class ShareShortcutsManager @Inject constructor(
             // one pinned to the home screen can only be switched off
             runCatching { ShortcutManagerCompat.disableShortcuts(context, ids, null) }
         }
+    }
+
+    /** Every share target the phone has that isn't [owner]'s (all of them when signed out): published and cached
+     *  long-lived ones removed, pinned ones switched off. Under [publishLock]. */
+    private fun forgetOtherAccounts(owner: String?) {
+        val kept = ShortcutManagerCompat.getShortcuts(
+            context,
+            ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED or ShortcutManagerCompat.FLAG_MATCH_PINNED,
+        )
+        val ids = idsNotOfAccount(kept.map { it.id }, owner)
+        if (ids.isEmpty()) return
+        if (lastPublished?.any { owner == null || !KaspaNetwork.isSameAccount(it.owner, owner) } == true) lastPublished = null
+        ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
+        runCatching { ShortcutManagerCompat.removeLongLivedShortcuts(context, ids) }
+        // one pinned to the home screen can only be switched off
+        runCatching { ShortcutManagerCompat.disableShortcuts(context, ids, null) }
+    }
+
+    /** [owner]'s pinned share targets switched off at its last Log Out ([forgetOtherAccounts]): on again. */
+    private fun enablePinned(owner: String) {
+        val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+        val off = pinned.filter { info ->
+            !info.isEnabled && parseShortcutId(info.id)?.owner?.let { KaspaNetwork.isSameAccount(it, owner) } == true
+        }
+        if (off.isEmpty()) return
+        runCatching { ShortcutManagerCompat.enableShortcuts(context, off) }
     }
 
     /** Every published share target gone, cached long-lived copies included. */
@@ -369,6 +402,14 @@ class ShareShortcutsManager @Inject constructor(
         internal fun idsOfAccount(ids: List<String>, address: String): List<String> = ids.filter { id ->
             val target = parseShortcutId(id) ?: return@filter false
             if (target.owner == null) KaspaAddress.isValid(target.contactId) else KaspaNetwork.isSameAccount(target.owner, address)
+        }
+
+        /** Which of [ids] aren't [owner]'s chats: all of them when signed out ([owner] null). One from before ids named
+         *  their account could be anybody's, so it counts as another's. Pure. */
+        internal fun idsNotOfAccount(ids: List<String>, owner: String?): List<String> = ids.filter { id ->
+            if (owner == null) return@filter true
+            val target = parseShortcutId(id) ?: return@filter false
+            target.owner == null || !KaspaNetwork.isSameAccount(target.owner, owner)
         }
 
         /** The chat a shared item may be routed to: the shortcut's contact, only when it is a

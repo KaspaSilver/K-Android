@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K no pudo preparar la solicitud a ChangeNOW.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW está recibiendo demasiadas solicitudes ahora mismo. Inténtalo de nuevo en un minuto.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW no está disponible por el momento. Inténtalo de nuevo en unos minutos.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW no ofrece este par ahora mismo. Prueba con otra moneda.</string>
+    <string name="a1c54b_swap_cn_amount">Este importe está fuera de lo que ChangeNOW acepta para este par. Prueba con otro importe.</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW dice que esta dirección no es válida para esta moneda. Revísala e inténtalo de nuevo.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW no pudo hacerlo ahora mismo. Inténtalo de nuevo en un momento.</string>
+    <string name="a1c54b_swap_cn_last_checked">No se pudo contactar con ChangeNOW. Última comprobación: %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K no puede operar desde este tipo de dirección.</string>
+    <string name="a1c54b_swap_trestly_held">Tu última operación desde esta dirección no obtuvo respuesta y aún puede completarse. Revisa el historial de la dirección. K vuelve a aceptar operaciones desde ella cuando esa aparezca en la red, o en unos %1$d min.</string>
+    <string name="a1c54b_swap_trestly_declined">Rechazaste en K. No se envió nada.</string>
+    <string name="a1c54b_swap_trestly_no_key">K no pudo desbloquear la clave de esta dirección.</string>
+    <string name="a1c54b_swap_trestly_no_result">El código del pool de Trestly no dio ningún resultado.</string>
+    <string name="a1c54b_swap_trestly_stopped">El código del pool de Trestly se detuvo antes de decir si la operación se envió.</string>
+    <string name="a1c54b_swap_trestly_refused">El pool de Trestly no pudo hacer esta operación. No se envió nada.</string>
+    <string name="a1c54b_swap_quote_timeout">No se pudo obtener una cotización. Inténtalo de nuevo.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K no pudo comprobar tu saldo de kUSDT. Vuelve a intentarlo en un momento o compra kUSDT primero.</string>
+</resources>

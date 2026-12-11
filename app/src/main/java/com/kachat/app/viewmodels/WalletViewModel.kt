@@ -466,6 +466,19 @@ class WalletViewModel @Inject constructor(
     /** Loads the switches above for the signed-in wallet (a screen that shows them appeared). */
     fun reloadReceiveSwitches() = addressActivityNotifier.get().reloadMutedForCurrentWallet()
 
+    /** Coins moved on watched addresses (the addresses named), for Manage Addresses' reload while it's on screen (iOS
+     *  1c54aa68 `.ownAddressUtxoActivity`, audit 2026-12-10-2 M7). */
+    val ownAddressUtxoActivity: kotlinx.coroutines.flow.SharedFlow<Set<String>>
+        get() = addressActivityNotifier.get().utxoActivityEvents
+
+    /** Own-address balances changed, no addresses named (iOS `.ownAddressActivity`): Manage Addresses reloads on it,
+     *  unfiltered, beside [ownAddressUtxoActivity] (iOS 1c54aa68 `ManageAddressesView`). */
+    val ownAddressActivity: kotlinx.coroutines.flow.SharedFlow<Unit>
+        get() = addressActivityNotifier.get().ownAddressActivityEvents
+
+    /** The signed-in account's chatting address or one of its derived spending addresses (iOS `isOwnHotAddress`). */
+    fun isOwnHotAddress(address: String): Boolean = walletManager.isOwnHotAddress(address)
+
     /** Turns one address's Received notification on or off; the push registration follows. */
     fun setAddressReceiveNotify(address: String, on: Boolean) = addressActivityNotifier.get().setAddressSwitch(on, address)
 
@@ -814,11 +827,13 @@ class WalletViewModel @Inject constructor(
             // too; one with history is passed (it's behind the chain's end now) for the next.
             var reserved: String? = null
             for (attempt in 0 until WalletManager.MAX_USED_FRESH_QUANTUM_SKIPS) {
-                val probed = walletManager.verifyFreshQuantumIndex(account) { walletService.spendingAddressUsedState(it) }
+                // a slot that couldn't be checked is never handed out (iOS 1c54aa68, audit 2026-12-10-4 L5)
+                val probed = walletManager.verifyFreshQuantumIndexForRequest(account) { walletService.spendingAddressUsedState(it) }
+                    ?: break
                 val slot = walletManager.allocateFreshQuantumIndices(1, account).firstOrNull() ?: break
-                reserved = slot.second
-                if (slot.first == probed || walletService.spendingAddressUsedState(slot.second) != true) break
-                reserved = null
+                if (slot.first == probed) { reserved = slot.second; break }
+                val used = walletService.spendingAddressUsedState(slot.second) ?: break
+                if (!used) { reserved = slot.second; break }
             }
             reserved
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -836,13 +851,15 @@ class WalletViewModel @Inject constructor(
      *  `verifiedFreshQuantumSlot()?.address`, IOS-109 / AND-056 follow-up). */
     suspend fun nextFreshSpendingAddress(): String? = withContext(Dispatchers.IO) {
         val account = walletManager.spendingSweepAccount() ?: return@withContext null
+        // a slot whose check couldn't be read is never shown for a request (iOS 1c54aa68 `unknownIsTaken`, audit
+        // 2026-12-10-4 L5)
         try {
-            walletManager.verifyFreshQuantumIndex(account) { walletService.spendingAddressUsedState(it) }
+            walletManager.verifyFreshQuantumIndexForRequest(account) { walletService.spendingAddressUsedState(it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            // the check is best effort, as verifyFreshQuantumIndex itself treats an unanswered one
-        }
+            null
+        } ?: return@withContext null
         walletManager.nextFreshSpendingAddress(account)
     }
 
@@ -1566,7 +1583,11 @@ class WalletViewModel @Inject constructor(
                 loadManageAddressesAndAwait()
                 // Addresses found: the Wallet screen's Spending total was read without them
                 // (iOS 4f8e14bb).
-                if (matched.isNotEmpty() || quantumMatched > 0) refreshBalance()
+                if (matched.isNotEmpty() || quantumMatched > 0) {
+                    refreshBalance()
+                    // a pull's kUSDT check asks about what this found too (iOS 1c54aa68 `.ownAddressUtxoActivity`)
+                    tokenWallet.get().kaspaDiscoverFoundAddresses()
+                }
                 onResult(if (balancesUnavailable) SpendingAddressDiscovery.BALANCES_UNAVAILABLE else matched.size + quantumMatched)
             } finally {
                 _discoveringAddresses.value = false
@@ -2444,7 +2465,10 @@ class WalletViewModel @Inject constructor(
         val candidates: List<WalletService.ChattingAddressCandidate> = emptyList(),
         val scannedCount: Int = 0,
         val isScanning: Boolean = false,
-        val failed: Boolean = false
+        val failed: Boolean = false,
+        /** No node answered the balance read: the batch isn't counted, and Try Again reads it again (iOS 1c54aa68,
+         *  audit 2026-12-10-3 M18). */
+        val readFailed: Boolean = false,
     )
 
     private val _chattingAddressScan = MutableStateFlow(ChattingAddressScanState())
@@ -2457,10 +2481,16 @@ class WalletViewModel @Inject constructor(
     fun scanNextChattingAddressBatch(batchSize: Int = CHATTING_ADDRESS_SCAN_BATCH) {
         if (_chattingAddressScan.value.isScanning) return
         val from = _chattingAddressScan.value.scannedCount
-        _chattingAddressScan.value = _chattingAddressScan.value.copy(isScanning = true, failed = false)
+        _chattingAddressScan.value = _chattingAddressScan.value.copy(isScanning = true, failed = false, readFailed = false)
         viewModelScope.launch {
             val batch = try {
                 walletService.scanChattingAddressCandidates(from until (from + batchSize))
+            } catch (e: com.kachat.app.services.ChattingAddressBalanceReadFailed) {
+                // nothing counted as scanned: Try Again reads the same batch (iOS 1c54aa68, audit 2026-12-10-3 M18)
+                _chattingAddressScan.value = _chattingAddressScan.value.copy(isScanning = false, readFailed = true)
+                return@launch
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 android.util.Log.w("WalletViewModel", "Chatting-address scan failed", e)
                 null
@@ -2505,6 +2535,8 @@ class WalletViewModel @Inject constructor(
                 refreshSpendingAddress()
                 pushRegistrationManager.registerAsync()
                 resetChattingAddressScan()
+                // the carried spending chain is swept again in the background (iOS 1c54aa68, audit 2026-12-10-2 M3)
+                if (newAddress != previousAddress) discoverSpendingAddresses(newAddress) {}
                 onResult(true)
             } catch (e: Exception) {
                 android.util.Log.e("WalletViewModel", "Chatting-address switch failed", e)

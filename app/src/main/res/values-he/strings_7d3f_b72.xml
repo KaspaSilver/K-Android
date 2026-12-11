@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
 <resources>
-    <string name="a7db72_changed_your_mind">התחרטת? אפשר לבטל לפני כן ב-Kaspa Hub &gt; Covenants. אחר כך K שולחת כשהיא פתוחה, ומזכירה לך.</string>
-    <string name="a7db72_not_started_on_this_phone">%1$s בהמתנה עבור %2$s, וזה לא התחיל בטלפון הזה. זה לא ממך? אפשר לבטל ב-Kaspa Hub &gt; Covenants.</string>
-    <string name="a7db72_waits_first">קודם זה ממתין %1$s. עד שזה יוצא אפשר לבטל ב-Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_changed_your_mind">התחרטת? אפשר לבטל לפני כן ב-ארנק &gt; Covenants. אחר כך K שולחת כשהיא פתוחה, ומזכירה לך.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s בהמתנה עבור %2$s, וזה לא התחיל בטלפון הזה. זה לא ממך? אפשר לבטל ב-ארנק &gt; Covenants.</string>
+    <string name="a7db72_waits_first">קודם זה ממתין %1$s. עד שזה יוצא אפשר לבטל ב-ארנק &gt; Covenants.</string>
     <string name="a7db72_room_name_reserved">השם הזה שייך ל-K. בחרו שם אחר.</string>
     <string name="a7db72_room_name_rules">שמות חדרים הם 1–%1$d תווים, בלי רווחים או סימנים כמו : / ? # @ &lt; &gt;.</string>
 </resources>

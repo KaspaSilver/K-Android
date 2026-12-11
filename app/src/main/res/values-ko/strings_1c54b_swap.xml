@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K가 ChangeNOW 요청을 만들지 못했습니다.</string>
+    <string name="a1c54b_swap_cn_too_many">지금 ChangeNOW에 요청이 너무 많습니다. 1분 후 다시 시도하세요.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW를 잠시 사용할 수 없습니다. 몇 분 후 다시 시도하세요.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW가 지금은 이 페어를 제공하지 않습니다. 다른 코인을 시도해 보세요.</string>
+    <string name="a1c54b_swap_cn_amount">이 금액은 ChangeNOW가 이 페어에서 받는 범위를 벗어납니다. 다른 금액을 시도해 보세요.</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW에 따르면 이 주소는 이 코인에 유효하지 않습니다. 확인 후 다시 시도하세요.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW가 지금은 이 작업을 하지 못했습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="a1c54b_swap_cn_last_checked">ChangeNOW에 연결할 수 없습니다. 마지막 확인: %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K는 이런 종류의 주소에서 거래할 수 없습니다.</string>
+    <string name="a1c54b_swap_trestly_held">이 주소에서 한 마지막 거래가 응답을 받지 못했으며 아직 처리될 수 있습니다. 주소 기록을 확인하세요. 그 거래가 네트워크에 나타나거나 약 %1$d분 후에 K가 이 주소의 거래를 다시 받습니다.</string>
+    <string name="a1c54b_swap_trestly_declined">K에서 거절했습니다. 아무것도 보내지 않았습니다.</string>
+    <string name="a1c54b_swap_trestly_no_key">K가 이 주소의 키를 잠금 해제하지 못했습니다.</string>
+    <string name="a1c54b_swap_trestly_no_result">Trestly 풀 코드가 결과를 주지 않았습니다.</string>
+    <string name="a1c54b_swap_trestly_stopped">Trestly 풀 코드가 거래가 나갔는지 알려주기 전에 멈췄습니다.</string>
+    <string name="a1c54b_swap_trestly_refused">Trestly 풀이 이 거래를 하지 못했습니다. 아무것도 보내지 않았습니다.</string>
+    <string name="a1c54b_swap_quote_timeout">견적을 받지 못했습니다. 다시 시도하세요.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K가 kUSDT 잔액을 확인하지 못했습니다. 잠시 후 다시 시도하거나 먼저 kUSDT를 사세요.</string>
+</resources>

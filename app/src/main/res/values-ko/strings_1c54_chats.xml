@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">보낸 사람 확인 중…</string>
+    <string name="a1c54_chats_sender_not_verified">보낸 사람 확인 안 됨</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Nextcloud 업로드에 실패했습니다.</string>
+    <string name="a1c54_chats_retry_upload">업로드 다시 시도</string>
+    <string name="a1c54_chats_send_first_on_chain">처음 %1$s 체인으로 보내기</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">이 사진을 준비할 수 없습니다.</string>
+</resources>

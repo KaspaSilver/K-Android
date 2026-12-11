@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">डिलीवर नहीं हुआ</string>
+    <string name="a1c54_groups_change_in_flight">इस समूह का एक और बदलाव अभी भेजा जा रहा है। उसके पूरा होने पर फिर से कोशिश करें।</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d सदस्यों को नई फ़ोटो नहीं मिली।</string>
+    <string name="a1c54_groups_room_history_failed">इस रूम का इतिहास लोड नहीं हो सका।</string>
+    <string name="a1c54_groups_one_member">%1$d सदस्य</string>
+    <string name="a1c54_groups_couldnt_remove">हटाया नहीं जा सका</string>
+    <string name="a1c54_groups_resend">फिर से भेजें</string>
+    <string name="a1c54_groups_removing">हटाया जा रहा है…</string>
+</resources>

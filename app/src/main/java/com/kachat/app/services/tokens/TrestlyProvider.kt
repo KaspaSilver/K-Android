@@ -457,7 +457,9 @@ class TrestlyProvider internal constructor(
      *  KAS coins the node shows at it, and its kUSDT as [TokenWallet] checked it on the node. */
     private suspend fun balances(): JsonObject {
         val utxos = try {
-            withContext(Dispatchers.IO) { deps.nodePoolManager.getUtxosByAddressesFromNode(listOf(target.address)) }
+            // up to three nodes, never REST (iOS `getUtxosByAddresses(allowRestFallback: false)`)
+            withContext(Dispatchers.IO) { deps.nodePoolManager.getUtxosByAddressesFromNodes(listOf(target.address)) }
+                ?: throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
 <resources>
-    <string name="a7db72_changed_your_mind">Changed your mind? Cancel it in Kaspa Hub &gt; Covenants before then. K sends it on when it\'s open after that, and reminds you.</string>
-    <string name="a7db72_not_started_on_this_phone">%1$s is on hold for %2$s, and it wasn\'t started on this phone. Not you? Cancel it in Kaspa Hub &gt; Covenants.</string>
-    <string name="a7db72_waits_first">It waits for %1$s first. Until it leaves you can cancel it in Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_changed_your_mind">Changed your mind? Cancel it in Wallet &gt; Covenants before then. K sends it on when it\'s open after that, and reminds you.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s is on hold for %2$s, and it wasn\'t started on this phone. Not you? Cancel it in Wallet &gt; Covenants.</string>
+    <string name="a7db72_waits_first">It waits for %1$s first. Until it leaves you can cancel it in Wallet &gt; Covenants.</string>
     <string name="a7db72_room_name_reserved">That name is K\'s own. Pick another.</string>
     <string name="a7db72_room_name_rules">Room names are 1-%1$d characters, with no spaces or symbols like : / ? # @ &lt; &gt;.</string>
 </resources>

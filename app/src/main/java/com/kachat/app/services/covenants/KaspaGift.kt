@@ -331,7 +331,13 @@ data class KaspaGiftOutcome(
 
 /** What became of a gift, from its address's history. Pure. */
 object KaspaGiftHistory {
-    fun outcome(gift: KaspaGift, history: List<TransactionResponse>, owner: String): KaspaGiftOutcome? {
+    fun outcome(
+        gift: KaspaGift,
+        history: List<TransactionResponse>,
+        owner: String,
+        /** A spend this phone noted as taken back by hand ([GiftLinkWatch.wasTakenBackHere], iOS 7aea37ee). */
+        takenBackHere: (String) -> Boolean = { false },
+    ): KaspaGiftOutcome? {
         val address = gift.address
         fun taken(tx: TransactionResponse): Long = tx.inputs
             .filter { it.previousOutpointAddress.equals(address, ignoreCase = true) }
@@ -345,7 +351,10 @@ object KaspaGiftHistory {
         // one's own link opened by oneself is a gift taken back early: its largest output, never any, going home; whoever
         // opens it picks the outputs, and a speck sent to the giver read as "returned" (iOS 65001a63, Desktop's audit
         // 2026-12-07 L8)
+        // or taken back by hand on this phone: its spend's txid was noted before it went out, so a REST answer that doesn't
+        // name the outputs yet never makes it "opened" (iOS 7aea37ee, found testing 2026-12-10)
         val wentHome = entry == KaspaGift.Entry.TAKE_BACK ||
+            takenBackHere(spend.transactionId) ||
             spend.outputs.maxByOrNull { it.amount }?.scriptPublicKeyAddress.equals(gift.senderAddress, ignoreCase = true)
         // two people can open one at the same moment: whose it is, the chain says (iOS audit 2026-12-04 M7)
         return KaspaGiftOutcome(

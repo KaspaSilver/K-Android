@@ -218,8 +218,6 @@
     <string name="website">Trang web</string>
     <string name="language">Ngon ngu</string>
     <string name="system_default">Hệ thống</string>
-    <string name="welcome_to_kachat">Chao mung ban den voi K</string>
-    <string name="lets_walk_through_the_basics_so">Hay cung tim hieu nhung dieu co ban de ban san sang gui tin nhan dau tien.</string>
     <string name="how_kachat_uses_kaspa">Cach K su dung Kaspa</string>
     <string name="finish">Hoan tat</string>
     <string name="choose_your_language">Chon ngon ngu cua ban</string>
@@ -839,9 +837,6 @@
     <string name="welcome_chatting_address_phone_number">Hãy xem nó như số điện thoại của bạn trên K.</string>
     <string name="welcome_how_people_reach_you">Cách mọi người liên hệ với bạn</string>
     <string name="welcome_how_people_reach_you_caption">Chia sẻ địa chỉ này để mọi người có thể nhắn tin cho bạn. Chỉ bạn mới đọc được nội dung họ gửi.</string>
-    <string name="welcome_paying_for_messages">Trả phí tin nhắn</string>
-    <string name="welcome_paying_for_messages_caption">Mỗi tin nhắn bạn gửi dùng một lượng Kaspa rất nhỏ từ địa chỉ này. 1 Kaspa đủ cho khoảng 500 tin nhắn.</string>
-    <string name="welcome_what_others_can_see">Người khác có thể thấy gì</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">Sao lưu tài khoản để tránh mất tiền</string>
@@ -1197,7 +1192,6 @@
     <string name="the_active_account_changed_switch_back_to">Tài khoản đang dùng đã thay đổi. Hãy chuyển lại tài khoản đó và thử lại.</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud đã từ chối tên người dùng hoặc mật khẩu ứng dụng.</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud đã gửi một tệp trống.</string>
-    <string name="that_file_is_too_large_to_import">Tệp đó quá lớn để nhập.</string>
     <string name="selected_utxos_are_no_longer_available_please">Các UTXO đã chọn không còn khả dụng - vui lòng chọn lại</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">Đây là phần thưởng đào (coinbase) chưa đến hạn. Mỗi phần thưởng có thể chi tiêu sau khi được đào một thời gian ngắn (khoảng 1–2 phút) — hãy thử lại sau ít phút.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">Đây là phần thưởng đào (coinbase) chưa đến hạn. Mỗi phần thưởng có thể chi tiêu sau khi được đào một thời gian ngắn (khoảng 1–2 phút) - hãy thử lại sau ít phút.</string>
@@ -1343,7 +1337,6 @@
     <string name="cache_frees_your_messages_are_not_touched">Giải phóng %1$s. Tin nhắn, danh bạ và khóa của bạn không bị ảnh hưởng.</string>
     <string name="open_in_kachat">Mở trong K</string>
     <string name="opens_it_right_here_in_the_app">Mở ngay tại đây trong ứng dụng.</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">Tải lên Nextcloud thất bại, chuyển sang gửi trên chuỗi</string>
     <string name="standard_kaspa_wallet">Ví Kaspa tiêu chuẩn</string>
     <string name="has_history">Có lịch sử</string>
     <string name="see_every_wallet_type">Xem mọi loại ví</string>

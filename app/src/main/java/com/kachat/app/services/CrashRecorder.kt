@@ -195,6 +195,13 @@ object CrashRecorder {
         Log.e(TAG, "Previous process ended abnormally: $reasonName - recorded to ${file.name}")
     }
 
+    /** Delete Account: every recorded crash and any Diagnostics export left in the cache (iOS 1c54aa68
+     *  `CrashCapture.removeAll`, audit 2026-12-10-4 L3). The next crash is recorded as before. */
+    fun removeAll(context: Context) {
+        runCatching { File(context.filesDir, DIR).deleteRecursively() }
+        runCatching { File(context.cacheDir, "diagnostics_exports").deleteRecursively() }
+    }
+
     /** Every recorded crash, newest first. */
     fun crashFiles(context: Context): List<File> {
         val dir = File(context.filesDir, DIR)

@@ -42,28 +42,51 @@ object KaPostDraftStore {
 
     fun load(context: Context, walletAddress: String): List<KaPostSavedDraft> {
         if (walletAddress.isEmpty()) return emptyList()
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(key(walletAddress), null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                val segments = o.optJSONArray("threadSegments")
-                KaPostSavedDraft(
-                    id = o.getString("id"),
-                    text = o.optString("text"),
-                    threadSegments = if (segments == null) emptyList() else {
-                        (0 until segments.length()).map { segments.getString(it) }
-                    },
-                    // Absent in drafts saved before replies had a parent - decodes to null, so
-                    // nothing stored earlier is disturbed.
-                    replyRemoteId = o.optString("replyRemoteId").takeIf { it.isNotEmpty() },
-                    quotedRemoteId = o.optString("quotedRemoteId").takeIf { it.isNotEmpty() },
-                    savedAt = o.optLong("savedAt"),
-                )
-            }
-        }.getOrDefault(emptyList()).sortedByDescending { it.savedAt }
+        return readSaved(context, walletAddress).items
     }
+
+    /**
+     * [walletAddress]'s drafts one entry at a time (iOS 1c54aa68 `SavedList.read`, audit 2026-12-10-4 M1): a draft this
+     * build can't read is kept as it was and written back after the others, and a saved text that isn't a list is
+     * copied aside (once, `<key>_unreadable`) and reads as empty, so no save writes over it. Newest first.
+     */
+    private fun readSaved(context: Context, walletAddress: String): com.kachat.app.util.SavedJsonList.Read<KaPostSavedDraft> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val storeKey = key(walletAddress)
+        val raw = runCatching { prefs.getString(storeKey, null) }.getOrNull()
+        val read = parse(raw)
+        if (read.notAList) {
+            val aside = com.kachat.app.util.SavedJsonList.asideKey(storeKey)
+            if (!prefs.contains(aside)) prefs.edit().putString(aside, raw).apply()
+            android.util.Log.w("KaPostDraftStore", "Saved drafts unreadable: kept aside")
+        } else if (read.unreadable.isNotEmpty()) {
+            android.util.Log.w("KaPostDraftStore", "${read.unreadable.size} drafts unreadable: kept as they were")
+        }
+        return com.kachat.app.util.SavedJsonList.Read(read.items.sortedByDescending { it.savedAt }, read.unreadable, read.notAList)
+    }
+
+    /** The saved text entry by entry; one without an id is unreadable. Pure, for the tests. */
+    internal fun parse(raw: String?): com.kachat.app.util.SavedJsonList.Read<KaPostSavedDraft> =
+        com.kachat.app.util.SavedJsonList.read(raw) { element ->
+            val o = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@read null
+            val id = o.get("id")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString ?: return@read null
+            fun optString(name: String): String =
+                o.get(name)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            val segments = o.get("threadSegments")?.let { value ->
+                if (!value.isJsonArray) return@read null
+                value.asJsonArray.map { it.asString }
+            }.orEmpty()
+            KaPostSavedDraft(
+                id = id,
+                text = optString("text"),
+                threadSegments = segments,
+                // Absent in drafts saved before replies had a parent - decodes to null, so
+                // nothing stored earlier is disturbed.
+                replyRemoteId = optString("replyRemoteId").takeIf { it.isNotEmpty() },
+                quotedRemoteId = optString("quotedRemoteId").takeIf { it.isNotEmpty() },
+                savedAt = o.get("savedAt")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L,
+            )
+        }
 
     /** Saves a new draft, or updates [id] when re-saving one that was opened for editing. */
     fun save(
@@ -85,20 +108,42 @@ object KaPostDraftStore {
             quotedRemoteId = quotedRemoteId,
             savedAt = System.currentTimeMillis(),
         )
-        val updated = listOf(draft) + load(context, walletAddress).filter { it.id != draft.id }
-        persist(context, walletAddress, updated)
+        val saved = readSaved(context, walletAddress)
+        val updated = listOf(draft) + saved.items.filter { it.id != draft.id }
+        persist(context, walletAddress, updated, saved.unreadable)
     }
 
     fun delete(context: Context, walletAddress: String, id: String) {
-        persist(context, walletAddress, load(context, walletAddress).filter { it.id != id })
+        val saved = readSaved(context, walletAddress)
+        persist(context, walletAddress, saved.items.filter { it.id != id }, saved.unreadable)
     }
 
-    /** Delete Account: one wallet's drafts, from this device (iOS 9e22075). */
+    /** Delete Account: one wallet's drafts, from this device (iOS 9e22075), and the copy set aside
+     *  unreadable (iOS 1c54aa68, audit 2026-12-10-5 L3). */
     fun deleteAll(context: Context, walletAddress: String) {
-        persist(context, walletAddress, emptyList())
+        if (walletAddress.isEmpty()) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(key(walletAddress))
+            .remove(com.kachat.app.util.SavedJsonList.asideKey(key(walletAddress)))
+            .apply()
     }
 
-    private fun persist(context: Context, walletAddress: String, drafts: List<KaPostSavedDraft>) {
+    /** The drafts, then [unreadable] as they were: what this build can't read is never written over (M1). */
+    private fun persist(
+        context: Context,
+        walletAddress: String,
+        drafts: List<KaPostSavedDraft>,
+        unreadable: List<com.google.gson.JsonElement>,
+    ) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(key(walletAddress), com.kachat.app.util.SavedJsonList.keeping(encode(drafts), unreadable))
+            .apply()
+    }
+
+    /** As the drafts have always been written. Pure, for the tests. */
+    internal fun encode(drafts: List<KaPostSavedDraft>): String {
         val array = JSONArray()
         drafts.forEach { d ->
             array.put(
@@ -111,10 +156,7 @@ object KaPostDraftStore {
                     .put("savedAt", d.savedAt)
             )
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(key(walletAddress), array.toString())
-            .apply()
+        return array.toString()
     }
 }
 

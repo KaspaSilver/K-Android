@@ -13,7 +13,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -70,7 +69,8 @@ class KusdtBalances @Inject constructor(
          *  shown nor taken as gone. */
         val uncheckedCount: Int,
     ) {
-        val units: Long get() = coins.sumOf { it.state.amount }
+        // shown only: saturated, never wrapping (iOS 1c54aa68, audit 2026-12-10 L7)
+        val units: Long get() = coins.fold(0L) { total, coin -> com.kachat.app.util.UtxoMath.addingSaturated(total, coin.state.amount) }
     }
 
     /** Why a lookup failed; [message] is the text the screens show. */
@@ -127,7 +127,9 @@ class KusdtBalances @Inject constructor(
         if (wanted.isEmpty()) return@withContext AddressResult(address, emptyList(), uncheckedCount = answer.unreadCount)
 
         // 3: the node, one read for every address (never REST: it carries no covenant id)
-        val utxos = nodePool.getUtxosByAddressesFromNode(wanted.map { it.address }.distinct())
+        // up to three nodes asked (iOS `getUtxosByAddresses(allowRestFallback: false)`)
+        val utxos = nodePool.getUtxosByAddressesFromNodes(wanted.map { it.address }.distinct())
+            ?: throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
         val covenant = deployment.covenantIdHex
         val coins = ArrayList<Coin>()
         for (w in wanted) {
@@ -198,7 +200,8 @@ class KusdtBalances @Inject constructor(
          *  couldn't read (`unread`). Null when it isn't a JSON object. */
         internal fun parseTokensAnswer(text: String): TokensAnswer? {
             val json = try { JSONObject(text) } catch (e: Exception) { return null }
-            val states = json.optJSONArray("states") ?: JSONArray()
+            // no `states` list is no answer, never "no coins": an unknown balance isn't 0 (iOS 1c54aa68, audit 2026-12-10-5 L6)
+            val states = json.optJSONArray("states") ?: return null
             val listed = ArrayList<Listed>()
             for (i in 0 until states.length()) {
                 val entry = states.optJSONObject(i) ?: continue

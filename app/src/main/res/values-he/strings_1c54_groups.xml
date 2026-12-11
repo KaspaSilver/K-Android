@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">לא נמסר</string>
+    <string name="a1c54_groups_change_in_flight">שינוי אחר בקבוצה הזו עדיין נשלח. נסו שוב כשהוא יסתיים.</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d חברים לא קיבלו את התמונה החדשה.</string>
+    <string name="a1c54_groups_room_history_failed">לא ניתן לטעון את ההיסטוריה של החדר הזה.</string>
+    <string name="a1c54_groups_one_member">%1$d חבר</string>
+    <string name="a1c54_groups_couldnt_remove">ההסרה נכשלה</string>
+    <string name="a1c54_groups_resend">שלח שוב</string>
+    <string name="a1c54_groups_removing">מסיר…</string>
+</resources>

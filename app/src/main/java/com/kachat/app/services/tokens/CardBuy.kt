@@ -579,13 +579,17 @@ class CardBuyTracker @Inject constructor(
         if (_buy.value?.session != current.session) return
         val now = System.currentTimeMillis()
         var next: CardBuy
-        when (val reading = readOrder(order, current, now)) {
+        val reading = readOrder(order, current, now)
+        when (reading) {
             OrderReading.NotKnown -> {
-                // Trestly doesn't know it (yet): nothing was paid, so with Buy Kaspa closed it's dropped
-                if (!screenOpen && current.paidSeen != true) { clear(); return }
-                next = current
-                if (now - current.startedAtMs > 86_400_000L) next = next.copy(stage = CardBuy.Stage.EXPIRED)
-                update(next)
+                // Trestly doesn't know it (yet). An empty answer says nothing about a payment: a paid order is never
+                // marked expired by it and is followed for its week; one not known to be paid is followed a while in
+                // case its payment is still landing, then dropped (iOS 1c54aa68, audit 2026-12-10-5 L6)
+                when (notKnownAction(current, screenOpen, now)) {
+                    NotKnownAction.EXPIRE -> update(current.copy(stage = CardBuy.Stage.EXPIRED))
+                    NotKnownAction.DROP -> clear()
+                    NotKnownAction.WAIT -> Unit
+                }
                 return
             }
             // the kUSDT goes where the order says; if that isn't the address picked here, K has
@@ -606,8 +610,11 @@ class CardBuyTracker @Inject constructor(
             next = next.copy(paidSeen = true)
             revealAddress(next)
         }
-        // never paid and Buy Kaspa closed: not followed any more, and nothing shows
-        if (shouldDrop(next, screenOpen)) {
+        // never paid and Buy Kaspa closed: not followed any more, and nothing shows. Only once it's plainly unpaid:
+        // expired, no Stripe purchase started, or past the window. A purchase started may still be paid as the page
+        // closed, so it's followed on, unseen until Trestly says it was paid (iOS 1c54aa68, audit 2026-12-10-5 L6).
+        val purchaseStarted = (reading as? OrderReading.Known)?.purchaseStarted ?: false
+        if (shouldDrop(next, screenOpen, purchaseStarted, now - current.startedAtMs)) {
             clear()
             return
         }
@@ -698,7 +705,7 @@ class CardBuyTracker @Inject constructor(
         /** The order deposits to another Kaspa address than the one picked in K. */
         object OtherAddress : OrderReading()
         /** [next] with its stage; [bridgedNonce] when the bridge ran and the mint is to be looked up. */
-        data class Known(val next: CardBuy, val bridgedNonce: Long?) : OrderReading()
+        data class Known(val next: CardBuy, val bridgedNonce: Long?, val purchaseStarted: Boolean = false) : OrderReading()
     }
 
     internal enum class FollowAction { NOTHING, MARK_PAID, KEEP_CURRENT, START_NEW }
@@ -752,9 +759,26 @@ class CardBuyTracker @Inject constructor(
             return FollowAction.START_NEW
         }
 
-        /** Never paid and Buy Kaspa closed: an order that isn't followed any more. */
-        internal fun shouldDrop(next: CardBuy, screenOpen: Boolean): Boolean =
-            next.paidSeen != true && !screenOpen && next.stage in DROPPED_UNPAID
+        /** How long an order not known to be paid is still followed after Buy Kaspa closes, in case its payment is
+         *  landing; unseen on the card until it's paid (iOS 1c54aa68 `unpaidFollowWindow`, audit 2026-12-10-5 L6). */
+        const val UNPAID_FOLLOW_WINDOW_MS = 2 * 3_600_000L
+
+        /** Never paid and Buy Kaspa closed: an order that isn't followed any more, once it's plainly unpaid: expired,
+         *  no Stripe purchase started ([purchaseStarted]), or older than [UNPAID_FOLLOW_WINDOW_MS] ([ageMs]). */
+        internal fun shouldDrop(next: CardBuy, screenOpen: Boolean, purchaseStarted: Boolean = false, ageMs: Long = 0L): Boolean =
+            next.paidSeen != true && !screenOpen && next.stage in DROPPED_UNPAID &&
+                (next.stage == CardBuy.Stage.EXPIRED || !purchaseStarted || ageMs > UNPAID_FOLLOW_WINDOW_MS)
+
+        internal enum class NotKnownAction { WAIT, EXPIRE, DROP }
+
+        /** Trestly doesn't know the order (yet) (iOS 1c54aa68 `poll`): a paid one waits on; one not known to be paid
+         *  waits [UNPAID_FOLLOW_WINDOW_MS], then is marked expired while Buy Kaspa shows it, else dropped. */
+        internal fun notKnownAction(current: CardBuy, screenOpen: Boolean, nowMs: Long): NotKnownAction = when {
+            current.paidSeen == true -> NotKnownAction.WAIT
+            nowMs - current.startedAtMs <= UNPAID_FOLLOW_WINDOW_MS -> NotKnownAction.WAIT
+            screenOpen -> NotKnownAction.EXPIRE
+            else -> NotKnownAction.DROP
+        }
 
         private fun objectOf(value: JsonElement?): JsonObject? = value?.takeIf { it.isJsonObject }?.asJsonObject
 
@@ -797,7 +821,7 @@ class CardBuyTracker @Inject constructor(
                     CardBuy.Stage.PAID
                 else -> CardBuy.Stage.WAITING_PAYMENT
             }
-            return OrderReading.Known(next.copy(stage = stage), nonce)
+            return OrderReading.Known(next.copy(stage = stage), nonce, purchaseStarted = purchase != null)
         }
 
         /** A field that's really there: missing and JSON null aren't, nor is an empty string. */

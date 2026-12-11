@@ -82,6 +82,12 @@ class PortfolioRepository @Inject constructor(
         }
 
     /** The wallet's own chatting address - "Add Chatting Address" imports it (iOS 61eff0f). */
+    /** A ledger save the database refused (iOS 1c54aa68, audit 2026-12-10-6 R2). */
+    val ledgerWriteFailures: kotlinx.coroutines.flow.SharedFlow<Unit> get() = ledgerStore.writeFailures
+
+    /** The active wallet, as Portfolio's notice is that account's. */
+    val activeAddress: kotlinx.coroutines.flow.StateFlow<String?> get() = walletManager.activeAddressFlow
+
     fun chattingAddress(): String? = walletManager.activeAddressFlow.value?.takeIf { it.isNotBlank() }
 
     /** Every portfolio's rows for the active wallet - what "already in another portfolio"
@@ -178,10 +184,11 @@ class PortfolioRepository @Inject constructor(
         sourceTxId: String? = null,
         /** What [fiatValue] was typed or priced in; null means the app's (iOS e0ecf6ec). */
         currency: String? = null,
-    ) {
-        val targetPortfolioId = portfolioId ?: currentPortfolioId() ?: return
+    ): Boolean {
+        val targetPortfolioId = portfolioId ?: currentPortfolioId() ?: return false
         val fiatCurrency = currency ?: settings.currency.first()
-        ledgerStore.saveTransaction(
+        // whether it was saved: Add to Portfolio's sheet never looks done when it isn't (iOS 1c54aa68, audit 2026-12-10-7)
+        val saved = ledgerStore.saveTransaction(
             PortfolioTransactionEntity(
                 id = UUID.randomUUID().toString(),
                 walletAddress = walletManager.getAddress(),
@@ -198,7 +205,8 @@ class PortfolioRepository @Inject constructor(
         )
         // added unpriced (a swap for a coin that isn't money): priced by its date now (iOS
         // e0ecf6ec `confirmAddToPortfolio` starts the backfill)
-        if (isPricePending(notes)) startPriceBackfillIfNeeded(walletManager.getAddress())
+        if (saved && isPricePending(notes)) startPriceBackfillIfNeeded(walletManager.getAddress())
+        return saved
     }
 
     /**
@@ -289,6 +297,16 @@ class PortfolioRepository @Inject constructor(
      * next open even when every fetch in a session is throttled.
      */
     suspend fun getCurrentPriceUsd(currency: String = "usd"): PriceWithChange? {
+        getCoinGeckoCurrentPrice(currency)?.let { return it }
+        // Gate.io's spot ticker when CoinGecko doesn't answer, so a throttled CoinGecko doesn't leave an old price up
+        // (iOS 1c54aa68 `CoinGeckoService.getCurrentPrice`, audit 2026-12-10-5 M8)
+        val gate = com.kachat.app.services.GateSpotPrice.currentPrice(currency) ?: return null
+        val result = PriceWithChange(gate.price, gate.change24h)
+        persistCurrentPrice(result, currency)
+        return result
+    }
+
+    private suspend fun getCoinGeckoCurrentPrice(currency: String): PriceWithChange? {
         repeat(2) { attempt ->
             try {
                 val kaspa = coinGeckoApi.getSimplePrice(vsCurrencies = currency).kaspa

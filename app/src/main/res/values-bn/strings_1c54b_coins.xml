@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_coins_import_failed">ইম্পোর্ট ব্যর্থ হয়েছে</string>
+    <string name="a1c54b_coins_invalid_kpub">এটি একটি বৈধ Kaspa এক্সটেন্ডেড পাবলিক কী (kpub) বলে মনে হচ্ছে না।</string>
+</resources>

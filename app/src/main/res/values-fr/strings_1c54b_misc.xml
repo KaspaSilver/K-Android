@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Configurez un verrouillage d\'écran sur ce téléphone (Paramètres &gt; Sécurité) pour vous connecter avec la Biométrie pour la connexion au compte, ou désactivez-la dans Réglages de l\'app &gt; Sécurité.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">Vous ne rejoindrez pas ce groupe. Votre réponse part sous forme d\'une petite transaction chiffrée.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">Placements n\'a pas pu lire ses entrées enregistrées, votre modification n\'est donc pas encore enregistrée. Déverrouillez votre téléphone et réessayez.</string>
+</resources>

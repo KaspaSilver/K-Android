@@ -120,6 +120,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -199,10 +201,18 @@ internal fun MultisigWalletScreen(
     // the Hub it doesn't listen at all; showing again loads.
     val hubHidden = LocalHubSectionHidden.current
     LaunchedEffect(walletId, hubHidden) {
-        if (!hubHidden) viewModel.ownAddressActivity.collectLatest {
-            delay(2_000)
-            load()
-        }
+        // only coins on this wallet's addresses (iOS 1c54aa68, audit 2026-12-10-2 M7); the unfiltered
+        // `.ownAddressActivity` event always, through the same wait (iOS MultisigViews)
+        if (!hubHidden) kotlinx.coroutines.flow.merge(
+            viewModel.ownAddressActivity
+                .filter { posted -> com.kachat.app.util.CoinActivityFilter.concernsMultisigWallet(posted, walletId) { manager.walletWatching(it)?.id } }
+                .map { },
+            viewModel.ownAddressActivityUnfiltered,
+        )
+            .collectLatest {
+                delay(2_000)
+                load()
+            }
     }
     LaunchedEffect(wallet, sompi, reads) {
         if (wallet == null) return@LaunchedEffect

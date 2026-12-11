@@ -218,8 +218,6 @@
     <string name="website">Веб-сайт</string>
     <string name="language">Язык</string>
     <string name="system_default">Как в системе</string>
-    <string name="welcome_to_kachat">Добро пожаловать в K</string>
-    <string name="lets_walk_through_the_basics_so">Давайте пройдёмся по основам, чтобы вы были готовы отправить своё первое сообщение.</string>
     <string name="how_kachat_uses_kaspa">Как K использует Kaspa</string>
     <string name="finish">Готово</string>
     <string name="choose_your_language">Выберите язык</string>
@@ -839,9 +837,6 @@
     <string name="welcome_chatting_address_phone_number">Считайте его своим номером телефона в K.</string>
     <string name="welcome_how_people_reach_you">Как с вами связаться</string>
     <string name="welcome_how_people_reach_you_caption">Поделитесь этим адресом, и вам смогут писать. Прочитать присланное можете только вы.</string>
-    <string name="welcome_paying_for_messages">Оплата сообщений</string>
-    <string name="welcome_paying_for_messages_caption">Каждое сообщение списывает с этого адреса крошечную сумму Kaspa. 1 Kaspa хватает примерно на 500 сообщений.</string>
-    <string name="welcome_what_others_can_see">Что видят другие</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">Сделайте резервную копию аккаунта, чтобы не потерять средства</string>
@@ -1197,7 +1192,6 @@
     <string name="the_active_account_changed_switch_back_to">Активный аккаунт изменился. Вернитесь на тот аккаунт и попробуйте ещё раз.</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud отклонил имя пользователя или пароль приложения.</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud прислал пустой файл.</string>
-    <string name="that_file_is_too_large_to_import">Этот файл слишком большой для импорта.</string>
     <string name="selected_utxos_are_no_longer_available_please">Выбранные UTXO больше недоступны - выберите заново</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">Это награды за майнинг (coinbase), которые ещё не созрели. Каждую из них можно потратить вскоре (примерно через 1–2 минуты) после добычи — попробуйте ещё раз чуть позже.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">Это награды за майнинг (coinbase), которые ещё не созрели. Каждую из них можно потратить вскоре (примерно через 1–2 минуты) после добычи - попробуйте ещё раз чуть позже.</string>
@@ -1346,7 +1340,6 @@
     <string name="cache_frees_your_messages_are_not_touched">Освободит %1$s. Ваши сообщения, контакты и ключи не затрагиваются.</string>
     <string name="open_in_kachat">Открыть в K</string>
     <string name="opens_it_right_here_in_the_app">Открывает прямо здесь, в приложении.</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">Не удалось загрузить в Nextcloud — отправляем через блокчейн</string>
     <string name="standard_kaspa_wallet">Стандартный кошелёк Kaspa</string>
     <string name="has_history">Есть история</string>
     <string name="see_every_wallet_type">Показать все типы кошельков</string>

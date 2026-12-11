@@ -196,10 +196,18 @@ class GroupSecretStore @Inject constructor(
     private val invitesType = object : TypeToken<List<PendingGroupInvite>>() {}.type
 
     @Synchronized
-    fun loadInvites(walletAddress: String): List<PendingGroupInvite> {
+    fun loadInvites(walletAddress: String): List<PendingGroupInvite> = readInvites(walletAddress) ?: emptyList()
+
+    /** The saved invites; null when what's saved can't be read (iOS 1c54aa68, audit 2026-12-10-4 M1):
+     *  then nothing is written over it. */
+    private fun readInvites(walletAddress: String): List<PendingGroupInvite>? {
         val json = sharedPrefs.getString(invitesKey(walletAddress), null) ?: return emptyList()
         val decoded = try { gson.fromJson<List<PendingGroupInvite>>(json, invitesType) } catch (e: Exception) { null }
-        val held = decoded.orEmpty().filter { it.roots.isNotEmpty() }
+            ?: run {
+                android.util.Log.w("GroupSecretStore", "Saved group invites couldn't be read: left as they are")
+                return null
+            }
+        val held = decoded.filter { it.roots.isNotEmpty() }
         // Audit 2026-12-05 M4: a store grown before the limits is cut back to them and written
         // back, so it heals on the next read. Joined groups' bags are never touched here.
         val trimmed = runCatching { GroupInviteLimits.trim(held) }.getOrDefault(held)
@@ -207,11 +215,18 @@ class GroupSecretStore @Inject constructor(
         return trimmed
     }
 
-    /** Read-change-write as one step: the live scan, catch-up and a push all reach this at once. */
+    /** Read-change-write as one step: the live scan, catch-up and a push all reach this at once.
+     *  Nothing is written when nothing changed (the same root read again, iOS 1c54aa68 audit
+     *  2026-12-10-3 R1), nor over saved invites that couldn't be read (audit 2026-12-10-4 M1).
+     *  True when it wrote. */
     @Synchronized
-    fun updateInvites(walletAddress: String, change: (List<PendingGroupInvite>) -> List<PendingGroupInvite>) {
-        val changed = change(loadInvites(walletAddress))
-        saveInvites(walletAddress, runCatching { GroupInviteLimits.trim(changed) }.getOrDefault(changed))
+    fun updateInvites(walletAddress: String, change: (List<PendingGroupInvite>) -> List<PendingGroupInvite>): Boolean {
+        val current = readInvites(walletAddress) ?: return false
+        val changed = change(current)
+        val next = runCatching { GroupInviteLimits.trim(changed) }.getOrDefault(changed)
+        if (next == current) return false
+        saveInvites(walletAddress, next)
+        return true
     }
 
     private fun saveInvites(walletAddress: String, next: List<PendingGroupInvite>) {
@@ -313,10 +328,37 @@ class GroupSecretStore @Inject constructor(
         sharedPrefs.edit().putString(signedRootOutboxKey(walletAddress), gson.toJson(updated)).apply()
     }
 
+    // Admin only. Group id -> members a membership change still owes the group's current key (iOS
+    // 1c54aa68 `groupRootOwed`, audit 2026-12-10-5 M5): written before the first delivery, each
+    // member taken off as theirs goes.
+    private fun rootOwedKey(walletAddress: String) = "group_root_owed_$walletAddress"
+
+    @Synchronized
+    fun loadRootOwed(walletAddress: String): Map<String, List<String>> {
+        val json = sharedPrefs.getString(rootOwedKey(walletAddress), null) ?: return emptyMap()
+        return try { gson.fromJson<Map<String, List<String>>>(json, signedRootOutboxType) ?: emptyMap() } catch (e: Exception) { emptyMap() }
+    }
+
+    /** An empty [owed] removes the group's entry. True when it changed anything. */
+    @Synchronized
+    fun setRootOwed(walletAddress: String, groupId: String, owed: List<String>): Boolean {
+        val all = loadRootOwed(walletAddress)
+        if (owed.isEmpty() && groupId !in all) return false
+        if (all[groupId] == owed) return false
+        val updated = if (owed.isEmpty()) all - groupId else all + (groupId to owed)
+        if (updated.isEmpty()) {
+            sharedPrefs.edit().remove(rootOwedKey(walletAddress)).apply()
+        } else {
+            sharedPrefs.edit().putString(rootOwedKey(walletAddress), gson.toJson(updated)).apply()
+        }
+        return true
+    }
+
     /** Everything above, for wiping an account's group data. */
     @Synchronized
     fun clearInviteData(walletAddress: String) {
         sharedPrefs.edit()
+            .remove(rootOwedKey(walletAddress))
             .remove(invitesKey(walletAddress))
             .remove(inviteAnswersKey(walletAddress))
             .remove(memberStatusesKey(walletAddress))

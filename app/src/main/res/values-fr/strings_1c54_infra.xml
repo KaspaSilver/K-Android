@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">Utilisez wss://. Les connexions non chiffrées ne sont autorisées que sur votre propre réseau.</string>
+    <string name="a1c54_infra_pinned_node">Nœud épinglé</string>
+    <string name="a1c54_infra_not_used">Non utilisé</string>
+    <string name="a1c54_infra_pinned_unusable">K n\'a pas pu utiliser le nœud épinglé %1$s et cherche donc des nœuds par lui-même. Choisissez à nouveau un nœud dans Réglages de connexion.</string>
+    <string name="a1c54_infra_push_notifications">Notifications push</string>
+    <string name="a1c54_infra_push_registered">Enregistré</string>
+    <string name="a1c54_infra_push_failing">En échec</string>
+    <string name="a1c54_infra_push_not_registered">Non enregistré</string>
+    <string name="a1c54_infra_retry">Réessayer</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud n\'accepte plus le mot de passe d\'application de K, la synchronisation automatique est donc arrêtée. Déconnectez-vous, puis reconnectez-vous avec un nouveau mot de passe d\'application.</string>
+    <string name="a1c54_infra_nc_checking">Vérification…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">Impossible de vérifier la présence d\'une sauvegarde : %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">Votre serveur Nextcloud n\'autorise pas les liens publics, le fichier ne peut donc pas être partagé dans une discussion. Demandez à son administrateur d\'activer le partage par lien.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">Votre stockage Nextcloud est plein. Libérez de l\'espace et réessayez.</string>
+</resources>

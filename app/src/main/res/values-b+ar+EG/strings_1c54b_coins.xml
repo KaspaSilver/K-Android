@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_coins_import_failed">فشل الاستيراد</string>
+    <string name="a1c54b_coins_invalid_kpub">ده مش شكله مفتاح عام موسّع صالح لـ Kaspa (kpub).</string>
+</resources>

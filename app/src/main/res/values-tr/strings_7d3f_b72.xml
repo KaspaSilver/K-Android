@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
 <resources>
-    <string name="a7db72_changed_your_mind">Fikrini mi değiştirdin? Ondan önce Kaspa Hub &gt; Covenants içinde iptal et. Sonrasında K açıkken gönderir ve sana hatırlatır.</string>
-    <string name="a7db72_not_started_on_this_phone">%1$s beklemede, alıcı: %2$s. Bu telefonda başlatılmadı. Sen değil misin? Kaspa Hub &gt; Covenants içinde iptal et.</string>
-    <string name="a7db72_waits_first">Önce %1$s bekler. Çıkana kadar Kaspa Hub &gt; Covenants içinde iptal edebilirsin.</string>
+    <string name="a7db72_changed_your_mind">Fikrini mi değiştirdin? Ondan önce Cüzdan &gt; Covenants içinde iptal et. Sonrasında K açıkken gönderir ve sana hatırlatır.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s beklemede, alıcı: %2$s. Bu telefonda başlatılmadı. Sen değil misin? Cüzdan &gt; Covenants içinde iptal et.</string>
+    <string name="a7db72_waits_first">Önce %1$s bekler. Çıkana kadar Cüzdan &gt; Covenants içinde iptal edebilirsin.</string>
     <string name="a7db72_room_name_reserved">Bu ad K\'nin kendisine ait. Başka bir ad seç.</string>
     <string name="a7db72_room_name_rules">Oda adları 1-%1$d karakterdir; boşluk veya : / ? # @ &lt; &gt; gibi simgeler içermez.</string>
 </resources>

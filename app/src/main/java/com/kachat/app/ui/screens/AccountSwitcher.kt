@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -273,6 +275,8 @@ fun AccountMenu(slide: HubMenuSlide, isPresented: Boolean, onDismiss: () -> Unit
                 title = context.getString(R.string.unlock_to_sign_in_to, account.name.trim().ifEmpty { fallbackName }),
                 onSuccess = { walletViewModel.switchToSavedAccount(account.address) },
                 onFailure = {},
+                // the no-screen-lock dialog worded for signing in, as the sign-in screen's (iOS 1c54aa68, audit 2026-12-10-3 L14)
+                screenLockMessage = context.getString(R.string.a1c54b_misc_sign_in_screen_lock_message),
             )
         } else {
             walletViewModel.switchToSavedAccount(account.address)
@@ -374,39 +378,26 @@ fun AccountMenu(slide: HubMenuSlide, isPresented: Boolean, onDismiss: () -> Unit
         }
     }
 
-    if (keysMissing) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { keysMissing = false },
-            title = { Text(stringResource(R.string.recovery_phrase_needed), color = colors.textPrimary) },
-            text = { Text(stringResource(R.string.recovery_phrase_needed_message), color = colors.textPrimary) },
-            confirmButton = {
-                TextButton(onClick = { keysMissing = false }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
-                }
-            },
-        )
-    }
-
-    if (confirmAddAnother) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { confirmAddAnother = false },
-            title = { Text(stringResource(R.string.add_another_account_confirm_title), color = colors.textPrimary) },
-            text = { Text(stringResource(R.string.add_another_account_confirm_message), color = colors.textPrimary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmAddAnother = false
-                    walletViewModel.logout()
-                }) {
-                    Text(stringResource(R.string.log_out), color = KaspaTeal)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmAddAnother = false }) {
-                    Text(stringResource(R.string.cancel), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
-                }
-            },
-        )
-    }
+    // the app's panels, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelNotice(
+        stringResource(R.string.recovery_phrase_needed),
+        if (keysMissing) stringResource(R.string.recovery_phrase_needed_message) else null,
+    ) { keysMissing = false }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (confirmAddAnother) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.add_another_account_confirm_title),
+            stringResource(R.string.add_another_account_confirm_message),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.log_out), Icons.AutoMirrored.Outlined.Logout,
+            ) { walletViewModel.logout() },
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true,
+            ),
+        ),
+        onDone = { confirmAddAnother = false },
+    )
 }
 
 /** One choice of [AccountMenu], lit while a finger slides over it. */

@@ -216,6 +216,114 @@ object VoiceNoteCodec {
         return DecodedNote(output, totalSamples * 1000L / SAMPLE_RATE, decodedParts)
     }
 
+    /**
+     * The first [VoiceNotePolicy.Path.partSeconds] of a recording made "via Nextcloud" (one WebM-Opus
+     * file, as captured) as one on-chain part: what "Send the first 0:14 on chain" sends after a
+     * failed upload (iOS 1c54aa68, audit 2026-12-10-5 M10). Heavy: call it off the main thread.
+     * Throws when it can't be read or encoded.
+     */
+    fun firstOnChainPart(webm: ByteArray, path: VoiceNotePolicy.Path): ByteArray {
+        val parsed = WebMOpusReader.parse(webm) ?: throw IllegalStateException("Recording failed. Please try again.")
+        val wanted = (path.partSeconds * SAMPLE_RATE).toInt() + parsed.preSkip + SAMPLE_RATE / 2
+        // only the packets the part needs are decoded, not the whole 5:00
+        var held = 0
+        val packets = parsed.packets.takeWhile { packet ->
+            (held < wanted).also { held += OpusPackets.packetSamples(packet) ?: FRAME_20_MS }
+        }
+        val pcm = decodePart(WebMOpusReader.Parsed(parsed.opusHead, packets, null), (path.partSeconds * SAMPLE_RATE).toInt() + parsed.preSkip)
+            ?: throw IllegalStateException("Recording failed. Please try again.")
+        return encodeParts(pcm, path, maxParts = 1).first()
+    }
+
+    /**
+     * "Send the first 0:14 on chain" for a "via Nextcloud" note's file: the full-length original (a WAV, iOS's
+     * pre-encode CAF, [writeWav]) encoded as one part, as iOS encodes its fallback from the original; or, from a
+     * phone that recorded the note as WebM, [firstOnChainPart] of that. Heavy: call it off the main thread.
+     */
+    fun firstOnChainPart(file: File, path: VoiceNotePolicy.Path): ByteArray {
+        if (!isWav(file)) return firstOnChainPart(file.readBytes(), path)
+        // the part, and the look-ahead its encoder is fed from past it
+        val wanted = (path.partSeconds * SAMPLE_RATE).toInt() + SAMPLE_RATE / 2
+        val pcm = readWav(file, wanted) ?: throw IllegalStateException("Recording failed. Please try again.")
+        return encodeParts(pcm, path, maxParts = 1).first()
+    }
+
+    /** [samples] (48 kHz mono) as a 16-bit WAV at [output]: a "via Nextcloud" note's full-length original. */
+    fun writeWav(samples: ShortArray, output: File) {
+        java.io.BufferedOutputStream(java.io.FileOutputStream(output), 1 shl 16).use { out ->
+            out.write(wavHeader(samples.size.toLong()))
+            val chunk = ByteBuffer.allocate(8192 * 2).order(ByteOrder.LITTLE_ENDIAN)
+            var at = 0
+            while (at < samples.size) {
+                val n = minOf(8192, samples.size - at)
+                chunk.clear()
+                chunk.asShortBuffer().put(samples, at, n)
+                out.write(chunk.array(), 0, n * 2)
+                at += n
+            }
+        }
+    }
+
+    /** Whether [file] starts as a RIFF/WAVE file. */
+    fun isWav(file: File): Boolean = runCatching {
+        java.io.FileInputStream(file).use { input ->
+            val head = ByteArray(12)
+            input.read(head) == 12 && String(head, 0, 4, Charsets.US_ASCII) == "RIFF" && String(head, 8, 4, Charsets.US_ASCII) == "WAVE"
+        }
+    }.getOrDefault(false)
+
+    /** Where a WAV's samples start and how many bytes they are, from its "data" chunk; null when it has none. */
+    fun wavData(file: File): Pair<Long, Long>? = runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            var at = 12L
+            val head = ByteArray(8)
+            while (at + 8 <= raf.length()) {
+                raf.seek(at)
+                raf.readFully(head)
+                val size = ByteBuffer.wrap(head, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFF_FFFFL
+                if (String(head, 0, 4, Charsets.US_ASCII) == "data") {
+                    return@use at + 8 to minOf(size, raf.length() - at - 8)
+                }
+                at += 8 + size + (size and 1)
+            }
+            null
+        }
+    }.getOrNull()
+
+    /** At most [maxSamples] of a WAV's (mono 16-bit) samples. */
+    private fun readWav(file: File, maxSamples: Int): ShortArray? {
+        val (start, bytes) = wavData(file) ?: return null
+        val count = minOf(bytes / 2, maxSamples.toLong()).toInt()
+        if (count <= 0) return null
+        val raw = ByteArray(count * 2)
+        RandomAccessFile(file, "r").use { it.seek(start); it.readFully(raw) }
+        val out = ShortArray(count)
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out)
+        return out
+    }
+
+    /**
+     * A whole WebM-Opus recording (up to [maxSeconds]) as one 16-bit 48 kHz mono WAV at [output], its pre-skip dropped:
+     * iOS's "else the WebM payload is decoded again on the spot", for the .m4a of a note recorded as WebM. Null when it
+     * doesn't decode. Heavy: call it off the main thread.
+     */
+    fun decodeWebMToWav(webm: ByteArray, output: File, maxSeconds: Int = 310): File? {
+        val parsed = WebMOpusReader.parse(webm) ?: return null
+        if (parsed.packets.isEmpty()) return null
+        var mono = decodePart(parsed, maxSeconds * SAMPLE_RATE) ?: return null
+        parsed.durationMs?.let { ms ->
+            val wanted = Math.round(minOf(ms, maxSeconds * 1000.0) / 1000.0 * SAMPLE_RATE).toInt()
+            if (wanted in 1 until mono.size) mono = mono.copyOf(wanted)
+        }
+        return try {
+            writeWav(mono, output)
+            output
+        } catch (e: Exception) {
+            output.delete()
+            null
+        }
+    }
+
     /** One part's packets as mono 48 kHz samples, its pre-skip removed. */
     private fun decodePart(parsed: WebMOpusReader.Parsed, maxSamples: Int): ShortArray? {
         val codec = try {

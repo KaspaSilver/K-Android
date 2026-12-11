@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iPhone 1c54aa68 (shared UI, onboarding, Explorer): the iPhone's words for each. -->
+<resources>
+    <string name="a1c54_ui_words_not_on_phone">12 или 24 слова этого аккаунта недоступны на этом телефоне.</string>
+    <string name="a1c54_ui_couldnt_load_more">Не удалось загрузить ещё</string>
+</resources>

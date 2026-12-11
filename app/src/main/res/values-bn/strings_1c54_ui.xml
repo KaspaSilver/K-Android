@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iPhone 1c54aa68 (shared UI, onboarding, Explorer): the iPhone's words for each. -->
+<resources>
+    <string name="a1c54_ui_words_not_on_phone">এই অ্যাকাউন্টের ১২ বা ২৪টি শব্দ এই ফোনে নেই।</string>
+    <string name="a1c54_ui_couldnt_load_more">আর লোড করা গেল না</string>
+</resources>

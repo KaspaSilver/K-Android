@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">استخدم wss://. لا يُسمح بالاتصالات غير المشفرة إلا على شبكتك الخاصة.</string>
+    <string name="a1c54_infra_pinned_node">العقدة المثبتة</string>
+    <string name="a1c54_infra_not_used">غير مستخدمة</string>
+    <string name="a1c54_infra_pinned_unusable">تعذّر على K استخدام العقدة المثبتة %1$s، لذا يبحث عن العقد بنفسه. اختر عقدة مرة أخرى في إعدادات الاتصال.</string>
+    <string name="a1c54_infra_push_notifications">إشعارات فورية</string>
+    <string name="a1c54_infra_push_registered">مسجل</string>
+    <string name="a1c54_infra_push_failing">يفشل</string>
+    <string name="a1c54_infra_push_not_registered">غير مسجل</string>
+    <string name="a1c54_infra_retry">إعادة المحاولة</string>
+    <string name="a1c54_infra_nc_auth_failed">لم يعد Nextcloud يقبل كلمة مرور التطبيق الخاصة بـ K، لذا توقفت المزامنة التلقائية. افصل الاتصال، ثم اتصل مرة أخرى بكلمة مرور تطبيق جديدة.</string>
+    <string name="a1c54_infra_nc_checking">جارٍ التحقق…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">تعذّر التحقق من وجود نسخة احتياطية: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">خادم Nextcloud لديك لا يسمح بالروابط العامة، لذا لا يمكن مشاركة الملف في محادثة. اطلب من مسؤوله تفعيل المشاركة عبر الرابط.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">مساحة تخزين Nextcloud لديك ممتلئة. أفرغ بعض المساحة هناك وحاول مرة أخرى.</string>
+</resources>

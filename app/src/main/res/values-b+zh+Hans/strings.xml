@@ -218,8 +218,6 @@
     <string name="website">网站</string>
     <string name="language">语言</string>
     <string name="system_default">系统</string>
-    <string name="welcome_to_kachat">欢迎使用 K</string>
-    <string name="lets_walk_through_the_basics_so">让我们了解一下基本知识，以便您准备好发送第一条消息。</string>
     <string name="how_kachat_uses_kaspa">K 如何使用 Kaspa</string>
     <string name="finish">完成</string>
     <string name="choose_your_language">选择您的语言</string>
@@ -839,9 +837,6 @@
     <string name="welcome_chatting_address_phone_number">可以把它看作你在 K 上的电话号码。</string>
     <string name="welcome_how_people_reach_you">别人如何联系你</string>
     <string name="welcome_how_people_reach_you_caption">分享这个地址，别人就能给你发消息。只有你能读取他们发送的内容。</string>
-    <string name="welcome_paying_for_messages">消息费用</string>
-    <string name="welcome_paying_for_messages_caption">每发送一条消息，都会从这个地址扣除极少量 Kaspa。1 Kaspa 大约可发送 500 条消息。</string>
-    <string name="welcome_what_others_can_see">别人能看到什么</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">请备份账户，以免丢失资金</string>
@@ -1197,7 +1192,6 @@
     <string name="the_active_account_changed_switch_back_to">当前账户已更改。请切换回该账户后重试。</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud 拒绝了用户名或应用密码。</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud 发送了一个空文件。</string>
-    <string name="that_file_is_too_large_to_import">该文件太大，无法导入。</string>
     <string name="selected_utxos_are_no_longer_available_please">所选 UTXO 已不可用，请重新选择</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">这些是尚未成熟的挖矿（coinbase）奖励。每笔奖励在挖出后不久（约 1–2 分钟）即可花费，请稍后重试。</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">这些是尚未成熟的挖矿（coinbase）奖励。每笔奖励在挖出后不久（约 1–2 分钟）即可花费，请稍后重试。</string>
@@ -1343,7 +1337,6 @@
     <string name="cache_frees_your_messages_are_not_touched">释放 %1$s。你的消息、联系人和密钥不受影响。</string>
     <string name="open_in_kachat">在 K 中打开</string>
     <string name="opens_it_right_here_in_the_app">直接在应用内打开。</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">Nextcloud 上传失败，改为链上发送</string>
     <string name="standard_kaspa_wallet">标准 Kaspa 钱包</string>
     <string name="has_history">有历史记录</string>
     <string name="see_every_wallet_type">查看所有钱包类型</string>

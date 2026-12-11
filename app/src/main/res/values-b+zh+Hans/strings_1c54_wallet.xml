@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_wallet_swap_mainnet_only">与其他加密货币兑换仅在主网上可用。</string>
+    <string name="a1c54_wallet_price_out_of_date">价格已过时。</string>
+    <string name="a1c54_wallet_price_as_of">截至 %1$s</string>
+</resources>

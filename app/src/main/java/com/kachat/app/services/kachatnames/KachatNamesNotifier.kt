@@ -72,6 +72,20 @@ class KachatNamesNotifier @Inject constructor(
 
     private fun key(wallet: String) = "kachatNamesNotifier.$wallet"
 
+    /** When each wallet's last whole check ended (in memory: a launch checks once; iOS 1c54aa68). */
+    private val lastCheckedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * After a registry refresh: a check when [force] (something may have changed), else only once the last whole check of
+     * this wallet is 20 minutes old. Every foreground read names and offers for every key (iOS 1c54aa68 `checkAfterRefresh`,
+     * audit 2026-12-10-4 M13): the indexer can't say whether anything changed, and the push covers what's urgent.
+     */
+    suspend fun checkAfterRefresh(force: Boolean) {
+        val wallet = actions.myAddress
+        if (!quietCheckDue(force, wallet?.let { lastCheckedAt[it] }, System.currentTimeMillis())) return
+        check()
+    }
+
     suspend fun check(rerunIfBusy: Boolean = false) {
         if (!KachatNamesService.isLaunched) return
         if (actions.myKey == null || actions.myAddress == null || service.manifest.value?.params == null) return
@@ -154,6 +168,7 @@ class KachatNamesNotifier @Inject constructor(
             val edit = prefs.edit().putString(key(wallet), next.encode())
             if (catchingUp) edit.putBoolean(bellKey, true)
             edit.apply()
+            lastCheckedAt[wallet] = System.currentTimeMillis()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -305,6 +320,14 @@ class KachatNamesNotifier @Inject constructor(
         private const val TAG = "KachatNamesNotifier"
         private const val PREFS = "kachat_names_notifier"
         const val SOURCE = "kachat"
+
+        /** How often a registry refresh that found nothing new checks anyway (iOS 1c54aa68 `quietCheckInterval`). */
+        const val QUIET_CHECK_INTERVAL_MS = 20 * 60 * 1000L
+
+        /** Whether a refresh's check runs: when [force], when this wallet hasn't had a whole check since launch
+         *  ([lastAtMs] null), or once that one is 20 minutes old (iOS 1c54aa68, audit 2026-12-10-4 M13). */
+        fun quietCheckDue(force: Boolean, lastAtMs: Long?, nowMs: Long): Boolean =
+            force || lastAtMs == null || nowMs - lastAtMs >= QUIET_CHECK_INTERVAL_MS
 
         /** Offers this person closed themselves (Withdraw, Refund): not news when they disappear.
          *  Filled by [KachatNamesActions.perform]; for this session, as on iOS. */

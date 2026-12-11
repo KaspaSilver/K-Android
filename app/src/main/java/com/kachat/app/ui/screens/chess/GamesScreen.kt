@@ -106,7 +106,8 @@ fun GamesScreen(
             ) {
                 Icon(
                     chessTabIconPainter(),
-                    contentDescription = null, tint = Color.White,
+                    // black on the accent, in Light and Dark (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+                    contentDescription = null, tint = Color.Black,
                     modifier = chessTabIconModifier(30.dp),
                 )
             }
@@ -116,7 +117,7 @@ fun GamesScreen(
                     detail = ArcadeText.detail(game),
                     onClick = { navController.navigate(ArcadeRoutes.home(game)) },
                 ) {
-                    ArcadeGameIcon(game, 26.dp, Color.White)
+                    ArcadeGameIcon(game, 26.dp, Color.Black)
                 }
             }
         }

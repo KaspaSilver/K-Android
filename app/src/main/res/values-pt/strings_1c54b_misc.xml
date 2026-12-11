@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Defina um bloqueio de tela neste telefone (Configurações &gt; Segurança) para entrar com a Biometria para login da conta, ou desative-a em Configurações do app &gt; Segurança.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">Você não vai entrar neste grupo. Sua resposta vai como uma pequena transação criptografada.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">O Portfolio não conseguiu ler as entradas salvas, então sua alteração ainda não foi salva. Desbloqueie o telefone e tente novamente.</string>
+</resources>

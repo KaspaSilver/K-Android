@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K 无法创建发往 ChangeNOW 的请求。</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW 当前请求过多。请一分钟后重试。</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW 暂时不可用。请几分钟后重试。</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW 目前不提供此交易对。请试试其他币种。</string>
+    <string name="a1c54b_swap_cn_amount">此金额超出 ChangeNOW 对此交易对接受的范围。请换个金额试试。</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW 表示此地址对该币种无效。请检查后重试。</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW 目前无法完成此操作。请稍后重试。</string>
+    <string name="a1c54b_swap_cn_last_checked">无法连接 ChangeNOW。上次检查：%1$s。</string>
+    <string name="a1c54b_swap_trestly_bad_address">K 无法从此类地址进行交易。</string>
+    <string name="a1c54b_swap_trestly_held">你上一笔从此地址发起的交易没有得到回应，可能仍会完成。请查看该地址的历史记录。该交易在网络上出现后，或大约 %1$d 分钟后，K 会再次接受此地址的交易。</string>
+    <string name="a1c54b_swap_trestly_declined">你在 K 中拒绝了。没有发送任何内容。</string>
+    <string name="a1c54b_swap_trestly_no_key">K 无法解锁此地址的密钥。</string>
+    <string name="a1c54b_swap_trestly_no_result">Trestly 的资金池代码没有返回结果。</string>
+    <string name="a1c54b_swap_trestly_stopped">Trestly 的资金池代码在说明交易是否已发出之前就停止了。</string>
+    <string name="a1c54b_swap_trestly_refused">Trestly 的资金池无法完成此交易。没有发送任何内容。</string>
+    <string name="a1c54b_swap_quote_timeout">无法获取报价。请重试。</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K 无法检查你的 kUSDT 余额。请稍后再试，或先购买 kUSDT。</string>
+</resources>

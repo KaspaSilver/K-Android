@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K ChangeNOW-এর অনুরোধ তৈরি করতে পারেনি।</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW এখন খুব বেশি অনুরোধ পাচ্ছে। এক মিনিট পরে আবার চেষ্টা করুন।</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW এই মুহূর্তে উপলব্ধ নেই। কয়েক মিনিট পরে আবার চেষ্টা করুন।</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW এখন এই জোড়াটি দেয় না। অন্য কয়েন চেষ্টা করুন।</string>
+    <string name="a1c54b_swap_cn_amount">এই পরিমাণ ChangeNOW এই জোড়ার জন্য যা গ্রহণ করে তার বাইরে। অন্য পরিমাণ চেষ্টা করুন।</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW বলছে এই ঠিকানাটি এই কয়েনের জন্য বৈধ নয়। এটি যাচাই করে আবার চেষ্টা করুন।</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW এখন এটি করতে পারেনি। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="a1c54b_swap_cn_last_checked">ChangeNOW-এ পৌঁছানো যায়নি। শেষ যাচাই: %1$s।</string>
+    <string name="a1c54b_swap_trestly_bad_address">K এই ধরনের ঠিকানা থেকে ট্রেড করতে পারে না।</string>
+    <string name="a1c54b_swap_trestly_held">এই ঠিকানা থেকে আপনার শেষ ট্রেডের কোনো উত্তর আসেনি এবং এটি এখনও সম্পন্ন হতে পারে। ঠিকানার ইতিহাস দেখুন। সেই ট্রেড নেটওয়ার্কে দেখা গেলে, অথবা প্রায় %1$d মিনিট পরে, K আবার এই ঠিকানা থেকে ট্রেড নেবে।</string>
+    <string name="a1c54b_swap_trestly_declined">আপনি K-তে প্রত্যাখ্যান করেছেন। কিছুই পাঠানো হয়নি।</string>
+    <string name="a1c54b_swap_trestly_no_key">K এই ঠিকানার কী আনলক করতে পারেনি।</string>
+    <string name="a1c54b_swap_trestly_no_result">Trestly-এর পুল কোড কোনো ফল দেয়নি।</string>
+    <string name="a1c54b_swap_trestly_stopped">ট্রেড পাঠানো হয়েছে কিনা জানানোর আগেই Trestly-এর পুল কোড থেমে গেছে।</string>
+    <string name="a1c54b_swap_trestly_refused">Trestly-এর পুল এই ট্রেড করতে পারেনি। কিছুই পাঠানো হয়নি।</string>
+    <string name="a1c54b_swap_quote_timeout">দর পাওয়া যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K আপনার kUSDT ব্যালেন্স যাচাই করতে পারেনি। একটু পরে আবার চেষ্টা করুন, বা আগে kUSDT কিনুন।</string>
+</resources>

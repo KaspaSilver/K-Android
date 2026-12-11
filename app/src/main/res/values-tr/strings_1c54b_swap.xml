@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K, ChangeNOW isteğini oluşturamadı.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW şu anda çok fazla istek alıyor. Bir dakika sonra tekrar deneyin.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW şu an kullanılamıyor. Birkaç dakika sonra tekrar deneyin.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW şu anda bu çifti sunmuyor. Başka bir coin deneyin.</string>
+    <string name="a1c54b_swap_cn_amount">Bu tutar, ChangeNOW\'un bu çift için kabul ettiği aralığın dışında. Farklı bir tutar deneyin.</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW bu adresin bu coin için geçerli olmadığını söylüyor. Kontrol edip tekrar deneyin.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW şu anda bunu yapamadı. Birazdan tekrar deneyin.</string>
+    <string name="a1c54b_swap_cn_last_checked">ChangeNOW\'a ulaşılamadı. Son kontrol: %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K bu tür bir adresten işlem yapamaz.</string>
+    <string name="a1c54b_swap_trestly_held">Bu adresten yaptığınız son işlem yanıt almadı ve hâlâ gerçekleşebilir. Adresin geçmişini kontrol edin. K, o işlem ağda göründüğünde veya yaklaşık %1$d dk. sonra bu adresten yeniden işlem kabul eder.</string>
+    <string name="a1c54b_swap_trestly_declined">K\'de reddettiniz. Hiçbir şey gönderilmedi.</string>
+    <string name="a1c54b_swap_trestly_no_key">K bu adresin anahtarının kilidini açamadı.</string>
+    <string name="a1c54b_swap_trestly_no_result">Trestly havuz kodu sonuç vermedi.</string>
+    <string name="a1c54b_swap_trestly_stopped">Trestly havuz kodu, işlemin gidip gitmediğini söylemeden durdu.</string>
+    <string name="a1c54b_swap_trestly_refused">Trestly havuzu bu işlemi yapamadı. Hiçbir şey gönderilmedi.</string>
+    <string name="a1c54b_swap_quote_timeout">Fiyat teklifi alınamadı. Tekrar deneyin.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K kUSDT bakiyenizi kontrol edemedi. Birazdan tekrar deneyin veya önce kUSDT alın.</string>
+</resources>

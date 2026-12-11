@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import androidx.sqlite.db.SimpleSQLiteQuery
+import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -631,6 +632,18 @@ class GroupRepository @Inject constructor(
         return decrypted
     }
 
+    /** The message a reply quotes, as this group's store holds it (iOS 1c54aa68 `loadStoredOriginal`,
+     *  audit 2026-12-10-3 M2): the quote's sender and text come from here, never from the reply's
+     *  envelope. Null when it isn't held: the quote then names nobody. */
+    suspend fun storedOriginal(groupId: String, txId: String): GroupMessage? = withContext(Dispatchers.IO) {
+        if (txId.isEmpty() || txId.startsWith("pending_")) return@withContext null
+        val walletAddress = walletManager.getActiveAccount()?.address ?: return@withContext null
+        val row = database.groupDao().getMessage(txId, walletAddress)?.takeIf { it.groupId == groupId } ?: return@withContext null
+        val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: return@withContext null
+        val groupIdBytes = runCatching { groupId.hexToByteArray() }.getOrNull() ?: return@withContext null
+        decryptCached(row, bag, groupIdBytes)?.withRowState(row)?.takeUnless { GroupMemberStatus.isHiddenEnvelope(it.content) }
+    }
+
     fun getReactions(groupId: String): Flow<List<ReactionEntity>> {
         return walletManager.activeAddressFlow.flatMapLatest { address ->
             if (address == null) flowOf(emptyList())
@@ -751,19 +764,18 @@ class GroupRepository @Inject constructor(
         // Distribute gctl_root to each initial member directly - they must already be a 1:1
         // contact, i.e. their pubkey is resolvable from their address (every member is added
         // this way; there's no invite-link bootstrap path, see class doc). Best effort: one
-        // member's send failing doesn't roll back group creation.
-        for (member in roster) {
-            if (member.isAdmin) continue
-            report?.invoke(member.address, com.kachat.app.models.GroupActionPhase.Started)
-            try {
-                sendRootControlMessage(entity, roster, bag, member.address, privateKey)
-                report?.invoke(member.address, com.kachat.app.models.GroupActionPhase.Finished)
-            } catch (e: Exception) {
-                // Logged by the caller's own try/catch around sendKaspa; swallow here so one
-                // failed member doesn't abort the rest.
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                report?.invoke(member.address, com.kachat.app.models.GroupActionPhase.Failed(e))
+        // member's send failing doesn't roll back group creation. Owed to every member before the
+        // first send, each taken off as theirs goes: a kill midway leaves a trace, sent again on
+        // the next catch-up (iOS 1c54aa68, audit 2026-12-10-5 M5).
+        val invitees = roster.filter { !it.isAdmin }.map { it.address }
+        setRootOwed(walletAddress, entity.groupId, invitees)
+        memberChangesInFlight.add(entity.groupId)
+        try {
+            deliverOwedRoots(walletAddress, entity.groupId, invitees, report) { address ->
+                sendRootControlMessage(entity, roster, bag, address, privateKey)
             }
+        } finally {
+            memberChangesInFlight.remove(entity.groupId)
         }
         // Self-addressed recovery copy so a seedless re-import finds this group. Best-effort;
         // the sync backfill retries if it fails here.
@@ -782,17 +794,146 @@ class GroupRepository @Inject constructor(
     /** Adds a member directly (requires an existing 1:1-resolvable address) - bumps the epoch and redistributes the new root to every member (old + new). */
     suspend fun addMember(contact: ContactEntity, groupId: String, report: com.kachat.app.models.GroupActionReport? = null) {
         val memberXOnlyPub = xOnlyPubKeyOrNull(contact.id) ?: throw IllegalArgumentException("Invalid address")
-        rotateEpoch(groupId, "add", report) { roster ->
-            if (roster.none { it.address == contact.id }) {
-                roster.add(GroupMember(address = contact.id, xOnlyPubKeyHex = memberXOnlyPub.toHexString(), isAdmin = false, displayName = contact.alias))
+        // one membership change per group at a time, adds and removals alike (iOS 1c54aa68, audit 2026-12-10-5 L5)
+        beginMemberChange(groupId)
+        try {
+            rotateEpoch(groupId, "add", report) { roster ->
+                if (roster.none { it.address == contact.id }) {
+                    roster.add(GroupMember(address = contact.id, xOnlyPubKeyHex = memberXOnlyPub.toHexString(), isAdmin = false, displayName = contact.alias))
+                }
             }
+        } finally {
+            memberChangesInFlight.remove(groupId)
         }
     }
 
-    /** Removes a member and rotates the epoch so the removed member can no longer decrypt future messages (the new root is only distributed to remaining members). */
+    /** Removes a member and rotates the epoch so the removed member can no longer decrypt future messages (the new root is only distributed to remaining members).
+     *  One key rotation per group at a time: a call while another change is being sent throws, so
+     *  the screen never says "removed" for one that didn't happen (iOS 1c54aa68, audit 2026-12-10-5 L5). */
     suspend fun removeMember(member: GroupMember, groupId: String) {
-        rotateEpoch(groupId, "remove") { roster ->
-            roster.removeAll { it.address == member.address }
+        beginMemberChange(groupId)
+        try {
+            rotateEpoch(groupId, "remove") { roster ->
+                roster.removeAll { it.address == member.address }
+            }
+        } finally {
+            memberChangesInFlight.remove(groupId)
+        }
+    }
+
+    /** Groups with a membership change (creation's invites, an add, a removal, keys resent) being sent. */
+    private val memberChangesInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Claims the group for one membership change, or throws that another is being sent (iOS 1c54aa68 `beginMemberChange`). */
+    private fun beginMemberChange(groupId: String) {
+        if (!memberChangesInFlight.add(groupId)) {
+            throw IllegalStateException(context.getString(com.kachat.app.R.string.a1c54_groups_change_in_flight))
+        }
+    }
+
+    // ---- Keys owed to members (iOS 1c54aa68 `groupRootOwed`, audit 2026-12-10-5 M5) ----
+
+    /** Bumped when what's owed changes, so Group Info's "Not delivered" reads it again. */
+    private val rootOwedRevision = MutableStateFlow(0)
+    /** "wallet|group|member" -> until when a send with an unknown outcome holds its resend (it may still land). */
+    private val owedRootHoldUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val isResendingOwedRoots = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The members of [groupId] who haven't got its current key yet, for Group Info. */
+    fun undeliveredMembers(groupId: String): Flow<Set<String>> =
+        walletManager.activeAddressFlow.flatMapLatest { address ->
+            if (address == null) flowOf(emptySet())
+            else rootOwedRevision.map { groupSecretStore.loadRootOwed(address)[groupId].orEmpty().toSet() }
+        }
+
+    private fun setRootOwed(walletAddress: String, groupId: String, members: List<String>) {
+        if (groupSecretStore.setRootOwed(walletAddress, groupId, members)) rootOwedRevision.update { it + 1 }
+    }
+
+    private fun rootDelivered(walletAddress: String, groupId: String, member: String) {
+        val owed = groupSecretStore.loadRootOwed(walletAddress)[groupId] ?: return
+        if (member !in owed) return
+        setRootOwed(walletAddress, groupId, owed - member)
+    }
+
+    /**
+     * Sends each owed member their part in turn, taking them off the owed set as theirs goes. Stops
+     * at an error every member would hit ([groupSendHitsEveryMember]), the rest still owed and
+     * reported failed with it. [yields]: a background resend stops for a change the admin starts
+     * meanwhile, and doesn't mark a member served by it (iOS 1c54aa68 `deliverOwedRoots`).
+     */
+    private suspend fun deliverOwedRoots(
+        walletAddress: String, groupId: String, members: List<String>,
+        report: com.kachat.app.models.GroupActionReport?,
+        yields: (() -> Boolean)? = null,
+        send: suspend (String) -> Unit,
+    ): List<Exception> {
+        val errors = ArrayList<Exception>()
+        for ((index, member) in members.withIndex()) {
+            if (yields?.invoke() == true) break
+            report?.invoke(member, com.kachat.app.models.GroupActionPhase.Started)
+            try {
+                send(member)
+                if (yields?.invoke() == true) break
+                rootDelivered(walletAddress, groupId, member)
+                report?.invoke(member, com.kachat.app.models.GroupActionPhase.Finished)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                errors += e
+                report?.invoke(member, com.kachat.app.models.GroupActionPhase.Failed(e))
+                // may still land: not paid for again for a while (iOS audit 2026-12-10-6 R5)
+                if (e is com.kachat.app.services.SendOutcomeUnknownException) {
+                    owedRootHoldUntil["$walletAddress|$groupId|${member.lowercase()}"] = System.currentTimeMillis() + OWED_ROOT_UNKNOWN_HOLD_MS
+                }
+                if (!groupSendHitsEveryMember(e)) continue
+                for (rest in members.drop(index + 1)) {
+                    errors += e
+                    report?.invoke(rest, com.kachat.app.models.GroupActionPhase.Failed(e))
+                }
+                break
+            }
+        }
+        return errors
+    }
+
+    /**
+     * Sends the current key to every member still owed one, on the catch-up. Only while the app is
+     * in front: never from a push wake, these are paid sends. A group with a change being sent is
+     * left to it, and one the admin starts meanwhile stops this (iOS 1c54aa68 `resendOwedRoots`).
+     */
+    private suspend fun resendOwedRoots(walletAddress: String) {
+        if (!notificationHelper.isAppInForeground || !signedInAs(walletAddress)) return
+        val owedAll = groupSecretStore.loadRootOwed(walletAddress)
+        if (owedAll.isEmpty() || !isResendingOwedRoots.compareAndSet(false, true)) return
+        try {
+            val privateKey = try { keyOf(walletAddress) } catch (e: Exception) { return }
+            val now = System.currentTimeMillis()
+            owedRootHoldUntil.entries.removeIf { it.value <= now }
+            for ((groupId, owed) in owedAll) {
+                if (!signedInAs(walletAddress) || !notificationHelper.isAppInForeground) return
+                if (groupId in memberChangesInFlight) continue
+                // not readable yet: kept for the next pass
+                val group = database.groupDao().getGroup(groupId, walletAddress) ?: continue
+                val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: continue
+                if (!group.isAdmin) {
+                    setRootOwed(walletAddress, groupId, emptyList())
+                    continue
+                }
+                // someone removed since then isn't owed anything
+                val roster = membersOf(group)
+                val members = owed.filter { address -> address != walletAddress && roster.any { it.address == address } }
+                setRootOwed(walletAddress, groupId, members)
+                // one whose last send may still land waits out its hold
+                val due = members.filter { owedRootHoldUntil["$walletAddress|$groupId|${it.lowercase()}"] == null }
+                if (due.isEmpty()) continue
+                val errors = deliverOwedRoots(
+                    walletAddress, groupId, due, report = null,
+                    yields = { groupId in memberChangesInFlight || !notificationHelper.isAppInForeground },
+                ) { address -> sendRootControlMessage(group, roster, bag, address, privateKey) }
+                if (errors.lastOrNull()?.let(::groupSendHitsEveryMember) == true) return
+            }
+        } finally {
+            isResendingOwedRoots.set(false)
         }
     }
 
@@ -808,6 +949,8 @@ class GroupRepository @Inject constructor(
         val walletAddress = walletManager.getAddress()
         val entity = database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
         if (!entity.isAdmin) throw IllegalStateException("Only the group admin can rename the group.")
+        // The same name costs N+1 fees for nothing (iOS 1c54aa68, audit 2026-12-10-4 L5).
+        if (newName.trim() == entity.name.trim()) return
         val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: throw IllegalStateException("Missing admin group secrets.")
         val privateKey = walletManager.getPrivateKeyBytes()
         val roster = membersOf(entity)
@@ -843,14 +986,39 @@ class GroupRepository @Inject constructor(
         val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: throw IllegalStateException("Missing admin group secrets.")
         val privateKey = walletManager.getPrivateKeyBytes()
         val roster = membersOf(entity)
-        var failures = 0
-        for (member in roster) {
-            if (member.address == walletAddress) continue
-            try { sendRootControlMessage(entity, roster, bag, member.address, privateKey) } catch (e: Exception) { failures++ }
+        // never beside an add, a removal or a resend of owed keys (iOS 1c54aa68, audit 2026-12-10-5 L5)
+        beginMemberChange(groupId)
+        try {
+            val members = roster.map { it.address }.filter { it != walletAddress }
+            var failures = 0
+            var lastError: Exception? = null
+            for ((index, address) in members.withIndex()) {
+                try {
+                    sendRootControlMessage(entity, roster, bag, address, privateKey)
+                    // one owed the key has it now (audit 2026-12-10-5 M5)
+                    rootDelivered(walletAddress, groupId, address)
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    failures++
+                    lastError = e
+                    // the rest would fail the same way
+                    if (groupSendHitsEveryMember(e)) {
+                        failures += members.size - index - 1
+                        break
+                    }
+                }
+            }
+            // Also re-push the group photo so anyone who missed it catches up. A failure is said, not
+            // dropped (audit 2026-12-10-5 L5).
+            var photoError: Exception? = null
+            if (lastError?.let(::groupSendHitsEveryMember) != true) {
+                entity.photoHex?.let { try { distributeGroupPhoto(entity, roster, it, privateKey) } catch (e: Exception) { photoError = e } }
+            }
+            if (failures > 0) throw IllegalStateException("$failures invite(s) still could not be sent.")
+            photoError?.let { throw it }
+        } finally {
+            memberChangesInFlight.remove(groupId)
         }
-        // Also re-push the group photo so anyone who missed it catches up.
-        entity.photoHex?.let { try { distributeGroupPhoto(entity, roster, it, privateKey) } catch (e: Exception) {} }
-        if (failures > 0) throw IllegalStateException("$failures invite(s) still could not be sent.")
     }
 
     /** Admin: set (photoHex = hex of a compressed JPEG) or clear (photoHex = "") the group photo,
@@ -873,16 +1041,29 @@ class GroupRepository @Inject constructor(
             entity.groupId.hexToByteArray(), photoHex, entity.adminXOnlyPubKeyHex.hexToByteArray(), adminPrivateKey
         )
         val json = GroupCipher.photoPayloadToJson(payload)
+        // Every member is tried; the ones that went stay sent, and any that failed (the self copy
+        // too) throw at the end, so the screen can say so (iOS 1c54aa68, audit 2026-12-10-4 L5).
+        var failed = 0
         for (member in roster) {
             if (member.address == walletAddress) continue
             val recipientXOnlyPub = xOnlyPubKeyOrNull(member.address) ?: continue
             try { sendControlPayload(json, recipientXOnlyPub, adminPrivateKey, walletAddress) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is GroupSendAccountChangedException) return
+                failed++
             }
         }
         // Also send a self-addressed copy so the SAME account's OTHER devices sync the photo change.
         xOnlyPubKeyOrNull(walletAddress)?.let { selfPub ->
-            try { sendControlPayload(json, selfPub, adminPrivateKey, walletAddress) } catch (e: Exception) {}
+            try { sendControlPayload(json, selfPub, adminPrivateKey, walletAddress) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                failed++
+            }
+        }
+        if (failed > 0) {
+            Log.w("GroupRepository", "$failed group photo copies failed for group ${entity.groupId.take(12)}")
+            // its own sentence: it was the photo, not an invite (audit 2026-12-10-5 L5); Resend Invites sends it again
+            throw GroupPhotoNotDeliveredException(failed, context.getString(com.kachat.app.R.string.a1c54_groups_photo_not_delivered, failed))
         }
     }
 
@@ -895,7 +1076,14 @@ class GroupRepository @Inject constructor(
         val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: throw IllegalStateException("Missing admin group secrets.")
         val privateKey = walletManager.getPrivateKeyBytes()
         val roster = membersOf(entity)
-        sendRootControlMessage(entity, roster, bag, address, privateKey)
+        beginMemberChange(groupId)
+        try {
+            sendRootControlMessage(entity, roster, bag, address, privateKey)
+            // one owed the key has it now (iOS 1c54aa68, audit 2026-12-10-5 M5)
+            rootDelivered(walletAddress, groupId, address)
+        } finally {
+            memberChangesInFlight.remove(groupId)
+        }
     }
 
     private suspend fun rotateEpoch(
@@ -956,6 +1144,10 @@ class GroupRepository @Inject constructor(
         // theirs when they receive the rotated root — see completeJoin).
         recordFormerMembers(walletAddress, groupId, previousRoster, roster, lastEpoch = newEpoch - 1, removedAt = 0L)
         emitMembershipSystemMessages(groupId, walletAddress, previousRoster, roster)
+        // The new key is owed to every member before anything is sent, each taken off as theirs
+        // goes; whoever a removal took out isn't owed it (iOS 1c54aa68, audit 2026-12-10-5 M5).
+        val recipients = roster.map { it.address }.filter { it != walletAddress }
+        setRootOwed(walletAddress, groupId, recipients)
 
         // FIRST, before any member delivery: the self-addressed root is how this account's other
         // devices learn what just changed. It used to be sent only by the catch-up backfill,
@@ -963,30 +1155,27 @@ class GroupRepository @Inject constructor(
         // for it to make its own change and overwrite this one.
         try { sendSelfRootControlMessage(updatedEntity, roster, newBag, privateKey) } catch (e: Exception) {}
 
-        var sendFailures = 0
-        for (member in roster) {
-            if (member.address == walletAddress) continue
-            report?.invoke(member.address, com.kachat.app.models.GroupActionPhase.Started)
-            try {
-                sendEpochControlMessage(groupIdBytes, newEpoch, reason, member.address, privateKey, walletAddress)
-                sendRootControlMessage(updatedEntity, roster, newBag, member.address, privateKey)
-                report?.invoke(member.address, com.kachat.app.models.GroupActionPhase.Finished)
-            } catch (e: Exception) {
-                // Best effort, same as createGroup - one member's failed delivery doesn't block the rest.
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                report?.invoke(member.address, com.kachat.app.models.GroupActionPhase.Failed(e))
-                // Another account is signed in now: nothing more goes out for this one (D2).
-                if (e is GroupSendAccountChangedException) throw e
-                sendFailures++
-            }
+        // Best effort, same as createGroup - one member's failed delivery doesn't block the rest,
+        // unless every member's would fail the same way (no node, not enough Kaspa, the account
+        // changed: iOS 1c54aa68 `deliverOwedRoots`). The rest stay owed.
+        val sendErrors = deliverOwedRoots(walletAddress, groupId, recipients, report) { address ->
+            sendEpochControlMessage(groupIdBytes, newEpoch, reason, address, privateKey, walletAddress)
+            sendRootControlMessage(updatedEntity, roster, newBag, address, privateKey)
         }
+        // Another account is signed in now: nothing more goes out for this one (D2).
+        sendErrors.firstOrNull { it is GroupSendAccountChangedException }?.let { throw it }
         // A newly-added member should also receive the current group photo (root doesn't carry it).
-        updatedEntity.photoHex?.let { try { distributeGroupPhoto(updatedEntity, roster, it, privateKey) } catch (e: Exception) {} }
+        // Not when every send just failed the same way; a failure is said, not dropped (audit 2026-12-10-5 L5).
+        var photoError: Exception? = null
+        if (sendErrors.lastOrNull()?.let(::groupSendHitsEveryMember) != true) {
+            updatedEntity.photoHex?.let { try { distributeGroupPhoto(updatedEntity, roster, it, privateKey) } catch (e: Exception) { photoError = e } }
+        }
         // Every member was tried; the ones missed are said, so the add shows as not gone through
         // and "Resend invites to all" can finish it (iOS rotateEpoch).
-        if (sendFailures > 0) {
-            throw IllegalStateException("Epoch rotated, but $sendFailures member(s) may not have received the update yet.")
+        if (sendErrors.isNotEmpty()) {
+            throw IllegalStateException("Epoch rotated, but ${sendErrors.size} member(s) may not have received the update yet.")
         }
+        photoError?.let { throw it }
     }
 
     /**
@@ -999,6 +1188,8 @@ class GroupRepository @Inject constructor(
     suspend fun deleteGroup(groupId: String) {
         val walletAddress = walletManager.getAddress()
         val adminSigningPub = database.groupDao().getGroup(groupId, walletAddress)?.adminXOnlyPubKeyHex?.takeIf { it.isNotEmpty() }
+        // nothing is owed for a group that's gone (iOS 1c54aa68, audit 2026-12-10-5 M5)
+        setRootOwed(walletAddress, groupId, emptyList())
         groupSecretStore.deleteBag(walletAddress, groupId)
         completedGroupTxIds.clear()
         database.groupDao().deleteMessagesForGroup(groupId, walletAddress)
@@ -1793,6 +1984,12 @@ class GroupRepository @Inject constructor(
         owner: String? = null,
         /** Checked against the push ledger: the live pass with push watching every group. */
         judgePush: Boolean = false,
+        /** The live pass's: a row rejected for a missing root or a sender not in the roster, with
+         *  its block time and txId (iOS 1c54aa68 `noteLiveRejection`). */
+        onRejected: ((Long, String) -> Unit)? = null,
+        /** The page this row came in: a plain message is stored with the rest of it in one write (iOS 1c54aa68
+         *  `GroupStore.performBatch`, audit 2026-12-10 M7). Null: stored at once. */
+        batch: GroupPageBatch<GroupBatchRow>? = null,
     ) {
         val walletAddress = owner ?: walletManager.getAddress()
         if (owner != null && !signedInAs(owner)) throw accountChanged()
@@ -1814,7 +2011,11 @@ class GroupRepository @Inject constructor(
             // that catches up late would otherwise lose it (iOS 4f8e14bb).
             if (roster.none { it.address == senderAddress } && !wasMember(senderAddress, walletAddress, group.groupId, parsed.epoch, blockTimestamp)) {
                 refreshRejections?.let { it.senderNotInRoster++ }
-                Log.w("GroupRepository", "Rejected gcomm for group ${group.groupId.take(12)}: sender ${senderAddress.redactedForLog()} not in roster ${roster.map { it.address.redactedForLog() }}")
+                // once per row: one rejected every pass logs once (iOS 1c54aa68, audit 2026-12-10-3 R1)
+                if (liveRejections.firstLog(txId)) {
+                    Log.w("GroupRepository", "Rejected gcomm for group ${group.groupId.take(12)}: sender ${senderAddress.redactedForLog()} not in roster ${roster.map { it.address.redactedForLog() }}")
+                }
+                onRejected?.invoke(blockTimestamp, txId)
                 return
             }
             if (!GroupCipher.deriveSenderId(senderAddress).contentEquals(parsed.senderId)) {
@@ -1832,7 +2033,10 @@ class GroupRepository @Inject constructor(
             val root = groupRootEpochFor(parsed.epoch, bag, groupIdBytes)
             if (root == null) {
                 refreshRejections?.let { it.noRootForEpoch++ }
-                Log.w("GroupRepository", "Rejected gcomm for group ${group.groupId.take(12)}: no root for epoch ${parsed.epoch} (local currentEpoch=${bag.currentEpoch})")
+                onRejected?.invoke(blockTimestamp, txId)
+                if (liveRejections.firstLog(txId)) {
+                    Log.w("GroupRepository", "Rejected gcomm for group ${group.groupId.take(12)}: no root for epoch ${parsed.epoch} (local currentEpoch=${bag.currentEpoch})")
+                }
                 return
             }
             val plaintext = GroupCipher.decryptMessage(parsed.ciphertext, root, groupIdBytes, parsed.epoch, parsed.senderId, parsed.msgId)
@@ -1842,10 +2046,40 @@ class GroupRepository @Inject constructor(
                 return
             }
 
+            // Only a plain message waits for the page's write. An edit, a reaction or a member's answer reads
+            // other rows (its target, a stored original), so what the page holds is written first, as iOS's view
+            // context answers from rows not saved yet.
+            val pageBatch = if (
+                com.kachat.app.util.MessageEdit.parseOrNull(plaintext) != null || MessageReaction.parseOrNull(plaintext) != null ||
+                GroupMemberStatus.parseOrNull(plaintext) != null || GroupMemberStatus.isHiddenEnvelope(plaintext)
+            ) {
+                batch?.flush()
+                null
+            } else {
+                batch
+            }
+
+            // An edit whose message isn't here yet waits for it, unclaimed (iOS 1c54aa68, audit
+            // 2026-12-10-2 L13): claimed and dropped it was lost, since the pass that brings the
+            // message doesn't read the edit again.
+            com.kachat.app.util.MessageEdit.parseOrNull(plaintext)?.let { edit ->
+                if (database.groupDao().getMessage(edit.targetTxId, walletAddress) == null) {
+                    parkedGroupEdits.park(
+                        "$walletAddress|${group.groupId}",
+                        ParkedGroupEdit(
+                            targetTxId = edit.targetTxId, text = edit.text, editTxId = txId, blockTime = blockTimestamp,
+                            senderAddress = senderAddress, senderIdHex = parsed.senderId.toHexString(),
+                            epoch = parsed.epoch, msgIdHex = parsed.msgId.toHexString(),
+                        ),
+                    )
+                    return
+                }
+            }
+
             // Everything above passes for a copy of someone's payload in a new transaction too:
             // the signature doesn't cover the transaction. Each message id counts once, and it's
             // written down here, before any of the branches below acts on it (iOS 4f8e14bb).
-            if (!claimMessageId(walletAddress, group.groupId, parsed.senderId.toHexString(), parsed.epoch, parsed.msgId.toHexString(), txId, blockTimestamp)) {
+            if (!claimMessageId(walletAddress, group.groupId, parsed.senderId.toHexString(), parsed.epoch, parsed.msgId.toHexString(), txId, blockTimestamp, pageBatch)) {
                 Log.i("GroupRepository", "Dropped a replay in group ${group.groupId.take(12)}: tx ${txId.take(12)}")
                 markGroupTxCompleted(walletAddress, txId)
                 return
@@ -1962,89 +2196,175 @@ class GroupRepository @Inject constructor(
             }
 
             val isOutgoing = senderAddress == walletAddress
-            val rowId = database.groupDao().insertMessage(
-                GroupMessageEntity(
-                    txId = txId, walletAddress = walletAddress, groupId = group.groupId, senderAddress = senderAddress,
-                    senderIdHex = parsed.senderId.toHexString(), epoch = parsed.epoch, msgIdHex = parsed.msgId.toHexString(),
-                    contentEncryptedHex = parsed.ciphertext.toHexString(), blockTimestamp = blockTimestamp, isOutgoing = isOutgoing, deliveryStatus = "sent"
-                )
+            val entity = GroupMessageEntity(
+                txId = txId, walletAddress = walletAddress, groupId = group.groupId, senderAddress = senderAddress,
+                senderIdHex = parsed.senderId.toHexString(), epoch = parsed.epoch, msgIdHex = parsed.msgId.toHexString(),
+                contentEncryptedHex = parsed.ciphertext.toHexString(), blockTimestamp = blockTimestamp, isOutgoing = isOutgoing, deliveryStatus = "sent"
             )
-            // Stored now, or already stored: either way this tx never needs handling again.
-            markGroupTxCompleted(walletAddress, txId)
-            // Our own send, back from the chain: a row marked failed after the last run ended, or
-            // still pending, has its delivered copy now.
-            if (isOutgoing) database.groupDao().deletePlaceholders(walletAddress, group.groupId, parsed.msgId.toHexString())
-            // rowId == -1 means insertMessage's IGNORE conflict strategy dropped it as an
-            // already-seen txId (e.g. catch-up re-fetching something the live scan already
-            // processed) - only notify for a genuinely new, incoming (not our own) message.
-            if (rowId != -1L && !isOutgoing) {
-                // Did its push come? (iOS e0ecf6ec `PushKindReliability.groups`)
-                if (judgePush) {
-                    com.kachat.app.services.PushKindReliability.groups.noteFound(txId, blockTimestamp) { notificationHelper.pushArrived(it) }
-                }
-                // Two floors, because they catch different things. The wallet-level baseline
-                // covers history backfilled right after an account import. The per-group one
-                // covers being invited to a group that already has a life: its earlier messages
-                // are decryptable here (completeJoin archives older epochs rather than dropping
-                // them), arrive on an ordinary sync well after the wallet baseline, and would
-                // otherwise fire a banner each. group.createdAt is when THIS device learned about
-                // the group, preserved across roster and epoch updates by upsertGroup's copy(),
-                // so an add or remove cannot re-arm the flood. Two minutes of slack for clock skew
-                // between devices. Matches iOS's floor in maybePostGroupLocalNotification.
-                val backfill = isBackfill(blockTimestamp, walletAddress)
-                if (backfill || blockTimestamp < group.createdAt - 120_000L) {
-                    // History being backfilled: silent - only live traffic notifies. Its read
-                    // state is left alone: marking the group read as of now here wiped the
-                    // unread count of live messages that came in before it (an old message
-                    // turned up by a catch-up or a repair walk). A group never opened on this
-                    // device gets its marker at the account's import moment instead, so the
-                    // history before it doesn't count (iOS `seedImportReadMarker`).
-                    if (backfill) {
-                        database.groupDao().seedGroupReadMarker(group.groupId, walletAddress, settings.liveNotificationBaseline(walletAddress))
+            // What follows the row going in (or not): run at once, or after the page's one write.
+            suspend fun afterStored(inserted: Boolean) {
+                // Stored now, or already stored: either way this tx never needs handling again.
+                markGroupTxCompleted(walletAddress, txId)
+                // The edits that were waiting for it, applied now it's here (iOS 1c54aa68 `applyParkedGroupEdits`).
+                if (inserted) applyParkedGroupEdits(walletAddress, group.groupId, txId, senderAddress, plaintext)
+                // inserted false means insertMessage's IGNORE conflict strategy dropped it as an
+                // already-seen txId (e.g. catch-up re-fetching something the live scan already
+                // processed), or the page's claim went to another transaction (a replay) - only notify
+                // for a genuinely new, incoming (not our own) message.
+                if (inserted && !isOutgoing) {
+                    // Did its push come? (iOS e0ecf6ec `PushKindReliability.groups`)
+                    if (judgePush) {
+                        com.kachat.app.services.PushKindReliability.groups.noteFound(txId, blockTimestamp) { notificationHelper.pushArrived(it) }
                     }
-                    return
-                }
-                // Served after the group was read, under its marker: unread all the same (iOS
-                // 46bde0ad `noteLateUnreadIfNeeded`, audit 2026-12-01-3 C2).
-                noteLateUnreadIfNeeded(walletAddress, group.groupId, txId, blockTimestamp)
-                // A message that @'s you: a row in Profile's bell, whatever the group's
-                // notification setting (iOS d089011f `recordMentionIfAny`).
-                recordMentionIfAny(group, senderAddress, walletAddress, plaintext, txId, blockTimestamp)
-                // Stored for its own account; no banner once another is signed in.
-                if (!signedInAs(walletAddress)) return
-                if (notificationHelper.isViewingGroup(group.groupId)) {
-                    // Already looking at this group's thread right now - keep it marked read
-                    // instead of letting the badge tick up for a message arriving live.
-                    markGroupRead(group.groupId, walletAddress)
-                }
-                // The remote push is the only banner source while push is active, foreground or
-                // background (iOS ChatService.localBannersEnabled): the FCM handler words this one
-                // with readGroupMessagePush. Only a device with no push banners from here - and,
-                // while the app is open, this one too (iOS 428a797b `InAppBanner`): one banner per
-                // message (history caught up returned above).
-                if (notificationHelper.mayBannerLocally(pushState.isActive, blockTimestamp)) {
-                    // A later part of a long voice note or multi-part photo: the note is one
-                    // message, so only its first part to arrive rings (iOS 7c5c22e3).
-                    val partKey = com.kachat.app.util.VoicePartGrouping.partKey(plaintext, "${group.groupId}|${parsed.senderId.toHexString()}")
-                    val laterPart = partKey != null && !notificationHelper.claimPartBanner(partKey, txId)
-                    val bannerText = if (laterPart) null else groupMessageBannerText(group, senderAddress, walletAddress, plaintext)
-                    if (bannerText != null) {
-                        notificationHelper.showGroup(
-                            group.groupId, group.name, bannerText, dedupeTxId = txId,
-                            sender = senderAddress, senderName = groupSenderLabel(senderAddress, walletAddress, group),
-                        )
-                    } else {
-                        // Deliberate silence (muted sender, or mentions-only group and this message
-                        // neither mentions us nor replies to us). Claim the txId anyway so a racing
-                        // FCM push for this same message can't post the banner this path just
-                        // suppressed.
-                        notificationHelper.claimWithoutNotifying(txId)
+                    // Two floors, because they catch different things. The wallet-level baseline
+                    // covers history backfilled right after an account import. The per-group one
+                    // covers being invited to a group that already has a life: its earlier messages
+                    // are decryptable here (completeJoin archives older epochs rather than dropping
+                    // them), arrive on an ordinary sync well after the wallet baseline, and would
+                    // otherwise fire a banner each. group.createdAt is when THIS device learned about
+                    // the group, preserved across roster and epoch updates by upsertGroup's copy(),
+                    // so an add or remove cannot re-arm the flood. Two minutes of slack for clock skew
+                    // between devices. Matches iOS's floor in maybePostGroupLocalNotification.
+                    val backfill = isBackfill(blockTimestamp, walletAddress)
+                    if (backfill || blockTimestamp < group.createdAt - 120_000L) {
+                        // History being backfilled: silent - only live traffic notifies. Its read
+                        // state is left alone: marking the group read as of now here wiped the
+                        // unread count of live messages that came in before it (an old message
+                        // turned up by a catch-up or a repair walk). A group never opened on this
+                        // device gets its marker at the account's import moment instead, so the
+                        // history before it doesn't count (iOS `seedImportReadMarker`).
+                        if (backfill) {
+                            database.groupDao().seedGroupReadMarker(group.groupId, walletAddress, settings.liveNotificationBaseline(walletAddress))
+                        }
+                        return
+                    }
+                    // Served after the group was read, under its marker: unread all the same (iOS
+                    // 46bde0ad `noteLateUnreadIfNeeded`, audit 2026-12-01-3 C2).
+                    noteLateUnreadIfNeeded(walletAddress, group.groupId, txId, blockTimestamp)
+                    // A message that @'s you: a row in Profile's bell, whatever the group's
+                    // notification setting (iOS d089011f `recordMentionIfAny`).
+                    recordMentionIfAny(group, senderAddress, walletAddress, plaintext, txId, blockTimestamp)
+                    // Stored for its own account; no banner once another is signed in.
+                    if (!signedInAs(walletAddress)) return
+                    if (notificationHelper.isViewingGroup(group.groupId)) {
+                        // Already looking at this group's thread right now - keep it marked read
+                        // instead of letting the badge tick up for a message arriving live.
+                        markGroupRead(group.groupId, walletAddress)
+                    }
+                    // The remote push is the only banner source while push is active, foreground or
+                    // background (iOS ChatService.localBannersEnabled): the FCM handler words this one
+                    // with readGroupMessagePush. Only a device with no push banners from here - and,
+                    // while the app is open, this one too (iOS 428a797b `InAppBanner`): one banner per
+                    // message (history caught up returned above).
+                    if (notificationHelper.mayBannerLocally(pushState.isActive, blockTimestamp)) {
+                        // A later part of a long voice note or multi-part photo: the note is one
+                        // message, so only its first part to arrive rings (iOS 7c5c22e3).
+                        val partKey = com.kachat.app.util.VoicePartGrouping.partKey(plaintext, "${group.groupId}|${parsed.senderId.toHexString()}")
+                        val laterPart = partKey != null && !notificationHelper.claimPartBanner(partKey, txId)
+                        val bannerText = if (laterPart) null else groupMessageBannerText(group, senderAddress, walletAddress, plaintext)
+                        if (bannerText != null) {
+                            notificationHelper.showGroup(
+                                group.groupId, group.name, bannerText, dedupeTxId = txId,
+                                sender = senderAddress, senderName = groupSenderLabel(senderAddress, walletAddress, group),
+                            )
+                        } else {
+                            // Deliberate silence (muted sender, or mentions-only group and this message
+                            // neither mentions us nor replies to us). Claim the txId anyway so a racing
+                            // FCM push for this same message can't post the banner this path just
+                            // suppressed.
+                            notificationHelper.claimWithoutNotifying(txId)
+                        }
                     }
                 }
             }
+            if (pageBatch != null) {
+                pageBatch.collect(GroupBatchRow(entity, "$walletAddress|${group.groupId}|${entity.senderIdHex}|${entity.epoch}|${entity.msgIdHex}")) { afterStored(it) }
+                return
+            }
+            val rowId = database.groupDao().insertMessage(entity)
+            // Our own send, back from the chain: a row marked failed after the last run ended, or
+            // still pending, has its delivered copy now.
+            if (isOutgoing) database.groupDao().deletePlaceholders(walletAddress, group.groupId, entity.msgIdHex)
+            afterStored(rowId != -1L)
             return
         }
         Log.w("GroupRepository", "Rejected gcomm: no local group matched blindedGroupId ${parsed.blindedGroupId.toHexString()}")
+    }
+
+    /** A page of incoming group messages, stored in one write at its end (iOS 1c54aa68 `GroupStore.performBatch`,
+     *  audit 2026-12-10 M7). */
+    private fun newGroupPage() = GroupPageBatch<GroupBatchRow>(
+        write = { claims, rows -> writeGroupPage(claims, rows) },
+        onFollowUpError = { Log.w("GroupRepository", "A stored group message's follow-up failed", it) },
+    )
+
+    /** The page's claims, then its rows in one Room transaction that does nothing but write: no settings,
+     *  no notifications, no network inside it. True for each row that went in. */
+    private suspend fun writeGroupPage(claims: List<GroupPageBatch.Claim>, rows: List<GroupBatchRow>): List<Boolean> {
+        val lost = withContext(Dispatchers.IO) {
+            try {
+                val held = groupSeenMessages.claimAll(claims.map { GroupSeenMessageStore.ClaimRow(it.walletAddress, it.messageKey, it.groupId, it.txId, it.blockTime) })
+                GroupPageBatch.lostClaimKeys(claims, held)
+            } catch (e: android.database.SQLException) {
+                // A store that can't be written mustn't cost the page (as claimMessageId).
+                Log.w("GroupRepository", "Seen message id store failed: ${e.message}")
+                emptySet()
+            }
+        }
+        if (rows.isEmpty()) return emptyList()
+        return database.withTransaction {
+            rows.map { row ->
+                if (row.claimKey in lost) {
+                    Log.i("GroupRepository", "Dropped a replay in group ${row.entity.groupId.take(12)}: tx ${row.entity.txId.take(12)}")
+                    return@map false
+                }
+                val inserted = database.groupDao().insertMessage(row.entity) != -1L
+                // Our own send, back from the chain: its unsent placeholders go.
+                if (row.entity.isOutgoing) database.groupDao().deletePlaceholders(row.entity.walletAddress, row.entity.groupId, row.entity.msgIdHex)
+                inserted
+            }
+        }
+    }
+
+    /** Rows the live pass rejected, with when each was first seen (iOS 1c54aa68). */
+    private val liveRejections = GroupLiveRejections()
+    /** Edits that came before their message (iOS 1c54aa68 `groupEditsWaitingForTarget`). In memory. */
+    private val parkedGroupEdits = GroupParkedEdits()
+
+    /** The edits that were waiting for message [txId], applied now it's here: only its sender's,
+     *  each message id once (the same claim as on arrival; iOS 1c54aa68 `applyParkedGroupEdits`). */
+    private suspend fun applyParkedGroupEdits(walletAddress: String, groupId: String, txId: String, senderAddress: String, plaintext: String) {
+        val matched = parkedGroupEdits.take("$walletAddress|$groupId", txId)
+        if (matched.isEmpty() || !com.kachat.app.util.MessageEdit.isEditable(plaintext)) return
+        for (edit in matched) {
+            if (edit.senderAddress != senderAddress) continue
+            if (!claimMessageId(walletAddress, groupId, edit.senderIdHex, edit.epoch, edit.msgIdHex, edit.editTxId, edit.blockTime)) {
+                markGroupTxCompleted(walletAddress, edit.editTxId)
+                continue
+            }
+            val existing = database.messageEditDao().getEdit(edit.targetTxId, walletAddress)
+            if (existing == null || existing.deliveryStatus != "sent" || existing.blockTimestamp <= edit.blockTime || existing.editTxId == edit.editTxId) {
+                database.messageEditDao().upsertEdit(
+                    com.kachat.app.models.MessageEditEntity(
+                        targetTxId = edit.targetTxId, walletAddress = walletAddress, editorAddress = edit.senderAddress,
+                        text = edit.text.take(com.kachat.app.util.MessageEdit.MAX_LENGTH), editTxId = edit.editTxId,
+                        blockTimestamp = edit.blockTime, groupId = groupId
+                    )
+                )
+            }
+            markGroupTxCompleted(walletAddress, edit.editTxId)
+        }
+    }
+
+    /** Whether a group message is a reply to one of [walletAddress]'s own: the stored original says
+     *  so, never the envelope's `replyToSender`, which is the sender's own claim (iOS 1c54aa68
+     *  `isPersonalMessage`, audits 2026-12-10-3 M2 and -5 M4). Not stored here: not a reply to you. */
+    private suspend fun isReplyToMine(plaintext: String, groupId: String, walletAddress: String): Boolean {
+        val replyToId = MessageReply.parseOrNull(plaintext)?.replyToId?.takeIf { it.isNotEmpty() } ?: return false
+        if (replyToId.startsWith("pending_")) return false
+        val original = database.groupDao().getMessage(replyToId, walletAddress) ?: return false
+        if (original.groupId != groupId) return false
+        return original.isOutgoing || original.senderAddress == walletAddress
     }
 
     /**
@@ -2066,7 +2386,8 @@ class GroupRepository @Inject constructor(
         // .kas names since 2026-11-23 (iOS 518fdc8c). Only evaluated when the group is
         // mentions-only (short-circuit).
         val mentionsMe = mentionsOnly && plaintext.contains("@$walletAddress")
-        val isReplyToMe = MessageReply.parseOrNull(plaintext)?.replyToSender == walletAddress
+        // The stored original is yours, not what the envelope claims (iOS 1c54aa68, audit 2026-12-10-5 M4).
+        val isReplyToMe = mentionsOnly && !mentionsMe && isReplyToMine(plaintext, group.groupId, walletAddress)
         // Silent wins over everything else.
         if (silent || isMuted || (mentionsOnly && !mentionsMe && !isReplyToMe)) return null
         // A reply says its own words, a payment request or gift link is a card in the chat, and any
@@ -2343,14 +2664,33 @@ class GroupRepository @Inject constructor(
         val photo = GroupCipher.photoPayloadFromJson(plaintext)
         if (photo != null && photo.type == "gctl_photo") {
             val entity = database.groupDao().getGroup(photo.groupId, walletAddress) ?: return
+            // The signature covers only the group and the photo, so a removed member could replay an
+            // old one in a new transaction: the transaction must come from the admin's key too (iOS
+            // 1c54aa68, audit 2026-12-10-5 L5). A blank sender passes, as for a root.
+            if (!GroupCipher.rootSenderAllowed(senderAddress, entity.adminXOnlyPubKeyHex, com.kachat.app.util.KaspaNetwork.hrp)) {
+                Log.w("GroupRepository", "Refused a photo for ${photo.groupId.take(12)} sent by someone other than its admin")
+                return
+            }
+            // From the block scan that sender is only the first output: the inputs settle it.
+            if (fromBlockScan && !isSelfSent && txId != null) {
+                senderProofScope.launch {
+                    if (networkService.chainHistory.provenSender(txId, senderAddress, walletAddress) != SenderProof.PROVEN) return@launch
+                    if (!signedInAs(walletAddress)) return@launch
+                    ingestRow("gctl", txId) { handleIncomingControlMessage(payloadString, senderAddress, blockTime, txId, owner = walletAddress) }
+                }
+                return
+            }
             if (photo.signingPub == entity.adminXOnlyPubKeyHex && GroupCipher.verifyPhotoPayload(photo)) {
                 // Ignore any photo control strictly older than the last one applied: re-walking
                 // the control stream is a no-op, and can't bring back a line (iOS groupPhotoUpdatedAt).
                 val appliedAtKey = "$walletAddress|${photo.groupId}"
-                if (blockTime != null && blockTime > 0 && blockTime < photoAppliedAtPrefs.getLong(appliedAtKey, 0L)) return
+                val appliedAt = photoAppliedAtPrefs.getLong(appliedAtKey, 0L)
+                if (blockTime != null && blockTime > 0 && blockTime < appliedAt) return
                 val newHex = photo.photo.ifEmpty { null }
                 val changed = entity.photoHex != newHex
-                database.groupDao().upsertGroup(entity.copy(photoHex = newHex))
+                // The same photo at the same time again is a no-op: no rewrite (iOS 1c54aa68, audit 2026-12-10-3 R1).
+                if (!changed && blockTime != null && blockTime > 0 && blockTime == appliedAt) return
+                if (changed) database.groupDao().upsertGroup(entity.copy(photoHex = newHex))
                 if (blockTime != null && blockTime > 0) photoAppliedAtPrefs.edit().putLong(appliedAtKey, blockTime).apply()
                 // iMessage-style line for members (the admin emits its own in setGroupPhoto).
                 if (changed) {
@@ -2476,9 +2816,15 @@ class GroupRepository @Inject constructor(
         val key = PendingGroupInvite.key(payload.groupId, payload.adminSigningPub)
         var isNewInvite = false
         var takenBack = false
-        groupSecretStore.updateInvites(walletAddress) { invites ->
+        val wrote = groupSecretStore.updateInvites(walletAddress) { invites ->
             val existing = invites.firstOrNull { it.id == key }
-            if (existing != null) {
+            if (existing != null && existing.invitedAt >= (blockTime ?: existing.invitedAt) &&
+                existing.roots.any { it.epoch == payload.epoch && it == payload }
+            ) {
+                // The same root read again (every live pass re-reads control) changes nothing, so
+                // it never rewrites the store (iOS 1c54aa68, audit 2026-12-10-3 R1).
+                invites
+            } else if (existing != null) {
                 // Later roots of the same invite, from the same admin: the group's history if you
                 // join. One that leaves you out takes the invite back. A different admin's root for
                 // this id is its own invite, so whoever got here first can't shut the real one out.
@@ -2517,6 +2863,7 @@ class GroupRepository @Inject constructor(
                 invites
             }
         }
+        if (!wrote) return
         inviteStateChanged()
         // Invited again later, it's news again.
         if (takenBack) notificationHelper.forgetGroupInviteAnnouncement(key)
@@ -2537,9 +2884,11 @@ class GroupRepository @Inject constructor(
 
     /** Accept: the group is joined now and its history comes in with the catch-up. The answer goes
      *  on chain, encrypted: to your own devices, and to the group as a status message. */
-    suspend fun acceptGroupInvite(invite: PendingGroupInvite) {
+    suspend fun acceptGroupInvite(invite: PendingGroupInvite, onJoined: (() -> Unit)? = null) {
         val walletAddress = walletManager.getAddress()
         joinGroupInvite(walletAddress, invite)
+        // the group is stored: it can open now, before the answer goes out (iOS 1c54aa68, audit 2026-12-10-4 M7)
+        onJoined?.invoke()
         groupSecretStore.updateInviteAnswers(walletAddress) { answers ->
             answers.copy(
                 accepted = if (invite.id in answers.accepted) answers.accepted else answers.accepted + invite.id,
@@ -2793,6 +3142,9 @@ class GroupRepository @Inject constructor(
         // could carry an older msgCounter back over a send that reserved a newer one.
         var existingBag: GroupBag? = null
         var superseded = false
+        // A root re-delivered unchanged (every live pass re-reads control) writes nothing (iOS
+        // 1c54aa68, audit 2026-12-10-2 M8).
+        var bagUnchanged = false
         groupSecretStore.updateBag(walletAddress, payload.groupId) { previous ->
             existingBag = previous
             // completeJoin checked the epoch against an earlier read; never downgrade on this one.
@@ -2820,13 +3172,18 @@ class GroupRepository @Inject constructor(
                     it.previousRoots.orEmpty()
                 }
             } ?: emptyMap()
-            GroupBag(
+            val next = GroupBag(
                 groupId = payload.groupId, groupSeed = seedToKeep ?: previous?.groupSeed, groupRootEpoch = payload.groupRootEpoch,
                 blindingKey = payload.blindingKey, currentEpoch = payload.epoch, deviceId = deviceId, msgCounter = preservedCounter,
                 selfInviteEpoch = if (seedToKeep != null) payload.epoch else previous?.selfInviteEpoch,
                 previousRoots = carriedRoots.ifEmpty { null },
                 rosterVersion = payload.rosterVersion ?: previous?.rosterVersion,
             )
+            if (previous != null && previous.copy(previousRoots = previous.previousRoots?.ifEmpty { null }) == next) {
+                bagUnchanged = true
+                return@updateBag null
+            }
+            next
         }
         if (superseded) return
 
@@ -2850,6 +3207,14 @@ class GroupRepository @Inject constructor(
         val backfill = isBackfill(blockTime, walletAddress)
         val previousForDiff = existingEntity?.takeIf { existingBag != null }
         val previousRosterForDiff: List<GroupMember>? = previousForDiff?.let(::membersOf)
+        // Nothing changed at all: no save, no system line, no list update (M8). The group keeps
+        // its first createdAt either way (below).
+        if (bagUnchanged && previousForDiff != null && previousRosterForDiff != null && sameGroupAsRoot(
+                previousForDiff.name, previousForDiff.adminAddress, previousForDiff.adminXOnlyPubKeyHex, previousForDiff.currentEpoch,
+                previousForDiff.isAdmin, previousRosterForDiff,
+                payload.name, adminAddress, payload.adminSigningPub, payload.epoch, walletAddress == adminAddress, members,
+            )
+        ) return
 
         val entity = GroupEntity(
             groupId = payload.groupId, walletAddress = walletAddress, name = payload.name, adminAddress = adminAddress,
@@ -2973,9 +3338,12 @@ class GroupRepository @Inject constructor(
         }
         if (groupId != null && !IndexerHealth.isDown.value) {
             val since = System.currentTimeMillis() - PUSH_CATCH_UP_LOOKBACK_MS
-            when (pollLiveGroupTraffic(onlyGroupId = groupId, includeControl = false, cursor = since)) {
-                // Stored, or nothing learned (offline): the foreground catch-up brings it.
-                is LiveGroupPoll.Answered, LiveGroupPoll.Failed -> return
+            when (val poll = pollLiveGroupTraffic(onlyGroupId = groupId, includeControl = false, cursor = since)) {
+                // Stored, or nothing learned (offline): the foreground catch-up brings it. A row
+                // rejected for a missing root or roster entry needs the control the full catch-up
+                // reads first (iOS 1c54aa68, audit 2026-12-10-2 R1).
+                is LiveGroupPoll.Answered -> if (poll.complete) return
+                LiveGroupPoll.Failed -> return
                 LiveGroupPoll.Unsupported -> Unit
             }
         }
@@ -3016,18 +3384,47 @@ class GroupRepository @Inject constructor(
         val since = if (cursor > LIVE_POLL_REWIND_MS) cursor - LIVE_POLL_REWIND_MS else 0L
         val groups = database.groupDao().getGroupsOnce(walletAddress)
             .filter { onlyGroupId == null || it.groupId == onlyGroupId }
-        val blindedIds = buildList {
-            for (group in groups) {
-                val bag = groupSecretStore.loadBag(walletAddress, group.groupId) ?: continue
-                val blindingKey = try { bag.blindingKey.hexToByteArray() } catch (e: Exception) { continue }
-                for (member in membersOf(group)) {
-                    val memberPub = try { member.xOnlyPubKeyHex.hexToByteArray() } catch (e: Exception) { continue }
-                    add(GroupCipher.deriveBlindedGroupId(blindingKey, memberPub).toHexString())
-                }
+        if (groups.isEmpty()) return LiveGroupPoll.Answered(cursor, complete = false)
+        val groupIds = groups.map { it.groupId }.toSet()
+        // The oldest row this pass rejected for a missing root or roster entry (iOS 1c54aa68, audit 2026-12-10-2 R1).
+        var oldestRejected: Long? = null
+        val nowMs = System.currentTimeMillis()
+        val onRejected: (Long, String) -> Unit = { blockTime, txId ->
+            if (liveRejections.holds(txId, nowMs)) {
+                oldestRejected = minOf(oldestRejected ?: blockTime, blockTime)
             }
         }
-        if (blindedIds.isEmpty()) return LiveGroupPoll.Answered(cursor, complete = false)
         return try {
+            // Control first (iOS 1c54aa68, audit 2026-12-10-2 R1): a rekey's root and a new member
+            // have to be in before the messages that follow them, or those are rejected for "no
+            // root" and a new member's lane isn't read at all. Control rows are read from the same
+            // `since` every pass and dedupe on ingest, so they never move the cursor.
+            if (includeControl) {
+                val senders = groups.map { it.adminAddress }.filter { it.isNotEmpty() }.distinct()
+                if (senders.isNotEmpty()) {
+                    val response = api.getGroupControlSince(
+                        GroupControlSinceBody(senders, walletAddress, since, LIVE_POLL_PAGE)
+                    )
+                    for (msg in response.controls.orEmpty()) {
+                        val payloadString = reconstructPayloadString("kchat:1:gctl:", msg.messagePayload) ?: continue
+                        ingestRow("gctl", msg.txId) { handleIncomingControlMessage(payloadString, msg.sender, msg.blockTime, msg.txId, owner = walletAddress) }
+                    }
+                }
+                if (!signedInAs(walletAddress)) return LiveGroupPoll.Failed
+            }
+            // The lanes come from the groups as they are now, after control (a member just added).
+            val blindedIds = buildList {
+                for (group in database.groupDao().getGroupsOnce(walletAddress)) {
+                    if (group.groupId !in groupIds) continue
+                    val bag = groupSecretStore.loadBag(walletAddress, group.groupId) ?: continue
+                    val blindingKey = try { bag.blindingKey.hexToByteArray() } catch (e: Exception) { continue }
+                    for (member in membersOf(group)) {
+                        val memberPub = try { member.xOnlyPubKeyHex.hexToByteArray() } catch (e: Exception) { continue }
+                        add(GroupCipher.deriveBlindedGroupId(blindingKey, memberPub).toHexString())
+                    }
+                }
+            }
+            if (blindedIds.isEmpty()) return LiveGroupPoll.Answered(cursor, complete = false)
             // Messages, in chunks of LIVE_IDS_PER_READ member lanes (the indexer's cap per read)
             // and paged within each chunk: a full page means more may be waiting past it. Every
             // chunk is read each pass and the cursor moves only as far as the chunk that got least
@@ -3042,12 +3439,17 @@ class GroupRepository @Inject constructor(
                         GroupMessagesSinceBody(chunk, page, LIVE_POLL_PAGE)
                     )
                     val rows = response.messages.orEmpty()
+                    // one write for the page (iOS 1c54aa68 `performBatch`, audit 2026-12-10 M7)
+                    val groupPage = newGroupPage()
                     for (msg in rows) {
                         val payloadString = reconstructPayloadString("kchat:1:gcomm:", msg.messagePayload) ?: continue
                         val parsed = GroupCipher.parseGroupMessagePayload(payloadString) ?: continue
-                        ingestRow("gcomm", msg.txId) { handleIncomingGroupMessage(parsed, msg.txId, msg.blockTime, owner = walletAddress, judgePush = judgePushes) }
+                        ingestRow("gcomm", msg.txId) {
+                            handleIncomingGroupMessage(parsed, msg.txId, msg.blockTime, owner = walletAddress, judgePush = judgePushes, onRejected = onRejected, batch = groupPage)
+                        }
                         chunkNewest = maxOf(chunkNewest, msg.blockTime)
                     }
+                    groupPage.flush()
                     val latest = response.latestBlockTime ?: rows.maxOfOrNull { it.blockTime } ?: page
                     chunkNewest = maxOf(chunkNewest, latest)
                     if (rows.size < LIVE_POLL_PAGE || latest <= page) break
@@ -3055,23 +3457,17 @@ class GroupRepository @Inject constructor(
                 }
                 chunkReached += chunkNewest
             }
-            // Control rows are read from the same `since` every pass and dedupe on ingest, so
-            // they don't move the cursor past a message chunk that is behind.
-            if (includeControl) {
-                val senders = groups.map { it.adminAddress }.filter { it.isNotEmpty() }.distinct()
-                val response = api.getGroupControlSince(
-                    GroupControlSinceBody(senders, walletAddress, since, LIVE_POLL_PAGE)
-                )
-                for (msg in response.controls.orEmpty()) {
-                    val payloadString = reconstructPayloadString("kchat:1:gctl:", msg.messagePayload) ?: continue
-                    ingestRow("gctl", msg.txId) { handleIncomingControlMessage(payloadString, msg.sender, msg.blockTime, msg.txId, owner = walletAddress) }
-                }
-            }
             // Read across a switch: its rows weren't applied, so the cursor stays (D1).
             if (!signedInAs(walletAddress)) return LiveGroupPoll.Failed
-            val newest = liveCursorAfterChunks(cursor, chunkReached)
+            // Held just below the oldest row rejected for a missing root or roster entry, so the
+            // next pass reads it again once that has come; such a pass isn't complete (iOS
+            // 1c54aa68, audits 2026-12-10-2 R1 and -3 R1: at most 10 minutes back, and each row
+            // only for its first 2 minutes).
+            val rejected = oldestRejected
+            val newest = liveCursorHeldForRejections(liveCursorAfterChunks(cursor, chunkReached), rejected, nowMs)
+            if (rejected != null) Log.i("GroupRepository", "Live pass held its cursor for rows it couldn't read yet")
             if (onlyGroupId == null) allGroupsCursors[walletAddress] = newest
-            LiveGroupPoll.Answered(newest)
+            LiveGroupPoll.Answered(newest, complete = rejected == null)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: retrofit2.HttpException) {
@@ -3141,6 +3537,11 @@ class GroupRepository @Inject constructor(
         // After the catch-up: an admin's second device must not sign a roster it hasn't updated.
         resendSignedRootsToLegacyGroups(walletAddress)
         if (!signedInAs(walletAddress)) return null
+        // Keys a membership change still owes members, beside the catch-up, not before it (iOS
+        // 1c54aa68, audit 2026-12-10-5 M5).
+        if (groupSecretStore.loadRootOwed(walletAddress).isNotEmpty()) {
+            senderProofScope.launch { resendOwedRoots(walletAddress) }
+        }
 
         // The admin's stream for a group being restored too: with no keys yet, the loop below skips it.
         for (group in restoringKeys) {
@@ -3293,14 +3694,18 @@ class GroupRepository @Inject constructor(
      */
     private suspend fun claimMessageId(
         walletAddress: String, groupId: String, senderIdHex: String, epoch: Long, msgIdHex: String, txId: String, blockTime: Long,
+        /** A page being stored in one write: the claim waits there with its row (iOS 1c54aa68 `performBatch`). */
+        batch: GroupPageBatch<GroupBatchRow>? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         val key = "$groupId|$senderIdHex|$epoch|$msgIdHex"
         try {
+            batch?.claimedTxId(walletAddress, key)?.let { return@withContext it == txId }
             val claimed = groupSeenMessages.claimedTxId(walletAddress, key)
             if (claimed != null) return@withContext claimed == txId
             // Messages stored before this table existed have no entry of their own.
             val stored = storedMessageTxId(walletAddress, groupId, senderIdHex, epoch, msgIdHex)
             if (stored != null && stored != txId) return@withContext false
+            if (batch != null) return@withContext batch.claim(walletAddress, key, groupId, txId, blockTime)
             groupSeenMessages.claim(walletAddress, key, groupId, txId, blockTime)
         } catch (e: android.database.SQLException) {
             // A store that can't be read mustn't cost every incoming message.
@@ -3670,11 +4075,23 @@ class GroupRepository @Inject constructor(
                 return
             }
             cursor = messages.lastOrNull()?.cursor
+            // one write for the page (iOS 1c54aa68 `performBatch`, audit 2026-12-10 M7); left unwritten when the
+            // account changes mid-page, with its claims, so the next run takes it again
+            val groupPage = newGroupPage()
             for (msg in messages) {
                 if (!signedInAs(walletAddress)) return
                 val payloadString = reconstructPayloadString("kchat:1:gcomm:", msg.messagePayload) ?: continue
                 val parsed = GroupCipher.parseGroupMessagePayload(payloadString) ?: continue
-                ingestRow("gcomm", msg.txId) { handleIncomingGroupMessage(parsed, msg.txId, msg.blockTime, owner = walletAddress) }
+                ingestRow("gcomm", msg.txId) { handleIncomingGroupMessage(parsed, msg.txId, msg.blockTime, owner = walletAddress, batch = groupPage) }
+            }
+            try {
+                groupPage.flush()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Not stored: the cursor stays, so the next run reads the page again.
+                Log.w("GroupRepository", "Catch-up page for group ${groupId.take(12)} failed to store", e)
+                return
             }
             // Cursor AFTER the page is ingested, never before. Written first, an interruption
             // between the write and the ingest left the cursor sitting past messages that were
@@ -4026,6 +4443,8 @@ class GroupRepository @Inject constructor(
         withContext(Dispatchers.IO) { groupSeenMessages.forgetWallet(walletAddress) }
         chainCatchUpCursors.keys.removeAll { it.startsWith("$walletAddress|") }
         allGroupsCursors.remove(walletAddress)
+        parkedGroupEdits.forgetWallet(walletAddress)
+        rootOwedRevision.update { it + 1 }
         inviteStateChanged()
         withContext(Dispatchers.IO) { KaChatDatabase.emptyWriteAheadLog(database) }
         // A catch-up already past its account check when this ran can still write one cursor or
@@ -4061,7 +4480,9 @@ internal fun groupWorkStillFor(owner: String, loggedOut: Boolean, active: String
 internal fun controlSendMayRetry(e: Exception): Boolean =
     e !is GroupSendAccountChangedException &&
         e !is com.kachat.app.services.SendOutcomeUnknownException &&
-        e !is kotlinx.coroutines.CancellationException
+        e !is kotlinx.coroutines.CancellationException &&
+        // no node, not enough Kaspa: another try in 1.8 s fails the same way (iOS 1c54aa68, audit 2026-12-10-5 M5)
+        !groupSendHitsEveryMember(e)
 
 /** What a send still pending from a run that ended becomes: Not confirmed, never Failed with a
  *  Retry, since it may have landed (audit 2026-11-27 D6). */

@@ -32,8 +32,10 @@ class GroupAccountSwitchGuardTest {
 
     @Test
     fun `a plain control send failure is tried again`() {
-        assertTrue(controlSendMayRetry(IllegalStateException("Insufficient funds")))
+        assertTrue(controlSendMayRetry(IllegalStateException("UTXO already spent")))
         assertTrue(controlSendMayRetry(java.io.IOException("node unreachable")))
+        // not enough Kaspa or no node: another try fails the same way (iOS 1c54aa68, audit 2026-12-10-5 M5)
+        assertFalse(controlSendMayRetry(IllegalStateException("Insufficient funds")))
     }
 
     @Test

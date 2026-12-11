@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">Nicht zugestellt</string>
+    <string name="a1c54_groups_change_in_flight">Eine andere Änderung an dieser Gruppe wird noch gesendet. Versuche es erneut, sobald sie fertig ist.</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d Mitglied(er) haben das neue Foto nicht erhalten.</string>
+    <string name="a1c54_groups_room_history_failed">Der Verlauf dieses Raums konnte nicht geladen werden.</string>
+    <string name="a1c54_groups_one_member">%1$d Mitglied(er)</string>
+    <string name="a1c54_groups_couldnt_remove">Konnte nicht entfernt werden</string>
+    <string name="a1c54_groups_resend">Erneut senden</string>
+    <string name="a1c54_groups_removing">Wird entfernt…</string>
+</resources>

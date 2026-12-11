@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">প্রেরক যাচাই করা হচ্ছে…</string>
+    <string name="a1c54_chats_sender_not_verified">প্রেরক যাচাই করা হয়নি</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Nextcloud-এ আপলোড ব্যর্থ।</string>
+    <string name="a1c54_chats_retry_upload">আবার আপলোড করুন</string>
+    <string name="a1c54_chats_send_first_on_chain">প্রথম %1$s চেইনে পাঠান</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">এই ছবিটি প্রস্তুত করা যায়নি।</string>
+</resources>

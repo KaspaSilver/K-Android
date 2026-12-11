@@ -111,6 +111,24 @@ object KachatNames {
     const val COMMIT_VALUE: Long = 20_000_000L
     /** Change below this is not worth a UTXO (its storage mass alone would outweigh it). */
     const val MIN_CHANGE: Long = 20_000_000L
+    /** Change under [MIN_CHANGE] is still kept when the transaction's storage mass with it stays within this (the
+     *  standard limit), as the hot wallet's builder decides (iOS 1c54aa68 `maxChangeStorageMass`, audit 2026-12-10-6 MO8). */
+    const val MAX_CHANGE_STORAGE_MASS: Long = 100_000L
+
+    /** A sum of amounts a node or server gave, null when it overflows or one is negative, instead of wrapping (iOS
+     *  1c54aa68 `checkedSum`, audit 2026-12-10 L7). */
+    fun checkedSum(values: Iterable<Long>): Long? {
+        var total = 0L
+        for (value in values) {
+            if (value < 0) return null
+            total = try {
+                Math.addExact(total, value)
+            } catch (_: ArithmeticException) {
+                return null
+            }
+        }
+        return total
+    }
     /** The builders aim for at least this much change. */
     const val TARGET_CHANGE: Long = 100_000_000L
     /** Relay floor after Toccata: 100 sompi per gram of max(compute, normalized transient). */

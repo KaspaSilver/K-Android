@@ -2,6 +2,7 @@ package com.kachat.app.ui.screens.coldstorage
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -254,6 +255,8 @@ internal fun ColdStorageKpubQrView(account: ColdStorageManager.ColdAccount) {
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color.White)
+                // an edge, so the white card shows on Light's white page (iOS 1c54aa68, audit 2026-12-10-6 L10)
+                .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(16.dp))
                 .padding(16.dp)
                 .size(240.dp),
             contentAlignment = Alignment.Center,

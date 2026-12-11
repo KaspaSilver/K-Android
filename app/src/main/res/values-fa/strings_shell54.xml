@@ -4,7 +4,6 @@
     <string name="shell54_usernames">نام‌های کاربری</string>
     <string name="shell54_tipping_footer">آنچه انعام می‌فرستد، روی پست و در گفتگو.</string>
     <string name="shell54_chatting_picker_intro">اگر این کلمات هویت شما را از قبل در نشانی دیگری نگه می‌دارند - یک نام ‎.kachat یا موجودی گفتگوی شارژشده - آن را اینجا انتخاب کنید. فقط نشانی‌هایی که موجودی یا نام دارند نشان داده می‌شوند.</string>
-    <string name="shell54_what_others_can_see_caption">همه می‌توانند این آدرس و موجودی‌اش را در شبکه‌ی Kaspa ببینند، اما نمی‌توانند پیام‌هایتان را بخوانند. فقط برای گفت‌وگو و نام‌های کاربری از آن استفاده کنید.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... یا نام کاربری</string>
     <string name="shell54_looking_up_username">در حال جست‌وجوی نام کاربری...</string>
     <string name="shell54_portfolio_add_address_footer">یک آدرس Kaspa یا نام کاربری مثل @name وارد کنید. هر تراکنش دریافتی در این آدرس خرید و هر تراکنش ارسالی فروش حساب می‌شود، با قیمت تاریخی KAS در همان روز. افزودن دوباره‌ی همین آدرس در آینده فقط تراکنش‌های پیدا‌شده از آخرین ورود را وارد می‌کند.</string>

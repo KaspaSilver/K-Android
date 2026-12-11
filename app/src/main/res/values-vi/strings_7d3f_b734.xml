@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">Không có nút Kaspa nào phản hồi. Hãy thử lại sau giây lát.</string>
-    <string name="a7db734_find_gift_again">Bạn có thể tìm lại trong Kaspa Hub &gt; Covenants &gt; Quà Kaspa.</string>
+    <string name="a7db734_find_gift_again">Bạn có thể tìm lại trong Ví &gt; Covenants &gt; Quà Kaspa.</string>
     <string name="a7db734_sent_you_kaspa_gift">%1$s đã gửi cho bạn một món quà Kaspa.</string>
     <string name="a7db734_referral_link">Liên kết giới thiệu</string>
     <string name="a7db734_your_referral_link">Liên kết giới thiệu của bạn</string>

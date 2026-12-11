@@ -54,6 +54,9 @@ class GroupActionProgress(val headline: String, steps: List<Step>) {
 
     val doneCount: Int get() = steps.count { it.state == State.Done }
     val failedCount: Int get() = steps.count { it.state is State.Failed }
+    /** False only for a creation whose setup step didn't finish: there's no group to resend from
+     *  (iOS 1c54aa68 `groupExists`, audit 2026-12-10-4 L5). */
+    val groupExists: Boolean get() = steps.firstOrNull { it.id == GroupActionStep.SET_UP }?.let { it.state == State.Done } ?: true
     val settledCount: Int get() = steps.count { it.state != State.Waiting && it.state != State.Working }
 
     private fun indexOf(id: String): Int = steps.indexOfFirst { it.id.equals(id, ignoreCase = true) }

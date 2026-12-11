@@ -29,8 +29,15 @@ internal object CovenantStore {
     fun addresses(wallet: String) = "waiting_addresses_${wallet.lowercase()}"
     fun lookUp(wallet: String) = "waiting_lookup_${wallet.lowercase()}"
 
-    fun giftKeys(wallet: String) = listOf(giftsGiven(wallet), giftsOpened(wallet), giftsOver(wallet), giftsLooked(wallet), giftsUnnoted(wallet))
-    fun waitingKeys(wallet: String) = listOf(waits(wallet), holds(wallet), looked(wallet), coins(wallet), current(wallet), lookUp(wallet), addresses(wallet))
+    // with each list's set-aside copy (`<key>_unreadable`, iOS 1c54aa68 `SavedList.setAside`)
+    fun giftKeys(wallet: String) = listOf(
+        giftsGiven(wallet), com.kachat.app.util.SavedJsonList.asideKey(giftsGiven(wallet)), giftsOpened(wallet), giftsOver(wallet),
+        giftsLooked(wallet), giftsUnnoted(wallet),
+    )
+    fun waitingKeys(wallet: String) = listOf(
+        waits(wallet), holds(wallet), com.kachat.app.util.SavedJsonList.asideKey(holds(wallet)), looked(wallet), coins(wallet),
+        current(wallet), lookUp(wallet), addresses(wallet),
+    )
 
     /** New words: no gift or waiting period of theirs to look for (iOS `WalletManager.createWallet`). */
     fun markNew(context: Context, wallet: String) {

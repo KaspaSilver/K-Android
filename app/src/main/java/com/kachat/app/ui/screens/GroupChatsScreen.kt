@@ -143,7 +143,7 @@ internal fun GroupChatRow(
                 )
                 if (convo.unreadCount > 0) {
                     Spacer(Modifier.width(8.dp))
-                    // caption2 bold white on the accent, 6 by 2 padding, a capsule.
+                    // caption2 bold black on the accent, 6 by 2 padding, a capsule.
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 18.dp)
@@ -151,7 +151,8 @@ internal fun GroupChatRow(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(convo.unreadCount.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        // black on the accent (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+                        Text(convo.unreadCount.toString(), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

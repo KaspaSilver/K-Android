@@ -26,6 +26,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -168,15 +171,26 @@ fun ChattingAddressPickerScreen(
                 Spacer(Modifier.height(10.dp))
             }
 
-            if (scan.failed) {
+            if (scan.failed || scan.readFailed) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(R.string.could_not_derive_addresses),
+                    stringResource(if (scan.failed) R.string.could_not_derive_addresses else R.string.a7db734_no_node_answered),
                     color = LocalAppColors.current.danger,
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+                // the first batch too (iOS 1c54aa68, audit 2026-12-10-3 M18)
+                if (!scan.isScanning) {
+                    TextButton(
+                        onClick = { walletViewModel.scanNextChattingAddressBatch() },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Icon(Icons.Default.Refresh, null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.try_again), color = KaspaTeal, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -202,6 +216,8 @@ fun ChattingAddressPickerScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+            } else if (scan.readFailed) {
+                // nothing more until Try Again
             } else if (scan.scannedCount > 0 && !supportsIndexScan) {
                 Text(
                     stringResource(R.string.this_wallet_type_has_a_single_address),
@@ -482,31 +498,20 @@ private fun ChattingAddressDetailScreen(
         }
     }
 
-    if (showConfirmation) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showConfirmation = false },
-            containerColor = LocalAppColors.current.surface,
-            title = {
-                Text(stringResource(R.string.switch_chatting_address_question), color = LocalAppColors.current.textPrimary)
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showConfirmation) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.switch_chatting_address_question),
+            stringResource(R.string.this_seed_already_has_conversations),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.switch_action), Icons.Default.Sync) {
+                performSwitch()
             },
-            text = {
-                Text(stringResource(R.string.this_seed_already_has_conversations), color = LocalAppColors.current.textSecondary)
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showConfirmation = false
-                    performSwitch()
-                }) {
-                    Text(stringResource(R.string.switch_action), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConfirmation = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close) {},
+        ),
+        onDone = { showConfirmation = false },
+    )
 }
 
 // The shared short form: a fixed take(10) is exactly "kaspatest:" on testnet, which showed

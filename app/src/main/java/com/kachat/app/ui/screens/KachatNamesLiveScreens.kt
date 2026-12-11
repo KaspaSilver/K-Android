@@ -353,6 +353,8 @@ fun Context.kachatErrorText(e: Throwable): String {
         is KachatNamesActions.ActionError.NoWallet -> getString(R.string.kn_err_no_wallet_open)
         is KachatNamesActions.ActionError.KeyMismatch -> getString(R.string.kn_err_key_mismatch)
         is KachatNamesActions.ActionError.NoSalt -> getString(R.string.kn_err_no_salt)
+        is KachatNamesActions.ActionError.AlreadyClaiming ->
+            getString(R.string.kn_err_claim_in_progress, com.kachat.app.models.KachatNameLabel.display(e.name))
         is KachatNamesActions.ActionError.InvalidKey -> {
             val what = when (m.removeSuffix(" is not a valid key (not on the secp256k1 curve).")) {
                 "The new owner" -> getString(R.string.kn_the_new_owner)
@@ -613,6 +615,9 @@ class KachatLiveViewModel @Inject constructor(
             ready = false
             upgrading = KachatNamesService.isRegistryUpgrading(e)
             setupError = e
+            // this account's claims still load from disk; they're driven once the registry can be prepared (iOS 1c54aa68,
+            // audit 2026-12-10-5 M3)
+            actions.resume(drive = false)
             // a registry being upgraded stays so until an app update; anything else is retried
             if (!upgrading) scheduleRetry()
             return
@@ -724,7 +729,8 @@ internal fun Modifier.kachatGlass(colors: com.kachat.app.ui.theme.AppColors, rad
     this.iosShadow(radius.dp, Color.Black.copy(alpha = 0.10f), 8.dp, 4.dp)
         .clip(RoundedCornerShape(radius.dp))
         .background(colors.surface)
-        .border(0.8.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(radius.dp))
+        // the theme's hairline (KPalette.hairline), so the edge shows on a white page too (iOS 1c54aa68, audit 2026-12-10-6 UI)
+        .border(0.8.dp, if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f), RoundedCornerShape(radius.dp))
 
 /** "Testnet", on testnet only: mainnet's names are the real ones and need no label (iOS ef6b21e). */
 @Composable
@@ -1330,12 +1336,11 @@ fun KachatTxDoneSheet(done: KachatTxDone, onDismiss: () -> Unit, vm: KachatLiveV
 
     com.kachat.app.ui.theme.IosSheetColors {
         val colors = LocalAppColors.current
-        // Floats on its height detent, as iOS 26's does, settling onto the edges as it grows.
-        var sheetFloat by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+        // Floats on its fitted height, as iOS 26's does.
         ModalBottomSheet(
             scrimColor = com.kachat.app.ui.theme.IosSheetScrim,
-            modifier = Modifier.iosFloatingSheet(sheetFloat),
-            shape = iosFloatingSheetShape(sheetFloat),
+            modifier = Modifier.iosFloatingSheet(),
+            shape = IosFloatingSheetShape,
             tonalElevation = com.kachat.app.ui.theme.IosSheetTonalElevation,
             windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
             onDismissRequest = onDismiss,
@@ -1344,13 +1349,13 @@ fun KachatTxDoneSheet(done: KachatTxDone, onDismiss: () -> Unit, vm: KachatLiveV
             dragHandle = null,
         ) {
             // The sheet runs down behind the navigation bar, as iOS's does behind the home indicator;
-            // its content stays above it. iOS: `.presentationDetents([.height(520), .large])` with
-            // `.presentationDragIndicator(.visible)` - 520 high, pulled up to full height, the
-            // grabber drawn over the content.
+            // its content stays above it. As tall as it is, never a fixed height: taller than the
+            // screen, the rest scrolls (iOS 1c54aa68 `.fittedSheetDetent(estimate: 520)` with 16 more
+            // below, audit 2026-12-10-6 L9), the grabber drawn over the content.
             Column(Modifier.navigationBarsPadding()) {
-                IosSheetDetents(height = 520.dp, largeDetent = true, onFloat = { sheetFloat = it }) {
+                Box(Modifier.fillMaxWidth()) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 36.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.padding(top = 28.dp).height(52.dp), contentAlignment = Alignment.Center) {
@@ -1617,7 +1622,8 @@ fun KachatClaimsButton(vm: KachatLiveViewModel) {
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("${open.size}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 15.sp)
+                    // black on the accent (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+                    Text("${open.size}", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 15.sp)
                 }
             }
         }
@@ -1808,7 +1814,8 @@ fun KachatRegistrationCard(registration: PendingRegistration, vm: KachatLiveView
             PendingRegistration.Stage.TAKEN ->
                 KachatButton(stringResource(R.string.kn_cancel_commit), destructive = true, enabled = !working) { confirmCancel = true }
             PendingRegistration.Stage.FAILED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KachatButton(stringResource(R.string.try_again), prominent = true) { vm.actions.retry(registration) }
+                // not while Cancel Commit or Done runs (iOS 1c54aa68, audit 2026-12-10-4 L5)
+                KachatButton(stringResource(R.string.try_again), prominent = true, enabled = !working) { vm.actions.retry(registration) }
                 if (dismissable) {
                     // never on chain and never able to land: nothing to cancel, so it can go (iOS f5def5c8)
                     KachatButton(stringResource(R.string.done), enabled = !working) {
@@ -1828,21 +1835,17 @@ fun KachatRegistrationCard(registration: PendingRegistration, vm: KachatLiveView
 
     done?.let { KachatTxDoneSheet(it, onDismiss = { done = null }, vm = vm) }
 
-    if (confirmCancel) {
-        IosAlertDialog(
-            onDismissRequest = { confirmCancel = false },
-            title = { Text(stringResource(R.string.kn_cancel_commit_title)) },
-            text = { Text(KaspaUnit.label(stringResource(R.string.kn_cancel_commit_body))) },
-            confirmButton = {
-                TextButton(onClick = { confirmCancel = false; authorizeCancel() }) {
-                    Text(stringResource(R.string.kn_cancel_commit), color = colors.danger, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmCancel = false }) { Text(stringResource(R.string.kn_keep), color = KaspaTeal, fontWeight = FontWeight.SemiBold) }
-            }
-        )
-    }
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-4 L6)
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (confirmCancel) PanelMenu.Question(
+            stringResource(R.string.kn_cancel_commit_title), KaspaUnit.label(stringResource(R.string.kn_cancel_commit_body)),
+        ) else null,
+        choices = listOf(
+            FloatingActionItem(stringResource(R.string.kn_cancel_commit), Icons.AutoMirrored.Filled.Undo, isDestructive = true) { authorizeCancel() },
+            FloatingActionItem(stringResource(R.string.kn_keep), Icons.Filled.Close, startsGroup = true),
+        ),
+        onDone = { confirmCancel = false },
+    )
 }
 
 // MARK: - Hub: pages
@@ -2642,8 +2645,13 @@ fun KachatTxSheet(
     entryQuestion: String? = null,
     /** The entry step's Continue ("Review"). */
     canContinue: Boolean = true,
+    /** Run when the entry step's Review is tapped; the review shows only when it says true (a fresh read the operation
+     *  needs, iOS 1c54aa68 `beforeReview`, audit 2026-12-10-4 M3). */
+    beforeReview: (suspend () -> Boolean)? = null,
     inputs: @Composable ColumnScope.() -> Unit = {},
 ) {
+    val reviewScope = rememberCoroutineScope()
+    var checkingBeforeReview by remember { mutableStateOf(false) }
     val colors = LocalAppColors.current
     val context = LocalContext.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -2898,8 +2906,23 @@ fun KachatTxSheet(
                 SendStepScreen(
                     title = title,
                     onCancel = onClose,
-                    canContinue = canContinue,
-                    onContinue = { go(KachatTxScreen.REVIEW) },
+                    canContinue = canContinue && !checkingBeforeReview,
+                    onContinue = {
+                        val check = beforeReview
+                        if (check == null) {
+                            go(KachatTxScreen.REVIEW)
+                        } else {
+                            checkingBeforeReview = true
+                            reviewScope.launch {
+                                val ready = try {
+                                    check()
+                                } finally {
+                                    checkingBeforeReview = false
+                                }
+                                if (ready) go(KachatTxScreen.REVIEW)
+                            }
+                        }
+                    },
                     onBack = onBack,
                     continueTitle = tr(R.string.kcn_kp_review_e29a7),
                 ) {
@@ -3138,6 +3161,14 @@ fun KachatClaimSheet(target: KachatClaimTarget, onClose: () -> Unit, onStarted: 
                 if (progressId == null) dismiss()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: KachatNamesActions.ActionError.AlreadyClaiming) {
+                // this name's claim is already running: its progress, never a second claim (iOS 1c54aa68, audit
+                // 2026-12-10-5 M1)
+                if (vm.actions.pending.value.any { it.id == e.id }) {
+                    progressId = e.id
+                } else {
+                    startError = context.kachatErrorText(e)
+                }
             } catch (e: Exception) {
                 startError = context.kachatErrorText(e)
             }
@@ -4038,7 +4069,24 @@ fun KachatLiveOfferSheet(
     val fiatAmountState = com.kachat.app.util.rememberKaspaFiatAmountState(onKasTextChange = { amountText = it })
     var days by remember { mutableIntStateOf(3) }
     var virtualDaa by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(Unit) { virtualDaa = runCatching { vm.service.currentVirtualDaaScore() }.getOrNull() }
+    // The last read of the DAA score failed: Review says why, and tapping it reads again (iOS 1c54aa68, audit 2026-12-10-4 M3)
+    var daaReadFailed by remember { mutableStateOf(false) }
+    /** Reads the DAA score; a failed read clears it, so no offer is built from an old one. */
+    suspend fun readVirtualDaa(): Boolean {
+        val score = try {
+            vm.service.currentVirtualDaaScore()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        virtualDaa = score
+        daaReadFailed = score == null
+        return score != null
+    }
+    LaunchedEffect(Unit) { readVirtualDaa() }
+    /** Less than the 10-minute margin left before the name expires: no offer can be made. */
+    val expiresTooSoon = info.expiresAt - KachatNames.nowMs() - 600_000L <= 0
 
     val amount = KaspaUnit.sompiFromUserText(amountText)?.takeIf { it > 0 }
     // `days` from now, but never past the name's expiry (MAINNET.md C1, iOS 0312a3f): with yearly
@@ -4084,8 +4132,17 @@ fun KachatLiveOfferSheet(
             recipient = com.kachat.app.models.KachatNameLabel.display(info.name),
         ),
         entryQuestion = tr(R.string.kcn_kp_how_much_do_you_offer),
-        canContinue = operation != null,
+        // Review reads the score again, so an offer is never built from an old one, and a failed read can be tried
+        // again (iOS 1c54aa68, audit 2026-12-10-4 M3)
+        canContinue = amount != null && !expiresTooSoon,
+        beforeReview = { readVirtualDaa() },
     ) {
+        if (daaReadFailed) {
+            Text(
+                stringResource(R.string.a7dchat2_no_node_answered), color = colors.warning, fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            )
+        }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.kn_refundable_after), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             // the cycle button: time frames are never a row of pills (iOS 7d3fc478, owner 2026-12-08; audit 2026-12-08-4 L29)
@@ -4160,8 +4217,15 @@ fun KachatExtendSheet(info: NameInfo, onClose: () -> Unit, vm: KachatLiveViewMod
         ),
     ) {
         if (available > 1) {
-            KachatInputCard {
-                KachatSegmented((1..available.toInt()).map { yearsText(it, params) }, (years - 1).toInt(), inset = false) { years = (it + 1).toLong() }
+            // the cycle button: time frames are never a segmented row (iOS 1c54aa68, audit 2026-12-10-6 L13)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                com.kachat.app.ui.components.CycleCapsuleButton(
+                    options = (1..available.toInt()).map { it.toLong() },
+                    selection = years,
+                    onSelect = { years = it },
+                    title = { yearsText(it.toInt(), params) },
+                    hint = stringResource(R.string.ex_switches_period),
+                )
             }
         }
     }
@@ -4557,8 +4621,13 @@ fun KachatLiveDomainsTab(
     var openOffer by remember { mutableStateOf<OfferInfo?>(null) }
     var loaded by remember { mutableStateOf(vm == null) }
     val cacheContext = LocalContext.current
+    /** The last read failed and nothing saved was shown: not "no usernames" (iOS 1c54aa68, audit 2026-12-10-3 L13). */
+    var readFailed by remember { mutableStateOf(false) }
+    var shownFromCache by remember { mutableStateOf(false) }
+    /** Retry reads again. */
+    var reads by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(revision, walletAddress) {
+    LaunchedEffect(revision, walletAddress, reads) {
         val key = KachatNamesRegistry.keyOf(walletAddress)
         if (vm == null || key == null) { loaded = true; return@LaunchedEffect }
         // The names this wallet had last time, straight away - they rarely change. The read below
@@ -4569,6 +4638,7 @@ fun KachatLiveDomainsTab(
                 val grace = vm.registry.graceMs
                 names = cached.names.filter { it.status(grace) != Status.LAPSED }
                 myOffers = cached.offers
+                shownFromCache = true
                 loaded = true
             }
         }
@@ -4631,6 +4701,7 @@ fun KachatLiveDomainsTab(
             vm.actions.returnExpiredOffers(myOffers)
             vm.actions.withdrawDeclinedOffers(myOffers)
         }
+        readFailed = own == null && held == null && !shownFromCache
         loaded = true
         // a name that lapses while this is open leaves right then (iOS aa36d2a)
         vm.registry.dropLapsed(names) { names = it }
@@ -4653,7 +4724,7 @@ fun KachatLiveDomainsTab(
     // Your Domains runs on under the dock: the Inscribe button is pinned above it, and without
     // the button the list clears it itself.
     val dockInset = LocalDockInset.current
-    val showsInscribe = loaded && !upgrading
+    val showsInscribe = loaded && !readFailed && !upgrading
     Column(Modifier.fillMaxSize()) {
     Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(pullState.nestedScrollConnection)) {
         Column(
@@ -4674,7 +4745,19 @@ fun KachatLiveDomainsTab(
                     Text(stringResource(R.string.kn_registry_being_upgraded), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
                 }
                 else -> {
-                    if (names.isEmpty()) {
+                    if (names.isEmpty() && readFailed) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(stringResource(R.string.kcn_kp_couldn_t_load_this_address_s_3b10c), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+                            Text(
+                                stringResource(R.string.retry), color = KaspaTeal, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                                modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { reads += 1 },
+                            )
+                        }
+                    } else if (names.isEmpty()) {
                         Column(
                             Modifier.fillMaxWidth().padding(vertical = 40.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -5427,15 +5510,27 @@ fun KachatLiveProfileEditorScreen(
     // there returns to the field you were at - iOS shows the review as a sheet over the editor.
     val formScroll = rememberScrollState()
 
-    LaunchedEffect(Unit) {
+    // The read of the saved profile failed: nothing is known, so nothing may be saved over it; Save stays off until it's
+    // read (iOS 1c54aa68, audit 2026-12-10-3 M5: saving empty fields would replace the real profile).
+    var readFailed by remember { mutableStateOf(false) }
+    var loadAttempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(loadAttempt) {
         val address = vm?.actions?.myAddress
         if (vm == null || address == null) { loaded = true; return@LaunchedEffect }
-        vm.registry.refreshIfStale()
+        readFailed = false
+        runCatching { vm.registry.refreshIfStale() }
         // start from the newest profile, wherever it was saved (another device included; iOS
         // 5d4ce87) - never from an older copy that a save would write over it
-        vm.registry.syncOwnProfile(address)
-        val p = vm.registry.ownProfile(address)?.profile
-            ?: runCatching { vm.registry.identity(address).profile }.getOrNull()
+        runCatching { vm.registry.syncOwnProfile(address) }
+        val p = vm.registry.ownProfile(address)?.profile ?: try {
+            // an answer with no profile is a fresh start; a failed read is not
+            vm.registry.identity(address).profile
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            readFailed = true
+            return@LaunchedEffect
+        }
         if (p != null) {
             avatarIn = KachatSourceInput.stored(p.avatar, SocialSource.Kind.AVATAR)
             bannerIn = KachatSourceInput.stored(p.banner, SocialSource.Kind.BANNER)
@@ -5522,6 +5617,15 @@ fun KachatLiveProfileEditorScreen(
             )
         },
     ) {
+        if (readFailed) {
+            FormSection {
+                Text(
+                    stringResource(R.string.a1c54_cov_couldnt_reach_network), color = colors.textSecondary,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+                FormButtonRow(stringResource(R.string.retry), enabled = true) { loadAttempt += 1 }
+            }
+        }
         // First, and called Username (owner's call, iOS 518fdc8c, 2026-11-23).
         FormSection(header = stringResource(R.string.nc_username)) {
             // The primary name needs the registry: until it launches on this network (mainnet)

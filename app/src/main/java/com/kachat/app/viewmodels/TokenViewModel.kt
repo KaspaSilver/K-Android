@@ -98,7 +98,8 @@ class TokenViewModel @Inject constructor(
     /** Discover (kUSDT Actions, Wallet's pull): [progress] gets (address number checked through,
      *  addresses found so far) on a background thread; answers how many hold some. */
     suspend fun discover(token: WalletToken = WalletToken.KUSDT, progress: (Int, Int) -> Unit = { _, _ -> }): Int =
-        wallet.discoverHoldings(token, progress)
+        // Manage kUSDT's own Discover: every address and 20 past the last (iOS 1c54aa68 `userAsked`)
+        wallet.discoverHoldings(token, userAsked = true, progress = progress)
 
     /** A receive screen drew [address]: the regular poll watches it for a week. */
     fun noteReceiveAddressShown(address: String) = wallet.noteReceiveAddressShown(address)

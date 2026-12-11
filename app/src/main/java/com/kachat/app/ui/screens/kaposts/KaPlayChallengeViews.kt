@@ -224,7 +224,8 @@ fun KaPostBotChallengeCard(challenge: KaPlayBotChallenge, modifier: Modifier = M
                     .background(KaspaTeal)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Text(stringResource(R.string.kpui_challenge), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                // black on the accent reads in both themes (iOS 1c54aa68, audit 2026-12-10-2 L14)
+                Text(stringResource(R.string.kpui_challenge), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -307,7 +308,8 @@ fun KaPostArcadeChallengeCard(
                 .background(KaspaTeal)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Text(stringResource(R.string.kpui_play), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            // black on the accent reads in both themes (iOS 1c54aa68, audit 2026-12-10-2 L14)
+            Text(stringResource(R.string.kpui_play), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }

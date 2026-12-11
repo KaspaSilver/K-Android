@@ -247,8 +247,6 @@
     <string name="website">Website</string>
     <string name="language">Language</string>
     <string name="system_default">System</string>
-    <string name="welcome_to_kachat">Welcome to K</string>
-    <string name="lets_walk_through_the_basics_so">Let\'s walk through the basics so you\'re ready to send your first message.</string>
     <string name="how_kachat_uses_kaspa">How K Uses Kaspa</string>
     <string name="finish">Finish</string>
     <string name="choose_your_language">Choose Your Language</string>
@@ -784,9 +782,6 @@
     <string name="welcome_chatting_address_phone_number">Think of it like your phone number on K.</string>
     <string name="welcome_how_people_reach_you">How People Reach You</string>
     <string name="welcome_how_people_reach_you_caption">Share this address and people can message you. Only you can read what they send.</string>
-    <string name="welcome_paying_for_messages">Paying for Messages</string>
-    <string name="welcome_paying_for_messages_caption">Each message you send takes a tiny amount of Kaspa from this address. 1 Kaspa covers about 500 messages.</string>
-    <string name="welcome_what_others_can_see">What Others Can See</string>
     <!-- .kachat Names guide (claim, how it works, make it yours, keep it) -->
     <!-- .kachat: the bond + registry deposit locked with a name (claim screen, receipt) (iOS b3b62f5) -->
     <!-- Payment notice push (iOS 927322b) -->
@@ -1267,7 +1262,6 @@
     <string name="the_active_account_changed_switch_back_to">The active account changed. Switch back to that account and try again.</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud rejected the username or app password.</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud sent an empty file.</string>
-    <string name="that_file_is_too_large_to_import">That file is too large to import.</string>
     <string name="selected_utxos_are_no_longer_available_please">Selected UTXOs are no longer available - please reselect</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">These are mining (coinbase) rewards that haven\'t matured yet. Each becomes spendable a short time (about 1–2 minutes) after it\'s mined — try again shortly.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">These are mining (coinbase) rewards that haven\'t matured yet. Each becomes spendable a short time (about 1–2 minutes) after it\'s mined - try again shortly.</string>
@@ -1381,7 +1375,6 @@
     <string name="cache_frees_your_messages_are_not_touched">Frees %1$s. Your messages, contacts and keys are not touched.</string>
     <string name="open_in_kachat">Open in K</string>
     <string name="opens_it_right_here_in_the_app">Opens it right here in the app.</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">Nextcloud upload failed — sending on-chain instead</string>
     <string name="standard_kaspa_wallet">Standard Kaspa Wallet</string>
     <string name="has_history">Has history</string>
     <string name="see_every_wallet_type">See Every Wallet Type</string>

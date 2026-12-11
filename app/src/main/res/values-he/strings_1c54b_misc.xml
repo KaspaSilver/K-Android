@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">הגדירו נעילת מסך בטלפון הזה (הגדרות &gt; אבטחה) כדי להיכנס עם ביומטריה עבור כניסה לחשבון, או כבו אותה בהגדרות האפליקציה &gt; אבטחה.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">לא תצטרף לקבוצה הזו. התשובה שלך יוצאת כעסקה קטנה ומוצפנת.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">תיק ההשקעות לא הצליח לקרוא את הרשומות השמורות שלו, ולכן השינוי שלך עדיין לא נשמר. בטל את נעילת הטלפון ונסה שוב.</string>
+</resources>

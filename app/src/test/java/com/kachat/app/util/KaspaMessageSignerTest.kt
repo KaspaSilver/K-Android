@@ -40,18 +40,6 @@ class KaspaMessageSignerTest {
     }
 
     @Test
-    fun `rawUTF8 mode verifies against the raw message bytes directly`() {
-        val privateKey = randomPrivateKey()
-        val pubKey = Schnorr.publicKeyXOnly(privateKey)
-        val message = """{"assetId":"abc123","uploadType":"banner"}"""
-
-        val sigHex = KaspaMessageSigner.sign(message, privateKey, KaspaMessageSigner.SigningMode.RAW_UTF8)
-        val sigBytes = sigHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-
-        assertTrue(Schnorr.verify(message.toByteArray(Charsets.UTF_8), sigBytes, pubKey))
-    }
-
-    @Test
     fun `sha256Digest mode verifies against the SHA-256 hash of the message`() {
         val privateKey = randomPrivateKey()
         val pubKey = Schnorr.publicKeyXOnly(privateKey)
@@ -75,8 +63,8 @@ class KaspaMessageSignerTest {
     @Test
     fun `a different message produces a different signature`() {
         val privateKey = randomPrivateKey()
-        val sigA = KaspaMessageSigner.sign("""{"assetId":"a","uploadType":"avatar"}""", privateKey, KaspaMessageSigner.SigningMode.RAW_UTF8)
-        val sigB = KaspaMessageSigner.sign("""{"assetId":"b","uploadType":"avatar"}""", privateKey, KaspaMessageSigner.SigningMode.RAW_UTF8)
+        val sigA = KaspaMessageSigner.sign("""{"assetId":"a","uploadType":"avatar"}""", privateKey, KaspaMessageSigner.SigningMode.KASPA_PERSONAL_MESSAGE)
+        val sigB = KaspaMessageSigner.sign("""{"assetId":"b","uploadType":"avatar"}""", privateKey, KaspaMessageSigner.SigningMode.KASPA_PERSONAL_MESSAGE)
         assertNotEquals(sigA, sigB)
     }
 }

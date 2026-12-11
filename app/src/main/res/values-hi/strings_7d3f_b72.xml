@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
 <resources>
-    <string name="a7db72_changed_your_mind">मन बदल गया? उससे पहले Kaspa Hub &gt; Covenants में रद्द करें। उसके बाद K खुला होने पर इसे भेजता है, और आपको याद दिलाता है।</string>
-    <string name="a7db72_not_started_on_this_phone">%1$s, %2$s के लिए रुका है, और यह इस फ़ोन पर शुरू नहीं हुआ। आप नहीं थे? Kaspa Hub &gt; Covenants में रद्द करें।</string>
-    <string name="a7db72_waits_first">यह पहले %1$s रुकेगा। निकलने तक आप इसे Kaspa Hub &gt; Covenants में रद्द कर सकते हैं।</string>
+    <string name="a7db72_changed_your_mind">मन बदल गया? उससे पहले वॉलेट &gt; Covenants में रद्द करें। उसके बाद K खुला होने पर इसे भेजता है, और आपको याद दिलाता है।</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s, %2$s के लिए रुका है, और यह इस फ़ोन पर शुरू नहीं हुआ। आप नहीं थे? वॉलेट &gt; Covenants में रद्द करें।</string>
+    <string name="a7db72_waits_first">यह पहले %1$s रुकेगा। निकलने तक आप इसे वॉलेट &gt; Covenants में रद्द कर सकते हैं।</string>
     <string name="a7db72_room_name_reserved">यह नाम K का अपना है। कोई दूसरा चुनें।</string>
     <string name="a7db72_room_name_rules">रूम के नाम 1-%1$d अक्षरों के होते हैं, बिना स्पेस या : / ? # @ &lt; &gt; जैसे चिह्नों के।</string>
 </resources>

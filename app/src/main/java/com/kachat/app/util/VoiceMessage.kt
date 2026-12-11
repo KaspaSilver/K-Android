@@ -97,12 +97,20 @@ object VoiceMessage {
         return if (comma == -1) "" else voiceContent.content.substring(comma + 1)
     }
 
-    /** "0:07", "1:03" — matches the mm:ss style used by the reveal/inscribe progress rows elsewhere in this app. */
+    /** "0:07", "1:03": a public room's voice bubble (iOS `PublicChatAudioRecording.formatted`), in ASCII digits as
+     *  iOS's `String(format:)` writes them in every language. */
     fun formatDuration(durationMs: Int): String {
         val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
-        return "%d:%02d".format(minutes, seconds)
+        return String.format(java.util.Locale.ROOT, "%d:%02d", minutes, seconds)
+    }
+
+    /** "00:07", "01:03": a voice bubble in a 1:1 or group chat and a Nextcloud audio card (iOS `AudioPlaybackHelper`'s
+     *  and `MultipartAudioPlaybackHelper`'s `"%02d:%02d"`, whole seconds, not rounded). */
+    fun formatBubbleDuration(durationMs: Int): String {
+        val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
     }
 
     /**

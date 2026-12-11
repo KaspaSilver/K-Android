@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">لم يُسلَّم</string>
+    <string name="a1c54_groups_change_in_flight">لا يزال تغيير آخر على هذه المجموعة قيد الإرسال. حاول مرة أخرى عند انتهائه.</string>
+    <string name="a1c54_groups_photo_not_delivered">لم تصل الصورة الجديدة إلى %1$d من الأعضاء.</string>
+    <string name="a1c54_groups_room_history_failed">تعذّر تحميل سجل هذه الغرفة.</string>
+    <string name="a1c54_groups_one_member">%1$d عضو</string>
+    <string name="a1c54_groups_couldnt_remove">تعذّرت الإزالة</string>
+    <string name="a1c54_groups_resend">إعادة الإرسال</string>
+    <string name="a1c54_groups_removing">جارٍ الإزالة…</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_coins_import_failed">הייבוא נכשל</string>
+    <string name="a1c54b_coins_invalid_kpub">זה לא נראה כמו מפתח ציבורי מורחב תקין של Kaspa ‏(kpub).</string>
+</resources>

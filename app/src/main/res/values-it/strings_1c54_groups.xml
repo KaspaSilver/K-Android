@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">Non consegnato</string>
+    <string name="a1c54_groups_change_in_flight">Un\'altra modifica a questo gruppo è ancora in invio. Riprova quando è terminata.</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d membri non hanno ricevuto la nuova foto.</string>
+    <string name="a1c54_groups_room_history_failed">Impossibile caricare la cronologia di questa stanza.</string>
+    <string name="a1c54_groups_one_member">Membri: %1$d</string>
+    <string name="a1c54_groups_couldnt_remove">Impossibile rimuovere</string>
+    <string name="a1c54_groups_resend">Invia di nuovo</string>
+    <string name="a1c54_groups_removing">Rimozione…</string>
+</resources>

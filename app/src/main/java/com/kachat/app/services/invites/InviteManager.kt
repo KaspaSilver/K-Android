@@ -227,8 +227,16 @@ class InviteManager @Inject constructor(
         scope.launch { resetNow() }
     }
 
+    /** Saved invites this build couldn't read, written back unchanged on every save (iOS 1c54aa68, audit 2026-12-10-3 M1). */
+    private var unreadableMade: List<com.google.gson.JsonElement> = emptyList()
+
     private fun resetNow() {
         account = null
+        unreadableMade = emptyList()
+        namesSeen = null
+        discoveryOwed = null
+        owedLook?.cancel()
+        owedLook = null
         _potSompi.value = null
         _earners.value = emptyList()
         _savedCount.value = 0
@@ -268,7 +276,16 @@ class InviteManager @Inject constructor(
         if (current == null) return
         // Audit 2026-12-05 M2: invites made from this account's earlier Chatting Addresses too, each still under its own
         val owners = owners(current)
-        _made.value = CovenantOwners.mergeMade(owners.map { decodeMade(prefs.getString(madeKey(it), null)) })
+        // entry by entry: one invite this build can't read no longer empties the list for the next save; this account's
+        // own are written back unchanged (iOS 1c54aa68, audit 2026-12-10-3 M1)
+        val ownText = prefs.getString(madeKey(current), null)
+        val ownRead = readMade(ownText)
+        if (ownRead.notAList && ownText != null) {
+            val aside = com.kachat.app.util.SavedJsonList.asideKey(madeKey(current))
+            if (!prefs.contains(aside)) prefs.edit().putString(aside, ownText).apply()
+        }
+        unreadableMade = ownRead.unreadable
+        _made.value = CovenantOwners.mergeMade(owners.map { if (it == current) ownRead.items else decodeMade(prefs.getString(madeKey(it), null)) })
         over = CovenantOwners.mergeTexts(owners.map { WaitingPeriodStorage.decodeTexts(prefs.getString(overKey(it), null)) })
         _openedHere.value = owners.flatMap { KaspaGiftStorage.decodeNames(prefs.getString(openedKey(it), null)) }.toSet()
         triedLinks = KaspaGiftStorage.decodeNames(prefs.getString(triedKey(current), null)).toSet() + _openedHere.value
@@ -282,7 +299,7 @@ class InviteManager @Inject constructor(
         val account = account ?: return
         if (isDeleted) return
         val editor = prefs.edit()
-            .putString(madeKey(account), encodeMade(_made.value))
+            .putString(madeKey(account), com.kachat.app.util.SavedJsonList.keeping(encodeMade(_made.value), unreadableMade))
             .putString(overKey(account), WaitingPeriodStorage.encodeTexts(over))
         if (now) editor.commit() else editor.apply()
         giftLinkWatch.get().changed()
@@ -407,7 +424,10 @@ class InviteManager @Inject constructor(
                     _savedCount.value = count
                 }
             }
-            if (found != null) _earners.value = found
+            if (found != null) {
+                _earners.value = found
+                noteNames(found, owner)
+            }
             if (potCoins != null && bookCoins != null && found != null) {
                 _isLoaded.value = true
                 refreshedAt = System.currentTimeMillis()
@@ -415,6 +435,16 @@ class InviteManager @Inject constructor(
         } finally {
             if (loadingFor == owner) loadingFor = null
         }
+    }
+
+    /**
+     * Pull to refresh on Invites: everything read again, and the links made on any device looked for now, whatever the
+     * book or the usernames show (iOS 1c54aa68 `rescan`, owner 2026-12-10: one made on Desktop didn't show on the iPhone).
+     */
+    suspend fun rescan(): Unit = withContext(serial) {
+        refreshAll()
+        if (account == null) return@withContext
+        discover(force = true, userAsked = true)
     }
 
     /** When everything was last read in full, for this account ([resetNow] clears it; iOS cbf88b2d `refreshedAt`). */
@@ -554,6 +584,8 @@ class InviteManager @Inject constructor(
         scope.launch {
             for (wait in listOf(5L, 15L, 40L)) {
                 delay(wait * 1_000L)
+                // never in the background, and waited for rather than skipped (iOS 1c54aa68, audit 2026-12-10-5 M12)
+                com.kachat.app.util.AppActiveGate.awaitActive()
                 val item = _made.value.firstOrNull { it.address == address } ?: return@launch
                 if (item.txId != null) return@launch
                 val link = linkNow(item) ?: return@launch
@@ -707,7 +739,8 @@ class InviteManager @Inject constructor(
     /** Asks the network what became of [link]. */
     suspend fun refresh(link: InviteLink): KaspaGiftState = scope.async { refreshNow(link) }.await()
 
-    private suspend fun refreshNow(link: InviteLink): KaspaGiftState {
+    /** [prefetched]: the link address's coins from [runNow]'s one read for all of them (iOS 1c54aa68, audit 2026-12-10-2 L10). */
+    private suspend fun refreshNow(link: InviteLink, prefetched: List<UtxoEntry>? = null): KaspaGiftState {
         loadNow()
         val address = link.address
         val owner = account
@@ -719,7 +752,18 @@ class InviteManager @Inject constructor(
         if (over[address] != null) return known
         // the log says why a check came to nothing (iOS e15d1503)
         val coins = try {
-            coins(contracts.linkScript(link.key))
+            val script = contracts.linkScript(link.key)
+            if (prefetched != null) {
+                val now = System.currentTimeMillis()
+                spent.entries.removeAll { now - it.value >= 120_000L }
+                val hex = KachatNames.hex(script)
+                prefetched.filter {
+                    it.utxoEntry.isPlainSpendable && it.utxoEntry.scriptPublicKey.scriptPublicKey.equals(hex, ignoreCase = true) &&
+                        spent[id(it)] == null
+                }
+            } else {
+                coins(script)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1094,11 +1138,18 @@ class InviteManager @Inject constructor(
             if (owner != account || !(isDue || _made.value.any { over[it.address] == null })) return
             val now = network.virtualDaaScore() ?: return
             if (owner != account) return
+            // One node read for every link still out, not one an address (iOS 1c54aa68, audit 2026-12-10-2 L10); a failed
+            // one, or one only the REST API answered, leaves each to read its own.
+            val out = _made.value.filter { over[it.address] == null }.mapNotNull { linkNow(it)?.address }
+            val batch = if (out.isEmpty()) null else attempt { network.coinsSourced(out) }?.takeIf { !it.fromRest }?.let {
+                com.kachat.app.services.covenants.UtxosByAddress.group(it.coins, out)
+            }
+            if (owner != account) return
             for (item in _made.value) {
                 if (over[item.address] != null) continue
                 if (owner != account) return
                 val link = linkNow(item) ?: continue
-                val state = refreshNow(link)
+                val state = refreshNow(link, batch?.let { b -> b[item.address.lowercase()].orEmpty() })
                 if (owner != account) return
                 if (state is KaspaGiftState.Waiting) {
                     sendBack(link, now)
@@ -1183,18 +1234,64 @@ class InviteManager @Inject constructor(
     private var forcedLookAt: Long? = null
     private var discoveringFor: String? = null
 
+    /** The usernames' coins as last read this session. Making invites elsewhere starts with taking them out of the pot,
+     *  which spends a username's coin; with no saved invite in the book, only this says another device made one (iOS
+     *  1c54aa68 `noteNames`, owner 2026-12-10). The first read of a session looks too. */
+    private var namesSeen: Set<String>? = null
+
+    private fun noteNames(found: List<Earner>, owner: String) {
+        val now = found.map { id(it.record.utxo) }.toSet()
+        val before = namesSeen
+        namesSeen = now
+        if (!namesNeedLook(before, now, spent.keys)) return
+        scope.launch { if (owner == account) discover(force = true) }
+    }
+
+    /** A forced look asked for while one ran, or within the minute after the last: owed to this account, and run once the
+     *  minute is up, so a change [noteNames] marked seen is never left unlooked at (iOS 1c54aa68, audit 2026-12-10-5 L1). */
+    private var discoveryOwed: String? = null
+    private var owedLook: kotlinx.coroutines.Job? = null
+
+    private fun oweDiscovery(owner: String) {
+        discoveryOwed = owner
+        if (owedLook?.isActive == true) return
+        owedLook = scope.launch {
+            while (true) {
+                val since = forcedLookAt?.let { System.currentTimeMillis() - it } ?: 60_000L
+                delay(maxOf(0L, 60_000L - since) + 1_000L)
+                com.kachat.app.util.AppActiveGate.awaitActive()
+                if (discoveryOwed != owner || account != owner) break
+                // a look still running: wait for it to end, then look again
+                if (discoveringFor == owner) continue
+                // a look that starts clears the debt; one refused again owes it again and this waits on
+                discover(force = true)
+                if (discoveryOwed != owner) break
+            }
+        }
+    }
+
     /**
      * Finds the links made from this account's saved invites on any device, from the book's history and the words.
      * Once a day by itself; [force] when the book shows a spend this phone doesn't know of (iOS 7d3fc478). Whether the
      * history was read in full and shows every coin [expecting] names spent (iOS 7612c310, audit 2026-12-08-6 M6).
      */
-    private suspend fun discover(force: Boolean = false, expecting: Set<String> = emptySet()): Boolean {
+    private suspend fun discover(force: Boolean = false, userAsked: Boolean = false, expecting: Set<String> = emptySet()): Boolean {
         val owner = account ?: return false
-        if (discoveringFor == owner) return false
+        if (discoveringFor == owner) {
+            // the look running may have read the history before the change that asked for this one (iOS 1c54aa68)
+            if (force) oweDiscovery(owner)
+            return false
+        }
         if (force) {
+            // a pull to refresh waits 10 s between looks, anything else a minute; a look refused for it is owed, not
+            // dropped (iOS 1c54aa68, audit 2026-12-10-5 L1)
             val last = forcedLookAt
-            if (last != null && System.currentTimeMillis() - last < 60_000L) return false
+            if (last != null && System.currentTimeMillis() - last < (if (userAsked) 10_000L else 60_000L)) {
+                oweDiscovery(owner)
+                return false
+            }
             forcedLookAt = System.currentTimeMillis()
+            if (discoveryOwed == owner) discoveryOwed = null
         } else if (System.currentTimeMillis() - prefs.getLong(lookedKey(owner), 0L) <= 86_400_000L) {
             return false
         }
@@ -1285,7 +1382,10 @@ class InviteManager @Inject constructor(
          *  (iOS 7d3fc478 `bookSeenKey`). */
         fun bookSeenKey(wallet: String): String = "invites_book_seen_${wallet.lowercase()}"
         fun keys(wallet: String): List<String> =
-            listOf(madeKey(wallet), overKey(wallet), openedKey(wallet), lookedKey(wallet), triedKey(wallet), bookSeenKey(wallet))
+            listOf(
+                madeKey(wallet), com.kachat.app.util.SavedJsonList.asideKey(madeKey(wallet)), overKey(wallet), openedKey(wallet),
+                lookedKey(wallet), triedKey(wallet), bookSeenKey(wallet),
+            )
 
         /** Whether the book's coins call for a look through its history now (iOS 7d3fc478 `noteBook`): never read on this
          *  phone, or a coin gone that no link made here spent. */
@@ -1294,6 +1394,13 @@ class InviteManager @Inject constructor(
 
         /** Whether a full read of the book's history shows each coin that vanished from it ([expecting]) spent, in
          *  [spentSeen]: only then is the book's coin set saved as seen (iOS 7612c310, audit 2026-12-08-6 M6). */
+        /** Whether the usernames' coins say another device made invites: one gone that this phone didn't spend, or the
+         *  session's first read with any (iOS 1c54aa68 `noteNames`). */
+        internal fun namesNeedLook(before: Set<String>?, now: Set<String>, spentHere: Set<String>): Boolean {
+            if (before == null) return now.isNotEmpty()
+            return (before - now).any { it !in spentHere }
+        }
+
         internal fun historyShowsSpent(expecting: Set<String>, spentSeen: Set<String>): Boolean = spentSeen.containsAll(expecting)
 
         /** How long a full read stays fresh for the Invite button's read ahead (iOS cbf88b2d: two minutes). */
@@ -1369,18 +1476,18 @@ class InviteManager @Inject constructor(
         }
 
         /** One row that can't be read costs that row, not the list. */
-        internal fun decodeMade(json: String?): List<Made> {
-            val rows = json?.let { runCatching { JsonParser.parseString(it).asJsonArray.toList() }.getOrNull() }.orEmpty()
-            return rows.mapNotNull { row ->
-                runCatching {
-                    val o = row.asJsonObject
-                    Made(
-                        coin = o.get("coin").asString, address = o.get("address").asString, createdAt = o.get("createdAt").asLong,
-                        txId = o.get("txId")?.takeIf { !it.isJsonNull }?.asString, checks = o.get("checks")?.asInt ?: 0,
-                    )
-                }.getOrNull()
+        internal fun decodeMade(json: String?): List<Made> = readMade(json).items
+
+        /** Row by row, with the raw JSON of each invite that can't be read, kept to be written back (iOS 1c54aa68
+         *  `SavedList`, audit 2026-12-10-3 M1). */
+        internal fun readMade(json: String?): com.kachat.app.util.SavedJsonList.Read<Made> =
+            com.kachat.app.util.SavedJsonList.read(json) { row ->
+                val o = row.asJsonObject
+                Made(
+                    coin = o.get("coin").asString, address = o.get("address").asString, createdAt = o.get("createdAt").asLong,
+                    txId = o.get("txId")?.takeIf { !it.isJsonNull }?.asString, checks = o.get("checks")?.asInt ?: 0,
+                )
             }
-        }
     }
 }
 

@@ -4,7 +4,6 @@
     <string name="shell54_usernames">Tên người dùng</string>
     <string name="shell54_tipping_footer">Thứ mà Tip gửi, trên bài đăng và trong cuộc trò chuyện.</string>
     <string name="shell54_chatting_picker_intro">Nếu các từ này đã giữ danh tính của bạn ở một địa chỉ khác - một tên .kachat hoặc số dư trò chuyện có tiền - hãy chọn nó ở đây. Chỉ hiển thị các địa chỉ có số dư hoặc tên.</string>
-    <string name="shell54_what_others_can_see_caption">Ai cũng có thể thấy địa chỉ này và số dư của nó trên mạng Kaspa, nhưng không ai đọc được tin nhắn của bạn. Chỉ dùng nó để trò chuyện và cho tên người dùng.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... hoặc tên người dùng</string>
     <string name="shell54_looking_up_username">Đang tra cứu tên người dùng...</string>
     <string name="shell54_portfolio_add_address_footer">Nhập địa chỉ Kaspa hoặc tên người dùng như @name. Mỗi giao dịch nhận vào địa chỉ này thành một lần mua, mỗi giao dịch gửi đi thành một lần bán, theo giá KAS lịch sử của ngày đó. Thêm lại cùng địa chỉ sau này chỉ nhập các giao dịch tìm thấy kể từ lần nhập trước.</string>

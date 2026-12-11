@@ -2,5 +2,5 @@
 <resources>
     <!-- Swap: a kUSDT trade on its way (iOS 9e6d97bf) -->
     <string name="swap_sending_title">جاري الإرسال…</string>
-    <string name="swap_sending_note">مجمع Trestly بياخد صفقتك. خلّي K مفتوح؛ الموضوع بياخد كام ثانية.</string>
+    <string name="swap_sending_note">مجمع Trestly بياخد صفقتك. خلّي K مفتوح؛ الموضوع ممكن ياخد دقيقة أو اتنين.</string>
 </resources>

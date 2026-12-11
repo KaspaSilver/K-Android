@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">送信者を確認中…</string>
+    <string name="a1c54_chats_sender_not_verified">送信者は未確認</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Nextcloud へのアップロードに失敗しました。</string>
+    <string name="a1c54_chats_retry_upload">アップロードを再試行</string>
+    <string name="a1c54_chats_send_first_on_chain">最初の %1$s をチェーンで送信</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">この写真を準備できませんでした。</string>
+</resources>

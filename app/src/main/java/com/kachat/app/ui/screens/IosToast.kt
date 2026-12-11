@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dangerous
@@ -190,7 +193,9 @@ fun IosToastBanner(message: String, style: IosToastStyle) {
             .clip(capsule)
             .background(material)
             .border(1.dp, colors.textPrimary.copy(alpha = 0.08f), capsule)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            // TalkBack says it, since nothing moves focus to it (iOS 1c54aa68 `ToastBanner.announce`, audit 2026-12-10-3 M10)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
         Icon(
             if (style == IosToastStyle.Success) Icons.Filled.CheckCircle else Icons.Filled.Dangerous,

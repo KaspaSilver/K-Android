@@ -163,6 +163,9 @@ object UserFacingError {
         "No K backup was found on this Nextcloud server." to R.string.net46_nc_no_backup_found,
         "Nextcloud has the backup file locked (HTTP 423): another device or sync is reading or writing it right now. Try again in a minute. If it keeps happening, the lock is stale on the server - clear it with occ (maintenance mode on, empty the file locks, off)." to R.string.net46_nc_backup_locked,
         "Could not decrypt the backup. It may belong to a different account." to R.string.net46_backup_decrypt_failed,
+        // a refused share link and a full account (iOS 1c54aa68 `NextcloudError.sharingDisabled`, `.quotaExceeded`)
+        "Your Nextcloud server doesn't allow public links, so the file can't be shared in a chat. Ask its admin to turn link sharing on." to R.string.a1c54_infra_nc_sharing_disabled,
+        "Your Nextcloud storage is full. Free up space there and try again." to R.string.a1c54_infra_nc_quota_exceeded,
     )
 
     /** [sentence] in the app's language when it's one of [KNOWN_SENTENCES] or [filledIn]'s

@@ -2,5 +2,5 @@
 <resources>
     <!-- Swap: a kUSDT trade on its way (iOS 9e6d97bf) -->
     <string name="swap_sending_title">Gönderiliyor…</string>
-    <string name="swap_sending_note">Trestly havuzu işleminizi alıyor. K\'yi açık tutun; bu birkaç saniye sürer.</string>
+    <string name="swap_sending_note">Trestly havuzu işleminizi alıyor. K\'yi açık tutun; bu bir iki dakika sürebilir.</string>
 </resources>

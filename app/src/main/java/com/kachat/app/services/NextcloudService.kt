@@ -7,6 +7,7 @@ import android.util.Log
 import android.util.Xml
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,7 +96,7 @@ private val NEWEST_FIRST: Comparator<NextcloudFile> =
 fun List<NextcloudFile>.sortedNewestFirst(): List<NextcloudFile> = sortedWith(NEWEST_FIRST)
 
 /** URL + Authorization header value for a server-generated thumbnail, ready to hand to Coil. */
-data class NextcloudThumbnailRequest(val url: String, val authorization: String)
+data class NextcloudThumbnailRequest(val url: String, val authorization: String, val cacheKey: String)
 
 /**
  * The backup PUT finished but the server stored a different number of bytes than were sent:
@@ -145,6 +146,10 @@ class NextcloudService @Inject constructor(
          *  network error there. */
         const val BAD_CREDENTIALS_MESSAGE = "Nextcloud rejected the username or app password."
         const val OFF_ON_TESTNET_MESSAGE = "Nextcloud is off while Testnet is on."
+        /** The server refused a public link (iOS 1c54aa68 `NextcloudError.sharingDisabled`). */
+        const val SHARING_DISABLED_MESSAGE = "Your Nextcloud server doesn't allow public links, so the file can't be shared in a chat. Ask its admin to turn link sharing on."
+        /** HTTP 507 (iOS 1c54aa68 `NextcloudError.quotaExceeded`). */
+        const val QUOTA_EXCEEDED_MESSAGE = "Your Nextcloud storage is full. Free up space there and try again."
         private const val SECURE_PREFS_NAME = "nextcloud_secure_prefs"
         // Base names only: the active wallet's hash suffix is appended via `scopedKey`. The bare
         // names are the LEGACY pre-per-account entries, read once by the migration then deleted.
@@ -175,6 +180,45 @@ class NextcloudService @Inject constructor(
             PREF_AUTO_BACKUP_ENABLED, PREF_LAST_AUTO_BACKUP_MS, PREF_MEDIA_SEND_ENABLED,
             PREF_TALK_CALLS
         )
+
+        /** The thumbnails' disk folder holds at most this much; Coil drops the oldest past it. */
+        private const val THUMBNAIL_DISK_BYTES = 64L * 1024 * 1024
+        const val THUMBNAIL_KEY_PREFIX = "nc-thumb|"
+        private const val REFUSED_MARK = ".nopreview"
+
+        /** The answers that mean the server can't preview the file (no provider: 404, or it failed making one), as
+         *  iOS's `[404, 415, 500, 501]`; null (no answer) and the rest are asked again. Pure, for the tests. */
+        fun refusesPreview(httpCode: Int?): Boolean = httpCode in setOf(404, 415, 500, 501)
+
+        /**
+         * A thumbnail's cache key: the server, the user, the file and when it last changed, so an
+         * edited file gets a new one (iOS 1c54aa68 `thumbnailKey`, audit 2026-12-10-6 B2).
+         */
+        fun thumbnailKey(server: String, username: String, path: String, modifiedMs: Long?): String {
+            val stamp = modifiedMs?.let { (it / 1000).toString() } ?: ""
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest("$server|$username|$path|$stamp".toByteArray(Charsets.UTF_8))
+            return THUMBNAIL_KEY_PREFIX + digest.joinToString("") { "%02x".format(it) }
+        }
+
+        /** iOS `sanitizedMediaFilename`: letters, marks and digits of any script stay (`CharacterSet.alphanumerics`), plus
+         *  "._-" and, with [keepSpaces], the space; everything else becomes "_". Pure, for the tests. */
+        fun sanitizedMediaFilename(name: String, keepSpaces: Boolean = false): String {
+            val cleaned = buildString {
+                var i = 0
+                while (i < name.length) {
+                    val cp = name.codePointAt(i)
+                    val type = Character.getType(cp)
+                    val kept = Character.isLetterOrDigit(cp) || type == Character.NON_SPACING_MARK.toInt() ||
+                        type == Character.COMBINING_SPACING_MARK.toInt() || type == Character.ENCLOSING_MARK.toInt() ||
+                        type == Character.LETTER_NUMBER.toInt() || type == Character.OTHER_NUMBER.toInt() ||
+                        cp == '.'.code || cp == '_'.code || cp == '-'.code || (keepSpaces && cp == ' '.code)
+                    if (kept) appendCodePoint(cp) else append('_')
+                    i += Character.charCount(cp)
+                }
+            }
+            return cleaned.ifEmpty { "file" }
+        }
 
         /** First 8 bytes of SHA256(walletAddress) as hex — byte-identical to iOS's
          *  `KeychainService.walletHashSuffix` and desktop's per-account scheme. */
@@ -301,6 +345,38 @@ class NextcloudService @Inject constructor(
 
     fun clearRevokeFailure() { _appPasswordRevokeFailureHost.value = null }
 
+    /** Nextcloud refused the saved app password (401) during Automatic Sync or its change watcher: likely revoked on
+     *  the server. Settings shows a notice under Nextcloud until the account reconnects or an automatic sync goes
+     *  through (iOS 1c54aa68 `authFailed`, audit 2026-12-10-5 L6). */
+    private val _authFailed = MutableStateFlow(false)
+    val authFailed: StateFlow<Boolean> = _authFailed.asStateFlow()
+
+    /** A 401 with the saved password, thrown as the usual message. */
+    private fun badCredentials(): IOException = IOException(BAD_CREDENTIALS_MESSAGE)
+
+    /** A background pass (Automatic Sync, the change watcher) failed: a 401 turns the notice on; anything else
+     *  leaves it as it is (iOS `noteBackgroundFailure`). */
+    fun noteBackgroundFailure(error: Throwable) {
+        if (_account.value != null && error.message == BAD_CREDENTIALS_MESSAGE) _authFailed.value = true
+    }
+
+    /** An automatic sync went through: the password works after all (iOS `performAutomaticSync`). */
+    fun noteBackgroundSyncWorked() {
+        _authFailed.value = false
+    }
+
+    /** What Settings knows of the backup (iOS 1c54aa68 `NextcloudService.BackupLookup`, audit 2026-12-10-5 L6:
+     *  any failure read as "No backup on this server yet"). */
+    sealed class BackupLookup {
+        data class Found(val file: NextcloudFile) : BackupLookup()
+        object Missing : BackupLookup()
+        data class Failed(val reason: String) : BackupLookup()
+    }
+
+    /** The last look for the backup; null while one runs (Settings shows "Checking…"). */
+    private val _backupLookup = MutableStateFlow<BackupLookup?>(null)
+    val backupLookup: StateFlow<BackupLookup?> = _backupLookup.asStateFlow()
+
     /** The active wallet's address — every credential/settings read and write is scoped to it.
      *  Null (signed out / no wallet yet) presents as disconnected and persists nothing. */
     @Volatile
@@ -360,6 +436,9 @@ class NextcloudService @Inject constructor(
 
         currentWalletAddress = walletAddress
         currentSuffix = walletAddress?.let { walletHashSuffix(it) }
+        // the other account's notice and backup aren't this one's (iOS 1c54aa68)
+        _authFailed.value = false
+        _backupLookup.value = null
 
         if (walletAddress == null) {
             _account.value = null
@@ -520,6 +599,7 @@ class NextcloudService @Inject constructor(
             }
         }
         persistAccount(candidate)
+        _authFailed.value = false  // reconnected with a password the server took (iOS 1c54aa68)
         // Recorded now and shown after the folder search below, so nothing syncs before the folder
         // is known: a catch-up during the search could start a second file beside the real one.
         val autoSync = resolveAutoSyncForConnect(currentSuffix ?: return)
@@ -560,8 +640,12 @@ class NextcloudService @Inject constructor(
         // disconnect can never appear to "come back" via migration.
         for (base in ALL_PREF_BASES) editor.remove(base)
         editor.apply()
+        // the server's thumbnails go with the connection (iOS 1c54aa68, audit 2026-12-10-6 B2)
+        currentSuffix?.let { clearThumbnails(it) }
         _account.value = null
         _autoBackupEnabled.value = false
+        _authFailed.value = false
+        _backupLookup.value = null
     }
 
     /** Delete Account: the active wallet's app password, revoked while the credentials still exist
@@ -734,20 +818,19 @@ class NextcloudService @Inject constructor(
             val mkcol = Request.Builder().url(davUrl(account, level)).method("MKCOL", null)
                 .header("Authorization", basicAuth(account)).build()
             client.newCall(mkcol).execute().use { response ->
-                if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+                if (response.code == 401) throw badCredentials()
                 if (!response.isSuccessful && response.code != 405) throw IOException("Nextcloud returned HTTP ${response.code}.")
             }
         }
         // iOS sanitizedMediaFilename: letters, marks and digits of any script stay (CharacterSet
         // .alphanumerics), plus "._-" and, with keepSpaces, the space.
-        val disallowed = if (keepSpaces) Regex("[^\\p{L}\\p{M}\\p{N}._ -]") else Regex("[^\\p{L}\\p{M}\\p{N}._-]")
-        val storedName = filename.replace(disallowed, "_").takeIf { it.isNotBlank() } ?: "file"
+        val storedName = sanitizedMediaFilename(filename, keepSpaces)
         val path = if (folder.isEmpty()) storedName else "$folder/$storedName"
         val mediaType = contentType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
         val put = Request.Builder().url(davUrl(account, path)).put(bytes.toRequestBody(mediaType))
             .header("Authorization", basicAuth(account)).build()
         client.newCall(put).execute().use { response ->
-            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+            if (response.code == 401) throw badCredentials()
             if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
         }
         path
@@ -759,12 +842,13 @@ class NextcloudService @Inject constructor(
         val account = requireAccount()
         val get = Request.Builder().url(davUrl(account, relativePath)).header("Authorization", basicAuth(account)).build()
         client.newCall(get).execute().use { response ->
-            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+            if (response.code == 401) throw badCredentials()
             if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
             val body = response.body ?: throw IOException(context.getString(R.string.nextcloud_sent_an_empty_file))
-            if (body.contentLength() > maxBytes) throw IOException(context.getString(R.string.that_file_is_too_large_to_import))
+            // past the cap: iOS `downloadFile`'s `malformedResponse`
+            if (body.contentLength() > maxBytes) throw IOException("Unexpected response from the Nextcloud server.")
             val bytes = body.bytes()
-            if (bytes.size > maxBytes) throw IOException(context.getString(R.string.that_file_is_too_large_to_import))
+            if (bytes.size > maxBytes) throw IOException("Unexpected response from the Nextcloud server.")
             bytes
         }
     }
@@ -795,7 +879,7 @@ class NextcloudService @Inject constructor(
             .build()
 
         client.newCall(request).execute().use { response ->
-            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+            if (response.code == 401) throw badCredentials()
             if (response.code != 207) throw IOException("Nextcloud returned HTTP ${response.code}.")
             val xml = response.body?.string() ?: throw IOException("Unexpected response from the Nextcloud server.")
             parseMultistatus(xml, davBasePath, listedPath)
@@ -898,7 +982,7 @@ class NextcloudService @Inject constructor(
      * to fetch. Works for images everywhere and for videos when the server has a video preview
      * provider; the grid shows an icon placeholder on failure.
      */
-    fun thumbnailRequest(path: String, size: Int = 256): NextcloudThumbnailRequest? {
+    fun thumbnailRequest(path: String, modifiedMs: Long? = null, size: Int = 256): NextcloudThumbnailRequest? {
         val account = _account.value ?: return null
         val base = account.server.toHttpUrlOrNull() ?: return null
         val url = base.newBuilder()
@@ -908,7 +992,258 @@ class NextcloudService @Inject constructor(
             .addQueryParameter("y", size.toString())
             .addQueryParameter("a", "1")
             .build()
-        return NextcloudThumbnailRequest(url = url.toString(), authorization = basicAuth(account))
+        return NextcloudThumbnailRequest(
+            url = url.toString(),
+            authorization = basicAuth(account),
+            cacheKey = thumbnailKey(account.server, account.username, path, modifiedMs),
+        )
+    }
+
+    /** One image loader per account, each with its own disk folder ([thumbnailFolder]). */
+    private val thumbnailLoaders = HashMap<String, coil.ImageLoader>()
+
+    /** This account's thumbnails in the cache folder (the system may clear it; removed on Disconnect)
+     *  (iOS 1c54aa68 `thumbnailFolder`, audit 2026-12-10-6 B2). */
+    private fun thumbnailFolder(suffix: String): java.io.File =
+        java.io.File(java.io.File(context.cacheDir, "NextcloudThumbnails"), suffix)
+
+    /**
+     * The picker grid's loader: the app's, with the thumbnails kept on disk in this account's own
+     * folder whatever the server's cache headers say, so [disconnect] can remove them (iOS B2).
+     */
+    fun thumbnailImageLoader(): coil.ImageLoader? {
+        val suffix = currentSuffix ?: return null
+        return synchronized(thumbnailLoaders) {
+            thumbnailLoaders.getOrPut(suffix) {
+                coil.Coil.imageLoader(context).newBuilder()
+                    .diskCache {
+                        coil.disk.DiskCache.Builder()
+                            .directory(java.io.File(thumbnailFolder(suffix), "images"))
+                            .maxSizeBytes(THUMBNAIL_DISK_BYTES)
+                            .build()
+                    }
+                    .respectCacheHeaders(false)
+                    .build()
+            }
+        }
+    }
+
+    /** Per account: files (by thumbnail key, without its prefix) whose server preview was refused. */
+    private val refusedPreviews = HashMap<String, MutableSet<String>>()
+
+    /** Where a refused preview is marked, beside the account's thumbnails (iOS `<key>.nopreview`). */
+    private fun refusedFolder(suffix: String): java.io.File = java.io.File(thumbnailFolder(suffix), "refused")
+
+    private fun refusedSet(suffix: String): MutableSet<String> = synchronized(refusedPreviews) {
+        refusedPreviews.getOrPut(suffix) {
+            refusedFolder(suffix).list()?.filter { it.endsWith(REFUSED_MARK) }?.map { it.removeSuffix(REFUSED_MARK) }
+                ?.toMutableSet() ?: mutableSetOf()
+        }
+    }
+
+    /**
+     * Whether the server refused this file's preview: never asked again this launch, nor in a later one while its
+     * marker is kept (iOS 1c54aa68 `failedPreviews`, audit 2026-12-10-6 B2: a file with no preview was asked for
+     * every time its cell showed). The grid then shows its icon.
+     */
+    fun isPreviewRefused(cacheKey: String): Boolean {
+        val suffix = currentSuffix ?: return false
+        val name = cacheKey.removePrefix(THUMBNAIL_KEY_PREFIX)
+        return synchronized(refusedPreviews) { name in refusedSet(suffix) }
+    }
+
+    /** A preview that failed with HTTP [httpCode]: remembered when the server can't make one ([refusesPreview]);
+     *  sign-in, busy and network failures are asked again next time. */
+    fun notePreviewFailure(cacheKey: String, httpCode: Int?) {
+        if (!refusesPreview(httpCode)) return
+        val suffix = currentSuffix ?: return
+        val name = cacheKey.removePrefix(THUMBNAIL_KEY_PREFIX)
+        val added = synchronized(refusedPreviews) { refusedSet(suffix).add(name) }
+        if (!added) return
+        val folder = refusedFolder(suffix)
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                folder.mkdirs()
+                java.io.File(folder, name + REFUSED_MARK).createNewFile()
+            }
+        }
+    }
+
+    /** The account's thumbnails out of memory and off disk. */
+    private fun clearThumbnails(suffix: String) {
+        synchronized(refusedPreviews) { refusedPreviews.remove(suffix) }
+        clientThumbnails.evictAll()
+        val loader = synchronized(thumbnailLoaders) { thumbnailLoaders.remove(suffix) }
+        val memory = coil.Coil.imageLoader(context).memoryCache
+        memory?.keys?.filter { it.key.startsWith(THUMBNAIL_KEY_PREFIX) }?.forEach { memory.remove(it) }
+        val folder = thumbnailFolder(suffix)
+        serviceScope.launch(Dispatchers.IO) {
+            loader?.diskCache?.let { disk -> runCatching { disk.clear() } }
+            loader?.shutdown()
+            folder.deleteRecursively()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // The picker's own thumbnails (iOS `NextcloudThumbnailCell` steps 2 and 3, `storeThumbnail`)
+    // -------------------------------------------------------------------------
+
+    /** In memory, by thumbnail key: the thumbnails this phone made for files the server gave none. */
+    private val clientThumbnails = object : android.util.LruCache<String, android.graphics.Bitmap>(32 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
+    }
+    /** At most 3 originals downloading at once (iOS `downloadGate`, audit 2026-12-10-6 B2). */
+    private val downloadGate = kotlinx.coroutines.sync.Semaphore(3)
+    /** Thumbnails written since the folder was last trimmed (iOS `thumbnailWrites`). */
+    private val clientThumbnailWrites = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Where this account's own thumbnails are kept, as iOS keeps them beside the server's: "<key>.thumb". */
+    private fun clientThumbnailFile(file: NextcloudFile): java.io.File? {
+        val suffix = currentSuffix ?: return null
+        val key = thumbnailKeyFor(file) ?: return null
+        return java.io.File(java.io.File(thumbnailFolder(suffix), "client"), key + ".thumb")
+    }
+
+    private fun thumbnailKeyFor(file: NextcloudFile): String? {
+        val account = _account.value ?: return null
+        return thumbnailKey(account.server, account.username, file.path, file.modifiedMs).removePrefix(THUMBNAIL_KEY_PREFIX)
+    }
+
+    /** A thumbnail this phone already made for [file], in memory. */
+    fun cachedClientThumbnail(file: NextcloudFile): android.graphics.Bitmap? = thumbnailKeyFor(file)?.let { clientThumbnails.get(it) }
+
+    /** Whether one was made and kept on disk: the cell then shows it without asking the server (iOS reads its
+     *  "<key>.thumb" before asking). */
+    fun hasClientThumbnail(file: NextcloudFile): Boolean =
+        cachedClientThumbnail(file) != null || clientThumbnailFile(file)?.exists() == true
+
+    /**
+     * The picker's own thumbnail for a file whose server preview didn't come (iOS `NextcloudThumbnailCell`): the one
+     * kept on disk; else for a photo (a HEIC the server can't preview) its original - at most 25 MB, 3 at once -
+     * decoded at grid size; for a video, a frame 0.1 s in, read from the authenticated stream (only the bytes it
+     * needs). Kept in memory and in the account's thumbnail folder, removed on Disconnect. Null when none can be made.
+     */
+    suspend fun clientThumbnail(file: NextcloudFile): android.graphics.Bitmap? {
+        val key = thumbnailKeyFor(file) ?: return null
+        clientThumbnails.get(key)?.let { return it }
+        val disk = clientThumbnailFile(file) ?: return null
+        val account = _account.value ?: return null
+        val bitmap = withContext(Dispatchers.IO) {
+            if (disk.exists()) {
+                android.graphics.BitmapFactory.decodeFile(disk.absolutePath)?.let { return@withContext it to false }
+            }
+            val made = when {
+                file.isImage -> {
+                    val bytes = fileData(account, file.path, file.size) ?: return@withContext null
+                    if (coroutineContext[kotlinx.coroutines.Job]?.isActive == false) return@withContext null
+                    decodeThumbnail(bytes, 512)
+                }
+                file.isVideo -> videoFrame(account, file.path, 512)
+                else -> null
+            }
+            made?.let { it to true }
+        } ?: return null
+        clientThumbnails.put(key, bitmap.first)
+        if (bitmap.second) writeClientThumbnail(disk, bitmap.first)
+        return bitmap.first
+    }
+
+    /** A file's bytes over WebDAV, capped at [maxBytes]: refused from its listed size or Content-Length, else the
+     *  read stops once past the cap (iOS `fileData`, audit 2026-12-10-3 L8). Null on any failure. */
+    private suspend fun fileData(account: NextcloudAccount, path: String, knownSize: Long?, maxBytes: Long = 25_000_000L): ByteArray? {
+        if (knownSize != null && knownSize > maxBytes) return null
+        // a cell scrolled away while waiting its turn gives the turn up
+        return downloadGate.withPermit {
+            withContext(Dispatchers.IO) {
+                val call = client.newCall(Request.Builder().url(davUrl(account, path)).header("Authorization", basicAuth(account)).build())
+                val job = coroutineContext[kotlinx.coroutines.Job]
+                val handle = job?.invokeOnCompletion { call.cancel() }
+                try {
+                    call.execute().use { response ->
+                        if (!response.isSuccessful) return@withContext null
+                        val body = response.body ?: return@withContext null
+                        if (body.contentLength() > maxBytes) return@withContext null
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        body.byteStream().use { input ->
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                out.write(buffer, 0, n)
+                                if (out.size() > maxBytes) return@withContext null
+                            }
+                        }
+                        out.toByteArray()
+                    }
+                } catch (e: Exception) {
+                    null
+                } finally {
+                    handle?.dispose()
+                }
+            }
+        }
+    }
+
+    /** [bytes] decoded at most [maxPixel] on the longer side (HEIC included, from Android 9 as iOS reads it). */
+    private fun decodeThumbnail(bytes: ByteArray, maxPixel: Int): android.graphics.Bitmap? = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val source = android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))
+            android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val w = info.size.width
+                val h = info.size.height
+                val longer = maxOf(w, h)
+                if (longer > maxPixel) {
+                    val scale = maxPixel.toDouble() / longer
+                    decoder.setTargetSize(maxOf(1, (w * scale).toInt()), maxOf(1, (h * scale).toInt()))
+                }
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        } else {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPixel) sample *= 2
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
+
+    /** A frame 0.1 s in (or the first after it), at most [maxPixel] on the longer side, turned as the video is shown,
+     *  read over the authenticated stream (iOS `videoFrame`, `AVAssetImageGenerator`). */
+    private fun videoFrame(account: NextcloudAccount, path: String, maxPixel: Int): android.graphics.Bitmap? {
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(davUrl(account, path).toString(), mapOf("Authorization" to basicAuth(account)))
+            val option = android.media.MediaMetadataRetriever.OPTION_NEXT_SYNC
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(100_000L, option, maxPixel, maxPixel)
+            } else {
+                retriever.getFrameAtTime(100_000L, option)?.let { frame ->
+                    val longer = maxOf(frame.width, frame.height)
+                    if (longer <= maxPixel) frame
+                    else android.graphics.Bitmap.createScaledBitmap(frame, maxOf(1, frame.width * maxPixel / longer), maxOf(1, frame.height * maxPixel / longer), true)
+                }
+            }
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    /** Kept as a JPEG at 0.8 (iOS `storeThumbnail`); every 100 writes the folder keeps its newest 2,000 files. */
+    private fun writeClientThumbnail(target: java.io.File, bitmap: android.graphics.Bitmap) {
+        val trim = clientThumbnailWrites.incrementAndGet() % 100 == 0
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                target.parentFile?.mkdirs()
+                val temp = java.io.File(target.parentFile, target.name + ".tmp")
+                temp.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+                temp.renameTo(target)
+            }
+            if (!trim) return@launch
+            val files = target.parentFile?.listFiles()?.takeIf { it.size > 2_000 } ?: return@launch
+            files.sortedByDescending { it.lastModified() }.drop(2_000).forEach { it.delete() }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -934,16 +1269,20 @@ class NextcloudService @Inject constructor(
             .header("OCS-APIRequest", "true")
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+        val code = client.newCall(request).execute().use { response ->
+            if (response.code == 401) throw badCredentials()
             if (response.isSuccessful) {
                 val body = response.body?.string()
                 val url = body?.let { shareUrlFromOcsObject(it) }
                 if (url != null) return@withContext url
             }
+            response.code
         }
-        existingPublicShareLink(account, relativePath)
-            ?: throw IOException("Unexpected response from the Nextcloud server.")
+        existingPublicShareLink(account, relativePath)?.let { return@withContext it }
+        // OCS answers 403 when public links are off, and 404 when the sharing app is (iOS 1c54aa68, audit 2026-12-10-5 L6)
+        if (code == 403 || code == 404) throw IOException(SHARING_DISABLED_MESSAGE)
+        if (code !in 200..299) throw IOException("Nextcloud returned HTTP $code.")
+        throw IOException("Unexpected response from the Nextcloud server.")
     }
 
     private fun existingPublicShareLink(account: NextcloudAccount, relativePath: String): String? {
@@ -992,9 +1331,26 @@ class NextcloudService @Inject constructor(
      * (a PUT to an existing WebDAV path silently overwrites). Throws on any failure; callers fall
      * back to the embedded on-chain envelope.
      */
-    suspend fun uploadMediaAndShare(bytes: ByteArray, filename: String, contentType: String): String {
-        val mediaType = contentType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
-        return uploadMediaAndShare(bytes.toRequestBody(mediaType), filename)
+    suspend fun uploadMediaAndShare(bytes: ByteArray, filename: String, contentType: String): String =
+        uploadMediaAndShareDetailed(bytes, filename, contentType).url
+
+    /** What a media upload went up as: its share link, and the name and size of the file as uploaded (after a photo's
+     *  location came out), for the sender's own preview card (iOS `seedNextcloudPreview`). */
+    data class MediaUpload(val url: String, val filename: String, val byteSize: Long)
+
+    suspend fun uploadMediaAndShareDetailed(bytes: ByteArray, filename: String, contentType: String): MediaUpload {
+        // A photo goes to a public link: its location goes first (iOS 1c54aa68 `MediaLocationStrip`, audit 2026-12-10-4 M5).
+        // One that can't be cleaned isn't uploaded.
+        val photo = if (contentType.lowercase().startsWith("image/")) {
+            withContext(Dispatchers.Default) {
+                com.kachat.app.util.MediaLocationStrip.shareablePhoto(context, bytes, filename, contentType)
+            } ?: throw IOException("Could not read the selected photo.")
+        } else {
+            com.kachat.app.util.MediaLocationStrip.Photo(bytes, filename, contentType)
+        }
+        val mediaType = photo.contentType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
+        val url = uploadMediaAndShare(photo.bytes.toRequestBody(mediaType), photo.filename)
+        return MediaUpload(url, photo.filename, photo.bytes.size.toLong())
     }
 
     /**
@@ -1016,14 +1372,16 @@ class NextcloudService @Inject constructor(
                     .header("Authorization", basicAuth(account))
                     .build()
                 client.newCall(mkcol).execute().use { response ->
-                    if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+                    if (response.code == 401) throw badCredentials()
+                    if (response.code == 507) throw IOException(QUOTA_EXCEEDED_MESSAGE)  // (iOS 1c54aa68, audit 2026-12-10-5 L6)
                     if (!response.isSuccessful && response.code != 405) {
                         throw IOException("Nextcloud returned HTTP ${response.code}.")
                     }
                 }
             }
 
-            val sanitized = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").takeIf { it.isNotBlank() } ?: "file"
+            // iOS sanitizedMediaFilename: letters, marks and digits of any script stay (CharacterSet.alphanumerics), and "._-"
+            val sanitized = sanitizedMediaFilename(filename)
             val uniqueName = "${java.util.UUID.randomUUID().toString().replace("-", "").take(8)}_$sanitized"
             val path = "$MEDIA_FOLDER_PATH/$uniqueName"
 
@@ -1033,12 +1391,33 @@ class NextcloudService @Inject constructor(
                 .header("Authorization", basicAuth(account))
                 .build()
             client.newCall(put).execute().use { response ->
-                if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+                if (response.code == 401) throw badCredentials()
+                if (response.code == 507) throw IOException(QUOTA_EXCEEDED_MESSAGE)  // (iOS 1c54aa68, audit 2026-12-10-5 L6)
                 if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
             }
             path
         }
-        return createPublicShareLink(relativePath)
+        return try {
+            createPublicShareLink(relativePath)
+        } catch (e: Exception) {
+            // no link, no message: the uploaded file would sit in K/Media for nothing (iOS 1c54aa68, audit 2026-12-10-5 L6)
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { deleteUploadedFile(relativePath) }
+            throw e
+        }
+    }
+
+    /** Best effort: a file a send uploaded and can't use (iOS 1c54aa68 `deleteUploadedFile`). */
+    private fun deleteUploadedFile(relativePath: String) {
+        val account = _account.value ?: return
+        val status = runCatching {
+            val request = Request.Builder()
+                .url(davUrl(account, relativePath))
+                .delete()
+                .header("Authorization", basicAuth(account))
+                .build()
+            client.newCall(request).execute().use { it.code }
+        }.getOrNull()
+        Log.i(TAG, "Removed an upload with no share link (status ${status ?: "none"})")
     }
 
     // -------------------------------------------------------------------------
@@ -1391,7 +1770,7 @@ class NextcloudService @Inject constructor(
             .header("Authorization", basicAuth(account))
             .build()
         client.newCall(mkcol).execute().use { response ->
-            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+            if (response.code == 401) throw badCredentials()
             if (!response.isSuccessful && response.code != 405) {
                 throw IOException("Nextcloud returned HTTP ${response.code}.")
             }
@@ -1406,7 +1785,7 @@ class NextcloudService @Inject constructor(
         var attempt = 0
         while (true) {
             val outcome = backupWriteClient.newCall(put).execute().use { response ->
-                if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+                if (response.code == 401) throw badCredentials()
                 // the file isn't the one this pass read: [runBackupPasses] merges again (R7)
                 if (response.code == 412) throw BackupChangedOnServerException()
                 // 423 Locked: another device, or this one's own sync, is reading or writing the
@@ -1458,7 +1837,7 @@ class NextcloudService @Inject constructor(
         client.newCall(request).execute().use { response ->
             when {
                 response.code == 404 -> null
-                response.code == 401 -> throw IOException(BAD_CREDENTIALS_MESSAGE)
+                response.code == 401 -> throw badCredentials()
                 response.code != 207 -> throw IOException("Nextcloud returned HTTP ${response.code}.")
                 else -> {
                     val xml = response.body?.string() ?: throw IOException("Unexpected response from the Nextcloud server.")
@@ -1491,7 +1870,7 @@ class NextcloudService @Inject constructor(
         client.newCall(request).execute().use { response ->
             when {
                 response.code == 404 -> null
-                response.code == 401 -> throw IOException(BAD_CREDENTIALS_MESSAGE)
+                response.code == 401 -> throw badCredentials()
                 response.code != 207 -> throw IOException("Nextcloud returned HTTP ${response.code}.")
                 else -> parseBackupStat(
                     response.body?.string() ?: throw IOException("Unexpected response from the Nextcloud server.")
@@ -1538,12 +1917,27 @@ class NextcloudService @Inject constructor(
     private fun normalizeEtag(raw: String?): String? =
         raw?.trim()?.removePrefix("W/")?.trim('"')?.takeIf { it.isNotEmpty() }
 
-    /** The backup file's server-side metadata (null = no backup yet). A missing folder lists as a 404, which also just means "no backup yet". */
+    /** The backup file's server-side metadata (null = no backup yet, or the look failed). A missing folder lists
+     *  as a 404, which also just means "no backup yet"; any other failure is kept in [backupLookup] with why
+     *  (iOS 1c54aa68 `checkBackup`, audit 2026-12-10-5 L6). */
     suspend fun fetchBackupInfo(): NextcloudFile? {
+        _backupLookup.value = null
         migrateLegacyFolderIfNeeded()
-        val listing = runCatching { listFolder(backupFolderPath) }.getOrNull() ?: return null
-        return listing.firstOrNull { it.name == BACKUP_FILE_NAME && !it.isDirectory }
+        val lookup = try {
+            val listing = listFolder(backupFolderPath)
+            listing.firstOrNull { it.name == BACKUP_FILE_NAME && !it.isDirectory }?.let { BackupLookup.Found(it) } ?: BackupLookup.Missing
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isHttp404(e)) BackupLookup.Missing
+            else BackupLookup.Failed(com.kachat.app.util.UserFacingError.message(e, "Unexpected response from the Nextcloud server."))
+        }
+        // nothing to say once disconnected or switched meanwhile
+        _backupLookup.value = if (_account.value == null) null else lookup
+        return (lookup as? BackupLookup.Found)?.file
     }
+
+    private fun isHttp404(e: Exception): Boolean = e.message?.trim() == "Nextcloud returned HTTP 404."
 
     /**
      * Downloads the contacts file. 404 -> "no backup was found". [onProgress] (optional) streams
@@ -1581,7 +1975,7 @@ class NextcloudService @Inject constructor(
             .build()
         client.newCall(request).execute().use { response ->
             if (response.code == 404) return@withContext null
-            if (response.code == 401) throw IOException(BAD_CREDENTIALS_MESSAGE)
+            if (response.code == 401) throw badCredentials()
             if (!response.isSuccessful) throw IOException("Nextcloud returned HTTP ${response.code}.")
             val contentType = response.header("Content-Type")?.lowercase() ?: ""
             if ("html" in contentType) throw IOException("Unexpected response from the Nextcloud server.")

@@ -15,11 +15,9 @@ class DockOwnerRoutesTest {
     }
 
     @Test
-    fun `Referral Link and its lists are Profile's, Wallet's Gift Requests lists stay Wallet's (L30)`() {
+    fun `Referral Link is Profile's, Wallet's Gift Requests stays Wallet's (L30)`() {
         assertEquals(AppTab.PROFILE, dockOwnerTab(ProfileShellRoutes.REFERRAL_LINK))
-        assertEquals(AppTab.PROFILE, dockOwnerTab(ProfileShellRoutes.REFERRAL_LINK_PAGE))
-        assertEquals(AppTab.WALLET, dockOwnerTab(WalletRoutes.GIFT_REQUESTS_PAGE))
-        assertEquals("profile_referral_link/WAITING", ProfileShellRoutes.referralLinkPage("WAITING"))
+        assertEquals(AppTab.WALLET, dockOwnerTab(WalletRoutes.GIFT_REQUESTS))
     }
 
     @Test

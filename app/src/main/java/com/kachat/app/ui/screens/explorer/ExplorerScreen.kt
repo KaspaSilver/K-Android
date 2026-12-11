@@ -244,13 +244,15 @@ fun ExplorerScreen(viewModel: ExplorerViewModel = hiltViewModel()) {
         stackText = stack.dropLast(1).joinToString("\n")
     }
 
-    // Running: on screen with its Hub section showing, and the app in front.
+    // Running: on screen with its Hub section showing, and the app not in the background. Only the background stops it:
+    // a dialog or the shade over K (paused, still started) stopped and resubscribed it each time (iOS 1c54aa68, audit
+    // 2026-12-10-2 L10).
     var onScreen by remember { mutableStateOf(false) }
     OnScreenPresence(appear = { onScreen = true }, disappear = { onScreen = false })
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
-    var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, _ -> resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        val observer = LifecycleEventObserver { _, _ -> resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
@@ -526,14 +528,11 @@ private fun ExplorerHome(viewModel: ExplorerViewModel, running: Boolean, open: (
         }
     }
 
-    if (notFound) {
-        IosAlertDialog(
-            onDismissRequest = { notFound = false },
-            title = { Text(stringResource(R.string.ex_nothing_found)) },
-            text = { Text(stringResource(R.string.ex_search_hint)) },
-            confirmButton = { TextButton(onClick = { notFound = false }) { Text(stringResource(R.string.ok), color = KaspaTeal) } },
-        )
-    }
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelNotice(
+        stringResource(R.string.ex_nothing_found),
+        if (notFound) stringResource(R.string.ex_search_hint) else null,
+    ) { notFound = false }
 }
 
 /**

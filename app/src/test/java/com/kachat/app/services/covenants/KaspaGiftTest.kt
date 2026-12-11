@@ -332,6 +332,11 @@ class KaspaGiftTest {
             listOf(gift.senderAddress to 5 * KAS - 2_000L, other to 1_000L), at = 77L,
         )
         assertEquals(true, KaspaGiftHistory.outcome(gift, listOf(homeWithSpeck), me)?.wentHome)
+        // taken back by hand on this phone: home, never "opened", even when the outputs read as someone else's (iOS 7aea37ee)
+        val takenBack = KaspaGiftHistory.outcome(gift, listOf(withSpeck), me) { it == txId(3) }
+        assertEquals(true, takenBack?.wentHome)
+        assertEquals(false, takenBack?.isOurs)
+        assertEquals(false, KaspaGiftHistory.outcome(gift, listOf(withSpeck), me) { it == txId(4) }?.wentHome)
         // a speck sent and opened after it says nothing
         val speck = spent(KaspaGift.Entry.OPEN, other, amount = 1_000L, id = 2)
         assertEquals(true, KaspaGiftHistory.outcome(gift, listOf(speck, spent(KaspaGift.Entry.OPEN, me)), me)?.isOurs)

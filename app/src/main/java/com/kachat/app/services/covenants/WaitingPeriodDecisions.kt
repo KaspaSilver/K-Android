@@ -73,20 +73,25 @@ internal object WaitingPeriodStorage {
     }
 
     /** One row that can't be read costs that row, not the list. */
-    fun decodeHolds(json: String?): List<WaitingPeriodHold> = rows(json).mapNotNull { row ->
-        runCatching {
-            val o = row.asJsonObject
-            fun text(name: String): String? = o.get(name)?.takeIf { !it.isJsonNull }?.asString
-            fun number(name: String): Long? = o.get(name)?.takeIf { !it.isJsonNull }?.asLong
-            fun end(name: String): WaitingPeriodHold.End? = text(name)?.let { saved -> WaitingPeriodHold.End.entries.firstOrNull { it.saved == saved } }
-            WaitingPeriodHold(
-                txId = text("txId")!!, wait = number("wait")!!.toInt(), index = number("index")!!.toInt(), address = text("address")!!, to = text("to")!!,
-                name = text("name"), sompi = number("sompi")!!, startedAt = number("startedAt")!!, score = number("score"),
-                end = end("end"), endTxId = text("endTxId"), endedAt = number("endedAt"), isUnsure = o.get("isUnsure")?.asBoolean ?: false,
-                pending = end("pending"), pendingAt = number("pendingAt"),
-                spent = o.get("spent")?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString },
-            )
-        }.getOrNull()
+    fun decodeHolds(json: String?): List<WaitingPeriodHold> = readHolds(json).items
+
+    /** Row by row, with the raw JSON of each hold that can't be read, kept to be written back (iOS 1c54aa68 `SavedList`,
+     *  audit 2026-12-10-3 M1). */
+    fun readHolds(json: String?): com.kachat.app.util.SavedJsonList.Read<WaitingPeriodHold> =
+        com.kachat.app.util.SavedJsonList.read(json) { row -> decodeHold(row) }
+
+    private fun decodeHold(row: com.google.gson.JsonElement): WaitingPeriodHold {
+        val o = row.asJsonObject
+        fun text(name: String): String? = o.get(name)?.takeIf { !it.isJsonNull }?.asString
+        fun number(name: String): Long? = o.get(name)?.takeIf { !it.isJsonNull }?.asLong
+        fun end(name: String): WaitingPeriodHold.End? = text(name)?.let { saved -> WaitingPeriodHold.End.entries.firstOrNull { it.saved == saved } }
+        return WaitingPeriodHold(
+            txId = text("txId")!!, wait = number("wait")!!.toInt(), index = number("index")!!.toInt(), address = text("address")!!, to = text("to")!!,
+            name = text("name"), sompi = number("sompi")!!, startedAt = number("startedAt")!!, score = number("score"),
+            end = end("end"), endTxId = text("endTxId"), endedAt = number("endedAt"), isUnsure = o.get("isUnsure")?.asBoolean ?: false,
+            pending = end("pending"), pendingAt = number("pendingAt"),
+            spent = o.get("spent")?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString },
+        )
     }
 
     fun encodeWaits(waits: List<Int>): String = JsonArray().apply { waits.forEach { add(it) } }.toString()
@@ -138,19 +143,33 @@ internal object WaitingPeriodDecisions {
     )
 
     /** [ruleAt]: the rules asked about, by their addresses. [waits]: every one of them gets a number. */
-    fun balances(all: List<UtxoEntry>, ruleAt: Map<String, WaitingPeriod>, waits: List<Int>, isSpentHere: (String) -> Boolean): Balances {
+    /**
+     * [partial]: only some addresses were read (the REST fallback): a wait none of whose coins were seen keeps what was
+     * [known] of it, or stays unknown, never 0, since 0 is what allows Remove (iOS 1c54aa68, audit 2026-12-10-2 L6).
+     */
+    fun balances(
+        all: List<UtxoEntry>, ruleAt: Map<String, WaitingPeriod>, waits: List<Int>,
+        partial: Boolean = false, known: Map<Int, Long> = emptyMap(), isSpentHere: (String) -> Boolean,
+    ): Balances {
         val coins = LinkedHashMap<String, String>()
         val held = HashMap<Int, Long>()
         val holding = ArrayList<Pair<WaitingPeriod, List<UtxoEntry>>>()
-        for ((address, found) in all.filter { it.utxoEntry.covenantId.isNullOrEmpty() }.groupBy { it.address.lowercase() }) {
-            val rule = ruleAt[address] ?: continue
+        // by the address each coin was read for: the node pool can leave a coin's own address empty (iOS 1c54aa68, audit
+        // 2026-12-10-6 MO7)
+        val ruleAtLowered = HashMap<String, WaitingPeriod>()
+        for ((address, rule) in ruleAt) ruleAtLowered.putIfAbsent(address.lowercase(), rule)
+        for ((address, found) in UtxosByAddress.group(all.filter { it.utxoEntry.covenantId.isNullOrEmpty() }, ruleAtLowered.keys)) {
+            val rule = ruleAtLowered[address] ?: continue
             for (coin in found) coins[coinName(coin)] = place(rule.wait, rule.index)
             val real = found.filter { it.utxoEntry.amount >= SPECK_SOMPI && !isSpentHere(coinName(it)) }
             if (real.isEmpty()) continue
             held[rule.wait] = ContractSpend.plus(held[rule.wait] ?: 0L, ContractSpend.total(real))
             holding += rule to real
         }
-        for (wait in waits) if (wait !in held) held[wait] = 0L
+        for (wait in waits) {
+            if (wait in held) continue
+            if (!partial) held[wait] = 0L else known[wait]?.let { held[wait] = it }
+        }
         return Balances(coins, held, holding)
     }
 

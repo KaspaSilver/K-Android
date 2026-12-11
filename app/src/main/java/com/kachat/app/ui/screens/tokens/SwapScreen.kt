@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.SwapHorizontalCircle
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
@@ -74,6 +75,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -118,6 +120,7 @@ import com.kachat.app.R
 import com.kachat.app.models.SwapCoin
 import com.kachat.app.models.SwapTransaction
 import com.kachat.app.services.SwapService
+import com.kachat.app.services.SwapOutcomes
 import com.kachat.app.services.WalletService
 import com.kachat.app.services.tokens.TokenAmount
 import com.kachat.app.services.tokens.TokenHolding
@@ -652,6 +655,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
                         )
                         SwapStart.SWAP_OTHER -> swapForm()
                         SwapStart.HISTORY -> SwapHistoryPage(
+                            service = swap,
                             history = swap.history,
                             selecting = selectingHistory,
                             selectedIds = selectedSwapIds,
@@ -754,6 +758,7 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
                 SwapDetailPage(
                     swap = detail,
                     service = swap,
+                    walletViewModel = walletViewModel,
                     kaspaExplorer = kaspaExplorer,
                     onDone = close,
                     onAddToPortfolio = {
@@ -921,6 +926,19 @@ private fun SwapFormPage(
     val loading = swap.estimateState.status == SwapService.EstimateStatus.LOADING
     // an earlier attempt's failure isn't this one's (iOS 46bde0ad, audit 2026-12-01-2 M1)
     LaunchedEffect(Unit) { swap.clearSwapFailure() }
+    // A ChangeNOW quote is asked again on coming back to K and about every minute while the order shows, so it never
+    // sits there old; a failed one too, when it may pass (iOS 1c54aa68, audit 2026-12-10-5 M11, 2026-12-10-6 R7)
+    val running = com.kachat.app.ui.screens.rememberScreenRunning()
+    var wasRunning by remember { mutableStateOf(false) }
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        if (wasRunning) swap.refreshQuoteIfStale()
+        wasRunning = true
+        while (true) {
+            delay(60_000L)
+            swap.refreshQuoteIfStale()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -961,6 +979,8 @@ private fun SwapFormPage(
                 asksSaleSource -> swap.kusdtFromKasSompi?.let { KaspaUnit.amount(it) }
                 !swap.isKusdt -> null
                 swap.kasIsSendSide -> swap.kusdtFromKasSompi?.let { KaspaUnit.amount(it) }
+                // while the holdings aren't known, "--", never "0 kUSDT" (iOS 1c54aa68, audit 2026-12-10-5 L6)
+                !swap.kusdtHoldingsKnown -> "--"
                 else -> TokenAmount.amount(swap.kusdtFromUnits, WalletToken.KUSDT)
             }
         }
@@ -1106,6 +1126,20 @@ private fun SwapFormPage(
         ) {
             Text(stringResource(R.string.swap_rate), color = colors.textSecondary, fontSize = 12.sp)
             Text(rateText(swap), color = if (failed) SwapRed else colors.textSecondary, fontSize = 12.sp)
+            // a failed quote can be asked again (iOS 1c54aa68, audit 2026-12-10-5 M11)
+            if (failed) {
+                val haptic = rememberHaptics()
+                Text(
+                    stringResource(R.string.retry),
+                    color = KaspaTeal,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 2.dp).clickable {
+                        haptic(IosHaptic.IMPACT_LIGHT)
+                        swap.retryQuote()
+                    },
+                )
+            }
         }
 
         // why the swap made here didn't go (iOS 46bde0ad, audit 2026-12-01-2 M1); Other Cryptos into
@@ -1522,6 +1556,8 @@ internal object SwapCoinChoices {
         val list = ArrayList<SwapCoin>()
         if (includingKaspa) list += SwapCoin.KAS
         list += SwapCoin.KUSDT
+        // ChangeNOW's coins are mainnet only (iOS 1c54aa68, audit 2026-12-10-5 M2)
+        if (com.kachat.app.util.KaspaNetwork.isTestnet) return list
         for (ticker in listOf("usdc", "usdt")) list += SwapCoin.CURATED.filter { it.ticker == ticker }
         list += SwapCoin.CURATED.filter { groupNames[it.ticker] == null }
         return list
@@ -2384,18 +2420,31 @@ private fun SwapDepositScreen(service: SwapService, swapId: String, walletViewMo
         offeredSend = true
         showSendKas = true
     }
-    LaunchedEffect(swapId, running) {
+    /** ChangeNOW reads that failed in a row, and when one last answered: after three, the screen says it couldn't
+     *  reach ChangeNOW (iOS 1c54aa68, audit 2026-12-10-5 M11). Retry ([pollToken]) restarts the loop at once. */
+    var failedPolls by remember(swapId) { mutableIntStateOf(0) }
+    var lastCheckedMs by remember(swapId) { mutableStateOf<Long?>(null) }
+    var pollToken by remember(swapId) { mutableIntStateOf(0) }
+    LaunchedEffect(swapId, running, pollToken) {
         if (!running) return@LaunchedEffect
         while (true) {
             val status = service.refreshSwapStatusNow(swapId)
-            if (status?.lowercase() == "finished") {
-                haptic(IosHaptic.SUCCESS)
-                latestFinished()
-                return@LaunchedEffect
+            // a deposit with no answer is checked against the network (iOS 1c54aa68, audit 2026-12-10-5 L6)
+            service.checkUnconfirmedDeposit(swapId)
+            if (status != null) {
+                failedPolls = 0
+                lastCheckedMs = System.currentTimeMillis()
+                if (status.lowercase() == "finished") {
+                    haptic(IosHaptic.SUCCESS)
+                    latestFinished()
+                    return@LaunchedEffect
+                }
+                // failed, refunded or expired: nothing more will happen, so stop asking (iOS d88891ea,
+                // audit 2026-11-27 L18)
+                if (SwapService.isEndStatus(status)) return@LaunchedEffect
+            } else {
+                failedPolls += 1
             }
-            // failed, refunded or expired: nothing more will happen, so stop asking (iOS d88891ea,
-            // audit 2026-11-27 L18)
-            if (status != null && SwapService.isEndStatus(status)) return@LaunchedEffect
             delay(DEPOSIT_POLL_MS)
         }
     }
@@ -2436,6 +2485,20 @@ private fun SwapDepositScreen(service: SwapService, swapId: String, walletViewMo
 
         DepositStatusCard(swap.status, to)
 
+        // ChangeNOW didn't answer three times in a row: said, with Retry and its own page (iOS 1c54aa68, audit
+        // 2026-12-10-5 M11)
+        if (failedPolls >= SwapOutcomes.UNREACHABLE_AFTER_FAILED_POLLS) {
+            DepositUnreachableCard(
+                lastCheckedMs = lastCheckedMs,
+                onRetry = {
+                    haptic(IosHaptic.IMPACT_LIGHT)
+                    failedPolls = 0
+                    pollToken += 1
+                },
+                onOpenChangeNow = { try { uriHandler.openUri(changeNowTxUrl(swap.id)) } catch (e: Exception) {} },
+            )
+        }
+
         SwapQrCode(swap.payinAddress, size = 200)
 
         DepositCard {
@@ -2461,7 +2524,14 @@ private fun SwapDepositScreen(service: SwapService, swapId: String, walletViewMo
         val sentTxId = swap.kasSendTxId
         if (from == SwapCoin.KAS && sentTxId != null) {
             DepositCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // a send that got no answer reads Not confirmed until it's seen (iOS 1c54aa68, audit 2026-12-10-5 L6)
+                if (service.unconfirmedDeposits[swap.id]?.txId == sentTxId) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = SwapOrange, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.delivery_not_confirmed), color = SwapOrange, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(stringResource(R.string.delivery_not_confirmed_accessibility), color = colors.textSecondary, fontSize = 12.sp)
+                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = SwapGreen, modifier = Modifier.size(20.dp))
                     Text(stringResource(R.string.audit_money_sent_from_k), color = SwapGreen, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -2523,33 +2593,89 @@ private fun SwapDepositScreen(service: SwapService, swapId: String, walletViewMo
 
     // On the screen, not with its button: the button goes once the send is recorded, and its sheet
     // went with it before Sent (or Not confirmed) could be read (iOS bbb15042)
-    if (showSendKas) {
-        val chatting by walletViewModel.address.collectAsState()
-        val balanceSompi by walletViewModel.balanceSompi.collectAsState()
-        // taken as it opens: a status read meanwhile never changes what this send is for
-        val sompi = remember(swapId) { KaspaUnit.sompiFromUserText(swap.fromAmount)?.takeIf { it > 0 } }
-        val payinAddress = remember(swapId) { swap.payinAddress }
-        val fromAddress = chatting
-        if (fromAddress == null || soldFrom == null || sompi == null) {
-            LaunchedEffect(Unit) { showSendKas = false }
-        } else {
-            IosFullSheet(onDismissed = { showSendKas = false }, swipeToDismiss = false) { close ->
-                SpendingAddressSendFlow(
-                    fromAddress = fromAddress,
-                    balanceSompi = balanceSompi,
-                    lockedSource = soldFrom.spendingIndex?.let { SendSource.Spending(it, soldFrom.address, soldFrom.label) } ?: SendSource.Chatting,
-                    title = stringResource(R.string.chats_send_kaspa),
-                    viewModel = walletViewModel,
-                    onDone = close,
-                    prefillName = "ChangeNOW",
-                    paymentRequest = remember(payinAddress, sompi) {
-                        com.kachat.app.models.PaymentRequest.create(address = payinAddress, amountSompi = sompi, memo = "", toChattingAddress = false)
-                    },
-                    isSwapDeposit = true,
-                    onSent = { txId -> service.recordDepositSent(swapId, txId) },
-                    onOutcomeUnknown = { txId -> service.recordDepositSent(swapId, txId) },
-                )
-            }
+    if (showSendKas) SwapDepositSendSheet(service, swap, walletViewModel, onDismissed = { showSendKas = false })
+}
+
+/**
+ * Send KAS from K for a sale's deposit, from the address it was sold from: the deposit screen's, and the swap's
+ * details' once that screen was left (iOS 1c54aa68 `SwapDepositSendSheet`, audit 2026-12-10-4 L5). A send with no
+ * answer is "Not confirmed", never "Sent from K" (audit 2026-12-10-5 L6).
+ */
+@Composable
+private fun SwapDepositSendSheet(service: SwapService, swap: SwapTransaction, walletViewModel: WalletViewModel, onDismissed: () -> Unit) {
+    val swapId = swap.id
+    val chatting by walletViewModel.address.collectAsState()
+    val balanceSompi by walletViewModel.balanceSompi.collectAsState()
+    // taken as it opens: a status read meanwhile never changes what this send is for
+    val sompi = remember(swapId) { KaspaUnit.sompiFromUserText(swap.fromAmount)?.takeIf { it > 0 } }
+    val payinAddress = remember(swapId) { swap.payinAddress }
+    val soldFrom = remember(swapId) { service.sellSourceBySwapId[swapId] }
+    val fromAddress = chatting
+    if (fromAddress == null || soldFrom == null || sompi == null) {
+        LaunchedEffect(Unit) { onDismissed() }
+        return
+    }
+    IosFullSheet(onDismissed = onDismissed, swipeToDismiss = false) { close ->
+        SpendingAddressSendFlow(
+            fromAddress = fromAddress,
+            balanceSompi = balanceSompi,
+            lockedSource = soldFrom.spendingIndex?.let { SendSource.Spending(it, soldFrom.address, soldFrom.label) } ?: SendSource.Chatting,
+            title = stringResource(R.string.chats_send_kaspa),
+            viewModel = walletViewModel,
+            onDone = close,
+            prefillName = "ChangeNOW",
+            paymentRequest = remember(payinAddress, sompi) {
+                com.kachat.app.models.PaymentRequest.create(address = payinAddress, amountSompi = sompi, memo = "", toChattingAddress = false)
+            },
+            isSwapDeposit = true,
+            onSent = { txId -> service.recordDepositSent(swapId, txId) },
+            // no answer: "Not confirmed", offered again only once proven not sent (iOS 1c54aa68)
+            onOutcomeUnknown = { txId -> service.recordDepositOutcomeUnknown(swapId, txId) },
+        )
+    }
+}
+
+/** ChangeNOW couldn't be reached: when it last answered, Retry, and its own page (iOS 1c54aa68 `unreachableCard`). */
+@Composable
+private fun DepositUnreachableCard(lastCheckedMs: Long?, onRetry: () -> Unit, onOpenChangeNow: () -> Unit) {
+    val colors = LocalAppColors.current
+    val text = if (lastCheckedMs == null) {
+        stringResource(R.string.swap_couldnt_reach_changenow)
+    } else {
+        val locale = com.kachat.app.util.AppText.locale
+        val today = android.text.format.DateUtils.isToday(lastCheckedMs)
+        val format = if (today) DateFormat.getTimeInstance(DateFormat.SHORT, locale)
+        else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
+        stringResource(R.string.a1c54b_swap_cn_last_checked, format.format(Date(lastCheckedMs)))
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().iosGlass(18.dp, shadowAlpha = 0f).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.WifiOff, contentDescription = null, tint = SwapOrange, modifier = Modifier.size(22.dp))
+            Text(text, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                stringResource(R.string.retry),
+                color = KaspaTeal,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(KaspaTeal.copy(alpha = 0.15f))
+                    .clickable(onClick = onRetry)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                stringResource(R.string.swap_view_on_changenow),
+                color = KaspaTeal,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable(onClick = onOpenChangeNow),
+            )
         }
     }
 }
@@ -2720,6 +2846,7 @@ private fun SwapCompleteScreen(service: SwapService, swapId: String, onAddToPort
 @Composable
 private fun SwapSendingOverlay(summary: String) {
     val colors = LocalAppColors.current
+    // the screen stays on app-wide while the trade runs, whether this shows or not ([SwapService.kusdtExecuting])
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2962,6 +3089,7 @@ private fun swapStatusColor(status: String): Color = when (status) {
  */
 @Composable
 private fun SwapHistoryPage(
+    service: SwapService,
     history: List<SwapTransaction>,
     selecting: Boolean,
     selectedIds: Set<String>,
@@ -2973,6 +3101,9 @@ private fun SwapHistoryPage(
 ) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
+    // a kUSDT swap "Sending" an hour on that never landed is marked failed, only once proven (iOS 1c54aa68, audit
+    // 2026-12-10-5 L6, 2026-12-10-6 MO1)
+    LaunchedEffect(Unit) { service.checkStuckTrestlySwaps() }
     if (history.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.swap_no_swaps_yet), color = colors.textSecondary)
@@ -3105,6 +3236,7 @@ private fun swapDate(millis: Long): String = DateFormat.getDateInstance(DateForm
 private fun SwapDetailPage(
     swap: SwapTransaction,
     service: SwapService,
+    walletViewModel: WalletViewModel,
     kaspaExplorer: com.kachat.app.models.KaspaExplorer,
     onDone: () -> Unit,
     onAddToPortfolio: () -> Unit,
@@ -3116,6 +3248,9 @@ private fun SwapDetailPage(
     val haptic = rememberHaptics()
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
+    /** Send KAS from K for a sale whose deposit wasn't paid before its screen was left (iOS 1c54aa68, audit
+     *  2026-12-10-4 L5). */
+    var showSendKas by remember { mutableStateOf(false) }
     /** A portfolio holds this swap now ([SwapService.swapKeysInPortfolios], read as the sheet shows):
      *  its entry deleted in Portfolio, it can be added again (iOS 5d9bb760, owner 2026-12-01). */
     var inPortfolio by remember { mutableStateOf(false) }
@@ -3174,6 +3309,26 @@ private fun SwapDetailPage(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
+                }
+            }
+            // a sale from one of K's addresses still waiting for its deposit: paid from here too (iOS 1c54aa68, audit
+            // 2026-12-10-4 L5)
+            if (!swap.isTrestly && SwapService.depositSendSompi(swap, service.sellSourceBySwapId[swap.id]) != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .clip(CircleShape)
+                        .background(KaspaTeal)
+                        .clickable {
+                            haptic(IosHaptic.IMPACT_LIGHT)
+                            showSendKas = true
+                        },
+                ) {
+                    Icon(Icons.Filled.ArrowCircleUp, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.buysell_send_kas_from_k), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             @Composable
@@ -3308,6 +3463,7 @@ private fun SwapDetailPage(
             }
         }
     }
+    if (showSendKas) SwapDepositSendSheet(service, swap, walletViewModel, onDismissed = { showSendKas = false })
 }
 
 /** A Form section: an optional small caps header over a rounded card. */

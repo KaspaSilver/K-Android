@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K, ChangeNOW को भेजा जाने वाला अनुरोध नहीं बना सका।</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW को अभी बहुत ज़्यादा अनुरोध मिल रहे हैं। एक मिनट बाद फिर से कोशिश करें।</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW अभी उपलब्ध नहीं है। कुछ मिनट बाद फिर से कोशिश करें।</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW अभी यह जोड़ी नहीं देता। कोई दूसरा कॉइन आज़माएँ।</string>
+    <string name="a1c54b_swap_cn_amount">यह राशि उस सीमा से बाहर है जो ChangeNOW इस जोड़ी के लिए स्वीकार करता है। कोई दूसरी राशि आज़माएँ।</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW के अनुसार यह पता इस कॉइन के लिए मान्य नहीं है। इसे जाँचें और फिर से कोशिश करें।</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW अभी यह नहीं कर सका। थोड़ी देर में फिर से कोशिश करें।</string>
+    <string name="a1c54b_swap_cn_last_checked">ChangeNOW तक नहीं पहुँच सके। आख़िरी जाँच: %1$s।</string>
+    <string name="a1c54b_swap_trestly_bad_address">K इस तरह के पते से ट्रेड नहीं कर सकता।</string>
+    <string name="a1c54b_swap_trestly_held">इस पते से आपके पिछले ट्रेड का कोई जवाब नहीं आया और वह अभी भी पूरा हो सकता है। पते का इतिहास जाँचें। वह ट्रेड नेटवर्क पर दिखते ही, या लगभग %1$d मिनट में, K इस पते से फिर ट्रेड लेगा।</string>
+    <string name="a1c54b_swap_trestly_declined">आपने K में मना कर दिया। कुछ नहीं भेजा गया।</string>
+    <string name="a1c54b_swap_trestly_no_key">K इस पते की कुंजी अनलॉक नहीं कर सका।</string>
+    <string name="a1c54b_swap_trestly_no_result">Trestly के पूल कोड ने कोई नतीजा नहीं दिया।</string>
+    <string name="a1c54b_swap_trestly_stopped">Trestly का पूल कोड यह बताने से पहले रुक गया कि ट्रेड गया या नहीं।</string>
+    <string name="a1c54b_swap_trestly_refused">Trestly का पूल यह ट्रेड नहीं कर सका। कुछ नहीं भेजा गया।</string>
+    <string name="a1c54b_swap_quote_timeout">कोटेशन नहीं मिल सका। फिर से कोशिश करें।</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K आपका kUSDT बैलेंस जाँच नहीं सका। थोड़ी देर में फिर कोशिश करें, या पहले kUSDT खरीदें।</string>
+</resources>

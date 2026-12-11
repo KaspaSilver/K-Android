@@ -54,7 +54,13 @@ object KaspaSignatureVerifier {
      *  (iOS 2343e84 `verifyIncomingPaymentSignatures`, IOS-094). Null otherwise - including a
      *  Valid verdict with no verified input that isn't ours, which the payment sync then treats
      *  as Unknown, never filing it under the REST label. */
-    data class ReceivedCheck(val check: SignatureCheck, val sender: String?)
+    data class ReceivedCheck(
+        val check: SignatureCheck,
+        val sender: String?,
+        /** Every VERIFIED input's address that isn't [myAddress], lowercased; empty unless Valid
+         *  (iOS 1c54aa68 `IncomingSignatureDetails.verifiedOthers`, the background sender check). */
+        val verifiedOthers: Set<String> = emptySet(),
+    )
 
     /** One input as the REST API resolves it (iOS `VerificationInput`). The spent output's
      *  address and amount are null when neither the API nor the previous transaction gave them:
@@ -401,7 +407,11 @@ object KaspaSignatureVerifier {
                 .mapNotNull { verificationInputs[it].previousOutpointAddress }
                 .firstOrNull { !it.equals(myAddress, ignoreCase = true) }
         } else null
-        return ReceivedCheck(check, sender)
+        val verifiedOthers = if (check == SignatureCheck.Valid) {
+            verifiedInputs.mapNotNull { verificationInputs[it].previousOutpointAddress?.lowercase() }
+                .filter { it != myAddress.lowercase() }.toSet()
+        } else emptySet()
+        return ReceivedCheck(check, sender, verifiedOthers)
     }
 
     /** The spent output [index] of a previous transaction (iOS: the output whose `index` is it,
@@ -416,9 +426,11 @@ object KaspaSignatureVerifier {
     private fun flexibleLong(raw: String?): Long? = raw?.trim()?.toLongOrNull()
 
     /** iOS CryptoUtils.hexToData: lowercased, spaces dropped, pairs of hex digits; null on a bad
-     *  digit; a trailing odd digit is ignored. */
+     *  digit, and on an odd length, which isn't hex (iOS 1c54aa68, audit 2026-12-10-3 L17: its last
+     *  digit was dropped without a word). */
     private fun hexToBytes(hex: String): ByteArray? {
         val clean = hex.lowercase().replace(" ", "")
+        if (clean.length % 2 != 0) return null
         val out = ByteArray(clean.length / 2)
         for (i in out.indices) {
             val hi = Character.digit(clean[2 * i], 16)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">Chưa gửi tới</string>
+    <string name="a1c54_groups_change_in_flight">Một thay đổi khác của nhóm này vẫn đang được gửi. Hãy thử lại khi hoàn tất.</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d thành viên chưa nhận được ảnh mới.</string>
+    <string name="a1c54_groups_room_history_failed">Không tải được lịch sử của phòng này.</string>
+    <string name="a1c54_groups_one_member">%1$d thành viên</string>
+    <string name="a1c54_groups_couldnt_remove">Không thể xóa</string>
+    <string name="a1c54_groups_resend">Gửi lại</string>
+    <string name="a1c54_groups_removing">Đang xóa…</string>
+</resources>

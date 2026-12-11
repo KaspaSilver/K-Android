@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">در حال بررسی فرستنده…</string>
+    <string name="a1c54_chats_sender_not_verified">فرستنده تأیید نشده</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">بارگذاری در Nextcloud ناموفق بود.</string>
+    <string name="a1c54_chats_retry_upload">تلاش دوباره برای بارگذاری</string>
+    <string name="a1c54_chats_send_first_on_chain">ارسال %1$s اول روی زنجیره</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">این عکس آماده نشد.</string>
+</resources>

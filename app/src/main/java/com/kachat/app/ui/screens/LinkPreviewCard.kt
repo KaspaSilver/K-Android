@@ -989,9 +989,39 @@ object KaChatLink {
         text.contains("kachat", ignoreCase = true) || text.contains("kaposts://", ignoreCase = true) ||
             text.contains("kapay://", ignoreCase = true) || text.contains(WEB_HOST, ignoreCase = true)
 
+    /** Past this a text is a photo, voice note or other payload. Above a post's 25,000 bytes, so long posts keep their
+     *  K-link cards (iOS 1c54aa68 `maxLinkTextBytes`, audit 2026-12-10-2 L1). */
+    const val MAX_LINK_TEXT_BYTES = 32_768
+
+    /** Whether [text] is worth scanning for a K link: never over [MAX_LINK_TEXT_BYTES] in UTF-8, nor a payload, whose
+     *  first visible character is `{` (iOS 1c54aa68 `KaChatInternalLink.match`, audit 2026-12-10 M14). */
+    fun mayScan(text: String): Boolean {
+        if (text.length > MAX_LINK_TEXT_BYTES) return false
+        // under a third of the cap in characters can't pass it in bytes
+        if (text.length * 3 > MAX_LINK_TEXT_BYTES) {
+            var bytes = 0
+            var index = 0
+            while (index < text.length) {
+                val char = text[index]
+                bytes += when {
+                    char.code < 0x80 -> 1
+                    char.code < 0x800 -> 2
+                    Character.isHighSurrogate(char) && index + 1 < text.length && Character.isLowSurrogate(text[index + 1]) -> {
+                        index++
+                        4
+                    }
+                    else -> 3
+                }
+                if (bytes > MAX_LINK_TEXT_BYTES) return false
+                index++
+            }
+        }
+        return text.firstOrNull { !it.isWhitespace() } != '{'
+    }
+
     /** The first valid KaChat link in [text], or null. Invalid ones are skipped, not accepted. */
     fun findFirst(text: String): KaChatLinkMatch? {
-        if (!mayHoldLink(text)) return null
+        if (!mayScan(text) || !mayHoldLink(text)) return null
         // Every pattern, in the order the links appear in the text (iOS scans with one).
         val candidates = (LINK_REGEX.findAll(text) + PAY_LINK_REGEX.findAll(text) + KAPOST_LINK_REGEX.findAll(text) +
             ROOM_LINK_REGEX.findAll(text) + HUB_LINK_REGEX.findAll(text) + GIFT_LINK_REGEX.findAll(text) +

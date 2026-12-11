@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_coins_import_failed">Impor Gagal</string>
+    <string name="a1c54b_coins_invalid_kpub">Itu tidak terlihat seperti kunci publik diperluas Kaspa (kpub) yang valid.</string>
+</resources>

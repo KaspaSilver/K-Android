@@ -2,6 +2,9 @@ package com.kachat.app.services.grpc
 
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,19 +41,44 @@ object PublicNodeResolver {
     /** wRPC's name for the network in a resolver path. */
     fun networkId(testnet: Boolean): String = if (testnet) "testnet-10" else "mainnet"
 
+    /** Resolvers asked at once: one at a time, 4 s each, a blocked network waited up to a minute
+     *  (iOS 1c54aa68 `PublicNodeResolver.batchSize`, audit 2026-12-10 M15). */
+    private const val BATCH_SIZE = 4
+
     /** Up to [count] distinct nodes (their `wss://…/wrpc/json` addresses, [ParsedNodeAddress.key])
-     *  for the network, asking resolvers in a random order; none already in [avoiding]. */
+     *  for the network, asking resolvers in a random order, a batch at a time, and returning as soon as
+     *  [count] have answered; none already in [avoiding]. */
     suspend fun resolve(testnet: Boolean, count: Int, avoiding: Set<String> = emptySet()): List<String> {
         val id = networkId(testnet)
+        return resolveInBatches(resolvers.shuffled(), count, avoiding) { host -> ask(host, id) }
+    }
+
+    /** [resolve]'s walk, with the asking passed in: pure, for the tests. */
+    internal suspend fun resolveInBatches(
+        order: List<String>,
+        count: Int,
+        avoiding: Set<String>,
+        ask: suspend (String) -> String?,
+    ): List<String> = coroutineScope {
         val found = mutableListOf<String>()
         val seen = avoiding.toMutableSet()
-        for (host in resolvers.shuffled()) {
+        for (batch in order.chunked(BATCH_SIZE)) {
             if (found.size >= count) break
-            val node = ask(host, id) ?: continue
-            if (!seen.add(node)) continue
-            found += node
+            val answers = Channel<String?>(Channel.UNLIMITED)
+            val jobs = batch.map { host -> launch { answers.send(ask(host)) } }
+            var received = 0
+            while (received < batch.size) {
+                val node = answers.receive()
+                received++
+                if (node != null && seen.add(node)) found += node
+                if (found.size >= count) {
+                    // enough: the rest of the batch isn't waited for
+                    jobs.forEach { it.cancel() }
+                    break
+                }
+            }
         }
-        return found
+        found
     }
 
     private suspend fun ask(host: String, networkId: String): String? = withContext(Dispatchers.IO) {

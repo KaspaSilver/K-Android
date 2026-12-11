@@ -66,11 +66,9 @@ object WalletRoutes {
      *  gift-opened notice; Kaspa Hub > Covenants pushes its own ([com.kachat.app.ui.screens.covenants.CovenantsRoutes]). */
     const val GIFTS = "wallet_gifts"
     /** Kaspa Gifts' first screen opens these (iOS b4ca4a7b `KaspaGiftsHomeView`): the gifts given
-     *  ([com.kachat.app.ui.screens.covenants.KaspaGiftsScreen]), Gift Requests, and one of its lists ([giftRequestsPage]). */
+     *  ([com.kachat.app.ui.screens.covenants.KaspaGiftsScreen]) and Gift Requests (its lists are gone: iOS 1c54aa68). */
     const val GIFTS_GIVEN = "wallet_gifts_given"
     const val GIFT_REQUESTS = "wallet_gift_requests"
-    const val GIFT_REQUESTS_PAGE = "wallet_gift_requests/{page}"
-    fun giftRequestsPage(page: String) = "wallet_gift_requests/$page"
     /** The pages a gift-opened route ([gifts]) and a gift-request route ([requests]) open, bottom first: both taken at
      *  once, Gift Requests on top of Kaspa Gifts, so neither closes the other's screen (audit 2026-12-07 L31). */
     fun giftRoutesToOpen(gifts: Boolean, requests: Boolean): List<String> =

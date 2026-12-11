@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_coins_import_failed">Echec de l\'import</string>
+    <string name="a1c54b_coins_invalid_kpub">Cela ne ressemble pas à une clé publique étendue Kaspa (kpub) valide.</string>
+</resources>

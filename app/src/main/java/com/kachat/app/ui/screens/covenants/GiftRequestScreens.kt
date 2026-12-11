@@ -160,25 +160,7 @@ import java.util.Locale
 // (GiftRequestPot.kt is the contract and its transactions). The owner's side is Kaspa Gifts > Gift Requests; the newcomer's
 // is the link tapped ([GiftAskContent]), a Welcome Guide step for a new account.
 
-/** Gift Requests' pages (iOS `GiftRequestsView.Page`): [LINK] is the one Kaspa Gifts opens, a square for each list. */
-enum class GiftRequestsPage { WAITING, GIFTED, IGNORED, LINK }
-
-private val GiftRequestsPage.nameRes: Int
-    get() = when (this) {
-        GiftRequestsPage.WAITING -> R.string.swap_status_waiting
-        GiftRequestsPage.GIFTED -> R.string.grui_b4_gifted
-        GiftRequestsPage.IGNORED -> R.string.grui_b4_ignored
-        GiftRequestsPage.LINK -> R.string.grui_b4_your_link
-    }
-
-/** hourglass, gift.fill, hand.raised.slash, link */
-private val GiftRequestsPage.icon: ImageVector
-    get() = when (this) {
-        GiftRequestsPage.WAITING -> Icons.Filled.HourglassEmpty
-        GiftRequestsPage.GIFTED -> com.kachat.app.ui.theme.IosSymbols.GiftFill
-        GiftRequestsPage.IGNORED -> Icons.Filled.DoNotTouch
-        GiftRequestsPage.LINK -> Icons.Filled.Link
-    }
+// (Gift Requests' Waiting / Gifted / Ignored pages are gone: requests are chats, iOS 1c54aa68, audit 2026-12-10 dead code.)
 
 /** The newcomer's note, cut as iOS cuts it (audit 2026-12-05-2 L5): at most [GiftRequestNote.MESSAGE_LIMIT] characters (what a
  *  person sees as one) and [GiftRequestNote.MESSAGE_BYTES] bytes, so a note always fits the pot's fee. */
@@ -223,17 +205,14 @@ internal object GiftAskText {
 // MARK: - The owner's side: Kaspa Gifts > Gift Requests
 
 /**
- * Your gift request link, the pot that pays for requests, and the requests themselves (iOS b4ca4a7b `GiftRequestsView`).
- * [GiftRequestsPage.LINK] is the screen Kaspa Gifts opens: the link, the pot, and a square for each kind of request with its
- * count (owner, 2026-12-05), each opening this screen on its list ([onOpenPage]).
+ * Your gift request link and the pot that pays for requests (iOS b4ca4a7b `GiftRequestsView`); the requests themselves are
+ * chats (owner 2026-12-06), so its Waiting / Gifted / Ignored lists are gone (iOS 1c54aa68, audit 2026-12-10).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GiftRequestsScreen(
     walletViewModel: WalletViewModel,
-    page: GiftRequestsPage,
     onBack: () -> Unit,
-    onOpenPage: (GiftRequestsPage) -> Unit,
     viewModel: GiftRequestViewModel = hiltViewModel(),
 ) {
     val colors = LocalAppColors.current
@@ -243,23 +222,16 @@ fun GiftRequestsScreen(
     val store = viewModel.manager
     val ownAddress by walletViewModel.address.collectAsState()
     val balanceSompi by walletViewModel.balanceSompi.collectAsState()
-    val requests by store.requests.collectAsState()
     val potSompi by store.potSompi.collectAsState()
     val isTaking by store.isTaking.collectAsState()
     val isTakingOut by store.isTakingOut.collectAsState()
-    val waiting = remember(requests) { requests.filter { it.isWaiting } }
-    val gifted = remember(requests) { requests.filter { it.isGifted } }
-    val ignored = remember(requests) { requests.filter { it.isIgnored } }
     val link = remember(ownAddress) { ownAddress?.let { GiftAskLink.of(it) } }
     val potAddress = remember(ownAddress) { ownAddress?.let { GiftRequestPot.fromOwnerAddress(it)?.address } }
     var showsQr by remember { mutableStateOf(false) }
     var showsHelp by remember { mutableStateOf(false) }
-    var asksClearAll by remember { mutableStateOf(false) }
     var asksTakeOut by remember { mutableStateOf(false) }
     var isAdding by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var asksIgnore by remember { mutableStateOf<GiftRequestManager.Request?>(null) }
-    var giftingTo by remember { mutableStateOf<GiftRequestManager.Request?>(null) }
     /** Counts the copies: each starts its two seconds afresh. */
     var copies by remember { mutableIntStateOf(0) }
     var copied by remember { mutableStateOf(false) }
@@ -278,6 +250,8 @@ fun GiftRequestsScreen(
     LaunchedEffect(potSompi, ownAddress) {
         val owner = ownAddress ?: return@LaunchedEffect
         while (true) {
+            // nothing asked while K isn't active (iOS 1c54aa68, audit 2026-12-10-2 L10)
+            com.kachat.app.util.AppActiveGate.awaitActive()
             val next = try {
                 viewModel.asker.status(GiftAskLink.of(owner)).readyAt
             } catch (e: CancellationException) {
@@ -287,7 +261,12 @@ fun GiftRequestsScreen(
             }
             potTurnAt = next
             if (next == null) break
-            delay(((next - System.currentTimeMillis()) + 2_000L).coerceIn(5_000L, 60_000L))
+            // the turn itself when it comes before the shared foreground beat, else the beat: no 60 s timer of its own
+            // (iOS 1c54aa68, audit 2026-12-10-6 B6)
+            val untilTurn = maxOf(next - System.currentTimeMillis() + 2_000L, 5_000L)
+            val beat = com.kachat.app.services.ForegroundBeat
+            val untilBeat = beat.delayToNextBeat(beat.intervalMs, 3_000L, System.currentTimeMillis())
+            delay(minOf(untilTurn, untilBeat))
         }
     }
 
@@ -307,91 +286,52 @@ fun GiftRequestsScreen(
 
     // Referral Link (iOS cbf88b2d, owner 2026-12-06)
     // "لينك الإحالة" in ar-EG, as Share Your Referral Link says (iOS 7d3fc478, audit 2026-12-07-4 L25)
-    val title = if (page == GiftRequestsPage.LINK) stringResource(R.string.a7db734_referral_link) else stringResource(page.nameRes)
+    val title = stringResource(R.string.a7db734_referral_link)
     CovenantPage(
         title = title,
         onBack = onBack,
         actions = {
-            if (page == GiftRequestsPage.LINK) {
-                IconButton(onClick = { showsHelp = true }) {
-                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = stringResource(R.string.grui_b4_how_it_works), tint = KaspaTeal)
-                }
-            }
-            if (page == GiftRequestsPage.IGNORED && ignored.isNotEmpty()) {
-                TextButton(onClick = { asksClearAll = true }) {
-                    Text(stringResource(R.string.notification_center_clear_all), color = KaspaTeal, fontSize = 17.sp)
-                }
+            IconButton(onClick = { showsHelp = true }) {
+                Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = stringResource(R.string.grui_b4_how_it_works), tint = KaspaTeal)
             }
         },
     ) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (page) {
-                GiftRequestsPage.LINK -> GiftRequestsRefreshing(onRefresh = { store.refresh(force = true) }) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp)
-                            .padding(bottom = LocalDockInset.current),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        GiftRequestLinkCard(
-                            copied = copied,
-                            potEmpty = potSompi != null && !isTaking,
-                            onCopy = {
-                                val url = link?.url ?: return@GiftRequestLinkCard
-                                clipboard.setText(AnnotatedString(url))
-                                haptic(IosHaptic.SUCCESS)
-                                copied = true
-                                copies++
-                            },
-                            onQr = { showsQr = true },
-                        )
-                        GiftRequestPotCard(
-                            potSompi = potSompi,
-                            isTaking = isTaking,
-                            isTakingOut = isTakingOut,
-                            turnAt = potTurnAt,
-                            onAdd = { isAdding = true },
-                            onTakeOut = { if (!isTakingOut && (potSompi ?: 0L) > 0L) asksTakeOut = true },
-                        )
-                        // the gifts you've given moved to Kaspa Hub > Covenants > Kaspa Gifts (iOS 52d9b709, owner 2026-12-07)
-                    }
+            GiftRequestsRefreshing(onRefresh = { store.refresh(force = true) }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp)
+                        .padding(bottom = LocalDockInset.current),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    GiftRequestLinkCard(
+                        copied = copied,
+                        potEmpty = potSompi != null && !isTaking,
+                        onCopy = {
+                            val url = link?.url ?: return@GiftRequestLinkCard
+                            clipboard.setText(AnnotatedString(url))
+                            haptic(IosHaptic.SUCCESS)
+                            copied = true
+                            copies++
+                        },
+                        onQr = { showsQr = true },
+                    )
+                    GiftRequestPotCard(
+                        potSompi = potSompi,
+                        isTaking = isTaking,
+                        isTakingOut = isTakingOut,
+                        turnAt = potTurnAt,
+                        onAdd = { isAdding = true },
+                        onTakeOut = { if (!isTakingOut && (potSompi ?: 0L) > 0L) asksTakeOut = true },
+                    )
+                    // the gifts you've given moved to Wallet > Covenants > Kaspa Gifts (iOS 52d9b709, owner 2026-12-07)
                 }
-                GiftRequestsPage.WAITING -> GiftRequestList(
-                    waiting, stringResource(R.string.grui_b4_empty_waiting), Icons.Filled.Inbox,
-                    onRefresh = { store.refresh(force = true) },
-                    onGift = { giftingTo = it }, onIgnore = { asksIgnore = it }, onDelete = {},
-                )
-                GiftRequestsPage.GIFTED -> GiftRequestList(
-                    gifted, stringResource(R.string.grui_b4_empty_gifted), com.kachat.app.ui.theme.IosSymbols.GiftFill,
-                    onRefresh = { store.refresh(force = true) },
-                    onGift = { giftingTo = it }, onIgnore = { asksIgnore = it }, onDelete = {},
-                )
-                GiftRequestsPage.IGNORED -> GiftRequestList(
-                    ignored, stringResource(R.string.grui_b4_empty_ignored), Icons.Filled.DoNotTouch,
-                    onRefresh = { store.refresh(force = true) },
-                    onGift = { giftingTo = it }, onIgnore = { asksIgnore = it },
-                    onDelete = { request ->
-                        haptic(IosHaptic.IMPACT_MEDIUM)
-                        store.delete(request.id)
-                    },
-                )
             }
         }
     }
 
-    PanelQuestion(
-        question = if (asksClearAll) PanelMenu.Question(stringResource(R.string.grui_b4_clear_title), stringResource(R.string.grui_b4_clear_note)) else null,
-        choices = listOf(
-            FloatingActionItem(stringResource(R.string.grui_b4_delete_all), Icons.Filled.Delete, isDestructive = true) {
-                haptic(IosHaptic.SUCCESS)
-                store.clearIgnored()
-            },
-            FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
-        ),
-        onDone = { asksClearAll = false },
-    )
     PanelQuestion(
         question = if (asksTakeOut) PanelMenu.Question(stringResource(R.string.grui_b4_take_out_title), stringResource(R.string.grui_b4_take_out_note)) else null,
         choices = listOf(
@@ -399,18 +339,6 @@ fun GiftRequestsScreen(
             FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
         ),
         onDone = { asksTakeOut = false },
-    )
-    val ignoring = asksIgnore
-    PanelQuestion(
-        question = if (ignoring != null) PanelMenu.Question(stringResource(R.string.grui_b4_ignore_title), stringResource(R.string.grui_b4_ignore_note)) else null,
-        choices = listOf(
-            // the subject captured before the panel closes
-            FloatingActionItem(stringResource(R.string.grui_b4_ignore), Icons.Filled.DoNotTouch, isDestructive = true) {
-                ignoring?.let { store.answer(it.id, GiftRequestManager.Request.Answer.Ignored) }
-            },
-            FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
-        ),
-        onDone = { asksIgnore = null },
     )
     PanelNotice(stringResource(R.string.grui_b4_couldnt_do_that), problem) { problem = null }
 
@@ -454,39 +382,6 @@ fun GiftRequestsScreen(
                 fixedRecipient = SendFixedRecipient.GIFT_REQUEST_POT,
                 onSent = { store.addedToPot() },
             )
-        }
-    }
-    // Gift: Send Kaspa to their Chatting Address, from whichever address and as much as you like
-    val gifting = giftingTo
-    if (gifting != null && from != null) {
-        key(gifting.id) {
-            IosFullSheet(onDismissed = { giftingTo = null }, swipeToDismiss = false) { close ->
-                SpendingAddressSendFlow(
-                    fromAddress = from,
-                    balanceSompi = balanceSompi,
-                    title = stringResource(R.string.grui_b4_gift),
-                    viewModel = walletViewModel,
-                    onDone = close,
-                    prefillAddress = gifting.address,
-                    prefillName = gifting.username?.let { "@$it" } ?: stringResource(R.string.grui_b4_someone_new),
-                    recipientIsFixed = true,
-                    // a gift, not Kaspa under a rule: no least of a waiting period's (iOS 1e8a5e22, owner 2026-12-06)
-                    fixedRecipient = SendFixedRecipient.PERSON,
-                    onSent = { txId ->
-                        store.answer(gifting.id, GiftRequestManager.Request.Answer.Gifted(0L, txId))
-                        scope.launch {
-                            delay(4_000L)
-                            try {
-                                // the pot; people's histories keep their 10-minute rule (iOS 7d3fc478, audit 2026-12-08-5 L22)
-                                store.refresh(force = true, scansGifts = false)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                            }
-                        }
-                    },
-                )
-            }
         }
     }
 }
@@ -629,148 +524,6 @@ private fun GiftRequestPotCard(
                 onClick = onTakeOut,
             )
         }
-    }
-}
-
-/** A list of requests, or a word when there are none (iOS `requestList`). Ignored's rows slide left to Delete (owner,
- *  2026-12-05). */
-@Composable
-private fun GiftRequestList(
-    requests: List<GiftRequestManager.Request>,
-    empty: String,
-    icon: ImageVector,
-    onRefresh: suspend () -> Unit,
-    onGift: (GiftRequestManager.Request) -> Unit,
-    onIgnore: (GiftRequestManager.Request) -> Unit,
-    onDelete: (GiftRequestManager.Request) -> Unit,
-) {
-    val colors = LocalAppColors.current
-    GiftRequestsRefreshing(onRefresh = onRefresh) {
-        if (requests.isEmpty()) {
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 96.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(icon, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(40.dp))
-                Text(empty, color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
-            }
-        } else {
-            var openKey by remember { mutableStateOf<Any?>(null) }
-            val deleteTitle = stringResource(R.string.delete)
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp + LocalDockInset.current),
-            ) {
-                items(requests, key = { it.id }) { request ->
-                    Box(Modifier.padding(vertical = 6.dp)) {
-                        SwipeActionsRow(
-                            key = request.id,
-                            openKey = openKey,
-                            onOpenKeyChange = { openKey = it },
-                            enabled = request.isIgnored,
-                            leadingActions = emptyList(),
-                            trailingActions = listOf(SwipeAction(Icons.Filled.Delete, deleteTitle, colors.danger) { onDelete(request) }),
-                            trailingFullSwipe = true,
-                        ) {
-                            GiftRequestCard(request, onGift = { onGift(request) }, onIgnore = { onIgnore(request) })
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** One request: who, when, their message, what K knows of them, and Gift or Ignore (iOS `requestCard`). */
-@Composable
-private fun GiftRequestCard(request: GiftRequestManager.Request, onGift: () -> Unit, onIgnore: () -> Unit) {
-    val colors = LocalAppColors.current
-    val context = LocalContext.current
-    Column(
-        Modifier.fillMaxWidth().background(colors.background).sendKaspaGlass(20.dp).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ContactAvatar(imageUrl = null, fallbackText = request.username ?: "?", size = 44.dp, address = request.address)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    request.username?.let { "@$it" } ?: GiftRequests.short(request.address),
-                    color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    remember(request.at) { DateUtils.getRelativeTimeSpanString(request.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() },
-                    color = colors.textSecondary, fontSize = 12.sp,
-                )
-            }
-        }
-        if (request.message.isNotEmpty()) {
-            Text(
-                request.message, color = colors.textPrimary, fontSize = 15.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.textPrimary.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-            )
-        }
-        GiftRequestFacts(request)
-        when (val answer = request.answer) {
-            is GiftRequestManager.Request.Answer.Gifted -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = colors.success, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (answer.sompi > 0L) stringResource(R.string.grui_b4_gifted_amount, WaitingPeriodText.amount(answer.sompi))
-                    else stringResource(R.string.grui_b4_gifted),
-                    color = colors.success, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { openKaChatLink(context, KaChatLinkRef.Profile(request.address)) }) {
-                    Text(stringResource(R.string.view_profile), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            GiftRequestManager.Request.Answer.Ignored -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.DoNotTouch, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    stringResource(R.string.grui_b4_ignored), color = colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onGift) {
-                    Text(stringResource(R.string.grui_b4_gift_anyway), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            GiftRequestManager.Request.Answer.Waiting -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GiftPill(stringResource(R.string.grui_b4_gift), com.kachat.app.ui.theme.IosSymbols.GiftFill, isFilled = true, modifier = Modifier.weight(1f), onClick = onGift)
-                GiftPill(stringResource(R.string.grui_b4_ignore), Icons.Filled.DoNotTouch, isFilled = false, modifier = Modifier.weight(1f), onClick = onIgnore)
-            }
-        }
-    }
-}
-
-/** What K knows about whoever asked, so the decision is quick: new or not, a username or not, asked before (iOS
- *  `GiftRequestFacts`). */
-@Composable
-private fun GiftRequestFacts(request: GiftRequestManager.Request) {
-    val colors = LocalAppColors.current
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        when (request.isNewAccount) {
-            true -> FactChip(stringResource(R.string.grui_b4_new_account), Icons.Filled.AutoAwesome, colors.success)
-            false -> FactChip(stringResource(R.string.grui_b4_has_history), Icons.Filled.History, colors.warning)
-            null -> FactChip(stringResource(R.string.indexer_status_checking), Icons.Filled.MoreHoriz, colors.textSecondary)
-        }
-        if (request.username != null) FactChip(stringResource(R.string.nc_username), Icons.Filled.AlternateEmail, KaspaTeal)
-        if (request.askedBefore) FactChip(stringResource(R.string.grui_b4_asked_before), Icons.Filled.Warning, colors.warning)
-    }
-}
-
-@Composable
-private fun FactChip(title: String, icon: ImageVector, color: Color) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.background(color.copy(alpha = 0.15f), CircleShape).padding(horizontal = 9.dp, vertical = 5.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-        Text(title, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -967,21 +720,39 @@ internal fun GiftAskContent(
                 close(leftUnopened = false)
                 return@launch
             }
-            val sending = asker.start(request) { next -> turnAt = next }
+            // A wait found only after the tap goes to the countdown in the chat too, and the screen closes: nobody sits
+            // through a whole turn here (iOS 1c54aa68, audit 2026-12-10-4 L5).
+            val handOver = GiftRequestHandOver()
+            val countdown = viewModel.countdown
+            val sending = asker.start(request) { next ->
+                if (handOver.done.get()) {
+                    countdown.waiting(next)
+                    return@start
+                }
+                turnAt = next
+                val task = handOver.task ?: return@start
+                if (!GiftRequestHandOver.handsOver(next, System.currentTimeMillis())) return@start
+                if (!handOver.done.compareAndSet(false, true)) return@start
+                countdown.adopt(request, task, next)
+                scope.launch { close(leftUnopened = false) }
+            }
             if (sending == null) {
                 problem = another
                 return@launch
             }
+            handOver.task = sending
             phase = AskPhase.SENDING
             viewModel.viewModelScope.launch {
                 try {
                     sending.await()
+                    if (handOver.done.get()) return@launch
                     haptic(IosHaptic.SUCCESS)
                     turnAt = null
                     phase = AskPhase.SENT
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    if (handOver.done.get()) return@launch
                     haptic(IosHaptic.ERROR)
                     problem = covenantError(e)
                     if ((e as? GiftRequestException)?.failure == GiftRequestAsker.Failure.CLOSED) status = GiftRequestAsker.Status.CLOSED
@@ -996,6 +767,12 @@ internal fun GiftAskContent(
     LaunchedEffect(following) {
         if (!following) return@LaunchedEffect
         if (!asker.isRunning) asker.resumePending()
+        // what's local is looked at every 2 s; the node only on the foreground beat, or once when the turn comes, and never
+        // while K isn't active (iOS 1c54aa68, audit 2026-12-10-2 L10: a node read every 2 s)
+        val beat = com.kachat.app.services.ForegroundBeat
+        fun nextBeat(): Long = System.currentTimeMillis() + beat.delayToNextBeat(beat.intervalMs, 2_600L, System.currentTimeMillis())
+        var nextRead = nextBeat()
+        var turnRead: Long? = null
         while (phase == AskPhase.SENDING) {
             delay(2_000L)
             if (withContext(Dispatchers.IO) { asker.pending } == null) {
@@ -1010,6 +787,12 @@ internal fun GiftAskContent(
                 problem = com.kachat.app.util.tr(R.string.g1e8_goes_out_next_time)
                 break
             }
+            val now = System.currentTimeMillis()
+            val turn = turnAt
+            val turnCame = turn != null && turn <= now && turn != turnRead
+            if ((now < nextRead && !turnCame) || !com.kachat.app.util.AppActiveGate.isActive) continue
+            turnRead = turn
+            nextRead = nextBeat()
             turnAt = asker.status(link).readyAt
         }
         following = false
@@ -1123,8 +906,25 @@ internal fun GiftAskContent(
                 onCancel = { close(leftUnopened = true) },
                 action = { ask() },
             )
-            else -> SendContinueButton(title = stringResource(R.string.done), isEnabled = true, action = { close(leftUnopened = false) })
+            // In the Welcome Guide a link that could still be used comes up again after it (iOS 1c54aa68, audit 2026-12-10-4 L5):
+            // nothing more it can do only when asked, its own, closed, asked before, or the account is used
+            else -> SendContinueButton(title = stringResource(R.string.done), isEnabled = true, action = {
+                val linkIsSpent = phase == AskPhase.SENT || isOwn || status == GiftRequestAsker.Status.CLOSED || askedBefore || isNew == false
+                close(leftUnopened = !linkIsSpent)
+            })
         }
+    }
+}
+
+/** The ask screen's request, once the countdown took it over (iOS 1c54aa68 `GiftRequestHandOver`, audit 2026-12-10-4 L5). */
+internal class GiftRequestHandOver {
+    @Volatile
+    var task: kotlinx.coroutines.Deferred<String>? = null
+    val done = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    companion object {
+        /** A wait heard after the tap is handed to the chat's countdown when it's more than 5 s off (iOS `> 5`). */
+        fun handsOver(nextMs: Long?, nowMs: Long): Boolean = nextMs != null && nextMs - nowMs > 5_000L
     }
 }
 

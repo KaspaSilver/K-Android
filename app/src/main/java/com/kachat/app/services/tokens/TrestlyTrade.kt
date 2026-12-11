@@ -66,12 +66,15 @@ class TrestlyTrade @Inject constructor(
         /** The account signed in when the trade started (its history gets it; iOS d88891ea,
          *  audit 2026-11-27 L3). */
         val account: String? = null,
+        /** The coins it spent ("txid:index"): a trade still "Sending" is only marked failed while a node lists them
+         *  all unspent (iOS 1c54aa68 `Done.inputs`, audit 2026-12-10-6 MO1). */
+        val inputs: List<String> = emptyList(),
     )
 
     /** The address's side of a request to Trestly's code (no key: that is added only on Approve). */
     suspend fun wallet(target: TrestlyTarget): JsonObject {
         val owner = Kusdt.schnorrOwner(target.address)
-            ?: throw TrestlyProvider.ProviderError(Code.FAILED, "K can't trade from this kind of address.")
+            ?: throw TrestlyProvider.ProviderError(Code.FAILED, tr(R.string.a1c54b_swap_trestly_bad_address))
         return JsonObject().apply {
             addProperty("network", networkName)
             addProperty("address", target.address)
@@ -80,13 +83,14 @@ class TrestlyTrade @Inject constructor(
         }
     }
 
-    /** Trestly's `prepare` alone: the quote and its checks, nothing signed or sent. */
-    suspend fun prepare(method: String, params: JsonElement?, target: TrestlyTarget): JsonObject =
+    /** Trestly's `prepare` alone: the quote and its checks, nothing signed or sent. [quote]: Swap's live quote, held
+     *  to [KusdtCore.QUOTE_LIMIT_MS] (20 s in all), not the trade's 90 s (iOS 1c54aa68). */
+    suspend fun prepare(method: String, params: JsonElement?, target: TrestlyTarget, quote: Boolean = false): JsonObject =
         walletCall("prepare", JsonObject().apply {
             addProperty("method", method)
             add("params", params ?: JsonNull.INSTANCE)
             add("wallet", wallet(target))
-        })
+        }, quote = quote)
 
     /**
      * The whole trade. [ask] shows the approval and answers Approve (true) or Decline; [isClosed]
@@ -103,7 +107,8 @@ class TrestlyTrade @Inject constructor(
     ): Done {
         val startAccount = walletManager.activeAddressFlow.value?.lowercase()
         heldMinutes(target.address)?.let { minutes ->
-            throw TrestlyProvider.ProviderError(Code.BUSY, "Your last trade from this address gave no answer and may still go through. Check the address's history. K takes trades from it again once that one shows on the network, or in about $minutes min.")
+            // translated, minutes as a number (iOS 1c54aa68, audit 2026-12-10-5 M11)
+            throw TrestlyProvider.ProviderError(Code.BUSY, tr(R.string.a1c54b_swap_trestly_held, minutes))
         }
         // a coin a scheduled post holds is never offered to the trade (iOS 5d9bb760, audit
         // 2026-12-01 M3): refused before the approval is even shown
@@ -111,7 +116,7 @@ class TrestlyTrade @Inject constructor(
         val paramsJSON: JsonElement = params ?: JsonNull.INSTANCE
         val wallet = wallet(target)
         val owner = Kusdt.schnorrOwner(target.address)
-            ?: throw TrestlyProvider.ProviderError(Code.FAILED, "K can't trade from this kind of address.")
+            ?: throw TrestlyProvider.ProviderError(Code.FAILED, tr(R.string.a1c54b_swap_trestly_bad_address))
         fun prepareRequest() = JsonObject().apply {
             addProperty("method", method)
             add("params", paramsJSON.deepCopy())
@@ -123,7 +128,7 @@ class TrestlyTrade @Inject constructor(
         while (true) {
             val approved = ask(TrestlyApproval(method, prepared, seen, target.label, native))
             if (!approved || isClosed()) {
-                throw TrestlyProvider.ProviderError(Code.REJECTED, "You declined in K. Nothing was sent.")
+                throw TrestlyProvider.ProviderError(Code.REJECTED, tr(R.string.a1c54b_swap_trestly_declined))
             }
 
             // the address's coins as they were before the trade: if it gives no answer, these are
@@ -132,7 +137,7 @@ class TrestlyTrade @Inject constructor(
             // still going out is let settle first (iOS 5d9bb760, audit 2026-12-01 M3).
             val coinsBefore = coinsClearOfK(target.address, settleHeld = true)
             if (isClosed()) {
-                throw TrestlyProvider.ProviderError(Code.REJECTED, "You declined in K. Nothing was sent.")
+                throw TrestlyProvider.ProviderError(Code.REJECTED, tr(R.string.a1c54b_swap_trestly_declined))
             }
 
             // the key goes into this one request only, never into `wallet`
@@ -203,7 +208,7 @@ class TrestlyTrade @Inject constructor(
                 continue
             }
             val result = done.get("result")?.takeIf { it.isJsonObject }?.asJsonObject
-                ?: throw TrestlyProvider.ProviderError(Code.FAILED, "Trestly's pool code gave no result.")
+                ?: throw TrestlyProvider.ProviderError(Code.FAILED, tr(R.string.a1c54b_swap_trestly_no_result))
             val txid = result.get("txid")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
             if (txid != null) {
                 addressActivityNotifier.markOwnTransaction(txid)
@@ -213,7 +218,7 @@ class TrestlyTrade @Inject constructor(
                 // TokenWallet looks again once the pool's new coins can be listed (iOS: 4 s)
                 refreshTokensSoon()
             }
-            return Done(result, prepared, done.get("fee"), startAccount)
+            return Done(result, prepared, done.get("fee"), startAccount, inputs = spent.map { it.lowercase() })
         }
     }
 
@@ -238,7 +243,7 @@ class TrestlyTrade @Inject constructor(
         } catch (e: Exception) {
             null
         }
-        val secret = unlocked ?: throw TrestlyProvider.ProviderError(Code.FAILED, "K couldn't unlock this address's key.")
+        val secret = unlocked ?: throw TrestlyProvider.ProviderError(Code.FAILED, tr(R.string.a1c54b_swap_trestly_no_key))
         try {
             val signer = try { Schnorr.publicKeyXOnly(secret) } catch (e: Exception) { null }
             if (signer == null || !signer.contentEquals(owner)) {
@@ -290,7 +295,7 @@ class TrestlyTrade @Inject constructor(
         scope.launch {
             swapService.get().recordKusdtSwap(
                 txid = txid, bought = bought, amountIn = amountIn, amountOut = amountOut,
-                address = target.address, confirmed = confirmed, forAccount = done.account,
+                address = target.address, confirmed = confirmed, forAccount = done.account, spent = done.inputs,
             )
         }
         return text
@@ -379,7 +384,8 @@ class TrestlyTrade @Inject constructor(
         var waits = 0
         while (true) {
             val utxos = try {
-                withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddressesFromNode(listOf(address)) }
+                // up to three nodes, never REST (iOS `getUtxosByAddressesSourced`, `!fromRest`)
+                withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddressesFromNodes(listOf(address)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -402,9 +408,9 @@ class TrestlyTrade @Inject constructor(
     }
 
     /** One call into Trestly's code; its refusal becomes the provider's error (their message, their code). */
-    suspend fun walletCall(function: String, request: JsonObject): JsonObject {
+    suspend fun walletCall(function: String, request: JsonObject, quote: Boolean = false): JsonObject {
         val answer = try {
-            core.wallet(function, request)
+            if (quote) core.quote(request) else core.wallet(function, request)
         } catch (e: CancellationException) {
             throw e
         } catch (e: KusdtCore.CoreError.MaybeSent) {
@@ -417,9 +423,12 @@ class TrestlyTrade @Inject constructor(
             val code = answer.get("code")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.let {
                 try { it.asBigDecimal.intValueExact() } catch (e: ArithmeticException) { null }
             } ?: Code.FAILED
+            // Trestly's code speaks English and its own terms: the raw text is logged, and a translated sentence is
+            // shown (iOS 1c54aa68, audit 2026-12-10-5 M11)
+            android.util.Log.w("TrestlyTrade", "$function refused ($code): ${error.take(300)}")
             val maybeSent = answer.get("maybeSent")?.let { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && it.asBoolean } == true
-            if (maybeSent) throw TrestlyProvider.ProviderError(code, maybeSentMessage(error), maybeSent = true)
-            throw TrestlyProvider.ProviderError(code, error)
+            if (maybeSent) throw TrestlyProvider.ProviderError(code, maybeSentMessage(tr(R.string.a1c54b_swap_trestly_stopped)), maybeSent = true)
+            throw TrestlyProvider.ProviderError(code, tr(R.string.a1c54b_swap_trestly_refused))
         }
         return answer
     }
@@ -443,7 +452,8 @@ class TrestlyTrade @Inject constructor(
         }
         if (held.outpoints.isNotEmpty() && allStillReserved(held.outpoints)) {
             val now = try {
-                withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddressesFromNode(listOf(address)) }
+                // up to three nodes, never REST (iOS `getUtxosByAddressesSourced`, `!fromRest`)
+                withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddressesFromNodes(listOf(address)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

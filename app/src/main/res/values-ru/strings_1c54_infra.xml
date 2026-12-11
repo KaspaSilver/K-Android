@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">Используйте wss://. Незашифрованные подключения разрешены только в вашей собственной сети.</string>
+    <string name="a1c54_infra_pinned_node">Закреплённый узел</string>
+    <string name="a1c54_infra_not_used">Не используется</string>
+    <string name="a1c54_infra_pinned_unusable">K не смог использовать закреплённый узел %1$s и ищет узлы сам. Выберите узел снова в настройках подключения.</string>
+    <string name="a1c54_infra_push_notifications">Push-уведомления</string>
+    <string name="a1c54_infra_push_registered">Зарегистрирован</string>
+    <string name="a1c54_infra_push_failing">Сбой</string>
+    <string name="a1c54_infra_push_not_registered">Не зарегистрировано</string>
+    <string name="a1c54_infra_retry">Повторить</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud больше не принимает пароль приложения K, поэтому автоматическая синхронизация остановлена. Отключитесь, затем подключитесь снова с новым паролем приложения.</string>
+    <string name="a1c54_infra_nc_checking">Проверка…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">Не удалось проверить наличие резервной копии: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">Ваш сервер Nextcloud не разрешает публичные ссылки, поэтому файлом нельзя поделиться в чате. Попросите администратора включить общий доступ по ссылке.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">Хранилище Nextcloud заполнено. Освободите там место и попробуйте снова.</string>
+</resources>

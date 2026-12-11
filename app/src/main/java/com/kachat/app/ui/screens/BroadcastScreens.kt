@@ -270,7 +270,8 @@ internal fun publicRoomTime(ms: Long, yesterday: String): String {
         // The clock the message time lines use (iOS SharedFormatting.chatTime, both places).
         com.kachat.app.util.ChatTimeFormat.isSameDay(ms, now) -> com.kachat.app.util.ChatTimeFormat.formatMessageTime(ms)
         com.kachat.app.util.ChatTimeFormat.isSameDay(ms, now - 24L * 60 * 60 * 1000) -> yesterday
-        else -> java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(ms))
+        // with the year when it isn't this one (iOS 04cbe8d9 `chatDayLabel`)
+        else -> com.kachat.app.util.ChatTimeFormat.chatDayLabel(ms, now)
     }
 }
 
@@ -617,32 +618,24 @@ fun BroadcastChannelScreen(
     }
 
     val micContext = LocalContext.current
-    // With a Nextcloud server linked, the mic asks on chain or via Nextcloud, mirroring the
-    // 1:1/group "+" sheet (iOS 8b13460): via Nextcloud, the recording uploads to the server and
-    // the room only carries the share link. The choice has to survive the permission prompt.
-    val nextcloudAccount by broadcastViewModel.nextcloudAccount.collectAsState()
-    var showVoiceRouteSheet by remember { mutableStateOf(false) }
-    var voiceViaNextcloud by remember { mutableStateOf(false) }
+    // The mic records on chain, always: a room has no "via Nextcloud" step (iOS PublicChatChannelView
+    // `startVoiceMessage` -> `recorder.start()`).
     // A Don't Allow just stops, as in groups: someone who has only now said no isn't told again (iOS 5d533a44
     // `VoiceNoteRecorder.start`).
     val recordAudioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) broadcastViewModel.startVoiceRecording(channelName, viaNextcloud = voiceViaNextcloud)
+        if (granted) broadcastViewModel.startVoiceRecording(channelName)
     }
     // Access off: say so and how to turn it on, as groups do (iOS f5def5c8, audit 2026-12-05 M4).
     var deniedMediaAccess by remember { mutableStateOf<com.kachat.app.util.MediaAccess?>(null) }
     com.kachat.app.util.MediaAccessAlert(deniedMediaAccess) { deniedMediaAccess = null }
-    val startVoiceRecordingIfPermitted = { viaNextcloud: Boolean ->
-        voiceViaNextcloud = viaNextcloud
+    val startVoiceMessage = {
         if (broadcastViewModel.voiceRecordingSupported) {
             if (ContextCompat.checkSelfPermission(micContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                broadcastViewModel.startVoiceRecording(channelName, viaNextcloud = viaNextcloud)
+                broadcastViewModel.startVoiceRecording(channelName)
             } else {
                 com.kachat.app.util.MediaAccess.MICROPHONE.request(micContext, recordAudioPermissionLauncher) { deniedMediaAccess = it }
             }
         }
-    }
-    val startVoiceMessage = {
-        if (nextcloudAccount != null) showVoiceRouteSheet = true else startVoiceRecordingIfPermitted(false)
     }
 
     // First fill JUMPS to the newest message instantly - rooms hold a long history,
@@ -766,9 +759,16 @@ fun BroadcastChannelScreen(
             }
         }
         lookedUpMention?.let { consider(it.address, it.handle) }
-        // everyone who has written in this room (newest first), then your contacts
-        for (message in messages.asReversed()) consider(message.senderAddress)
-        for (address in roomContactAddresses) consider(address)
+        // everyone who has written in this room (newest first), then your contacts; stopping at 50 rather than walking
+        // the whole room on every keystroke (iOS 1c54aa68 `roomMentionSenders`, audit 2026-12-10-2 L13)
+        for (message in messages.asReversed()) {
+            if (out.size >= 50) break
+            consider(message.senderAddress)
+        }
+        for (address in roomContactAddresses) {
+            if (out.size >= 50) break
+            consider(address)
+        }
         return out.take(50)
     }
     // Anyone with a username, not only people seen here: look the typed name up (2+ letters).
@@ -1287,16 +1287,6 @@ fun BroadcastChannelScreen(
                             ) {
                                 Icon(Icons.Default.Mic, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(22.dp))
                             }
-                            if (showVoiceRouteSheet) {
-                                ComposerMediaRouteSheet(
-                                    kind = ComposerMediaKind.VOICE,
-                                    onChoose = { viaNextcloud ->
-                                        showVoiceRouteSheet = false
-                                        startVoiceRecordingIfPermitted(viaNextcloud)
-                                    },
-                                    onDismiss = { showVoiceRouteSheet = false },
-                                )
-                            }
                         } else {
                             // iOS: arrow.up.circle.fill at title3, the accent colour - secondary
                             // while a send is in flight.
@@ -1339,32 +1329,9 @@ fun BroadcastChannelScreen(
         if (loadedWindow == null) {
             // Not read yet: nothing, rather than a flash of the empty state.
         } else if (messages.isEmpty()) {
-            // iOS emptyState: the radio-waves glyph at 48 in secondary, "No messages yet" in
-            // headline and the invitation in subheadline secondary, 16 apart, centred.
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            ) {
-                Icon(
-                    Icons.Default.Sensors,
-                    contentDescription = null,
-                    tint = LocalAppColors.current.textSecondary,
-                    modifier = Modifier.size(52.dp),
-                )
-                Text(
-                    stringResource(R.string.pc_no_messages_yet),
-                    color = LocalAppColors.current.textPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    stringResource(R.string.kpui_be_first_to_post_in, channelName),
-                    color = LocalAppColors.current.textSecondary,
-                    fontSize = 15.sp,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            // A spinner until the room's indexer answers, its error with Try Again when it doesn't,
+            // else "No messages yet" (iOS 1c54aa68, audit 2026-12-10-5 M9).
+            com.kachat.app.ui.screens.publicchats.RoomEmptyHistory(channelName, padding, broadcastViewModel)
         } else {
             sendTarget?.let { recipient ->
                 val myAddress by walletViewModel.address.collectAsState()
@@ -1473,7 +1440,7 @@ fun BroadcastChannelScreen(
                         // secondarySystemBackground in a 12-rounded box, 8 above and below.
                         Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                             Text(
-                                ChatTimeFormat.formatDateDivider(message.blockTimestamp, stringResource(R.string.chat_day_today), stringResource(R.string.chat_day_yesterday)),
+                                ChatTimeFormat.roomDateDivider(message.blockTimestamp, stringResource(R.string.chat_day_today), stringResource(R.string.chat_day_yesterday)),
                                 color = LocalAppColors.current.textSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1637,8 +1604,10 @@ fun BroadcastChannelScreen(
                             }
                             // Delete for Everyone (iOS 2026-11-25): your own delivered message, not a voice
                             // note (a long one is several sends).
+                            // Not while its delete is on its way (iOS 1c54aa68, audit 2026-12-10-4 M8).
                             if (isMine && message.deliveryStatus == "sent" && voiceNote == null && voiceContent == null &&
                                 com.kachat.app.repository.PushBannerFetch.isTxIdShaped(message.id) &&
+                                message.id !in broadcastViewModel.deletingMessageIds.value &&
                                 channelName !in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS) {
                                 add(MessageActions.deleteForEveryone(menuContext) { deleteTarget = message })
                             }
@@ -2195,8 +2164,10 @@ fun BroadcastChannelScreen(
             com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
                 if (deleteNow != null) {
                     val failed = com.kachat.app.util.tr(R.string.r55_delete_failed)
-                    broadcastViewModel.deleteForEveryone(deleteNow) {
-                        IosToasts.show(failed, durationMs = IosToastDuration.LONG)
+                    val maybeSent = com.kachat.app.util.tr(R.string.send_outcome_unknown)
+                    broadcastViewModel.deleteForEveryone(deleteNow) { error ->
+                        // it may have gone out: say so, never "try again" (iOS 1c54aa68, audit 2026-12-10-4 M8)
+                        IosToasts.show(if (error is com.kachat.app.services.SendOutcomeUnknownException) maybeSent else failed, durationMs = IosToastDuration.LONG)
                     }
                 }
             },

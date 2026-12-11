@@ -202,12 +202,18 @@ class CovenantNetwork @Inject constructor(
     /**
      * Sends [transaction] and returns its id. Its coins are out of every other pick from before the submit. An answer
      * that was lost throws [com.kachat.app.services.SendOutcomeUnknownException]; a transaction the network already has
-     * is one that went. Invites pass [escalateOrphan] false, as the iPhone does (iOS 7e0a520b).
+     * is one that went. Contract spends never escalate into a node's orphan pool (iOS 1c54aa68, audit 2026-12-10-2 L7):
+     * [escalateOrphan] is false unless a caller says otherwise. [marksUnknownOutcome]: the Kaspa leaves the account (a
+     * Waiting Period send, a pot's Take Out), so an unknown outcome remembers its coins for the next send to lead with.
      */
-    suspend fun submit(transaction: RawTransaction, escalateOrphan: Boolean = true): String = withContext(Dispatchers.IO) {
+    suspend fun submit(
+        transaction: RawTransaction,
+        escalateOrphan: Boolean = false,
+        marksUnknownOutcome: Boolean = false,
+    ): String = withContext(Dispatchers.IO) {
         val txId = KaspaTransactionId.compute(transaction)
         try {
-            nodePoolManager.submitConfirmingKnown(transaction, networkService.kaspaRestApi.value) {
+            nodePoolManager.submitConfirmingKnown(transaction, networkService.kaspaRestApi.value, rememberUnknownOutcome = marksUnknownOutcome) {
                 nodePoolManager.submitReconnectingOnce(transaction, escalateOrphan = escalateOrphan)
             }
         } catch (e: CancellationException) {

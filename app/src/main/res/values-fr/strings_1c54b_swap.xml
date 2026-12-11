@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K n\'a pas pu préparer la requête à ChangeNOW.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW reçoit trop de requêtes en ce moment. Réessayez dans une minute.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW est indisponible pour le moment. Réessayez dans quelques minutes.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW ne propose pas cette paire en ce moment. Essayez une autre crypto.</string>
+    <string name="a1c54b_swap_cn_amount">Ce montant est hors de ce que ChangeNOW accepte pour cette paire. Essayez un autre montant.</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW indique que cette adresse n\'est pas valide pour cette crypto. Vérifiez-la et réessayez.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW n\'a pas pu le faire pour l\'instant. Réessayez dans un instant.</string>
+    <string name="a1c54b_swap_cn_last_checked">Impossible de joindre ChangeNOW. Dernière vérification : %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K ne peut pas échanger depuis ce type d\'adresse.</string>
+    <string name="a1c54b_swap_trestly_held">Votre dernier échange depuis cette adresse n\'a pas eu de réponse et peut encore aboutir. Vérifiez l\'historique de l\'adresse. K accepte de nouveau des échanges depuis celle-ci dès qu\'il apparaît sur le réseau, ou dans environ %1$d min.</string>
+    <string name="a1c54b_swap_trestly_declined">Vous avez refusé dans K. Rien n\'a été envoyé.</string>
+    <string name="a1c54b_swap_trestly_no_key">K n\'a pas pu déverrouiller la clé de cette adresse.</string>
+    <string name="a1c54b_swap_trestly_no_result">Le code du pool de Trestly n\'a donné aucun résultat.</string>
+    <string name="a1c54b_swap_trestly_stopped">Le code du pool de Trestly s\'est arrêté avant d\'indiquer si l\'échange est parti.</string>
+    <string name="a1c54b_swap_trestly_refused">Le pool de Trestly n\'a pas pu effectuer cet échange. Rien n\'a été envoyé.</string>
+    <string name="a1c54b_swap_quote_timeout">Impossible d\'obtenir un devis. Réessayez.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K n’a pas pu vérifier votre solde kUSDT. Réessayez dans un instant, ou achetez d’abord des kUSDT.</string>
+</resources>

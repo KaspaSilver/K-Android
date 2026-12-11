@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Atur kunci layar di ponsel ini (Pengaturan &gt; Keamanan) untuk masuk dengan Biometrik untuk Login Akun, atau matikan di Pengaturan Aplikasi &gt; Keamanan.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">Kamu tidak akan bergabung dengan grup ini. Jawabanmu dikirim sebagai transaksi kecil yang terenkripsi.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">Portofolio tidak bisa membaca entri yang tersimpan, jadi perubahan Anda belum disimpan. Buka kunci ponsel Anda dan coba lagi.</string>
+</resources>

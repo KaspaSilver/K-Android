@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_wallet_swap_mainnet_only">החלפה עם מטבעות קריפטו אחרים זמינה רק ב-mainnet.</string>
+    <string name="a1c54_wallet_price_out_of_date">המחיר אינו עדכני.</string>
+    <string name="a1c54_wallet_price_as_of">נכון ל-%1$s</string>
+</resources>

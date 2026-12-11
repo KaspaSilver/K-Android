@@ -277,6 +277,26 @@ class NodePoolManager @Inject constructor(
     private val _usingPublicFallback = MutableStateFlow(false)
     val usingPublicFallback: StateFlow<Boolean> = _usingPublicFallback.asStateFlow()
 
+    /** A pinned node saved in Settings that K can't use (a ws:// node on a public host): its host, shown in
+     *  Connection Status instead of being ignored with nothing said; null when the pin is used or there is none.
+     *  K scans for nodes meanwhile, as with Automatic Scan (iOS 1c54aa68 `unusablePinnedNode`, audit 2026-12-10-5 M13). */
+    private val _unusablePinnedNode = MutableStateFlow<String?>(null)
+    val unusablePinnedNode: StateFlow<String?> = _unusablePinnedNode.asStateFlow()
+
+    /** [raw] (the saved pin, trimmed, null when none) as the pin to use: null, and noted in
+     *  [unusablePinnedNode], when it's a WebSocket address this build can't use. */
+    private fun usablePin(raw: String?): String? {
+        if (raw == null || !com.kachat.app.services.grpc.isUnusableNodePin(raw)) {
+            _unusablePinnedNode.value = null
+            return raw
+        }
+        // host only: a WebSocket address's path or query can carry a key (iOS audit 2026-12-10-4 L3)
+        val host = runCatching { java.net.URI(raw).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: raw.take(64)
+        Log.w("NodePoolManager", "The pinned node in Settings can't be used ($host); scanning for nodes instead")
+        _unusablePinnedNode.value = host
+        return null
+    }
+
     /** The node the next request goes to (the trusted node, a stand-in, or the best Active one);
      *  null before there is one. For Connection Status's protocol and node rows. */
     private val _primaryAddress = MutableStateFlow<String?>(null)
@@ -339,7 +359,7 @@ class NodePoolManager @Inject constructor(
             // seed/DNS probes, and have those results land in the registry *after* the
             // trusted-mode reset below already ran - leaving stale entries "Other Nodes" would
             // then show despite trusted mode being active.
-            val initial = settings.trustedNodeAddress.first().trim().ifBlank { null }
+            val initial = usablePin(settings.trustedNodeAddress.first().trim().ifBlank { null })
             trustedNodeAddress.value = initial
             publicFallbackAllowed = allowsPublicFallback(initial)
             probeEpoch++
@@ -356,7 +376,7 @@ class NodePoolManager @Inject constructor(
 
             // Now watch for the setting changing while the app is already running.
             settings.trustedNodeAddress.collect { raw ->
-                val next = raw.trim().ifBlank { null }
+                val next = usablePin(raw.trim().ifBlank { null })
                 if (next == trustedNodeAddress.value) return@collect
                 trustedNodeAddress.value = next
                 probeEpoch++
@@ -1272,6 +1292,12 @@ class NodePoolManager @Inject constructor(
      * back, failing the message. A node has no such limit, and it is what iOS asks.
      */
     suspend fun getUtxosByAddress(address: String): List<UtxoEntry>? {
+        // Offline no node can answer: straight to REST, not a node's full timeout first (iOS 1c54aa68
+        // `readUtxos`, audit 2026-12-10-3 M14).
+        if (!online.value) {
+            Log.i("NodePoolManager", "getUtxosByAddress: offline, skipping nodes")
+            return null
+        }
         return try {
             getBroadcastConnection().getUtxosByAddresses(listOf(address)).map { entry ->
                 UtxoEntry(
@@ -1566,7 +1592,10 @@ class NodePoolManager @Inject constructor(
          *  must hold it (iOS 83806b3d). Null: any node, one is enough. */
         answers: SubmitAnswers? = null,
     ): Boolean {
-        val acceptanceApi = if (afterRejection) builtInRestApi() else rest
+        // Only the built-in REST server, after a refusal or a lost answer alike: a custom one's word alone would turn an
+        // unknown outcome into Sent and skip the coin marks that keep a resend from paying twice (iOS 1c54aa68, audit
+        // 2026-12-10-6 MO3). [rest] and [afterRejection] stay for the callers' reading.
+        val acceptanceApi = builtInRestApi()
         val skip = answers?.answeredKeys ?: emptySet()
         val needed = answers?.holdersNeeded ?: 1
         return SubmitConfirmation.isKnown(
@@ -1635,6 +1664,58 @@ class NodePoolManager @Inject constructor(
     /** Whether a node still holds [txId] in its mempool ([isInAnyMempool]): a `.kachat` commit
      *  that isn't on chain yet is waiting there, or was dropped (iOS b219bb0 `getMempoolEntry`). */
     suspend fun isInMempool(txId: String): Boolean = isInAnyMempool(txId)
+
+    /** The coins ("txid:index") [txId] spends, from the mempool copy of the first node to answer that it holds it (the
+     *  primary, then the three fastest others, asked at once; the trusted node alone when one is set): empty when that
+     *  copy names none, null when none holds it (iOS 1c54aa68 `getMempoolEntry` inputs, audit 2026-12-10-6 MO1: a swap
+     *  deposit's coins, read while a node holds it). */
+    suspend fun mempoolEntryInputs(txId: String): List<String>? {
+        val asked = pinnedServing()?.let { listOf(connectionFor(it)) } ?: run {
+            val primary = getBroadcastConnection()
+            val others = registry.activeBestFirst()
+                .filter { connections[it.address] !== primary }
+                .take(3)
+                .map { connectionFor(it.address) }
+            listOf(primary) + others
+        }
+        return NodeAsks.firstAnswer(asked.map { connection -> suspend { connection.mempoolEntryInputs(txId) } })
+    }
+
+    /**
+     * The coins at [addresses] from the first of up to three nodes to answer - the Active ones fastest first, then the
+     * primary - within 20 s in all; null when no node answered or K is offline (iOS 1c54aa68 `readUtxos`, audit
+     * 2026-12-10-3 M14: what `getUtxosByAddressesSourced` answers when it isn't the REST API's). The trusted node
+     * alone when one is set. Never REST: for a check that needs a node's word.
+     */
+    suspend fun getUtxosByAddressesFromNodes(addresses: List<String>): List<UtxoEntry>? {
+        if (addresses.isEmpty()) return emptyList()
+        // offline, no node can answer
+        if (!online.value) return null
+        val nodes = pinnedServing()?.let { listOf(it) }
+            ?: (registry.activeBestFirst().map { it.address } + listOfNotNull(runCatching { broadcastAddress() }.getOrNull()))
+        val read = NodeAsks.readFromNodes(
+            nodes = nodes,
+            isConnected = { connections[it]?.isConnected == true },
+            nowMs = System::currentTimeMillis,
+        ) { address, timeoutMs ->
+            connectionFor(address).getUtxosByAddresses(addresses, timeoutMs).map { entry ->
+                UtxoEntry(
+                    address = entry.address,
+                    outpoint = Outpoint(transactionId = entry.outpoint.transactionId, index = entry.outpoint.index),
+                    utxoEntry = UtxoData(
+                        amount = entry.utxoEntry.amount,
+                        scriptPublicKey = ScriptPublicKey(entry.utxoEntry.scriptPublicKey.scriptPublicKey),
+                        blockDaaScore = entry.utxoEntry.blockDaaScore,
+                        isCoinbase = entry.utxoEntry.isCoinbase,
+                        covenantId = entry.utxoEntry.covenantId.ifEmpty { null }
+                    )
+                )
+            }
+        }
+        // a node answered, empty or not (iOS `NodeAnswerWatch`)
+        if (read != null) NodeAnswerWatch.noted(nodeAnswered = true)
+        return read
+    }
 
     /** Whether the primary node - the one the next broadcast uses, most likely to hold a
      *  transaction just submitted - or one of the three fastest others (the trusted node alone,

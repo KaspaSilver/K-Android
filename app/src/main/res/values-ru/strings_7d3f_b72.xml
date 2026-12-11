@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
 <resources>
-    <string name="a7db72_changed_your_mind">Передумали? Отмените его до этого в разделе Kaspa Hub &gt; Covenants. После этого K отправит его, когда будет открыт, и напомнит вам.</string>
-    <string name="a7db72_not_started_on_this_phone">%1$s ожидают отправки для %2$s, и начато это не на этом телефоне. Не вы? Отмените в разделе Kaspa Hub &gt; Covenants.</string>
-    <string name="a7db72_waits_first">Сначала он ждёт: %1$s. Пока он не ушёл, его можно отменить в разделе Kaspa Hub &gt; Covenants.</string>
+    <string name="a7db72_changed_your_mind">Передумали? Отмените его до этого в разделе Кошелёк &gt; Covenants. После этого K отправит его, когда будет открыт, и напомнит вам.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s ожидают отправки для %2$s, и начато это не на этом телефоне. Не вы? Отмените в разделе Кошелёк &gt; Covenants.</string>
+    <string name="a7db72_waits_first">Сначала он ждёт: %1$s. Пока он не ушёл, его можно отменить в разделе Кошелёк &gt; Covenants.</string>
     <string name="a7db72_room_name_reserved">Это имя занято самим K. Выберите другое.</string>
     <string name="a7db72_room_name_rules">Название комнаты — от 1 до %1$d символов, без пробелов и знаков вроде : / ? # @ &lt; &gt;.</string>
 </resources>

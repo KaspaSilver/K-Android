@@ -671,7 +671,12 @@ class BroadcastScanningService @Inject constructor(
                 inputOutpoint = input0?.takeIf { it.hasPreviousOutpoint() }?.previousOutpoint
                     ?.let { it.transactionId.lowercase() to it.index },
             )
-            val blockTimestampMillis = if (block.hasHeader()) block.header.timestamp else System.currentTimeMillis()
+            // The block's time; some nodes send none on a block's transactions, so never 0 and never this phone's
+            // clock: the header's, else the transaction's own, else the post isn't stored from here (iOS 04cbe8d9, a
+            // room message dated 1969; the indexer brings it with its time).
+            val blockTimestampMillis = block.header.timestamp.takeIf { block.hasHeader() && it > 0 }
+                ?: tx.verboseData.blockTime.takeIf { tx.hasVerboseData() && it > 0 }
+                ?: continue
             val settled = senderVerifier.settleLive(hit)
             when (settled.verdict) {
                 BroadcastSenderVerifier.Verdict.VERIFIED ->

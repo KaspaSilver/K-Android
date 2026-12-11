@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">Hãy dùng wss://. Kết nối không mã hóa chỉ được phép trong mạng của riêng bạn.</string>
+    <string name="a1c54_infra_pinned_node">Nút đã ghim</string>
+    <string name="a1c54_infra_not_used">Không dùng</string>
+    <string name="a1c54_infra_pinned_unusable">K không thể dùng nút đã ghim %1$s, nên đang tự tìm nút. Hãy chọn lại một nút trong Cài đặt kết nối.</string>
+    <string name="a1c54_infra_push_notifications">Thông báo đẩy</string>
+    <string name="a1c54_infra_push_registered">Đã đăng ký</string>
+    <string name="a1c54_infra_push_failing">Đang lỗi</string>
+    <string name="a1c54_infra_push_not_registered">Chưa đăng ký</string>
+    <string name="a1c54_infra_retry">Thử lại</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud không còn chấp nhận mật khẩu ứng dụng của K, nên Đồng bộ tự động đã dừng. Hãy ngắt kết nối, rồi kết nối lại bằng mật khẩu ứng dụng mới.</string>
+    <string name="a1c54_infra_nc_checking">Đang kiểm tra…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">Không thể kiểm tra bản sao lưu: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">Máy chủ Nextcloud của bạn không cho phép liên kết công khai, nên không thể chia sẻ tệp trong cuộc trò chuyện. Hãy nhờ quản trị viên bật chia sẻ bằng liên kết.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">Bộ nhớ Nextcloud của bạn đã đầy. Hãy giải phóng dung lượng ở đó rồi thử lại.</string>
+</resources>

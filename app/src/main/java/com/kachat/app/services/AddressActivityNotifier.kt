@@ -84,10 +84,17 @@ class AddressActivityNotifier @Inject constructor(
     private val _utxoActivityEvents = MutableSharedFlow<Set<String>>(extraBufferCapacity = 8)
     val utxoActivityEvents: SharedFlow<Set<String>> = _utxoActivityEvents
 
+    /** The other, unfiltered event (iOS `.ownAddressActivity`): own-address balances changed - a catch-up pass that
+     *  moved a baseline, or Kaspa K itself just moved ([noteOwnActivity]) - with no addresses named. An open Manage
+     *  Addresses reloads on it as well as on the filtered [utxoActivityEvents] (iOS 1c54aa68 `ManageAddressesView`). */
+    private val _ownAddressActivityEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val ownAddressActivityEvents: SharedFlow<Unit> = _ownAddressActivityEvents
+
     /** Kaspa of one's own has just moved by K's own hand (a gift opened, a send on hold over): the
      *  screens showing a balance read it again (iOS bbb15042 posts `.ownAddressActivity`). */
     fun noteOwnActivity(addresses: Set<String>, settling: Boolean = false) {
         _utxoActivityEvents.tryEmit(addresses)
+        _ownAddressActivityEvents.tryEmit(Unit)
         // [settling]: the Kaspa it moves was only just sent, so a read right now can miss it (a node counts a coin
         // once a block holds it). Said again over the next seconds, so a balance on screen catches up on its own
         // instead of on the next screen (owner 2026-12-08: the balance stayed put after opening a gift).
@@ -569,6 +576,8 @@ class AddressActivityNotifier @Inject constructor(
             if (changedAddresses.isNotEmpty()) {
                 _utxoActivityEvents.tryEmit(changedAddresses)
             }
+            // iOS posts `.ownAddressActivity` whenever a pass changed a baseline
+            _ownAddressActivityEvents.tryEmit(Unit)
         }
     }
 

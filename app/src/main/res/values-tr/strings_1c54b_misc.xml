@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Hesap Girişi için Biyometri ile giriş yapmak için bu telefonda bir ekran kilidi ayarla (Ayarlar &gt; Güvenlik) ya da bunu Uygulama Ayarları &gt; Güvenlik\'ten kapat.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">Bu gruba katılmayacaksın. Cevabın küçük, şifreli bir işlem olarak gider.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">Portföy kayıtlı girişlerini okuyamadı, bu yüzden değişikliğiniz henüz kaydedilmedi. Telefonunuzun kilidini açıp tekrar deneyin.</string>
+</resources>

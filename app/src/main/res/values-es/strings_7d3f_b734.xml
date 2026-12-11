@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">Ningún nodo de Kaspa respondió. Inténtalo de nuevo en un momento.</string>
-    <string name="a7db734_find_gift_again">Lo encontrarás de nuevo en Kaspa Hub &gt; Covenants &gt; Regalos de Kaspa.</string>
+    <string name="a7db734_find_gift_again">Lo encontrarás de nuevo en Cartera &gt; Covenants &gt; Regalos de Kaspa.</string>
     <string name="a7db734_sent_you_kaspa_gift">%1$s te envió un regalo de Kaspa.</string>
     <string name="a7db734_referral_link">Enlace de referido</string>
     <string name="a7db734_your_referral_link">Tu enlace de referido</string>

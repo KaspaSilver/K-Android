@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K не удалось составить запрос к ChangeNOW.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW сейчас получает слишком много запросов. Попробуйте снова через минуту.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW временно недоступен. Попробуйте снова через несколько минут.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW сейчас не предлагает эту пару. Попробуйте другую монету.</string>
+    <string name="a1c54b_swap_cn_amount">Эта сумма вне диапазона, который ChangeNOW принимает для этой пары. Попробуйте другую сумму.</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW сообщает, что этот адрес недействителен для этой монеты. Проверьте его и попробуйте снова.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW сейчас не удалось это выполнить. Попробуйте снова чуть позже.</string>
+    <string name="a1c54b_swap_cn_last_checked">Не удалось связаться с ChangeNOW. Последняя проверка: %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K не может торговать с адреса такого типа.</string>
+    <string name="a1c54b_swap_trestly_held">Ваша последняя сделка с этого адреса не получила ответа и ещё может пройти. Проверьте историю адреса. K снова примет сделки с него, как только та появится в сети, или примерно через %1$d мин.</string>
+    <string name="a1c54b_swap_trestly_declined">Вы отказались в K. Ничего не отправлено.</string>
+    <string name="a1c54b_swap_trestly_no_key">K не удалось разблокировать ключ этого адреса.</string>
+    <string name="a1c54b_swap_trestly_no_result">Код пула Trestly не дал результата.</string>
+    <string name="a1c54b_swap_trestly_stopped">Код пула Trestly остановился, не сообщив, ушла ли сделка.</string>
+    <string name="a1c54b_swap_trestly_refused">Пулу Trestly не удалось провести эту сделку. Ничего не отправлено.</string>
+    <string name="a1c54b_swap_quote_timeout">Не удалось получить котировку. Попробуйте ещё раз.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K не смог проверить ваш баланс kUSDT. Попробуйте чуть позже или сначала купите kUSDT.</string>
+</resources>

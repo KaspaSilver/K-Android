@@ -405,7 +405,7 @@ class AddressBookManager @Inject constructor(
     fun removeAllPhotos() {
         val now = System.currentTimeMillis()
         val current = book
-        val wallets = prefs.all.keys.filter { it.startsWith(ENTRIES_KEY_PREFIX) }.map { it.removePrefix(ENTRIES_KEY_PREFIX) }
+        val wallets = prefs.all.keys.filter { it.startsWith(ENTRIES_KEY_PREFIX) && !it.endsWith("_unreadable") }.map { it.removePrefix(ENTRIES_KEY_PREFIX) }
         for (wallet in wallets) {
             if (wallet == current.wallet) {
                 val touched = current.entries.map { if (hasPhoto(it.address)) it.copy(updatedAt = now) else it }
@@ -419,7 +419,7 @@ class AddressBookManager @Inject constructor(
             val touched = stored.map {
                 if (java.io.File(dir, photoFileName(it.address)).exists()) it.copy(updatedAt = now) else it
             }
-            prefs.edit().putString(ENTRIES_KEY_PREFIX + wallet, gson.toJson(touched)).apply()
+            prefs.edit().putString(ENTRIES_KEY_PREFIX + wallet, keepingUnreadable(ENTRIES_KEY_PREFIX + wallet, gson.toJson(touched))).apply()
         }
         photosRoot().deleteRecursively()
         photoCache.evictAll()
@@ -440,7 +440,11 @@ class AddressBookManager @Inject constructor(
             photolessAddresses.clear()
             photoVersion++
         }
-        prefs.edit().remove(ENTRIES_KEY_PREFIX + wallet).remove(DELETED_KEY_PREFIX + wallet).apply()
+        prefs.edit().remove(ENTRIES_KEY_PREFIX + wallet).remove(DELETED_KEY_PREFIX + wallet)
+            // and the copies set aside unreadable (iOS 1c54aa68, audit 2026-12-10-5 L3)
+            .remove(com.kachat.app.util.SavedJsonList.asideKey(ENTRIES_KEY_PREFIX + wallet))
+            .remove(com.kachat.app.util.SavedJsonList.asideKey(DELETED_KEY_PREFIX + wallet))
+            .apply()
         photosDirectory(wallet).deleteRecursively()
     }
 
@@ -741,30 +745,51 @@ class AddressBookManager @Inject constructor(
         val current = book
         val wallet = current.wallet ?: return
         prefs.edit()
-            .putString(ENTRIES_KEY_PREFIX + wallet, gson.toJson(current.entries))
+            .putString(ENTRIES_KEY_PREFIX + wallet, keepingUnreadable(ENTRIES_KEY_PREFIX + wallet, gson.toJson(current.entries)))
             .putString(
                 DELETED_KEY_PREFIX + wallet,
-                gson.toJson(current.deleted.map { AddressBookTombstone(it.key, it.value) }.sortedBy { it.address })
+                keepingUnreadable(
+                    DELETED_KEY_PREFIX + wallet,
+                    gson.toJson(current.deleted.map { AddressBookTombstone(it.key, it.value) }.sortedBy { it.address }),
+                )
             )
             .apply()
     }
 
+    // One entry at a time (iOS 1c54aa68 `SavedList`, audit 2026-12-10-4 M1): an entry this build can't read is kept as it
+    // was and written back with every save, never dropped; a saved text that isn't a list is copied aside first.
+
+    /** The list saved under [key], entry by entry, [row] reading one. */
+    private fun <T : Any> readSaved(key: String, row: (com.google.gson.JsonElement) -> T?): com.kachat.app.util.SavedJsonList.Read<T> {
+        val raw = runCatching { prefs.getString(key, null) }.getOrNull()
+        val read = com.kachat.app.util.SavedJsonList.read(raw, row)
+        if (read.notAList && raw != null) {
+            val aside = com.kachat.app.util.SavedJsonList.asideKey(key)
+            runCatching { if (!prefs.contains(aside)) prefs.edit().putString(aside, raw).apply() }
+            Log.w(TAG, "A saved Address Book list was unreadable: kept aside")
+        }
+        return read
+    }
+
+    /** [encoded] with the entries saved under [key] that this build couldn't read, as they were. */
+    private fun keepingUnreadable(key: String, encoded: String): String {
+        val read = if (key.startsWith(DELETED_KEY_PREFIX)) readSaved(key, ::tombstoneRow) else readSaved(key, ::entryRow)
+        return com.kachat.app.util.SavedJsonList.keeping(encoded, read.unreadable)
+    }
+
+    private fun entryRow(element: com.google.gson.JsonElement): AddressBookEntry? = gson.fromJson(element, AddressBookEntry::class.java)
+    private fun tombstoneRow(element: com.google.gson.JsonElement): AddressBookTombstone? = gson.fromJson(element, AddressBookTombstone::class.java)
+
     private fun readEntries(wallet: String): List<AddressBookEntry> =
-        prefs.getString(ENTRIES_KEY_PREFIX + wallet, null)?.let { raw ->
-            runCatching {
-                gson.fromJson<List<AddressBookEntry>>(raw, object : TypeToken<List<AddressBookEntry>>() {}.type)
-            }.getOrNull()
-        }.orEmpty().filter { !it.address.isNullOrBlank() }
+        readSaved(ENTRIES_KEY_PREFIX + wallet, ::entryRow).items
+            .filter { !it.address.isNullOrBlank() }
             // A nameless entry is a real one (IOS-089, NEXTCLOUD_SYNC.md): it keeps its note and
             // photo. A name Gson left null (none stored) reads as no name.
             .mapNotNull { e -> if ((e.name as String?) != null) e else runCatching { e.copy(name = "") }.getOrNull() }
 
     private fun readTombstones(wallet: String): List<AddressBookTombstone> =
-        prefs.getString(DELETED_KEY_PREFIX + wallet, null)?.let { raw ->
-            runCatching {
-                gson.fromJson<List<AddressBookTombstone>>(raw, object : TypeToken<List<AddressBookTombstone>>() {}.type)
-            }.getOrNull()
-        }.orEmpty().filter { !it.address.isNullOrBlank() }
+        readSaved(DELETED_KEY_PREFIX + wallet, ::tombstoneRow).items
+            .filter { !it.address.isNullOrBlank() }
 
     companion object {
         private const val TAG = "AddressBook"

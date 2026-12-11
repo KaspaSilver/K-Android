@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">برای ورود با بیومتریک برای ورود به حساب، روی این گوشی قفل صفحه تنظیم کنید (تنظیمات &gt; امنیت)، یا آن را در تنظیمات برنامه &gt; امنیت خاموش کنید.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">به این گروه نمی‌پیوندید. پاسختان به‌صورت یک تراکنش کوچک رمزگذاری‌شده فرستاده می‌شود.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">سبد دارایی نتوانست ورودی‌های ذخیره‌شده‌اش را بخواند، پس تغییر شما هنوز ذخیره نشده است. قفل گوشی را باز کنید و دوباره امتحان کنید.</string>
+</resources>

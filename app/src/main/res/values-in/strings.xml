@@ -209,8 +209,6 @@
     <string name="view_in_explorer">Lihat di Penjelajah</string>
     <string name="website">Situs Web</string>
     <string name="language">Bahasa</string>
-    <string name="welcome_to_kachat">Selamat Datang di K</string>
-    <string name="lets_walk_through_the_basics_so">Mari pelajari dasar-dasarnya agar Anda siap mengirim pesan pertama.</string>
     <string name="how_kachat_uses_kaspa">Cara K Menggunakan Kaspa</string>
     <string name="finish">Selesai</string>
     <string name="choose_your_language">Pilih Bahasa Anda</string>
@@ -833,9 +831,6 @@
     <string name="welcome_chatting_address_phone_number">Anggap saja ini nomor telepon Anda di K.</string>
     <string name="welcome_how_people_reach_you">Cara orang menghubungi Anda</string>
     <string name="welcome_how_people_reach_you_caption">Bagikan alamat ini agar orang bisa mengirim pesan kepada Anda. Hanya Anda yang bisa membaca isinya.</string>
-    <string name="welcome_paying_for_messages">Membayar pesan</string>
-    <string name="welcome_paying_for_messages_caption">Setiap pesan yang Anda kirim memakai sedikit sekali Kaspa dari alamat ini. 1 Kaspa cukup untuk sekitar 500 pesan.</string>
-    <string name="welcome_what_others_can_see">Yang bisa dilihat orang lain</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">Cadangkan Akun Anda untuk Mencegah Kehilangan Dana</string>
@@ -1193,7 +1188,6 @@
     <string name="the_active_account_changed_switch_back_to">Akun aktif berubah. Beralih kembali ke akun itu dan coba lagi.</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud menolak nama pengguna atau kata sandi aplikasi.</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud mengirim file kosong.</string>
-    <string name="that_file_is_too_large_to_import">File itu terlalu besar untuk diimpor.</string>
     <string name="selected_utxos_are_no_longer_available_please">UTXO yang dipilih tidak lagi tersedia - silakan pilih ulang</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">Ini adalah hadiah penambangan (coinbase) yang belum matang. Masing-masing dapat dibelanjakan tidak lama (sekitar 1–2 menit) setelah ditambang — coba lagi sebentar lagi.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">Ini adalah hadiah penambangan (coinbase) yang belum matang. Masing-masing dapat dibelanjakan tidak lama (sekitar 1–2 menit) setelah ditambang - coba lagi sebentar lagi.</string>
@@ -1342,7 +1336,6 @@
     <string name="cache_frees_your_messages_are_not_touched">Mengosongkan %1$s. Pesan, kontak, dan kunci Anda tidak tersentuh.</string>
     <string name="open_in_kachat">Buka di K</string>
     <string name="opens_it_right_here_in_the_app">Membukanya di sini, dalam aplikasi.</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">Unggahan Nextcloud gagal, mengirim on-chain sebagai gantinya</string>
     <string name="standard_kaspa_wallet">Dompet Kaspa Standar</string>
     <string name="has_history">Ada riwayat</string>
     <string name="see_every_wallet_type">Lihat Semua Jenis Dompet</string>

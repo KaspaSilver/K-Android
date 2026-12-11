@@ -863,6 +863,12 @@ class KaPostsService @Inject constructor(
 
     private val pageGson = com.google.gson.Gson()
 
+    private val _servingSavedPages = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** The last page read came from what's saved on the phone (offline, or the indexer down), not the indexer: screens
+     *  say so instead of showing it as live (iOS 1c54aa68 `servingSavedPages`, audit 2026-12-10-5 L6). A live page turns
+     *  it off. */
+    val servingSavedPages: kotlinx.coroutines.flow.StateFlow<Boolean> = _servingSavedPages
+
     /**
      * Every indexer read. Reports to [health], keeps each read's first page ([KaPostsPageCache]),
      * and answers from it while the indexer is confirmed down or the phone has no connection.
@@ -915,6 +921,7 @@ class KaPostsService @Inject constructor(
             throw e
         }
         health.noteAnswered()
+        if (_servingSavedPages.value) _servingSavedPages.value = false
         if (pageKey != null && keepPage) {
             KaPostsPageCache.save(appContext, pageKey) { pageGson.toJson(decoded).toByteArray(Charsets.UTF_8) }
         }
@@ -924,13 +931,16 @@ class KaPostsService @Inject constructor(
     private suspend fun <T : Any> savedPage(type: Class<T>, key: String?): T? {
         val data = KaPostsPageCache.load(appContext, key ?: return null) ?: return null
         // Off Main: the caller is a screen, and a saved page can be a long one.
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val page = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             try {
                 pageGson.fromJson(String(data, Charsets.UTF_8), type)
             } catch (_: Exception) {
                 null
             }
         }
+        // served from the phone, not live (iOS 1c54aa68)
+        if (page != null && !_servingSavedPages.value) _servingSavedPages.value = true
+        return page
     }
 
     /** Whether the indexer answers. A placeholder key, since the answer isn't read for anyone. */

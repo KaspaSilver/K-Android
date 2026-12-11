@@ -36,6 +36,11 @@
          A normal permission: no prompt, nothing the user sees. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
+    <!-- A kUSDT trade keeps running while K is in the background (TradeBackgroundTime: a short foreground service,
+         Android's form of the background time iPhone holds for the trade, iOS 1c54aa68 audit 2026-12-10-5 M7).
+         A normal permission: no prompt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
     <!-- Play derives REQUIRED hardware from the permissions above unless it is told otherwise:
          CAMERA implies android.hardware.camera, RECORD_AUDIO implies android.hardware.microphone.
          Left implicit, the store hides the app from every device without that hardware - most
@@ -256,6 +261,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- A kUSDT trade's background time (TradeBackgroundTime): up to about three minutes, then the system ends it. -->
+        <service
+            android:name=".services.tokens.TradeBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
 
         <!-- FCM Push Notification Service. Data-only messages are handled here and turned into
              notifications via NotificationHelper (mirrors iOS's Notification Service Extension).

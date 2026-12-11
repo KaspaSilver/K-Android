@@ -47,9 +47,10 @@ class AuditFixSendsTest {
 
     @Test
     fun `the registration driver backs off when the node keeps not answering (B9)`() {
-        assertEquals(2_000L, KachatNamesActions.driverDelayMs(registering = true, unansweredPasses = 0))
-        assertEquals(5_000L, KachatNamesActions.driverDelayMs(registering = false, unansweredPasses = 2))
-        assertEquals(30_000L, KachatNamesActions.driverDelayMs(registering = true, unansweredPasses = 3))
-        assertEquals(60_000L, KachatNamesActions.driverDelayMs(registering = false, unansweredPasses = 10))
+        // idle passes back off 5 -> 30 -> 60 s since iOS 1c54aa68 (audit 2026-12-10 L2)
+        assertEquals(2_000L, KachatNamesActions.driverDelayMs(registering = true, maturing = false, idleTicks = 0))
+        assertEquals(5_000L, KachatNamesActions.driverDelayMs(registering = false, maturing = false, idleTicks = 2))
+        assertEquals(30_000L, KachatNamesActions.driverDelayMs(registering = false, maturing = false, idleTicks = 3))
+        assertEquals(60_000L, KachatNamesActions.driverDelayMs(registering = false, maturing = false, idleTicks = 10))
     }
 }

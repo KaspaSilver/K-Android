@@ -57,6 +57,36 @@ class GroupSeenMessageStore @Inject constructor(
         return claimedTxId(walletAddress, messageKey) == txId
     }
 
+    /** A page's claims in one transaction (iOS 1c54aa68 `performBatch`): each is (wallet, key, groupId, txId,
+     *  blockTime). The indices of those whose [messageKey] is [txId]'s afterwards (another transaction may have
+     *  got there first). */
+    @Synchronized
+    fun claimAll(claims: List<ClaimRow>): Set<Int> {
+        if (claims.isEmpty()) return emptySet()
+        val db = writableDatabase
+        val held = HashSet<Int>()
+        db.beginTransaction()
+        try {
+            claims.forEachIndexed { i, c ->
+                val values = ContentValues().apply {
+                    put("walletAddress", c.walletAddress)
+                    put("messageKey", c.messageKey)
+                    put("groupId", c.groupId)
+                    put("txId", c.txId)
+                    put("blockTime", c.blockTime)
+                }
+                db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE)
+                if (claimedTxId(c.walletAddress, c.messageKey) == c.txId) held += i
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return held
+    }
+
+    data class ClaimRow(val walletAddress: String, val messageKey: String, val groupId: String, val txId: String, val blockTime: Long)
+
     @Synchronized
     fun forgetGroup(walletAddress: String, groupId: String) {
         writableDatabase.delete(TABLE, "walletAddress = ? AND groupId = ?", arrayOf(walletAddress, groupId))

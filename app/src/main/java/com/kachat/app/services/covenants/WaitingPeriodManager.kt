@@ -206,8 +206,12 @@ class WaitingPeriodManager @Inject constructor(
         _busy.value = emptySet()
         _waits.value = emptyList()
         _holds.value = emptyList()
+        unreadableHolds = emptyList()
         _titles.value = emptyMap()
     }
+
+    /** Saved holds this build couldn't read, written back unchanged on every save (iOS 1c54aa68, audit 2026-12-10-3 M1). */
+    private var unreadableHolds: List<com.google.gson.JsonElement> = emptyList()
 
     /** The signed-in account, its own read again after a switch. */
     private fun load(): String? = synchronized(lock) {
@@ -219,7 +223,16 @@ class WaitingPeriodManager @Inject constructor(
         isDeleted = false
         if (now == null) return@synchronized null
         _waits.value = WaitingPeriodStorage.decodeWaits(prefs.getString(CovenantStore.waits(now), null))
-        val holds = WaitingPeriodStorage.decodeHolds(prefs.getString(CovenantStore.holds(now), null))
+        // entry by entry: one hold this build can't read no longer empties the list for the next save (iOS 1c54aa68,
+        // audit 2026-12-10-3 M1)
+        val holdsText = prefs.getString(CovenantStore.holds(now), null)
+        val read = WaitingPeriodStorage.readHolds(holdsText)
+        if (read.notAList && holdsText != null) {
+            val aside = com.kachat.app.util.SavedJsonList.asideKey(CovenantStore.holds(now))
+            if (!prefs.contains(aside)) prefs.edit().putString(aside, holdsText).apply()
+        }
+        unreadableHolds = read.unreadable
+        val holds = read.items
         _holds.value = holds
         ruleAddresses = KaspaGiftStorage.decodeNames(prefs.getString(CovenantStore.addresses(now), null)).toSet()
         seenCoins = WaitingPeriodStorage.decodeTexts(prefs.getString(CovenantStore.coins(now), null))
@@ -240,7 +253,7 @@ class WaitingPeriodManager @Inject constructor(
         if (isDeleted) return
         val editor = prefs.edit()
             .putString(CovenantStore.waits(owner), WaitingPeriodStorage.encodeWaits(_waits.value))
-            .putString(CovenantStore.holds(owner), WaitingPeriodStorage.encodeHolds(_holds.value))
+            .putString(CovenantStore.holds(owner), com.kachat.app.util.SavedJsonList.keeping(WaitingPeriodStorage.encodeHolds(_holds.value), unreadableHolds))
             .putString(CovenantStore.coins(owner), WaitingPeriodStorage.encodeTexts(seenCoins))
             .putString(CovenantStore.current(owner), WaitingPeriodStorage.encodeNumbers(current))
             .putString(CovenantStore.lookUp(owner), WaitingPeriodStorage.encodeNumbers(lookUp))
@@ -403,12 +416,14 @@ class WaitingPeriodManager @Inject constructor(
     private suspend fun source(wait: Int): Source? {
         val rules = chain(wait)
         if (rules.isEmpty()) throw WaitingPeriodManagerException(Failure.SIGNED_OUT)
-        val byAddress = rules.take(currentIndex(wait) + 2).associateBy { it.address }
+        // keyed lowercased, as [UtxosByAddress.group] names them (iOS 1c54aa68, audit 2026-12-10-6 MO7)
+        val byAddress = rules.take(currentIndex(wait) + 2).associateBy { it.address.lowercase() }
         val read = network.coins(byAddress.keys.toList())
         // only the REST API answered: say so, never "not enough" (iOS 7d3fc478, audit 2026-12-08-2 L21)
         if (read.isNotEmpty() && read.all { it.utxoEntry.fromRest }) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
         val coins = read.filter { isFree(it) && it.utxoEntry.amount >= WaitingPeriodDecisions.SPECK_SOMPI && !isSpentHere(coinName(it)) }
-        val most = coins.groupBy { it.address.lowercase() }.maxByOrNull { ContractSpend.total(it.value) } ?: return null
+        // by the address each was read for: the node pool can leave a coin's own address empty
+        val most = UtxosByAddress.group(coins, byAddress.keys).maxByOrNull { ContractSpend.total(it.value) } ?: return null
         return byAddress[most.key]?.let { Source(it, most.value) }
     }
 
@@ -475,7 +490,9 @@ class WaitingPeriodManager @Inject constructor(
         }
         val hold = made.hold
         try {
-            network.submit(made.transaction)
+            // never into a node's orphan pool, and an unknown outcome remembers its coins: Kaspa leaves here (iOS 1c54aa68,
+            // audit 2026-12-10-2 L7)
+            network.submit(made.transaction, marksUnknownOutcome = true)
         } catch (e: SendOutcomeUnknownException) {
             throw e
         } catch (e: CancellationException) {
@@ -624,7 +641,8 @@ class WaitingPeriodManager @Inject constructor(
             if (!WaitingPeriodDecisions.isOver(coin.utxoEntry.blockDaaScore, rule.waitScore, score)) continue
             if (!take(hold.txId, owner)) continue
             try {
-                val txId = network.submit(rule.send(coin, hold.to)).lowercase()
+                // a send let through: the Kaspa leaves the account (iOS 1c54aa68 `leaves: true`)
+                val txId = network.submit(rule.send(coin, hold.to), marksUnknownOutcome = true).lowercase()
                 ifStill(owner) { close(hold.txId, WaitingPeriodHold.End.SENT, txId) } ?: return
                 forgetReminder(hold.txId)
                 noteActivity(hold.to)
@@ -682,6 +700,9 @@ class WaitingPeriodManager @Inject constructor(
         var asked: Set<String> = ruleAt.keys + holdAddresses
         if (asked.isEmpty()) return
         var found = quietly { network.coins(asked.toList(), allowRestFallback = false) }
+        // only some addresses read (the fallback below): a wait none of whose coins were seen is unknown, never 0 (iOS
+        // 1c54aa68, audit 2026-12-10-2 L6)
+        val partial = found == null
         if (found == null) {
             // the REST API takes one request an address: only what matters now (iOS audit 2026-12-04 L6)
             asked = nearest + holdAddresses
@@ -705,7 +726,7 @@ class WaitingPeriodManager @Inject constructor(
         val now = System.currentTimeMillis()
         val askedPlaces = ruleAt.filterKeys { it in asked }.values.mapTo(HashSet()) { WaitingPeriodDecisions.place(it.wait, it.index) }
         val reading = ifStill(owner) {
-            val made = WaitingPeriodDecisions.balances(all, ruleAt, waits) { isSpentHere(it, now) }
+            val made = WaitingPeriodDecisions.balances(all, ruleAt, waits, partial, _balances.value) { isSpentHere(it, now) }
             for ((rule, _) in made.holding) if (rule.index > currentIndex(rule.wait)) advance(rule.wait, rule.index)
             if (_balances.value != made.held) _balances.value = made.held
             // gone, and not by a spend from here: looked up until the spend is found
@@ -874,7 +895,13 @@ class WaitingPeriodManager @Inject constructor(
         for (wait in WaitingPeriod.CHOICES) {
             if (!discover(wait, adds = true) || !isStill(owner)) return
         }
-        ifStill(owner) { if (!isDeleted) prefs.edit().putBoolean(CovenantStore.looked(owner), true).apply() }
+        ifStill(owner) {
+            if (!isDeleted) prefs.edit().putBoolean(CovenantStore.looked(owner), true).apply()
+            // a wait never used holds nothing: its 1,000 rules leave memory, made again by [chain] if it's ever asked for
+            // (iOS 1c54aa68, audit 2026-12-10 L9)
+            val kept = _waits.value.toSet() + _holds.value.filter { it.end == null }.map { it.wait }
+            chains.keys.retainAll(kept)
+        }
     }
 
     /** False when it couldn't be read to the end. */

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: links, Kasshi, in-app browser and Posts (agent area "links") -->
+<resources>
+    <string name="a1c54_links_couldnt_reach">%1$s तक नहीं पहुँच सके।</string>
+    <string name="a1c54_links_offline_saved_posts">ऑफ़लाइन: सहेजे गए पोस्ट दिख रहे हैं</string>
+</resources>

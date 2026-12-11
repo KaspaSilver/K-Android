@@ -4,7 +4,6 @@
     <string name="shell54_usernames">أسماء المستخدم</string>
     <string name="shell54_tipping_footer">الإكرامية بتبعت إيه، على المنشور وفي الشات.</string>
     <string name="shell54_chatting_picker_intro">لو الكلمات دي شايلة هويتك فعلاً على عنوان تاني - اسم ‎.kachat أو رصيد شات فيه فلوس - اختاره هنا. بيظهر بس العناوين اللي فيها رصيد أو أسماء.</string>
-    <string name="shell54_what_others_can_see_caption">أي حد يقدر يشوف العنوان ده ورصيده على شبكة Kaspa، بس محدش يقدر يقرا رسايلك. استخدمه للدردشة وأسماء المستخدم بس.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... أو اسم مستخدم</string>
     <string name="shell54_looking_up_username">بندوّر على اسم المستخدم...</string>
     <string name="shell54_portfolio_add_address_footer">اكتب عنوان Kaspa أو اسم مستخدم زي @name. كل معاملة مستلمة على العنوان ده بتبقى شراء، وكل معاملة مبعوتة بتبقى بيع، بسعر KAS التاريخي في اليوم ده. لو ضفت نفس العنوان تاني بعدين، هيتم استيراد المعاملات اللي ظهرت من آخر استيراد بس.</string>

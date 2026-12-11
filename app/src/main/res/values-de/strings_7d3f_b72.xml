@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- iOS 7d3fc478, audit 2026-12-07-2 M7, L24, L27 (agent b72) -->
 <resources>
-    <string name="a7db72_changed_your_mind">Anders überlegt? Brich sie vorher unter Kaspa Hub &gt; Covenants ab. Danach schickt K sie los, sobald es geöffnet ist, und erinnert dich.</string>
-    <string name="a7db72_not_started_on_this_phone">%1$s warten für %2$s, und das wurde nicht auf diesem Telefon gestartet. Nicht du? Brich es unter Kaspa Hub &gt; Covenants ab.</string>
-    <string name="a7db72_waits_first">Sie wartet erst %1$s. Bis sie rausgeht, kannst du sie unter Kaspa Hub &gt; Covenants abbrechen.</string>
+    <string name="a7db72_changed_your_mind">Anders überlegt? Brich sie vorher unter Wallet &gt; Covenants ab. Danach schickt K sie los, sobald es geöffnet ist, und erinnert dich.</string>
+    <string name="a7db72_not_started_on_this_phone">%1$s warten für %2$s, und das wurde nicht auf diesem Telefon gestartet. Nicht du? Brich es unter Wallet &gt; Covenants ab.</string>
+    <string name="a7db72_waits_first">Sie wartet erst %1$s. Bis sie rausgeht, kannst du sie unter Wallet &gt; Covenants abbrechen.</string>
     <string name="a7db72_room_name_reserved">Dieser Name gehört K. Wähle einen anderen.</string>
     <string name="a7db72_room_name_rules">Raumnamen haben 1–%1$d Zeichen, ohne Leerzeichen und ohne Zeichen wie : / ? # @ &lt; &gt;.</string>
 </resources>

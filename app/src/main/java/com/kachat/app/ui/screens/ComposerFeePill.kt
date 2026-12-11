@@ -44,17 +44,22 @@ fun ComposerFeePill(
     isError: Boolean = false,
     /** A tap works with no fee shown too (the staged payment's pill opens its speeds, iOS `openStagedFeeOptions`). */
     tappableWithoutFee: Boolean = false,
+    /** Shown in red in place of the fee, with no shimmer: "Couldn't prepare this photo." (iOS 1c54aa68 B8). */
+    failedText: String? = null,
 ) {
     val colors = LocalAppColors.current
     val shape = RoundedCornerShape(14.dp)
+    @Suppress("NAME_SHADOWING")
+    val estimating = estimating && failedText == null
     val text = when {
+        failedText != null -> failedText
         estimating -> stringResource(R.string.composer_fee_estimating)
         feeSompi != null -> stringResource(R.string.composer_fee_amount, "%.8f".format(java.util.Locale.US, feeSompi / 100_000_000.0))
         else -> stringResource(R.string.composer_fee_unknown)
     }
     Text(
         KaspaUnit.label(text),
-        color = if (isError) colors.danger else colors.textSecondary,
+        color = if (isError || failedText != null) colors.danger else colors.textSecondary,
         fontSize = 11.sp,
         textDecoration = if (adjustable && !estimating && feeSompi != null) TextDecoration.Underline else null,
         modifier = modifier

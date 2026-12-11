@@ -273,7 +273,8 @@ fun KaspaHubLinkCard(tab: AppTab, modifier: Modifier = Modifier, interactive: Bo
         Spacer(Modifier.width(8.dp))
         Text(
             stringResource(R.string.kp55_open),
-            color = Color.White,
+            // text on the accent is black: it reads in Light and Dark (iOS 1c54aa68)
+            color = Color.Black,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

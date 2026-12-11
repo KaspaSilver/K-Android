@@ -48,7 +48,7 @@ import com.kachat.app.ui.theme.KaspaTeal
 
 /**
  * The Kaspa Hub tab (iOS `KaspaHubView`): Kaspa Hub's own page ([KaspaHubHomePage], iOS 63daa3ed, owner 2026-12-10),
- * or the section picked there or from Kaspa Hub's held menu ([KaspaHubMenu]). The section owns the whole screen,
+ * or the section picked there (Kaspa Hub has no held menu since iOS 1c54aa68). The section owns the whole screen,
  * exactly as it looks from its own dock slot ([content] draws the same screen the dock would). The system Back closes
  * it ([HubRouter.close]), after the section's own, and the page shows. [onOpenSection] opens a card's section.
  *
@@ -60,7 +60,9 @@ import com.kachat.app.ui.theme.KaspaTeal
  * hidden section is composed but neither measured, drawn nor touchable, its Back handlers are
  * parked, and [LocalHubSectionHidden] tells what runs inside it ([OnScreenPresence]). Kept
  * sections live as long as this screen does; their saved state outlives it (a dock tab switch
- * disposes the Hub's route), so one opened again after that still comes back where it was left.
+ * disposes the Hub's route), so one opened again after that still comes back where it was left. The pages a kept
+ * section pushes as the shell's own routes (KaPlay's) are parked with it while it's hidden and come back with it
+ * ([HubRouter.parkPages]), as iOS keeps the section's NavigationStack.
  */
 @Composable
 fun KaspaHubScreen(
@@ -87,6 +89,8 @@ fun KaspaHubScreen(
         if (gone.isNotEmpty()) {
             keptSections = keptSections - gone.toSet()
             gone.forEach { sectionStates.removeState(it.key) }
+            // and the pages it had pushed over Kaspa Hub ([HubRouter.parkPages])
+            HubRouter.dropParkedPages(gone)
         }
     }
     // A section switched off in Settings > Customization > Kaspa Hub (iOS 09c9e601, audit
@@ -100,6 +104,7 @@ fun KaspaHubScreen(
         val newlyHidden = hubHidden - DockLayout.hiddenSet(hiddenApplied)
         val keep = HubRouter.openSection.value
         newlyHidden.filter { it != keep }.forEach { sectionStates.removeState(it.key) }
+        HubRouter.dropParkedPages(newlyHidden.filter { it != keep })
         keptSections = keptSections.filter { it !in newlyHidden || it == keep }
         hiddenApplied = hiddenNow
     }
@@ -132,6 +137,7 @@ fun KaspaHubScreen(
                 if (dropped.isEmpty()) return
                 keptSections = keptSections.filter { it == keep }
                 dropped.forEach { sectionStates.removeState(it.key) }
+                HubRouter.dropParkedPages(dropped)
             }
             @Suppress("DEPRECATION")
             override fun onTrimMemory(level: Int) {
@@ -158,9 +164,9 @@ fun KaspaHubScreen(
 
     Box(Modifier.fillMaxSize()) {
         // Kaspa Hub is its own page again (iOS 63daa3ed, owner 2026-12-10): a card per section, as Wallet's squares
-        // look. Held, Kaspa Hub on the dock still brings up the menu to slide into ([KaspaHubMenu]).
+        // look. The dock's Kaspa Hub has no hold any more (iOS 1c54aa68, owner 2026-12-10).
         if (open == null) {
-            KaspaHubHomePage(onOpen = onOpenSection, badgeCount = badgeCount)
+            KaspaHubHomePage(onOpen = onOpenSection)
         }
         for (tab in alive) {
             // keyed, so one section's remembered state never carries into the next
@@ -188,7 +194,7 @@ fun KaspaHubScreen(
  * does while on screen: KaPlay's pages are the shell's own routes, and the rest load once and
  * refresh on a pull. Posts is a dock tab of its own since iOS 1de489f0.
  */
-private val KEPT_ALIVE: Set<AppTab> = setOf(
+internal val KEPT_ALIVE: Set<AppTab> = setOf(
     AppTab.GAMES, AppTab.KACHAT_NAMES, AppTab.EXPLORER,
 )
 

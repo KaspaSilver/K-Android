@@ -312,6 +312,13 @@ fun PortfolioScreen(
     // minutes is refetched, so the number being read is not one from before lunch (iOS 2c50823), and
     // the line with it.
     RefreshChartOnResume(viewModel)
+    // The "couldn't save" notice, shown once each time it's set, in the app's panel (iOS 1c54aa68 `shownLedgerNotice`,
+    // audit 2026-12-10-6 R2); rows that couldn't be read are read again as Portfolio opens.
+    LaunchedEffect(Unit) { viewModel.retryUnreadableLedger() }
+    val ledgerNotice by viewModel.ledgerNotice.collectAsState()
+    var shownLedgerNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(ledgerNotice) { shownLedgerNotice = ledgerNotice }
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.portfolio), shownLedgerNotice) { shownLedgerNotice = null }
     LaunchedEffect(isRefreshing) {
         if (!isRefreshing && pullRefreshState.isRefreshing) {
             pullRefreshState.endRefresh()

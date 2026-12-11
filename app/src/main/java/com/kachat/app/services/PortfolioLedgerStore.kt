@@ -108,22 +108,39 @@ class PortfolioLedgerStore @Inject constructor(
     // Ledger rows
     // -------------------------------------------------------------------------
 
-    suspend fun saveTransaction(row: PortfolioTransactionEntity) = saveTransactions(listOf(row))
+    suspend fun saveTransaction(row: PortfolioTransactionEntity): Boolean = saveTransactions(listOf(row))
 
-    /** Saves [rows]: each one new or changed (anything but its stamp) is stamped now. */
-    suspend fun saveTransactions(rows: List<PortfolioTransactionEntity>) = writeMutex.withLock {
-        if (rows.isEmpty()) return@withLock
-        val dao = database.portfolioDao()
-        val now = System.currentTimeMillis()
-        val changed = rows.mapNotNull { row ->
-            val stored = dao.getById(row.id)
-            if (stored != null && stored.copy(updatedAtMillis = null) == row.copy(updatedAtMillis = null)) null
-            else row.copy(updatedAtMillis = now)
+    /**
+     * Saves [rows]: each one new or changed (anything but its stamp) is stamped now. False when the
+     * database refused the read or the write (nothing saved), and [writeFailures] says so: a change
+     * is never shown as kept when it isn't (iOS 1c54aa68 `persist() -> Bool`, audit 2026-12-10-6 R2, -7).
+     */
+    suspend fun saveTransactions(rows: List<PortfolioTransactionEntity>): Boolean = writeMutex.withLock {
+        if (rows.isEmpty()) return@withLock true
+        try {
+            val dao = database.portfolioDao()
+            val now = System.currentTimeMillis()
+            val changed = rows.mapNotNull { row ->
+                val stored = dao.getById(row.id)
+                if (stored != null && stored.copy(updatedAtMillis = null) == row.copy(updatedAtMillis = null)) null
+                else row.copy(updatedAtMillis = now)
+            }
+            if (changed.isEmpty()) return@withLock true
+            dao.insertAll(changed)
+            noteChanged()
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Portfolio rows not saved", e)
+            _writeFailures.tryEmit(Unit)
+            false
         }
-        if (changed.isEmpty()) return@withLock
-        dao.insertAll(changed)
-        noteChanged()
     }
+
+    private val _writeFailures = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** A ledger save the database refused, for Portfolio to say the change isn't saved. */
+    val writeFailures: kotlinx.coroutines.flow.SharedFlow<Unit> = _writeFailures
 
     private fun txIdNotesKey(walletAddress: String) = "txid_notes_" + walletAddress.replace(":", "_")
 
@@ -167,19 +184,26 @@ class PortfolioLedgerStore @Inject constructor(
 
     private fun feesKey(walletAddress: String) = "fees_" + walletAddress.replace(":", "_")
 
-    fun loadFees(walletAddress: String): List<PortfolioFeeRecord> {
-        if (walletAddress.isEmpty()) return emptyList()
-        val json = feePrefs.getString(feesKey(walletAddress), null) ?: return emptyList()
-        return try {
-            gson.fromJson(json, Array<PortfolioFeeRecord>::class.java)?.toList().orEmpty()
-        } catch (e: Exception) {
-            emptyList()
+    fun loadFees(walletAddress: String): List<PortfolioFeeRecord> = readFees(walletAddress).items
+
+    /** [walletAddress]'s fees entry by entry (iOS 1c54aa68 `SavedList`, audit 2026-12-10-3 M1): one this build can't
+     *  read is kept as it was, and a saved text that isn't a list is copied aside, so no save writes over either. */
+    private fun readFees(walletAddress: String): com.kachat.app.util.SavedJsonList.Read<PortfolioFeeRecord> {
+        if (walletAddress.isEmpty()) return com.kachat.app.util.SavedJsonList.read(null) { null }
+        val json = runCatching { feePrefs.getString(feesKey(walletAddress), null) }.getOrNull()
+        val read = com.kachat.app.util.SavedJsonList.read(json) { gson.fromJson(it, PortfolioFeeRecord::class.java) }
+        if (read.notAList && json != null) {
+            val aside = com.kachat.app.util.SavedJsonList.asideKey(feesKey(walletAddress))
+            runCatching { if (!feePrefs.contains(aside)) feePrefs.edit().putString(aside, json).apply() }
+            Log.w(TAG, "Saved Portfolio fees unreadable: kept aside")
         }
+        return read
     }
 
     private fun saveFeesRaw(walletAddress: String, fees: List<PortfolioFeeRecord>) {
         if (walletAddress.isEmpty()) return
-        feePrefs.edit().putString(feesKey(walletAddress), gson.toJson(fees)).apply()
+        val kept = com.kachat.app.util.SavedJsonList.keeping(gson.toJson(fees), readFees(walletAddress).unreadable)
+        feePrefs.edit().putString(feesKey(walletAddress), kept).apply()
         _feeVersion.value = _feeVersion.value + 1
     }
 
@@ -215,7 +239,7 @@ class PortfolioLedgerStore @Inject constructor(
             database.portfolioDao().deleteAllForWallet(walletAddress)
             database.portfolioDefinitionDao().deleteAllForWallet(walletAddress)
         }
-        synchronized(feeLock) { feePrefs.edit().remove(feesKey(walletAddress)).apply() }
+        synchronized(feeLock) { feePrefs.edit().remove(feesKey(walletAddress)).remove(com.kachat.app.util.SavedJsonList.asideKey(feesKey(walletAddress))).apply() }
         // iOS removes the list's key: the same seed imported again gets its "Portfolio 1" (5213b7a2)
         runCatching { listPrefs.edit().remove(savedListKey(walletAddress)).remove(txIdNotesKey(walletAddress)).apply() }
         _feeVersion.value = _feeVersion.value + 1

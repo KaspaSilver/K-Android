@@ -83,20 +83,19 @@ internal object KaspaGiftStorage {
     }
 
     /** One row that can't be read costs that row, not the list. */
-    fun decodeGiven(json: String?): List<KaspaGiftGiven> {
-        val rows = json?.let { runCatching { JsonParser.parseString(it).asJsonArray.toList() }.getOrNull() }.orEmpty()
-        return rows.mapNotNull { row ->
-            runCatching {
-                val o = row.asJsonObject
-                KaspaGiftGiven(
-                    address = o.get("address").asString, expiresAt = o.get("expiresAt").asLong, amountSompi = o.get("amountSompi").asLong,
-                    txId = o.get("txId")?.takeIf { !it.isJsonNull }?.asString, createdAt = o.get("createdAt").asLong,
-                    isNoted = o.get("isNoted")?.asBoolean ?: false, checks = o.get("checks")?.asInt ?: 0, isUnsure = o.get("isUnsure")?.asBoolean ?: false,
-                    giver = o.get("giver")?.takeIf { !it.isJsonNull }?.asString,
-                )
-            }.getOrNull()
+    fun decodeGiven(json: String?): List<KaspaGiftGiven> = readGiven(json).items
+
+    /** Row by row, with the raw JSON of each one that can't be read, kept to be written back (iOS 1c54aa68 `SavedList`). */
+    fun readGiven(json: String?): com.kachat.app.util.SavedJsonList.Read<KaspaGiftGiven> =
+        com.kachat.app.util.SavedJsonList.read(json) { row ->
+            val o = row.asJsonObject
+            KaspaGiftGiven(
+                address = o.get("address").asString, expiresAt = o.get("expiresAt").asLong, amountSompi = o.get("amountSompi").asLong,
+                txId = o.get("txId")?.takeIf { !it.isJsonNull }?.asString, createdAt = o.get("createdAt").asLong,
+                isNoted = o.get("isNoted")?.asBoolean ?: false, checks = o.get("checks")?.asInt ?: 0, isUnsure = o.get("isUnsure")?.asBoolean ?: false,
+                giver = o.get("giver")?.takeIf { !it.isJsonNull }?.asString,
+            )
         }
-    }
 
     fun encodeNames(names: Collection<String>): String = JsonArray().apply { names.forEach { add(it) } }.toString()
     fun decodeNames(json: String?): List<String> =

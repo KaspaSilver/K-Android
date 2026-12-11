@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K không thể tạo yêu cầu gửi tới ChangeNOW.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW đang nhận quá nhiều yêu cầu. Hãy thử lại sau một phút.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW tạm thời không khả dụng. Hãy thử lại sau vài phút.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW hiện không hỗ trợ cặp này. Hãy thử đồng khác.</string>
+    <string name="a1c54b_swap_cn_amount">Số tiền này nằm ngoài mức ChangeNOW chấp nhận cho cặp này. Hãy thử số tiền khác.</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW cho biết địa chỉ này không hợp lệ với đồng này. Hãy kiểm tra và thử lại.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW hiện không thực hiện được. Hãy thử lại sau giây lát.</string>
+    <string name="a1c54b_swap_cn_last_checked">Không thể kết nối ChangeNOW. Kiểm tra lần cuối lúc %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K không thể giao dịch từ loại địa chỉ này.</string>
+    <string name="a1c54b_swap_trestly_held">Giao dịch gần nhất của bạn từ địa chỉ này không có phản hồi và có thể vẫn được thực hiện. Hãy kiểm tra lịch sử của địa chỉ. K sẽ nhận giao dịch từ địa chỉ này trở lại khi giao dịch đó xuất hiện trên mạng, hoặc sau khoảng %1$d phút.</string>
+    <string name="a1c54b_swap_trestly_declined">Bạn đã từ chối trong K. Không có gì được gửi.</string>
+    <string name="a1c54b_swap_trestly_no_key">K không thể mở khóa khóa của địa chỉ này.</string>
+    <string name="a1c54b_swap_trestly_no_result">Mã pool của Trestly không trả về kết quả.</string>
+    <string name="a1c54b_swap_trestly_stopped">Mã pool của Trestly đã dừng trước khi cho biết giao dịch đã được gửi hay chưa.</string>
+    <string name="a1c54b_swap_trestly_refused">Pool của Trestly không thực hiện được giao dịch này. Không có gì được gửi.</string>
+    <string name="a1c54b_swap_quote_timeout">Không lấy được báo giá. Hãy thử lại.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K không kiểm tra được số dư kUSDT của bạn. Hãy thử lại sau ít phút, hoặc mua kUSDT trước.</string>
+</resources>

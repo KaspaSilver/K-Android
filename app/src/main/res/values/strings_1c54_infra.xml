@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">Use wss://. Unencrypted connections are only allowed on your own network.</string>
+    <string name="a1c54_infra_pinned_node">Pinned Node</string>
+    <string name="a1c54_infra_not_used">Not Used</string>
+    <string name="a1c54_infra_pinned_unusable">K couldn\'t use the pinned node %1$s, so it\'s finding nodes by itself. Choose a node again in Connection Settings.</string>
+    <string name="a1c54_infra_push_notifications">Push Notifications</string>
+    <string name="a1c54_infra_push_registered">Registered</string>
+    <string name="a1c54_infra_push_failing">Failing</string>
+    <string name="a1c54_infra_push_not_registered">Not Registered</string>
+    <string name="a1c54_infra_retry">Retry</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud no longer accepts K\'s app password, so Automatic Sync has stopped. Disconnect, then connect again with a new app password.</string>
+    <string name="a1c54_infra_nc_checking">Checking…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">Couldn\'t check for a backup: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">Your Nextcloud server doesn\'t allow public links, so the file can\'t be shared in a chat. Ask its admin to turn link sharing on.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">Your Nextcloud storage is full. Free up space there and try again.</string>
+</resources>

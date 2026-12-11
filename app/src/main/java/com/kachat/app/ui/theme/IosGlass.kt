@@ -59,5 +59,6 @@ fun Modifier.iosGlass(
         .iosShadow(cornerRadius, Color.Black.copy(alpha = shadowAlpha), shadowRadius, shadowY)
         .clip(shape)
         .background(LocalAppColors.current.surface)
-        .border(0.8.dp, Color.White.copy(alpha = 0.18f), shape)
+        // its edge seen on white pages too (iOS 1c54aa68 `KPalette.hairline`, audit 2026-12-10-2 M10)
+        .border(0.8.dp, KPalette.hairline, shape)
 }

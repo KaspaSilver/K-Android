@@ -133,7 +133,8 @@ fun TermsAcceptanceScreen(onAgree: () -> Unit) {
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.kpui_i_agree), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                // black reads on the accent in Light and Dark (iOS 1c54aa68, audit 2026-12-10-3 L15)
+                Text(stringResource(R.string.kpui_i_agree), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

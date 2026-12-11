@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">Не доставлено</string>
+    <string name="a1c54_groups_change_in_flight">Другое изменение этой группы ещё отправляется. Попробуйте снова, когда оно завершится.</string>
+    <string name="a1c54_groups_photo_not_delivered">Новое фото не дошло до участников: %1$d.</string>
+    <string name="a1c54_groups_room_history_failed">Не удалось загрузить историю этой комнаты.</string>
+    <string name="a1c54_groups_one_member">Участников: %1$d</string>
+    <string name="a1c54_groups_couldnt_remove">Не удалось удалить</string>
+    <string name="a1c54_groups_resend">Отправить снова</string>
+    <string name="a1c54_groups_removing">Удаление…</string>
+</resources>

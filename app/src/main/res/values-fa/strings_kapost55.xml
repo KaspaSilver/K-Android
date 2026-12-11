@@ -10,10 +10,8 @@
     <string name="kp55_hub_blurb_contacts">نشانی‌های Kaspa ذخیره‌شدهٔ شما.</string>
     <string name="kp55_hub_blurb_portfolio">سکه‌ها و ارزششان را دنبال کنید.</string>
     <string name="kp55_hub_blurb_cold_storage">کیف پول‌های سرد را زیر نظر بگیرید و برایشان امضا کنید.</string>
-    <string name="kp55_hub_blurb_usernames">نام‌های کاربری ‎.kachat را ثبت کنید، بخرید و بفروشید.</string>
     <string name="kp55_hub_blurb_kapost">پست‌ها و پاسخ‌ها در Kaspa.</string>
     <string name="kp55_hub_blurb_kaplay">شطرنج، اسنیک و ۲۰۴۸، امتیازها روی زنجیره.</string>
-    <string name="kp55_hub_blurb_websites">وب‌سایت‌های ساخته‌شده روی Kaspa.</string>
     <string name="kp55_hub_blurb_explorer">بلوک‌ها، تراکنش‌ها و نشانی‌ها، زنده.</string>
     <!-- Profile's bell: a room or group @mention of you (iOS d089011f). -->
     <string name="kp55_mentioned_you_in">%1$s شما را در %2$s نام برد</string>

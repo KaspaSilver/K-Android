@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import com.kachat.app.ui.theme.mirrorInRtl
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -666,7 +667,7 @@ private fun ChessActiveGames(mode: ChessLobbyMode, navController: NavController)
             ChessLiveClockText(game, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(8.dp))
             Text(ChessText.string("Watch"), color = KaspaTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp).mirrorInRtl())
         }
     }
 
@@ -754,7 +755,7 @@ private fun ChessFinishedGames(mode: ChessLobbyMode, navController: NavControlle
                     color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp).mirrorInRtl())
         }
     }
 
@@ -800,7 +801,7 @@ private fun ChessFinishedGames(mode: ChessLobbyMode, navController: NavControlle
                                 color = colors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp).mirrorInRtl())
                     }
                 }
             }
@@ -966,7 +967,7 @@ private fun TournamentRow(tournament: ChessTournament, action: String, onClick: 
             )
         }
         Text(action, color = KaspaTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp).mirrorInRtl())
     }
 }
 
@@ -1345,7 +1346,7 @@ internal fun ChessGameCard(
             Text(detail, color = colors.textSecondary, fontSize = 15.sp, lineHeight = 20.sp)
         }
         Spacer(Modifier.width(16.dp))
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(24.dp))
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(24.dp).mirrorInRtl())
     }
 }
 
@@ -1927,7 +1928,7 @@ fun ChessTournamentScreen(tournamentId: String, navController: NavController) {
                                 if (!game.isOver) {
                                     ChessLiveClockText(game, color = colors.textSecondary, fontSize = 12.sp)
                                 }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp).mirrorInRtl())
                             }
                         }
                     }
@@ -2659,7 +2660,8 @@ private fun ChessTournamentBoard(state: ChessTournamentBoardState, onTap: (Chess
         val size = maxWidth / 8
         val ranks = if (state.flipped) (0..7).toList() else (7 downTo 0).toList()
         val files = if (state.flipped) (7 downTo 0).toList() else (0..7).toList()
-        Column(Modifier.matchParentSize()) {
+        // never mirrored in right-to-left languages (iOS 1c54aa68, audit 2026-12-10-3 M8)
+        com.kachat.app.ui.theme.LeftToRight { Column(Modifier.matchParentSize()) {
             for (rank in ranks) {
                 Row {
                     for (file in files) {
@@ -2684,7 +2686,7 @@ private fun ChessTournamentBoard(state: ChessTournamentBoardState, onTap: (Chess
                     }
                 }
             }
-        }
+        } }
         if (state.showsWaiting) {
             WaitingOnOpponentOverlay()
         }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_wallet_swap_mainnet_only">Trocar com outras criptomoedas só está disponível na mainnet.</string>
+    <string name="a1c54_wallet_price_out_of_date">O preço está desatualizado.</string>
+    <string name="a1c54_wallet_price_as_of">atualizado: %1$s</string>
+</resources>

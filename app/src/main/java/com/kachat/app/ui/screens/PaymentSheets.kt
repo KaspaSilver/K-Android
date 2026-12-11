@@ -107,6 +107,10 @@ fun SendKasSheet(
     onSourceChange: (SendSource) -> Unit,
     /** The From address's balance (the amount's Available and its check), null while it loads. */
     sourceBalanceSompi: Long?,
+    /** The From balance couldn't be read: Try Again and "No Kaspa node answered" on the From step (iOS 1c54aa68
+     *  ChatDetailView, audit 2026-12-10-4 L5); null where it isn't said (a KaPost tip, as on iPhone). */
+    onRetrySourceBalance: (() -> Unit)? = null,
+    sourceBalanceFailed: Boolean = false,
     /** The From address itself, for the Review. */
     sourceAddress: String?,
     walletViewModel: WalletViewModel,
@@ -238,6 +242,9 @@ fun SendKasSheet(
                         choosingFrom = choosingFrom,
                         onChoosingFromChange = { choosingFrom = it },
                         balanceSompi = sourceBalanceSompi,
+                        balanceFailed = sourceBalanceFailed,
+                        onRetryBalance = onRetrySourceBalance,
+                        retryInCard = true,
                         walletViewModel = walletViewModel,
                         // the chat's panel says only where from: it's under their chat (iOS 7d3fc478 `paymentFromStep`)
                         header = { if (!inPanel) SendStepChip(toLabel, recipientName) },

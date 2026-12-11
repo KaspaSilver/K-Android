@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">प्रेषक की जाँच हो रही है…</string>
+    <string name="a1c54_chats_sender_not_verified">प्रेषक सत्यापित नहीं</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Nextcloud अपलोड विफल।</string>
+    <string name="a1c54_chats_retry_upload">अपलोड फिर से करें</string>
+    <string name="a1c54_chats_send_first_on_chain">पहले %1$s चेन पर भेजें</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">यह फ़ोटो तैयार नहीं हो सकी।</string>
+</resources>

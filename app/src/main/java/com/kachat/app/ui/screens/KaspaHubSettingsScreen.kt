@@ -109,10 +109,12 @@ internal object HubSectionsDraft {
  * switch per section, in the menu's order; hold a row and drag to reorder. Off, it leaves the
  * menu; one left on, Kaspa Hub opens it with no menu; none, Kaspa Hub leaves the dock. Posts' own
  * switch is in Settings > Chats & Posts since iOS 1de489f0. Nothing changes (the dock included) until
- * Save, top right, which applies all and closes the page; Back leaves without saving.
+ * Save, top right, which applies all and closes the page; Back leaves without saving. [inSheet]: the sheet Kaspa Hub's page
+ * opens it in (iOS 63daa3ed `NavigationStack { KaspaHubSettingsView() }`), whose bar has no back chevron, only Save; a
+ * swipe down or the system Back leaves it without saving.
  */
 @Composable
-fun KaspaHubSettingsScreen(onBack: () -> Unit) {
+fun KaspaHubSettingsScreen(onBack: () -> Unit, inSheet: Boolean = false) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     val savedHidden by DockLayout.hidden.collectAsState()
@@ -133,6 +135,7 @@ fun KaspaHubSettingsScreen(onBack: () -> Unit) {
     SettingsFormPage(
         title = stringResource(R.string.shell_kaspa_hub),
         onBack = onBack,
+        showBack = !inSheet,
         trailing = {
             SheetBarButton(
                 stringResource(R.string.save),

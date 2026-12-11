@@ -63,6 +63,21 @@ internal fun dotColorHexFor(status: ConnectionStatus): Long = when (status) {
 internal fun deriveDotColorHex(activeNodes: List<NodeInfo>, disconnectedGraceElapsed: Boolean = true): Long =
     dotColorHexFor(deriveConnectionStatus(activeNodes, disconnectedGraceElapsed))
 
+/** Connection Status's Push Notifications row (iOS 1c54aa68 `pushStatusRows`). [reason]: why it's failing. */
+data class PushRowStatus(val state: State, val reason: String? = null) {
+    enum class State { REGISTERED, FAILING, NOT_REGISTERED }
+}
+
+/** Registered while push is active; Failing, with the reason, when the last registration failed; else Not
+ *  Registered. Pure, for the tests. */
+internal fun pushRowStatus(active: Boolean, diagnostics: com.kachat.app.services.PushState.PushDiagnostics): PushRowStatus {
+    if (active) return PushRowStatus(PushRowStatus.State.REGISTERED)
+    val reason = diagnostics.lastError?.trim()?.takeIf { it.isNotEmpty() }
+    val failedRegistration = diagnostics.lastAttemptSucceeded == false && diagnostics.lastAction?.startsWith("register") == true
+    return if (failedRegistration && reason != null) PushRowStatus(PushRowStatus.State.FAILING, reason)
+    else PushRowStatus(PushRowStatus.State.NOT_REGISTERED)
+}
+
 data class NodeInfo(
     val ip: String,
     val type: String, // Seed, Manual
@@ -77,7 +92,41 @@ class ConnectionViewModel @Inject constructor(
     private val settings: AppSettingsRepository,
     private val nodePoolManager: com.kachat.app.services.NodePoolManager,
     private val networkService: com.kachat.app.services.NetworkService,
+    private val pushState: com.kachat.app.services.PushState,
+    private val pushRegistrationManager: dagger.Lazy<com.kachat.app.services.PushRegistrationManager>,
 ) : ViewModel() {
+
+    /** A pinned node K can't use (a ws:// node on a public host), for Connection Status's Pinned Node: Not Used row
+     *  (iOS 1c54aa68, audit 2026-12-10-5 M13). */
+    val unusablePinnedNode: StateFlow<String?> = nodePoolManager.unusablePinnedNode
+
+    /** Push registration's state for Connection Status (iOS 1c54aa68 `pushStatusRows`, audit 2026-12-10-5 L6): null
+     *  while K's notifications are off or this network has no push service, when the row isn't shown. */
+    val pushStatus: StateFlow<PushRowStatus?> = combine(
+        settings.notificationsEnabled, settings.pushIndexerUrl, pushState.pushActive, pushState.diagnostics,
+    ) { enabled, pushUrl, active, diagnostics ->
+        if (!enabled || pushUrl.isBlank()) null else pushRowStatus(active, diagnostics)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _isRetryingPush = MutableStateFlow(false)
+    val isRetryingPush: StateFlow<Boolean> = _isRetryingPush.asStateFlow()
+
+    /** Connection Status's Retry under a failing push registration: registers again now and waits for the answer. */
+    fun retryPushRegistration() {
+        if (_isRetryingPush.value) return
+        _isRetryingPush.value = true
+        viewModelScope.launch {
+            try {
+                pushRegistrationManager.get().registerAndWait()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // the failure is in the diagnostics the row shows
+            } finally {
+                _isRetryingPush.value = false
+            }
+        }
+    }
 
     val activeNodes: StateFlow<List<NodeInfo>> = nodePoolManager.activeNodes
     val allNodes: StateFlow<List<NodeInfo>> = nodePoolManager.allNodes
@@ -181,8 +230,8 @@ class ConnectionViewModel @Inject constructor(
     val lastSyncAt: StateFlow<String> = flow {
         while (true) {
             val ts = nodePoolManager.lastSuccessAt()
-            // In the app's language: "Never" and the abbreviated "5 sec. ago" iOS's
-            // RelativeDateTimeFormatter writes (iOS 5d9bb760, audit 2026-12-01 L32).
+            // In the app's language: "Never" and the abbreviated "40m ago" iOS's
+            // RelativeDateTimeFormatter (.abbreviated, CLDR's narrow form) writes (iOS 5d9bb760, audit 2026-12-01 L32).
             emit(if (ts == null) neverText() else lastSyncAgoText((System.currentTimeMillis() - ts) / 1000))
             delay(1000)
         }
@@ -203,7 +252,7 @@ class ConnectionViewModel @Inject constructor(
             android.icu.text.RelativeDateTimeFormatter.getInstance(
                 android.icu.util.ULocale.forLocale(com.kachat.app.util.AppText.locale),
                 null,
-                android.icu.text.RelativeDateTimeFormatter.Style.SHORT,
+                android.icu.text.RelativeDateTimeFormatter.Style.NARROW,
                 android.icu.text.DisplayContext.CAPITALIZATION_NONE,
             ).format(amount.toDouble(), android.icu.text.RelativeDateTimeFormatter.Direction.LAST, unit)
         } catch (e: Exception) {

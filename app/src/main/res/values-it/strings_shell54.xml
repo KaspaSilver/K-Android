@@ -4,7 +4,6 @@
     <string name="shell54_usernames">Nomi utente</string>
     <string name="shell54_tipping_footer">Cosa invia Mancia, su un post e in una chat.</string>
     <string name="shell54_chatting_picker_intro">Se queste parole contengono già la tua identità in un altro indirizzo - un nome .kachat o un saldo di chat finanziato -, sceglilo qui. Sono mostrati solo gli indirizzi con un saldo o dei nomi.</string>
-    <string name="shell54_what_others_can_see_caption">Chiunque può vedere questo indirizzo e il suo saldo sulla rete Kaspa, ma nessuno può leggere i tuoi messaggi. Usalo solo per chattare e per i nomi utente.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... o nome utente</string>
     <string name="shell54_looking_up_username">Ricerca del nome utente...</string>
     <string name="shell54_portfolio_add_address_footer">Inserisci un indirizzo Kaspa o un nome utente come @name. Ogni transazione ricevuta su questo indirizzo diventa un acquisto, ogni transazione inviata una vendita, al prezzo storico di KAS di quel giorno. Aggiungendo di nuovo lo stesso indirizzo in seguito si importano solo le transazioni trovate dall\'ultima importazione.</string>

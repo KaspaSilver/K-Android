@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">Kaspa ノードから応答がありませんでした。しばらくしてからもう一度お試しください。</string>
-    <string name="a7db734_find_gift_again">Kaspa Hub &gt; Covenants &gt; Kaspaギフトでまた確認できます。</string>
+    <string name="a7db734_find_gift_again">ウォレット &gt; Covenants &gt; Kaspaギフトでまた確認できます。</string>
     <string name="a7db734_sent_you_kaspa_gift">%1$s からKaspaギフトが届きました。</string>
     <string name="a7db734_referral_link">紹介リンク</string>
     <string name="a7db734_your_referral_link">あなたの紹介リンク</string>

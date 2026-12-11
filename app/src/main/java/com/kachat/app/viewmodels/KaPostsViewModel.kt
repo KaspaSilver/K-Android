@@ -2243,6 +2243,9 @@ class KaPostsViewModel @Inject constructor(
     /** The indexer is what lists posts: while it's away the feed says why it isn't complete. */
     val indexerIsDown: StateFlow<Boolean> = indexerHealth.isDown
 
+    /** The feed's pages come from the phone, not the indexer: "Offline: showing saved posts" (iOS 1c54aa68). */
+    val servingSavedPages: StateFlow<Boolean> = kaPostsService.servingSavedPages
+
     /** [indexerIsDown] changed - the notifications list takes the real one when it's back. */
     val indexerAvailabilityChanged: kotlinx.coroutines.flow.SharedFlow<Unit> = indexerHealth.availabilityChanged
 
@@ -2489,8 +2492,8 @@ class KaPostsViewModel @Inject constructor(
     fun mapRemotePost(post: KPost): KaPostDraft? {
         val content = post.decodedContent ?: return null
         val address = KaPostsService.kaspaAddressFromPubkey(post.userPublicKey) ?: return null
-        // a poster seen lately is offered by the @ (iOS 157790b0)
-        com.kachat.app.util.KaPostMentionSources.notePoster(address)
+        // a poster seen lately is offered by the @ (iOS 157790b0), this account's only (iOS 1c54aa68)
+        com.kachat.app.util.KaPostMentionSources.notePoster(address, owner = activeAddress.value)
         val quoted = post.quote?.let { q ->
             val quotedText = q.decodedMessage
             val quotedAddress = q.referencedSenderPubkey?.let { KaPostsService.kaspaAddressFromPubkey(it) }
@@ -3050,7 +3053,7 @@ class KaPostsViewModel @Inject constructor(
             },
             me = myAddress(),
             following = following.value,
-            recentPosters = com.kachat.app.util.KaPostMentionSources.recentPosters(),
+            recentPosters = com.kachat.app.util.KaPostMentionSources.recentPosters(owner = activeAddress.value),
             contacts = mentionContactAddresses.value,
             handleOf = com.kachat.app.util.UsernameMention::handle,
         )

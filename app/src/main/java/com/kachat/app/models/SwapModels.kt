@@ -187,6 +187,11 @@ data class SwapTransaction(
 
         fun listToJson(list: List<SwapTransaction>): String = JsonArray().apply { list.forEach { add(it.toJson()) } }.toString()
 
+        /** A stored list entry by entry, its unreadable entries kept as they were (iOS 1c54aa68 `SavedList`, audit
+         *  2026-12-10-3 M1): a save writes them back, so one swap this build can't read never empties the history. */
+        fun readList(text: String?): com.kachat.app.util.SavedJsonList.Read<SwapTransaction> =
+            com.kachat.app.util.SavedJsonList.read(text) { e -> e.takeIf { it.isJsonObject }?.asJsonObject?.let(::fromJson) }
+
         /** A stored list, newest first; unreadable entries are left out. */
         fun listFromJson(text: String?): List<SwapTransaction> {
             if (text.isNullOrEmpty()) return emptyList()

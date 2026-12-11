@@ -8,6 +8,8 @@ import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * What the in-app browser (Kasshi in Kaspa Hub, Kaspa Websites, the faucet, the browser in .kachat)
@@ -149,11 +151,32 @@ object InAppBrowserData {
      *  [resumeTimers] (they are the process's, one call for all). */
     fun pauseTimers(view: WebView) {
         if (timersPaused || !live.containsKey(view)) return
+        // The timers are the whole process's, the kUSDT builder's page too: while a trade holds background time they run
+        // on, or the trade would stop with K in the background (iOS 1c54aa68: its page runs on in that time). Paused
+        // once the trade ends, if K is still away.
+        if (com.kachat.app.services.tokens.TradeBackgroundTime.isHeld()) {
+            pauseAfterTrade = java.lang.ref.WeakReference(view)
+            if (pauseAfterTradeJob?.isActive != true) {
+                pauseAfterTradeJob = kotlinx.coroutines.MainScope().launch {
+                    com.kachat.app.services.tokens.TradeBackgroundTime.held.first { !it }
+                    val waiting = pauseAfterTrade?.get()
+                    pauseAfterTrade = null
+                    if (waiting != null) pauseTimers(waiting)
+                }
+            }
+            return
+        }
+        pauseAfterTrade = null
         timersPaused = true
         runCatching { view.pauseTimers() }
     }
 
+    /** A pause put off while a trade held background time ([pauseTimers]); dropped when K comes back. */
+    private var pauseAfterTrade: java.lang.ref.WeakReference<WebView>? = null
+    private var pauseAfterTradeJob: kotlinx.coroutines.Job? = null
+
     fun resumeTimers(view: WebView) {
+        pauseAfterTrade = null
         if (!timersPaused) return
         timersPaused = false
         runCatching { view.resumeTimers() }

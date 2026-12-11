@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Gift requests (iOS bf7867f7, 65001a63; audit 2026-12-07). Verbatim from iOS. -->
 <resources>
-    <string name="g65_help_what_you_see">Setiap permintaan masuk ke Chat sebagai pesan dari orang yang meminta, beserta yang ia tulis. Setiap permintaan ditandatangani oleh alamat yang disebutkannya, jadi tidak ada yang bisa meminta atas nama orang lain. Satu baris di situ membantumu memutuskan: Akun Baru, username-nya, dan Pernah Meminta jika orang atau ponsel yang sama pernah meminta.</string>
+    <string name="g65_help_what_you_see">Setiap permintaan masuk ke Permintaan Pesan &amp; Hadiah sebagai pesan dari orang yang meminta, beserta yang ia tulis. Setiap permintaan ditandatangani oleh alamat yang disebutkannya, jadi tidak ada yang bisa meminta atas nama orang lain. Satu baris di situ membantumu memutuskan: Akun Baru, username-nya, dan Pernah Meminta jika orang atau ponsel yang sama pernah meminta.</string>
     <string name="g65_help_gifting">Ketuk Kirim Hadiah pada permintaan, pilih dari alamatmu yang mana dan berapa banyak, lalu usap ke atas untuk mengirim. Hadiahnya muncul di chatmu dengannya. Atau ketuk Abaikan: ia tidak diberi tahu, dan kamu tetap bisa mengirim Kaspa nanti.</string>
     <string name="g65_request_couldnt_go">Permintaan ini tidak bisa dikirim. Minta lagi dari tautannya.</string>
 </resources>

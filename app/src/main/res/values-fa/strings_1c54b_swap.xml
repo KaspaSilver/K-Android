@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K نتوانست درخواست به ChangeNOW را بسازد.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW در حال حاضر درخواست‌های زیادی دریافت می‌کند. یک دقیقهٔ دیگر دوباره امتحان کنید.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW فعلاً در دسترس نیست. چند دقیقهٔ دیگر دوباره امتحان کنید.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW در حال حاضر این جفت را ارائه نمی‌کند. ارز دیگری را امتحان کنید.</string>
+    <string name="a1c54b_swap_cn_amount">این مبلغ خارج از محدوده‌ای است که ChangeNOW برای این جفت می‌پذیرد. مبلغ دیگری را امتحان کنید.</string>
+    <string name="a1c54b_swap_cn_address">ChangeNOW می‌گوید این آدرس برای این ارز معتبر نیست. آن را بررسی کنید و دوباره امتحان کنید.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW فعلاً نتوانست این کار را انجام دهد. کمی بعد دوباره امتحان کنید.</string>
+    <string name="a1c54b_swap_cn_last_checked">دسترسی به ChangeNOW ممکن نشد. آخرین بررسی: %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K نمی‌تواند از این نوع آدرس معامله کند.</string>
+    <string name="a1c54b_swap_trestly_held">آخرین معاملهٔ شما از این آدرس پاسخی نگرفت و ممکن است هنوز انجام شود. تاریخچهٔ آدرس را بررسی کنید. K پس از نمایان شدن آن معامله در شبکه، یا حدود %1$d دقیقهٔ دیگر، دوباره از این آدرس معامله می‌پذیرد.</string>
+    <string name="a1c54b_swap_trestly_declined">در K رد کردید. چیزی ارسال نشد.</string>
+    <string name="a1c54b_swap_trestly_no_key">K نتوانست کلید این آدرس را باز کند.</string>
+    <string name="a1c54b_swap_trestly_no_result">کد استخر Trestly نتیجه‌ای نداد.</string>
+    <string name="a1c54b_swap_trestly_stopped">کد استخر Trestly پیش از اعلام اینکه معامله ارسال شد یا نه متوقف شد.</string>
+    <string name="a1c54b_swap_trestly_refused">استخر Trestly نتوانست این معامله را انجام دهد. چیزی ارسال نشد.</string>
+    <string name="a1c54b_swap_quote_timeout">دریافت قیمت ممکن نشد. دوباره امتحان کنید.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K نتوانست موجودی kUSDT شما را بررسی کند. کمی بعد دوباره تلاش کنید، یا اول kUSDT بخرید.</string>
+</resources>

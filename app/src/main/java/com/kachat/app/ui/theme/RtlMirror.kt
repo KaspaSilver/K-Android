@@ -32,3 +32,16 @@ fun ImageVector.needsRtlMirror(): Boolean =
 /** [mirrorInRtl] when [icon] is one of the directional icons in [needsRtlMirror]. */
 fun Modifier.mirrorInRtlIfDirectional(icon: ImageVector): Modifier =
     if (icon.needsRtlMirror()) mirrorInRtl() else this
+
+/**
+ * Lays [content] out left to right whatever K's language (iOS 1c54aa68 `.environment(\.layoutDirection, .leftToRight)`,
+ * audit 2026-12-10-3 M8/L10): a chess board (a1 at white's bottom left in every language), the amount keypad (delete at
+ * the right, as on a phone's own pad) and the send slider (its knob's offset and the drag are one direction).
+ */
+@androidx.compose.runtime.Composable
+fun LeftToRight(content: @androidx.compose.runtime.Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Ltr,
+        content = content,
+    )
+}

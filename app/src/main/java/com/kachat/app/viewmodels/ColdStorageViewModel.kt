@@ -53,6 +53,10 @@ class ColdStorageViewModel @Inject constructor(
      *  when one of its rows moved, as iOS's `.ownAddressUtxoActivity` does. */
     val ownAddressActivity: kotlinx.coroutines.flow.SharedFlow<Set<String>> = addressActivityNotifier.utxoActivityEvents
 
+    /** Own-address balances changed, no addresses named (iOS `.ownAddressActivity`): the detail screen reloads on it
+     *  too, as iOS's ColdStorageView does. */
+    val ownAddressActivityUnfiltered: kotlinx.coroutines.flow.SharedFlow<Unit> = addressActivityNotifier.ownAddressActivityEvents
+
     /** What a typed name points to on every service, .kachat first - the primary answer and the
      *  "Other domains" (iOS 6ac48a7). */
     suspend fun resolveEverywhere(input: String): List<com.kachat.app.services.NameResolution> =

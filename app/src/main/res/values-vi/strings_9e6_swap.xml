@@ -2,5 +2,5 @@
 <resources>
     <!-- Swap: a kUSDT trade on its way (iOS 9e6d97bf) -->
     <string name="swap_sending_title">Đang gửi…</string>
-    <string name="swap_sending_note">Pool của Trestly đang nhận giao dịch của bạn. Hãy giữ K mở; việc này mất vài giây.</string>
+    <string name="swap_sending_note">Pool của Trestly đang nhận giao dịch của bạn. Hãy giữ K mở; việc này có thể mất một hai phút.</string>
 </resources>

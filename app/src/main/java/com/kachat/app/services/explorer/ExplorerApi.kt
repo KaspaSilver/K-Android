@@ -412,9 +412,11 @@ object ExplorerParsing {
         full: Boolean = false,
         signatureScripts: List<String> = emptyList(),
         outputs: List<String> = emptyList(),
+        /** Each output's amount in [outputs]' order, when known: a gift taken back is told by its largest output (iOS 1c54aa68). */
+        outputAmounts: List<Long> = emptyList(),
     ): Pair<ExplorerTxKind, String?> {
         if (subnetwork != null && subnetwork.startsWith("01")) return ExplorerTxKind.COINBASE to null
-        CovenantReader.kind(signatureScripts, outputs, payloadHex.orEmpty())?.let { return it to null }
+        CovenantReader.kind(signatureScripts, outputs, payloadHex.orEmpty(), outputAmounts)?.let { return it to null }
         val (pool, token) = kusdtIds.getValue(network)
         if (covenants.any { it.lowercase() == pool }) return ExplorerTxKind.KUSDT_SWAP to null
         if (covenants.any { it.lowercase() == token }) return ExplorerTxKind.KUSDT_TRANSFER to null
@@ -566,6 +568,7 @@ object ExplorerParsing {
         val (kind, decoded) = classify(
             payload, string(tx.get("subnetwork_id")), covenants, network, full,
             signatureScripts = rawInputs.mapNotNull { string(it.get("signature_script")) }, outputs = outputs.map { it.address },
+            outputAmounts = outputs.map { it.amount },
         )
         // the fee is only known when every input's amount came back
         val resolved = rawInputs.isNotEmpty() && rawInputs.all { long(it.get("previous_outpoint_amount")) != null }
@@ -576,8 +579,8 @@ object ExplorerParsing {
         var confirmations = 0
         val acceptedScore = long(tx.get("accepting_block_blue_score"))
         if (accepted == true && acceptedScore != null && virtualBlueScore != null) {
-            confirmations = ((if (virtualBlueScore > acceptedScore) virtualBlueScore - acceptedScore else 0L) + 1)
-                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            // saturating: a garbage blue score clamps, and + 1 never wraps (iOS 1c54aa68, audit 2026-12-10-3 L5)
+            confirmations = ExplorerDaaRules.confirmations(virtualBlueScore, acceptedScore)
         }
         return ExplorerTransaction(
             id = id,
@@ -677,6 +680,7 @@ object ExplorerParsing {
             val (kind, decoded) = classify(
                 tx.payloadHex, tx.subnetwork, tx.outputs.map { it.covenantId }.filter { it.isNotEmpty() }, network,
                 signatureScripts = tx.covenantScripts, outputs = tx.outputs.map { it.address },
+                outputAmounts = tx.outputs.map { it.amount },
             )
             ExplorerTransaction(
                 id = tx.id, kind = kind, time = d.timestamp, blockHash = d.hash, confirmations = 0,

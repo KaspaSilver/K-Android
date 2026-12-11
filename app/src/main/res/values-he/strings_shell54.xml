@@ -4,7 +4,6 @@
     <string name="shell54_usernames">שמות משתמש</string>
     <string name="shell54_tipping_footer">מה טיפ שולח, בפוסט ובצ\'אט.</string>
     <string name="shell54_chatting_picker_intro">אם המילים האלה כבר מחזיקות את הזהות שלך בכתובת אחרת - שם .kachat או יתרת צ\'אט עם כסף - בחר/י אותה כאן. מוצגות רק כתובות עם יתרה או שמות.</string>
-    <string name="shell54_what_others_can_see_caption">כל אחד יכול לראות את הכתובת הזו ואת היתרה שלה ברשת Kaspa, אבל אף אחד לא יכול לקרוא את ההודעות שלכם. השתמשו בה רק לצ\'אט ולשמות משתמש.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... או שם משתמש</string>
     <string name="shell54_looking_up_username">מחפש שם משתמש...</string>
     <string name="shell54_portfolio_add_address_footer">הזינו כתובת Kaspa או שם משתמש כמו @name. כל עסקה שהתקבלה בכתובת הזו הופכת לקנייה, וכל עסקה שנשלחה למכירה, לפי מחיר ה-KAS ההיסטורי באותו יום. הוספה חוזרת של אותה כתובת בהמשך מייבאת רק עסקאות שנמצאו מאז הייבוא האחרון.</string>

@@ -373,6 +373,8 @@ fun KaspaAmountEntry(
             runCatching { focus.requestFocus() }
         }
     }
+    // no amount typed in your currency on an old price (iOS 1c54aa68, audit 2026-12-10-5 M8)
+    val priceIsStale = stalePriceFiatGuard(fiatAmountState, priceInCurrency)
     val display = fiatAmountState.displayText
     // Sized by what's shown, thousands commas included (iOS 40c5258).
     val shown = KaspaAmountGrouping.grouped(display)
@@ -444,8 +446,9 @@ fun KaspaAmountEntry(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
+                        .alpha(if (priceIsStale) 0.4f else 1f)
                         .sendKaspaGlass(14.dp)
-                        .clickable { fiatAmountState.toggleMode(priceInCurrency) }
+                        .clickable(enabled = !priceIsStale) { fiatAmountState.toggleMode(priceInCurrency) }
                         .clearAndSetSemantics {
                             contentDescription = switchLabel
                             role = Role.Button
@@ -478,6 +481,7 @@ fun KaspaAmountEntry(
             }
             }
         }
+        if (priceIsStale && priceInCurrency != null) StalePriceNote()
     }
 }
 
@@ -1692,6 +1696,13 @@ fun SendFromStepContent(
     balanceSompi: Long?,
     walletViewModel: WalletViewModel,
     header: @Composable () -> Unit = {},
+    /** The balance read failed: "No Kaspa node answered" with Retry under the card (iOS 1c54aa68, audit
+     *  2026-12-10-4 L5); null when it isn't said here. */
+    balanceFailed: Boolean = false,
+    onRetryBalance: (() -> Unit)? = null,
+    /** A chat payment's way of saying it (iOS 1c54aa68 ChatDetailView): Try Again in the card in place of the
+     *  spinner, and the message in red under it. */
+    retryInCard: Boolean = false,
     question: String = stringResource(R.string.send_step_where_from),
     pickNote: String = stringResource(R.string.send_step_pick_from),
     excludeQuantum: Boolean = false,
@@ -1772,8 +1783,37 @@ fun SendFromStepContent(
                             maxLines = 1,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                         )
-                    } else {
+                    } else if (balanceFailed && onRetryBalance != null && retryInCard) {
+                        Text(
+                            stringResource(R.string.try_again),
+                            color = colors.accent,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable(onClick = onRetryBalance),
+                        )
+                    } else if (!(balanceFailed && onRetryBalance != null)) {
                         com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(18.dp), color = colors.textSecondary, strokeWidth = 2.dp)
+                    }
+                }
+                if (balanceFailed && onRetryBalance != null && retryInCard) {
+                    Text(stringResource(R.string.a7db734_no_node_answered), color = colors.danger, fontSize = 13.sp)
+                }
+                // a failed read says so, with a retry (iOS 1c54aa68, audit 2026-12-10-4 L5)
+                if (balanceFailed && onRetryBalance != null && !retryInCard) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            stringResource(R.string.a7db734_no_node_answered),
+                            color = colors.warning,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            stringResource(R.string.retry),
+                            color = colors.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable(onClick = onRetryBalance),
+                        )
                     }
                 }
             }
@@ -1791,14 +1831,29 @@ fun sendSourceTitle(source: SendSource): String = when (source) {
 /** The From address's balance (the amount's Available and its check), loaded again whenever the
  *  source changes; null while it loads (iOS `.task(id: source)`). */
 @Composable
-fun rememberSendSourceBalance(source: SendSource, walletViewModel: WalletViewModel): Long? {
+fun rememberSendSourceBalance(source: SendSource, walletViewModel: WalletViewModel): Long? =
+    rememberSendSourceBalanceState(source, walletViewModel).balanceSompi
+
+/** The From address's balance, or that its read failed ([failed]: "No Kaspa node answered" with [retry], never a
+ *  spinner for good; iOS 1c54aa68, audit 2026-12-10-4 L5). */
+class SendSourceBalance(val balanceSompi: Long?, val failed: Boolean, val retry: () -> Unit)
+
+@Composable
+fun rememberSendSourceBalanceState(source: SendSource, walletViewModel: WalletViewModel): SendSourceBalance {
     val chattingAddress by walletViewModel.address.collectAsState()
     val address = source.address(chattingAddress)
-    val balance by androidx.compose.runtime.produceState<Long?>(initialValue = null, source, address) {
+    var attempt by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var failed by remember(source, address, attempt) { mutableStateOf(false) }
+    val balance by androidx.compose.runtime.produceState<Long?>(initialValue = null, source, address, attempt) {
         value = null
-        value = address?.let { walletViewModel.addressBalanceSompi(it) }
+        failed = false
+        if (address == null) return@produceState
+        val read = walletViewModel.addressBalanceSompi(address)
+        value = read
+        // a failed read says nothing about the balance: left unknown, and said, with a retry
+        if (read == null) failed = true
     }
-    return balance
+    return SendSourceBalance(balance, failed) { attempt += 1 }
 }
 
 /**
@@ -2119,6 +2174,8 @@ fun KaspaKeypadAmountEntry(
 ) {
     val colors = LocalAppColors.current
     val haptic = com.kachat.app.util.rememberHaptics()
+    // no amount typed in your currency on an old price (iOS 1c54aa68, audit 2026-12-10-5 M8)
+    val priceIsStale = stalePriceFiatGuard(fiatAmountState, priceInCurrency)
     val switchButton: @Composable () -> Unit = {
             if (priceInCurrency != null) {
                 val switchLabel = stringResource(R.string.payment_switch_currency)
@@ -2126,8 +2183,9 @@ fun KaspaKeypadAmountEntry(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
+                        .alpha(if (priceIsStale) 0.4f else 1f)
                         .sendKaspaGlass(14.dp)
-                        .clickable { fiatAmountState.toggleMode(priceInCurrency) }
+                        .clickable(enabled = !priceIsStale) { fiatAmountState.toggleMode(priceInCurrency) }
                         .clearAndSetSemantics {
                             contentDescription = switchLabel
                             role = Role.Button
@@ -2198,6 +2256,7 @@ fun KaspaKeypadAmountEntry(
                 maxButton()
             }
         }
+        if (priceIsStale && priceInCurrency != null) StalePriceNote()
         Text(
             footnote ?: " ",
             color = if (footnoteIsError) colors.danger else colors.textSecondary,
@@ -2219,6 +2278,33 @@ fun KaspaKeypadAmountEntry(
             }
         }
     }
+}
+
+/** "The price is out of date.", under an amount entry while the KAS price is over 15 minutes old (iOS 1c54aa68
+ *  `StalePriceNote`, audit 2026-12-10-5 M8). */
+@Composable
+fun StalePriceNote() {
+    Text(
+        stringResource(R.string.a1c54_wallet_price_out_of_date),
+        color = LocalAppColors.current.warning,
+        fontSize = 12.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+/**
+ * Whether the KAS price is stale ([com.kachat.app.util.KasPriceAge]); while it is, an amount entry is in KAS: one typed
+ * in your currency goes back to the KAS it holds (iOS 1c54aa68 `StalePriceFiatGuard`, audit 2026-12-10-5 M8: a fiat
+ * amount was sent at a price of any age).
+ */
+@Composable
+fun stalePriceFiatGuard(fiatAmountState: KaspaFiatAmountState, priceInCurrency: Double?): Boolean {
+    val stale by com.kachat.app.util.KasPriceAge.isStale.collectAsState()
+    LaunchedEffect(stale, priceInCurrency) {
+        if (stale && fiatAmountState.isFiatMode && priceInCurrency != null) fiatAmountState.toggleMode(priceInCurrency)
+    }
+    return stale
 }
 
 /**
@@ -2325,13 +2411,15 @@ fun KaspaKeypad(
     compact: Boolean = false,
     onKey: (KaspaKeypad.Key) -> Unit,
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // a number pad keeps its layout in every language, delete at the right as on a phone's own pad
+    // (iOS 1c54aa68, audit 2026-12-10-3 L10)
+    com.kachat.app.ui.theme.LeftToRight { Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         KaspaKeypad.rows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { key -> KeypadKeyButton(key, onKey, Modifier.weight(1f), compact) }
             }
         }
-    }
+    } }
 }
 
 /** A keypad key: a soft round highlight and a slight shrink while pressed. */
@@ -2451,7 +2539,9 @@ fun SendActionButton(
     // The send finished (or failed after starting): put the knob back.
     LaunchedEffect(isBusy) { if (!isBusy && offset != 0f) reset() }
 
-    BoxWithConstraints(
+    // The knob's offset and the drag's width are one direction: a slider mirrored in Arabic, Persian or Hebrew
+    // mixed the two (iOS 1c54aa68, audit 2026-12-10-3 L10).
+    com.kachat.app.ui.theme.LeftToRight { BoxWithConstraints(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
@@ -2549,7 +2639,7 @@ fun SendActionButton(
                 )
             }
         }
-    }
+    } }
 }
 
 /**

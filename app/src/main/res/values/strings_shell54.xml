@@ -4,7 +4,6 @@
     <string name="shell54_usernames">Usernames</string>
     <string name="shell54_tipping_footer">What Tip sends, on a post and in a chat.</string>
     <string name="shell54_chatting_picker_intro">If these words already hold your identity at a different address - a .kachat name or a funded chatting balance - pick it here. Only addresses with a balance or names are shown.</string>
-    <string name="shell54_what_others_can_see_caption">Anyone can see this address and its balance on the Kaspa network, but they can\'t read your messages. Use it only for chatting and usernames.</string>
     <string name="shell54_kaspa_qr_or_username">kaspa:qr... or username</string>
     <string name="shell54_looking_up_username">Looking up username...</string>
     <string name="shell54_portfolio_add_address_footer">Enter a Kaspa address or a username like @name. Every received transaction on this address becomes a buy, every sent transaction becomes a sell, priced at that day\'s historical KAS price. Re-adding the same address later only imports transactions found since the last import.</string>

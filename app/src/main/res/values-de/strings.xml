@@ -218,8 +218,6 @@
     <string name="website">Webseite</string>
     <string name="language">Sprache</string>
     <string name="system_default">System</string>
-    <string name="welcome_to_kachat">Willkommen bei K</string>
-    <string name="lets_walk_through_the_basics_so">Gehen wir die Grundlagen durch, damit du bereit bist, deine erste Nachricht zu senden.</string>
     <string name="how_kachat_uses_kaspa">Wie K Kaspa nutzt</string>
     <string name="finish">Fertig</string>
     <string name="choose_your_language">Wähle deine Sprache</string>
@@ -837,9 +835,6 @@
     <string name="welcome_chatting_address_phone_number">Stell sie dir wie deine Telefonnummer auf K vor.</string>
     <string name="welcome_how_people_reach_you">So erreichen dich andere</string>
     <string name="welcome_how_people_reach_you_caption">Teile diese Adresse, und andere können dir schreiben. Nur du kannst lesen, was sie senden.</string>
-    <string name="welcome_paying_for_messages">Nachrichten bezahlen</string>
-    <string name="welcome_paying_for_messages_caption">Jede gesendete Nachricht kostet einen winzigen Betrag Kaspa von dieser Adresse. 1 Kaspa reicht für etwa 500 Nachrichten.</string>
-    <string name="welcome_what_others_can_see">Was andere sehen können</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">Sichere dein Konto, um Geldverlust zu vermeiden</string>
@@ -1196,7 +1191,6 @@
     <string name="the_active_account_changed_switch_back_to">Das aktive Konto hat sich geändert. Wechsle zurück zu diesem Konto und versuche es erneut.</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud hat den Benutzernamen oder das App-Passwort abgelehnt.</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud hat eine leere Datei gesendet.</string>
-    <string name="that_file_is_too_large_to_import">Diese Datei ist zu groß für den Import.</string>
     <string name="selected_utxos_are_no_longer_available_please">Die ausgewählten UTXOs sind nicht mehr verfügbar - bitte wähle sie neu aus</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">Das sind Mining-Belohnungen (Coinbase), die noch nicht gereift sind. Jede wird kurz nach dem Mining (etwa 1–2 Minuten) ausgebbar — versuche es gleich noch einmal.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">Das sind Mining-Belohnungen (Coinbase), die noch nicht gereift sind. Jede wird kurz nach dem Mining (etwa 1–2 Minuten) ausgebbar - versuche es gleich noch einmal.</string>
@@ -1343,7 +1337,6 @@
     <string name="cache_frees_your_messages_are_not_touched">Gibt %1$s frei. Deine Nachrichten, Kontakte und Schlüssel bleiben unberührt.</string>
     <string name="open_in_kachat">In K öffnen</string>
     <string name="opens_it_right_here_in_the_app">Öffnet es direkt hier in der App.</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">Nextcloud-Upload fehlgeschlagen – wird stattdessen über die Blockchain gesendet</string>
     <string name="standard_kaspa_wallet">Standard-Kaspa-Wallet</string>
     <string name="has_history">Hat Verlauf</string>
     <string name="see_every_wallet_type">Alle Wallet-Typen anzeigen</string>

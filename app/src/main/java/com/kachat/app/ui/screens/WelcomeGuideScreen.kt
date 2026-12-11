@@ -446,7 +446,8 @@ private fun GuideCard(icon: ImageVector, title: String, caption: String, address
             if (address.isNotEmpty()) {
                 MiddleEllipsisText(
                     address,
-                    color = GuideGlow,
+                    // the accent, not the fixed mint: it read on Light's white card (iOS 1c54aa68, audit 2026-12-10-6 UI1)
+                    color = KaspaTeal,
                     fontSize = 13.sp,
                     fontFamily = FontFamily.Monospace,
                 )
@@ -642,7 +643,7 @@ private fun GuideListStep(
 private fun WelcomeGuideLanguageStep(walletViewModel: WalletViewModel, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
     val current = currentAppLanguage()
     GuideListStep(
-        icon = Icons.Default.Language,
+        icon = IosSymbols.Globe, // iOS "globe"
         title = stringResource(R.string.choose_your_language),
         body = stringResource(R.string.select_the_language_youd_like_to),
         onPrevious = onPrevious,
@@ -679,7 +680,7 @@ private fun WelcomeGuideCurrencyStep(walletViewModel: WalletViewModel, onPreviou
     val currencyCode by walletViewModel.currency.collectAsState()
     val current = AppCurrency.fromCode(currencyCode)
     GuideListStep(
-        icon = Icons.Outlined.MonetizationOn,
+        icon = IosSymbols.DollarsignCircle, // iOS "dollarsign.circle"
         title = stringResource(R.string.choose_your_currency),
         body = stringResource(R.string.select_the_currency_youd_like_prices),
         onPrevious = onPrevious,
@@ -715,7 +716,7 @@ private fun WelcomeGuideFeesStep(
         return
     }
     GuideScaffold(
-        icon = Icons.Filled.Hub,
+        icon = IosSymbols.Network, // iOS "network"
         title = stringResource(R.string.how_kachat_uses_kaspa),
         body = stringResource(R.string.tips63_fees_body),
         onPrevious = onPrevious,
@@ -723,12 +724,12 @@ private fun WelcomeGuideFeesStep(
     ) {
         GuideCards {
             GuideCard(
-                icon = Icons.AutoMirrored.Filled.Send,
+                icon = IosSymbols.PaperplaneFill,
                 title = stringResource(R.string.tips63_fee_tiny_title),
                 caption = stringResource(R.string.tips63_fee_tiny_caption),
             )
             GuideCard(
-                icon = Icons.Filled.Shield,
+                icon = IosSymbols.ShieldLefthalfFilled,
                 title = stringResource(R.string.tips63_fee_secure_title),
                 caption = stringResource(R.string.tips63_fee_secure_caption),
             )
@@ -750,7 +751,8 @@ private fun WelcomeGuideFeesStep(
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Badge, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
+                // iOS Label(systemImage: "person.text.rectangle")
+                Icon(IosSymbols.PersonTextRectangle, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.change_chatting_address), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -762,7 +764,7 @@ private fun WelcomeGuideFeesStep(
 @Composable
 private fun WelcomeGuideAddressExplainerStep(chattingAddress: String?, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
     GuideScaffold(
-        icon = Icons.Filled.Badge,
+        icon = IosSymbols.PersonTextRectangleFill, // iOS "person.text.rectangle.fill"
         title = stringResource(R.string.welcome_your_chatting_address),
         body = stringResource(R.string.welcome_chatting_address_phone_number),
         onPrevious = onPrevious,
@@ -770,7 +772,7 @@ private fun WelcomeGuideAddressExplainerStep(chattingAddress: String?, onPreviou
     ) {
         GuideCards {
             GuideCard(
-                icon = IosSymbols.BubbleLeftAndBubbleRight,
+                icon = IosSymbols.BubbleLeftAndBubbleRightFill,
                 title = stringResource(R.string.welcome_how_people_reach_you),
                 address = chattingAddress.orEmpty(),
                 caption = stringResource(R.string.welcome_how_people_reach_you_caption),
@@ -800,7 +802,7 @@ private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> U
     val shareUrl = remember(address) { if (address.isEmpty()) null else KaChatLink.profileWebUrl(address) }
     val accent = KaspaTeal
     GuideScaffold(
-        icon = Icons.Outlined.IosShare,
+        icon = IosSymbols.SquareAndArrowUp, // iOS "square.and.arrow.up"
         heroSize = 64.dp,
         title = stringResource(R.string.welcome2_share_title),
         body = stringResource(R.string.welcome2_share_body),
@@ -816,6 +818,8 @@ private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> U
                             ambientColor = GuideGlow.copy(alpha = 0.35f), spotColor = GuideGlow.copy(alpha = 0.35f))
                         .clip(RoundedCornerShape(20.dp))
                         .background(Color.White)
+                        // an edge, so the white card shows on Light's white page (iOS 1c54aa68, audit 2026-12-10-6 L10)
+                        .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(20.dp))
                         .padding(12.dp)
                         .size(168.dp),
                 ) {
@@ -855,7 +859,7 @@ private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> U
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Outlined.IosShare, contentDescription = null, tint = Color.Black, modifier = Modifier.size(17.dp))
+                        Icon(IosSymbols.SquareAndArrowUp, contentDescription = null, tint = Color.Black, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.share), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
@@ -873,7 +877,7 @@ private fun WelcomeGuideShareStep(chattingAddress: String?, onPrevious: (() -> U
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Link, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
+                        Icon(IosSymbols.Link, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.copy_share_link), color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }

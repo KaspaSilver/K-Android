@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">Проверка отправителя…</string>
+    <string name="a1c54_chats_sender_not_verified">Отправитель не подтверждён</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Не удалось загрузить в Nextcloud.</string>
+    <string name="a1c54_chats_retry_upload">Повторить загрузку</string>
+    <string name="a1c54_chats_send_first_on_chain">Отправить первые %1$s в блокчейн</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">Не удалось подготовить это фото.</string>
+</resources>

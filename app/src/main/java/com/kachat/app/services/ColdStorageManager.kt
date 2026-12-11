@@ -8,6 +8,7 @@ import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KaspaExtendedPublicKey
 import com.kachat.app.util.tr
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -153,14 +154,27 @@ class ColdStorageManager @Inject constructor(
         "ColdStorageManager"
     )
 
-    private fun getAllAccounts(): List<ColdAccount> {
-        val json = sharedPrefs.getString(PREF_ACCOUNTS, null) ?: return emptyList()
-        val type = object : TypeToken<List<ColdAccount>>() {}.type
-        return gson.fromJson(json, type)
+    /**
+     * The saved accounts, entry by entry (iOS 1c54aa68 `SavedList`, audit 2026-12-10-3 M1): one account this build can't
+     * read no longer empties the list (or stops it loading) for the next save to write over; it's kept as its raw JSON
+     * and written back by [saveAccounts]. A saved text that isn't a list is copied aside (`cold_accounts_unreadable`).
+     */
+    private fun readAccounts(): com.kachat.app.util.SavedJsonList.Read<ColdAccount> {
+        val json = sharedPrefs.getString(PREF_ACCOUNTS, null)
+        val read = com.kachat.app.util.SavedJsonList.read(json) { gson.fromJson(it, ColdAccount::class.java) }
+        if (read.notAList && json != null) {
+            val aside = com.kachat.app.util.SavedJsonList.asideKey(PREF_ACCOUNTS)
+            runCatching { if (!sharedPrefs.contains(aside)) sharedPrefs.edit().putString(aside, json).apply() }
+            android.util.Log.w("ColdStorageManager", "Saved Cold Storage accounts unreadable: kept aside")
+        }
+        return read
     }
 
+    private fun getAllAccounts(): List<ColdAccount> = readAccounts().items
+
     private fun saveAccounts(accounts: List<ColdAccount>, addressesMayChange: Boolean = true) {
-        val json = gson.toJson(accounts)
+        // the entries this build couldn't read, written back as they were
+        val json = com.kachat.app.util.SavedJsonList.keeping(gson.toJson(accounts), readAccounts().unreadable)
         sharedPrefs.edit().putString(PREF_ACCOUNTS, json).apply()
         // the push registration's Received KAS addresses follow (iOS 428a797b coldStorageAccountsChanged)
         if (addressesMayChange) AddressActivityNotifier.watchOnlyChanges.value += 1
@@ -267,20 +281,37 @@ class ColdStorageManager @Inject constructor(
                 if (quantum.address !in keptQuantum && labelled.remove(quantum.address)) dropped.add(quantum.address)
             }
         }
-        for (account in removed) {
-            if (account.kpub in keptKpubs) continue
-            val root = KaspaExtendedPublicKey.parse(account.kpub).getOrNull()
-                ?.let { runCatching { KaspaExtendedPublicKey.toDeterministicKey(it) }.getOrNull() } ?: continue
-            for (network in com.kachat.app.util.KaspaNetwork.Type.entries) {
-                for (index in 0..maxOf(account.maxDerivedIndex, 0)) {
-                    if (labelled.isEmpty()) break
-                    val address = runCatching { KaspaExtendedPublicKey.deriveChildAddress(root, 0, index, network.hrp) }.getOrNull() ?: break
-                    if (labelled.remove(address)) dropped.add(address)
+        if (dropped.isNotEmpty()) saveUtxoLabels(utxoLabels.filter { it.address !in dropped })
+        // Deriving up to every address of each account (about 2,000 keys) ran on the main thread: off it now, removing
+        // only labelled addresses as before (iOS 1c54aa68, audit 2026-12-10-2 L11).
+        val gone = removed.filter { it.kpub !in keptKpubs }.map { it.kpub to maxOf(it.maxDerivedIndex, 0) }
+        if (gone.isEmpty() || labelled.isEmpty()) return
+        val remaining = labelled.toMutableSet()
+        labelCleanupScope.launch {
+            val derivedDropped = HashSet<String>()
+            for ((kpub, maxIndex) in gone) {
+                val root = KaspaExtendedPublicKey.parse(kpub).getOrNull()
+                    ?.let { runCatching { KaspaExtendedPublicKey.toDeterministicKey(it) }.getOrNull() } ?: continue
+                for (network in com.kachat.app.util.KaspaNetwork.Type.entries) {
+                    for (index in 0..maxIndex) {
+                        if (remaining.isEmpty()) break
+                        val address = runCatching { KaspaExtendedPublicKey.deriveChildAddress(root, 0, index, network.hrp) }.getOrNull() ?: break
+                        if (remaining.remove(address)) derivedDropped.add(address)
+                    }
                 }
             }
+            if (derivedDropped.isEmpty()) return@launch
+            synchronized(this@ColdStorageManager) {
+                // read again: a label written meanwhile stays
+                saveUtxoLabels(getAllUtxoLabels().filter { it.address !in derivedDropped })
+            }
         }
-        if (dropped.isNotEmpty()) saveUtxoLabels(utxoLabels.filter { it.address !in dropped })
     }
+
+    /** Where [removePerAccountData] derives a removed account's addresses, off the main thread. */
+    private val labelCleanupScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default
+    )
 
     // --- Address-list snapshot: opaque JSON of the last fully-loaded row list, persisted per
     // account so the detail screen paints instantly while the live refresh runs — the cold twin

@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -239,7 +240,8 @@ private fun <T : Any> ExplorerLoader(
                                 .clickable { attempt++ }
                                 .padding(horizontal = 18.dp, vertical = 9.dp),
                         ) {
-                            Text(stringResource(R.string.try_again), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            // text on the accent is black (iOS 1c54aa68, audit 2026-12-10-2)
+                            Text(stringResource(R.string.try_again), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 } else {
@@ -533,7 +535,8 @@ private fun ExplorerBlockView(viewModel: ExplorerViewModel, block: ExplorerBlock
         explorerSection("hero", horizontalAlignment = Alignment.CenterHorizontally, spacing = 8.dp) {
             val colors = LocalAppColors.current
             Box(Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(KaspaTeal), contentAlignment = Alignment.Center) {
-                Icon(ExplorerSymbols.CubeFill, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                // black on the accent, in Light and Dark (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+                Icon(ExplorerSymbols.CubeFill, contentDescription = null, tint = Color.Black, modifier = Modifier.size(30.dp))
             }
             Text(ExplorerFormat.grouped(block.blueScore), color = colors.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Rounded, style = Tabular)
             Text(stringResource(R.string.ex_blue_score), color = colors.textSecondary, fontSize = 15.sp)
@@ -845,6 +848,8 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
     var morePages by remember { mutableStateOf<List<ExplorerTransaction>>(emptyList()) }
     var nextBefore by remember { mutableStateOf<Long?>(info.nextPageBefore) }
     var loadingMore by remember { mutableStateOf(false) }
+    // Load More failed: said under the list, with Try Again (iOS 1c54aa68, audit 2026-12-10-5 L6: it failed silently)
+    var loadMoreFailure by remember { mutableStateOf<Throwable?>(null) }
     // unaccepted mining rewards are left out (owner, 2026-11-25): every block merging a found block
     // carries one, and only one counts; other unaccepted transactions stay, marked
     // (iOS 01f71184 `shown`): the first page filtered once, later pages as they load, rather than
@@ -857,6 +862,7 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
         val before = nextBefore ?: return
         if (loadingMore) return
         loadingMore = true
+        loadMoreFailure = null
         scope.launch {
             try {
                 val (txs, next) = viewModel.api.addressPage(info.address, before)
@@ -865,8 +871,9 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                 nextBefore = next
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Load More stays for another try
+            } catch (e: Exception) {
+                // said, with Try Again in Load More's place
+                loadMoreFailure = e
             } finally {
                 loadingMore = false
             }
@@ -958,6 +965,17 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                 // the transaction count, and Load More while there's older history
                 explorerSection("history-more", horizontalAlignment = Alignment.CenterHorizontally, spacing = 10.dp) {
                     if (nextBefore != null) {
+                        val failed = loadMoreFailure
+                        if (failed != null && !loadingMore) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(stringResource(R.string.a1c54_ui_couldnt_load_more), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text(failureText(failed), color = colors.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center)
+                            }
+                        }
                         Box(
                             Modifier
                                 .padding(horizontal = 16.dp)
@@ -969,7 +987,10 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                             contentAlignment = Alignment.Center,
                         ) {
                             if (loadingMore) IosActivityIndicator(Modifier.size(20.dp))
-                            else Text(stringResource(R.string.ex_load_more), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            else Text(
+                                stringResource(if (loadMoreFailure == null) R.string.ex_load_more else R.string.try_again),
+                                color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                     info.transactionCount?.let { total ->
@@ -1019,7 +1040,11 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 Text(stringResource(R.string.address), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).padding(14.dp)) {
+                // an edge, so the white card shows on Light's white page (iOS 1c54aa68, audit 2026-12-10-6 L10)
+                Box(
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)
+                        .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(18.dp)).padding(14.dp)
+                ) {
                     Image(rememberQrBitmapPainter(info.address), contentDescription = null, modifier = Modifier.size(220.dp))
                 }
                 Text(
@@ -1067,7 +1092,7 @@ internal fun ExplorerBlockRow(block: ExplorerBlock, modifier: Modifier = Modifie
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(KaspaTeal), contentAlignment = Alignment.Center) {
-            Icon(ExplorerSymbols.CubeFill, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(ExplorerSymbols.CubeFill, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(ExplorerFormat.grouped(block.blueScore), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular)

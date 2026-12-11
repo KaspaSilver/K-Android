@@ -3,7 +3,6 @@
     <!-- Received KAS notices and in-app Posts banners in the app's language (iOS audit 2026-11-27 M10) -->
     <string name="notice_received">%1$s دریافت شد</string>
     <string name="notice_balance_increased">موجودی %1$s افزایش یافت</string>
-    <string name="notice_chatting_address">آدرس گفتگو %1$s</string>
     <string name="notice_spending_address">آدرس خرج %1$s</string>
     <string name="notice_cold_storage_address">آدرس ذخیره سرد %1$s (%2$s)</string>
     <string name="notice_post_liked">پست شما را پسندید</string>

@@ -58,6 +58,9 @@ class AccountFeatureCleanup @Inject constructor(
      */
     suspend fun removeAccount(variant: String, allDeleted: Collection<String>) {
         step("KaPost") { kaPostsAccountCleanup.get().removeAccount(variant) }
+        // the Diagnostics records: crash reports and any export left behind (iOS 1c54aa68 `CrashCapture.removeAll`,
+        // audit 2026-12-10-4 L3)
+        step("Diagnostics") { CrashRecorder.removeAll(context) }
         // who it wrote to, as the share sheet suggests them (iOS 7d1617b9, audit 2026-12-04 L23)
         step("share targets") { shareShortcuts.get().forgetAccount(variant) }
         // its bot games' records and stamped wins (both networks' addresses, any case)
@@ -236,7 +239,8 @@ class AccountFeatureCleanup @Inject constructor(
         val suffix = com.kachat.app.services.kachatnames.KachatNamesRegistry.walletSuffix(lowered)
         for (network in listOf("mainnet", "testnet-10")) {
             val dir = java.io.File(java.io.File(context.filesDir, "KachatNames"), network)
-            for (name in listOf("pending-$suffix.json", "profile-$suffix.json")) {
+            // the claims file set aside when unreadable goes too (iOS 1c54aa68)
+            for (name in listOf("pending-$suffix.json", "pending-$suffix.json.unreadable", "profile-$suffix.json")) {
                 runCatching { java.io.File(dir, name).delete() }
             }
         }

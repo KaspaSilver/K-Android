@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iPhone 1c54aa68 (shared UI, onboarding, Explorer): the iPhone's words for each. -->
+<resources>
+    <string name="a1c54_ui_words_not_on_phone">이 계정의 12개 또는 24개 단어는 이 휴대폰에서 사용할 수 없습니다.</string>
+    <string name="a1c54_ui_couldnt_load_more">더 불러오지 못했습니다</string>
+</resources>

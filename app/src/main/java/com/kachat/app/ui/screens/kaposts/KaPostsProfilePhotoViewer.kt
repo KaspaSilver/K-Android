@@ -52,6 +52,16 @@ internal fun KaPostsProfilePhotoViewer(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         ForceFullScreenDialogWindow()
+        // over black whatever the theme: no dark status bar on it in Light, hidden as iOS's (iOS 1c54aa68, audit
+        // 2026-12-10-6 UI2)
+        val viewerView = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val window = (viewerView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return@LaunchedEffect
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = false
+                hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+            }
+        }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (preview.isBanner) {
                 WholeBanner(

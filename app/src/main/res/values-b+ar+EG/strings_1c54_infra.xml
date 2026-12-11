@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">استخدم wss://. الاتصالات من غير تشفير مسموحة بس على شبكتك انت.</string>
+    <string name="a1c54_infra_pinned_node">العقدة المثبتة</string>
+    <string name="a1c54_infra_not_used">مش مستخدمة</string>
+    <string name="a1c54_infra_pinned_unusable">K معرفش يستخدم العقدة المثبتة %1$s، فهو بيدور على عقد بنفسه. اختار عقدة تاني من إعدادات الاتصال.</string>
+    <string name="a1c54_infra_push_notifications">إشعارات فورية</string>
+    <string name="a1c54_infra_push_registered">مسجل</string>
+    <string name="a1c54_infra_push_failing">بيفشل</string>
+    <string name="a1c54_infra_push_not_registered">مش متسجل</string>
+    <string name="a1c54_infra_retry">حاول تاني</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud مبقاش بيقبل باسورد التطبيق بتاع K، فالمزامنة التلقائية وقفت. افصل الاتصال، وبعدين اتصل تاني بباسورد تطبيق جديد.</string>
+    <string name="a1c54_infra_nc_checking">بيتحقق…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">معرفناش نتأكد من وجود نسخة احتياطية: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">سيرفر Nextcloud بتاعك مش بيسمح بالروابط العامة، فمينفعش تشارك الملف في شات. اطلب من الأدمن يشغّل المشاركة بالرابط.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">مساحة Nextcloud بتاعتك مليانة. فضّي مساحة هناك وجرّب تاني.</string>
+</resources>

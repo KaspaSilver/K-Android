@@ -218,8 +218,6 @@
     <string name="website">Web Sitesi</string>
     <string name="language">Dil</string>
     <string name="system_default">Sistem</string>
-    <string name="welcome_to_kachat">K\'e Hos Geldiniz</string>
-    <string name="lets_walk_through_the_basics_so">Ilk mesajinizi gondermeye hazir olmaniz icin temel bilgileri gozden gecirelim.</string>
     <string name="how_kachat_uses_kaspa">K, Kaspa\'yi Nasil Kullanir</string>
     <string name="finish">Bitir</string>
     <string name="choose_your_language">Dilinizi Secin</string>
@@ -839,9 +837,6 @@
     <string name="welcome_chatting_address_phone_number">Bunu K\'teki telefon numaran gibi düşün.</string>
     <string name="welcome_how_people_reach_you">Sana nasıl ulaşılır</string>
     <string name="welcome_how_people_reach_you_caption">Bu adresi paylaş, sana mesaj gönderebilsinler. Gönderilenleri yalnızca sen okuyabilirsin.</string>
-    <string name="welcome_paying_for_messages">Mesajların ödemesi</string>
-    <string name="welcome_paying_for_messages_caption">Gönderdiğin her mesaj bu adresten çok küçük bir miktar Kaspa alır. 1 Kaspa yaklaşık 500 mesaja yeter.</string>
-    <string name="welcome_what_others_can_see">Başkaları neyi görebilir</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">Fon Kaybını Önlemek İçin Hesabını Yedekle</string>
@@ -1197,7 +1192,6 @@
     <string name="the_active_account_changed_switch_back_to">Etkin hesap değişti. O hesaba geri dön ve tekrar dene.</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud kullanıcı adını veya uygulama parolasını reddetti.</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud boş bir dosya gönderdi.</string>
-    <string name="that_file_is_too_large_to_import">Bu dosya içe aktarmak için çok büyük.</string>
     <string name="selected_utxos_are_no_longer_available_please">Seçilen UTXO\'lar artık kullanılamıyor - lütfen yeniden seç</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">Bunlar henüz olgunlaşmamış madencilik (coinbase) ödülleri. Her biri çıkarıldıktan kısa süre sonra (yaklaşık 1–2 dakika) harcanabilir hâle gelir — birazdan tekrar dene.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">Bunlar henüz olgunlaşmamış madencilik (coinbase) ödülleri. Her biri çıkarıldıktan kısa süre sonra (yaklaşık 1–2 dakika) harcanabilir hâle gelir - birazdan tekrar dene.</string>
@@ -1344,7 +1338,6 @@
     <string name="cache_frees_your_messages_are_not_touched">%1$s boşaltır. Mesajlarınıza, kişilerinize ve anahtarlarınıza dokunulmaz.</string>
     <string name="open_in_kachat">K\'te Aç</string>
     <string name="opens_it_right_here_in_the_app">Burada, uygulamanın içinde açar.</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">Nextcloud yüklemesi başarısız oldu; bunun yerine zincir üzerinden gönderiliyor</string>
     <string name="standard_kaspa_wallet">Standart Kaspa Cüzdanı</string>
     <string name="has_history">Geçmişi var</string>
     <string name="see_every_wallet_type">Tüm Cüzdan Türlerini Gör</string>

@@ -2,6 +2,9 @@ package com.kachat.app.services
 
 import android.util.Log
 import com.kachat.app.repository.GroupRepository
+import com.kachat.app.repository.sweepGroupCatchUpIntervalMs
+import com.kachat.app.repository.sweepGroupCatchUpIsDue
+import com.kachat.app.repository.sweepGroupCatchUpTurnCame
 import com.kachat.app.services.grpc.KaspadConnection
 import com.kachat.app.util.GroupCipher
 import com.kachat.app.util.KaspaAddress
@@ -153,6 +156,8 @@ class GroupScanningService @Inject constructor(
                 if (address != null && groupCount > 0 && foreground) address else null
             }.distinctUntilChanged().collectLatest { address ->
                 livePollJob?.cancel()
+                // a stopped pass covers nothing from here on, and a switch's are the last account's (iOS 1c54aa68, R1)
+                lastCompletedLivePassAt = null
                 if (address == null || sinceUnsupported) return@collectLatest
                 openGroupCursor = 0L
                 allGroupsCursor = 0L
@@ -184,12 +189,17 @@ class GroupScanningService @Inject constructor(
                 val judgePushes = pushState.isActive && runCatching { groupRepository.pushWatchesEveryGroup() }.getOrDefault(false)
                 when (applyLivePoll(onlyGroupId = null, includeControl = true, openGroup = false, judgePushes = judgePushes)) {
                     LivePass.STOP -> return
-                    LivePass.COMPLETED -> lastFullPassAt = now
+                    LivePass.COMPLETED -> {
+                        lastFullPassAt = now
+                        lastCompletedLivePassAt = now
+                    }
                     LivePass.INCOMPLETE -> Unit
                 }
             } else {
                 val open = notificationHelper.viewingGroupId
-                if (open != null && applyLivePoll(onlyGroupId = open, includeControl = false, openGroup = true) == LivePass.STOP) return
+                // Control too: a rekey or a new member's lane has to be in before the messages that
+                // follow it (iOS 1c54aa68, audit 2026-12-10-2 R1).
+                if (open != null && applyLivePoll(onlyGroupId = open, includeControl = true, openGroup = true) == LivePass.STOP) return
             }
             val toBeat = ForegroundBeat.delayToNextBeat(ForegroundBeat.intervalMs, FULL_PASS_BEAT_OFFSET_MS, System.currentTimeMillis())
             if (notificationHelper.viewingGroupId == null) {
@@ -254,6 +264,40 @@ class GroupScanningService @Inject constructor(
     }
 
     val isRunning: Boolean get() = scanJob?.isActive == true
+
+    /** When the all-groups live pass last read everything it asked for (iOS 1c54aa68 `lastCompletedLivePassAt`). */
+    @Volatile private var lastCompletedLivePassAt: Long? = null
+    /** When the sweep's group backstop last ran a catch-up (iOS `lastForegroundGroupCatchUpAt`). */
+    @Volatile private var lastSweepCatchUpAt: Long? = null
+
+    /** Group traffic arrives live: the block stream, or the indexer poll while it answers (iOS `isLiveDeliveryActive`). */
+    private val isLiveDeliveryActive: Boolean get() = isRunning || (livePollJob?.isActive == true && indexerLiveDelivery.value)
+
+    /**
+     * The group backstop riding on the 1:1 sweep's beat while K is in front (iOS ChatService's sweep): the cursor-based
+     * catch-up at most every [sweepGroupCatchUpIntervalMs], so a group message or invite a pass missed comes without
+     * leaving the app. Skipped while the live pass keeps up, or push covers groups and the last catch-up is under
+     * 5 minutes old (iOS 1c54aa68 `sweepGroupCatchUpIsDue`, audit 2026-12-10 M9).
+     */
+    fun sweepCatchUpIfDue() {
+        if (!notificationHelper.isAppInForeground) return
+        val now = System.currentTimeMillis()
+        val interval = sweepGroupCatchUpIntervalMs(isLiveDeliveryActive)
+        if (!sweepGroupCatchUpTurnCame(lastSweepCatchUpAt, interval, now)) return
+        // its own coroutine: the 1:1 open chat's tick doesn't wait for a catch-up of every group
+        scope.launch {
+            if (groupRepository.activeWalletAddress.first() == null) return@launch
+            if (!sweepGroupCatchUpIsDue(lastCompletedLivePassAt, lastSweepCatchUpAt, interval, pushCoversGroupTraffic(), now)) return@launch
+            lastSweepCatchUpAt = now
+            try {
+                groupRepository.runGroupCatchUp()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("GroupScanningService", "Sweep group catch-up failed", e)
+            }
+        }
+    }
 
     @Synchronized
     private fun onWalletActiveChanged(active: Boolean) {

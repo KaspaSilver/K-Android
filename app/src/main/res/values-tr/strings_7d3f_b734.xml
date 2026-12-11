@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">Hiçbir Kaspa düğümü yanıt vermedi. Birazdan tekrar deneyin.</string>
-    <string name="a7db734_find_gift_again">Kaspa Hub &gt; Covenants &gt; Kaspa Hediyeleri içinde yeniden bulabilirsin.</string>
+    <string name="a7db734_find_gift_again">Cüzdan &gt; Covenants &gt; Kaspa Hediyeleri içinde yeniden bulabilirsin.</string>
     <string name="a7db734_sent_you_kaspa_gift">%1$s size bir Kaspa hediyesi gönderdi.</string>
     <string name="a7db734_referral_link">Davet Bağlantısı</string>
     <string name="a7db734_your_referral_link">Davet Bağlantın</string>

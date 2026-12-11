@@ -90,10 +90,30 @@ object LinkPreviewService {
             // (iOS f5def5c8)
             val answers = okhttp3.Dns.SYSTEM.lookup(hostname)
             if (answers.isEmpty() || !answers.all { isPublicAddress(it) }) {
-                throw java.net.UnknownHostException("$hostname has no public address")
+                throw PrivateHostException("$hostname has no public address")
             }
             return answers
         }
+    }
+
+    /** A name that points into the person's own network: refused for good, never a passing failure. */
+    private class PrivateHostException(message: String) : java.net.UnknownHostException(message)
+
+    /** Set by the scrape on its own thread: the fetch failed for a reason that passes (no connection, a timeout, a 408,
+     *  429 or 5xx answer), so it's tried again in a minute, not cached as "no preview" for a day (iOS 1c54aa68, audit
+     *  2026-12-10-5 L6). */
+    private val lastFetchTransient = ThreadLocal<Boolean>()
+    /** Links whose last fetch failed that way, with when. */
+    private val transientFailureAt = LinkedHashMap<String, Long>()
+    private const val TRANSIENT_RETRY_MS = 60_000L
+    private const val TRANSIENT_LIMIT = 200
+
+    /** Whether a failed fetch is worth trying again in a minute: offline or a timeout, never a private name (iOS
+     *  1c54aa68). Pure. */
+    internal fun isTransientFailure(error: Throwable?, status: Int?): Boolean = when {
+        status != null -> status == 408 || status == 429 || status >= 500
+        error is PrivateHostException -> false
+        else -> error is java.io.IOException
     }
 
     /** Not loopback, link-local, private (site-local), IPv6 unique-local, any-local or multicast. */
@@ -425,6 +445,40 @@ object LinkPreviewService {
         }
     }
 
+    /** What the sender just uploaded, stored as its preview without asking the server: the sender's own bubble shows the
+     *  media card at once (iOS `LinkPreviewService.seed`, used by `seedNextcloudPreview`). */
+    fun seed(data: LinkPreviewData) {
+        synchronized(cacheLock) {
+            cache.remove(data.url)
+            if (cache.size >= CACHE_LIMIT) cache.keys.firstOrNull()?.let { oldest ->
+                cache.remove(oldest)
+                cacheStoredAt.remove(oldest)
+            }
+            cache[data.url] = data
+            cacheStoredAt[data.url] = System.currentTimeMillis()
+            transientFailureAt.remove(data.url)
+        }
+    }
+
+    /** iOS `seedNextcloudPreview`: a share link's card from what is known of the file - its kind ("image", "video",
+     *  "audio", "pdf", "file"), name and size - with the share's own preview and download addresses. */
+    fun seedNextcloudShare(url: String, kind: String, title: String, byteSize: Long) {
+        val endpoints = nextcloudShareEndpoints(url) ?: return
+        val host = url.toHttpUrlOrNull()?.host
+        seed(
+            LinkPreviewData(
+                url = url,
+                title = title,
+                description = null,
+                imageUrl = endpoints.previewUrl,
+                siteName = if (host != null) "Nextcloud · $host" else "Nextcloud",
+                nextcloudMedia = kind,
+                mediaDownloadUrl = endpoints.downloadUrl,
+                mediaByteSize = byteSize,
+            )
+        )
+    }
+
     suspend fun fetchPreview(url: String): LinkPreviewData? {
         // a gift's link opens it: never fetched or kept here, one K can't read included (iOS bbb15042)
         if (com.kachat.app.ui.screens.KaChatLink.isGiftAddress(url)) return null
@@ -440,9 +494,28 @@ object LinkPreviewService {
                 cache.remove(key)
                 cacheStoredAt.remove(key)
             }
+            // a passing failure is held off for a minute, never a day (iOS 1c54aa68, audit 2026-12-10-5 L6)
+            transientFailureAt[key]?.let { failedAt ->
+                if (System.currentTimeMillis() - failedAt < TRANSIENT_RETRY_MS) return null
+            }
         }
 
-        val result = withContext(Dispatchers.IO) { fetchAndParse(url) }?.let { data ->
+        val (fetched, transient) = withContext(Dispatchers.IO) {
+            lastFetchTransient.set(false)
+            val parsed = fetchAndParse(url)
+            parsed to (lastFetchTransient.get() == true)
+        }
+        // offline, a timeout, a 429 or 5xx: tried again in a minute, not cached as "no preview" for a day
+        if (fetched == null && transient) {
+            synchronized(cacheLock) {
+                transientFailureAt.remove(key)
+                transientFailureAt[key] = System.currentTimeMillis()
+                while (transientFailureAt.size > TRANSIENT_LIMIT) transientFailureAt.remove(transientFailureAt.keys.first())
+            }
+            return null
+        }
+        synchronized(cacheLock) { transientFailureAt.remove(key) }
+        val result = fetched?.let { data ->
             // A KaPost card's image only from the site or its image servers; anything else draws
             // the card without it (iOS `KaPostLinkPreviewPolicy.allowsImage`).
             val image = data.imageUrl
@@ -502,7 +575,12 @@ object LinkPreviewService {
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return if (host != null && host.contains("instagram")) instagramFallback(url, null) else null
+                if (!response.isSuccessful) {
+                    // only a timeout, rate limit or server error is tried again in a minute; a page that's gone or
+                    // refused (404, 410, 403...) is "no preview" for the usual time (iOS 1c54aa68)
+                    if (isTransientFailure(null, response.code)) lastFetchTransient.set(true)
+                    return if (host != null && host.contains("instagram")) instagramFallback(url, null) else null
+                }
                 val source = response.body?.source() ?: return null
 
                 val buffer = Buffer()
@@ -515,6 +593,8 @@ object LinkPreviewService {
                 if (host != null && host.contains("instagram")) instagramFallback(url, parsed) else parsed
             }
         } catch (e: Exception) {
+            // offline or a timeout: tried again in a minute (iOS 1c54aa68)
+            if (isTransientFailure(e, null)) lastFetchTransient.set(true)
             if (host != null && host.contains("instagram")) instagramFallback(url, null) else null
         }
     }

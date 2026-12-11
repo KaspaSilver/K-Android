@@ -215,6 +215,9 @@ fun AddToPortfolioSheet(
     var alreadyAdded by remember { mutableStateOf(false) }
     // Set on the first Confirm tap, so a second tap before the sheet closes adds nothing (iOS 5848fb0).
     var isSaving by remember { mutableStateOf(false) }
+    // The row couldn't be saved: said here, the sheet left open and Confirm working again (iOS 1c54aa68, audit 2026-12-10-7).
+    var saveError by remember { mutableStateOf<String?>(null) }
+    com.kachat.app.ui.components.PanelNotice(stringResource(com.kachat.app.R.string.msg_not_saved), saveError) { saveError = null }
     // Every key this transaction may already be in a portfolio under: its own, the swap's Kaspa
     // transactions, and for a plain transaction the Buy/Sell History swap it belongs to (iOS
     // 46bde0ad, audit 2026-12-01-2 M11). Worked out once, as the sheet opens.
@@ -386,9 +389,17 @@ fun AddToPortfolioSheet(
                                         sourceTxId = candidate.sourceTxId,
                                         // the price was looked up and shown in it (iOS e0ecf6ec)
                                         currency = currencyCode,
+                                        onSaved = { saved ->
+                                            if (saved) {
+                                                onAdded(selectedName)
+                                                onDismiss()
+                                            } else {
+                                                // never looks done when it isn't; the unreadable sentence only when that's why
+                                                isSaving = false
+                                                saveError = viewModel.unsavedNotice()
+                                            }
+                                        },
                                     )
-                                    onAdded(selectedName)
-                                    onDismiss()
                                 },
                                 // An amount the portfolio can't store (past the supply cap) can't be confirmed.
                                 enabled = amount != null && amount > 0 && !isSaving &&

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">השתמשו ב-wss://. חיבורים לא מוצפנים מותרים רק ברשת שלכם.</string>
+    <string name="a1c54_infra_pinned_node">צומת מוצמד</string>
+    <string name="a1c54_infra_not_used">לא בשימוש</string>
+    <string name="a1c54_infra_pinned_unusable">K לא הצליח להשתמש בצומת המוצמד %1$s, ולכן הוא מחפש צמתים בעצמו. בחרו צומת שוב בהגדרות החיבור.</string>
+    <string name="a1c54_infra_push_notifications">התראות Push</string>
+    <string name="a1c54_infra_push_registered">רשום</string>
+    <string name="a1c54_infra_push_failing">נכשל</string>
+    <string name="a1c54_infra_push_not_registered">לא רשום</string>
+    <string name="a1c54_infra_retry">נסה שוב</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud כבר לא מקבל את סיסמת האפליקציה של K, ולכן הסנכרון האוטומטי הופסק. התנתקו, ואז התחברו שוב עם סיסמת אפליקציה חדשה.</string>
+    <string name="a1c54_infra_nc_checking">בודק…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">לא ניתן היה לבדוק אם יש גיבוי: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">שרת ה-Nextcloud שלכם לא מתיר קישורים ציבוריים, ולכן אי אפשר לשתף את הקובץ בצ\'אט. בקשו ממנהל השרת להפעיל שיתוף בקישור.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">האחסון שלכם ב-Nextcloud מלא. פנו שם מקום ונסו שוב.</string>
+</resources>

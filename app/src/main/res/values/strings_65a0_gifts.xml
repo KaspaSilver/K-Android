@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Gift requests (iOS bf7867f7, 65001a63; audit 2026-12-07). Verbatim from iOS. -->
 <resources>
-    <string name="g65_help_what_you_see">Each request comes into Chats as a message from whoever asked, with what they wrote. Each is signed by the address it names, so nobody can ask in someone else\'s name. A line on it helps you decide: New Account, their username, and Asked Before when the same person or phone asked earlier.</string>
+    <string name="g65_help_what_you_see">Each request comes into Message &amp; Gift Requests as a message from whoever asked, with what they wrote. Each is signed by the address it names, so nobody can ask in someone else\'s name. A line on it helps you decide: New Account, their username, and Asked Before when the same person or phone asked earlier.</string>
     <string name="g65_help_gifting">Tap Send a Gift on the request, choose which of your addresses it comes from and how much, then swipe up to send. It shows in your chat with them. Or tap Ignore: they aren\'t told, and you can still send them Kaspa later.</string>
     <string name="g65_request_couldnt_go">This request couldn\'t go out. Ask again from the link.</string>
 </resources>

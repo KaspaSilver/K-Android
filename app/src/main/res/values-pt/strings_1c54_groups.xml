@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">Não entregue</string>
+    <string name="a1c54_groups_change_in_flight">Outra alteração neste grupo ainda está sendo enviada. Tente novamente quando terminar.</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d membro(s) não receberam a nova foto.</string>
+    <string name="a1c54_groups_room_history_failed">Não foi possível carregar o histórico desta sala.</string>
+    <string name="a1c54_groups_one_member">%1$d membro</string>
+    <string name="a1c54_groups_couldnt_remove">Não foi possível remover</string>
+    <string name="a1c54_groups_resend">Reenviar</string>
+    <string name="a1c54_groups_removing">Removendo…</string>
+</resources>

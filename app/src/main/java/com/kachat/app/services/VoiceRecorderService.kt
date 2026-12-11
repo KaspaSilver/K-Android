@@ -92,6 +92,26 @@ class VoiceRecorderService @Inject constructor(
     }
 
     /**
+     * Starts a "via Nextcloud" note as iPhone records one: 48 kHz mono PCM, kept whole to its 5:00 ceiling (iOS's
+     * full-length original, from which the .m4a upload and the "Send the first 0:14 on chain" part are both made).
+     * Where PCM capture can't open, it records one WebM file as before. Throws if unsupported or already recording.
+     */
+    fun startNextcloudRecording() {
+        check(isSupported) { "Voice message recording requires Android 10 or newer" }
+        check(!isRecording) { "A recording is already in progress" }
+        val maxSamples = (MAX_NEXTCLOUD_RECORDING_DURATION_MS * PcmVoiceRecorder.SAMPLE_RATE_HZ / 1000).toInt()
+        VoicePlaybackCoordinator.recordingWillStart(context)
+        PcmVoiceRecorder.start(maxSamples)?.let { started ->
+            pcmRecorder = started
+            maxDurationMs = MAX_NEXTCLOUD_RECORDING_DURATION_MS
+            maxBytes = null
+            fallbackStopsAtBytes = false
+            return
+        }
+        startRecording(MAX_NEXTCLOUD_RECORDING_DURATION_MS)
+    }
+
+    /**
      * Starts recording one file to a fresh temp file in app cache - the Nextcloud route, and the
      * on-chain fallback above. Throws if unsupported or already recording.
      *

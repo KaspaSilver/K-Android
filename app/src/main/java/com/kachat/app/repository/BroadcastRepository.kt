@@ -926,6 +926,24 @@ class BroadcastRepository @Inject constructor(
         return api
     }
 
+    /** Rooms whose indexer has answered a page this session (iOS `indexerFetchedChannels`). */
+    private val _indexerAnsweredRooms = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * For a room's empty screen (iOS 1c54aa68 `roomHistorySource`, audit 2026-12-10-5 M9): whether
+     * its history comes from an indexer, whether that indexer is marked as not answering, and
+     * whether it has answered for this room yet.
+     */
+    data class RoomHistorySource(val indexed: Boolean, val unreachable: Boolean, val answered: Boolean)
+
+    fun roomHistorySource(rawChannel: String): Flow<RoomHistorySource> {
+        val channel = MessageProtocol.normalizeChannelName(rawChannel)
+        return combine(roomIndexerBases(), _unreachableIndexers, _indexerAnsweredRooms) { bases, down, answered ->
+            val base = indexerBaseUrl(channel, bases.first, bases.second)
+            RoomHistorySource(indexed = base.isNotEmpty(), unreachable = base.isNotEmpty() && base in down, answered = channel in answered)
+        }.distinctUntilChanged()
+    }
+
     /** Whether a room has an indexer to ask (iOS `indexerBaseURL(forChannel:)` not empty). */
     suspend fun indexerConfigured(channelName: String): Boolean = indexerApi(channelName) != null
 
@@ -1056,7 +1074,12 @@ class BroadcastRepository @Inject constructor(
         before: Long?,
         isBackfill: Boolean = false,
     ): com.kachat.app.services.BroadcastHistoryResponse {
-        if (channelName != ARENA) return wellFormedPage(api.getBroadcasts(channel = channelName, limit = limit, before = before), channelName)
+        if (channelName != ARENA) {
+            val page = api.getBroadcasts(channel = channelName, limit = limit, before = before)
+            // its indexer has answered this session: an empty room is empty, not loading (iOS 1c54aa68)
+            if (channelName !in _indexerAnsweredRooms.value) _indexerAnsweredRooms.value = _indexerAnsweredRooms.value + channelName
+            return wellFormedPage(page, channelName)
+        }
         try {
             val page = api.getBroadcasts(channel = channelName, limit = limit, before = before)
             // Gson fills a missing field with null where iOS's Decodable throws: a 200 without the
@@ -1666,7 +1689,9 @@ class BroadcastRepository @Inject constructor(
                 continue
             }
             if (existing != null) {
-                val chainTime = row.blockTime
+                // a row with no time never takes one away; one an older build saved with none takes the real one,
+                // quietly (iOS 04cbe8d9: it showed as Dec 31, 1969 and never moved)
+                val chainTime = row.blockTime?.takeIf { it > 0 }
                 // The chain's time reached an own service-room row (iOS da59726).
                 if (chainTime != null) confirmLocalStamp(txId)
                 // A send whose outcome was unknown: its delivered copy makes it sent (iOS 33095ac).
@@ -1707,7 +1732,8 @@ class BroadcastRepository @Inject constructor(
                         channelName = channelName,
                         senderAddress = sender,
                         content = row.content ?: continue,
-                        blockTimestamp = row.blockTime ?: System.currentTimeMillis(),
+                        // never one with no time: it showed as Dec 31, 1969 and never moved (iOS 04cbe8d9)
+                        blockTimestamp = row.blockTime?.takeIf { it > 0 } ?: continue,
                         deliveryStatus = "sent"
                     )
                     // Only a missing id (iOS): the block scan may have stored it meanwhile.
@@ -1835,6 +1861,23 @@ class BroadcastRepository @Inject constructor(
         val me = turn.address ?: return
         if (!message.senderAddress.equals(me, ignoreCase = true) || message.deliveryStatus != "sent" ||
             !PushBannerFetch.isTxIdShaped(message.id)) return
+        // One delete per message at a time, and none again for 10 minutes after one whose outcome
+        // is unknown: it may still land. That outcome is thrown, so the room can say so (iOS
+        // 1c54aa68, audit 2026-12-10-4 M8).
+        roomDeleteGuard.heldBy(message.id, System.currentTimeMillis())?.let { held ->
+            throw com.kachat.app.services.SendOutcomeUnknownException(held, IllegalStateException("delete may still land"))
+        }
+        if (!roomDeleteGuard.begin(message.id)) return
+        try {
+            sendRoomDelete(channel, message, me, turn)
+        } finally {
+            roomDeleteGuard.end(message.id)
+        }
+    }
+
+    private val roomDeleteGuard = com.kachat.app.services.publicchats.RoomDeleteGuard()
+
+    private suspend fun sendRoomDelete(channel: String, message: BroadcastMessageEntity, me: String, turn: WalletTurn) {
         try {
             // Sent only while the account that tapped is still the open one: another account's
             // delete is ignored by everyone and only costs a fee (audit 2026-11-25 T6).
@@ -1845,7 +1888,8 @@ class BroadcastRepository @Inject constructor(
             // Signed here, so its sender is known when it comes back from the chain (XP-012).
             senderVerifier.rememberOwnBroadcast(txId, me)
         } catch (e: com.kachat.app.services.SendOutcomeUnknownException) {
-            return
+            roomDeleteGuard.noteUnknownOutcome(message.id, e.txId, System.currentTimeMillis())
+            throw e
         } catch (e: SenderChangedException) {
             // the account changed before the send: nothing went, nothing changes here
             return

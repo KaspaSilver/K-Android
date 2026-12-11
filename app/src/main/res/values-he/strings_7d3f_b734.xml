@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">אף צומת Kaspa לא ענה. נסו שוב בעוד רגע.</string>
-    <string name="a7db734_find_gift_again">אפשר למצוא אותה שוב ב-Kaspa Hub &gt; Covenants &gt; מתנות Kaspa.</string>
+    <string name="a7db734_find_gift_again">אפשר למצוא אותה שוב ב-ארנק &gt; Covenants &gt; מתנות Kaspa.</string>
     <string name="a7db734_sent_you_kaspa_gift">%1$s שלח/ה לך מתנת Kaspa.</string>
     <string name="a7db734_referral_link">קישור הפניה</string>
     <string name="a7db734_your_referral_link">קישור ההפניה שלך</string>

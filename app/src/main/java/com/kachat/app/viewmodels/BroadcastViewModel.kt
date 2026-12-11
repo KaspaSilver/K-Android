@@ -15,9 +15,7 @@ import com.kachat.app.models.ReactionEntity
 import com.kachat.app.repository.BroadcastRepository
 import com.kachat.app.repository.ChatRepository
 import com.kachat.app.services.BroadcastScanningService
-import com.kachat.app.services.LinkPreviewService
 import com.kachat.app.services.NetworkService
-import com.kachat.app.services.NextcloudService
 import com.kachat.app.services.NotificationHelper
 import com.kachat.app.services.UtxoEntry
 import com.kachat.app.services.VoiceRecorderService
@@ -51,7 +49,6 @@ import com.kachat.app.models.FeaturedBroadcastChannels
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -69,7 +66,6 @@ class BroadcastViewModel @Inject constructor(
     private val broadcastNotifier: com.kachat.app.services.publicchats.BroadcastNotifier,
     private val chatRepository: ChatRepository,
     private val notificationHelper: NotificationHelper,
-    private val nextcloudService: NextcloudService,
     /** What has been read in each room, per wallet - the Public Chats list's unread counts. */
     private val readState: com.kachat.app.services.BroadcastReadStateStore,
     /** The KaPosts translation service, reused as-is for public chat messages (iOS 03e5128). */
@@ -182,15 +178,6 @@ class BroadcastViewModel @Inject constructor(
     private val _voiceRecordingState = MutableStateFlow(ChatViewModel.VoiceRecordingState())
     val voiceRecordingState: StateFlow<ChatViewModel.VoiceRecordingState> = _voiceRecordingState.asStateFlow()
 
-    /** This recording was started "via Nextcloud" from the mic's route step - the room then
-     *  carries only the share link. Replaced the "Send Media via Nextcloud" setting (iOS 8b13460).
-     *  Declared ahead of [previewPayloadSize], which reads it. */
-    private val _nextcloudVoiceRequested = MutableStateFlow(false)
-    /** The connected Nextcloud account, or null - with one, the mic asks on chain or via
-     *  Nextcloud first. */
-    val nextcloudAccount get() = nextcloudService.account
-    private val voiceViaNextcloud: Boolean get() = _nextcloudVoiceRequested.value && nextcloudService.isConnected
-
     /** Re-prices the fee preview off the composer's exact text now - the fee editor opening, so
      *  the rate it derives from the shown fee isn't off by a pending keystroke or two. */
     fun refreshFeePreview() {
@@ -200,8 +187,8 @@ class BroadcastViewModel @Inject constructor(
     /**
      * The composer's text bytes as the fee preview prices them: while typing, only after a 0.6 s
      * pause and not while within 24 bytes of the size already priced (iOS 0977a5b, see
-     * [com.kachat.app.util.TypingFeeGate]). A reply, fee override, recording or Nextcloud route
-     * change re-prices at once. `replyingTo` is declared further down, so it's read lazily.
+     * [com.kachat.app.util.TypingFeeGate]). A reply, fee override or recording change re-prices
+     * at once. `replyingTo` is declared further down, so it's read lazily.
      */
     private val typedTextPreview: SharedFlow<com.kachat.app.util.TypingFeeGate.Preview> = com.kachat.app.util.TypingFeeGate.preview(
         combine(
@@ -209,7 +196,7 @@ class BroadcastViewModel @Inject constructor(
             _feePreviewForce,
             kotlinx.coroutines.flow.flow { emitAll(replyingTo) },
             _feeRateOverride,
-            combine(voiceRecordingState.map { it.status }.distinctUntilChanged(), _nextcloudVoiceRequested) { recording, voiceNextcloud -> recording to voiceNextcloud },
+            voiceRecordingState.map { it.status }.distinctUntilChanged(),
         ) { text, force, reply, override, voice ->
             com.kachat.app.util.TypingFeeGate.Input(text, listOf(force, reply?.id, override, voice))
         }
@@ -228,11 +215,10 @@ class BroadcastViewModel @Inject constructor(
     /** One payload size per transaction the composer would send: the text's one, or while
      *  recording on chain each part's (iOS 1b15521 `updateRecordingFeeEstimate`: the parts a
      *  recording this long goes as, 16 kbps CBR making their sizes exact to a few bytes). */
-    private val previewPayloadSize = combine(typedTextPreviewBytes, voiceRecordingState, _nextcloudVoiceRequested) { textBytes, recording, voiceNextcloud ->
+    private val previewPayloadSize = combine(typedTextPreviewBytes, voiceRecordingState) { textBytes, recording ->
         if (recording.status != ChatViewModel.VoiceRecordingStatus.IDLE) {
             val readySizes = recording.readyPartSizes
             when {
-                recording.viaNextcloud || (voiceNextcloud && nextcloudService.isConnected) -> listOf(NEXTCLOUD_LINK_PREVIEW_BYTES)
                 // ready: the exact fee of the parts it goes as (iOS 5d533a44)
                 recording.status == ChatViewModel.VoiceRecordingStatus.READY && readySizes != null ->
                     voicePartPayloadSizes(recordingChannelName, readySizes)
@@ -1065,7 +1051,10 @@ class BroadcastViewModel @Inject constructor(
      * and [onFailed] says so. In the repository's long-lived scope, so leaving the room doesn't
      * cancel a delete already on its way.
      */
-    fun deleteForEveryone(message: BroadcastMessageEntity, onFailed: () -> Unit) {
+    fun deleteForEveryone(message: BroadcastMessageEntity, onFailed: (Throwable) -> Unit) {
+        // on its way: not offered again, and dimmed (iOS 1c54aa68 `deletingMessageIds`, audit 2026-12-10-4 M8)
+        if (message.id in _deletingMessageIds.value) return
+        _deletingMessageIds.value = _deletingMessageIds.value + message.id
         broadcastRepository.sendScope.launch {
             try {
                 broadcastRepository.deletePublicChatMessage(message)
@@ -1075,10 +1064,23 @@ class BroadcastViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w("BroadcastViewModel", "Delete for everyone failed: ${e.message}")
-                onFailed()
+                onFailed(e)
+            } finally {
+                _deletingMessageIds.value = _deletingMessageIds.value - message.id
             }
         }
     }
+
+    private val _deletingMessageIds = MutableStateFlow<Set<String>>(emptySet())
+    /** Room messages whose Delete for Everyone is on its way. */
+    val deletingMessageIds: StateFlow<Set<String>> = _deletingMessageIds.asStateFlow()
+
+    /** For an empty room's screen: where its history comes from and whether it answered (iOS 1c54aa68). */
+    fun roomHistorySource(channelName: String) = broadcastRepository.roomHistorySource(channelName)
+
+    /** "Try Again" on a room whose history didn't load: asks its indexer now (iOS `refreshFromIndexerNow`). */
+    suspend fun retryRoomHistory(channelName: String): Boolean =
+        runCatching { broadcastRepository.refreshFromIndexerNow(channelName) }.getOrDefault(false)
 
     init {
         // Another account's composer targets don't carry over (iOS ee5ec98 setCurrentWallet). Here,
@@ -1286,8 +1288,8 @@ class BroadcastViewModel @Inject constructor(
     // -------------------------------------------------------------------------
 
     /** The room's voice note, recorded as groups record theirs, with public chats' limits (iOS 5d533a44
-     *  `VoiceNoteRecorder(policy: .publicChat)`): on chain up to 2:50 as parts of at most 14.5 s, via Nextcloud up to
-     *  5:00. The length limit stops it into its preview; it isn't sent. */
+     *  `VoiceNoteRecorder(policy: .publicChat)`): on chain up to 2:50 as parts of at most 14.5 s - a room has no
+     *  "via Nextcloud" route (iOS `recorder.stop(viaNextcloud: false)`). The length limit stops it into its preview; it isn't sent. */
     private val voiceNote by lazy {
         VoiceNoteComposer(
             scope = viewModelScope,
@@ -1305,11 +1307,10 @@ class BroadcastViewModel @Inject constructor(
     /** Recording (not playback) needs Android 10+ — the mic button should be disabled below that. */
     val voiceRecordingSupported: Boolean get() = voiceRecorderService.isSupported
 
-    fun startVoiceRecording(channelName: String, viaNextcloud: Boolean = false) {
+    fun startVoiceRecording(channelName: String) {
         if (_voiceRecordingState.value.isActive) return
-        _nextcloudVoiceRequested.value = viaNextcloud
         recordingChannelName = channelName
-        if (!voiceNote.start(viaNextcloud = voiceViaNextcloud)) _nextcloudVoiceRequested.value = false
+        voiceNote.start(viaNextcloud = false)
     }
 
     /** The button while recording: stops it into "Audio ready" (iOS 5d533a44, as 1:1 and groups). A stray tap
@@ -1322,19 +1323,16 @@ class BroadcastViewModel @Inject constructor(
     /** The button once there's a preview: sends the note as it was encoded (iOS 5d533a44 `sendRecording`). The upload
      *  and the send outlive the room (see [BroadcastRepository.sendScope]). */
     fun sendVoiceRecording(channelName: String, feeScale: Double = 1.0) {
-        val ready = voiceNote.take() ?: return
-        _nextcloudVoiceRequested.value = false
+        // Always on chain: the room never starts a "via Nextcloud" recording.
+        val ready = voiceNote.take() as? VoiceNoteComposer.Ready.OnChain ?: return
         // the speed picked in the fee panel (iOS 7d3fc478 `voiceFeeScale`)
-        when (ready) {
-            is VoiceNoteComposer.Ready.Nextcloud -> sendVoiceMessage(channelName, ready.file, viaNextcloud = true, feeScale = feeScale)
-            is VoiceNoteComposer.Ready.OnChain -> broadcastRepository.sendScope.launch {
-                if (ready.parts.isEmpty()) {
-                    // iOS's encoder throws for this (WebMOpusEncodingError.noSamples), word for word.
-                    showFailureToast("Failed to send voice message", IllegalStateException(appContext.getString(com.kachat.app.R.string.misc09c_no_audio_samples)))
-                    return@launch
-                }
-                sendVoiceNote(channelName, ready.parts, feeScale)
+        broadcastRepository.sendScope.launch {
+            if (ready.parts.isEmpty()) {
+                // iOS's encoder throws for this (WebMOpusEncodingError.noSamples), word for word.
+                showFailureToast("Failed to send voice message", IllegalStateException(appContext.getString(com.kachat.app.R.string.misc09c_no_audio_samples)))
+                return@launch
             }
+            sendVoiceNote(channelName, ready.parts, feeScale)
         }
     }
 
@@ -1405,67 +1403,7 @@ class BroadcastViewModel @Inject constructor(
 
     /** The trash, at any stage (iOS 5d533a44 `recorder.cancel()`). */
     fun cancelVoiceRecording() {
-        _nextcloudVoiceRequested.value = false
         voiceNote.cancel()
-    }
-
-    /** Recorded "via Nextcloud" (the mic's on-chain-or-Nextcloud step, iOS 8b13460) and still
-     *  connected, the recorded file (exactly as captured — no re-encode, so the full relaxed-cap length ships byte-for-byte) uploads to
-     *  the server and the broadcast is just the public share link, sent as plain text through the
-     *  normal [sendBroadcast] pipeline; any upload/share failure falls back to the embedded
-     *  on-chain audio envelope below, with a toast so the sender knows. Mirrors ChatViewModel's
-     *  1:1/group Nextcloud voice gates exactly. */
-    private fun sendVoiceMessage(channelName: String, file: java.io.File, viaNextcloud: Boolean, feeScale: Double = 1.0) {
-        // The upload and the send both outlive the room (see [BroadcastRepository.sendScope]).
-        broadcastRepository.sendScope.launch {
-            try {
-                val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-                if (viaNextcloud) {
-                    try {
-                        val extension = file.extension.ifEmpty { "webm" }
-                        val mimeType = when (extension.lowercase()) {
-                            "webm" -> "audio/webm"
-                            "ogg", "opus" -> "audio/ogg"
-                            "m4a", "mp4" -> "audio/mp4"
-                            else -> "application/octet-stream"
-                        }
-                        // The recorder already names files voice_<timestamp>.<ext> — keep that name.
-                        val url = nextcloudService.uploadMediaAndShare(bytes, file.name, mimeType)
-                        // A voice note: never dropped because a text send is still going out. The link at the note's
-                        // speed; the on-chain fallback below at Normal (iOS 7d3fc478, audit 2026-12-08-2 L1).
-                        sendBroadcast(channelName, url, isVoice = true, failurePrefix = "Failed to send voice message", feeScale = feeScale)
-                        // Warm the preview cache in the background so the sender's own bubble
-                        // renders the audio attachment card immediately instead of after its
-                        // LinkPreviewCard's lazy fetch round-trips.
-                        launch { LinkPreviewService.fetchPreview(url) }
-                        return@launch
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w("BroadcastViewModel", "Nextcloud broadcast voice upload failed, falling back to on-chain send", e)
-                        // The public room's toast: iOS PublicChatChannelView's, success-styled and up for 3 s.
-                        if (!roomClosed) com.kachat.app.ui.screens.IosToasts.show(com.kachat.app.util.tr(com.kachat.app.R.string.nextcloud_upload_failed_sending_on_chain), durationMs = com.kachat.app.ui.screens.IosToastDuration.LONG)
-                    }
-                }
-                val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                // iOS `sendPublicChatAudio`'s bytes: MediaFileEnvelope's field order, "voice.webm",
-                // no HTML escaping of the base64's "=".
-                val json = com.kachat.app.util.BroadcastMediaFileEnvelope.json(
-                    name = "voice.webm",
-                    size = bytes.size,
-                    mimeType = "audio/webm",
-                    dataUrlContent = "data:audio/webm;base64,$base64",
-                )
-                sendBroadcast(channelName, json, isVoice = true, failurePrefix = "Failed to send voice message")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("BroadcastViewModel", "Error preparing voice message", e)
-                showFailureToast("Failed to send voice message", e)
-            } finally {
-                file.delete()
-            }
-        }
     }
 
     // -------------------------------------------------------------------------
@@ -1523,10 +1461,6 @@ class BroadcastViewModel @Inject constructor(
     companion object {
         /** Machinery rooms already left this process ([leaveStrayMachineryRooms]): each view model of this kind asks once. */
         private val strayRoomsLeft = HashSet<String>()
-
-        /** Rough on-chain payload size of a Nextcloud share link — the message is just the URL.
-         *  Same figure as ChatViewModel's identically-named constant. */
-        private const val NEXTCLOUD_LINK_PREVIEW_BYTES = 100
 
         /** What a send that may have landed says (iOS 953b255 `SendOutcomeUnknownError`). */
         private const val SEND_OUTCOME_UNKNOWN_MESSAGE =

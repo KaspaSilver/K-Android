@@ -140,8 +140,8 @@ internal fun AnimatedQrDisplay(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            // fixed, not themed: this always sits on a white card
-                            .background(if (i == frameIndex) KaspaTeal else Color(0xFFD0D0D5))
+                            // under the white card, on the page: iOS's systemGray3, in both themes (iOS 1c54aa68, audit 2026-12-10-6)
+                            .background(if (i == frameIndex) KaspaTeal else if (LocalAppColors.current.isDark) Color(0xFF48484A) else Color(0xFFC7C7CC))
                     )
                 }
             }
@@ -161,7 +161,7 @@ internal fun AnimatedQrDisplay(
                 IconButton(onClick = { frameIndex = (frameIndex + 1) % frames.size }) {
                     Icon(Icons.Default.SkipNext, stringResource(R.string.next), tint = KaspaTeal)
                 }
-                Text(tr(R.string.kp_frame_lld_lld_5cb10, frameIndex + 1, frames.size), color = Color(0xFF6B6B70), style = MaterialTheme.typography.bodySmall)
+                Text(tr(R.string.kp_frame_lld_lld_5cb10, frameIndex + 1, frames.size), color = LocalAppColors.current.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -346,10 +346,14 @@ private fun ColdCameraScannerSheet(
                     Text(stringResource(R.string.qr_requesting_camera_access), color = colors.textSecondary, fontSize = 17.sp)
                 }
             }
-            SheetNavBar(
-                title = title,
-                leading = { SheetBarButton(stringResource(R.string.cancel), onClick = close) },
-            )
+            // over the camera: dark whatever the theme (iOS 1c54aa68 `cameraChrome`, audit 2026-12-10-6 UI2)
+            com.kachat.app.ui.theme.DarkViewer(overDark = authorized) {
+                SheetNavBar(
+                    title = title,
+                    modifier = if (authorized) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier,
+                    leading = { SheetBarButton(stringResource(R.string.cancel), onClick = close) },
+                )
+            }
         }
     }
 }

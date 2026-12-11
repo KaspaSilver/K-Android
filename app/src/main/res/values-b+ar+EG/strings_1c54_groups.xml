@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">متوصّلش</string>
+    <string name="a1c54_groups_change_in_flight">فيه تغيير تاني للجروب ده لسه بيتبعت. جرّب تاني لما يخلص.</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d من الأعضاء ماوصلتلهمش الصورة الجديدة.</string>
+    <string name="a1c54_groups_room_history_failed">مقدرناش نحمّل تاريخ الأوضة دي.</string>
+    <string name="a1c54_groups_one_member">%1$d عضو</string>
+    <string name="a1c54_groups_couldnt_remove">معرفناش نشيله</string>
+    <string name="a1c54_groups_resend">ابعت تاني</string>
+    <string name="a1c54_groups_removing">بنشيل…</string>
+</resources>

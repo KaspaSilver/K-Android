@@ -18,15 +18,15 @@ object CovenantReader {
     /** Worth keeping for [kind]. */
     fun isLong(signatureScript: String): Boolean = signatureScript.length in lengths
 
-    fun kind(signatureScripts: List<String>, outputs: List<String>, payloadHex: String): ExplorerTxKind? {
+    /** [outputAmounts], when given, is each output's amount in [outputs]' order. */
+    fun kind(signatureScripts: List<String>, outputs: List<String>, payloadHex: String, outputAmounts: List<Long> = emptyList()): ExplorerTxKind? {
         for (script in signatureScripts) {
             if (!isLong(script)) continue
             val (tag, redeem) = lastPushes(script) ?: continue
             val gift = KaspaGift.fromRedeem(redeem)
             val entry = KaspaGift.entry(tag)
             if (gift != null && entry != null) {
-                // the giver opening their own link took it back
-                val isHome = entry == KaspaGift.Entry.TAKE_BACK || outputs.any { it.equals(gift.senderAddress, ignoreCase = true) }
+                val isHome = entry == KaspaGift.Entry.TAKE_BACK || wentHome(outputs, outputAmounts, gift.senderAddress)
                 return if (isHome) ExplorerTxKind.GIFT_RETURNED else ExplorerTxKind.GIFT_OPENED
             }
             WaitingPeriod.kind(redeem, tag, payloadHex)?.let { return it }
@@ -55,6 +55,21 @@ object CovenantReader {
             }
         }
         return null
+    }
+
+    /**
+     * The giver opening their own link took it back: by its largest output, as [KaspaGiftManager.refresh] reads it, never
+     * any output, since whoever opens it picks the outputs and a speck sent to the giver read as "returned". With no
+     * amounts, only when every output goes to the giver (iOS 1c54aa68, audit 2026-12-10-2 L8).
+     */
+    internal fun wentHome(outputs: List<String>, outputAmounts: List<Long>, giver: String): Boolean {
+        if (outputs.isEmpty()) return false
+        fun paysGiver(address: String) = address.equals(giver, ignoreCase = true)
+        if (outputAmounts.size == outputs.size) {
+            val largest = outputs.indices.maxByOrNull { outputAmounts[it] } ?: return false
+            return paysGiver(outputs[largest])
+        }
+        return outputs.all(::paysGiver)
     }
 
     /** What a send to the address this script was spent from was. */

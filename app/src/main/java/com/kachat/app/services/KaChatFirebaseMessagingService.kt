@@ -765,7 +765,9 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                         val tipText = if (type == "payment") tipPaymentPushBody(data) else null
                         notificationHelper.show(
                             contactId = sender,
-                            title = contactTitle(sender, sender),
+                            // the sender is only the push server's word: named for K's own server alone (iOS 1c54aa68)
+                            title = if (pushNamesSender()) contactTitle(sender, sender)
+                                else pushText(if (type == "payment") R.string.dm_notif_received_payment else R.string.dm_notif_new_message),
                             // A payment: "<who> - Sent you 1.5 KAS" (iOS dcb329a).
                             text = tipText ?: if (type == "payment") paymentPushBody(data["amount"]) else body.ifEmpty { pushText(R.string.dm_notif_new_message) },
                             // The contact's own Notifications choice (Off, No Sound, Sound), as
@@ -984,7 +986,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         val kas = KaPostTipLedger.amountFromTipPushBody(body) ?: KaPostTipLedger.kasText(data["amount"])
         notificationHelper.show(
             contactId = tipper,
-            title = contactTitle(tipper, tipper),
+            // who tipped is only the push server's word (iOS 1c54aa68)
+            title = if (pushNamesSender()) contactTitle(tipper, tipper) else pushText(R.string.dm_notif_received_payment),
             text = tipWording(kas),
             notificationOverride = contactOverride(tipper),
             dedupeTxId = txId,
@@ -1358,7 +1361,9 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         val burstOwner = "dm:${sender.lowercase()}".takeIf { readOffChain && plaintext == null }
         notificationHelper.show(
             contactId = sender,
-            title = contactTitle(sender, data["title"].orEmpty().ifEmpty { sender }),
+            // the sender is only the push server's word: named for K's own server alone (iOS 1c54aa68, audit 2026-12-10-6 S1)
+            title = if (pushNamesSender()) contactTitle(sender, data["title"].orEmpty().ifEmpty { sender })
+                else pushText(R.string.dm_notif_new_message),
             text = text,
             notificationOverride = contactOverride(sender),
             // Collapses with the in-app poll's banner when the app is foregrounded and both
@@ -1461,6 +1466,11 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
      *  (ChatRepository), so both paths word one message alike (audit AND-007). */
     private fun notificationPreview(plaintext: String): String =
         com.kachat.app.util.dmNotificationText(plaintext, notificationHelper.dmNotificationLabels())
+
+    /** Pushes come from K's own push server: only then does a push name a 1:1 sender (iOS 1c54aa68
+     *  `pushServerIsBuiltIn`; unreadable = yes, as iOS's absent key). */
+    private suspend fun pushNamesSender(): Boolean =
+        runCatching { PushServerIdentity.isBuiltIn(settingsRepository.pushIndexerUrl.first()) }.getOrDefault(true)
 
     private suspend fun contactTitle(senderId: String, default: String): String {
         // A bot is always its own name (iOS 7e0a520b `BotNames`).

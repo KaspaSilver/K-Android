@@ -93,6 +93,9 @@ fun parseNodeAddress(raw: String): ParsedNodeAddress? {
         val uri = try { java.net.URI(trimmed) } catch (e: Exception) { return null }
         val host = uri.host?.removePrefix("[")?.removeSuffix("]")?.takeIf { it.isNotEmpty() } ?: return null
         val secure = trimmed.lowercase().startsWith("wss://")
+        // A plain ws:// node only on this device or your own network, as iPhone allows it (iOS 1c54aa68
+        // `Endpoint.allowsPlainWebSocket`, audit 2026-12-10-4 L8, 2026-12-10-5 M13); Settings uses the same rule.
+        if (!secure && !allowsPlainWebSocket(host)) return null
         var path = uri.rawPath ?: ""
         if (path == "/") path = ""
         if (path.endsWith("/wrpc/borsh")) path = path.removeSuffix("/wrpc/borsh") + "/wrpc/json"
@@ -122,6 +125,104 @@ fun parseNodeAddress(raw: String): ParsedNodeAddress? {
 /** A TCP port: anything else would fail where a channel or socket is built for it (iOS 1e8a5e22
  *  `Endpoint.isValidPort`, audit 2026-12-06 L27). */
 fun isValidNodePort(port: Int): Boolean = port in 1..65535
+
+/** A saved pin K can't use: a WebSocket address that doesn't parse, such as a ws:// node on a public host
+ *  (iOS 1c54aa68 `noteUnusablePin`). Pure. */
+fun isUnusableNodePin(raw: String): Boolean = isWebSocketNodeAddress(raw) && parseNodeAddress(raw) == null
+
+/** What Settings says for a refused ws:// node (iOS 1c54aa68 `Endpoint.plainWebSocketRefusal`). */
+const val PLAIN_WEB_SOCKET_REFUSAL = "Use wss://. Unencrypted connections are only allowed on your own network."
+
+/**
+ * A `ws://` address on a public host, which K won't connect to: Settings says to use wss:// instead of calling
+ * the address malformed (iOS 1c54aa68 `Endpoint.isRefusedPlainWebSocket`, audit 2026-12-10-5 M13). Pure.
+ */
+fun isRefusedPlainWebSocket(address: String): Boolean {
+    val trimmed = address.trim()
+    if (!trimmed.lowercase().startsWith("ws://")) return false
+    val host = try { java.net.URI(trimmed).host } catch (e: Exception) { null }
+    if (host.isNullOrEmpty()) return false
+    return !allowsPlainWebSocket(host)
+}
+
+/**
+ * Where a plain ws:// node may be: this device, a private-range IP address (10/8, 172.16/12, 192.168/16,
+ * 169.254/16, fc00::/7, fe80::/10), a name with no dots or a `.local` name. Never a public host. Settings and
+ * [parseNodeAddress] both use it (iOS 1c54aa68 `Endpoint.allowsPlainWebSocket`). Pure: no name is looked up.
+ */
+fun allowsPlainWebSocket(host: String): Boolean {
+    var bare = host.lowercase().trim('[', ']')
+    if (bare.endsWith(".")) bare = bare.dropLast(1)
+    // an IPv6 zone ("fe80::1%en0", "%25en0" in a URL) isn't part of the address
+    bare.indexOf('%').takeIf { it >= 0 }?.let { bare = bare.substring(0, it) }
+    if (bare.isEmpty()) return false
+    if (bare == "localhost" || bare.endsWith(".localhost")) return true
+    ipv4LiteralBytes(bare)?.let { b ->
+        return b[0] == 127 || b[0] == 10 ||
+            (b[0] == 172 && b[1] in 16..31) ||
+            (b[0] == 192 && b[1] == 168) ||
+            (b[0] == 169 && b[1] == 254)
+    }
+    ipv6LiteralBytes(bare)?.let { b ->
+        if ((0 until 15).all { b[it] == 0 } && b[15] == 1) return true // ::1
+        return (b[0] and 0xFE) == 0xFC || (b[0] == 0xFE && (b[1] and 0xC0) == 0x80)
+    }
+    // any other numeric-looking host is a public or malformed address, never a local name
+    if (bare.all { it.isDigit() || it == '.' || it == ':' }) return false
+    return !bare.contains('.') || bare.endsWith(".local")
+}
+
+/** A dotted-quad IPv4 literal's four bytes (0-255 each), else null. */
+private fun ipv4LiteralBytes(text: String): IntArray? {
+    val parts = text.split('.')
+    if (parts.size != 4) return null
+    val out = IntArray(4)
+    for ((i, part) in parts.withIndex()) {
+        if (part.isEmpty() || part.length > 3 || part.any { it !in '0'..'9' }) return null
+        out[i] = part.toInt().takeIf { it <= 255 } ?: return null
+    }
+    return out
+}
+
+/** An IPv6 literal's sixteen bytes (with "::" and an IPv4 tail allowed), else null. Parsed by hand, never
+ *  through InetAddress, which can fall back to a DNS lookup. */
+private fun ipv6LiteralBytes(text: String): IntArray? {
+    if (!text.contains(':') || text.any { !(it in '0'..'9' || it in 'a'..'f' || it == ':' || it == '.') }) return null
+    val halves = text.split("::")
+    if (halves.size > 2) return null
+    fun groups(part: String): List<Int>? {
+        if (part.isEmpty()) return emptyList()
+        val out = ArrayList<Int>()
+        val pieces = part.split(':')
+        for ((i, piece) in pieces.withIndex()) {
+            if (piece.contains('.')) {
+                // an IPv4 tail, the last piece only
+                if (i != pieces.lastIndex) return null
+                val v4 = ipv4LiteralBytes(piece) ?: return null
+                out += (v4[0] shl 8) or v4[1]
+                out += (v4[2] shl 8) or v4[3]
+            } else {
+                if (piece.isEmpty() || piece.length > 4) return null
+                out += piece.toInt(16)
+            }
+        }
+        return out
+    }
+    val head = groups(halves[0]) ?: return null
+    val tail = if (halves.size == 2) groups(halves[1]) ?: return null else emptyList()
+    val all = if (halves.size == 2) {
+        val missing = 8 - head.size - tail.size
+        if (missing < 1) return null
+        head + List(missing) { 0 } + tail
+    } else head
+    if (all.size != 8) return null
+    val bytes = IntArray(16)
+    for ((i, g) in all.withIndex()) {
+        bytes[2 * i] = (g shr 8) and 0xFF
+        bytes[2 * i + 1] = g and 0xFF
+    }
+    return bytes
+}
 
 /**
  * Whether [raw] names a port that isn't a TCP port (0, or past 65535): the probe refuses it as
@@ -860,6 +961,42 @@ class KaspadConnection internal constructor(
             throw e
         } catch (e: Exception) {
             false
+        }
+    }
+
+    /**
+     * The coins ("txid:index", lowercase) [transactionId] spends, from this node's mempool copy of it (orphan pool
+     * included): empty when the copy names none; null when the node doesn't hold it or on any failure. For a swap
+     * deposit with no answer (iOS 1c54aa68 `queryMempoolEntryFromConnection` inputs, audit 2026-12-10-6 MO1): the copy
+     * is taken as the node gives it, as iPhone does.
+     */
+    suspend fun mempoolEntryInputs(transactionId: String, timeoutMs: Long = 2000): List<String>? {
+        return try {
+            val response = call(
+                timeoutMs = timeoutMs,
+                build = { id ->
+                    kaspadRequest {
+                        this.id = id
+                        getMempoolEntryRequest = getMempoolEntryRequestMessage {
+                            txId = transactionId
+                            includeOrphanPool = true
+                            filterTransactionPool = false
+                        }
+                    }
+                },
+                extract = { it.getMempoolEntryResponse }
+            )
+            if (response.hasError() && response.error.message.isNotEmpty()) return null
+            if (!response.hasEntry() || !response.entry.hasTransaction()) return null
+            response.entry.transaction.inputsList
+                .filter { it.hasPreviousOutpoint() }
+                .map { "${it.previousOutpoint.transactionId.lowercase()}:${it.previousOutpoint.index.toUInt()}" }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 

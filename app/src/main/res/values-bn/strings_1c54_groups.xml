@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">পৌঁছায়নি</string>
+    <string name="a1c54_groups_change_in_flight">এই গ্রুপের আরেকটি পরিবর্তন এখনো পাঠানো হচ্ছে। সেটি শেষ হলে আবার চেষ্টা করুন।</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d জন সদস্য নতুন ছবিটি পাননি।</string>
+    <string name="a1c54_groups_room_history_failed">এই রুমের ইতিহাস লোড করা যায়নি।</string>
+    <string name="a1c54_groups_one_member">%1$d সদস্য</string>
+    <string name="a1c54_groups_couldnt_remove">সরানো যায়নি</string>
+    <string name="a1c54_groups_resend">আবার পাঠান</string>
+    <string name="a1c54_groups_removing">সরানো হচ্ছে…</string>
+</resources>

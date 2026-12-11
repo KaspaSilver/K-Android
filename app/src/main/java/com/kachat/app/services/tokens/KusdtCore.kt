@@ -131,15 +131,77 @@ class KusdtCore @Inject constructor(
      */
     suspend fun wallet(function: String, request: JsonObject): JsonObject = withContext(Dispatchers.Main.immediate) {
         if (function != "prepare" && function != "execute") throw CoreError.Unavailable("bad call")
-        load()
-        loadWallet()
-        // From the post on, `execute` holds the key: no answer may mean the trade went out anyway,
-        // so it says so and the caller holds the address (iOS `wallet`, audit 2026-11-21 #1).
-        val mayLand = function == "execute"
-        val noAnswer = context.getString(R.string.kp_trestly_pool_code_no_answer)
-        val text = call(kind = "wallet", fn = function, command = null, request = request.toString(), timeoutMs = callTimeoutMs(function), sentMayLand = mayLand)
-            ?: throw (if (mayLand) CoreError.MaybeSent(noAnswer) else CoreError.Unavailable(noAnswer))
-        parseObject(text) ?: throw (if (mayLand) CoreError.MaybeSent(noAnswer) else CoreError.Unavailable(noAnswer))
+        // A trade can run up to four minutes: background time is held for the whole call, so leaving K doesn't end it
+        // as "maybe sent"; ended once, by the call or the system's expiry (iOS 1c54aa68 `MediaPartsBackgroundTask`,
+        // audit 2026-12-10-5 M7)
+        val backgroundTime = if (function == "execute") TradeBackgroundTime.begin(context) else null
+        try {
+            load()
+            loadWallet()
+            // From the post on, `execute` holds the key: no answer may mean the trade went out anyway,
+            // so it says so and the caller holds the address (iOS `wallet`, audit 2026-11-21 #1).
+            val mayLand = function == "execute"
+            val noAnswer = context.getString(R.string.kp_trestly_pool_code_no_answer)
+            val text = call(kind = "wallet", fn = function, command = null, request = request.toString(), timeoutMs = callTimeoutMs(function), sentMayLand = mayLand)
+                ?: throw (if (mayLand) CoreError.MaybeSent(noAnswer) else CoreError.Unavailable(noAnswer))
+            parseObject(text) ?: throw (if (mayLand) CoreError.MaybeSent(noAnswer) else CoreError.Unavailable(noAnswer))
+        } finally {
+            backgroundTime?.end()
+        }
+    }
+
+    /** Quotes whose page call still runs, their 20 s answer given or not: the page can't stop one, so a new quote
+     *  waits for it ([waitForQuotesInPage]) rather than stacking up behind it (iOS 1c54aa68 `quotesInPage`, audit
+     *  2026-12-10-6 R6). Main thread only. */
+    private var quotesInPage = 0
+    private val quoteIdleWaiters = ArrayList<CompletableDeferred<Unit>>()
+
+    /** Returns once no quote's page call is running (each is bounded by its call limit). Main thread. */
+    private suspend fun waitForQuotesInPage() {
+        while (quotesInPage > 0) {
+            val waiter = CompletableDeferred<Unit>()
+            quoteIdleWaiters += waiter
+            waiter.await()
+        }
+    }
+
+    private fun quoteInPageEnded() {
+        quotesInPage = maxOf(0, quotesInPage - 1)
+        if (quotesInPage != 0) return
+        val waiters = quoteIdleWaiters.toList()
+        quoteIdleWaiters.clear()
+        waiters.forEach { it.complete(Unit) }
+    }
+
+    /**
+     * A quote (`prepare` with nothing signed or sent) gets [QUOTE_LIMIT_MS] in all, the page's start included: past
+     * that it says so and can be asked again, rather than spinning for the 90 s a trade's own limits allow. Safe
+     * because a quote moves nothing; the page's late answer is dropped (iOS 1c54aa68 `quote(request:)`). An older
+     * quote that timed out may still run in the page: it is waited out inside this quote's 20 s (audit 2026-12-10-7).
+     */
+    suspend fun quote(request: JsonObject): JsonObject = withContext(Dispatchers.Main.immediate) {
+        val answer = CompletableDeferred<JsonObject>()
+        // its own job: the page call runs on (counted) when this quote's caller has gone
+        main.launch {
+            waitForQuotesInPage()
+            // the 20 s ran out (or the caller left) while waiting: no page call for an answer nobody takes
+            if (answer.isCompleted) return@launch
+            // counted until `wallet("prepare")` returns: the page answering, or its own 90 s limit (R6)
+            quotesInPage += 1
+            try {
+                answer.complete(wallet("prepare", request))
+            } catch (e: Throwable) {
+                answer.completeExceptionally(e)
+            } finally {
+                quoteInPageEnded()
+            }
+        }
+        try {
+            withTimeoutOrNull(QUOTE_LIMIT_MS) { answer.await() }
+                ?: throw CoreError.Unavailable(context.getString(R.string.a1c54b_swap_quote_timeout))
+        } finally {
+            if (!answer.isCompleted) answer.cancel()
+        }
     }
 
     /** Sends one call to the page and waits for its answer, at most [timeoutMs]. Null: no answer.
@@ -689,6 +751,9 @@ class KusdtCore @Inject constructor(
         private const val IDLE_TEARDOWN_MS = 120_000L
         /** A timed-out call that never answers stops holding the page up after this. */
         private const val ORPHANED_CALL_MAX_MS = 10 * 60_000L
+
+        /** A Swap quote's limit, the page's start included (iOS 1c54aa68 `KusdtCore.quoteLimit`). */
+        const val QUOTE_LIMIT_MS = 20_000L
 
         internal fun callTimeoutMs(function: String): Long = when (function) {
             "execute" -> 240_000L

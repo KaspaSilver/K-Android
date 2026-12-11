@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">عيّن قفل شاشة على هذا الهاتف (الإعدادات &gt; الأمان) لتسجيل الدخول بالقفل البيومتري لتسجيل الدخول إلى الحساب، أو أوقفه من إعدادات التطبيق &gt; الأمان.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">لن تنضم إلى هذه المجموعة. يُرسَل ردّك كمعاملة صغيرة مشفّرة.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">تعذّر على الاستثمارات قراءة إدخالاتها المحفوظة، لذا لم يُحفظ تغييرك بعد. افتح قفل هاتفك وحاول مرة أخرى.</string>
+</resources>

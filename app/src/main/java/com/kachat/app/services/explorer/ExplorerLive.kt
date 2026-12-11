@@ -254,7 +254,8 @@ class ExplorerLive @Inject constructor(
     fun daaScore(now: Long): Long {
         val (score, at) = daaAnchor ?: return 0
         val seconds = ((now - at) / 1000.0).coerceIn(0.0, 5.0)
-        return score + (seconds * blocksPerSecond).toLong()
+        // saturating, the rate already clamped (iOS 1c54aa68, audit 2026-12-10-3 L5)
+        return ExplorerDaaRules.addSaturated(score, (seconds * blocksPerSecond).toLong())
     }
 
     /** For confirmations: the virtual chain's blue score, asked for again when it's more than ten
@@ -288,12 +289,14 @@ class ExplorerLive @Inject constructor(
         }
         val now = System.currentTimeMillis()
         val newest = fresh.maxByOrNull { it.header.daaScore }
-        if (newest != null && newest.header.daaScore >= (daaAnchor?.first ?: 0L)) {
+        if (newest != null && newest.header.daaScore >= (daaAnchor?.first ?: 0L) &&
+            ExplorerDaaRules.isPlausibleJump(daaAnchor, newest.header.daaScore, now)
+        ) {
             val score = newest.header.daaScore
             daaAnchor = score to now
             val start = rateStart
             if (start != null && score > start.first && now - start.second >= 10_000) {
-                blocksPerSecond = (score - start.first) / ((now - start.second) / 1000.0)
+                blocksPerSecond = ExplorerDaaRules.clampedRate((score - start.first) / ((now - start.second) / 1000.0))
                 rateStart = score to now
             } else if (start == null) {
                 rateStart = score to now
@@ -346,7 +349,9 @@ class ExplorerLive @Inject constructor(
             val blue = runCatchingNonCancel { ExplorerParsing.long(api.getObject("/info/virtual-chain-blue-score").get("blueScore")) }
             if (started != generation) return
             val score = dag?.let { ExplorerParsing.long(it.get("virtualDaaScore")) }
-            if (score != null && score > (daaAnchor?.first ?: 0L)) {
+            if (score != null && score > (daaAnchor?.first ?: 0L) &&
+                ExplorerDaaRules.isPlausibleJump(daaAnchor, score, System.currentTimeMillis())
+            ) {
                 daaAnchor = score to System.currentTimeMillis()
                 difficulty = ExplorerParsing.double(dag.get("difficulty")) ?: difficulty
             }
@@ -440,5 +445,32 @@ class ExplorerLive @Inject constructor(
         const val KEPT_BLOCKS = 15
         /** At most this many blocks wait for the next flush, the newest (audit 2026-11-25 E2). */
         const val PENDING_CAP = 30
+    }
+}
+
+/** The Explorer's DAA score kept to what a Kaspa network can do (iOS 1c54aa68 `ExplorerLive`, audit 2026-12-10-3 L5). Pure. */
+object ExplorerDaaRules {
+    /** The node's or the API's rate, 1 to 100 blocks a second; not a number is 10. */
+    fun clampedRate(rate: Double): Double = if (!rate.isFinite()) 10.0 else rate.coerceIn(1.0, 100.0)
+
+    /** A DAA score far past the anchor at the fastest rate for the time since is garbage, not a block: refused. */
+    fun isPlausibleJump(anchor: Pair<Long, Long>?, score: Long, nowMs: Long): Boolean {
+        if (anchor == null || score <= anchor.first) return true
+        val elapsed = ((nowMs - anchor.second) / 1000.0).coerceIn(1.0, 365.0 * 24 * 3600)
+        val allowed = (elapsed * 100 * 2).toLong() + 10_000
+        return score - anchor.first <= allowed
+    }
+
+    fun addSaturated(a: Long, b: Long): Long {
+        val sum = a + b
+        return if (b > 0 && sum < a) Long.MAX_VALUE else sum
+    }
+
+    /** Confirmations from the virtual blue score and the accepting block's: saturating, a garbage score never wraps. */
+    fun confirmations(virtualBlueScore: Long, acceptedScore: Long): Int {
+        val depth = if (virtualBlueScore > acceptedScore) virtualBlueScore - acceptedScore else 0L
+        // a negative accepted score can wrap the subtraction itself
+        if (depth < 0 || depth >= Int.MAX_VALUE.toLong()) return Int.MAX_VALUE
+        return depth.toInt() + 1
     }
 }

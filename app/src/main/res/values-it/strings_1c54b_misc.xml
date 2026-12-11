@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Imposta un blocco schermo su questo telefono (Impostazioni &gt; Sicurezza) per accedere con la Biometria per l\'accesso all\'account, oppure disattivala in Impostazioni app &gt; Sicurezza.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">Non entrerai in questo gruppo. La tua risposta parte come una piccola transazione cifrata.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">Investimenti non è riuscito a leggere le voci salvate, quindi la tua modifica non è ancora salvata. Sblocca il telefono e riprova.</string>
+</resources>

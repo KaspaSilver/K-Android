@@ -77,6 +77,17 @@ class KasPriceRepository @Inject constructor(
      * retry when its Retry-After is short; a longer window is recorded in [throttledUntilMillis].
      */
     suspend fun fetch(currency: String): Double? {
+        fetchCoinGecko(currency)?.let { return it }
+        // Gate.io's spot ticker when CoinGecko doesn't answer (its keyless tier 429s bursts), so a throttled CoinGecko
+        // doesn't leave an old price up (iOS 1c54aa68 `getGateSpotPrice`, audit 2026-12-10-5 M8)
+        val gate = com.kachat.app.services.GateSpotPrice.currentPrice(currency) ?: return null
+        val stored = StoredKasPrice(System.currentTimeMillis(), gate.price, gate.change24h)
+        prefs.edit().putString(cacheKey(currency), stored.toJson()).apply()
+        _savedRevision.value += 1
+        return gate.price
+    }
+
+    private suspend fun fetchCoinGecko(currency: String): Double? {
         repeat(2) { attempt ->
             try {
                 val kaspa = coinGeckoApi.getSimplePrice(vsCurrencies = currency).kaspa

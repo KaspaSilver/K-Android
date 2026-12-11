@@ -10,10 +10,8 @@
     <string name="kp55_hub_blurb_contacts">Ваши сохранённые адреса Kaspa.</string>
     <string name="kp55_hub_blurb_portfolio">Следите за монетами и их стоимостью.</string>
     <string name="kp55_hub_blurb_cold_storage">Следите за холодными кошельками и подписывайте за них.</string>
-    <string name="kp55_hub_blurb_usernames">Занимайте, покупайте и продавайте имена .kachat.</string>
     <string name="kp55_hub_blurb_kapost">Посты и ответы в Kaspa.</string>
     <string name="kp55_hub_blurb_kaplay">Шахматы, Змейка и 2048, счёт в блокчейне.</string>
-    <string name="kp55_hub_blurb_websites">Сайты на Kaspa.</string>
     <string name="kp55_hub_blurb_explorer">Блоки, транзакции и адреса в реальном времени.</string>
     <!-- Profile's bell: a room or group @mention of you (iOS d089011f). -->
     <string name="kp55_mentioned_you_in">%1$s упомянул(а) вас в %2$s</string>

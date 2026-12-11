@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">Teslim edilmedi</string>
+    <string name="a1c54_groups_change_in_flight">Bu grupta başka bir değişiklik hâlâ gönderiliyor. Bittiğinde tekrar deneyin.</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d üye yeni fotoğrafı almadı.</string>
+    <string name="a1c54_groups_room_history_failed">Bu odanın geçmişi yüklenemedi.</string>
+    <string name="a1c54_groups_one_member">%1$d üye</string>
+    <string name="a1c54_groups_couldnt_remove">Kaldırılamadı</string>
+    <string name="a1c54_groups_resend">Yeniden Gönder</string>
+    <string name="a1c54_groups_removing">Kaldırılıyor…</string>
+</resources>

@@ -53,7 +53,9 @@ object DebitCardBuyOffer {
 internal enum class BuyOpening { CHOOSER, CRYPTO }
 
 internal fun buyOpening(isTestnet: Boolean): BuyOpening =
-    if (DebitCardBuyOffer.isOffered(isTestnet)) BuyOpening.CHOOSER else BuyOpening.CRYPTO
+    // off mainnet there's no crypto buy (ChangeNOW): the sheet says buying is mainnet only, never straight to the coin
+    // list (iOS 1c54aa68, audit 2026-12-10-5 M2)
+    if (DebitCardBuyOffer.isOffered(isTestnet) || isTestnet) BuyOpening.CHOOSER else BuyOpening.CRYPTO
 
 /**
  * Buy's choices as a half sheet (iOS 5d9bb760 `BuyKaspaSheet`): Buy Kaspa with Crypto (the funding
@@ -287,10 +289,14 @@ fun BuyKaspaFlow(
     if (state.showSheet) {
         BuyKaspaSheet(
             onDismiss = { state.showSheet = false },
-            onBuyWithCrypto = {
-                state.showSheet = false
-                state.swapStart = SwapStart.BUY
-            },
+            // mainnet only: ChangeNOW's payout and refund on testnet would be kaspatest: addresses (iOS 1c54aa68,
+            // audit 2026-12-10-5 M2)
+            onBuyWithCrypto = if (!KaspaNetwork.isTestnet) {
+                {
+                    state.showSheet = false
+                    state.swapStart = SwapStart.BUY
+                }
+            } else null,
             onBuyWithDebitCard = if (DebitCardBuyOffer.isOffered()) {
                 {
                     state.showSheet = false

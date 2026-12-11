@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">Checking sender…</string>
+    <string name="a1c54_chats_sender_not_verified">Sender not verified</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Nextcloud upload failed.</string>
+    <string name="a1c54_chats_retry_upload">Retry Upload</string>
+    <string name="a1c54_chats_send_first_on_chain">Send the first %1$s on chain</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">Couldn\'t prepare this photo.</string>
+</resources>

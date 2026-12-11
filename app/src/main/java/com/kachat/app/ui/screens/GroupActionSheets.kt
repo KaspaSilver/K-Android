@@ -258,7 +258,8 @@ fun GroupActionProgressSheet(progress: GroupActionProgress, onDone: () -> Unit) 
             }
 
             if (progress.isFinished) {
-                if (failed > 0) {
+                // only when the group exists: a creation whose setup failed has no Group Info (iOS 1c54aa68)
+                if (failed > 0 && progress.groupExists) {
                     Text(stringResource(R.string.ga54_some_steps_failed), color = colors.textSecondary, fontSize = 13.sp)
                 }
                 CapsuleButton(stringResource(R.string.done)) {

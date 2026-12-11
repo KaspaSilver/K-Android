@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Gift requests (iOS bf7867f7, 65001a63; audit 2026-12-07). Verbatim from iOS. -->
 <resources>
-    <string name="g65_help_what_you_see">Mỗi yêu cầu đến mục Trò chuyện như một tin nhắn của người đã xin, kèm những gì họ viết. Mỗi yêu cầu được ký bởi địa chỉ nó nêu, nên không ai có thể xin dưới tên người khác. Một dòng trên đó giúp bạn quyết định: Tài khoản mới, tên người dùng của họ, và Đã xin trước đó khi cùng người hoặc cùng điện thoại đã xin trước.</string>
+    <string name="g65_help_what_you_see">Mỗi yêu cầu đến mục Yêu cầu nhắn tin &amp; quà như một tin nhắn của người đã xin, kèm những gì họ viết. Mỗi yêu cầu được ký bởi địa chỉ nó nêu, nên không ai có thể xin dưới tên người khác. Một dòng trên đó giúp bạn quyết định: Tài khoản mới, tên người dùng của họ, và Đã xin trước đó khi cùng người hoặc cùng điện thoại đã xin trước.</string>
     <string name="g65_help_gifting">Chạm Gửi quà trên yêu cầu, chọn gửi từ địa chỉ nào của bạn và bao nhiêu, rồi vuốt lên để gửi. Quà hiện trong cuộc trò chuyện của bạn với họ. Hoặc chạm Bỏ qua: họ không được báo, và bạn vẫn có thể gửi Kaspa cho họ sau.</string>
     <string name="g65_request_couldnt_go">Không gửi được yêu cầu này. Hãy xin lại từ liên kết.</string>
 </resources>

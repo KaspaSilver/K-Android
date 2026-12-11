@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">wss:// kullanın. Şifrelenmemiş bağlantılara yalnızca kendi ağınızda izin verilir.</string>
+    <string name="a1c54_infra_pinned_node">Sabitlenmiş Düğüm</string>
+    <string name="a1c54_infra_not_used">Kullanılmıyor</string>
+    <string name="a1c54_infra_pinned_unusable">K sabitlenmiş %1$s düğümünü kullanamadı, bu yüzden düğümleri kendisi buluyor. Bağlantı Ayarları\'nda yeniden bir düğüm seçin.</string>
+    <string name="a1c54_infra_push_notifications">Anlık bildirimler</string>
+    <string name="a1c54_infra_push_registered">Kayıtlı</string>
+    <string name="a1c54_infra_push_failing">Başarısız</string>
+    <string name="a1c54_infra_push_not_registered">Kayıtlı Değil</string>
+    <string name="a1c54_infra_retry">Tekrar dene</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud artık K\'nin uygulama parolasını kabul etmiyor, bu yüzden Otomatik Eşitleme durdu. Bağlantıyı kesin, ardından yeni bir uygulama parolasıyla yeniden bağlanın.</string>
+    <string name="a1c54_infra_nc_checking">Kontrol ediliyor…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">Yedek kontrol edilemedi: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">Nextcloud sunucunuz herkese açık bağlantılara izin vermiyor, bu yüzden dosya bir sohbette paylaşılamaz. Yöneticisinden bağlantıyla paylaşımı açmasını isteyin.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">Nextcloud depolama alanınız dolu. Orada yer açın ve yeniden deneyin.</string>
+</resources>

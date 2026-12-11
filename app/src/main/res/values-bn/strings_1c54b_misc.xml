@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">অ্যাকাউন্ট লগইনের জন্য বায়োমেট্রিক্স দিয়ে সাইন ইন করতে এই ফোনে একটি স্ক্রিন লক সেট করুন (সেটিংস &gt; নিরাপত্তা), অথবা অ্যাপ সেটিংস &gt; নিরাপত্তা থেকে এটি বন্ধ করুন।</string>
+    <string name="a1c54b_misc_reject_group_invite_note">আপনি এই গ্রুপে যোগ দেবেন না। আপনার উত্তর একটি ছোট এনক্রিপ্টেড লেনদেন হিসেবে যায়।</string>
+    <string name="a1c54b_misc_portfolio_unreadable">পোর্টফোলিও তার সংরক্ষিত এন্ট্রিগুলো পড়তে পারেনি, তাই আপনার পরিবর্তন এখনও সংরক্ষিত হয়নি। ফোন আনলক করে আবার চেষ্টা করুন।</string>
+</resources>

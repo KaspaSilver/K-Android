@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">Aucun nœud Kaspa n\'a répondu. Réessayez dans un instant.</string>
-    <string name="a7db734_find_gift_again">Vous le retrouverez dans Kaspa Hub &gt; Covenants &gt; Cadeaux Kaspa.</string>
+    <string name="a7db734_find_gift_again">Vous le retrouverez dans Portefeuille &gt; Covenants &gt; Cadeaux Kaspa.</string>
     <string name="a7db734_sent_you_kaspa_gift">%1$s vous a envoyé un cadeau Kaspa.</string>
     <string name="a7db734_referral_link">Lien de parrainage</string>
     <string name="a7db734_your_referral_link">Votre lien de parrainage</string>

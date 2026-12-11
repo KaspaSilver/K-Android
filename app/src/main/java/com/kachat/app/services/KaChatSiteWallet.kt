@@ -459,6 +459,12 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
         preConnecting?.join()
     }
 
+    /** K loads another page in place (a Kasshi link tapped while Kasshi was open): a sign-in picked before it
+     *  finishes loading is for that page, as for the first one ([preConnect]'s load budget; iOS 1c54aa68). */
+    fun startingNewPage() {
+        initialLoadDone = false
+    }
+
     /** A page finished loading while connected ([preConnect] ran before it was there, or a link
      *  within the site): `accountsChanged` with the address, so a site that listens can start its
      *  sign-in by itself (iOS b49a021d `pageLoaded`). */

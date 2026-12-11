@@ -287,9 +287,13 @@ fun WelcomeScreen(
         )
         // iOS keeps Create and Import 40 above the safe area: the navigation bar (gesture handle
         // or 3-button bar) is cleared first, then the 40 - a fixed chain, nothing swapped in.
+        // At least the screen tall, its spacers taking what's spare; at the largest text sizes, where even two account
+        // rows don't fit beside Create and Import, the page scrolls so nothing is out of reach (iOS 1c54aa68, audit
+        // 2026-12-10-3 M19).
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(start = 32.dp, end = 32.dp, top = 48.dp, bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -413,30 +417,30 @@ fun WelcomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
-                // iOS: white body text on the accent, the icon plus.circle.fill.
+                // black reads on the accent in Light and Dark (iOS 1c54aa68, audit 2026-12-10-3 L15); the icon plus.circle.fill
                 colors = ButtonDefaults.buttonColors(
                     containerColor = KaspaTeal,
-                    contentColor = Color.White,
+                    contentColor = Color.Black,
                     disabledContainerColor = KaspaTeal,
-                    disabledContentColor = Color.White
+                    disabledContentColor = Color.Black
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isCreatingAccount) {
-                        com.kachat.app.ui.theme.IosActivityIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        com.kachat.app.ui.theme.IosActivityIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                     } else {
                         Icon(
                             imageVector = Icons.Default.AddCircle,
                             contentDescription = null,
-                            tint = Color.White
+                            tint = Color.Black
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.create_new_account),
                         fontSize = 17.sp,
-                        color = Color.White
+                        color = Color.Black
                     )
                 }
             }
@@ -483,18 +487,9 @@ fun WelcomeScreen(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             )
 
-            createAccountError?.let { message ->
-                com.kachat.app.ui.theme.IosAlertDialog(
-                    onDismissRequest = { viewModel.clearCreateAccountError() },
-                    containerColor = LocalAppColors.current.surface,
-                    title = { Text(stringResource(R.string.couldnt_create_account), color = LocalAppColors.current.textPrimary) },
-                    text = { Text(message, color = LocalAppColors.current.textSecondary) },
-                    confirmButton = {
-                        TextButton(onClick = { viewModel.clearCreateAccountError() }) {
-                            Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                )
+            // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+            com.kachat.app.ui.components.PanelNotice(stringResource(R.string.couldnt_create_account), createAccountError) {
+                viewModel.clearCreateAccountError()
             }
         }
         // Which build this phone runs, right where sign-in problems get reported from (iOS
@@ -532,7 +527,8 @@ fun SavedAccountCard(
      *  what carries the contacts to the account's other devices (iOS d23e6f7a). */
     onDelete: () -> Unit,
 ) {
-    var showRenameDialog by remember { mutableStateOf(false) }
+    // Renamed in its row (iOS 1c54aa68, audit 2026-12-10-6 UI4: in place, never a pop-up)
+    var renaming by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var nameInput by remember { mutableStateOf(account.name) }
     var signInErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -543,21 +539,37 @@ fun SavedAccountCard(
     // iOS displayAlias and shortPublicAddress (the first 10 and last 6 characters).
     val displayAlias = account.name.trim().ifEmpty { stringResource(R.string.saved_account) }
     val shortAddress = account.address.let { if (it.length > 16) "${it.take(10)}...${it.takeLast(6)}" else it }
+    val latestOnRename by rememberUpdatedState(onRename)
+    val latestName by rememberUpdatedState(account.name)
+    // Saved once, when the rename ends (Done, return, the keyboard going away); an empty name keeps the old one.
+    val finishRename: () -> Unit = {
+        if (renaming) {
+            renaming = false
+            InlineRenameRules.accountNameToSave(nameInput, latestName)?.let { latestOnRename(it) }
+        }
+    }
+    val renameFocus = androidx.compose.ui.platform.LocalFocusManager.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
+            // at least 64, taller with larger text (iOS 1c54aa68, audit 2026-12-10-3 M19)
+            .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(KaChatSignInCard)
             // an edge, so a white row shows on the pale page in Light (iOS 63daa3ed)
             .border(0.8.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled) {
+            // renamed in place: no sign-in around the field
+            .clickable(enabled = enabled && !renaming) {
                 if (requireBiometricLogin) {
                     context.authenticateWithDeviceCredential(
                         title = context.getString(R.string.unlock_to_sign_in_to, displayAlias),
                         onSuccess = { if (isEnabled) onLogin() },
                         onFailure = { signInErrorMessage = context.getString(R.string.authentication_failed) },
+                        // cancelling is not a failure (iOS 1c54aa68, audit 2026-12-10-3 L14)
+                        onCancel = {},
+                        // no screen lock: a dialog worded for signing in (L14)
+                        screenLockMessage = context.getString(R.string.a1c54b_misc_sign_in_screen_lock_message),
                     )
                 } else {
                     onLogin()
@@ -570,6 +582,30 @@ fun SavedAccountCard(
         SavedAccountAvatar(address = account.address, name = displayAlias, size = 40.dp)
 
         Spacer(modifier = Modifier.width(10.dp))
+
+        if (renaming) {
+            InlineRenameField(
+                placeholder = displayAlias,
+                draft = nameInput,
+                onDraftChange = { nameInput = it },
+                onEnd = finishRename,
+                fontSize = 15.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(R.string.done)) {
+                        renameFocus.clearFocus()
+                        finishRename()
+                    },
+            ) {
+                Icon(Icons.Default.Check, contentDescription = stringResource(R.string.done), tint = KaspaTeal, modifier = Modifier.size(17.dp))
+            }
+            return@Row
+        }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -613,7 +649,7 @@ fun SavedAccountCard(
                                 renameTitle, Icons.Default.Edit, hint = renameHint, showsHint = true,
                             ) {
                                 nameInput = account.name
-                                showRenameDialog = true
+                                renaming = true
                             },
                             com.kachat.app.ui.components.FloatingActionItem(
                                 deleteTitle, Icons.Default.Delete, hint = deleteHint, isDestructive = true, showsHint = true,
@@ -631,62 +667,8 @@ fun SavedAccountCard(
         }
     }
 
-    if (showRenameDialog) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showRenameDialog = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.rename_account), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.enter_a_new_name_for_this_saved), color = LocalAppColors.current.textPrimary)
-                    Spacer(Modifier.height(12.dp))
-                    com.kachat.app.ui.theme.IosTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        singleLine = true,
-                        placeholder = { Text(stringResource(R.string.settings_account_name_placeholder), color = LocalAppColors.current.textSecondary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = LocalAppColors.current.textPrimary,
-                            unfocusedTextColor = LocalAppColors.current.textPrimary,
-                            focusedBorderColor = KaspaTeal,
-                            unfocusedBorderColor = LocalAppColors.current.textSecondary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = nameInput.isNotBlank(),
-                    onClick = {
-                        onRename(nameInput)
-                        showRenameDialog = false
-                    }
-                ) {
-                    Text(stringResource(R.string.save), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
-
-    signInErrorMessage?.let { message ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { signInErrorMessage = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.sign_in_failed), color = LocalAppColors.current.textPrimary) },
-            text = { Text(message, color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { signInErrorMessage = null }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.sign_in_failed), signInErrorMessage) { signInErrorMessage = null }
 
     if (showDeleteConfirm) {
         // The warning Settings' Delete Account shows, without its seed phrase and backup rows: this
@@ -694,6 +676,7 @@ fun SavedAccountCard(
         DeleteAccountSheet(
             confirmSubtitle = stringResource(R.string.deletes_and_its_local_data_from_this, displayAlias, shortAddress),
             notBackedUp = notBackedUp,
+            accountAddress = account.address,
             // Deleting asks the device's lock first (iOS d1844582).
             onConfirm = {
                 context.authenticateWithDeviceCredential(
@@ -963,14 +946,15 @@ internal fun CreateWalletNextButton(title: String, enabled: Boolean, busy: Boole
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (busy) {
-                com.kachat.app.ui.theme.IosActivityIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                com.kachat.app.ui.theme.IosActivityIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            // iOS: white body text on the accent, dimmed along with the button.
+            // black on the accent, dimmed along with the button: it reads in Light and Dark (iOS 1c54aa68, audit
+            // 2026-12-10-3 L15)
             Text(
                 text = title,
                 fontSize = 17.sp,
-                color = if (enabled || busy) Color.White else Color.White.copy(alpha = 0.4f)
+                color = if (enabled || busy) Color.Black else Color.Black.copy(alpha = 0.4f)
             )
         }
     }
@@ -1088,19 +1072,8 @@ fun ImportWalletScreen(
                 val pasteContext = LocalContext.current
                 val pasteHaptic = com.kachat.app.util.rememberHaptics()
                 var pasteError by remember { mutableStateOf<String?>(null) }
-                pasteError?.let { message ->
-                    com.kachat.app.ui.theme.IosAlertDialog(
-                        onDismissRequest = { pasteError = null },
-                        containerColor = LocalAppColors.current.surface,
-                        title = { Text(stringResource(R.string.error), color = LocalAppColors.current.textPrimary) },
-                        text = { Text(message, color = LocalAppColors.current.textSecondary) },
-                        confirmButton = {
-                            TextButton(onClick = { pasteError = null }) {
-                                Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    )
-                }
+                // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+                com.kachat.app.ui.components.PanelNotice(stringResource(R.string.error), pasteError) { pasteError = null }
                 val pasteClipboard = pasteContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 // iOS `.bordered`, small: a filled capsule in the accent's text, not an outline.
                 Button(
@@ -1183,8 +1156,8 @@ fun ImportWalletScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = KaspaTeal, disabledContainerColor = IosGray),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                // white on the accent and on gray alike (iOS `.foregroundColor(.white)`)
-                val contentColor = Color.White
+                // black on the accent, white on the grey (iOS 1c54aa68, audit 2026-12-10-3 L15)
+                val contentColor = if (canImport) Color.Black else Color.White
                 Icon(Icons.Default.ArrowCircleRight, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -1196,19 +1169,11 @@ fun ImportWalletScreen(
         }
     }
 
-    if (importState.status == WalletViewModel.ImportWalletStatus.FAILED) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { viewModel.resetImportWalletState() },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.error), color = LocalAppColors.current.textPrimary) },
-            text = { Text(importState.errorMessage ?: stringResource(R.string.something_went_wrong), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { viewModel.resetImportWalletState() }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelNotice(
+        stringResource(R.string.error),
+        if (importState.status == WalletViewModel.ImportWalletStatus.FAILED) importState.errorMessage ?: stringResource(R.string.something_went_wrong) else null,
+    ) { viewModel.resetImportWalletState() }
 }
 
 /** How far a control in iOS's plain button style fades while it is held. */
@@ -1643,19 +1608,8 @@ fun PassphraseSetupScreen(
     }
 
     val shownError = localError ?: errorMessage
-    if (shownError != null) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { localError = null; onDismissError() },
-            containerColor = colors.surface,
-            title = { Text(stringResource(R.string.seed_phrase_passphrase_label), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
-            text = { Text(shownError, color = colors.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { localError = null; onDismissError() }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
+    // the app's panel, never a system alert, titled Error as on iPhone (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.error), shownError) { localError = null; onDismissError() }
 }
 
 private enum class PassphraseStep { QUESTION, ENTRY, FOUND, EXPLAINER }
@@ -1720,7 +1674,8 @@ private fun PassphraseQuestionStep(
                 onClick = onYes,
                 enabled = !isBusy,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = KaspaTeal, contentColor = Color.White),
+                // black reads on the accent in Light and Dark (iOS 1c54aa68, audit 2026-12-10-3 L15)
+                colors = ButtonDefaults.buttonColors(containerColor = KaspaTeal, contentColor = Color.Black),
                 shape = RoundedCornerShape(14.dp),
             ) { Text(stringResource(R.string.yes), fontWeight = FontWeight.SemiBold, fontSize = 17.sp) }
 
@@ -1865,15 +1820,17 @@ private fun PassphraseEntryStep(
                 enabled = passphrase.isNotEmpty() && !isSearching && !isBusy,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 // iOS: Color.gray while empty, at the half opacity of a disabled plain button.
+                // black on the accent, white on the grey (iOS 1c54aa68, audit 2026-12-10-3 L15)
                 colors = ButtonDefaults.buttonColors(
                     containerColor = KaspaTeal,
-                    contentColor = Color.White,
+                    contentColor = Color.Black,
                     disabledContainerColor = Color(0xFF8E8E93).copy(alpha = 0.5f),
                     disabledContentColor = Color.White.copy(alpha = 0.5f),
                 ),
                 shape = RoundedCornerShape(14.dp),
             ) {
                 if (isBusy) {
+                    // disabled while busy: the grey takes white
                     com.kachat.app.ui.theme.IosActivityIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                 } else if (isSearching && passphrase.isNotEmpty()) {
                     // Import waits for the search to pick the address holding funds.
@@ -1992,15 +1949,17 @@ private fun PassphraseFoundStep(
                 enabled = !isSearching && !isBusy,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 // iOS: Color.gray while searching, at the half opacity of a disabled plain button.
+                // black on the accent, white on the grey (iOS 1c54aa68, audit 2026-12-10-3 L15)
                 colors = ButtonDefaults.buttonColors(
                     containerColor = KaspaTeal,
-                    contentColor = Color.White,
+                    contentColor = Color.Black,
                     disabledContainerColor = Color(0xFF8E8E93).copy(alpha = 0.5f),
                     disabledContentColor = Color.White.copy(alpha = 0.5f),
                 ),
                 shape = RoundedCornerShape(14.dp),
             ) {
                 if (isBusy) {
+                    // disabled while busy: the grey takes white
                     com.kachat.app.ui.theme.IosActivityIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                 } else if (isSearching) {
                     // Import waits for the search to pick the account.

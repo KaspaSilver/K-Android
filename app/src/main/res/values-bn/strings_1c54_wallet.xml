@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_wallet_swap_mainnet_only">অন্য ক্রিপ্টোর সাথে সোয়াপ শুধু মেইননেটে পাওয়া যায়।</string>
+    <string name="a1c54_wallet_price_out_of_date">দামটি পুরোনো।</string>
+    <string name="a1c54_wallet_price_as_of">%1$s পর্যন্ত</string>
+</resources>

@@ -26,8 +26,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +65,12 @@ class SwapService @Inject constructor(
     /** The saved Portfolio ledger, read for [swapKeysInPortfolios] (iOS 5d9bb760). Lazy: only a
      *  swap's details read it. */
     private val database: dagger.Lazy<com.kachat.app.services.database.KaChatDatabase>,
+    /** The REST API Settings names, for what the network says of a deposit or trade with no answer (iOS 1c54aa68
+     *  `transactionOutcome`). Lazy: only those checks read it. */
+    private val settingsRepository: dagger.Lazy<com.kachat.app.repository.AppSettingsRepository>,
+    private val okHttpClient: dagger.Lazy<okhttp3.OkHttpClient>,
+    /** The REST API, for Available when no node answers (iOS `getUtxosByAddressesSourced`'s fallback). Lazy. */
+    private val networkService: dagger.Lazy<NetworkService>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -139,9 +148,17 @@ class SwapService @Inject constructor(
 
     /** A sale's address, picked on the order's From row, by ChangeNOW exchange id: its deposit
      *  screen sends from it (iOS bbb15042 `sellSourceBySwapId`, owner 2026-12-04). A sale paid from
-     *  another wallet has none, and K offers no send for it. In memory: only the deposit screen
-     *  right after the exchange reads it. Cleared on an account switch (audit 2026-11-28 L7). */
-    val sellSourceBySwapId: MutableMap<String, TrestlyTarget> = HashMap()
+     *  another wallet has none, and K offers no send for it. Saved per account, so a deposit can
+     *  still be paid from K after its screen was left, from the swap's details (iOS 1c54aa68, audit
+     *  2026-12-10-4 L5); the next account's in its place on a switch (audit 2026-11-28 L7). */
+    private val saleSources = androidx.compose.runtime.mutableStateMapOf<String, TrestlyTarget>()
+    val sellSourceBySwapId: Map<String, TrestlyTarget> get() = saleSources
+
+    /** A deposit K sent that got no answer, by swap id: recorded as sent (so it's never paid twice at a tap), but
+     *  shown "Not confirmed" until the network or ChangeNOW says it arrived (iOS 1c54aa68 `unconfirmedDeposits`,
+     *  audit 2026-12-10-5 L6, 2026-12-10-6 MO1). Saved per account. */
+    var unconfirmedDeposits by mutableStateOf<Map<String, UnconfirmedDeposit>>(emptyMap())
+        private set
 
     var estimateState by mutableStateOf(EstimateUiState())
         private set
@@ -179,8 +196,16 @@ class SwapService @Inject constructor(
     /** A kUSDT trade approved and on its way to Trestly's pool: Swap covers the order with a
      *  "Sending…" screen until it answers (iOS 9e6d97bf, owner 2026-11-30: a few seconds of
      *  nothing read as a tap that did nothing). Off again for a requote's second approval. */
-    var kusdtExecuting by mutableStateOf(false)
-        private set
+    var kusdtExecuting: Boolean
+        get() = kusdtExecutingState
+        private set(value) {
+            if (value == kusdtExecutingState) return
+            kusdtExecutingState = value
+            // the screen stays on, app-wide, while the trade runs: a lock can end it as "maybe sent" (iOS 1c54aa68
+            // `holdScreenAwake`, audit 2026-12-10-5 M7)
+            com.kachat.app.services.tokens.TradeScreenAwake.hold(value)
+        }
+    private var kusdtExecutingState by mutableStateOf(false)
     /** What that screen says is being traded ("10 kUSDT → 52.3 KAS"), taken at the approval. */
     var kusdtExecutingSummary = ""
         private set
@@ -223,6 +248,8 @@ class SwapService @Inject constructor(
         account = currentAccount()
         history = loadHistory(account)
         savedIds = history.map { it.id }
+        restoreSaleSources()
+        unconfirmedDeposits = loadUnconfirmedDeposits(account)
         refreshToAddress()
         scope.launch {
             walletManager.activeAddressFlow
@@ -241,9 +268,11 @@ class SwapService @Inject constructor(
         val now = currentAccount()
         if (now == account) return
         account = now
-        sellSourceBySwapId.clear()
         history = loadHistory(now)
         savedIds = history.map { it.id }
+        // the new account's saved sale sources and unanswered deposits (iOS 1c54aa68)
+        restoreSaleSources()
+        unconfirmedDeposits = loadUnconfirmedDeposits(now)
         estimateJob?.cancel()
         kusdtFrom = null
         kusdtFromPickedByPerson = false
@@ -312,7 +341,9 @@ class SwapService @Inject constructor(
     val kusdtFromUnits: Long
         get() {
             val address = kusdtTarget?.address?.lowercase() ?: return 0
-            return tokenWallet.holdings(WalletToken.KUSDT).filter { it.address.lowercase() == address }.sumOf { it.units }
+            // never wrapping on a server's amounts (iOS 1c54aa68, audit 2026-12-10 L7)
+            return tokenWallet.holdings(WalletToken.KUSDT).filter { it.address.lowercase() == address }
+                .fold(0L) { total, holding -> com.kachat.app.util.UtxoMath.addingSaturated(total, holding.units) }
         }
 
     /** The most "You Send" can be on a kUSDT swap: the address's kUSDT on a sell, its KAS less what
@@ -324,6 +355,8 @@ class SwapService @Inject constructor(
                 val kas = kusdtFromKasSompi ?: return null
                 return if (kas > kasKeptForBuy) kas - kasKeptForBuy else 0
             }
+            // unknown holdings are no Max at all, never 0 (iOS 1c54aa68, audit 2026-12-10-5 L6)
+            if (!tokenWallet.holdingsKnown) return null
             return kusdtFromUnits
         }
 
@@ -416,9 +449,19 @@ class SwapService @Inject constructor(
             if (walletService.balanceKnown.value) kusdtFromKasSompi = walletService.balance.value
         }
         balanceJob = scope.launch {
-            val utxos = withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddress(address) } ?: return@launch
+            // up to three nodes, then the REST API, whose empty answer isn't 0 (iOS `getUtxosByAddressesSourced`, audit
+            // 2026-12-08-5 L28)
+            val utxos = withContext(Dispatchers.IO) {
+                nodePoolManager.getUtxosByAddressesFromNodes(listOf(address)) ?: try {
+                    networkService.get().kaspaRestApi.value?.coldUtxosOfAddress(address)?.takeIf { it.isNotEmpty() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+            } ?: return@launch
             if (kusdtTarget?.address != address) return@launch
-            kusdtFromKasSompi = utxos.sumOf { it.utxoEntry.amount }
+            kusdtFromKasSompi = com.kachat.app.util.UtxoMath.saturatedTotal(utxos.map { it.utxoEntry.amount })
             kusdtBalanceReads++
         }
     }
@@ -639,18 +682,77 @@ class SwapService @Inject constructor(
                     AmountSide.GET -> amountText = formatQuotedAmount(response.fromAmount)
                 }
                 estimateState = EstimateUiState(EstimateStatus.SUCCESS, response.fromAmount, response.toAmount)
+                estimateAtMs = System.currentTimeMillis()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 estimateState = EstimateUiState(status = EstimateStatus.FAILED, errorMessage = changeNowMessage(e, from))
+                // asked again by itself only for a passing failure, less often each time (iOS 1c54aa68, audit
+                // 2026-12-10-6 R7)
+                val key = "${from.ticker}|${from.network}|${to.ticker}|${to.network}|$side|$amountStr"
+                failedQuoteAttempts = if (failedQuoteKey == key) failedQuoteAttempts + 1 else 1
+                failedQuoteKey = key
+                failedQuoteAtMs = System.currentTimeMillis()
+                failedQuoteRetries = SwapOutcomes.isPassingQuoteError(e)
             }
         }
+    }
+
+    /** When the shown ChangeNOW quote was answered (iOS 1c54aa68 `estimateAt`, audit 2026-12-10-5 M11). */
+    private var estimateAtMs: Long? = null
+    /** The last failed ChangeNOW quote: whether it may be asked again by itself, when, and how many times in a row
+     *  for the same request (iOS 1c54aa68, audit 2026-12-10-6 R7). */
+    private var failedQuoteRetries = false
+    private var failedQuoteAtMs: Long? = null
+    private var failedQuoteAttempts = 0
+    private var failedQuoteKey: String? = null
+
+    /** Retry on a failed quote: asks again for what's typed (iOS 1c54aa68 `retryQuote`, audit 2026-12-10-5 M11). */
+    fun retryQuote() {
+        if (createSwapState.status == CreateSwapStatus.CREATING || kusdtExecuting || kusdtApproval != null) return
+        rescheduleEstimate()
+    }
+
+    /**
+     * A ChangeNOW quote older than a minute (or one that failed) is asked again while the order shows: on coming
+     * back to K and about every minute, so a rate never sits there old (iOS 1c54aa68 `refreshQuoteIfStale`, audit
+     * 2026-12-10-5 M11). Not while an exchange is being made or once one was made, never while K isn't active
+     * ([appActive]), and a failed one only when it may pass, backing off (audit 2026-12-10-6 R7).
+     */
+    fun refreshQuoteIfStale(appActive: Boolean = true) {
+        val status = when (estimateState.status) {
+            EstimateStatus.IDLE -> SwapOutcomes.QuoteStatus.IDLE
+            EstimateStatus.LOADING -> SwapOutcomes.QuoteStatus.LOADING
+            EstimateStatus.SUCCESS -> SwapOutcomes.QuoteStatus.SUCCESS
+            EstimateStatus.FAILED -> SwapOutcomes.QuoteStatus.FAILED
+        }
+        if (!SwapOutcomes.quoteNeedsRefresh(
+                isKusdt = isKusdt,
+                creating = createSwapState.status == CreateSwapStatus.CREATING,
+                created = createSwapState.status == CreateSwapStatus.SUCCESS,
+                appActive = appActive,
+                status = status,
+                answeredAtMs = estimateAtMs,
+                failedRetries = failedQuoteRetries,
+                failedAtMs = failedQuoteAtMs,
+                failedAttempts = failedQuoteAttempts,
+                nowMs = System.currentTimeMillis(),
+            )
+        ) return
+        rescheduleEstimate()
     }
 
     /** ChangeNOW's refusal of too small an amount as a sentence with its minimum ("Send at least
      *  8.59 KAS."), not its raw answer; anything else as it is (iOS bbb15042 `changeNowMessage`). */
     private fun changeNowMessage(error: Exception, from: SwapCoin): String? {
-        val least = (error as? ChangeNowError.Http)?.let { depositMinimum(it.body) } ?: return error.message
+        // anything else in the app's own words (iOS `UserFacingError.message`): ChangeNOW's errors are translated
+        // sentences (iOS 1c54aa68, audit 2026-12-10-5 M11), a network failure never its raw text
+        val least = (error as? ChangeNowError.Http)?.let { depositMinimum(it.body) }
+            ?: return if (error is java.io.IOException || error is com.google.gson.JsonParseException || error is IllegalStateException) {
+                com.kachat.app.util.UserFacingError.message(error, context.getString(R.string.a1c54b_swap_cn_generic))
+            } else {
+                error.message
+            }
         val amount = com.kachat.app.ui.screens.KaspaAmountGrouping.grouped(formatQuotedAmount(least))
         return context.getString(R.string.swapbb_send_at_least, "$amount ${if (from == SwapCoin.KAS) "KAS" else from.displayName}")
     }
@@ -676,7 +778,16 @@ class SwapService @Inject constructor(
             delay(ESTIMATE_DEBOUNCE_MS)
             estimateState = EstimateUiState(status = EstimateStatus.LOADING)
             try {
-                val prepared = trestlyTrade.prepare("kusdt_swap", swapParams(buying, amountIn, 0L), target)
+                // One quote in Trestly's page at a time: a call for an older amount (which the page can't stop) is
+                // waited out and its answer dropped, never stacked up under typing (iOS 1c54aa68 `takeKusdtQuoteSlot`,
+                // audit 2026-12-10-5 L6). An older quote that timed out at 20 s may still run in the page:
+                // [com.kachat.app.services.tokens.KusdtCore.quote] waits it out inside the new quote's own 20 s.
+                val prepared = kusdtQuoteSlot.withLock {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        runCatching { trestlyTrade.prepare("kusdt_swap", swapParams(buying, amountIn, 0L), target, quote = true) }
+                    }
+                }.getOrThrow()
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 val quote = TrestlyApproval.number(prepared.get("quote"))
                 if (quote == null || quote <= 0) {
                     throw TrestlyProvider.ProviderError(TrestlyProvider.Code.FAILED, context.getString(R.string.swap_pool_gives_nothing))
@@ -703,6 +814,9 @@ class SwapService @Inject constructor(
             }
         }
     }
+
+    /** The kUSDT quote running in Trestly's page; the next waits for it (iOS 1c54aa68 `kusdtQuoteRunning`). */
+    private val kusdtQuoteSlot = kotlinx.coroutines.sync.Mutex()
 
     private fun swapParams(buying: Boolean, amountIn: Long, minOut: Long) = JsonObject().apply {
         addProperty("side", if (buying) "buy" else "sell")
@@ -761,6 +875,12 @@ class SwapService @Inject constructor(
     fun executeSwap() {
         if (isKusdt) {
             executeKusdtSwap()
+            return
+        }
+        // ChangeNOW only on mainnet (iOS 1c54aa68, audit 2026-12-10-5 M2): on testnet its payout or refund would be a
+        // kaspatest: address, and real coins could be paid in. No exchange is made.
+        if (com.kachat.app.util.KaspaNetwork.isTestnet) {
+            createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.a1c54_wallet_swap_mainnet_only))
             return
         }
         // The exchange is always made from the send amount: typed, or the reverse quote's answer.
@@ -899,6 +1019,16 @@ class SwapService @Inject constructor(
                 return@launch
             }
 
+            // Every Kaspa address ChangeNOW gets is a mainnet kaspa: one (iOS 1c54aa68, audit 2026-12-10-5 M2): a
+            // kaspatest: payout or refund is refused, and no exchange is made.
+            if (!changeNowKaspaAddressesAllowed(payoutAddress, payoutIsKaspa = to == SwapCoin.KAS, refund = refund)) {
+                if (changeNowSession == session) {
+                    changeNowSession = null
+                    createSwapState = CreateSwapUiState(CreateSwapStatus.FAILED, errorMessage = context.getString(R.string.a1c54_wallet_swap_mainnet_only))
+                }
+                return@launch
+            }
+
             try {
                 val response = ChangeNowApiClient.createTransaction(
                     from.ticker, from.network, to.ticker, to.network, amountStr, payoutAddress, extraId,
@@ -977,7 +1107,7 @@ class SwapService @Inject constructor(
                 saveHistory()
                 // a sale: its Kaspa goes from the address it was asked from (iOS 46bde0ad, audit
                 // 2026-12-01-2 L8)
-                if (saleSource != null) sellSourceBySwapId[transaction.id] = saleSource
+                if (saleSource != null) noteSaleSource(transaction.id, saleSource)
                 // Swap closed (or a newer swap started) while ChangeNOW answered: the exchange is in
                 // Buy/Sell History, where its deposit can still be paid, and the screen now open
                 // keeps its own amounts, picked address and state (iOS 46bde0ad, audit 2026-12-01-3 W1)
@@ -1028,6 +1158,8 @@ class SwapService @Inject constructor(
         kusdtExecutingSummary = if (receiveAmountText.isEmpty()) paying
         else "$paying → $receiveAmountText ${if (buying) "kUSDT" else "KAS"}"
         val summary = kusdtExecutingSummary
+        // what the notice of its background time says
+        com.kachat.app.services.tokens.TradeBackgroundTime.summary = summary
         val startedOn = account
         // this trade's session: Swap closing, an account switch or a newer trade ends it (M4)
         val session = java.util.UUID.randomUUID().toString()
@@ -1106,19 +1238,26 @@ class SwapService @Inject constructor(
         txid: String, bought: Boolean, amountIn: Long, amountOut: Long, address: String, confirmed: Boolean,
         /** The account signed in when the trade started ([TrestlyTrade.Done.account]). */
         forAccount: String? = null,
+        /** The coins it spent ("txid:index"), so a trade still "Sending" is only marked failed once a node lists
+         *  them all unspent (iOS 1c54aa68, audit 2026-12-10-6 MO1). */
+        spent: List<String> = emptyList(),
     ) {
         val owner = (forAccount ?: account)?.lowercase() ?: return
         val swap = kusdtSwapTransaction(txid, bought, amountIn, amountOut, address, confirmed, System.currentTimeMillis())
         // Accounts switched while the trade ran: it goes into the history of the account that made
         // it, never the one now signed in (iOS d88891ea, audit 2026-11-27 L3).
         if (owner != account) {
-            if (loadHistory(owner).any { it.id == txid }) return
+            val stored = loadHistory(owner)
+            if (stored.any { it.id == txid }) return
             appendToStoredHistory(swap, owner)
+            // its coins, so "failed" is only ever proven (iOS 1c54aa68, audit 2026-12-10-6 MO1)
+            if (!confirmed) noteTrestlyInputs(spent, txid, owner, listOf(swap) + stored)
             return
         }
         if (history.any { it.id == txid }) return
         history = listOf(swap) + history
         saveHistory()
+        if (!confirmed) noteTrestlyInputs(spent, txid, owner, history)
     }
 
     /** K sent the deposit for this swap ("Send KAS from K"): kept on the swap, so the deposit
@@ -1128,13 +1267,204 @@ class SwapService @Inject constructor(
         if (history.none { it.id == swapId }) return
         history = history.map { if (it.id == swapId) it.copy(kasSendTxId = txId) else it }
         saveHistory()
+        if (unconfirmedDeposits.containsKey(swapId)) {
+            unconfirmedDeposits = unconfirmedDeposits - swapId
+            saveUnconfirmedDeposits()
+        }
+    }
+
+    // Deposits whose outcome is unknown (iOS 1c54aa68, audit 2026-12-10-5 L6, 2026-12-10-6 MO1)
+
+    /** A deposit K sent that got no answer. [spent]: the coins it spent ("txid:index"), read from a node's mempool
+     *  copy of it, and [address] the address they're on. Null (a copy never seen): the send is never offered again
+     *  by itself. */
+    data class UnconfirmedDeposit(
+        val txId: String,
+        val sentAtMs: Long,
+        val spent: List<String>? = null,
+        val address: String? = null,
+    )
+
+    /** A deposit's send that got no answer (iOS 1c54aa68 `recordDepositOutcomeUnknown`): recorded as sent, so it's
+     *  never paid twice at a tap, and shown "Not confirmed" until the network or ChangeNOW says it arrived. */
+    fun recordDepositOutcomeUnknown(swapId: String, txId: String) {
+        if (history.none { it.id == swapId }) return
+        history = history.map { if (it.id == swapId) it.copy(kasSendTxId = txId) else it }
+        saveHistory()
+        unconfirmedDeposits = unconfirmedDeposits + (swapId to UnconfirmedDeposit(txId, System.currentTimeMillis(), address = saleSources[swapId]?.address))
+        saveUnconfirmedDeposits()
+        // its inputs, while a node still holds it (audit 2026-12-10-6 MO1)
+        scope.launch { captureDepositInputs(swapId) }
+    }
+
+    /** Reads the deposit's inputs from a node's mempool copy, once, while one still holds it. */
+    private suspend fun captureDepositInputs(swapId: String) {
+        val entry = unconfirmedDeposits[swapId]?.takeIf { it.spent == null } ?: return
+        val startedOn = account ?: return
+        val inputs = try {
+            withContext(Dispatchers.IO) { nodePoolManager.mempoolEntryInputs(entry.txId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (inputs.isNullOrEmpty()) return
+        val current = unconfirmedDeposits[swapId]
+        if (account != startedOn || current == null || current.txId != entry.txId || current.spent != null) return
+        unconfirmedDeposits = unconfirmedDeposits + (swapId to current.copy(spent = inputs))
+        saveUnconfirmedDeposits()
+    }
+
+    /**
+     * Checks a "Not confirmed" deposit, from the deposit screen's status loop (iOS 1c54aa68
+     * `checkUnconfirmedDeposit`): accepted (or seen by ChangeNOW) clears the mark; known not accepted after the
+     * grace period, with every coin it spent still unspent on a node, offers the send again. Anything unknown
+     * changes nothing.
+     */
+    suspend fun checkUnconfirmedDeposit(swapId: String) {
+        val first = unconfirmedDeposits[swapId] ?: return
+        val startedOn = account ?: return
+        val swap = history.firstOrNull { it.id == swapId }
+        if (swap != null && !SwapOutcomes.waitsForDeposit(swap.status)) {
+            clearUnconfirmedDeposit(swapId, first.txId, startedOn)
+            return
+        }
+        if (first.spent == null) captureDepositInputs(swapId)
+        val entry = unconfirmedDeposits[swapId]
+        if (account != startedOn || entry == null || entry.txId != first.txId) return
+        val outcome = provenOutcome(entry.txId, entry.spent, entry.address)
+        if (account != startedOn || unconfirmedDeposits[swapId] != entry) return
+        when (SwapOutcomes.depositAction(outcome, entry.sentAtMs, System.currentTimeMillis())) {
+            SwapOutcomes.DepositAction.CLEAR -> clearUnconfirmedDeposit(swapId, entry.txId, startedOn)
+            SwapOutcomes.DepositAction.OFFER_AGAIN -> {
+                // known not to have landed (its coins are all still there): the send is offered again
+                val before = history.firstOrNull { it.id == swapId }
+                if (before != null) {
+                    val after = SwapOutcomes.depositOfferedAgain(before, entry.txId)
+                    if (after != before) {
+                        history = history.map { if (it.id == swapId) after else it }
+                        saveHistory()
+                    }
+                }
+                unconfirmedDeposits = unconfirmedDeposits - swapId
+                saveUnconfirmedDeposits()
+            }
+            SwapOutcomes.DepositAction.WAIT -> Unit
+        }
+    }
+
+    private fun clearUnconfirmedDeposit(swapId: String, txId: String, startedOn: String) {
+        if (account != startedOn || unconfirmedDeposits[swapId]?.txId != txId) return
+        unconfirmedDeposits = unconfirmedDeposits - swapId
+        saveUnconfirmedDeposits()
+    }
+
+    /** What the network says of [txId] (iOS 1c54aa68 `transactionOutcome`): the REST API Settings names, then a
+     *  node's mempool. */
+    private suspend fun transactionOutcome(txId: String): SwapOutcomes.TransactionOutcome {
+        var status: Int? = null
+        var readable = false
+        var accepted = false
+        try {
+            val base = settingsRepository.get().kaspaRestUrl.first().trim().removeSuffix("/")
+            val url = "$base/transactions/$txId?inputs=false&outputs=false&resolve_previous_outpoints=no"
+            withContext(Dispatchers.IO) {
+                okHttpClient.get().newCall(okhttp3.Request.Builder().url(url).build()).execute().use { response ->
+                    status = response.code
+                    if (response.code == 200) {
+                        val body = response.body?.let { b -> if (b.contentLength() > 1_000_000L) null else b.string() }
+                        val json = body?.let { runCatching { com.google.gson.JsonParser.parseString(it) }.getOrNull() }
+                        if (json != null && json.isJsonObject) {
+                            readable = true
+                            val flag = json.asJsonObject.get("is_accepted")
+                            accepted = flag != null && flag.isJsonPrimitive && flag.asJsonPrimitive.isBoolean && flag.asBoolean
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return SwapOutcomes.TransactionOutcome.UNKNOWN
+        }
+        return SwapOutcomes.transactionOutcome(status, readable, accepted) {
+            try {
+                withContext(Dispatchers.IO) { nodePoolManager.isInMempool(txId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    /** [transactionOutcome], where "not accepted" also needs a node to list every coin it spent as still unspent
+     *  (iOS 1c54aa68 `provenOutcome`, audit 2026-12-10-6 MO1). */
+    private suspend fun provenOutcome(txId: String, spent: List<String>?, address: String?): SwapOutcomes.TransactionOutcome =
+        SwapOutcomes.proven(transactionOutcome(txId), spent, address) { outpoints, at ->
+            // a node's list only, up to three nodes asked, never REST (iOS `nodeListsUnspent` on `getUtxosByAddressesSourced`)
+            val listed = try {
+                withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddressesFromNodes(listOf(at)) }
+                    ?.mapTo(HashSet()) { "${it.outpoint.transactionId.lowercase()}:${it.outpoint.index.toUInt()}" }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            SwapOutcomes.listsEvery(outpoints, listed)
+        }
+
+    // kUSDT trades still "Sending" (iOS 1c54aa68, audit 2026-12-10-6 MO1)
+
+    /** Notes a "Sending" trade's inputs for [owner], keeping only trades still "Sending" there. */
+    private fun noteTrestlyInputs(spent: List<String>, txid: String, owner: String, history: List<SwapTransaction>) {
+        storeTrestlyInputs(SwapOutcomes.trestlyInputsKept(loadTrestlyInputs(owner), history, txid, spent), owner)
+    }
+
+    /** A kUSDT trade's outcome, "not accepted" only when proven by its coins. */
+    private suspend fun trestlyOutcome(swap: SwapTransaction): SwapOutcomes.TransactionOutcome {
+        val owner = account ?: return SwapOutcomes.TransactionOutcome.UNKNOWN
+        return provenOutcome(swap.id, loadTrestlyInputs(owner)[swap.id], swap.payinAddress)
+    }
+
+    /**
+     * A kUSDT swap still "Sending" an hour on whose transaction the network doesn't have: marked failed, never
+     * "Sending" forever (iOS 1c54aa68 `checkStuckTrestlySwaps`, audit 2026-12-10-5 L6), but only once a node still
+     * lists every coin it spent; a trade with no coins noted stays "Sending" (audit 2026-12-10-6 MO1). Run when
+     * Buy/Sell History shows.
+     */
+    suspend fun checkStuckTrestlySwaps() {
+        val startedOn = account ?: return
+        val now = System.currentTimeMillis()
+        val stuck = history.filter { SwapOutcomes.isStuckTrestly(it, now) }.take(SwapOutcomes.STUCK_CHECK_LIMIT)
+        for (swap in stuck) {
+            val outcome = trestlyOutcome(swap)
+            if (account != startedOn) return
+            val current = history.firstOrNull { it.id == swap.id } ?: continue
+            if (current.status.lowercase() != "sending") continue
+            val status = SwapOutcomes.stuckStatus(outcome) ?: continue
+            history = history.map { if (it.id == swap.id) it.copy(status = status) else it }
+            saveHistory()
+        }
     }
 
     /** For the detail page's Refresh: the fresh status on success (history updated either way).
      *  A kUSDT swap asks the network whether its transaction was accepted. */
     suspend fun refreshSwapStatusNow(id: String): String? {
         history.firstOrNull { it.id == id }?.takeIf { it.isTrestly }?.let { swap ->
-            if (!namesRegistry.get().isAccepted(id)) return swap.status
+            if (!namesRegistry.get().isAccepted(id)) {
+                // an hour on and the network doesn't have it, its coins all still there: not sent (iOS 1c54aa68,
+                // audit 2026-12-10-5 L6, 2026-12-10-6 MO1)
+                if (SwapOutcomes.isStuckTrestly(swap, System.currentTimeMillis()) &&
+                    trestlyOutcome(swap) == SwapOutcomes.TransactionOutcome.NOT_ACCEPTED &&
+                    history.firstOrNull { it.id == id }?.status?.lowercase() == "sending"
+                ) {
+                    history = history.map { if (it.id == id) it.copy(status = "failed") else it }
+                    saveHistory()
+                    return "failed"
+                }
+                return history.firstOrNull { it.id == id }?.status ?: swap.status
+            }
             if (history.any { it.id == id }) {
                 history = history.map { if (it.id == id) it.copy(status = "finished") else it }
                 saveHistory()
@@ -1234,6 +1564,51 @@ class SwapService @Inject constructor(
         if (ids == savedIds) return
         savedIds = ids
         noteHistoryChanged()
+    }
+
+    // Sale sources, deposits with no answer and "Sending" trades' coins, saved per account (iOS 1c54aa68)
+
+    /** A sale's From address for [swapId], saved under the open account (iOS `sellSourceBySwapId.didSet`). */
+    private fun noteSaleSource(swapId: String, target: TrestlyTarget) {
+        saleSources[swapId] = target
+        val owner = account ?: return
+        val ids = history.mapTo(HashSet()) { it.id }
+        val text = encodeSaleSources(saleSources.filterKeys { it in ids })
+        if (text == null) prefs.edit().remove(saleSourcesKey(owner)).apply() else prefs.edit().putString(saleSourcesKey(owner), text).apply()
+    }
+
+    /** The open account's saved sale sources, only for swaps still in its history (iOS `restoreSaleSources`). */
+    private fun restoreSaleSources() {
+        saleSources.clear()
+        val owner = account ?: return
+        val ids = history.mapTo(HashSet()) { it.id }
+        decodeSaleSources(runCatching { prefs.getString(saleSourcesKey(owner), null) }.getOrNull())
+            .filterKeys { it in ids }
+            .forEach { (id, target) -> saleSources[id] = target }
+    }
+
+    private fun loadUnconfirmedDeposits(account: String?): Map<String, UnconfirmedDeposit> {
+        account ?: return emptyMap()
+        return decodeUnconfirmedDeposits(runCatching { prefs.getString(unconfirmedDepositsKey(account), null) }.getOrNull())
+    }
+
+    /** Saved under the open account, only for swaps in its history (iOS `saveUnconfirmedDeposits`). */
+    private fun saveUnconfirmedDeposits() {
+        val owner = account ?: return
+        val ids = history.mapTo(HashSet()) { it.id }
+        val kept = unconfirmedDeposits.filterKeys { it in ids }
+        val text = encodeUnconfirmedDeposits(kept)
+        if (text == null) prefs.edit().remove(unconfirmedDepositsKey(owner)).apply()
+        else prefs.edit().putString(unconfirmedDepositsKey(owner), text).apply()
+    }
+
+    private fun loadTrestlyInputs(account: String): Map<String, List<String>> =
+        decodeTrestlyInputs(runCatching { prefs.getString(trestlyInputsKey(account), null) }.getOrNull())
+
+    private fun storeTrestlyInputs(inputs: Map<String, List<String>>, account: String) {
+        val text = encodeTrestlyInputs(inputs)
+        if (text == null) prefs.edit().remove(trestlyInputsKey(account)).apply()
+        else prefs.edit().putString(trestlyInputsKey(account), text).apply()
     }
 
     /** An exchange made for an account that is no longer the open one: into its stored list. */
@@ -1456,6 +1831,24 @@ class SwapService @Inject constructor(
         /** A ChangeNOW status after which nothing more happens (iOS d88891ea `isEndStatus`). */
         fun isEndStatus(status: String): Boolean = status.lowercase() in END_STATUSES
 
+        /** ChangeNOW is mainnet only (iOS 1c54aa68 `changeNowKaspaAddressesAllowed`, audit 2026-12-10-5 M2): a Kaspa payout
+         *  and any refund must be a valid mainnet `kaspa:` address, on a mainnet app. */
+        fun changeNowKaspaAddressesAllowed(
+            payout: String,
+            payoutIsKaspa: Boolean,
+            refund: String?,
+            isTestnet: Boolean = com.kachat.app.util.KaspaNetwork.isTestnet,
+        ): Boolean {
+            if (isTestnet) return false
+            fun isMainnetKaspa(address: String): Boolean {
+                val trimmed = address.trim().lowercase()
+                return trimmed.startsWith("kaspa:") && com.kachat.app.util.KaspaAddress.isValid(trimmed)
+            }
+            if (payoutIsKaspa && !isMainnetKaspa(payout)) return false
+            if (refund != null && !isMainnetKaspa(refund)) return false
+            return true
+        }
+
         private val END_STATUSES = setOf("finished", "failed", "refunded", "expired")
 
         /** What's typed ([typedSompi]) is more than the From address can send: more than its Max,
@@ -1537,8 +1930,16 @@ class SwapService @Inject constructor(
 
         /** An account's list saved, with its count (iOS 46bde0ad `storeHistory`). */
         private fun storeHistory(prefs: android.content.SharedPreferences, list: List<SwapTransaction>, account: String) {
+            // never over what this build couldn't read (iOS 1c54aa68 `SavedList`, audit 2026-12-10-3 M1): unreadable
+            // swaps are written back as they were, and a saved text that isn't a list is copied aside first
+            val stored = runCatching { prefs.getString(historyKey(account), null) }.getOrNull()
+            val read = SwapTransaction.readList(stored)
+            if (read.notAList && stored != null) {
+                val aside = com.kachat.app.util.SavedJsonList.asideKey(historyKey(account))
+                if (!prefs.contains(aside)) prefs.edit().putString(aside, stored).apply()
+            }
             prefs.edit()
-                .putString(historyKey(account), SwapTransaction.listToJson(list))
+                .putString(historyKey(account), com.kachat.app.util.SavedJsonList.keeping(SwapTransaction.listToJson(list), read.unreadable))
                 .putInt(historyCountKey(account), list.size)
                 .apply()
         }
@@ -1620,9 +2021,104 @@ class SwapService @Inject constructor(
             val account = walletAddress.lowercase()
             val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             editor.remove(historyKey(account))
+            editor.remove(com.kachat.app.util.SavedJsonList.asideKey(historyKey(account)))
             editor.remove(historyCountKey(account))
+            // its sale sources, deposits with no answer and trades' coins (iOS 1c54aa68)
+            editor.remove(saleSourcesKey(account))
+            editor.remove(unconfirmedDepositsKey(account))
+            editor.remove(trestlyInputsKey(account))
             for (version in 1..AGREEMENTS_VERSION) editor.remove(agreementsStorageKey(version, account))
             editor.apply()
+        }
+
+        // Saved per account (iOS 1c54aa68's keys)
+
+        fun saleSourcesKey(account: String): String = "kachat_swap_sale_sources_$account"
+        fun unconfirmedDepositsKey(account: String): String = "kachat_swap_unconfirmed_deposits_$account"
+        fun trestlyInputsKey(account: String): String = "kachat_swap_trestly_inputs_$account"
+
+        private fun JsonObject.stringAt(key: String): String? =
+            get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+        private fun parseObject(text: String?): JsonObject? = text?.let {
+            runCatching { com.google.gson.JsonParser.parseString(it) }.getOrNull()?.takeIf { e -> e.isJsonObject }?.asJsonObject
+        }
+
+        /** Sale sources by swap id as saved (label, address, spending index); null when there are none. */
+        internal fun encodeSaleSources(sources: Map<String, TrestlyTarget>): String? {
+            if (sources.isEmpty()) return null
+            val json = JsonObject()
+            for ((id, target) in sources) json.add(id, JsonObject().apply {
+                addProperty("label", target.label)
+                addProperty("address", target.address)
+                target.spendingIndex?.let { addProperty("spendingIndex", it) }
+            })
+            return json.toString()
+        }
+
+        internal fun decodeSaleSources(text: String?): Map<String, TrestlyTarget> {
+            val json = parseObject(text) ?: return emptyMap()
+            val out = HashMap<String, TrestlyTarget>()
+            for ((id, value) in json.entrySet()) {
+                val o = value.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                val label = o.stringAt("label") ?: continue
+                val address = o.stringAt("address")?.takeIf { it.isNotEmpty() } ?: continue
+                val index = o.get("spendingIndex")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                    ?.let { runCatching { it.asBigDecimal.intValueExact() }.getOrNull() }
+                out[id] = TrestlyTarget(label, address, index)
+            }
+            return out
+        }
+
+        /** Deposits with no answer by swap id as saved; null when there are none. */
+        internal fun encodeUnconfirmedDeposits(deposits: Map<String, UnconfirmedDeposit>): String? {
+            if (deposits.isEmpty()) return null
+            val json = JsonObject()
+            for ((id, d) in deposits) json.add(id, JsonObject().apply {
+                addProperty("txId", d.txId)
+                addProperty("sentAt", d.sentAtMs)
+                d.spent?.let { spent -> add("spent", com.google.gson.JsonArray().apply { spent.forEach { add(it) } }) }
+                d.address?.let { addProperty("address", it) }
+            })
+            return json.toString()
+        }
+
+        internal fun decodeUnconfirmedDeposits(text: String?): Map<String, UnconfirmedDeposit> {
+            val json = parseObject(text) ?: return emptyMap()
+            val out = HashMap<String, UnconfirmedDeposit>()
+            for ((id, value) in json.entrySet()) {
+                val o = value.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                // an entry that can't be read keeps its "Not confirmed" mark off, never offers a send
+                val txId = o.stringAt("txId") ?: continue
+                val sentAt = o.get("sentAt")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                    ?.let { runCatching { it.asLong }.getOrNull() } ?: continue
+                val spent = o.get("spent")?.takeIf { it.isJsonArray }?.asJsonArray?.let { array ->
+                    array.mapNotNull { e -> e.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString }
+                        .takeIf { it.size == array.size() }
+                }
+                out[id] = UnconfirmedDeposit(txId, sentAt, spent, o.stringAt("address"))
+            }
+            return out
+        }
+
+        /** "Sending" trades' coins by trade txid as saved; null when there are none. */
+        internal fun encodeTrestlyInputs(inputs: Map<String, List<String>>): String? {
+            if (inputs.isEmpty()) return null
+            val json = JsonObject()
+            for ((id, spent) in inputs) json.add(id, com.google.gson.JsonArray().apply { spent.forEach { add(it) } })
+            return json.toString()
+        }
+
+        internal fun decodeTrestlyInputs(text: String?): Map<String, List<String>> {
+            val json = parseObject(text) ?: return emptyMap()
+            val out = HashMap<String, List<String>>()
+            for ((id, value) in json.entrySet()) {
+                val array = value.takeIf { it.isJsonArray }?.asJsonArray ?: continue
+                val spent = array.mapNotNull { e -> e.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString }
+                // a partly unreadable list is no proof: left out, so the trade stays "Sending"
+                if (spent.size == array.size() && spent.isNotEmpty()) out[id] = spent
+            }
+            return out
         }
     }
 }

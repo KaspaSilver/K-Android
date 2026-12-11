@@ -326,7 +326,7 @@ fun MultipartAudioBubble(input: MediaPartsInput, isSent: Boolean, onLongPress: (
                     modifier = Modifier.height(24.dp)
                 )
                 Text(
-                    text = if (durationMs > 0) VoiceMessage.formatDuration((if (isPlaying || positionMs > 0) positionMs else durationMs).toInt()) else "...",
+                    text = if (durationMs > 0) VoiceMessage.formatBubbleDuration((if (isPlaying || positionMs > 0) positionMs else durationMs).toInt()) else "...",
                     color = foreground,
                     fontSize = 13.sp
                 )

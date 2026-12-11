@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">تعذّر على K إنشاء الطلب إلى ChangeNOW.</string>
+    <string name="a1c54b_swap_cn_too_many">يتلقى ChangeNOW طلبات كثيرة جدًا الآن. حاول مرة أخرى بعد دقيقة.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW غير متاح حاليًا. حاول مرة أخرى بعد بضع دقائق.</string>
+    <string name="a1c54b_swap_cn_pair">لا يوفّر ChangeNOW هذا الزوج حاليًا. جرّب عملة أخرى.</string>
+    <string name="a1c54b_swap_cn_amount">هذا المبلغ خارج ما يقبله ChangeNOW لهذا الزوج. جرّب مبلغًا مختلفًا.</string>
+    <string name="a1c54b_swap_cn_address">يقول ChangeNOW إن هذا العنوان غير صالح لهذه العملة. تحقّق منه وحاول مرة أخرى.</string>
+    <string name="a1c54b_swap_cn_generic">تعذّر على ChangeNOW تنفيذ ذلك الآن. حاول مرة أخرى بعد قليل.</string>
+    <string name="a1c54b_swap_cn_last_checked">تعذّر الوصول إلى ChangeNOW. آخر فحص: %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">لا يستطيع K التداول من هذا النوع من العناوين.</string>
+    <string name="a1c54b_swap_trestly_held">لم تتلقَّ صفقتك الأخيرة من هذا العنوان أي رد وقد تكتمل رغم ذلك. تحقّق من سجل العنوان. يقبل K الصفقات منه مجددًا بمجرد ظهور تلك الصفقة على الشبكة، أو بعد نحو %1$d دقيقة.</string>
+    <string name="a1c54b_swap_trestly_declined">رفضتَ في K. لم يُرسَل أي شيء.</string>
+    <string name="a1c54b_swap_trestly_no_key">تعذّر على K فتح مفتاح هذا العنوان.</string>
+    <string name="a1c54b_swap_trestly_no_result">لم يُرجع كود مجمع Trestly أي نتيجة.</string>
+    <string name="a1c54b_swap_trestly_stopped">توقف كود مجمع Trestly قبل أن يوضح ما إذا كانت الصفقة قد أُرسلت.</string>
+    <string name="a1c54b_swap_trestly_refused">تعذّر على مجمع Trestly تنفيذ هذه الصفقة. لم يُرسَل أي شيء.</string>
+    <string name="a1c54b_swap_quote_timeout">تعذّر الحصول على عرض سعر. حاول مرة أخرى.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">تعذّر على K التحقق من رصيد kUSDT. حاول بعد قليل، أو اشترِ kUSDT أولًا.</string>
+</resources>

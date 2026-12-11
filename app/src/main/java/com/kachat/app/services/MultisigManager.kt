@@ -83,6 +83,8 @@ class MultisigManager @Inject constructor(
 
     /** Guards everything below. Never held over a suspension. */
     private val lock = Any()
+    /** Entries of this account's lists this build couldn't read, by list key, kept for the next save. */
+    private val unreadableEntries = HashMap<String, List<com.google.gson.JsonElement>>()
 
     /** One change to a waiting spend's signatures at a time, so none overwrites another's. Taken before
      *  [lock], never inside it; works through signatures, so never on the main thread for long. */
@@ -169,8 +171,9 @@ class MultisigManager @Inject constructor(
         fates.clear()
         fateTasks.clear()
         _gone.value = emptySet()
-        _wallets.value = MultisigStorage.decodeWallets(saved(WALLETS_KEY))
-        _spends.value = MultisigStorage.decodeSpends(saved(SPENDS_KEY))
+        unreadableEntries.clear()
+        _wallets.value = loadList(WALLETS_KEY, MultisigStorage::decodeWallet)
+        _spends.value = loadList(SPENDS_KEY, MultisigStorage::decodeSpend)
         _balances.value = MultisigStorage.decodeBalances(saved(BALANCES_KEY))
         _draft.value = MultisigStorage.decodeDraft(saved(DRAFT_KEY))
     }
@@ -193,8 +196,32 @@ class MultisigManager @Inject constructor(
         account?.let { prefs.edit().putString(key + it, json).apply() }
     }
 
-    private fun saveWallets() = save(WALLETS_KEY, MultisigStorage.encodeWallets(_wallets.value))
-    private fun saveSpends() = save(SPENDS_KEY, MultisigStorage.encodeSpends(_spends.value))
+    // Saved lists, one entry at a time (iOS 1c54aa68 `SavedList`, audit 2026-12-10-2 M4): one entry this build couldn't
+    // read was left out, and the next save wrote the list without it. Now it's kept as its raw JSON and written back
+    // unchanged; a saved text that isn't a list is copied aside (`<key>_unreadable`) before anything can overwrite it.
+
+    private fun <T : Any> loadList(key: String, row: (com.google.gson.JsonObject) -> T?): List<T> {
+        val json = saved(key)
+        val read = com.kachat.app.util.SavedJsonList.read(json) { row(it.asJsonObject) }
+        if (read.notAList && json != null) {
+            account?.let { owner ->
+                val aside = com.kachat.app.util.SavedJsonList.asideKey(key + owner)
+                runCatching { if (!prefs.contains(aside)) prefs.edit().putString(aside, json).apply() }
+            }
+            Log.w(TAG, "A saved multisig list was unreadable: kept aside")
+        }
+        if (read.unreadable.isNotEmpty()) {
+            unreadableEntries[key] = read.unreadable
+            Log.w(TAG, "${read.unreadable.size} saved multisig entries unreadable: kept as they were")
+        }
+        return read.items
+    }
+
+    private fun saveList(key: String, encoded: String) =
+        save(key, com.kachat.app.util.SavedJsonList.keeping(encoded, unreadableEntries[key].orEmpty()))
+
+    private fun saveWallets() = saveList(WALLETS_KEY, MultisigStorage.encodeWallets(_wallets.value))
+    private fun saveSpends() = saveList(SPENDS_KEY, MultisigStorage.encodeSpends(_spends.value))
     private fun saveBalances() = save(BALANCES_KEY, MultisigStorage.encodeBalances(_balances.value))
 
     /** The addresses that are watched and announced may be others now (iOS `coldStorageAccountsChanged`):
@@ -210,6 +237,8 @@ class MultisigManager @Inject constructor(
             val held = MultisigStorage.decodeWallets(runCatching { prefs.getString(WALLETS_KEY + address, null) }.getOrNull())
             val editor = prefs.edit()
             for (key in listOf(WALLETS_KEY, SPENDS_KEY, BALANCES_KEY, OWN_KEYS_KEY, DRAFT_KEY)) editor.remove(key + address)
+            // what `loadList` set aside (iOS 1c54aa68)
+            for (key in listOf(WALLETS_KEY, SPENDS_KEY)) editor.remove(com.kachat.app.util.SavedJsonList.asideKey(key + address))
             editor.apply()
             if (account == address) load(address)
             held
@@ -238,9 +267,11 @@ class MultisigManager @Inject constructor(
         watched?.takeIf { it.first == wallets }?.let { (_, owners) ->
             return owners[lowered]?.let { id -> wallets.firstOrNull { it.id == id } }
         }
-        return wallets.firstOrNull { wallet ->
-            wallet.places.any { place -> runCatching { wallet.group.address(place) }.getOrNull() == lowered }
-        }
+        // worked out once here and kept until the wallets change, not derived again on every call (iOS 1c54aa68
+        // `watchingIndex`, audit 2026-12-10-2 L11)
+        val owners = addressOwners(wallets)
+        keepWatched(wallets, owners)
+        return owners[lowered]?.let { id -> wallets.firstOrNull { it.id == id } }
     }
 
     /** Works out the addresses [walletWatching] reads, off the main thread, if they aren't yet: call it
@@ -663,12 +694,11 @@ class MultisigManager @Inject constructor(
             (from == null || it.place == from) && it.utxo.utxoEntry.coldPlainSpendable && !OutpointReservations.shared.isReserved(it.utxo.outpoint)
         }
         if (free.none { it.utxo.utxoEntry.isCoinbase }) return free
-        // without the score the coins are kept and the node decides, as every other send
-        val score = virtualDaaScore() ?: return free
-        return free.filter { coin ->
-            !coin.utxo.utxoEntry.isCoinbase ||
-                UtxoMath.isMatureCoinbase(coin.utxo.utxoEntry.blockDaaScore, KaspaWalletEngine.COINBASE_MATURITY, score)
-        }
+        // without the score no mining reward, as Cold Storage's sends: a KSPT signed with one the node then refuses costs
+        // a signing round (iOS 1c54aa68, audit 2026-12-10 L10)
+        val score = virtualDaaScore()
+        val kept = ColdStorageSendEngine.matureForSigning(free.map { it.utxo }, score).toSet()
+        return free.filter { it.utxo in kept }
     }
 
     private suspend fun virtualDaaScore(): Long? = try {
@@ -833,8 +863,9 @@ class MultisigManager @Inject constructor(
         // the account whose list the spend is in, whatever is active when the answer comes (audit 2026-12-07 L16)
         val owner = syncAccount()
         val wallet = wallet(spend.walletId) ?: throw MultisigException(Failure.UNREADABLE)
-        // read again from the signed bytes, never a copy a screen holds
-        val transaction = MultisigTransaction.read(spend.kspt, wallet.group)
+        // read from the signed bytes, never a copy a screen holds: the read is kept by those bytes (iOS 1c54aa68
+        // `transaction(of:group:)`, audit 2026-12-10-2 L11); one that doesn't read is read again here for its reason
+        val transaction = readSpend(spend, wallet.group) ?: MultisigTransaction.read(spend.kspt, wallet.group)
         val finished = transaction.finished()
         try {
             coinsAreThere(transaction)
@@ -935,9 +966,10 @@ class MultisigManager @Inject constructor(
         /** A saved spends list without the spend [id]; null when there's nothing to write: none saved, one
          *  that can't be read, or [id] not in it (so an unreadable list is never written over). */
         internal fun withoutSpend(saved: String?, id: String): String? {
-            val spends = MultisigStorage.decodeSpends(saved ?: return null)
-            if (spends.none { it.id == id }) return null
-            return MultisigStorage.encodeSpends(spends.filterNot { it.id == id })
+            // entry by entry, unreadable ones kept as they were (iOS 1c54aa68, audit 2026-12-10-2 M4)
+            val read = com.kachat.app.util.SavedJsonList.read(saved ?: return null) { MultisigStorage.decodeSpend(it.asJsonObject) }
+            if (read.notAList || read.items.none { it.id == id }) return null
+            return com.kachat.app.util.SavedJsonList.keeping(MultisigStorage.encodeSpends(read.items.filterNot { it.id == id }), read.unreadable)
         }
 
         /** Largest first, those of waiting spends last (audit 2026-12-03 L1); before all, a coin of a send

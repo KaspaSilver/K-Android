@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">بنتأكد من المرسل…</string>
+    <string name="a1c54_chats_sender_not_verified">المرسل لسه ما اتأكدناش منه</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">الرفع على Nextcloud فشل.</string>
+    <string name="a1c54_chats_retry_upload">جرّب الرفع تاني</string>
+    <string name="a1c54_chats_send_first_on_chain">ابعت أول %1$s على السلسلة</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">مقدرناش نجهّز الصورة دي.</string>
+</resources>

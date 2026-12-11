@@ -1228,7 +1228,9 @@ fun KachatAddressLiveNamesList(
     var names by remember { mutableStateOf<List<com.kachat.app.services.kachatnames.NameInfo>>(emptyList()) }
     var loaded by remember { mutableStateOf(vm == null) }
     var loadFailed by remember { mutableStateOf(false) }
-    LaunchedEffect(address, revision) {
+    // Retry reads again (iOS 1c54aa68, audit 2026-12-10-3 L13)
+    var retries by remember { mutableStateOf(0) }
+    LaunchedEffect(address, revision, retries) {
         val key = com.kachat.app.services.kachatnames.KachatNamesRegistry.keyOf(address)
         if (vm == null || key == null) { loaded = true; return@LaunchedEffect }
         if (vm.registry.refreshedAt.value == null) vm.registry.refresh()
@@ -1260,13 +1262,23 @@ fun KachatAddressLiveNamesList(
                 !loaded -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
                     com.kachat.app.ui.theme.IosActivityIndicator(color = KaspaTeal)
                 }
-                loadFailed -> Text(
-                    tr(R.string.kcn_kp_couldn_t_load_this_address_s_3b10c),
-                    color = colors.textSecondary,
-                    fontSize = 15.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
-                )
+                loadFailed -> Column(
+                    Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        tr(R.string.kcn_kp_couldn_t_load_this_address_s_3b10c),
+                        color = colors.textSecondary,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        stringResource(R.string.retry), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { retries += 1 }.padding(8.dp),
+                    )
+                }
                 upgrading || names.isEmpty() -> Column(
                     Modifier.fillMaxWidth().padding(vertical = 40.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

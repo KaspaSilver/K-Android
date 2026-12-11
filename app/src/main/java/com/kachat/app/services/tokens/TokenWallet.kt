@@ -209,7 +209,10 @@ class TokenWallet @Inject constructor(
         loadActivityIfNeeded(account)
         if (!background) _isRefreshing.value = true
         try {
-            val targets = if (everyAddress || lastRefreshed == null) allRevealedTargets(account) else pollTargets(account)
+            // the first lookup after a launch asks about every address only for an account that holds or held kUSDT as far
+            // as this phone knows; otherwise only the poll's few (iOS 1c54aa68, audit 2026-12-10-6 privacy)
+            val targets = if (everyAddress || (lastRefreshed == null && mayHold(WalletToken.KUSDT))) allRevealedTargets(account)
+                else pollTargets(account)
             val results = lookUp(targets)
             // the account may have changed while the lookups ran
             if (currentAccount() != account) return
@@ -423,7 +426,9 @@ class TokenWallet @Inject constructor(
     fun holdings(token: WalletToken = WalletToken.KUSDT): List<TokenHolding> = allHoldings(token).orEmpty().filter { it.units > 0 }
 
     /** Every address together; null until the first lookup answers for this account. */
-    fun balance(token: WalletToken = WalletToken.KUSDT): Long? = allHoldings(token)?.sumOf { it.units }
+    fun balance(token: WalletToken = WalletToken.KUSDT): Long? =
+        // saturating: a shown total never wraps on a server's amounts (iOS 1c54aa68, audit 2026-12-10 L7)
+        allHoldings(token)?.fold(0L) { total, holding -> com.kachat.app.util.UtxoMath.addingSaturated(total, holding.units) }
 
     private fun allHoldings(token: WalletToken): List<TokenHolding>? {
         // another account's balances are never shown, even for the moment before they're replaced
@@ -984,18 +989,124 @@ class TokenWallet @Inject constructor(
      * the list. Reports each batch as it goes through [progress] (address number checked through,
      * how many hold some so far; called on a background thread). Returns how many hold some.
      */
-    suspend fun discoverHoldings(token: WalletToken = WalletToken.KUSDT, progress: (checking: Int, found: Int) -> Unit = { _, _ -> }): Int =
-        runLookup { performDiscover(token, progress) }
+    suspend fun discoverHoldings(
+        token: WalletToken = WalletToken.KUSDT,
+        /** Manage kUSDT's Discover: every address and 20 past the last. Otherwise (Wallet's pull, Send Dollars) nothing
+         *  goes to Trestly for an account with no kUSDT history on this phone, and only the addresses on the list are
+         *  asked about (iOS 1c54aa68 `userAsked`, audit 2026-12-10-6, privacy). */
+        userAsked: Boolean = false,
+        /** Wallet's pull: for an account with no kUSDT history, the regular addresses holding Kaspa that nothing
+         *  watches for kUSDT are asked about once (a kUSDT coin carries Kaspa), and again only when their Kaspa
+         *  changed, so new holdings are found without a relaunch; also after the Kaspa Discover running beside it
+         *  reveals any (iOS 1c54aa68 `checksKaspaHolders`, audit 2026-12-10-7). */
+        checksKaspaHolders: Boolean = true,
+        progress: (checking: Int, found: Int) -> Unit = { _, _ -> },
+    ): Int {
+        if (!userAsked && !mayHold(token)) {
+            if (!checksKaspaHolders || token.id != WalletToken.KUSDT.id) return 0
+            watchKaspaDiscoverOnce()
+            return lookUpUnwatchedKaspaHolders()
+        }
+        return runLookup { performDiscover(token, if (userAsked) 20 else 0, progress) }
+    }
+
+    /** Regular addresses holding Kaspa that the regular look doesn't ask about, by the Kaspa balance they were last
+     *  asked about at (this account, this run only; iOS `kaspaHoldersAsked`). Under [lock]. */
+    private val kaspaHoldersAsked = HashMap<String, Long>()
+    private var kaspaHoldersAccount: String? = null
+    /** Until when a Kaspa Discover that finds addresses asks about them too ([kaspaDiscoverFoundAddresses]). */
+    @Volatile private var kaspaDiscoverWatchUntil = 0L
+
+    /** Asks Trestly about only the regular addresses holding Kaspa that [pollTargets] leaves out and that weren't
+     *  asked about at this balance (iOS 1c54aa68 `lookUpUnwatchedKaspaHolders`). Returns how many hold kUSDT. */
+    private suspend fun lookUpUnwatchedKaspaHolders(): Int {
+        val account = currentAccount() ?: return 0
+        synchronized(lock) {
+            if (kaspaHoldersAccount != account) {
+                kaspaHoldersAsked.clear()
+                kaspaHoldersAccount = account
+            }
+        }
+        val entries = try {
+            walletService.get().getSpendingAddressList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return 0
+        }
+        if (currentAccount() != account) return 0
+        val watched = pollTargets(account).mapTo(HashSet()) { it.address.lowercase() }
+        val asked = synchronized(lock) { kaspaHoldersAsked.toMap() }
+        val fresh = unwatchedKaspaHolders(
+            entries.map { KaspaHolder(it.index, it.address, it.balanceSompi, it.isQuantum, it.balanceUnknown) },
+            watched, asked,
+        )
+        if (fresh.isEmpty()) return 0
+        val targets = fresh.map { Target(it.index, it.address) }
+        return runLookup {
+            // balances not loaded for this account yet: its own first refresh comes first
+            if (currentAccount() != account || loadedAccount != account) return@runLookup 0
+            val results = try {
+                lookUp(targets, tolerant = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@runLookup 0
+            }
+            if (currentAccount() != account || loadedAccount != account) return@runLookup 0
+            synchronized(lock) {
+                if (kaspaHoldersAccount != account) return@runLookup 0
+                val answered = results.mapTo(HashSet()) { it.result.address.lowercase() }
+                for (holder in fresh) if (holder.address.lowercase() in answered) kaspaHoldersAsked[holder.address.lowercase()] = holder.balanceSompi
+            }
+            val found = results.filter { it.result.coins.isNotEmpty() }
+            if (found.isEmpty()) return@runLookup 0
+            // history found, not news: kept quietly, and the regular look covers these addresses from now on
+            applyResults(found, WalletToken.KUSDT, merging = true)
+            rememberSeen(found.flatMap { it.result.coins }, account, WalletToken.KUSDT)
+            _lookupRevision.value += 1
+            found.size
+        }
+    }
+
+    /** The Kaspa Discover a pull runs beside this one may reveal addresses: its "found some" within three minutes
+     *  asks about those too, once (iOS 1c54aa68 `watchKaspaDiscoverOnce`). */
+    private fun watchKaspaDiscoverOnce() {
+        kaspaDiscoverWatchUntil = System.currentTimeMillis() + KASPA_DISCOVER_WATCH_MS
+    }
+
+    /** A Kaspa Discover found addresses (WalletViewModel's `discoverSpendingAddresses`, iOS's
+     *  `.ownAddressUtxoActivity` with no user info): within the watch a pull armed, they're asked about, once. */
+    fun kaspaDiscoverFoundAddresses() {
+        val until = kaspaDiscoverWatchUntil
+        if (until == 0L) return
+        kaspaDiscoverWatchUntil = 0L
+        if (System.currentTimeMillis() >= until) return
+        scope.launch { runCatching { lookUpUnwatchedKaspaHolders() } }
+    }
+
+    /** The signed-in account holds or held [token] as far as this phone knows: balances seen, history, known coins,
+     *  addresses Manage kUSDT lists or kUSDT receive addresses handed out (iOS 1c54aa68 `mayHold`). */
+    fun mayHold(token: WalletToken = WalletToken.KUSDT): Boolean {
+        val account = currentAccount() ?: return false
+        if (loadedAccount == account && holdings(token).isNotEmpty()) return true
+        if (loadedAccount == account && _activity.value[token.id].orEmpty().isNotEmpty()) return true
+        if (!seenOutpoints(account, token).isNullOrEmpty()) return true
+        if (listedSpendingIndices(token).isNotEmpty()) return true
+        loadReceiveWatchIfNeeded(account)
+        return synchronized(lock) { recentReceiveAddresses.isNotEmpty() }
+    }
 
     /** Discover, unless one ran in the last [maxAgeMs] for this account (Send Dollars opens it
      *  every time; once in a while is enough; audit #21). */
     suspend fun discoverIfStale(token: WalletToken = WalletToken.KUSDT, maxAgeMs: Long = 300_000L) {
         val last = lastDiscovered
         if (loadedAccount == currentAccount() && last != null && System.currentTimeMillis() - last < maxAgeMs) return
-        discoverHoldings(token)
+        // Send Dollars: no Kaspa-holder check (iOS 1c54aa68 `checksKaspaHolders: false`)
+        discoverHoldings(token, checksKaspaHolders = false)
     }
 
-    private suspend fun performDiscover(token: WalletToken, progress: (Int, Int) -> Unit): Int {
+    private suspend fun performDiscover(token: WalletToken, lookahead: Int, progress: (Int, Int) -> Unit): Int {
         val account = currentAccount() ?: return 0
         adoptAccount(account)
         _isDiscovering.value = true
@@ -1003,7 +1114,8 @@ class TokenWallet @Inject constructor(
             // the addresses on the list before this sweep: what lands there is news, past them it's history found again
             // (iOS 7612c310, audit 2026-12-08-6 M4)
             val revealedBefore = maxSpendingIndex()
-            val last = revealedBefore + 20
+            // 20 unused addresses past the list only when asked from Manage kUSDT (iOS 1c54aa68, audit 2026-12-10-6)
+            val last = revealedBefore + lookahead
             val derived = walletManager.deriveSpendingAddresses(0..maxOf(last, 0))
             val targets = arrayListOf(Target(null, account))
             for (index in derived.keys.sorted()) derived[index]?.let { targets += Target(index, it) }
@@ -1265,6 +1377,26 @@ class TokenWallet @Inject constructor(
         private const val TAG = "kUSDT"
         private const val PREFS_NAME = "kachat_tokens"
         private const val ACTIVITY_CAP = 300
+        /** How long a pull's Kaspa Discover may still ask about what it finds (iOS: three minutes). */
+        private const val KASPA_DISCOVER_WATCH_MS = 180_000L
+
+        /** A regular address and its Kaspa, as Manage Addresses read it. */
+        internal data class KaspaHolder(
+            val index: Int,
+            val address: String,
+            val balanceSompi: Long,
+            val isQuantum: Boolean = false,
+            val balanceUnknown: Boolean = false,
+        )
+
+        /** The addresses an account with no kUSDT history asks Trestly about (iOS 1c54aa68
+         *  `lookUpUnwatchedKaspaHolders`): regular (not quantum) ones known to hold Kaspa, that the regular look
+         *  ([watched], lowercase) leaves out, and not already asked about at this balance ([asked], lowercase). */
+        internal fun unwatchedKaspaHolders(entries: List<KaspaHolder>, watched: Set<String>, asked: Map<String, Long>): List<KaspaHolder> =
+            entries.filter { entry ->
+                val key = entry.address.lowercase()
+                !entry.isQuantum && !entry.balanceUnknown && entry.balanceSompi > 0 && key !in watched && asked[key] != entry.balanceSompi
+            }
 
         /** [row] into [rows]: the same id replaced, newest first, at most [ACTIVITY_CAP] (iOS bf7867f7 `insert`). */
         internal fun insertedActivity(rows: List<TokenActivity>, row: TokenActivity): List<TokenActivity> {

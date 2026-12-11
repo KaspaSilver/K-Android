@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Configura un bloqueo de pantalla en este teléfono (Ajustes &gt; Seguridad) para iniciar sesión con Biometría para iniciar sesión en la cuenta, o desactívala en Ajustes de la app &gt; Seguridad.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">No te unirás a este grupo. Tu respuesta sale como una pequeña transacción cifrada.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">Portafolio no pudo leer sus entradas guardadas, así que tu cambio aún no se ha guardado. Desbloquea tu teléfono e inténtalo de nuevo.</string>
+</resources>

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,31 +79,28 @@ fun SecureStoreProblemScreen(onTryAgain: () -> Unit, onStartOver: () -> Unit) {
             }
         }
     }
-    if (confirming) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { confirming = false },
-            containerColor = colors.surface,
-            title = { Text(stringResource(R.string.secure_store_confirm_title), color = colors.textPrimary) },
-            text = { Text(stringResource(R.string.secure_store_confirm_message), color = colors.textSecondary) },
-            confirmButton = {
-                // The device's lock first, as iOS's Wallet Recovery asks Face ID before Remove This
-                // Account. With no screen lock it refuses and says to set one, as iOS does with no
-                // passcode: anyone holding the unlocked phone must not be able to wipe the accounts.
-                TextButton(onClick = {
-                    confirming = false
-                    context.authenticateWithDeviceCredential(
-                        title = context.getString(R.string.confirm_deleting_account),
-                        onSuccess = onStartOver,
-                    )
-                }) {
-                    Text(stringResource(R.string.secure_store_start_over), color = colors.danger, fontWeight = FontWeight.Bold)
-                }
+    // The app's panel, never a system alert (iOS 1c54aa68 WalletRecoveryView, audit 2026-12-10-6 UI4). The device's
+    // lock first, as iOS's Wallet Recovery asks Face ID before Remove This Account. With no screen lock it refuses and
+    // says to set one, as iOS does with no passcode: anyone holding the unlocked phone must not be able to wipe the
+    // accounts.
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (confirming) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.secure_store_confirm_title),
+            stringResource(R.string.secure_store_confirm_message),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.secure_store_start_over),
+                androidx.compose.material.icons.Icons.Default.Delete,
+                isDestructive = true,
+            ) {
+                context.authenticateWithDeviceCredential(
+                    title = context.getString(R.string.confirm_deleting_account),
+                    onSuccess = onStartOver,
+                )
             },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }) {
-                    Text(stringResource(R.string.cancel), color = colors.textSecondary)
-                }
-            },
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), androidx.compose.material.icons.Icons.Default.Close) {},
+        ),
+        onDone = { confirming = false },
+    )
 }

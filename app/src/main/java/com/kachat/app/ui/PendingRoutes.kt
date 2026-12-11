@@ -31,6 +31,8 @@ object PendingRoutes {
         // the Explorer page (and its wait for a game), Message Requests and an arcade challenge left waiting (iOS 7d3fc478,
         // audit 2026-12-08-3 L27)
         com.kachat.app.services.explorer.ExplorerDeepLink.clearForSignOut()
+        // a Kasshi link's page and where its X goes back to (iOS 1c54aa68 `KasshiRoute.clearForSignOut`)
+        KasshiRoute.clearForSignOut()
         com.kachat.app.ui.screens.MessageRequestsDeepLink.consumePending()
         com.kachat.app.services.arcade.ArcadeLinkRouter.challenge.value = null
         // a profile, room or bot game staged and not yet opened (iOS 7d3fc478, audit 2026-12-07-2 L16)

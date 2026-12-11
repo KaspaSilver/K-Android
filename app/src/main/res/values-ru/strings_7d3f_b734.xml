@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">Ни один узел Kaspa не ответил. Попробуйте ещё раз чуть позже.</string>
-    <string name="a7db734_find_gift_again">Он останется в разделе Kaspa Hub &gt; Covenants &gt; Подарки Kaspa.</string>
+    <string name="a7db734_find_gift_again">Он останется в разделе Кошелёк &gt; Covenants &gt; Подарки Kaspa.</string>
     <string name="a7db734_sent_you_kaspa_gift">%1$s отправил(а) вам подарок Kaspa.</string>
     <string name="a7db734_referral_link">Реферальная ссылка</string>
     <string name="a7db734_your_referral_link">Ваша реферальная ссылка</string>

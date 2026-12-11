@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Groups
@@ -57,6 +59,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -65,6 +68,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.kachat.app.ui.components.messageHold
 import com.kachat.app.ui.components.rememberMessageHold
 import androidx.compose.ui.layout.ContentScale
@@ -299,6 +303,12 @@ fun GroupChatThreadScreen(
     val groupEdits by groupEditsFlow.collectAsStateWhileStarted(initial = emptyList())
     val acceptedContacts by chatViewModel.acceptedContactAddresses.collectAsState()
     val groupEditsByTxId = remember(groupEdits) { groupEdits.associateBy { it.targetTxId } }
+    // Reply quotes show the stored original (with its edit), never the envelope's claim (iOS
+    // 1c54aa68 `storedReplyOriginal`, audit 2026-12-10-3 M2): the loaded thread first, else the store.
+    val groupMessagesByTxId = remember(allGroupMessages) { allGroupMessages.associateBy { it.txId } }
+    val withEdit: (GroupMessage) -> GroupMessage = { original ->
+        groupEditsByTxId[original.txId]?.let { original.copy(content = com.kachat.app.util.MessageEdit.apply(it.text, original.content)) } ?: original
+    }
     val anyGroupEditingMessage by chatViewModel.groupEditingMessage.collectAsState()
     val groupEditingMessage = anyGroupEditingMessage?.takeIf { it.groupId == groupId }
     // Merged contact+KNS maps: group members are usually not saved contacts, so their avatar/KNS
@@ -321,6 +331,7 @@ fun GroupChatThreadScreen(
     // 7c5c22e3 PhotoQualitySheet).
     var showPhotoQualitySheet by remember { mutableStateOf(false) }
     val groupPhotoTierFees by chatViewModel.groupPhotoTierFees.collectAsState()
+    val photoPrepFailedUri by chatViewModel.groupPhotoTierFailed.collectAsState()
     // the quality question is asked with the photo's speed below (iOS 7d3fc478)
     val showFeeEstimate by settingsViewModel.showFeeEstimate.collectAsState()
     val estimatedFeeRaw by chatViewModel.groupEstimatedFeeSompi.collectAsState()
@@ -360,6 +371,15 @@ fun GroupChatThreadScreen(
     // message, which recipients' link-preview cards render as tappable media. Matches 1:1 chat.
     val nextcloudAccount by chatViewModel.nextcloud.account.collectAsState()
     var showNextcloudPicker by remember { mutableStateOf(false) }
+    // a picked share link lands in the composer with the keyboard up (iOS `stageNextcloudLink`: isMessageFocused = true)
+    val nextcloudPickFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var nextcloudPicks by remember { mutableStateOf(0) }
+    LaunchedEffect(nextcloudPicks) {
+        if (nextcloudPicks > 0) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { nextcloudPickFocus.requestFocus() }
+        }
+    }
     // Local-only multi-select for deleting individual messages (never the whole group - see
     // GroupChatInfoScreen's delete for that) - toggled from the top bar's "Select" action.
     var isSelectingMessages by remember { mutableStateOf(false) }
@@ -957,6 +977,8 @@ fun GroupChatThreadScreen(
                                         feeSompi = panelFeeSompi,
                                         estimating = panelFeeSompi == null,
                                         onTap = { openFeeEditor(it) },
+                                        // a photo no quality could be made of says so, and stops waiting (iOS 1c54aa68, audit 2026-12-10-6 B8)
+                                        failedText = if (photoPrepFailedUri != null && photoPrepFailedUri == pendingPhotoUri) stringResource(R.string.a1c54_chats_couldnt_prepare_photo) else null,
                                     )
                                 }
                             } else if (chatViewModel.groupPhotoViaNextcloud) {
@@ -1008,6 +1030,7 @@ fun GroupChatThreadScreen(
                                     // the speed picked in the fee panel, taken now
                                     chatViewModel.sendRecordedGroupVoice(groupId, feeSpeeds.takeVoiceScale())
                                 },
+                                onSendFirstOnChain = { chatViewModel.sendGroupVoiceFirstPartOnChain(groupId) },
                             )
                         }
                     } else {
@@ -1191,7 +1214,8 @@ fun GroupChatThreadScreen(
                                     .weight(1f)
                                     .chatComposerFieldModifier()
                                     // the keyboard back: the fee panel it stood in for goes (iOS 7d3fc478)
-                                    .onFocusChanged { if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close() },
+                                    .onFocusChanged { if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close() }
+                                    .focusRequester(nextcloudPickFocus),
                                 textStyle = chatComposerTextStyle(),
                                 // a message starts with a capital, as the phone's keyboard does elsewhere (owner 2026-12-08)
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
@@ -1270,13 +1294,14 @@ fun GroupChatThreadScreen(
                                     NextcloudPickerDialog(
                                         service = chatViewModel.nextcloud,
                                         onDismiss = { showNextcloudPicker = false },
-                                        onPick = { link ->
+                                        onPick = { link, _ ->
                                             showNextcloudPicker = false
                                             // Stage the link in the composer for review instead of
-                                            // auto-sending — the user presses send themselves.
-                                            val current = draft.text.trim()
+                                            // auto-sending — the user presses send themselves (iOS `stageNextcloudLink`).
+                                            val current = draft.text
                                             val staged = if (current.isEmpty()) link else "$current $link"
                                             draft = TextFieldValue(staged, TextRange(staged.length))
+                                            nextcloudPicks++
                                         }
                                     )
                                 }
@@ -1424,6 +1449,8 @@ fun GroupChatThreadScreen(
                         GroupMessageBubble(
                             message = if (partGroupForRow == null) message else message.copy(deliveryStatus = partGroupForRow.deliveryStatus),
                             mediaParts = partGroupForRow,
+                            replyOriginalInMemory = { id -> groupMessagesByTxId[id]?.let(withEdit) },
+                            loadReplyOriginal = { id -> chatViewModel.groupStoredOriginal(groupId, id)?.let(withEdit) },
                             group = group,
                             avatarUrl = message.senderAddress?.let { contactAvatarsByAddress[it] },
                             linkPreviewAutoFetch = message.senderAddress?.let { it == myAddress || it in acceptedContacts } ?: false,
@@ -1575,40 +1602,23 @@ fun GroupChatThreadScreen(
         },
     )
 
-    if (showDeleteMessagesConfirmation) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showDeleteMessagesConfirmation = false },
-            containerColor = LocalAppColors.current.surface,
-            title = {
-                Text(
-                    if (selectedMessageIds.size == 1) stringResource(R.string.delete_one_message) else stringResource(R.string.delete_n_messages, selectedMessageIds.size),
-                    color = LocalAppColors.current.textPrimary
-                )
+    // The app's panel, never a system alert, as 1:1's (iOS 1c54aa68, audit 2026-12-10-6 UI4).
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showDeleteMessagesConfirmation) com.kachat.app.ui.components.PanelMenu.Question(
+            if (selectedMessageIds.size == 1) stringResource(R.string.delete_one_message) else stringResource(R.string.delete_n_messages, selectedMessageIds.size),
+            stringResource(R.string.this_only_deletes_the_message_from_this),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
+                // A long voice note or multi-part photo goes with every part.
+                chatViewModel.deleteGroupMessages(groupId, mediaPartGroups.expanded(selectedMessageIds))
+                isSelectingMessages = false
+                selectedMessageIds = emptySet()
             },
-            text = {
-                Text(
-                    stringResource(R.string.this_only_deletes_the_message_from_this),
-                    color = LocalAppColors.current.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    // A long voice note or multi-part photo goes with every part.
-                    chatViewModel.deleteGroupMessages(groupId, mediaPartGroups.expanded(selectedMessageIds))
-                    showDeleteMessagesConfirmation = false
-                    isSelectingMessages = false
-                    selectedMessageIds = emptySet()
-                }) {
-                    Text(stringResource(R.string.delete), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteMessagesConfirmation = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { showDeleteMessagesConfirmation = false },
+    )
 }
 
 /** "fee: N KAS" pill above the composer, matching 1:1/broadcast's identical display - tappable to adjust, same "Adjust Network Fee" dialog as 1:1/broadcast (see [GroupChatThreadScreen]'s showFeeEditor state). */
@@ -1698,6 +1708,10 @@ private fun GroupMessageBubble(
     /** Set on the row standing for a whole long voice note or multi-part photo (its earliest
      *  part, iOS 7c5c22e3) - see [MessageBubble]'s `mediaParts`. */
     mediaParts: com.kachat.app.util.VoicePartCluster<GroupMessage>? = null,
+    /** The message a reply quotes from the loaded thread, its edit applied (iOS 1c54aa68). */
+    replyOriginalInMemory: (String) -> GroupMessage? = { null },
+    /** The same from the store, when the thread doesn't hold it. */
+    loadReplyOriginal: suspend (String) -> GroupMessage? = { null },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isSent = message.isOutgoing
@@ -1730,11 +1744,25 @@ private fun GroupMessageBubble(
         }
     }
     val displayContent = displayContentState.value
-    val replySenderName = remember(replyContent, groupMembersForMentions, myAddress) {
-        val reply = replyContent ?: return@remember null
-        if (reply.replyToSender == myAddress) return@remember context.getString(R.string.reactions_you)
-        val member = groupMembersForMentions.firstOrNull { it.address == reply.replyToSender }
-        member?.displayName?.takeIf { it.isNotBlank() } ?: KaspaAddress.shortDisplay(reply.replyToSender)
+    // The stored original's sender and text, or nobody: never the name the envelope claims (iOS
+    // 1c54aa68 `storedReplyOriginal`, audit 2026-12-10-3 M2, as rooms do).
+    val replyToId = replyContent?.replyToId?.takeIf { it.isNotEmpty() }
+    val inMemoryOriginal = replyToId?.let(replyOriginalInMemory)
+    val replyOriginal by androidx.compose.runtime.produceState(inMemoryOriginal, replyToId, inMemoryOriginal) {
+        value = inMemoryOriginal ?: replyToId?.let { loadReplyOriginal(it) }
+    }
+    val replySenderName = remember(replyOriginal, groupMembersForMentions, myAddress, liveAlias) {
+        val original = replyOriginal ?: return@remember null
+        if (original.isOutgoing || (myAddress != null && original.senderAddress == myAddress)) return@remember context.getString(R.string.reactions_you)
+        val address = original.senderAddress ?: return@remember null
+        val member = groupMembersForMentions.firstOrNull { it.address == address }
+        resolveMentionName(address).takeIf { it.isNotBlank() && it != KaspaAddress.shortDisplay(address) }
+            ?: member?.displayName?.takeIf { it.isNotBlank() } ?: KaspaAddress.shortDisplay(address)
+    }
+    val replyQuotePreview = remember(replyOriginal, replySenderName) {
+        replyOriginal?.takeIf { replySenderName != null }?.let {
+            MessageReply.previewText(it.content).take(160)
+        }
     }
     // A long voice note's or multi-part photo's parts present, and the photo once every chunk is
     // here (iOS 7c5c22e3).
@@ -1851,15 +1879,16 @@ private fun GroupMessageBubble(
                 ) {
                     Column(modifier = Modifier.padding(8.dp)) {
                         Text(
-                            replySenderName ?: KaspaAddress.shortDisplay(replyContent.replyToSender),
-                            color = KaspaTeal,
+                            replySenderName ?: stringResource(R.string.pc_original_message_not_loaded),
+                            color = if (replySenderName != null) KaspaTeal else LocalAppColors.current.textSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            GroupMentionCodec.decodeForDisplay(replyContent.shownPreview,groupMembersForMentions, resolveMentionName),
+                            GroupMentionCodec.decodeForDisplay(replyQuotePreview ?: replyContent.shownPreview, groupMembersForMentions, resolveMentionName),
                             color = LocalAppColors.current.textSecondary,
                             fontSize = 12.sp,
+                            fontStyle = if (replySenderName == null) androidx.compose.ui.text.font.FontStyle.Italic else null,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2147,6 +2176,8 @@ fun GroupChatInfoScreen(
     val groups by chatViewModel.groups.collectAsState()
     val group = groups.firstOrNull { it.groupId == groupId }
     val inviteStatuses by remember(groupId) { chatViewModel.groupInviteStatuses(groupId) }.collectAsState(initial = emptyMap())
+    // Members a membership change still owes the group's current key (iOS 1c54aa68, audit 2026-12-10-5 M5).
+    val undeliveredMembers by remember(groupId) { chatViewModel.groupUndeliveredMembers(groupId) }.collectAsState(initial = emptySet())
     // Merged contact+KNS maps so the roster shows avatars + KNS names for non-contact members too
     // (see the group thread screen / VM's groupMemberAvatarsByAddress/groupMemberNamesByAddress).
     val contactAvatarsByAddress by chatViewModel.groupMemberAvatarsByAddress.collectAsState()
@@ -2240,7 +2271,18 @@ fun GroupChatInfoScreen(
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var renameError by remember { mutableStateOf<String?>(null) }
+    // The name is a field in the header while renaming: in place, never a pop-up. A rename is paid
+    // for, so ending it asks about the fee first ([showRename]); a question put back unanswered
+    // (another panel was up) opens the field again with what was typed (iOS 1c54aa68, audits 2026-12-10-6 L and -7).
+    var renamingInPlace by remember { mutableStateOf(false) }
+    var renameAnswered by remember { mutableStateOf(false) }
+    var renameQuestionClosed by remember { mutableStateOf(0) }
     var resendMessage by remember { mutableStateOf<String?>(null) }
+    // Members whose removal is under way, and a removal's own result, never under "Resend Invites"
+    // (iOS 1c54aa68, audit 2026-12-10-4 M9).
+    var removingMembers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var removeMemberError by remember { mutableStateOf<String?>(null) }
+    var removeMemberDone by remember { mutableStateOf<String?>(null) }
     var showAddMembers by remember { mutableStateOf(false) }
     // Per-member confirmations (match iOS/desktop): resend one invite, or remove one member.
     var memberToResend by remember { mutableStateOf<com.kachat.app.models.GroupMember?>(null) }
@@ -2348,15 +2390,38 @@ fun GroupChatInfoScreen(
                         }
                     }
                 }
+                if (renamingInPlace) {
+                    InlineRenameField(
+                        placeholder = group?.name ?: "",
+                        draft = renameText,
+                        onDraftChange = { renameText = it },
+                        onEnd = {
+                            // The field closes; a new name (not empty, not the same) asks about the fee before it's sent.
+                            if (renamingInPlace) {
+                                renamingInPlace = false
+                                val trimmed = renameText.trim()
+                                if (trimmed.isNotEmpty() && trimmed != group?.name?.trim()) {
+                                    renameAnswered = false
+                                    showRename = true
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        fontSize = 20.sp,
+                    )
+                } else {
+                    Text(
+                        text = group?.name ?: stringResource(R.string.group),
+                        color = LocalAppColors.current.textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 Text(
-                    text = group?.name ?: stringResource(R.string.group),
-                    color = LocalAppColors.current.textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.group_info_member_count, members.size),
+                    // "1 member", not "1 members" (iOS 1c54aa68, audit 2026-12-10-3 L12)
+                    text = if (members.size == 1) stringResource(R.string.a1c54_groups_one_member, 1)
+                        else stringResource(R.string.group_info_member_count, members.size),
                     color = LocalAppColors.current.textSecondary,
                     fontSize = 12.sp
                 )
@@ -2424,26 +2489,61 @@ fun GroupChatInfoScreen(
                                     Text(stringResource(R.string.group_member_declined), color = LocalAppColors.current.danger, fontSize = 12.sp)
                                 else -> Unit
                             }
+                            // A membership change still owes them the group's current key (a kill or
+                            // an outage midway): said here, with Resend (iOS 1c54aa68, audit 2026-12-10-5 M5).
+                            val notDelivered = group?.isAdmin == true && !member.isAdmin && member.address in undeliveredMembers
+                            if (notDelivered) {
+                                Text(stringResource(R.string.a1c54_groups_not_delivered), color = LocalAppColors.current.warning, fontSize = 12.sp)
+                            }
                             if (group?.isAdmin == true && !member.isAdmin) {
                                 // Named for TalkBack and given a 44 target: icon only, they were
                                 // small (iOS audit 2026-11-24 #39).
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .clickable { memberToResend = member },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.resend_invite), tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                                val resendLabel = stringResource(R.string.resend_invite)
+                                if (notDelivered) {
+                                    // owed the key: a Resend button, not just the icon (iOS 1c54aa68)
+                                    Text(
+                                        stringResource(R.string.a1c54_groups_resend),
+                                        color = KaspaTeal,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(KaspaTeal.copy(alpha = 0.15f))
+                                            .clickable { memberToResend = member }
+                                            .semantics { contentDescription = resendLabel }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .clickable { memberToResend = member },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = resendLabel, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                                    }
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .clickable { memberToRemove = member },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.remove_member), tint = LocalAppColors.current.danger, modifier = Modifier.size(20.dp))
+                                if (member.address in removingMembers) {
+                                    // the key rotation is on its way (iOS 1c54aa68, audit 2026-12-10-4 M9)
+                                    val removingLabel = stringResource(R.string.a1c54_groups_removing)
+                                    Box(Modifier.size(44.dp).semantics { contentDescription = removingLabel }, contentAlignment = Alignment.Center) {
+                                        com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(18.dp))
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .clickable(enabled = removingMembers.isEmpty()) { memberToRemove = member },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Delete, contentDescription = stringResource(R.string.remove_member),
+                                            tint = LocalAppColors.current.danger.copy(alpha = if (removingMembers.isEmpty()) 1f else 0.4f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2490,7 +2590,7 @@ fun GroupChatInfoScreen(
                     GroupInfoRow(Icons.Outlined.Edit, stringResource(R.string.rename_group)) {
                         renameText = group.name
                         renameError = null
-                        showRename = true
+                        renamingInPlace = true
                     }
                     GroupInfoDivider(start = 54.dp)
                     GroupInfoRow(Icons.Default.Refresh, stringResource(R.string.group_info_resend_invites_to_all)) { showResendAllConfirm = true }
@@ -2513,109 +2613,65 @@ fun GroupChatInfoScreen(
         }
     }
 
-    if (showRename) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showRename = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.rename_group), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(R.string.every_member_will_see_the_new) +
-                            groupFeeText((members.size - 1).coerceAtLeast(0) + 1, 0),
-                        color = LocalAppColors.current.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    com.kachat.app.ui.theme.IosTextField(
-                        value = renameText,
-                        onValueChange = { renameText = it },
-                        label = { Text(stringResource(R.string.group_name_2)) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = LocalAppColors.current.textPrimary,
-                            unfocusedTextColor = LocalAppColors.current.textPrimary,
-                            focusedBorderColor = KaspaTeal,
-                            unfocusedBorderColor = LocalAppColors.current.textSecondary,
-                            focusedLabelColor = KaspaTeal,
-                            unfocusedLabelColor = LocalAppColors.current.textSecondary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val trimmed = renameText.trim()
-                    if (trimmed.isEmpty()) return@TextButton
-                    showRename = false
+    // The new name costs a fee per member: asked in the app's panel (iOS 1c54aa68, audit 2026-12-10-6 L).
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showRename) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.rename_group),
+            stringResource(R.string.every_member_will_see_the_new) + groupFeeText((members.size - 1).coerceAtLeast(0) + 1, 0),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.save), Icons.Default.Check) {
+                renameAnswered = true
+                val trimmed = renameText.trim()
+                // the same name pays N+1 fees for nothing (iOS 1c54aa68, audit 2026-12-10-4 L5)
+                if (trimmed.isNotEmpty() && trimmed != group?.name?.trim()) {
                     chatViewModel.renameGroup(groupId, trimmed) { error -> renameError = error }
-                }) {
-                    Text(stringResource(R.string.save), color = KaspaTeal, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showRename = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true) {
+                renameAnswered = true
+            },
+        ),
+        onDone = {
+            showRename = false
+            renameQuestionClosed++
+        },
+    )
+    // Put back unanswered (refused while another panel was up): the field opens again with the typed name.
+    LaunchedEffect(renameQuestionClosed) {
+        if (renameQuestionClosed > 0 && !renameAnswered && !showRename && !renamingInPlace) {
+            renameAnswered = true
+            renamingInPlace = true
+        }
     }
 
-    if (renameError != null) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { renameError = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.couldn_t_rename_group), color = LocalAppColors.current.textPrimary) },
-            text = { Text(renameError ?: "", color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { renameError = null }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal)
-                }
-            }
-        )
-    }
+    // The app's panels, never system alerts (iOS 1c54aa68, audits 2026-12-10-4 L6 and -6 UI4).
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.couldn_t_rename_group), renameError) { renameError = null }
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.resend_invites), resendMessage) { resendMessage = null }
+    // a removal's own result (M9)
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.a1c54_groups_couldnt_remove), removeMemberError) { removeMemberError = null }
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.remove_member), removeMemberDone) { removeMemberDone = null }
 
-    if (resendMessage != null) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { resendMessage = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.resend_invites), color = LocalAppColors.current.textPrimary) },
-            text = { Text(resendMessage ?: "", color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { resendMessage = null }) {
-                    Text(stringResource(R.string.ok), color = KaspaTeal)
-                }
-            }
-        )
-    }
-
-    // Confirm resending one member's invite (Cancel / Send).
-    memberToResend?.let { member ->
-        val label = contactAliasesByAddress.liveNameFor(member.address)
+    // Confirm resending one member's invite (Send / Cancel), in the app's panel (iOS 1c54aa68, audit
+    // 2026-12-10-4 L6). The member captured as it is now.
+    val resendingMember = memberToResend
+    val resendMemberLabel = resendingMember?.let { member ->
+        contactAliasesByAddress.liveNameFor(member.address)
             ?: member.displayName?.takeIf { it.isNotBlank() }
             ?: KaspaAddress.shortDisplay(member.address)
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { memberToResend = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.resend_invite), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.resend_the_group_invite_to, label, groupFeeText(1, 0)), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val addr = member.address
-                    memberToResend = null
-                    chatViewModel.resendGroupInviteToMember(groupId, addr) { msg -> resendMessage = msg }
-                }) {
-                    Text(stringResource(R.string.send), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { memberToResend = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
     }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (resendingMember != null && resendMemberLabel != null) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.resend_invite), stringResource(R.string.resend_the_group_invite_to, resendMemberLabel, groupFeeText(1, 0)),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.send), Icons.Default.Refresh) {
+                if (resendingMember != null) chatViewModel.resendGroupInviteToMember(groupId, resendingMember.address) { msg -> resendMessage = msg }
+            },
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { memberToResend = null },
+    )
 
     // Confirm removing one member from the group, in the app's panel (iOS b4ca4a7b, audit 2026-12-05-2
     // L18; a system alert before): Yes, Cancel last. The member captured as it is now.
@@ -2636,9 +2692,16 @@ fun GroupChatInfoScreen(
             com.kachat.app.ui.components.FloatingActionItem(
                 stringResource(R.string.yes), Icons.Default.PersonRemove, isDestructive = true,
             ) {
-                if (removingMember != null) {
+                if (removingMember != null && removingMember.address !in removingMembers) {
+                    val address = removingMember.address
+                    val name = contactAliasesByAddress.liveNameFor(address)
+                        ?: removingMember.displayName?.takeIf { it.isNotBlank() }
+                        ?: KaspaAddress.shortDisplay(address)
+                    removingMembers = removingMembers + address
                     chatViewModel.removeGroupMember(removingMember, groupId) { ok, err ->
-                        if (!ok) resendMessage = err ?: context.getString(R.string.could_not_remove_member_please_try_again)
+                        removingMembers = removingMembers - address
+                        if (ok) removeMemberDone = context.getString(R.string.ga54_removed_from_group, name)
+                        else removeMemberError = err ?: context.getString(R.string.could_not_remove_member_please_try_again)
                     }
                 }
             },
@@ -2647,37 +2710,28 @@ fun GroupChatInfoScreen(
         onDone = { memberToRemove = null },
     )
 
-    if (groupPhotoError != null) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { groupPhotoError = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.group_photo), color = LocalAppColors.current.textPrimary) },
-            text = { Text(groupPhotoError ?: "", color = LocalAppColors.current.textSecondary) },
-            confirmButton = { TextButton(onClick = { groupPhotoError = null }) { Text(stringResource(R.string.ok), color = KaspaTeal) } }
-        )
-    }
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.group_photo), groupPhotoError) { groupPhotoError = null }
 
-    // Confirm setting a NEW group photo (Send/Cancel), estimated from the photo's own size.
-    pendingPhotoHex?.let { hex ->
+    // Confirm setting a NEW group photo (Send/Cancel), estimated from the photo's own size, in the
+    // app's panel (iOS 1c54aa68, audit 2026-12-10-4 L6). The photo captured now.
+    val photoToSend = pendingPhotoHex
+    val photoFeeLine = photoToSend?.let { hex ->
         val others = (members.size - 1).coerceAtLeast(0)
         val perPhoto = if (others > 0) chatViewModel.estimateGroupControlTxFeeSompi(2 * (hex.length + 300)) else 0L
-        val feeLine = if (others == 1) stringResource(R.string.estimated_network_fee_one, ChatRepository.formatKas(perPhoto * others), KaspaUnit.symbol) else stringResource(R.string.estimated_network_fee_n, ChatRepository.formatKas(perPhoto * others), KaspaUnit.symbol, others)
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { pendingPhotoHex = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.set_group_photo), color = LocalAppColors.current.textPrimary) },
-            text = { Text(stringResource(R.string.set_this_as_the_group_photo_for, feeLine), color = LocalAppColors.current.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    chatViewModel.setGroupPhoto(groupId, hex) { err -> groupPhotoError = err }
-                    pendingPhotoHex = null
-                }) { Text(stringResource(R.string.send), color = KaspaTeal, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingPhotoHex = null }) { Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary) }
-            }
-        )
+        if (others == 1) stringResource(R.string.estimated_network_fee_one, ChatRepository.formatKas(perPhoto * others), KaspaUnit.symbol) else stringResource(R.string.estimated_network_fee_n, ChatRepository.formatKas(perPhoto * others), KaspaUnit.symbol, others)
     }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (photoToSend != null && photoFeeLine != null) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.set_group_photo), stringResource(R.string.set_this_as_the_group_photo_for, photoFeeLine),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.send), Icons.Default.Image) {
+                if (photoToSend != null) chatViewModel.setGroupPhoto(groupId, photoToSend) { err -> groupPhotoError = err }
+            },
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { pendingPhotoHex = null },
+    )
 
     // Confirm removing the group photo, in the app's panel (iOS b4ca4a7b, audit 2026-12-05-2 L18; a
     // system alert before): Remove, Cancel last.
@@ -2695,32 +2749,21 @@ fun GroupChatInfoScreen(
         onDone = { showRemovePhotoConfirm = false },
     )
 
-    // Confirm resending invites to everyone (Cancel / Send).
-    if (showResendAllConfirm) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { showResendAllConfirm = false },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.group_info_resend_invites_to_all), color = LocalAppColors.current.textPrimary) },
-            text = {
-                val others = (members.size - 1).coerceAtLeast(0)
-                val hasPhoto = group?.photoHex != null
-                Text(stringResource(R.string.resend_the_group_invite_to_every_member, groupFeeText(others + 1, if (hasPhoto) others else 0)), color = LocalAppColors.current.textSecondary)
+    // Confirm resending invites to everyone (Send / Cancel), in the app's panel (iOS 1c54aa68).
+    val resendAllOthers = (members.size - 1).coerceAtLeast(0)
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showResendAllConfirm) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.group_info_resend_invites_to_all),
+            stringResource(R.string.resend_the_group_invite_to_every_member, groupFeeText(resendAllOthers + 1, if (group?.photoHex != null) resendAllOthers else 0)),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.send), Icons.Default.Refresh) {
+                chatViewModel.resendGroupInvites(groupId) { msg -> resendMessage = msg }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    showResendAllConfirm = false
-                    chatViewModel.resendGroupInvites(groupId) { msg -> resendMessage = msg }
-                }) {
-                    Text(stringResource(R.string.send), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResendAllConfirm = false }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { showResendAllConfirm = false },
+    )
 
     if (showAddMembers) {
         var addSearch by remember { mutableStateOf("") }
@@ -3415,6 +3458,30 @@ fun GroupInviteRequestScreen(
     val namesByAddress by chatViewModel.groupMemberNamesByAddress.collectAsState()
     val avatarsByAddress by chatViewModel.groupMemberAvatarsByAddress.collectAsState()
     val invite = invites.firstOrNull { it.id == inviteId }
+    // Set once Accept or Reject runs, so neither runs twice; Reject asks first, as a 1:1 request's does (iOS 1c54aa68,
+    // audit 2026-12-10-4 M7, -5 L1).
+    var answered by remember(inviteId) { mutableStateOf(false) }
+    var showRejectConfirm by remember(inviteId) { mutableStateOf(false) }
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (showRejectConfirm && invite != null) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.message_request_reject_confirm),
+            // a group's own note, not a 1:1 request's
+            stringResource(R.string.a1c54b_misc_reject_group_invite_note),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.message_request_reject), Icons.Default.PanTool, isDestructive = true,
+            ) {
+                if (!answered && invite != null) {
+                    answered = true
+                    chatViewModel.rejectGroupInvite(invite)
+                    navController.popBackStack()
+                }
+            },
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { showRejectConfirm = false },
+    )
     Scaffold(
         containerColor = colors.background,
         topBar = {
@@ -3446,10 +3513,7 @@ fun GroupInviteRequestScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.danger.copy(alpha = 0.15f))
-                            .clickable {
-                                chatViewModel.rejectGroupInvite(invite)
-                                navController.popBackStack()
-                            }
+                            .clickable(enabled = !answered) { showRejectConfirm = true }
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -3460,9 +3524,19 @@ fun GroupInviteRequestScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .background(KaspaTeal)
-                            .clickable {
-                                chatViewModel.acceptGroupInvite(invite)
-                                navController.popBackStack()
+                            .clickable(enabled = !answered) {
+                                answered = true
+                                val groupId = invite.groupId
+                                chatViewModel.acceptGroupInvite(invite) { joined ->
+                                    // Accepted: Message Requests closes and the group opens in Chats, as a 1:1 request's
+                                    // Accept does (iOS 1c54aa68, audit 2026-12-10-4 M7); only while this invite is still up
+                                    val here = navController.currentBackStackEntry
+                                    if (here?.destination?.route != "group_invite/{inviteId}" || here.arguments?.getString("inviteId") != inviteId) {
+                                        return@acceptGroupInvite
+                                    }
+                                    if (!navController.popBackStack("message_requests", inclusive = true)) navController.popBackStack()
+                                    if (joined) MentionGroupRoute.pending.value = groupId
+                                }
                             }
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center

@@ -488,6 +488,8 @@ fun InlineRenameField(
     onDraftChange: (String) -> Unit,
     onEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The name's size: a card's 17, a saved account's row 15 (iOS 1c54aa68 `.subheadline`). */
+    fontSize: androidx.compose.ui.unit.TextUnit = 17.sp,
 ) {
     val colors = LocalAppColors.current
     val focusManager = LocalFocusManager.current
@@ -511,7 +513,7 @@ fun InlineRenameField(
         value = draft,
         onValueChange = onDraftChange,
         singleLine = true,
-        textStyle = TextStyle(color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+        textStyle = TextStyle(color = colors.textPrimary, fontSize = fontSize, fontWeight = FontWeight.SemiBold),
         cursorBrush = SolidColor(KaspaTeal),
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Words,
@@ -535,7 +537,7 @@ fun InlineRenameField(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 if (draft.isEmpty()) {
-                    Text(placeholder, color = colors.textSecondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(placeholder, color = colors.textSecondary, fontSize = fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
                 inner()
             }

@@ -12,6 +12,8 @@ import com.kachat.app.util.AccountKey
 import com.kachat.app.util.KaspaAddress
 import com.kachat.app.util.KaspaTransactionId
 import com.kachat.app.util.KaspaUnit
+import com.kachat.app.util.AppActiveGate
+import com.kachat.app.util.SavedJsonList
 import com.kachat.app.util.StartupSafety
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -137,10 +139,28 @@ class KaspaGiftManager @Inject constructor(
         _states.value = emptyMap()
         _busy.value = emptySet()
         _given.value = emptyList()
+        unreadableGiven = emptyList()
         _openedHere.value = emptySet()
         // the next account follows its own (iOS 7d3fc478, audit 2026-12-07-2 L3)
         followedGone.clear()
+        discovery = null
     }
+
+    /** Saved gifts of this account's own key this build couldn't read, written back unchanged on every save (iOS 1c54aa68). */
+    private var unreadableGiven: List<com.google.gson.JsonElement> = emptyList()
+
+    /** A saved list that isn't a list at all: copied aside once, so a later save can't lose it (iOS `SavedList.setAside`). */
+    private fun setAside(key: String, text: String) {
+        val aside = SavedJsonList.asideKey(key)
+        if (!prefs.contains(aside)) prefs.edit().putString(aside, text).apply()
+        Log.w(TAG, "A saved list was unreadable: kept aside")
+    }
+
+    /** How far [discover] read one giver's gift addresses, kept while K runs, so a failed read resumes where it stopped
+     *  (iOS 1c54aa68 `Discovery`, audits 2026-12-10 M10, 2026-12-10-3 R7). The end reaches 2 days past the longest gift,
+     *  so a day-old range still covers anything given since. */
+    private class Discovery(val key: String, val madeAt: Long, val end: Long, val now: Long, var next: Int)
+    private var discovery: Discovery? = null
 
     /** The signed-in account, its own read again after a switch. */
     private fun load(): String? = synchronized(lock) {
@@ -153,7 +173,15 @@ class KaspaGiftManager @Inject constructor(
         if (now == null) return@synchronized null
         // Audit 2026-12-05 M2: the gifts of this account's earlier Chatting Addresses too, each still under its own address
         val owners = givers(now)
-        _given.value = CovenantOwners.mergeGiven(owners.map { it to KaspaGiftStorage.decodeGiven(prefs.getString(CovenantStore.giftsGiven(it), null)) })
+        // entry by entry: one gift this build can't read no longer empties the list, losing the gifts to take back; its
+        // own (this account's key) are written back unchanged (iOS 1c54aa68, audit 2026-12-10-3 M1)
+        val ownText = prefs.getString(CovenantStore.giftsGiven(now), null)
+        val ownRead = KaspaGiftStorage.readGiven(ownText)
+        if (ownRead.notAList && ownText != null) setAside(CovenantStore.giftsGiven(now), ownText)
+        unreadableGiven = ownRead.unreadable
+        _given.value = CovenantOwners.mergeGiven(owners.map {
+            it to if (it == now) ownRead.items else KaspaGiftStorage.decodeGiven(prefs.getString(CovenantStore.giftsGiven(it), null))
+        })
         _openedHere.value = owners.flatMap { KaspaGiftStorage.decodeNames(prefs.getString(CovenantStore.giftsOpened(it), null)) }.toSet()
         over = CovenantOwners.mergeTexts(owners.map { WaitingPeriodStorage.decodeTexts(prefs.getString(CovenantStore.giftsOver(it), null)) })
         _states.value = over.mapValues { KaspaGiftState.fromSaved(it.value) }
@@ -177,7 +205,7 @@ class KaspaGiftManager @Inject constructor(
         val owner = account ?: return
         if (isDeleted) return
         val editor = prefs.edit()
-            .putString(CovenantStore.giftsGiven(owner), KaspaGiftStorage.encodeGiven(_given.value))
+            .putString(CovenantStore.giftsGiven(owner), SavedJsonList.keeping(KaspaGiftStorage.encodeGiven(_given.value), unreadableGiven))
             .putString(CovenantStore.giftsOver(owner), WaitingPeriodStorage.encodeTexts(over))
             .putString(CovenantStore.giftsOpened(owner), KaspaGiftStorage.encodeNames(_openedHere.value))
         if (now) editor.commit() else editor.apply()
@@ -297,9 +325,18 @@ class KaspaGiftManager @Inject constructor(
         if (prefs.getBoolean(CovenantStore.giftsLooked(giver), false)) return
         val root = CovenantKeys.root(walletManager, owner) ?: return
         val sender = ownKey(giver) ?: return
-        val now = System.currentTimeMillis()
-        val end = now + KaspaGift.LONGEST_MS + 2 * 86_400_000L
-        for (endings in KaspaGiftSlots.endings(KaspaGiftSlots.FIRST, end, now).chunked(1_000)) {
+        val key = "$owner|$giver".lowercase()
+        val cached = synchronized(lock) {
+            discovery?.takeIf { it.key == key && System.currentTimeMillis() - it.madeAt < 86_400_000L }
+        }
+        val d = cached ?: run {
+            val now = System.currentTimeMillis()
+            Discovery(key, now, now + KaspaGift.LONGEST_MS + 2 * 86_400_000L, now, 0).also { synchronized(lock) { discovery = it } }
+        }
+        // the very same moments as when it started, read from the first chunk not read yet (iOS 1c54aa68, audit 2026-12-10 M10)
+        val chunks = KaspaGiftSlots.endings(KaspaGiftSlots.FIRST, d.end, d.now).chunked(1_000)
+        for ((index, endings) in chunks.withIndex()) {
+            if (index < d.next) continue
             val all = HashMap<String, Long>()
             for (some in endings.chunked(50)) {
                 coroutineContext.ensureActive()
@@ -315,8 +352,9 @@ class KaspaGiftManager @Inject constructor(
                 Log.w(TAG, "Looking for gifts: ${e.message}")
                 return
             }
-            for ((address, found) in coins.filter { isReal(it) }.groupBy { it.address.lowercase() }) {
-                val expiresAt = all[address] ?: continue
+            // by the asked address, also when the pool left a coin's address empty (iOS 1c54aa68, audit 2026-12-10-3 R4)
+            for ((address, found) in UtxosByAddress.group(coins.filter { isReal(it) }, all.keys)) {
+                val expiresAt = all[address] ?: all.entries.firstOrNull { it.key.equals(address, ignoreCase = true) }?.value ?: continue
                 val coin = found.maxByOrNull { it.utxoEntry.amount } ?: continue
                 ifStill(owner) {
                     if (_given.value.none { it.address == address }) {
@@ -328,8 +366,10 @@ class KaspaGiftManager @Inject constructor(
                     }
                 } ?: return
             }
+            synchronized(lock) { if (discovery?.key == key) discovery?.next = index + 1 }
         }
         ifStill(owner) { if (!isDeleted) prefs.edit().putBoolean(CovenantStore.giftsLooked(giver), true).apply() }
+        synchronized(lock) { if (discovery?.key == key) discovery = null }
     }
 
     // Giving
@@ -413,13 +453,14 @@ class KaspaGiftManager @Inject constructor(
     /** Asks the network. */
     suspend fun refresh(gift: KaspaGift): KaspaGiftState = withContext(Dispatchers.Default) { refreshNow(gift) }
 
-    private suspend fun refreshNow(gift: KaspaGift): KaspaGiftState {
+    /** [prefetched]: this address's coins from [runNow]'s one read for all of them (iOS 1c54aa68, audit 2026-12-10-2 L10). */
+    private suspend fun refreshNow(gift: KaspaGift, prefetched: List<UtxoEntry>? = null): KaspaGiftState {
         val owner = load() ?: return KaspaGiftState.Unknown
         val address = gift.address
         val known = state(address)
         if (synchronized(lock) { address in over }) return known
         val coins = try {
-            coins(address)
+            prefetched ?: coins(address)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -436,7 +477,7 @@ class KaspaGiftManager @Inject constructor(
         // nothing there: not landed yet, or already spent, by one of the two
         val history = network.history(address, 1_000) ?: return known
         if (!isStill(owner)) return known
-        val outcome = KaspaGiftHistory.outcome(gift, history, owner)
+        val outcome = KaspaGiftHistory.outcome(gift, history, owner) { GiftLinkWatch.wasTakenBackHere(context, it) }
         if (outcome == null) {
             // its Kaspa left, and the history doesn't say how yet: read again over the next minutes, once per gift (a funded
             // one: what's known of it is nothing yet right after K opens) (iOS 68c27b0d)
@@ -554,9 +595,12 @@ class KaspaGiftManager @Inject constructor(
         // 2026-12-08-4 L13)
         val sourced = network.coinsSourced(listOf(address))
         if (sourced.fromRest) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
-        val read = sourced.coins
-        return read.filter { isReal(it) && it.utxoEntry.isPlainSpendable }.sortedByDescending { it.utxoEntry.amount }.take(20)
+        return usable(sourced.coins)
     }
+
+    /** One address's coins as [coins] keeps them. */
+    private fun usable(read: List<UtxoEntry>): List<UtxoEntry> =
+        read.filter { isReal(it) && it.utxoEntry.isPlainSpendable }.sortedByDescending { it.utxoEntry.amount }.take(20)
 
     // Opening, and taking back
 
@@ -655,15 +699,29 @@ class KaspaGiftManager @Inject constructor(
             // gifts opened here whose note to the giver isn't filed yet (iOS 7d3fc478, audit 2026-12-07-3 M8)
             refreshUnnoted(owner)
             if (!isStill(owner)) return
+            // One node read for every gift still out, not one an address (iOS 1c54aa68, audit 2026-12-10-2 L10); a failed
+            // one, or one only the REST API answered, leaves each to read its own, as before.
+            val out = synchronized(lock) { _given.value.filter { it.address !in over }.map { it.address } }
+            val batch: Map<String, List<UtxoEntry>>? = if (out.isEmpty()) null else try {
+                val sourced = network.coinsSourced(out)
+                if (sourced.fromRest) null else UtxosByAddress.group(sourced.coins, out).mapValues { usable(it.value) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (!isStill(owner)) return
+            // the note waits for Kaspa on the Chatting Address: not tried while it's known to hold none (L10)
+            val canPayNote = runCatching { walletService.get().let { !it.balanceKnown.value || it.balance.value != 0L } }.getOrDefault(true)
             for (item in _given.value) {
                 if (!isStill(owner)) return
                 if (synchronized(lock) { item.address in over }) continue
                 val gift = link(item.expiresAt, owner, item.giver ?: owner)?.gift ?: continue
                 if (gift.address != item.address) continue
                 if (item.txId == null) findLost(item, owner)
-                sendNote(item.address, owner)
+                if (canPayNote) sendNote(item.address, owner)
                 if (!isStill(owner) || _given.value.none { it.address == item.address }) continue
-                val state = refreshNow(gift)
+                val state = refreshNow(gift, batch?.let { it[item.address.lowercase()].orEmpty() })
                 if (isExpired(item.expiresAt) && state is KaspaGiftState.Waiting && synchronized(lock) { recentlySent(item.address) } == null) takeBack(gift)
             }
             wakeForNext(owner)
@@ -681,6 +739,8 @@ class KaspaGiftManager @Inject constructor(
             val next = nextLook(_given.value, over.keys, System.currentTimeMillis()) ?: return@ifStill Unit
             wake = scope.launch {
                 delay(next)
+                // not in the background, but waited for, not dropped (iOS 1c54aa68, audits 2026-12-10-2 L10, 2026-12-10-3 R3)
+                AppActiveGate.awaitActive()
                 // not from inside the job it would cancel
                 scope.launch {
                     try {
@@ -701,6 +761,8 @@ class KaspaGiftManager @Inject constructor(
         scope.launch {
             for (wait in listOf(3L, 12L, 30L, 60L, 120L)) {
                 delay(wait * 1_000L)
+                // never in the background, and waited for rather than skipped (iOS 1c54aa68, audit 2026-12-10-5 M12)
+                AppActiveGate.awaitActive()
                 if (!isStill(owner)) return@launch
                 try {
                     runNow()

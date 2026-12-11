@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">Gunakan wss://. Koneksi tanpa enkripsi hanya diizinkan di jaringan Anda sendiri.</string>
+    <string name="a1c54_infra_pinned_node">Node yang Disematkan</string>
+    <string name="a1c54_infra_not_used">Tidak Dipakai</string>
+    <string name="a1c54_infra_pinned_unusable">K tidak dapat memakai node yang disematkan %1$s, jadi K mencari node sendiri. Pilih node lagi di Pengaturan Koneksi.</string>
+    <string name="a1c54_infra_push_notifications">Pemberitahuan Push</string>
+    <string name="a1c54_infra_push_registered">Terdaftar</string>
+    <string name="a1c54_infra_push_failing">Gagal</string>
+    <string name="a1c54_infra_push_not_registered">Belum Terdaftar</string>
+    <string name="a1c54_infra_retry">Coba lagi</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud tidak lagi menerima kata sandi aplikasi K, jadi Sinkronisasi Otomatis berhenti. Putuskan sambungan, lalu sambungkan lagi dengan kata sandi aplikasi yang baru.</string>
+    <string name="a1c54_infra_nc_checking">Memeriksa…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">Tidak dapat memeriksa cadangan: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">Server Nextcloud Anda tidak mengizinkan tautan publik, jadi file tidak dapat dibagikan di chat. Minta admin server untuk mengaktifkan berbagi tautan.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">Penyimpanan Nextcloud Anda penuh. Kosongkan ruang di sana lalu coba lagi.</string>
+</resources>

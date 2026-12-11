@@ -106,6 +106,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
@@ -146,6 +147,8 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Save
@@ -427,8 +430,13 @@ private const val FEED_TOP_ANCHOR_KEY = "feed-top-anchor"
  */
 internal const val FEED_TOP_ANCHOR_INDEX = 0
 
-/** Back to Top shows once the first post has scrolled away, as before the anchor row. */
-internal fun feedAwayFromTop(firstVisibleItemIndex: Int): Boolean = firstVisibleItemIndex > FEED_TOP_ANCHOR_INDEX + 1
+/** The offline row's key: under the anchor, above the first post (iOS 1c54aa68 `KaPostsOfflineNote` in the feed). */
+private const val FEED_OFFLINE_NOTE_KEY = "feed-offline-note"
+
+/** Back to Top shows once the first post has scrolled away, as before the anchor row; [offlineRow] the
+ *  "Offline: showing saved posts" row above the first post (iOS 1c54aa68). */
+internal fun feedAwayFromTop(firstVisibleItemIndex: Int, offlineRow: Boolean = false): Boolean =
+    firstVisibleItemIndex > FEED_TOP_ANCHOR_INDEX + 1 + (if (offlineRow) 1 else 0)
 
 @Composable
 private fun EndlessScroll(
@@ -1573,6 +1581,9 @@ private fun KaPostsFeedScreen(
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                     )
                 }
+                // The pages on screen came from the phone, not the indexer: said, not shown as live, as a row at the
+                // top of the feed's list, as iOS's (iOS 1c54aa68 `KaPostsOfflineNote`, audit 2026-12-10-5 L6, M9).
+                val servingSaved by viewModel.servingSavedPages.collectAsState()
 
                 // Following, Feed and Popular: the one picked by the feed button beside the title,
                 // fading in (owner's call, iOS 518fdc8c: no sideways slide or swipe). Each keeps
@@ -1648,6 +1659,7 @@ private fun KaPostsFeedScreen(
                         // Wrapped in a LazyColumn purely so pull-to-refresh works on an error
                         // tab too (same reason iOS wraps its empty feeds in a ScrollView).
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            if (servingSaved) item(key = FEED_OFFLINE_NOTE_KEY) { KaPostsOfflineNote() }
                             item {
                                 Box(modifier = Modifier.fillParentMaxSize()) {
                                     FeedEmptyState(
@@ -1663,6 +1675,7 @@ private fun KaPostsFeedScreen(
                         // Same LazyColumn wrapper: an empty feed must still be pullable - the
                         // common bootstrap case while feeds are sparse.
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            if (servingSaved) item(key = FEED_OFFLINE_NOTE_KEY) { KaPostsOfflineNote() }
                             item {
                                 Box(modifier = Modifier.fillParentMaxHeight(0.8f).fillMaxWidth()) {
                                     FeedEmptyState(
@@ -1739,6 +1752,10 @@ private fun KaPostsFeedScreen(
                             // Holds a reader at the top on the newest post (E1, see FEED_TOP_ANCHOR_INDEX).
                             item(key = FEED_TOP_ANCHOR_KEY, contentType = FEED_TOP_ANCHOR_KEY) {
                                 Spacer(Modifier.fillMaxWidth().height(with(LocalDensity.current) { 1.toDp() }))
+                            }
+                            // under the anchor, so a reader at the top stays on it as the row comes and goes (iOS 1c54aa68)
+                            if (servingSaved) {
+                                item(key = FEED_OFFLINE_NOTE_KEY, contentType = FEED_OFFLINE_NOTE_KEY) { KaPostsOfflineNote() }
                             }
                             items(pageFeed, key = { it.id }, contentType = { "feed-post" }) { post ->
                                 // Thread-root probe: once per commented post, so "View thread"
@@ -1844,7 +1861,8 @@ private fun KaPostsFeedScreen(
         // away.
         run {
             val feedState = feedListStates[KaPostsFeedTabs.indexOf(selectedFeed).coerceAtLeast(0)]
-            val awayFromTop by remember(feedState) { derivedStateOf { feedAwayFromTop(feedState.firstVisibleItemIndex) } }
+            val offlineRow by viewModel.servingSavedPages.collectAsState()
+            val awayFromTop by remember(feedState) { derivedStateOf { feedAwayFromTop(feedState.firstVisibleItemIndex, offlineRow) } }
             val backToTopScope = rememberCoroutineScope()
             val backToTopHaptic = com.kachat.app.util.rememberHaptics()
             Box(
@@ -2466,24 +2484,11 @@ private fun KaPostsScheduledOverlay(viewModel: KaPostsViewModel, onClose: () -> 
     val is24HourClock = com.kachat.app.util.is24HourClock()
     KaPostsOverlayScaffold(title = stringResource(R.string.kpui_scheduled), onClose = onClose, largeTitle = true) {
         val alertText = cancelError?.let { stringResource(it) } ?: editMessage
-        alertText?.let { message ->
-            com.kachat.app.ui.theme.IosAlertDialog(
-                onDismissRequest = {
-                    viewModel.clearScheduledCancelError()
-                    viewModel.clearScheduledEditMessage()
-                },
-                // "Posts", not the old name (iOS 01f71184 release audit)
-                title = { Text(stringResource(R.string.tab_posts), color = colors.textPrimary) },
-                text = { Text(message, color = colors.textSecondary) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        viewModel.clearScheduledCancelError()
-                        viewModel.clearScheduledEditMessage()
-                    }) {
-                        Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                    }
-                },
-            )
+        // "Posts", not the old name (iOS 01f71184 release audit); the app's panel, never a system alert
+        // (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+        com.kachat.app.ui.components.PanelNotice(stringResource(R.string.tab_posts), alertText) {
+            viewModel.clearScheduledCancelError()
+            viewModel.clearScheduledEditMessage()
         }
         if (entries.isEmpty()) {
             Column(
@@ -5988,44 +5993,31 @@ private fun KaPostTipAssetOption(
 private fun KaPostsActionErrorAlert(viewModel: KaPostsViewModel) {
     val actionError by viewModel.actionError.collectAsState()
     val unconfirmedThreadId by viewModel.unconfirmedThreadId.collectAsState()
-    val colors = LocalAppColors.current
-    // Part of a thread the network didn't confirm: offer what's left of it as a draft (iOS ee5ec98).
-    if (unconfirmedThreadId != null) {
-        com.kachat.app.ui.theme.IosAlertDialog(
-            // Only its buttons close it, as iOS's alert: Back or a stray tap outside would drop
-            // the held rest of the thread.
-            onDismissRequest = {},
-            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-                // "Posts", not the old name (iOS 01f71184 release audit)
-                title = { Text(stringResource(R.string.tab_posts), color = colors.textPrimary) },
-            text = { Text(stringResource(R.string.kaposts_thread_not_confirmed), color = colors.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { viewModel.settleUnconfirmedThread(saveDraft = true) }) {
-                    Text(stringResource(R.string.kaposts_save_as_draft), color = KaspaTeal, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.settleUnconfirmedThread(saveDraft = false) }) {
-                    Text(stringResource(R.string.not_now), color = KaspaTeal)
-                }
-            },
-        )
-        return
-    }
-    val raw = actionError ?: return
+    // The app's panels, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4); "Posts", not the old name
+    // (iOS 01f71184 release audit).
+    // Part of a thread the network didn't confirm: offer what's left of it as a draft (iOS ee5ec98). A tap outside
+    // or Back is Not Now, its last choice.
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (unconfirmedThreadId != null) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.tab_posts),
+            stringResource(R.string.kaposts_thread_not_confirmed),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.kaposts_save_as_draft), Icons.Outlined.Description,
+            ) { viewModel.settleUnconfirmedThread(saveDraft = true) },
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.not_now), Icons.Default.Close, startsGroup = true,
+            ) { viewModel.settleUnconfirmedThread(saveDraft = false) },
+        ),
+        onDone = {},
+        alwaysShows = true,
+    )
+    if (unconfirmedThreadId != null) return
+    val raw = actionError
     // A reply to a post not on chain yet (iOS 33095ac): the view model has no resources.
     val message = if (raw == KaPostsViewModel.REPLY_NOT_ON_NETWORK) stringResource(R.string.kaposts_reply_not_on_network) else raw
-    com.kachat.app.ui.theme.IosAlertDialog(
-        onDismissRequest = { viewModel.clearActionError() },
-                // "Posts", not the old name (iOS 01f71184 release audit)
-                title = { Text(stringResource(R.string.tab_posts), color = colors.textPrimary) },
-        text = { Text(message, color = colors.textSecondary) },
-        confirmButton = {
-            TextButton(onClick = { viewModel.clearActionError() }) {
-                Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-            }
-        },
-    )
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.tab_posts), message) { viewModel.clearActionError() }
 }
 
 /** The undo/confirmation toast stack in its OWN restart scope (used by the main screen and the
@@ -6623,6 +6615,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
     EndlessScroll(listState = profileListState, key = selectedTab to profilePubkey) {
         if (!postsHidden) viewModel.loadMoreProfile(isMine, replies = repliesPage)
     }
+    val profileRetryScope = rememberCoroutineScope()
     // Pull-to-refresh reloads page one of the tab being looked at (iOS .refreshable).
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
@@ -6890,8 +6883,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.KaPostsProfilePage(
                     modifier = Modifier.then(tabFade.itemModifier).fillMaxWidth().padding(vertical = 40.dp, horizontal = 40.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    val failure = pagePaging.error
                     if (loading) {
                         com.kachat.app.ui.theme.IosActivityIndicator(color = KaspaTeal, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    } else if (failure != null && !pagePaging.isLoadingMore) {
+                        // a failed first page isn't "No posts yet" (iOS 1c54aa68, audit 2026-12-10-5 M9)
+                        KaPostsLoadFailed(failure) {
+                            profileRetryScope.launch { viewModel.refreshProfileTab(isMine, replies = repliesPage) }
+                        }
                     } else {
                         // Your own profile says whose posts these would be; another
                         // person's carries the title alone (iOS).
@@ -9412,16 +9411,17 @@ private fun NewPostsPill(count: Int, onClick: () -> Unit) {
                     .padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // black on the accent: it reads in Light and Dark (iOS 1c54aa68, audit 2026-12-10-6 UI3)
                 Icon(
                     Icons.Default.ArrowUpward,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = Color.Black,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     if (count == 1) stringResource(R.string.kpui_show_1_new_post) else stringResource(R.string.kpui_show_n_new_posts, count),
-                    color = Color.White,
+                    color = Color.Black,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp
                 )
@@ -9430,6 +9430,46 @@ private fun NewPostsPill(count: Int, onClick: () -> Unit) {
     }
 }
 
+
+/** "Offline: showing saved posts" while Posts' pages come from the phone (iOS 1c54aa68 `KaPostsOfflineNote`). */
+@Composable
+private fun KaPostsOfflineNote() {
+    val colors = LocalAppColors.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.CloudOff, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            stringResource(R.string.a1c54_links_offline_saved_posts),
+            color = colors.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+/**
+ * A first page that failed, drawn instead of "No posts yet", which read as if there were nothing to load (iOS 1c54aa68
+ * `KaPostsLoadFailedView`, audit 2026-12-10-5 M9).
+ */
+@Composable
+private fun KaPostsLoadFailed(message: String, onRetry: () -> Unit) {
+    val colors = LocalAppColors.current
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Outlined.WifiOff, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(40.dp))
+        Text(message, color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+        TextButton(onClick = onRetry) {
+            Text(stringResource(R.string.try_again), color = KaspaTeal, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        }
+    }
+}
 
 /**
  * SF `square.and.pencil` - iOS's Drafts icon and its new-post button. Material has no outlined

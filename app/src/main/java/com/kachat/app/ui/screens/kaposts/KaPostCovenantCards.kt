@@ -124,7 +124,8 @@ internal fun KaPostCovenantCard(
         }
         Text(
             button,
-            color = if (buttonIsLive) Color.White else colors.textSecondary,
+            // black on the accent, the rule in both themes (iOS 1c54aa68, audit 2026-12-10-6 UI)
+            color = if (buttonIsLive) Color.Black else colors.textSecondary,
             fontSize = 15.sp,
             fontWeight = if (buttonIsLive) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
@@ -190,12 +191,8 @@ internal fun KaPostGiftCard(
         if (address.isEmpty()) return@LaunchedEffect
         if (!isOwn) giverName = covenantPersonName(giver, author, authorName) { viewModel.giverName(it) }
         if (state.isOver) return@LaunchedEffect
-        try {
-            manager.refresh(link.gift)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
+        // at most once a minute per address, not each time it scrolls into view (iOS 1c54aa68, audit 2026-12-10 L3)
+        PostCardRefreshThrottle.refresh(address) { manager.refresh(link.gift) }
     }
     val checking = checkingLine()
     val firstToOpen = stringResource(R.string.linksbb_first_to_open_gets_it)
@@ -267,12 +264,7 @@ internal fun KaPostInviteCard(
         if (address.isEmpty()) return@LaunchedEffect
         inviterName = covenantPersonName(inviter, author, authorName) { giftViewModel.giverName(it) }
         if (state.isOver) return@LaunchedEffect
-        try {
-            manager.refresh(link)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
+        PostCardRefreshThrottle.refresh(address) { manager.refresh(link) }
     }
     val checking = checkingLine()
     val forSomeoneNew = stringResource(R.string.inv7e_for_someone_new)
@@ -349,4 +341,49 @@ internal fun KaPostGiftAskCard(
         interactive = interactive,
         onClick = { openKaChatLink(context, KaChatLinkRef.GiftAsk(link)) },
     )
+}
+
+/**
+ * A gift or invite card in a post asks the network at most once a minute per address, not each time it scrolls into view;
+ * between asks it shows the manager's last known state. A second card for the same link waits for the read under way
+ * (iOS 1c54aa68 `PostCardRefreshThrottle`, audits 2026-12-10 L3, 2026-12-10-2 L4).
+ */
+internal object PostCardRefreshThrottle {
+    private const val SPACING_MS = 60_000L
+    private val lastAsked = HashMap<String, Long>()
+    private val inFlight = HashMap<String, kotlinx.coroutines.Deferred<Unit>>()
+
+    suspend fun refresh(address: String, read: suspend () -> Unit) {
+        var mine: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        val running: kotlinx.coroutines.Deferred<Unit>? = synchronized(this) {
+            inFlight[address] ?: run {
+                if (!mayRefresh(address, System.currentTimeMillis())) return
+                mine = kotlinx.coroutines.CompletableDeferred<Unit>().also { inFlight[address] = it }
+                null
+            }
+        }
+        if (running != null) {
+            running.await()
+            return
+        }
+        val own = mine ?: return
+        try {
+            read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        } finally {
+            synchronized(this) { inFlight.remove(address) }
+            own.complete(Unit)
+        }
+    }
+
+    /** Whether a minute passed since [address] was last asked about; noted as asked when it did. Called locked. */
+    private fun mayRefresh(address: String, now: Long): Boolean {
+        val last = lastAsked[address]
+        if (last != null && now - last < SPACING_MS) return false
+        if (lastAsked.size > 500) lastAsked.entries.removeAll { now - it.value >= SPACING_MS }
+        lastAsked[address] = now
+        return true
+    }
 }

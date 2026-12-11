@@ -218,8 +218,6 @@
     <string name="website">אתר</string>
     <string name="language">שפה</string>
     <string name="system_default">מערכת</string>
-    <string name="welcome_to_kachat">ברוכים הבאים ל-K</string>
-    <string name="lets_walk_through_the_basics_so">בואו נעבור על היסודות כדי שתהיו מוכנים לשלוח את ההודעה הראשונה שלכם.</string>
     <string name="how_kachat_uses_kaspa">כיצד K משתמש ב-Kaspa</string>
     <string name="finish">סיום</string>
     <string name="choose_your_language">בחר את שפתך</string>
@@ -839,9 +837,6 @@
     <string name="welcome_chatting_address_phone_number">חשבו על זה כמו על מספר הטלפון שלכם ב-K.</string>
     <string name="welcome_how_people_reach_you">איך מגיעים אליכם</string>
     <string name="welcome_how_people_reach_you_caption">שתפו את הכתובת הזו וכך יוכלו לשלוח לכם הודעות. רק אתם יכולים לקרוא את מה שנשלח.</string>
-    <string name="welcome_paying_for_messages">תשלום על הודעות</string>
-    <string name="welcome_paying_for_messages_caption">כל הודעה שנשלחת גובה סכום קטן מאוד של Kaspa מהכתובת הזו. ‏1 Kaspa מספיק לכ-500 הודעות.</string>
-    <string name="welcome_what_others_can_see">מה אחרים יכולים לראות</string>
 
     <!-- Localized literals moved out of Kotlin (parity with the iPhone app) -->
     <string name="backup_your_account_to_prevent_loss_of">גבו את החשבון כדי למנוע אובדן כספים</string>
@@ -1197,7 +1192,6 @@
     <string name="the_active_account_changed_switch_back_to">החשבון הפעיל השתנה. חזרו לחשבון ההוא ונסו שוב.</string>
     <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud דחה את שם המשתמש או את סיסמת האפליקציה.</string>
     <string name="nextcloud_sent_an_empty_file">Nextcloud שלח קובץ ריק.</string>
-    <string name="that_file_is_too_large_to_import">הקובץ הזה גדול מדי לייבוא.</string>
     <string name="selected_utxos_are_no_longer_available_please">ה-UTXO שנבחרו כבר אינם זמינים - בחרו מחדש</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">אלה תגמולי כרייה (coinbase) שעדיין לא הבשילו. כל אחד מהם הופך לזמין להוצאה זמן קצר (כ-1–2 דקות) אחרי שנכרה — נסו שוב בקרוב.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">אלה תגמולי כרייה (coinbase) שעדיין לא הבשילו. כל אחד מהם הופך לזמין להוצאה זמן קצר (כ-1–2 דקות) אחרי שנכרה - נסו שוב בקרוב.</string>
@@ -1346,7 +1340,6 @@
     <string name="cache_frees_your_messages_are_not_touched">משחרר %1$s. ההודעות, אנשי הקשר והמפתחות שלך לא ייפגעו.</string>
     <string name="open_in_kachat">פתח ב-K</string>
     <string name="opens_it_right_here_in_the_app">פותח את זה כאן באפליקציה.</string>
-    <string name="nextcloud_upload_failed_sending_on_chain">ההעלאה ל-Nextcloud נכשלה, שולח על השרשרת במקום זאת</string>
     <string name="standard_kaspa_wallet">ארנק Kaspa רגיל</string>
     <string name="has_history">יש היסטוריה</string>
     <string name="see_every_wallet_type">הצגת כל סוגי הארנקים</string>

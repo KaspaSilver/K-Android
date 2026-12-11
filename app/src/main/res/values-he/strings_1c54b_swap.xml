@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K לא הצליח לבנות את הבקשה ל-ChangeNOW.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW מקבל כרגע יותר מדי בקשות. נסה שוב בעוד דקה.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW לא זמין כרגע. נסה שוב בעוד כמה דקות.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW לא מציע כרגע את הצמד הזה. נסה מטבע אחר.</string>
+    <string name="a1c54b_swap_cn_amount">הסכום הזה מחוץ למה ש-ChangeNOW מקבל עבור הצמד הזה. נסה סכום אחר.</string>
+    <string name="a1c54b_swap_cn_address">לפי ChangeNOW הכתובת הזו לא תקפה למטבע הזה. בדוק אותה ונסה שוב.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW לא הצליח לעשות זאת כרגע. נסה שוב בעוד רגע.</string>
+    <string name="a1c54b_swap_cn_last_checked">לא ניתן להגיע ל-ChangeNOW. נבדק לאחרונה: %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K לא יכול לסחור מסוג כתובת כזה.</string>
+    <string name="a1c54b_swap_trestly_held">העסקה האחרונה שלך מהכתובת הזו לא קיבלה תשובה ועדיין עשויה לעבור. בדוק את ההיסטוריה של הכתובת. K יקבל ממנה עסקאות שוב ברגע שהעסקה ההיא תופיע ברשת, או בעוד כ-%1$d דק׳.</string>
+    <string name="a1c54b_swap_trestly_declined">דחית ב-K. שום דבר לא נשלח.</string>
+    <string name="a1c54b_swap_trestly_no_key">K לא הצליח לפתוח את המפתח של הכתובת הזו.</string>
+    <string name="a1c54b_swap_trestly_no_result">הקוד של המאגר של Trestly לא החזיר תוצאה.</string>
+    <string name="a1c54b_swap_trestly_stopped">הקוד של המאגר של Trestly נעצר לפני שאמר אם העסקה יצאה.</string>
+    <string name="a1c54b_swap_trestly_refused">המאגר של Trestly לא הצליח לבצע את העסקה הזו. שום דבר לא נשלח.</string>
+    <string name="a1c54b_swap_quote_timeout">לא ניתן היה לקבל הצעת מחיר. נסו שוב.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K לא הצליח לבדוק את יתרת ה-kUSDT שלך. נסה שוב בעוד רגע, או קנה קודם kUSDT.</string>
+</resources>

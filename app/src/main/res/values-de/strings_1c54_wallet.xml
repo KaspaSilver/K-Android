@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_wallet_swap_mainnet_only">Tauschen mit anderen Kryptowährungen ist nur im Mainnet verfügbar.</string>
+    <string name="a1c54_wallet_price_out_of_date">Der Preis ist veraltet.</string>
+    <string name="a1c54_wallet_price_as_of">Stand: %1$s</string>
+</resources>

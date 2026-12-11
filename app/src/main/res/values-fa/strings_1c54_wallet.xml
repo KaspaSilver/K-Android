@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_wallet_swap_mainnet_only">مبادله با رمزارزهای دیگر فقط در شبکهٔ اصلی در دسترس است.</string>
+    <string name="a1c54_wallet_price_out_of_date">قیمت قدیمی است.</string>
+    <string name="a1c54_wallet_price_as_of">تا %1$s</string>
+</resources>

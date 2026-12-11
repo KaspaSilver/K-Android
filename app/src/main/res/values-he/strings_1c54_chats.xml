@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">בודקים את השולח…</string>
+    <string name="a1c54_chats_sender_not_verified">השולח לא אומת</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">ההעלאה ל-Nextcloud נכשלה.</string>
+    <string name="a1c54_chats_retry_upload">נסה להעלות שוב</string>
+    <string name="a1c54_chats_send_first_on_chain">שלח את %1$s הראשונות דרך השרשרת</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">לא ניתן היה להכין את התמונה הזו.</string>
+</resources>

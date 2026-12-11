@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">正在核实发送者…</string>
+    <string name="a1c54_chats_sender_not_verified">发送者未核实</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">上传到 Nextcloud 失败。</string>
+    <string name="a1c54_chats_retry_upload">重试上传</string>
+    <string name="a1c54_chats_send_first_on_chain">通过链上发送前 %1$s</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">无法准备这张照片。</string>
+</resources>

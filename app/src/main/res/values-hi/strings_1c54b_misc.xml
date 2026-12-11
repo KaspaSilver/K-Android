@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">खाता लॉगिन के लिए बायोमेट्रिक्स से साइन इन करने के लिए इस फ़ोन पर स्क्रीन लॉक सेट करें (सेटिंग &gt; सुरक्षा), या ऐप सेटिंग्स &gt; सुरक्षा में इसे बंद करें।</string>
+    <string name="a1c54b_misc_reject_group_invite_note">आप इस ग्रुप में शामिल नहीं होंगे। आपका जवाब एक छोटे एन्क्रिप्टेड ट्रांज़ैक्शन के रूप में जाता है।</string>
+    <string name="a1c54b_misc_portfolio_unreadable">पोर्टफोलियो अपनी सहेजी गई एंट्री नहीं पढ़ सका, इसलिए आपका बदलाव अभी सहेजा नहीं गया है। अपना फ़ोन अनलॉक करें और फिर से कोशिश करें।</string>
+</resources>

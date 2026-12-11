@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
@@ -45,8 +46,45 @@ fun VoiceNoteComposerRow(
     onStop: () -> Unit,
     onTogglePreview: () -> Unit,
     onSend: () -> Unit,
+    /** After a failed Nextcloud upload: "Send the first 0:14 on chain" (iOS 1c54aa68, audit 2026-12-10-5 M10). */
+    onSendFirstOnChain: () -> Unit = {},
 ) {
     val status = state.status
+    androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // A failed upload of a "via Nextcloud" note: what went wrong, Retry Upload, and the on-chain choice with how much
+    // of the note it keeps. The note stays; it never goes on chain by itself.
+    val failure = state.uploadFailure
+    if (failure != null && status == ChatViewModel.VoiceRecordingStatus.READY && !state.uploading) {
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .iosGlass(cornerRadius = 16.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.a1c54_chats_nextcloud_upload_failed),
+                color = LocalAppColors.current.textPrimary,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            )
+            Text(failure, color = LocalAppColors.current.textSecondary, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.Button(
+                    onClick = onSend,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KaspaTeal, contentColor = Color.Black),
+                ) {
+                    Text(stringResource(R.string.a1c54_chats_retry_upload), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+                androidx.compose.material3.OutlinedButton(onClick = onSendFirstOnChain) {
+                    Text(
+                        stringResource(R.string.a1c54_chats_send_first_on_chain, voiceNoteClock(state.onChainPartMs)),
+                        color = KaspaTeal,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -57,7 +95,8 @@ fun VoiceNoteComposerRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        IconButton(onClick = onTrash) {
+        // not while its upload reads the recording
+        IconButton(onClick = onTrash, enabled = !state.uploading) {
             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cancel_recording), tint = LocalAppColors.current.danger)
         }
         when (status) {
@@ -119,9 +158,14 @@ fun VoiceNoteComposerRow(
             }
         }
         // The button stops the recording (so does the length limit), and sends a ready note.
-        val ready = status == ChatViewModel.VoiceRecordingStatus.READY
+        val ready = status == ChatViewModel.VoiceRecordingStatus.READY && !state.uploading
         val recording = status == ChatViewModel.VoiceRecordingStatus.RECORDING
-        IconButton(
+        if (state.uploading) {
+            // a "via Nextcloud" note uploading: it stays here until the link is back
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp)) {
+                CircularProgressIndicator(color = KaspaTeal, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+            }
+        } else IconButton(
             onClick = { if (recording) onStop() else if (ready) onSend() },
             enabled = recording || ready,
             modifier = Modifier
@@ -136,6 +180,7 @@ fun VoiceNoteComposerRow(
                 modifier = Modifier.size(20.dp)
             )
         }
+    }
     }
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import com.kachat.app.ui.theme.mirrorInRtl
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Memory
@@ -233,7 +234,7 @@ private fun ChessWhereYouAreRow(mine: ChessTournament, onClick: () -> Unit) {
             Text(ChessText.string("Tap to go back to it"), color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
         }
         Spacer(Modifier.width(12.dp))
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp).mirrorInRtl())
     }
 }
 
@@ -258,8 +259,9 @@ private fun ChessPlayCard(vm: ChessTournamentViewModel, playMenu: PanelMenu, pla
             Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).background(KaspaTeal),
             contentAlignment = Alignment.Center,
         ) {
-            // White, as on KaPlay's Chess card: tinted teal it vanished on the teal tile.
-            Icon(chessTabIconPainter(), contentDescription = null, tint = Color.White, modifier = chessTabIconModifier(40.dp))
+            // Black on the accent, as Arcade's Chess card (iOS 1c54aa68, audit 2026-12-10-6 UI3): tinted teal it
+            // vanished on the teal tile.
+            Icon(chessTabIconPainter(), contentDescription = null, tint = Color.Black, modifier = chessTabIconModifier(40.dp))
         }
         Text(
             ChessText.string("1v1, tournaments and five bots. Online moves and bot results go on Kaspa."),

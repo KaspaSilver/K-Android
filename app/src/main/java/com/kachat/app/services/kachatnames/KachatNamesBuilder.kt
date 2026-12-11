@@ -343,8 +343,17 @@ class Builder(val manifest: Manifest) {
         val networkFee: Long
         when (fee) {
             is FeeMode.Funded -> {
-                val fixedIn = d.inputs.sumOf { it.utxo.entry.amount }
-                val fixedOut = d.outputs.sumOf { it.output.value }
+                // every amount here, summed, well inside Long: the sums below then can't overflow, whatever a node says a
+                // coin holds (iOS 1c54aa68, audit 2026-12-10 L7)
+                val fixedIn = KachatNames.checkedSum(d.inputs.map { it.utxo.entry.amount })
+                val fixedOut = KachatNames.checkedSum(d.outputs.map { it.output.value })
+                val walletTotal = KachatNames.checkedSum(wallet.map { it.entry.amount })
+                val grand = if (fixedIn != null && fixedOut != null && walletTotal != null) {
+                    KachatNames.checkedSum(listOf(fixedIn, fixedOut, walletTotal, d.priceFee))
+                } else null
+                if (fixedIn == null || fixedOut == null || grand == null || grand > Long.MAX_VALUE / 4) {
+                    throw Failure("${d.op}: fee bookkeeping does not balance")
+                }
                 val used = d.inputs.map { it.utxo.outpoint }
                 val slots = maxOf(0, fee.maxInputs - d.inputs.size)
                 var est = 0L
@@ -374,9 +383,17 @@ class Builder(val manifest: Manifest) {
                     }
                     val change = fixedIn + have - required
                     val outputs = d.outputs.toMutableList()
-                    val withChange = change >= KachatNames.MIN_CHANGE
+                    val changeOutput = PlannedOutput(TxOutput(value = change, script = Codec.p2pkScript(env.me)), "change")
+                    // Change under MIN_CHANGE stays whenever the storage mass allows it; what can't stand goes to the
+                    // miners, with a note. The plan's fee counts it (iOS 1c54aa68, audit 2026-12-10-6 MO8).
+                    var withChange = change >= KachatNames.MIN_CHANGE
+                    if (!withChange && change > 0) {
+                        val (trial, trialEntries) = assemble(inputs, outputs + changeOutput, d.lockTime, d.payload, env)
+                        val m = Mass.storageMass(trial, trialEntries)
+                        if (m != null && m <= KachatNames.MAX_CHANGE_STORAGE_MASS) withChange = true
+                    }
                     if (withChange) {
-                        outputs.add(PlannedOutput(TxOutput(value = change, script = Codec.p2pkScript(env.me)), "change"))
+                        outputs.add(changeOutput)
                     }
                     val (tx, _) = assemble(inputs, outputs, d.lockTime, d.payload, env)
                     val feeNow = Mass.networkFee(tx, env.feerate)
@@ -396,8 +413,13 @@ class Builder(val manifest: Manifest) {
             }
             is FeeMode.FromOutput -> {
                 val index = fee.index
-                val totalIn = d.inputs.sumOf { it.utxo.entry.amount }
-                val others = d.outputs.withIndex().filter { it.index != index }.sumOf { it.value.output.value }
+                // (iOS 1c54aa68, audit 2026-12-10 L7)
+                val totalIn = KachatNames.checkedSum(d.inputs.map { it.utxo.entry.amount })
+                val others = KachatNames.checkedSum(d.outputs.withIndex().filter { it.index != index }.map { it.value.output.value })
+                val grand = if (totalIn != null && others != null) KachatNames.checkedSum(listOf(totalIn, others, d.priceFee)) else null
+                if (totalIn == null || others == null || grand == null || grand > Long.MAX_VALUE / 4) {
+                    throw Failure("${d.op}: fee bookkeeping does not balance")
+                }
                 // provisional value (zero would break the KIP-9 storage-mass formula)
                 val taken = others + d.priceFee
                 d.outputs = d.outputs.toMutableList().also {
@@ -417,9 +439,10 @@ class Builder(val manifest: Manifest) {
         }
         if (d.inputs.size > 255 || d.outputs.size > 255) throw Failure("too many inputs/outputs")
         val (tx, entries) = assemble(d.inputs, d.outputs, d.lockTime, d.payload, env)
-        val totalIn = entries.sumOf { it.amount }
-        val totalOut = tx.outputs.sumOf { it.value }
-        if (totalIn < totalOut || totalIn - totalOut != d.priceFee + networkFee) {
+        val totalIn = KachatNames.checkedSum(entries.map { it.amount })
+        val totalOut = KachatNames.checkedSum(tx.outputs.map { it.value })
+        val fees = KachatNames.checkedSum(listOf(d.priceFee, networkFee))
+        if (totalIn == null || totalOut == null || fees == null || totalIn < totalOut || totalIn - totalOut != fees) {
             throw Failure("${d.op}: fee bookkeeping does not balance")
         }
         return Plan(

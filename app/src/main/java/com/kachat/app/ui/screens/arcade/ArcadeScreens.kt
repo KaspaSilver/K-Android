@@ -462,6 +462,7 @@ fun ArcadeGameHomeScreen(
     val me by vm.address.collectAsState()
     val boards by service.boards.boards.collectAsState()
     val unreachable by service.boards.unreachable.collectAsState()
+    val boardsLoading by service.boards.loading.collectAsState()
     val revision by service.progress.revision.collectAsState()
     var period by remember { mutableStateOf(ChessLeaderboardPeriod.MONTH) }
     var playing by remember { mutableStateOf(false) }
@@ -524,7 +525,8 @@ fun ArcadeGameHomeScreen(
                         Box(
                             Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).background(KaspaTeal),
                             contentAlignment = Alignment.Center,
-                        ) { ArcadeGameIcon(game, 40.dp, Color.White) }
+                        // black on the accent, in Light and Dark (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+                        ) { ArcadeGameIcon(game, 40.dp, Color.Black) }
                         Text(ArcadeText.detail(game), color = colors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
                         // read so a new stamp shows at once
                         revision.let { _ -> service.progress.best(game) }?.let { best ->
@@ -571,7 +573,14 @@ fun ArcadeGameHomeScreen(
                         )
                     }
                 }
-                if (boardRows.isEmpty()) {
+                if (boardRows.isEmpty() && (boardsLoading[game] ?: 0) > 0) {
+                    // a read under way: "No scores yet" waits for its answer (iOS 1c54aa68, audit 2026-12-10-3 L13)
+                    item(key = "board-loading") {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                            com.kachat.app.ui.theme.IosActivityIndicator()
+                        }
+                    }
+                } else if (boardRows.isEmpty()) {
                     item(key = "board-empty") {
                         Text(
                             stringResource(

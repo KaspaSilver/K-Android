@@ -2,5 +2,5 @@
 <resources>
     <!-- Swap: a kUSDT trade on its way (iOS 9e6d97bf) -->
     <string name="swap_sending_title">Envoi…</string>
-    <string name="swap_sending_note">Le pool de Trestly reçoit votre échange. Gardez K ouvert ; cela prend quelques secondes.</string>
+    <string name="swap_sending_note">Le pool de Trestly reçoit votre échange. Gardez K ouvert ; cela peut prendre une ou deux minutes.</string>
 </resources>

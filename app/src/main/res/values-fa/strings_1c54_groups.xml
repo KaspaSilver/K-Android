@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">تحویل نشد</string>
+    <string name="a1c54_groups_change_in_flight">تغییر دیگری در این گروه هنوز در حال ارسال است. وقتی تمام شد دوباره امتحان کنید.</string>
+    <string name="a1c54_groups_photo_not_delivered">عکس جدید به %1$d عضو نرسید.</string>
+    <string name="a1c54_groups_room_history_failed">بارگذاری تاریخچهٔ این اتاق ممکن نشد.</string>
+    <string name="a1c54_groups_one_member">%1$d عضو</string>
+    <string name="a1c54_groups_couldnt_remove">حذف نشد</string>
+    <string name="a1c54_groups_resend">ارسال دوباره</string>
+    <string name="a1c54_groups_removing">در حال حذف…</string>
+</resources>

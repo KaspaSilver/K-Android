@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_groups_not_delivered">未配信</string>
+    <string name="a1c54_groups_change_in_flight">このグループへの別の変更をまだ送信中です。完了してからもう一度お試しください。</string>
+    <string name="a1c54_groups_photo_not_delivered">%1$d人のメンバーに新しい写真が届きませんでした。</string>
+    <string name="a1c54_groups_room_history_failed">このルームの履歴を読み込めませんでした。</string>
+    <string name="a1c54_groups_one_member">メンバー%1$d人</string>
+    <string name="a1c54_groups_couldnt_remove">削除できませんでした</string>
+    <string name="a1c54_groups_resend">再送信</string>
+    <string name="a1c54_groups_removing">削除中…</string>
+</resources>

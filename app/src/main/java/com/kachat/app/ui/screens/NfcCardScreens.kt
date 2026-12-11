@@ -624,17 +624,6 @@ private fun NfcScanPrompt(message: String?, onCancel: () -> Unit) {
 
 @Composable
 private fun NfcErrorAlert(message: String?, onDismiss: () -> Unit) {
-    val text = message ?: return
-    val colors = LocalAppColors.current
-    com.kachat.app.ui.theme.IosAlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        title = { Text(stringResource(R.string.nfc_card), color = colors.textPrimary) },
-        text = { Text(text, color = colors.textSecondary) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.ok), color = KaspaTeal, fontWeight = FontWeight.Bold)
-            }
-        },
-    )
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    com.kachat.app.ui.components.PanelNotice(stringResource(R.string.nfc_card), message, onDismiss)
 }

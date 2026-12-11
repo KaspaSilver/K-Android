@@ -355,6 +355,7 @@ object HubRouter {
         _openSection.value = null
         leftAt = null
         _forgetCount.value = _forgetCount.value + 1
+        dropAllParkedPages()
     }
 
     fun close() {
@@ -389,8 +390,43 @@ object HubRouter {
         _openSection.value = null
         leftAt = null
         _forgetCount.value = _forgetCount.value + 1
+        // the kept sections go (iOS `forgetCount`), and with them the pages they had pushed
+        dropAllParkedPages()
         return true
     }
+
+    // The pages a kept-alive section pushed over Kaspa Hub (KaPlay's: a game's page, Chess's pages), parked while the
+    // section is hidden. On iOS they are the section's own NavigationStack, kept alive with it while Kaspa Hub's page or
+    // another section shows (`KaspaHubView.keptAlive`, 63daa3ed `hubTapped`); on Android they are the shell's routes, so
+    // the shell pops them with their state saved and pushes them back when the section opens again. By section: the
+    // navigation destination id of the lowest parked page, under which the back stack's saved state is kept.
+    private val parked = LinkedHashMap<AppTab, Int>()
+
+    /** A parked page's saved state the shell should clear ([androidx.navigation.NavController.clearBackStack]): its
+     *  section was forgotten, switched off or dropped. */
+    private val _droppedPages = kotlinx.coroutines.flow.MutableSharedFlow<Int>(extraBufferCapacity = 16)
+    val droppedPages: kotlinx.coroutines.flow.SharedFlow<Int> = _droppedPages
+
+    @Synchronized fun parkPages(section: AppTab, firstPageId: Int) {
+        parked.remove(section)?.takeIf { it != firstPageId }?.let { _droppedPages.tryEmit(it) }
+        parked[section] = firstPageId
+    }
+
+    /** The parked pages of [section], taken: the shell pushes them back. */
+    @Synchronized fun takeParkedPages(section: AppTab): Int? = parked.remove(section)
+
+    @Synchronized fun hasParkedPages(section: AppTab): Boolean = section in parked
+
+    /** Some section's pages are parked under [pageId]. */
+    @Synchronized fun isParked(pageId: Int): Boolean = pageId in parked.values
+
+    /** [sections] were dropped from Kaspa Hub's kept ones (moved to the dock, switched off, short of memory): their
+     *  pages go with them. */
+    @Synchronized fun dropParkedPages(sections: Collection<AppTab>) {
+        for (section in sections) parked.remove(section)?.let { _droppedPages.tryEmit(it) }
+    }
+
+    @Synchronized private fun dropAllParkedPages() = dropParkedPages(parked.keys.toList())
 }
 
 /**

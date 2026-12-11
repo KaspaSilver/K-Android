@@ -55,6 +55,9 @@ class MultisigViewModel @Inject constructor(
     /** Own addresses whose balance just changed, as Cold Storage's screens reload by. */
     val ownAddressActivity: SharedFlow<Set<String>> = addressActivityNotifier.utxoActivityEvents
 
+    /** Own-address balances changed, no addresses named (iOS `.ownAddressActivity`): the wallet's page reloads on it too. */
+    val ownAddressActivityUnfiltered: SharedFlow<Unit> = addressActivityNotifier.ownAddressActivityEvents
+
     /** Whether an address was ever used; null when that couldn't be read. */
     suspend fun usedState(address: String): Boolean? = walletService.get().spendingAddressUsedState(address)
 

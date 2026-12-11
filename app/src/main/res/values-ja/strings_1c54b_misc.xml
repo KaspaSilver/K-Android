@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">アカウントログインの生体認証でサインインするには、このスマートフォンに画面ロックを設定してください（設定 &gt; セキュリティ）。または、アプリの設定 &gt; セキュリティでオフにしてください。</string>
+    <string name="a1c54b_misc_reject_group_invite_note">このグループには参加しません。返事は小さな暗号化トランザクションとして送られます。</string>
+    <string name="a1c54b_misc_portfolio_unreadable">ポートフォリオが保存済みの項目を読み込めなかったため、変更はまだ保存されていません。スマートフォンのロックを解除して、もう一度お試しください。</string>
+</resources>

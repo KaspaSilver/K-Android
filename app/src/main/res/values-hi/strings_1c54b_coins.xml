@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_coins_import_failed">आयात विफल</string>
+    <string name="a1c54b_coins_invalid_kpub">यह एक मान्य Kaspa एक्सटेंडेड पब्लिक की (kpub) नहीं लगती।</string>
+</resources>

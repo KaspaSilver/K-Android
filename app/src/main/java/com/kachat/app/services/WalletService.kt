@@ -634,6 +634,9 @@ class WalletService @Inject constructor(
         val addresses = derived.map { it.second }
 
         val balanceByAddress = fetchBalancesBatched(addresses)
+        // No balance read at all: the batch isn't counted as scanned, so Try Again reads it again rather than
+        // listing every address as empty (iOS 1c54aa68, audit 2026-12-10-3 M18).
+        if (ChattingAddressScanRules.readFailed(addresses.size, balanceByAddress.size)) throw ChattingAddressBalanceReadFailed()
 
         val kachatNamesByAddress = runCatching { nameServices.kachatNames(addresses) }.getOrDefault(emptyMap())
 
@@ -1083,4 +1086,13 @@ internal object QuantumNotSpentMemo {
 internal object RestOnlyBalance {
     /** [fromNode] null: no node answered, and [balance] is the REST API's. */
     fun saysNothing(fromNode: Long?, balance: Long): Boolean = fromNode == null && balance == 0L
+}
+
+/** No node or REST answer to a chatting-address batch's balance read (iOS 1c54aa68 `scanChattingAddressCandidates` throws). */
+class ChattingAddressBalanceReadFailed : Exception("No Kaspa node answered")
+
+/** The picker's rule, pure for tests (iOS 1c54aa68, audit 2026-12-10-3 M18). */
+object ChattingAddressScanRules {
+    /** Every address came back without a balance: the read failed, it doesn't mean they're all empty. */
+    fun readFailed(asked: Int, answered: Int): Boolean = asked > 0 && answered == 0
 }

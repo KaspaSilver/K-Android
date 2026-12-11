@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">از wss:// استفاده کنید. اتصال‌های رمزنگاری‌نشده فقط در شبکهٔ خودتان مجاز است.</string>
+    <string name="a1c54_infra_pinned_node">گره سنجاق‌شده</string>
+    <string name="a1c54_infra_not_used">استفاده نمی‌شود</string>
+    <string name="a1c54_infra_pinned_unusable">K نتوانست از گره سنجاق‌شدهٔ %1$s استفاده کند، پس خودش گره پیدا می‌کند. در تنظیمات اتصال دوباره یک گره انتخاب کنید.</string>
+    <string name="a1c54_infra_push_notifications">اعلان‌های پوش</string>
+    <string name="a1c54_infra_push_registered">ثبت شده</string>
+    <string name="a1c54_infra_push_failing">ناموفق</string>
+    <string name="a1c54_infra_push_not_registered">ثبت نشده</string>
+    <string name="a1c54_infra_retry">تلاش دوباره</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud دیگر گذرواژهٔ برنامهٔ K را نمی‌پذیرد، پس همگام‌سازی خودکار متوقف شد. اتصال را قطع کنید، سپس با یک گذرواژهٔ برنامهٔ جدید دوباره وصل شوید.</string>
+    <string name="a1c54_infra_nc_checking">در حال بررسی…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">بررسی نسخهٔ پشتیبان ممکن نشد: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">سرور Nextcloud شما پیوند عمومی را مجاز نمی‌داند، پس فایل را نمی‌توان در گفتگو هم‌رسانی کرد. از مدیر آن بخواهید هم‌رسانی با پیوند را روشن کند.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">فضای ذخیره‌سازی Nextcloud شما پر است. آنجا فضا آزاد کنید و دوباره تلاش کنید.</string>
+</resources>

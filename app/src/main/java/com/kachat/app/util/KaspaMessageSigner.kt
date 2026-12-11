@@ -6,13 +6,14 @@ import java.security.MessageDigest
 /**
  * Signs an arbitrary short message (not a transaction) with the wallet's key — used only to
  * prove wallet ownership to an off-chain API (KNS's image-upload auth), never for anything
- * that moves funds. Three modes exist because different KNS backend deployments have
- * historically expected different message-hashing conventions; callers try them in order until
- * one is accepted. Verified against the iOS reference's `WalletManager.signArbitraryMessage`
- * (`WalletManager.swift:398-444`).
+ * that moves funds. Verified against the iOS reference's `WalletManager.signArbitraryMessage`.
+ *
+ * There is no raw mode: signing the bytes as given could sign anything with the key, a transaction's
+ * sighash included, and nothing used it (iOS 1c54aa68, audit 2026-12-10-3 L17). [SigningMode.SHA256_DIGEST]
+ * is the push service's auth (iOS `PushNotificationManager` signs the preimage's SHA-256 the same way).
  */
 object KaspaMessageSigner {
-    enum class SigningMode { KASPA_PERSONAL_MESSAGE, RAW_UTF8, SHA256_DIGEST }
+    enum class SigningMode { KASPA_PERSONAL_MESSAGE, SHA256_DIGEST }
 
     private val PERSONAL_MESSAGE_KEY = "PersonalMessageSigningHash".toByteArray(Charsets.US_ASCII)
 
@@ -21,7 +22,6 @@ object KaspaMessageSigner {
         val messageBytes = message.toByteArray(Charsets.UTF_8)
         val toSign = when (mode) {
             SigningMode.KASPA_PERSONAL_MESSAGE -> keyedBlake2b(messageBytes)
-            SigningMode.RAW_UTF8 -> messageBytes
             SigningMode.SHA256_DIGEST -> MessageDigest.getInstance("SHA-256").digest(messageBytes)
         }
         return Schnorr.sign(toSign, privateKey).joinToString("") { "%02x".format(it) }

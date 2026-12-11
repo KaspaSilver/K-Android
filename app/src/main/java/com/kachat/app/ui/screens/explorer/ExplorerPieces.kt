@@ -227,11 +227,12 @@ internal fun ExplorerKindBadge(kind: ExplorerTxKind, size: Dp) {
             Icon(
                 com.kachat.app.ui.screens.chess.chessTabIconPainter(),
                 contentDescription = null,
-                tint = Color.White,
+                tint = Color.Black,
                 modifier = com.kachat.app.ui.screens.chess.chessTabIconModifier(size * 0.44f),
             )
         } else {
-            Icon(kind.icon(), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.5f))
+            // black on every kind's color, in Light and Dark (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+            Icon(kind.icon(), contentDescription = null, tint = Color.Black, modifier = Modifier.size(size * 0.5f))
         }
     }
 }
@@ -360,7 +361,8 @@ internal fun ExplorerStatTile(
                 Image(painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(22.dp))
             } else {
                 Box(Modifier.size(22.dp).clip(CircleShape).background(KaspaTeal), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    // black on the accent (iOS 1c54aa68, audit 2026-12-10-6 UI3)
+                    Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))
                 }
             }
             // All the row's free width, as iOS's title before its Spacer: a weighted Spacer for the

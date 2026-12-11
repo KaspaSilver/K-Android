@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">wss:// を使ってください。暗号化されていない接続は自分のネットワーク内でのみ使えます。</string>
+    <string name="a1c54_infra_pinned_node">固定したノード</string>
+    <string name="a1c54_infra_not_used">未使用</string>
+    <string name="a1c54_infra_pinned_unusable">K は固定したノード %1$s を使えなかったため、自分でノードを探しています。接続設定でもう一度ノードを選んでください。</string>
+    <string name="a1c54_infra_push_notifications">プッシュ通知</string>
+    <string name="a1c54_infra_push_registered">登録済み</string>
+    <string name="a1c54_infra_push_failing">失敗中</string>
+    <string name="a1c54_infra_push_not_registered">未登録</string>
+    <string name="a1c54_infra_retry">再試行</string>
+    <string name="a1c54_infra_nc_auth_failed">Nextcloud が K のアプリパスワードを受け付けなくなったため、自動同期は停止しました。接続を解除してから、新しいアプリパスワードで接続し直してください。</string>
+    <string name="a1c54_infra_nc_checking">確認中…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">バックアップを確認できませんでした: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">Nextcloud サーバーが公開リンクを許可していないため、ファイルをチャットで共有できません。管理者にリンク共有を有効にするよう依頼してください。</string>
+    <string name="a1c54_infra_nc_quota_exceeded">Nextcloud のストレージがいっぱいです。空き容量を作ってからもう一度お試しください。</string>
+</resources>

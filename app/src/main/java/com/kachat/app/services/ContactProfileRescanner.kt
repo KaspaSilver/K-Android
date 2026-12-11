@@ -105,12 +105,53 @@ class ContactProfileRescanner @Inject constructor(
         prefs.edit().putLong(wallet, System.currentTimeMillis()).apply()
         val addresses = chatRepository.get().getContacts().first().map { it.id }.toSet() +
             addressBook.get().entries.value.map { it.address }
+        if (addresses.isEmpty()) return
+        if (KachatNamesService.isEnabled && rescanProfilesInBatch(addresses.toList(), wallet)) return
         for (address in addresses) {
             if (activeWallet() != wallet) return
             rescanProfile(address)
             // One at a time, with room between them: this runs alongside everything else.
             delay(BETWEEN_PROFILES_MS)
         }
+    }
+
+    /**
+     * Everyone's profile in one request per 200 (`/identity/batch`), not one per contact (iOS 1c54aa68
+     * `rescanProfilesInBatch`, audit 2026-12-10 M8). The social pictures are looked up afresh only where the profile's
+     * links changed; the rest come from the resolver's cache (which asks again once its answer is old), and the pictures
+     * held get their conditional check as before. False when the batch isn't served: the caller asks one by one.
+     */
+    private suspend fun rescanProfilesInBatch(addresses: List<String>, wallet: String): Boolean {
+        val names = registry.get()
+        val before = HashMap<String, Triple<String?, String?, String?>>()
+        for (address in addresses) {
+            val key = address.lowercase()
+            val links = names.cachedIdentityWithoutLookup(key)?.profile ?: continue
+            before[key] = Triple(links.avatar, links.banner, links.bio)
+        }
+        val found = names.refreshIdentities(addresses) ?: return false
+        val resolver = socialImages.get()
+        for ((address, identity) in found) {
+            if (activeWallet() != wallet) return true
+            val links = identity.profile ?: continue
+            val pictures = ArrayList<String>()
+            if (before[address] != Triple(links.avatar, links.banner, links.bio)) {
+                val answers = resolver.rescan(listOf(links.avatar, links.banner, links.bio))
+                links.avatar?.let { answers[it]?.avatar }?.let { pictures += it }
+                links.banner?.let { answers[it]?.banner }?.let { pictures += it }
+            } else {
+                // the cached answer, looked up again only once it's old
+                resolver.refreshIfStale(links.avatar)
+                resolver.refreshIfStale(links.banner)
+                resolver.cached(links.avatar)?.avatar?.let { pictures += it }
+                resolver.cached(links.banner)?.banner?.let { pictures += it }
+            }
+            if (pictures.isEmpty()) continue
+            com.kachat.app.ui.screens.ProfileImageRefetch.refreshIfChanged(context, pictures)
+            // room between them: this runs alongside everything else
+            delay(100L)
+        }
+        return true
     }
 
     /**

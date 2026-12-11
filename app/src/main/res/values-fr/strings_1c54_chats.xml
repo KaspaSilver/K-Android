@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_chats_checking_sender">Vérification de l’expéditeur…</string>
+    <string name="a1c54_chats_sender_not_verified">Expéditeur non vérifié</string>
+    <string name="a1c54_chats_nextcloud_upload_failed">Échec de l\'envoi vers Nextcloud.</string>
+    <string name="a1c54_chats_retry_upload">Réessayer l\'envoi</string>
+    <string name="a1c54_chats_send_first_on_chain">Envoyer les %1$s premières sur la chaîne</string>
+    <string name="a1c54_chats_couldnt_prepare_photo">Impossible de préparer cette photo.</string>
+</resources>

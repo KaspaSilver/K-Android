@@ -29,11 +29,10 @@ class KaspaHubPageTest {
     private fun tap(
         visible: Int = 4,
         onlyOpen: Boolean = false,
-        menuUp: Boolean = false,
         onHub: Boolean,
         sectionOpen: Boolean = HubRouter.openSection.value != null,
         canClose: Boolean = true,
-    ) = HubTap.action(visible, onlyOpen, menuUp, onHub, sectionOpen, canClose)
+    ) = HubTap.action(visible, onlyOpen, onHub, sectionOpen, canClose)
 
     @Test
     fun `from another tab, Kaspa Hub goes to the section you were in within a minute, else its page`() {
@@ -64,9 +63,7 @@ class KaspaHubPageTest {
     }
 
     @Test
-    fun `the held menu closes, one section opens at once, none is nothing`() {
-        assertEquals(HubTap.Action.CLOSE_MENU, tap(menuUp = true, onHub = true))
-        assertEquals(HubTap.Action.CLOSE_MENU, tap(menuUp = true, onHub = false))
+    fun `one section opens at once, none is nothing`() {
         assertEquals(HubTap.Action.OPEN_ONLY, tap(visible = 1, onHub = false))
         assertEquals(HubTap.Action.STAY, tap(visible = 1, onlyOpen = true, onHub = true))
         assertEquals(HubTap.Action.NOTHING, tap(visible = 0, onHub = false))

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_swap_cn_bad_request">K konnte die Anfrage an ChangeNOW nicht erstellen.</string>
+    <string name="a1c54b_swap_cn_too_many">ChangeNOW erhält gerade zu viele Anfragen. Versuche es in einer Minute erneut.</string>
+    <string name="a1c54b_swap_cn_down">ChangeNOW ist im Moment nicht verfügbar. Versuche es in ein paar Minuten erneut.</string>
+    <string name="a1c54b_swap_cn_pair">ChangeNOW bietet dieses Paar gerade nicht an. Versuche eine andere Kryptowährung.</string>
+    <string name="a1c54b_swap_cn_amount">Dieser Betrag liegt außerhalb dessen, was ChangeNOW für dieses Paar annimmt. Versuche einen anderen Betrag.</string>
+    <string name="a1c54b_swap_cn_address">Laut ChangeNOW ist diese Adresse für diese Kryptowährung nicht gültig. Prüfe sie und versuche es erneut.</string>
+    <string name="a1c54b_swap_cn_generic">ChangeNOW konnte das gerade nicht ausführen. Versuche es gleich noch einmal.</string>
+    <string name="a1c54b_swap_cn_last_checked">ChangeNOW war nicht erreichbar. Zuletzt geprüft: %1$s.</string>
+    <string name="a1c54b_swap_trestly_bad_address">K kann von dieser Art Adresse nicht handeln.</string>
+    <string name="a1c54b_swap_trestly_held">Dein letzter Trade von dieser Adresse hat keine Antwort erhalten und kann noch durchgehen. Prüfe den Verlauf der Adresse. K nimmt wieder Trades von ihr an, sobald dieser im Netzwerk erscheint, oder in etwa %1$d Min.</string>
+    <string name="a1c54b_swap_trestly_declined">Du hast in K abgelehnt. Es wurde nichts gesendet.</string>
+    <string name="a1c54b_swap_trestly_no_key">K konnte den Schlüssel dieser Adresse nicht entsperren.</string>
+    <string name="a1c54b_swap_trestly_no_result">Der Pool-Code von Trestly hat kein Ergebnis geliefert.</string>
+    <string name="a1c54b_swap_trestly_stopped">Der Pool-Code von Trestly hat aufgehört, bevor er sagen konnte, ob der Trade rausging.</string>
+    <string name="a1c54b_swap_trestly_refused">Der Pool von Trestly konnte diesen Trade nicht ausführen. Es wurde nichts gesendet.</string>
+    <string name="a1c54b_swap_quote_timeout">Kein Angebot erhalten. Versuche es erneut.</string>
+    <string name="a1c54b_swap_kusdt_check_failed">K konnte dein kUSDT-Guthaben nicht prüfen. Versuche es gleich noch einmal oder kaufe zuerst kUSDT.</string>
+</resources>

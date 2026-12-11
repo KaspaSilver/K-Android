@@ -28,6 +28,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -244,11 +248,68 @@ class PortfolioViewModel @Inject constructor(
     suspend fun resolveEverywhere(input: String): List<com.kachat.app.services.NameResolution> =
         runCatching { nameServices.resolveEverywhere(input) }.getOrDefault(emptyList())
 
+    // MARK: - A ledger that can't be read or saved (iOS 1c54aa68 `ledgerNotice`, audit 2026-12-10-6 R2, -7)
+
+    private val _ledgerNotice = MutableStateFlow<String?>(null)
+    /** A sentence for Portfolio to show while a change couldn't be saved: the unreadable-ledger one when a read of
+     *  the saved rows failed too, else plainly not saved. Cleared once the rows read again ([retryUnreadableLedger]),
+     *  and on an account switch. */
+    val ledgerNotice: StateFlow<String?> = _ledgerNotice.asStateFlow()
+    /** A read of the saved rows failed; read again on [retryUnreadableLedger]. */
+    @Volatile private var ledgerReadFailed = false
+    private val ledgerRetry = MutableStateFlow(0)
+
+    init {
+        viewModelScope.launch {
+            repository.ledgerWriteFailures.collect {
+                _ledgerNotice.value = ledgerNoticeText(readFailed = ledgerReadFailed)
+            }
+        }
+        viewModelScope.launch {
+            // the other account's notice isn't this one's
+            repository.activeAddress.drop(1).collect { _ledgerNotice.value = null }
+        }
+    }
+
+    /** What a change that wasn't saved is told: the unreadable-ledger sentence only when that's why (iOS 1c54aa68
+     *  Add to Portfolio's `ledgerNotice ?? "Couldn't save the changes"`). */
+    fun unsavedNotice(): String = ledgerNoticeText(readFailed = ledgerReadFailed)
+
+    private fun ledgerNoticeText(readFailed: Boolean): String =
+        tr(if (readFailed) R.string.a1c54b_misc_portfolio_unreadable else R.string.posts_couldnt_save_changes)
+
+    /** The saved rows, read again after a read that failed, once [retryUnreadableLedger] asks; a read that works
+     *  clears the notice. Never ends the flow (a stateIn that threw would take the screen with it). */
+    private fun <T> kotlinx.coroutines.flow.Flow<T>.readAgainWhenUnreadable(): kotlinx.coroutines.flow.Flow<T> =
+        onEach {
+            if (ledgerReadFailed) {
+                ledgerReadFailed = false
+                _ledgerNotice.value = null
+            }
+        }.retryWhen { cause, _ ->
+            if (cause is kotlinx.coroutines.CancellationException) return@retryWhen false
+            Log.w("PortfolioViewModel", "Portfolio's saved rows couldn't be read", cause)
+            ledgerReadFailed = true
+            val asked = ledgerRetry.value
+            ledgerRetry.first { it != asked }
+            true
+        }
+
+    /**
+     * Rows that couldn't be read are read again (Portfolio shown, K back in front); the notice goes once they read
+     * (iOS 1c54aa68 `retryUnreadableLedger`). Nothing unreadable: nothing to do.
+     */
+    fun retryUnreadableLedger() {
+        if (ledgerReadFailed) ledgerRetry.value = ledgerRetry.value + 1
+    }
+
     val transactions = repository.getTransactions()
+        .readAgainWhenUnreadable()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Every portfolio's rows for this wallet - read synchronously by [portfolioIdsContaining]. */
     private val allWalletTransactions = repository.getAllTransactionsForActiveWallet()
+        .readAgainWhenUnreadable()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Every portfolio for the current wallet (up to [PortfolioManager.MAX_PORTFOLIOS]) and which one is active — back the picker header. */
@@ -513,6 +574,7 @@ class PortfolioViewModel @Inject constructor(
                 _currentPriceUsd.value = result.price
                 _priceChange24h.value = result.change24hPercent
                 priceCurrency = currencyCode
+                com.kachat.app.util.KasPriceAge.note(currencyCode, System.currentTimeMillis())
                 retryBackoffMillis = INITIAL_RETRY_BACKOFF_MILLIS
             } else {
                 scheduleRetry()
@@ -564,12 +626,15 @@ class PortfolioViewModel @Inject constructor(
             _currentPriceUsd.value = persisted.price
             _priceChange24h.value = persisted.change24hPercent
             priceCurrency = currencyCode
+            // its age shows: an old saved price is marked stale (iOS 1c54aa68, audit 2026-12-10-5 M8)
+            com.kachat.app.util.KasPriceAge.note(currencyCode, persisted.fetchedAtMillis)
         } else if (!keepsShownPrice(priceCurrency, currencyCode)) {
             // none saved for the new currency: "--" until its fetch lands, never the old currency's
             // price under the new symbol, as the 7-day series is (audit 2026-12-07 L17)
             _currentPriceUsd.value = null
             _priceChange24h.value = null
             priceCurrency = currencyCode
+            com.kachat.app.util.KasPriceAge.note(currencyCode, null)
         }
         val priceIsFresh = persisted != null &&
             System.currentTimeMillis() - persisted.fetchedAtMillis < PortfolioRepository.CURRENT_PRICE_FRESH_MILLIS
@@ -582,6 +647,7 @@ class PortfolioViewModel @Inject constructor(
                 _currentPriceUsd.value = result.price
                 _priceChange24h.value = result.change24hPercent
                 priceCurrency = currencyCode
+                com.kachat.app.util.KasPriceAge.note(currencyCode, System.currentTimeMillis())
                 retryBackoffMillis = INITIAL_RETRY_BACKOFF_MILLIS
             } else {
                 scheduleRetry()
@@ -847,14 +913,21 @@ class PortfolioViewModel @Inject constructor(
         /** What [fiatValue] was typed or priced in (lowercase code); callers that don't say mean
          *  the app's (iOS e0ecf6ec). */
         currency: String? = null,
+        /** Told whether the row was saved: Add to Portfolio's sheet never looks done when it isn't (iOS 1c54aa68,
+         *  audit 2026-12-10-7). */
+        onSaved: ((Boolean) -> Unit)? = null,
     ) {
-        val amountSompi = kasToSompiOrNull(amountKas) ?: return
+        val amountSompi = kasToSompiOrNull(amountKas) ?: run {
+            onSaved?.invoke(false)
+            return
+        }
         viewModelScope.launch {
-            repository.addTransaction(
+            val saved = repository.addTransaction(
                 type, amountSompi, fiatValue, timestampMillis, notes,
                 portfolioId = portfolioId, sourceAddress = sourceAddress, sourceTxId = sourceTxId,
                 currency = currency,
             )
+            onSaved?.invoke(saved)
         }
     }
 

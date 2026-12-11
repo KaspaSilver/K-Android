@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54_wallet_swap_mainnet_only">Hoán đổi với các loại tiền mã hóa khác chỉ có trên mainnet.</string>
+    <string name="a1c54_wallet_price_out_of_date">Giá đã cũ.</string>
+    <string name="a1c54_wallet_price_as_of">lúc %1$s</string>
+</resources>

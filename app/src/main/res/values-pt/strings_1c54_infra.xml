@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 1c54aa68: node pool, push, Nextcloud (infra) -->
+<resources>
+    <string name="a1c54_infra_ws_refused">Use wss://. Conexões sem criptografia só são permitidas na sua própria rede.</string>
+    <string name="a1c54_infra_pinned_node">Nó fixado</string>
+    <string name="a1c54_infra_not_used">Não usado</string>
+    <string name="a1c54_infra_pinned_unusable">O K não conseguiu usar o nó fixado %1$s, então está procurando nós por conta própria. Escolha um nó novamente em Configurações de conexão.</string>
+    <string name="a1c54_infra_push_notifications">Notificações push</string>
+    <string name="a1c54_infra_push_registered">Registrado</string>
+    <string name="a1c54_infra_push_failing">Com falha</string>
+    <string name="a1c54_infra_push_not_registered">Não registrado</string>
+    <string name="a1c54_infra_retry">Tentar de novo</string>
+    <string name="a1c54_infra_nc_auth_failed">O Nextcloud não aceita mais a senha de app do K, então a sincronização automática parou. Desconecte e conecte novamente com uma nova senha de app.</string>
+    <string name="a1c54_infra_nc_checking">Verificando…</string>
+    <string name="a1c54_infra_nc_backup_check_failed">Não foi possível verificar se há um backup: %1$s</string>
+    <string name="a1c54_infra_nc_sharing_disabled">Seu servidor Nextcloud não permite links públicos, então o arquivo não pode ser compartilhado em um chat. Peça ao administrador para ativar o compartilhamento por link.</string>
+    <string name="a1c54_infra_nc_quota_exceeded">Seu armazenamento do Nextcloud está cheio. Libere espaço lá e tente novamente.</string>
+</resources>

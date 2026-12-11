@@ -1333,33 +1333,22 @@ fun ChatsScreen(
                 )
             }
 
-            contactToDelete?.let { contactId ->
-                // iOS's "Delete Chat?" alert (rowDeleteContact), its title and text as they are there.
-                com.kachat.app.ui.theme.IosAlertDialog(
-                    onDismissRequest = { contactToDelete = null },
-                    containerColor = LocalAppColors.current.surface,
-                    title = { Text(stringResource(R.string.delete_chat_q), color = LocalAppColors.current.textPrimary) },
-                    text = {
-                        Text(
-                            stringResource(R.string.delete_chat_alert_message),
-                            color = LocalAppColors.current.textSecondary
-                        )
+            // iOS's "Delete Chat?" (rowDeleteContact), its title and text as they are there, in the app's panel,
+            // never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+            val rowDeleteId = contactToDelete
+            com.kachat.app.ui.components.PanelQuestion(
+                question = if (rowDeleteId != null) com.kachat.app.ui.components.PanelMenu.Question(
+                    stringResource(R.string.delete_chat_q),
+                    stringResource(R.string.delete_chat_alert_message),
+                ) else null,
+                choices = listOf(
+                    com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
+                        rowDeleteId?.let { deleteChats(listOf(it)) }
                     },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            deleteChats(listOf(contactId))
-                            contactToDelete = null
-                        }) {
-                            Text(stringResource(R.string.delete), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { contactToDelete = null }) {
-                            Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                        }
-                    }
-                )
-            }
+                    com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+                ),
+                onDone = { contactToDelete = null },
+            )
 
             PullRefreshIndicator(
                 refreshing = isRefreshing,
@@ -1370,54 +1359,37 @@ fun ChatsScreen(
             )
         }
 
-        // One confirmation for the whole selection (iOS `bulkDeleteAlertTitle`).
-        if (showBulkDeleteConfirmation) {
-            val threads = deletableThreadCount(selectedEntryIds, myAddress)
-            val rooms = selectedRoomNames(selectedEntryIds)
-            val total = threads + rooms.size
-            com.kachat.app.ui.theme.IosAlertDialog(
-                onDismissRequest = { showBulkDeleteConfirmation = false },
-                containerColor = LocalAppColors.current.surface,
-                title = {
-                    Text(
-                        when {
-                            threads == 0 -> if (rooms.size == 1) stringResource(R.string.r55_delete_one_public_chat) else stringResource(R.string.r55_delete_n_public_chats, rooms.size)
-                            total == 1 -> stringResource(R.string.delete_one_chat)
-                            else -> stringResource(R.string.delete_n_chats, total)
-                        },
-                        color = LocalAppColors.current.textPrimary,
-                    )
+        // One confirmation for the whole selection (iOS `bulkDeleteAlertTitle`), in the app's panel (iOS 1c54aa68, UI4).
+        val bulkThreads = if (showBulkDeleteConfirmation) deletableThreadCount(selectedEntryIds, myAddress) else 0
+        val bulkRooms = if (showBulkDeleteConfirmation) selectedRoomNames(selectedEntryIds) else emptyList()
+        val bulkTotal = bulkThreads + bulkRooms.size
+        com.kachat.app.ui.components.PanelQuestion(
+            question = if (showBulkDeleteConfirmation) com.kachat.app.ui.components.PanelMenu.Question(
+                when {
+                    bulkThreads == 0 -> if (bulkRooms.size == 1) stringResource(R.string.r55_delete_one_public_chat) else stringResource(R.string.r55_delete_n_public_chats, bulkRooms.size)
+                    bulkTotal == 1 -> stringResource(R.string.delete_one_chat)
+                    else -> stringResource(R.string.delete_n_chats, bulkTotal)
                 },
-                text = {
-                    Text(
-                        listOfNotNull(
-                            if (threads > 0) stringResource(R.string.this_permanently_deletes_every_message_in_each) else null,
-                            if (rooms.isNotEmpty()) stringResource(R.string.roomsoptin_bulk_delete_message) else null,
-                        ).joinToString("\n\n"),
-                        color = LocalAppColors.current.textSecondary
-                    )
+                listOfNotNull(
+                    if (bulkThreads > 0) stringResource(R.string.this_permanently_deletes_every_message_in_each) else null,
+                    if (bulkRooms.isNotEmpty()) stringResource(R.string.roomsoptin_bulk_delete_message) else null,
+                ).joinToString("\n\n"),
+            ) else null,
+            choices = listOf(
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
+                    // read before any of them goes: each delete changes what's selected
+                    val contacts = selectedChatIds()
+                    val groups = selectedGroupIds()
+                    val rooms = selectedRoomNames(selectedEntryIds)
+                    deleteChats(contacts)
+                    deleteGroups(groups)
+                    deleteRooms(rooms)
+                    endSelection()
                 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        // read before any of them goes: each delete changes what's selected
-                        val contacts = selectedChatIds()
-                        val groups = selectedGroupIds()
-                        deleteChats(contacts)
-                        deleteGroups(groups)
-                        deleteRooms(rooms)
-                        showBulkDeleteConfirmation = false
-                        endSelection()
-                    }) {
-                        Text(stringResource(R.string.delete), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showBulkDeleteConfirmation = false }) {
-                        Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                    }
-                }
-            )
-        }
+                com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+            ),
+            onDone = { showBulkDeleteConfirmation = false },
+        )
     }
 
     // The floating + (iOS db9dc228 `newButton`): New Chat, New Group Chat and Add Public Chat rise out of it;
@@ -1466,32 +1438,21 @@ fun ChatsScreen(
     com.kachat.app.ui.components.PanelMenuOverlay(titleMenu)
     }
 
-    groupDeleteTarget?.let { groupId ->
-        com.kachat.app.ui.theme.IosAlertDialog(
-            onDismissRequest = { groupDeleteTarget = null },
-            containerColor = LocalAppColors.current.surface,
-            title = { Text(stringResource(R.string.delete_group_2), color = LocalAppColors.current.textPrimary) },
-            text = {
-                Text(
-                    stringResource(R.string.this_removes_this_group_and_its_messages),
-                    color = LocalAppColors.current.textSecondary
-                )
+    // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-6 UI4)
+    val groupToDelete = groupDeleteTarget
+    com.kachat.app.ui.components.PanelQuestion(
+        question = if (groupToDelete != null) com.kachat.app.ui.components.PanelMenu.Question(
+            stringResource(R.string.delete_group_2),
+            stringResource(R.string.this_removes_this_group_and_its_messages),
+        ) else null,
+        choices = listOf(
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.delete), Icons.Default.Delete, isDestructive = true) {
+                groupToDelete?.let { deleteGroups(setOf(it)) }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteGroups(setOf(groupId))
-                    groupDeleteTarget = null
-                }) {
-                    Text(stringResource(R.string.delete), color = LocalAppColors.current.danger, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { groupDeleteTarget = null }) {
-                    Text(stringResource(R.string.cancel), color = LocalAppColors.current.textSecondary)
-                }
-            }
-        )
-    }
+            com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.cancel), Icons.Default.Close, startsGroup = true),
+        ),
+        onDone = { groupDeleteTarget = null },
+    )
 
     // The screen picked from the +, full height.
     newSheet?.let { page ->
@@ -2183,7 +2144,7 @@ private fun BotIntroRow(bot: com.kachat.app.models.KaChatBot, isSilenced: Boolea
 }
 
 /** The chat list's date (iOS ConversationRow.formatDate): "h:mm a" today, "Yesterday", else
- *  "MMM d". [timestampMs] is the message's time in milliseconds. */
+ *  "MMM d" ("MMM d, yyyy" another year). [timestampMs] is the message's time in milliseconds. */
 internal fun chatListDate(timestampMs: Long, yesterdayLabel: String): String {
     val now = java.util.Calendar.getInstance()
     val then = java.util.Calendar.getInstance().apply { timeInMillis = timestampMs }
@@ -2194,7 +2155,8 @@ internal fun chatListDate(timestampMs: Long, yesterdayLabel: String): String {
     if (yesterday.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
         yesterday.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
     ) return yesterdayLabel
-    return java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(then.time)
+    // with the year when it isn't this one (iOS 04cbe8d9 `chatDayLabel`)
+    return com.kachat.app.util.ChatTimeFormat.chatDayLabel(timestampMs)
 }
 
 /**

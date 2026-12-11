@@ -2,7 +2,7 @@
 <!-- iOS 7d3fc478: audits 2026-12-07-3 and -4 (b734) -->
 <resources>
     <string name="a7db734_no_node_answered">لم تستجب أي عقدة Kaspa. حاول مرة أخرى بعد قليل.</string>
-    <string name="a7db734_find_gift_again">ستجدها مرة أخرى في Kaspa Hub &gt; Covenants &gt; هدايا Kaspa.</string>
+    <string name="a7db734_find_gift_again">ستجدها مرة أخرى في المحفظة &gt; Covenants &gt; هدايا Kaspa.</string>
     <string name="a7db734_sent_you_kaspa_gift">أرسل لك %1$s هدية Kaspa.</string>
     <string name="a7db734_referral_link">رابط الإحالة</string>
     <string name="a7db734_your_referral_link">رابط الإحالة الخاص بك</string>

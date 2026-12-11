@@ -4,6 +4,8 @@ import android.content.Context
 import com.kachat.app.R
 import com.kachat.app.services.publicchats.PublicChatLink
 import com.kachat.app.util.findFragmentActivity
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -121,12 +123,19 @@ object PublicChatLinkRouter {
     private fun confirmJoin(activity: androidx.fragment.app.FragmentActivity, name: String, askMessage: String? = null, onJoin: () -> Unit) {
         var message = askMessage ?: activity.getString(R.string.pl_join_room_message)
         if (hasMixedScripts(name)) message += "\n\n" + activity.getString(R.string.pl_join_room_mixed_scripts)
-        android.app.AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.pl_join_room_title, name))
-            .setMessage(message)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.pc_join) { _, _ -> onJoin() }
-            .show()
+        // the app's panel, never a system alert (iOS 1c54aa68, audit 2026-12-10-4 L6)
+        com.kachat.app.ui.components.PanelQuestionLayer.present(
+            activity.getString(R.string.pl_join_room_title, name),
+            message,
+            listOf(
+                com.kachat.app.ui.components.FloatingActionItem(
+                    activity.getString(R.string.pc_join), androidx.compose.material.icons.Icons.Default.Add, action = onJoin,
+                ),
+                com.kachat.app.ui.components.FloatingActionItem(
+                    activity.getString(R.string.cancel), androidx.compose.material.icons.Icons.Default.Close,
+                ),
+            ),
+        )
     }
 
     /** Letters from more than one of the alphabets that share look-alike shapes, the way a

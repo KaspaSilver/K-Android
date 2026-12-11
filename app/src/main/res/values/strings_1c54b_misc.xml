@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a1c54b_misc_sign_in_screen_lock_message">Set a screen lock on this phone (Settings &gt; Security) to sign in with Biometrics for Account Login, or turn it off in App Settings &gt; Security.</string>
+    <string name="a1c54b_misc_reject_group_invite_note">You won\'t join this group. Your answer goes out as a small encrypted transaction.</string>
+    <string name="a1c54b_misc_portfolio_unreadable">Portfolio couldn\'t read its saved entries, so your change isn\'t saved yet. Unlock your phone and try again.</string>
+</resources>

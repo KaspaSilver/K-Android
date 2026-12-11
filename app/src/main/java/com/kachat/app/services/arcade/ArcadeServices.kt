@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -552,6 +553,10 @@ class ArcadeLeaderboardService @Inject constructor(
     /** Per game: Snake's board failing says nothing about 2048's (audit 2026-11-24 #19). */
     private val _unreachable = MutableStateFlow<Set<ArcadeGame>>(emptySet())
     val unreachable: StateFlow<Set<ArcadeGame>> = _unreachable.asStateFlow()
+    /** Board reads in flight per game: "No scores yet" waits for their answer, and an overlapping refresh doesn't clear
+     *  it early (iOS 1c54aa68 `isLoading`, audit 2026-12-10-3 L13 / 2026-12-10-4 L1). */
+    private val _loading = MutableStateFlow<Map<ArcadeGame, Int>>(emptyMap())
+    val loading: StateFlow<Map<ArcadeGame, Int>> = _loading.asStateFlow()
 
     /** By network and game ([fetchKey], iOS 5d9bb760 L18). */
     private val lastFetch = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -573,7 +578,24 @@ class ArcadeLeaderboardService @Inject constructor(
     private suspend fun load(game: ArcadeGame) {
         val base = runCatching { broadcasts.indexerBaseUrlOrNull(ArcadeStamp.CHANNEL) }.getOrNull()
             ?.trimEnd('/')
-        if (base.isNullOrEmpty()) return
+        // With no indexer set nothing is asked, and that is not "no scores" either: the board couldn't be loaded
+        // (iOS 1c54aa68, audit 2026-12-10-3 L13).
+        if (base.isNullOrEmpty()) {
+            _unreachable.update { it + game }
+            return
+        }
+        _loading.update { it + (game to ((it[game] ?: 0) + 1)) }
+        try {
+            loadFrom(base, game)
+        } finally {
+            _loading.update { now ->
+                val left = (now[game] ?: 1) - 1
+                if (left > 0) now + (game to left) else now - game
+            }
+        }
+    }
+
+    private suspend fun loadFrom(base: String, game: ArcadeGame) {
         val network = KaspaNetwork.launch
         lastFetch[fetchKey(game, network)] = System.currentTimeMillis()
         var answered = false
