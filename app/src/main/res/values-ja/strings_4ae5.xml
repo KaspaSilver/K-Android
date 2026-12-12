@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 4ae506da: Receive asks first (owner, 2026-12-12) -->
+<resources>
+    <string name="a4ae5_receive_question">何を受け取りますか？</string>
+    <string name="a4ae5_receive_kaspa_sub">新しい耐量子アドレス（Kaspa 専用）。</string>
+    <string name="a4ae5_receive_kusdt_sub">新しい通常アドレス（kUSDT と Kaspa 用）。</string>
+    <string name="a4ae5_receive_kusdt">kUSDT を受け取る</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 4ae506da: Receive asks first (owner, 2026-12-12) -->
+<resources>
+    <string name="a4ae5_receive_question">Ne almak istiyorsun?</string>
+    <string name="a4ae5_receive_kaspa_sub">Yeni, kuantuma dayanıklı bir adres; yalnızca Kaspa için.</string>
+    <string name="a4ae5_receive_kusdt_sub">Yeni, normal bir adres; kUSDT ve Kaspa için.</string>
+    <string name="a4ae5_receive_kusdt">kUSDT Al</string>
+</resources>

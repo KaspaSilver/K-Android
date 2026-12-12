@@ -65,10 +65,11 @@ import com.kachat.app.viewmodels.WaitingPeriodViewModel
 import com.kachat.app.viewmodels.WalletViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /** What Transact's Send, Receive and Request Payment open (iOS bfe9f022
- *  `WalletView.WalletAction`). RECEIVE_CHOICE: Receive's sheet, the QR at once with Fresh Address
- *  and Chatting Address a switch apart (iOS 5d9bb760 `ReceiveSwitcherSheet`, owner 2026-12-01). */
+ *  `WalletView.WalletAction`). RECEIVE_CHOICE: Receive's sheet, "What do you want to receive?" first: Chatting
+ *  Address, Kaspa, kUSDT or Kaspa Gift (iOS 4ae506da `ReceiveSwitcherSheet`, owner 2026-12-12). */
 private enum class WalletAction { SEND, RECEIVE_CHOICE, REQUEST }
 
 /** This process, for [SwapStartSaver]: a saved Buy / Sell from another one comes back without
@@ -164,6 +165,8 @@ fun WalletScreen(
     var receiveAddress by remember(address) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(address) {
+        // Receive > Kaspa's quantum-resistant one too, so it opens at once (iOS 95e4fc40, owner 2026-12-12)
+        launch { runCatching { viewModel.freshQuantumReceiveSlot() } }
         viewModel.resolveFreshReceiveAddress(revealing = false) { resolved ->
             if (resolved != null) receiveAddress = resolved
         }
@@ -478,8 +481,8 @@ fun WalletScreen(
             onDismiss = { action = null },
             walletViewModel = viewModel,
         )
-        // Receive (iOS 5d9bb760 `ReceiveSwitcherSheet`, owner 2026-12-01): the QR at once, a fresh
-        // address first, Fresh Address and Chatting Address a switch apart.
+        // Receive (iOS 4ae506da `ReceiveSwitcherSheet`, owner 2026-12-12): what you want to receive first, then
+        // its QR.
         WalletAction.RECEIVE_CHOICE -> ReceiveSwitcherSheet(
             viewModel = viewModel,
             chattingAddress = address,
@@ -496,27 +499,29 @@ fun WalletScreen(
     }
 }
 
-/** Which address Wallet's Receive sheet shows (iOS 5d9bb760 `ReceiveSwitcherSheet.Page`). */
-private enum class ReceivePage { FRESH, CHATTING }
+/** What Wallet's Receive sheet shows (iOS 4ae506da `ReceiveSwitcherSheet.Page`, owner 2026-12-12): the Chatting
+ *  Address, Kaspa on a fresh quantum-resistant address, or kUSDT on a fresh regular one. */
+internal enum class ReceivePage { CHATTING, KASPA, KUSDT }
 
-/** How long Receive's fresh address is on screen before it counts as handed out (iOS 46bde0ad
+/** How long a fresh Receive address is on screen before it counts as handed out (iOS 46bde0ad
  *  `revealAfterNanoseconds`, audit 2026-12-01-2 L9). */
 private const val RECEIVE_REVEAL_AFTER_MS = 1_000L
 
 /**
- * Receive, from the Wallet tab (iOS 5d9bb760 `ReceiveSwitcherSheet`, owner 2026-12-01): the QR
- * right away instead of a choice first. A fresh address shows first; two buttons switch between
- * Fresh Address (left) and the Chatting Address (right), as Send's From step has them, with no
- * cycle button. Done at the bottom, as Send's first step has Cancel. One screen where it fits
- * ([LocalReceiveFitsScreen]: no title row, the QR shrinks to the space left), else it scrolls.
+ * Receive, from the Wallet tab (iOS 4ae506da `ReceiveSwitcherSheet`, owner 2026-12-12): "What do you want to receive?"
+ * first, then that address's QR, with Back to the choice (the Chatting Address isn't offered: it's only for an account
+ * with no spending keys here, iOS 95e4fc40):
+ * - Kaspa: a fresh quantum-resistant address ([WalletViewModel.freshQuantumReceiveSlot], handed out as shown by
+ *   [WalletViewModel.handOutQuantumReceive]), Kaspa only;
+ * - kUSDT: a fresh regular address ([WalletViewModel.resolveFreshReceiveAddress]), which takes Kaspa too;
+ * - Kaspa Gift: the camera, or paste a gift's link ([KaspaGiftReceive]).
+ * (The Fresh Address / Chatting Address pills of 2026-12-01 are gone, and so is the Receive Kaspa Gift button.)
  *
- * The fresh address is worked out once for the sheet (iOS 46bde0ad, audit 2026-12-01-2 D5:
- * switching the buttons asked again), from the one the Wallet tab warmed ([warmedAddress], the
- * Receive pointer, reused while unpaid). It's revealed (watched for payments, kept off Manage
- * Addresses until something lands) only once it's really handed out: on screen for a second, or
- * copied (L9: every open revealed one, even to show the Chatting Address). An account whose
- * spending keys can't be derived here (no words on this phone) shows only the Chatting Address,
- * without the two buttons (D1: Fresh Address could only say it was unlocking).
+ * Done at the bottom of the QR; one screen, never scrolling where it fits ([LocalReceiveFitsScreen]). A fresh address
+ * is worked out once per page (audit 2026-12-01-2 D5) and revealed (watched for payments, kept off Manage Addresses
+ * until something lands) only once it's really handed out: on screen for a second, or copied (L9). An account whose
+ * spending keys can't be derived here (no words on this phone) goes straight to the Chatting Address, with no choice
+ * and no Back (D1).
  */
 @Composable
 private fun ReceiveSwitcherSheet(
@@ -527,135 +532,229 @@ private fun ReceiveSwitcherSheet(
     onWarmed: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var page by remember { mutableStateOf(ReceivePage.FRESH) }
-    /** Null until checked as the sheet opens; a warmed address already says yes. */
-    var keysAvailable by remember { mutableStateOf<Boolean?>(if (warmedAddress != null) true else null) }
-    var freshAddress by remember { mutableStateOf(warmedAddress) }
-    var freshResolving by remember { mutableStateOf(warmedAddress == null) }
-    var revealed by remember { mutableStateOf(false) }
-    /** "Address #4": the fresh address's name, under Receive Kaspa's title. */
-    var freshLabel by remember { mutableStateOf<String?>(null) }
-    val offersFresh = keysAvailable != false
-    val latestOnWarmed by rememberUpdatedState(onWarmed)
-    /** The account the sheet opened on: answers for another one are dropped. */
-    val account = remember { chattingAddress }
-    /** Receive Kaspa Gift, tapped: the camera takes the sheet over (iOS bbb15042). */
+    /** Null until checked as the sheet opens; a warmed address already says yes, an account without words says no. */
+    var keysAvailable by remember {
+        mutableStateOf<Boolean?>(
+            when {
+                warmedAddress != null -> true
+                chattingAddress != null && !viewModel.hasKeysOnThisPhone(chattingAddress) -> false
+                else -> null
+            }
+        )
+    }
+    /** Null: the choice. */
+    var page by remember { mutableStateOf(if (keysAvailable == false) ReceivePage.CHATTING else null) }
+    /** Kaspa Gift, picked: the camera takes the sheet over. */
     var receivesGift by remember { mutableStateOf(false) }
     /** A gift is being opened: the sheet stays. */
     var opensGift by remember { mutableStateOf(false) }
 
-    // Reveals the fresh address shown, once: watched for payments, off Manage Addresses until
-    // something lands (resolveFreshReceiveAddress(revealing = true), the same rules as before).
-    val revealFresh: () -> Unit = reveal@{
-        if (revealed || freshAddress == null) return@reveal
-        revealed = true
-        viewModel.resolveFreshReceiveAddress(revealing = true) { resolved ->
-            if (resolved == null || viewModel.address.value != account) return@resolveFreshReceiveAddress
-            if (resolved != freshAddress) freshAddress = resolved
-            latestOnWarmed(resolved)
-        }
-    }
-
     LaunchedEffect(Unit) {
-        // Whether this account's spending addresses can be worked out here: the warmed address
-        // says so at once, else one derivation (cached after the first). D1.
+        // Whether this account's spending addresses can be worked out here: one derivation (cached after the first).
+        // Without them, only the Chatting Address (D1).
         if (keysAvailable == null) {
             val available = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { viewModel.spendingAddressAt(0) != null }
             keysAvailable = available
-            if (!available) {
-                page = ReceivePage.CHATTING
-                freshResolving = false
-                return@LaunchedEffect
+            if (!available) page = ReceivePage.CHATTING
+        }
+    }
+    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = !opensGift, qrScreen = true) { close ->
+        BackHandler(onBack = close)
+        val step: Any = if (receivesGift) "gift" else page ?: "choice"
+        SendStepTransition(step = step, order = { if (it == "choice") 0 else 1 }, modifier = Modifier.fillMaxSize()) { shown ->
+            when (shown) {
+                "gift" -> KaspaGiftReceive(viewModel, onClose = close, onBusyChange = { opensGift = it })
+                "choice" -> ReceiveChoice(
+                    onPick = { page = it },
+                    onGift = { receivesGift = true },
+                    onCancel = close,
+                )
+                is ReceivePage -> Column(Modifier.fillMaxSize().background(qrScreenBackground())) {
+                    // no Back when there's nothing to choose (no spending keys here)
+                    SendStepHeader(
+                        stringResource(R.string.wallet_receive),
+                        onBack = if (keysAvailable == false) null else ({ page = null }),
+                    )
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        // one screen, no scrolling where it fits (owner, 2026-12-01): the QR shrinks to fit
+                        CompositionLocalProvider(LocalReceiveFitsScreen provides true) {
+                            when (shown) {
+                                ReceivePage.CHATTING -> if (chattingAddress != null) {
+                                    ChattingAddressQrPage(
+                                        address = chattingAddress,
+                                        balanceSompi = chattingSompi,
+                                        dismiss = QrPageDismiss.DONE,
+                                        onDismiss = close,
+                                    )
+                                }
+                                ReceivePage.KASPA -> FreshReceivePage(viewModel, quantum = true, warmedAddress = null, onWarmed = {}, onDismiss = close)
+                                ReceivePage.KUSDT -> FreshReceivePage(viewModel, quantum = false, warmedAddress = warmedAddress, onWarmed = onWarmed, onDismiss = close)
+                            }
+                        }
+                    }
+                    // Receive Kaspa Gift is one of the choices now (owner, 2026-12-12), not a button here
+                    SheetPinnedCapsuleButton(stringResource(R.string.done), onClick = close, onQrScreen = true)
+                }
             }
         }
-        // The fresh address, once for the sheet: the warmed one at once, then confirmed without
-        // revealing anything. It changes only if the warmed one went stale (a QR must not change
-        // under a pointed camera for any lesser reason).
+    }
+}
+
+/** Receive's first step (iOS 4ae506da `ReceiveSwitcherSheet.choice`): "What do you want to receive?", Cancel at the
+ *  bottom. */
+@Composable
+private fun ReceiveChoice(onPick: (ReceivePage) -> Unit, onGift: () -> Unit, onCancel: () -> Unit) {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    StepChoiceSheet(
+        title = stringResource(R.string.wallet_receive),
+        question = stringResource(R.string.a4ae5_receive_question),
+        onCancel = onCancel,
+    ) {
+        // no Chatting Address here (iOS 95e4fc40, owner 2026-12-12): it's only for an account with no spending keys here
+        ActionSheetRow(
+            icon = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
+            title = stringResource(R.string.kaspa),
+            subtitle = stringResource(R.string.a4ae5_receive_kaspa_sub),
+            onClick = {
+                haptic(com.kachat.app.util.IosHaptic.SELECTION)
+                onPick(ReceivePage.KASPA)
+            },
+        )
+        ActionSheetRow(
+            icon = com.kachat.app.ui.screens.tokens.rememberKusdtLogoPainter(),
+            title = stringResource(R.string.kp5_tip_in_kusdt),
+            subtitle = stringResource(R.string.a4ae5_receive_kusdt_sub),
+            onClick = {
+                haptic(com.kachat.app.util.IosHaptic.SELECTION)
+                onPick(ReceivePage.KUSDT)
+            },
+        )
+        // a gift someone sent: the camera, or paste its link (owner, 2026-12-12)
+        ActionSheetRow(
+            icon = com.kachat.app.ui.theme.IosSymbols.GiftFill,
+            title = stringResource(R.string.linksbb_kaspa_gift),
+            subtitle = stringResource(R.string.covuibb_scan_gift_hint),
+            onClick = {
+                haptic(com.kachat.app.util.IosHaptic.SELECTION)
+                onGift()
+            },
+        )
+    }
+}
+
+/**
+ * Receive's Kaspa page (a fresh quantum-resistant address, [quantum]) or kUSDT page (a fresh regular one), each worked
+ * out once while it shows and handed out after a second on screen or a copy (iOS 4ae506da `FreshReceivePage`). The
+ * regular one starts from the one the Wallet tab warmed ([warmedAddress]) and changes only if that went stale: a QR
+ * must not change under a pointed camera for any lesser reason. The Kaspa page's slot is the one handed out.
+ */
+@Composable
+private fun FreshReceivePage(
+    viewModel: WalletViewModel,
+    quantum: Boolean,
+    warmedAddress: String?,
+    onWarmed: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var address by remember { mutableStateOf(if (quantum) null else warmedAddress) }
+    /** The Kaspa page's slot: the one shown is the one handed out. */
+    var quantumSlot by remember { mutableStateOf<com.kachat.app.services.QuantumReceiveSlot?>(null) }
+    var resolving by remember { mutableStateOf(address == null) }
+    var revealed by remember { mutableStateOf(false) }
+    /** Bumped by Try Again: the Kaspa page asks again. */
+    var attempt by remember { mutableStateOf(0) }
+    /** "Address #4": the address's name, under the title. */
+    var label by remember { mutableStateOf<String?>(null) }
+    val latestOnWarmed by rememberUpdatedState(onWarmed)
+    /** The account the page opened on: answers for another one are dropped. */
+    val account = remember { viewModel.address.value }
+    val scope = rememberCoroutineScope()
+
+    // Reveals the address shown, once: watched for payments, off Manage Addresses until something lands.
+    val reveal: () -> Unit = reveal@{
+        if (revealed || address == null) return@reveal
+        revealed = true
+        if (quantum) {
+            val slot = quantumSlot
+            if (slot == null) {
+                revealed = false
+                return@reveal
+            }
+            scope.launch {
+                when (val result = viewModel.handOutQuantumReceive(slot)) {
+                    is com.kachat.app.services.QuantumHandOut.HandedOut -> {
+                        if (viewModel.address.value != account) return@launch
+                        if (result.address != address) address = result.address
+                    }
+                    // taken or used meanwhile, and no other could be checked: off the screen, never left to be scanned
+                    com.kachat.app.services.QuantumHandOut.ShownLost -> {
+                        if (viewModel.address.value != account) return@launch
+                        quantumSlot = null
+                        address = null
+                        revealed = false
+                    }
+                    // not handed out: tried again on the next copy
+                    com.kachat.app.services.QuantumHandOut.NotNow -> revealed = false
+                }
+            }
+        } else {
+            viewModel.resolveFreshReceiveAddress(revealing = true) { resolved ->
+                if (viewModel.address.value != account) return@resolveFreshReceiveAddress
+                if (resolved == null) {
+                    revealed = false
+                    return@resolveFreshReceiveAddress
+                }
+                if (resolved != address) address = resolved
+                latestOnWarmed(resolved)
+            }
+        }
+    }
+
+    // The address, once for the page, nothing revealed.
+    LaunchedEffect(attempt) {
+        if (quantum && address != null) return@LaunchedEffect
+        if (quantum) {
+            val resolved = viewModel.freshQuantumReceiveSlot()
+            if (viewModel.address.value != account) return@LaunchedEffect
+            quantumSlot = resolved
+            address = resolved?.address
+            resolving = false
+            return@LaunchedEffect
+        }
         val answer = kotlinx.coroutines.CompletableDeferred<String?>()
         viewModel.resolveFreshReceiveAddress(revealing = false) { answer.complete(it) }
         val resolved = answer.await()
         if (viewModel.address.value != account) return@LaunchedEffect
         if (resolved != null) {
-            if (resolved != freshAddress) freshAddress = resolved
+            if (resolved != address) address = resolved
             latestOnWarmed(resolved)
-        } else if (freshAddress == null) {
-            // nothing can be derived: only the Chatting Address (D1)
-            keysAvailable = false
-            page = ReceivePage.CHATTING
         }
-        freshResolving = false
+        resolving = false
     }
-    LaunchedEffect(freshAddress) {
-        freshLabel = freshAddress?.let { viewModel.ownAddressLabel(it) }
+    LaunchedEffect(address) {
+        label = address?.let { viewModel.ownAddressLabel(it) }
     }
     // handed out once it has been on screen a moment; leaving it sooner reveals nothing (L9)
-    LaunchedEffect(page, freshAddress, offersFresh, receivesGift) {
-        if (receivesGift || page != ReceivePage.FRESH || !offersFresh || freshAddress == null || revealed) return@LaunchedEffect
+    LaunchedEffect(address) {
+        if (address == null || revealed) return@LaunchedEffect
         delay(RECEIVE_REVEAL_AFTER_MS)
-        revealFresh()
+        reveal()
     }
-    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = !opensGift, qrScreen = true) { close ->
-        BackHandler(onBack = close)
-        SendStepTransition(step = receivesGift, order = { if (it) 1 else 0 }, modifier = Modifier.fillMaxSize()) { gift ->
-        if (gift) {
-            KaspaGiftReceive(viewModel, onClose = close, onBusyChange = { opensGift = it })
-        } else Column(Modifier.fillMaxSize().background(qrScreenBackground())) {
-            SendStepHeader(stringResource(R.string.wallet_receive))
-            // two buttons, Fresh Address on the left (owner, 2026-12-01), as Send's From step;
-            // none without spending keys (D1)
-            if (offersFresh) Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SelectablePill(
-                    title = stringResource(R.string.pr_fresh_address),
-                    selected = page == ReceivePage.FRESH,
-                    modifier = Modifier.weight(1f),
-                ) { page = ReceivePage.FRESH }
-                SelectablePill(
-                    title = stringResource(R.string.chatting_address),
-                    selected = page == ReceivePage.CHATTING,
-                    modifier = Modifier.weight(1f),
-                ) { page = ReceivePage.CHATTING }
-            }
-            androidx.compose.animation.Crossfade(
-                targetState = page,
-                animationSpec = androidx.compose.animation.core.tween(200),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                label = "receivePage",
-            ) { shown ->
-                // one screen, no scrolling where it fits (owner, 2026-12-01): the QR shrinks to fit
-                CompositionLocalProvider(LocalReceiveFitsScreen provides true) {
-                    if (shown == ReceivePage.FRESH && offersFresh) {
-                        ReceiveKaspaQrPage(
-                            address = freshAddress,
-                            resolving = freshResolving,
-                            dismiss = QrPageDismiss.DONE,
-                            onDismiss = close,
-                            addressLabel = freshLabel,
-                            // copied: handed out now (L9)
-                            onHandedOut = revealFresh,
-                        )
-                    } else if (chattingAddress != null) {
-                        ChattingAddressQrPage(
-                            address = chattingAddress,
-                            balanceSompi = chattingSompi,
-                            dismiss = QrPageDismiss.DONE,
-                            onDismiss = close,
-                        )
-                    }
-                }
-            }
-            Box(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
-                CovenantCapsule(
-                    stringResource(R.string.covuibb_receive_kaspa_gift), com.kachat.app.ui.theme.IosSymbols.GiftFill, isFilled = false,
-                    modifier = Modifier.fillMaxWidth(), height = 50.dp,
-                ) { receivesGift = true }
-            }
-            SheetPinnedCapsuleButton(stringResource(R.string.done), onClick = close, onQrScreen = true)
-        }
-        }
-    }
+    ReceiveKaspaQrPage(
+        address = address,
+        resolving = resolving,
+        dismiss = QrPageDismiss.DONE,
+        onDismiss = onDismiss,
+        addressLabel = label,
+        // copied: handed out now (L9)
+        onHandedOut = reveal,
+        quantum = quantum,
+        title = stringResource(if (quantum) R.string.receive_kaspa else R.string.a4ae5_receive_kusdt),
+        onRetry = {
+            resolving = true
+            attempt += 1
+        },
+    )
 }
 
 /**

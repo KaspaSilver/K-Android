@@ -417,6 +417,8 @@ fun MainShell(
     /** Profile held: the accounts saved on this phone, to slide into (iOS 1de489f0 `AccountMenu`, owner
      *  2026-12-03), and the finger sliding over them. */
     var showAccountMenu by remember { mutableStateOf(false) }
+    /** Profile held on the dock's copy over Posts' screens (iOS 4ae506da `KaPostsDockCopy.heldProfile`). */
+    val copyHold = remember { DockCopyProfileHold() }
     val accountSlide = remember { com.kachat.app.ui.screens.HubMenuSlide() }
     /** The dock tab you were on before a Hub section opened: where its close (Kasshi's X, Back)
      *  goes back (iOS `tabBeforeHub`). */
@@ -1603,11 +1605,24 @@ fun MainShell(
                                 var sliding = false
                                 // Profile held, or pressed and slid up: the saved accounts, and the finger
                                 // slides to one and lets go (iOS 1de489f0, owner 2026-12-03). Kaspa Hub has no
-                                // hold since its page came back (iOS 1c54aa68, owner 2026-12-10). Not from the
-                                // dock's copy over Posts' screens, which the menu can't draw over.
+                                // hold since its page came back (iOS 1c54aa68, owner 2026-12-10). On the dock's
+                                // copy over Posts' screens the hold closes those screens first, then the menu comes
+                                // up to be tapped ([DockCopyProfileHold], iOS 4ae506da).
                                 val downFromLeading = if (dockIsRtl) size.width - down.position.x else down.position.x
                                 val downIndex = ((downFromLeading - startPadPx) / slotPx).toInt()
                                 val onProfile = profileIndex >= 0 && downIndex == profileIndex && !dockIsCopy
+                                val onProfileCopy = profileIndex >= 0 && downIndex == profileIndex && dockIsCopy
+                                val copyHoldTimer = if (onProfileCopy) dockScope.launch {
+                                    delay(DockCopyProfileHold.HOLD_MS)
+                                    // a sheet that can't be swiped away keeps the screens up, and the menu would open
+                                    // hidden under them; nor while an account switch is going
+                                    if (!DockCopyProfileHold.mayOpen(switching = walletViewModel.pendingAccountSwitch.value != null, canClose = TabSheets.canClose)) return@launch
+                                    copyHold.hold()
+                                    shellHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                                    com.kachat.app.ui.screens.KaPostsDock.closeCovers.tryEmit(Unit)
+                                    // the screens close first, since the accounts menu is drawn over the tabs under them
+                                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ showAccountMenu = true }, DockCopyProfileHold.MENU_AFTER_MS)
+                                } else null
                                 val heldSlide = accountSlide
                                 fun showHeld(show: Boolean) {
                                     showAccountMenu = show
@@ -1635,6 +1650,8 @@ fun MainShell(
                                             if (dy < 0f && -dy > kotlin.math.abs(dx)) beginHold()
                                         }
                                     }
+                                    // a finger that moves off before the hold is no hold (iOS LongPressGesture's 10 pt)
+                                    if (onProfileCopy && (change.position - down.position).getDistance() > 10.dp.toPx()) copyHoldTimer?.cancel()
                                     if (holding) {
                                         val point = dockOrigin[0] + change.position
                                         val taken = change.isConsumed
@@ -1675,6 +1692,7 @@ fun MainShell(
                                     // delivering a release; the lens must not stay stranded.
                                     dockDragIndex = null
                                     holdTimer?.cancel()
+                                    copyHoldTimer?.cancel()
                                     heldSlide.slide(null, hubSlack)
                                 }
                             }
@@ -1702,7 +1720,11 @@ fun MainShell(
                                     .clickable(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = null,
-                                    ) { goToDockTab(tab, onCopy = dockIsCopy) },
+                                    ) {
+                                        // Profile just held on the copy: the tap its release makes is skipped
+                                        if (dockIsCopy && tab == AppTab.PROFILE && copyHold.takeHeld()) return@clickable
+                                        goToDockTab(tab, onCopy = dockIsCopy)
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2639,4 +2661,38 @@ private sealed interface OwnAddressResolution {
     /** One of your spending addresses whose balance couldn't be read: Try Again, never 0. */
     data object BalanceUnavailable : OwnAddressResolution
     data object Unknown : OwnAddressResolution
+}
+
+/**
+ * Profile held on the dock's copy over Posts' screens (iOS 4ae506da `KaPostsDockCopy`, owner 2026-12-12): it brings up
+ * the saved accounts too, as on the real dock; holding it did nothing. The screens close first, then the menu comes up
+ * and a tap on an account switches. The tap the release would make is skipped ([takeHeld]), for 1.5 s at most: a
+ * finger slid off before lifting never taps.
+ */
+internal class DockCopyProfileHold(private val now: () -> Long = { android.os.SystemClock.uptimeMillis() }) {
+    private var heldAt: Long? = null
+
+    /** Profile was just held. */
+    fun hold() {
+        heldAt = now()
+    }
+
+    /** Whether the tap now is the held one's release (and it's used up). */
+    fun takeHeld(): Boolean {
+        val at = heldAt ?: return false
+        heldAt = null
+        return now() - at <= SKIP_WINDOW_MS
+    }
+
+    companion object {
+        /** iOS's LongPressGesture(minimumDuration: 0.3). */
+        const val HOLD_MS = 300L
+        /** The screens' close, before the menu comes up (iOS's 0.35 s). */
+        const val MENU_AFTER_MS = 350L
+        /** How long the release's tap is waited for (iOS's 1.5 s). */
+        const val SKIP_WINDOW_MS = 1_500L
+
+        /** The menu opens unless an account switch is going or a sheet that can't be swiped away keeps the screens up. */
+        fun mayOpen(switching: Boolean, canClose: Boolean): Boolean = !switching && canClose
+    }
 }

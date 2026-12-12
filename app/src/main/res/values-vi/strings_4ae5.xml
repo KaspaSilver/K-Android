@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 4ae506da: Receive asks first (owner, 2026-12-12) -->
+<resources>
+    <string name="a4ae5_receive_question">Bạn muốn nhận gì?</string>
+    <string name="a4ae5_receive_kaspa_sub">Một địa chỉ chống lượng tử mới, chỉ dành cho Kaspa.</string>
+    <string name="a4ae5_receive_kusdt_sub">Một địa chỉ thường mới, dành cho kUSDT và Kaspa.</string>
+    <string name="a4ae5_receive_kusdt">Nhận kUSDT</string>
+</resources>

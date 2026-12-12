@@ -292,6 +292,13 @@ class WalletManager @Inject constructor(
          * active. Null, so nothing is taken or written, when [revealedMax] is null: the account
          * has been removed since its probe started.
          */
+        /** The indices of [owner]'s keys ("owner:index") in [handedOut]; an owner is a full address, so its own ':'
+         *  never splits it. */
+        internal fun indicesHandedOut(handedOut: Collection<String>, owner: String): List<Int> {
+            val prefix = "$owner:"
+            return handedOut.mapNotNull { key -> key.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.toIntOrNull() }
+        }
+
         internal fun freshQuantumAllocation(revealedMax: Int?, inFlight: Collection<Int>, count: Int, receiveIndex: Int? = null): List<Int>? {
             if (revealedMax == null || count <= 0) return null
             val first = nextFreshQuantumIndex(revealedMax, inFlight, receiveIndex)
@@ -1240,6 +1247,137 @@ class WalletManager @Inject constructor(
         sharedPrefs.edit().putInt("receive_index_$walletAddress", index).apply()
     }
 
+    // --- Receive > Kaspa (iOS 4ae506da, owner 2026-12-12): a fresh quantum-resistant address -----------------------
+    //
+    // Its own pointer (iOS `kachat_spending_quantumReceiveIndex_<account>`), never the regular Receive pointer nor the
+    // retired quantum one of builds 10 and 11. Removed with the account, carried with a Chatting Address pick.
+
+    /** Receive > Kaspa's pointer for [walletAddress]: the quantum slot it handed out last; null before the first. */
+    fun getQuantumReceiveIndex(walletAddress: String): Int? =
+        sharedPrefs.getInt("receive_quantum_index_$walletAddress", -1).takeIf { it >= 0 }
+
+    private fun setQuantumReceiveIndex(walletAddress: String, index: Int) {
+        sharedPrefs.edit().putInt("receive_quantum_index_$walletAddress", index).apply()
+    }
+
+    /** Whether [address] is a send's change slot still out (iOS `isFreshChangeInFlight`). */
+    fun isFreshChangeInFlight(address: String): Boolean = address.trim().lowercase() in freshChangeAddressesInFlight
+
+    /**
+     * Receive > Kaspa (iOS 4ae506da `freshQuantumReceiveSlot`): a fresh quantum-resistant address, for Kaspa only (kUSDT
+     * can't be traded from one; Receive > kUSDT gives a regular address). As the regular one: the address handed out
+     * last time while it's still unused and no send's change, else a fresh slot past the quantum chain's end, checked
+     * on chain. Opening Receive doesn't use up a new address each time. Writes nothing: the screen shows it, then hands
+     * out exactly that one with [handOutQuantumReceive]. Null when none could be worked out or checked. Derives, so
+     * off the main thread.
+     */
+    suspend fun freshQuantumReceiveSlot(
+        isUsed: suspend (String) -> Boolean?,
+        cachedUsed: (String) -> Boolean?,
+    ): QuantumReceiveSlot? {
+        if (isLoggedOut) return null
+        val owner = getActiveAccount()?.address ?: return null
+        val account = spendingSweepAccount(owner) ?: return null
+        fun sameOwner() = !isLoggedOut && getActiveAccount()?.address == owner
+        return QuantumReceive.pick(
+            pointer = getQuantumReceiveIndex(owner),
+            address = { quantumReceiveAddress(account, it) },
+            changeInFlight = ::isFreshChangeInFlight,
+            cachedUsed = cachedUsed,
+            warm = {
+                quantumReceiveWarm[owner]?.takeIf { warm ->
+                    QuantumReceive.warmStillFree(
+                        warm,
+                        nextFresh = nextFreshQuantumIndex(account),
+                        handedOut = handedOutReceiveIndices(owner),
+                        changeInFlight = isFreshChangeInFlight(warm.address),
+                    )
+                }
+            },
+            sameOwner = ::sameOwner,
+            fresh = { verifiedFreshQuantumReceiveSlot(account, isUsed) },
+            keepWarm = { quantumReceiveWarm[owner] = it },
+        )
+    }
+
+    /** [freshQuantumReceiveSlot]'s fresh slot, worked out ahead so Receive > Kaspa opens at once; by account (iOS
+     *  95e4fc40 `quantumReceiveWarm`). In memory. */
+    private val quantumReceiveWarm = java.util.concurrent.ConcurrentHashMap<String, QuantumReceiveSlot>()
+
+    /**
+     * The address Receive > Kaspa showed, handed out now (a moment on screen, or copied; iOS 4ae506da
+     * `handOutQuantumReceive`): exactly that one, remembered for next time, watched for payments and hidden until one
+     * lands. Only if something else took it meanwhile (a payment request, a send's change) or it turned out used is
+     * another handed out instead, and returned so the QR changes. An unanswered used check ([isUsedFresh], asked of the
+     * network) keeps the one shown.
+     */
+    suspend fun handOutQuantumReceive(
+        slot: QuantumReceiveSlot,
+        cachedUsed: (String) -> Boolean?,
+        isUsedFresh: suspend (String) -> Boolean?,
+        isUsed: suspend (String) -> Boolean?,
+    ): QuantumHandOut {
+        if (isLoggedOut) return QuantumHandOut.NotNow
+        val owner = getActiveAccount()?.address ?: return QuantumHandOut.NotNow
+        val account = spendingSweepAccount(owner) ?: return QuantumHandOut.NotNow
+        if (!isQuantumIndex(slot.index) ||
+            !quantumReceiveAddress(account, slot.index).equals(slot.address, ignoreCase = true)
+        ) return QuantumHandOut.NotNow
+        fun sameOwner() = !isLoggedOut && getActiveAccount()?.address == owner
+        return QuantumReceive.handOut(
+            slot = slot,
+            stillOurs = {
+                QuantumReceive.stillOurs(
+                    slot.index,
+                    pointer = getQuantumReceiveIndex(owner),
+                    nextFresh = nextFreshQuantumIndex(account),
+                    handedOut = handedOutReceiveIndices(owner),
+                    changeInFlight = isFreshChangeInFlight(slot.address),
+                )
+            },
+            cachedUsed = cachedUsed,
+            isUsedFresh = isUsedFresh,
+            sameOwner = ::sameOwner,
+            fresh = { verifiedFreshQuantumReceiveSlot(account, isUsed) },
+            commit = { chosen ->
+                setQuantumReceiveIndex(owner, chosen.index)
+                revealSpendingAddress(owner, chosen.index, shown = false)
+            },
+        )
+    }
+
+    /** [account]'s quantum address at public [index], from the cache or derived. */
+    private suspend fun quantumReceiveAddress(account: SpendingSweepAccount, index: Int): String? =
+        if (!isQuantumIndex(index)) null
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { deriveSpendingAddresses(listOf(index), account)[index] }.getOrNull()
+        }
+
+    /** A fresh quantum slot for Receive > Kaspa past the chain's end, checked on chain; an unanswered check doesn't stop
+     *  it (a slot past every one this account handed out), and the hand-out asks again (iOS 95e4fc40
+     *  `verifiedFreshQuantumSlot(skippingHandedOut: false, holdAsChange: false, unknownIsTaken: false)`). */
+    private suspend fun verifiedFreshQuantumReceiveSlot(
+        account: SpendingSweepAccount,
+        isUsed: suspend (String) -> Boolean?,
+    ): QuantumReceiveSlot? = QuantumReceive.verifiedFreshSlot(
+        nextFresh = { nextFreshQuantumIndex(account) },
+        probe = { atLeast ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                firstFreshQuantumSlot(
+                    next = { maxOf(nextFreshQuantumIndex(account), atLeast) },
+                    address = { index -> deriveSpendingAddresses(listOf(index), account)[index] },
+                    isUsed = isUsed,
+                    skip = { index -> skipUsedQuantumSlot(account, index) },
+                    unknownIsTaken = false,
+                )
+            }
+        },
+        address = { quantumReceiveAddress(account, it) },
+        // once handed out (the retired Receive pointer, a request's), never again
+        taken = { index, address -> isFreshChangeInFlight(address) || index in handedOutReceiveIndices(account.owner) },
+        mark = { index -> synchronized(spendingIndexAllocationLock) { quantumSlotsHandedOut.add(handedOutKey(account.owner, index)) } },
+    )
+
     /** Indices hidden under [walletAddress] — never deletes the address itself, just what Manage Addresses filters out. */
     fun getHiddenSpendingIndices(walletAddress: String): Set<Int> =
         getAllHiddenSpendingAddresses().filter { it.walletAddress == walletAddress }.map { it.index }.toSet()
@@ -1595,6 +1733,8 @@ class WalletManager @Inject constructor(
             // K's own hides and the retired quantum Receive pointer (iOS 7d3fc478)
             editor.remove("spending_auto_hidden_$variant")
             editor.remove("receive_retired_quantum_$variant")
+            // Receive > Kaspa's own pointer (iOS 4ae506da `quantumReceiveIndex`)
+            editor.remove("receive_quantum_index_$variant")
             editor.remove(emptyUsedCleanupKey(variant))
             editor.remove("${PREF_MANAGE_ADDRESSES_SNAPSHOT}_$variant")
             editor.remove(addedAtKey(variant))
@@ -2541,6 +2681,11 @@ class WalletManager @Inject constructor(
 
     private fun handedOutKey(owner: String, index: Int): String = "$owner:$index"
 
+    /** [owner]'s slots handed out this run ([quantumSlotsHandedOut]): Receive > Kaspa's shown one, a request's, a
+     *  change pick. A send's change and a request skip them (iOS `verifiedFreshQuantumSlot(skippingHandedOut: true)`,
+     *  4ae506da: the Kaspa QR on screen is never a send's change). Guarded by [spendingIndexAllocationLock]. */
+    private fun handedOutQuantumIndices(owner: String): List<Int> = indicesHandedOut(quantumSlotsHandedOut, owner)
+
     /**
      * Picks the fresh quantum-safe (KIP-22) slot a send's change goes to (iOS
      * `nextFreshQuantumIndex`), WITHOUT revealing it: the send reveals it once the network takes
@@ -2558,7 +2703,10 @@ class WalletManager @Inject constructor(
      */
     fun pickFreshQuantumChange(account: SpendingSweepAccount): QuantumChangePick? = synchronized(spendingIndexAllocationLock) {
         val revealedMax = sweepAccountRecord(account)?.let { maxQuantumIndex(it) }
-        val index = freshQuantumAllocation(revealedMax, pendingQuantumChange[account.owner].orEmpty(), 1, quantumReceiveFloor(account.owner))?.single()
+        // past every slot handed out this run too: Receive > Kaspa's shown address is never a send's change (iOS
+        // 4ae506da `skippingHandedOut: true`)
+        val skipped = pendingQuantumChange[account.owner].orEmpty() + handedOutQuantumIndices(account.owner)
+        val index = freshQuantumAllocation(revealedMax, skipped, 1, quantumReceiveFloor(account.owner))?.single()
             ?: return@synchronized null
         val address = deriveSpendingAddresses(listOf(index), account)[index] ?: return@synchronized null
         pendingQuantumChange.getOrPut(account.owner) { HashSet() }.add(index)
@@ -2678,7 +2826,8 @@ class WalletManager @Inject constructor(
         // fb2323e, IOS-109 / AND-056 follow-up)
         val record = sweepAccountRecord(account) ?: return@synchronized emptyList()
         val revealedMax = maxQuantumIndex(record)
-        val inFlight = pendingQuantumChange[account.owner].orEmpty()
+        // past any slot handed out this run (Receive > Kaspa's shown one: iOS 4ae506da `skippingHandedOut: true`)
+        val inFlight = pendingQuantumChange[account.owner].orEmpty() + handedOutQuantumIndices(account.owner)
         // past any slot a send in flight picked for its change, too - kept hidden as the bound
         // passes it, as a reveal past it would; its send lists it if it goes through
         // past the retired quantum Receive pointer too (iOS 7d3fc478, audit 2026-12-08-3 L14)
@@ -2885,7 +3034,7 @@ class WalletManager @Inject constructor(
             val new = runCatching { sharedPrefs.getStringSet(prefix + to, null) }.getOrNull().orEmpty()
             editor.putStringSet(prefix + to, old + new)
         }
-        for (prefix in listOf("receive_index_", "receive_retired_quantum_")) {
+        for (prefix in listOf("receive_index_", "receive_retired_quantum_", "receive_quantum_index_")) {
             val old = runCatching { sharedPrefs.getInt(prefix + from, -1) }.getOrDefault(-1)
             val new = runCatching { sharedPrefs.getInt(prefix + to, -1) }.getOrDefault(-1)
             if (old >= 0 && (new < 0 || (prefix == "receive_retired_quantum_" && old > new))) editor.putInt(prefix + to, old)

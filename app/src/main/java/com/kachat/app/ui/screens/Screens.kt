@@ -10099,15 +10099,18 @@ internal object DonateToK {
  *  on this device. Saved with Done and when you leave the screen. */
 @Composable
 private fun AccountNameSection(viewModel: WalletViewModel) {
-    // The account the page opened on: Delete Account closes it too, and its name must not land on
-    // another one.
+    // The account the page was opened for, and its name then (iOS 4ae506da, owner 2026-12-12). A save goes to that
+    // account only, and only when the name was changed here: the page closing after a switch wrote this account's name
+    // onto the next one.
     val account = remember { viewModel.address.value }
-    var name by remember { mutableStateOf(viewModel.accountName.value.orEmpty()) }
+    var openedWith by remember { mutableStateOf(viewModel.accountName.value.orEmpty()) }
+    var name by remember { mutableStateOf(openedWith) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     fun save() {
-        val trimmed = name.trim()
-        if (account == null || account != viewModel.address.value) return
-        if (trimmed.isNotEmpty() && trimmed != viewModel.accountName.value) viewModel.renameAccount(account, trimmed)
+        val saved = viewModel.accounts.value.map { it.address }
+        val target = AccountNameSave.target(account, openedWith, name, saved) ?: return
+        viewModel.renameAccount(target.first, target.second)
+        openedWith = target.second
     }
     DisposableEffect(Unit) {
         onDispose { save() }
@@ -10125,6 +10128,21 @@ private fun AccountNameSection(viewModel: WalletViewModel) {
                 focusManager.clearFocus()
             }),
         )
+    }
+}
+
+/** Where Settings > Account Name's save goes (iOS 4ae506da `AccountNameSection.save`), pure for tests. */
+internal object AccountNameSave {
+    /**
+     * The account and name to save: [opened] (the account the page was opened for, whichever is active now) gets
+     * [typed], trimmed, only when it isn't empty, differs from the name the page opened with ([openedWith]), and
+     * [opened] is still one of the [saved] accounts. Null: nothing to save.
+     */
+    fun target(opened: String?, openedWith: String, typed: String, saved: List<String>): Pair<String, String>? {
+        val trimmed = typed.trim()
+        if (opened == null || trimmed.isEmpty() || trimmed == openedWith.trim()) return null
+        val account = saved.firstOrNull { com.kachat.app.util.KaspaNetwork.isSameAccount(it, opened) } ?: return null
+        return account to trimmed
     }
 }
 
@@ -12340,18 +12358,28 @@ fun ReceiveKaspaQrPage(
     /** Copied: handed out now (Wallet's Receive sheet reveals it then; iOS 46bde0ad, audit
      *  2026-12-01-2 L9). */
     onHandedOut: () -> Unit = {},
+    /** Receive > Kaspa (iOS 4ae506da `FreshReceivePage(quantum: true)`): a fresh quantum-resistant address, for Kaspa
+     *  only; its failure says the next address couldn't be prepared, with Try Again ([onRetry]). Otherwise a fresh
+     *  regular one, for kUSDT and Kaspa, titled [title]. */
+    quantum: Boolean = false,
+    title: String = stringResource(R.string.receive_kaspa),
+    onRetry: () -> Unit = {},
 ) {
     if (address != null) {
         AddressReceivePage(dismiss = dismiss, onDismiss = onDismiss) {
             AddressReceiveView(
-                title = stringResource(R.string.receive_kaspa),
+                title = title,
                 address = address,
                 addressLabel = addressLabel,
                 privacyNote = ReceiveNotes.freshAddress(),
-                notes = listOf(
-                    ReceiveNotes.kaspaAndKusdt(),
-                    ReceiveNote(ReceiveNote.Kind.INFO, stringResource(R.string.receive_note_lands_in_this_account)),
-                ),
+                notes = if (quantum) {
+                    listOf(ReceiveNotes.quantumAddress(), ReceiveNotes.kaspaOnly())
+                } else {
+                    listOf(
+                        ReceiveNotes.kaspaAndKusdt(),
+                        ReceiveNote(ReceiveNote.Kind.INFO, stringResource(R.string.receive_note_lands_in_this_account)),
+                    )
+                },
                 onHandedOut = onHandedOut,
                 icon = { KaspaLogoIcon() },
             )
@@ -12371,12 +12399,31 @@ fun ReceiveKaspaQrPage(
                     Text(stringResource(R.string.receive_preparing_fresh_address), color = colors.textSecondary, fontSize = 15.sp)
                 }
             } else {
-                Text(
-                    stringResource(R.string.spending_address_unlocking),
-                    color = colors.textSecondary,
-                    fontSize = 15.sp,
+                // the Kaspa page's check couldn't be answered; the kUSDT page has no keys to work one out (iOS 4ae506da)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(16.dp),
-                )
+                ) {
+                    Text(
+                        stringResource(if (quantum) R.string.quantum_next_address_failed else R.string.spending_address_unlocking),
+                        color = colors.textSecondary,
+                        fontSize = 15.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    if (quantum) {
+                        Text(
+                            stringResource(R.string.try_again),
+                            color = KaspaTeal,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onRetry)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
             }
         }
     }

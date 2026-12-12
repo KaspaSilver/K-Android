@@ -39,11 +39,37 @@ class KasPriceViewModel @Inject constructor(
     /** The currency last loaded; null until the setting is read. Above the init block, which sets it. */
     private var loadedCurrency: String? = null
 
+    /** The currency a fetch is out for: one fetch at a time, as amount entries ask on appear too and CoinGecko's keyless
+     *  tier refuses a burst (iOS 4ae506da `refreshing`). Null when none is. */
+    private var refreshingCurrency: String? = null
+
+    /** When the price shown was fetched; 0 before one. Above the init block, which reads it. */
+    private var lastAppliedAt = 0L
+
     init {
         viewModelScope.launch {
             settings.currency.distinctUntilChanged().collect {
+                if (loadedCurrency != null && loadedCurrency != it) {
+                    // a fetch or retry still out is for the old currency (its answer is dropped): the new one is asked
+                    // for at once (iOS 4ae506da)
+                    retryJob?.cancel()
+                    retryJob = null
+                    refreshingCurrency = null
+                }
                 loadedCurrency = it
                 refresh(it)
+            }
+        }
+        // a price another screen's fetch saved shows here too
+        viewModelScope.launch {
+            repository.savedRevision.collect {
+                val code = loadedCurrency ?: return@collect
+                val saved = repository.readPersisted(code) ?: return@collect
+                if (KasPriceRefresh.isNewer(saved.fetchedAtMillis, lastAppliedAt)) {
+                    lastAppliedAt = saved.fetchedAtMillis
+                    _currentPrice.value = saved.price
+                    com.kachat.app.util.KasPriceAge.note(code, saved.fetchedAtMillis)
+                }
             }
         }
     }
@@ -56,25 +82,38 @@ class KasPriceViewModel @Inject constructor(
         val saved = repository.readPersisted(code)
         if (saved != null && System.currentTimeMillis() - saved.fetchedAtMillis < WALLET_STALE_MILLIS) {
             _currentPrice.value = saved.price
+            lastAppliedAt = saved.fetchedAtMillis
             com.kachat.app.util.KasPriceAge.note(code, saved.fetchedAtMillis)
         } else {
             refresh(code)
         }
     }
 
-    private fun refresh(currencyCode: String) {
-        retryJob?.cancel()
+    private fun refresh(currencyCode: String, fromRetry: Boolean = false) {
         val persisted = repository.readPersisted(currencyCode)
         _currentPrice.value = persisted?.price
+        lastAppliedAt = persisted?.fetchedAtMillis ?: 0L
         // its age shows: an old saved price is marked stale, never shown as current (iOS 1c54aa68, audit 2026-12-10-5 M8)
         com.kachat.app.util.KasPriceAge.note(currencyCode, persisted?.fetchedAtMillis)
         if (persisted != null && System.currentTimeMillis() - persisted.fetchedAtMillis < KasPriceRepository.FRESH_MILLIS) return
+        // one fetch at a time, and none beside a retry waiting out CoinGecko's throttle (iOS 4ae506da)
+        if (!KasPriceRefresh.mayStart(refreshingCurrency != null, retryPending = !fromRetry && retryJob?.isActive == true)) return
+        refreshingCurrency = currencyCode
         viewModelScope.launch {
-            val price = repository.fetch(currencyCode)
+            val price = try {
+                repository.fetch(currencyCode)
+            } finally {
+                if (refreshingCurrency == currencyCode) refreshingCurrency = null
+            }
+            // an answer for a currency no longer shown is dropped
+            if (loadedCurrency != currencyCode) return@launch
             if (price != null) {
                 _currentPrice.value = price
-                com.kachat.app.util.KasPriceAge.note(currencyCode, System.currentTimeMillis())
+                lastAppliedAt = System.currentTimeMillis()
+                com.kachat.app.util.KasPriceAge.note(currencyCode, lastAppliedAt)
                 retryBackoffMillis = INITIAL_RETRY_BACKOFF_MILLIS
+                retryJob?.cancel()
+                retryJob = null
             } else {
                 scheduleRetry(currencyCode)
             }
@@ -84,9 +123,10 @@ class KasPriceViewModel @Inject constructor(
     private fun scheduleRetry(currencyCode: String) {
         val waitMillis = repository.throttledUntilMillis?.let { maxOf(it - System.currentTimeMillis(), 0L) + 1_000L }
             ?: retryBackoffMillis.also { retryBackoffMillis = minOf(it * 2, MAX_RETRY_BACKOFF_MILLIS) }
+        retryJob?.cancel()
         retryJob = viewModelScope.launch {
             delay(waitMillis)
-            refresh(currencyCode)
+            if (loadedCurrency == currencyCode) refresh(currencyCode, fromRetry = true)
         }
     }
 
@@ -95,4 +135,13 @@ class KasPriceViewModel @Inject constructor(
         const val INITIAL_RETRY_BACKOFF_MILLIS = 5_000L
         const val MAX_RETRY_BACKOFF_MILLIS = 120_000L
     }
+}
+
+/** [KasPriceViewModel]'s fetch rules (iOS 4ae506da `KasPriceModel.refresh`), pure for tests. */
+internal object KasPriceRefresh {
+    /** A fetch starts only when none is out and no retry is waiting out a throttle. */
+    fun mayStart(fetching: Boolean, retryPending: Boolean): Boolean = !fetching && !retryPending
+
+    /** Whether a price saved at [savedAt] is newer than the one shown, fetched at [shownAt]. */
+    fun isNewer(savedAt: Long, shownAt: Long): Boolean = savedAt > shownAt
 }

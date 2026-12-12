@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 4ae506da: Receive asks first (owner, 2026-12-12) -->
+<resources>
+    <string name="a4ae5_receive_question">چه چیزی را می‌خواهید دریافت کنید؟</string>
+    <string name="a4ae5_receive_kaspa_sub">یک آدرس تازهٔ مقاوم در برابر کوانتوم، فقط برای Kaspa.</string>
+    <string name="a4ae5_receive_kusdt_sub">یک آدرس معمولی تازه، برای kUSDT و Kaspa.</string>
+    <string name="a4ae5_receive_kusdt">دریافت kUSDT</string>
+</resources>

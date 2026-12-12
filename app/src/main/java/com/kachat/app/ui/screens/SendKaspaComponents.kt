@@ -2301,6 +2301,13 @@ fun StalePriceNote() {
 @Composable
 fun stalePriceFiatGuard(fiatAmountState: KaspaFiatAmountState, priceInCurrency: Double?): Boolean {
     val stale by com.kachat.app.util.KasPriceAge.isStale.collectAsState()
+    // The price is fetched at launch and on Wallet only: an amount asked for anywhere else (a chat's gift or Send KAS)
+    // after 15 minutes read "The price is out of date." and never fetched one (iOS 4ae506da, owner 2026-12-12). Asked on
+    // appear and as it goes stale; a price over five minutes old is fetched again, one fetch at a time.
+    val owner = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
+    val priceModel = if (owner != null) androidx.hilt.navigation.compose.hiltViewModel<com.kachat.app.viewmodels.KasPriceViewModel>(owner) else null
+    LaunchedEffect(priceModel) { priceModel?.refreshIfStale() }
+    LaunchedEffect(stale) { if (stale) priceModel?.refreshIfStale() }
     LaunchedEffect(stale, priceInCurrency) {
         if (stale && fiatAmountState.isFiatMode && priceInCurrency != null) fiatAmountState.toggleMode(priceInCurrency)
     }

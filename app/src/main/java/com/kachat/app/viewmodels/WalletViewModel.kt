@@ -634,6 +634,42 @@ class WalletViewModel @Inject constructor(
         } }
     }
 
+    /** Receive > Kaspa's address (iOS 4ae506da `freshQuantumReceiveSlot`): a fresh quantum-resistant slot, the one
+     *  handed out last time while unused; nothing written. Null when none could be worked out or checked. */
+    suspend fun freshQuantumReceiveSlot(): com.kachat.app.services.QuantumReceiveSlot? = withContext(Dispatchers.IO) {
+        try {
+            walletManager.freshQuantumReceiveSlot(
+                isUsed = { walletService.spendingAddressUsedState(it) },
+                cachedUsed = { walletService.cachedSpendingAddressUsedState(it) },
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** The Receive > Kaspa address shown, handed out (iOS 4ae506da `handOutQuantumReceive`); Manage Addresses is read
+     *  again when it was. */
+    suspend fun handOutQuantumReceive(slot: com.kachat.app.services.QuantumReceiveSlot): com.kachat.app.services.QuantumHandOut {
+        val result = withContext(Dispatchers.IO) {
+            try {
+                walletManager.handOutQuantumReceive(
+                    slot,
+                    cachedUsed = { walletService.cachedSpendingAddressUsedState(it) },
+                    isUsedFresh = { walletService.spendingAddressUsedState(it, skipSessionCache = true) },
+                    isUsed = { walletService.spendingAddressUsedState(it) },
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.kachat.app.services.QuantumHandOut.NotNow
+            }
+        }
+        if (result is com.kachat.app.services.QuantumHandOut.HandedOut) loadManageAddresses()
+        return result
+    }
+
     /** Serializes [resolveFreshReceiveAddress] (iOS 7d3fc478 `receiveResolve`). */
     private val receiveResolveLock = kotlinx.coroutines.sync.Mutex()
 
