@@ -1224,8 +1224,8 @@ private fun chartValueTicks(lower: Double, upper: Double, precise: Boolean): Lis
 
 /**
  * The time marks Swift Charts picks for `.automatic(desiredCount: 4)`: the shortest stride that
- * gives five marks or fewer. A span of two days or less is marked in hours ("5 AM", counted
- * from the epoch as Swift Charts counts them), anything longer at local midnights, week, month
+ * gives five marks or fewer. A span of two days or less is marked in hours ("6 AM", whole
+ * hours of the local clock as Swift Charts counts them), anything longer at local midnights, week, month
  * or year starts, labelled "Oct 7" - iOS's `.month(.abbreviated).day()`.
  */
 private fun chartTimeTicks(start: Long, end: Long): List<ChartAxisTick> {
@@ -1240,9 +1240,13 @@ private fun chartTimeTicks(start: Long, end: Long): List<ChartAxisTick> {
 
     if (intraday) {
         val hour = 3_600_000L
+        // whole hours of the local clock, as Swift Charts' calendar counts them ("6 PM", "12 AM", "6 AM"): counted from
+        // UTC's midnight, a 6-hour stride read 1 PM, 7 PM, 1 AM in New York
+        val zone = java.util.TimeZone.getDefault()
         for (hours in listOf(1, 2, 3, 6, 12)) {
             val step = hours * hour
-            val first = ((start + step - 1) / step) * step
+            val offset = zone.getOffset(start).toLong()
+            val first = Math.floorDiv(start + offset + step - 1, step) * step - offset
             val times = generateSequence(first) { it + step }.takeWhile { it <= end }.toList()
             if (times.size <= 5) return ticks(times)
         }

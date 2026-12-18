@@ -2493,7 +2493,8 @@ fun MessageRequestsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Icon(Icons.Outlined.Inbox, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(48.dp))
+                // iOS "tray" at a 40 pt font: about 46 pt wide; Material's glyph fills 20 of its 24
+                Icon(Icons.Outlined.Inbox, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(56.dp))
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.message_requests_empty), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             }

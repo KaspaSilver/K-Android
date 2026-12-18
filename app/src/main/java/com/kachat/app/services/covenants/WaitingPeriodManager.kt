@@ -2122,7 +2122,7 @@ class WaitingPeriodManager @Inject constructor(
      *  picked in setup when it holds at least [needed], else the one holding the most, quantum or regular. */
     private suspend fun payerIndex(needed: Long): Int? {
         val chatting = account?.lowercase()
-        val list = walletService.get().getSpendingAddressList()
+        val list = walletService.get().getSpendingAddressList(probeUsed = false)
             .filter { it.address.lowercase() != chatting && !it.balanceUnknown && it.balanceSompi >= needed }
         val picked = rememberedPayer()
         return (list.firstOrNull { it.index == picked } ?: list.maxByOrNull { it.balanceSompi })?.index
@@ -2132,7 +2132,7 @@ class WaitingPeriodManager @Inject constructor(
      *  never the Chatting Address. */
     suspend fun backupPayers(): List<WalletService.SpendingAddressEntry> = withContext(Dispatchers.IO) {
         val chatting = signedIn()?.lowercase()
-        walletService.get().getSpendingAddressList().filter { it.address.lowercase() != chatting }.sortedByDescending { it.balanceSompi }
+        walletService.get().getSpendingAddressList(probeUsed = false).filter { it.address.lowercase() != chatting }.sortedByDescending { it.balanceSompi }
     }
 
     /** The setup's keys kept on this phone, once its backup is on chain. */
@@ -2151,7 +2151,7 @@ class WaitingPeriodManager @Inject constructor(
     private suspend fun homeForReturnsNow(payer: Int? = null): String? {
         val picked = payer ?: rememberedPayer()
         val chatting = account?.lowercase()
-        val regular = walletService.get().getSpendingAddressList().filter { !it.isQuantum && it.address.lowercase() != chatting }
+        val regular = walletService.get().getSpendingAddressList(probeUsed = false).filter { !it.isQuantum && it.address.lowercase() != chatting }
         if (picked != null && !WalletManager.isQuantumIndex(picked)) regular.firstOrNull { it.index == picked }?.let { return it.address }
         // a payer nobody remembers (K was reinstalled) too: never the fullest regular address, which tied it all together (audit
         // 2026-12-17)

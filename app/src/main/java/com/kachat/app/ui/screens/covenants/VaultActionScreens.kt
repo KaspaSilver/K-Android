@@ -115,10 +115,10 @@ internal fun vs(@StringRes id: Int, @Suppress("UNUSED_PARAMETER") english: Strin
 /** What a [VaultPlan.Icon] is drawn as: original vectors from the icon set, never Apple's. */
 internal fun VaultPlan.Icon.vector(): ImageVector = when (this) {
     VaultPlan.Icon.WALLET -> com.kachat.app.ui.theme.IosSymbols.WalletPassFill
-    VaultPlan.Icon.VAULT -> Icons.Filled.Shield
+    VaultPlan.Icon.VAULT -> com.kachat.app.ui.theme.IosSymbols.LockShieldFill // iOS "lock.shield.fill"
     VaultPlan.Icon.HOURGLASS -> Icons.Filled.HourglassEmpty
     VaultPlan.Icon.PERSON -> Icons.Filled.Person
-    VaultPlan.Icon.TRUSTED -> Icons.Filled.VerifiedUser
+    VaultPlan.Icon.TRUSTED -> com.kachat.app.ui.theme.IosSymbols.PersonBadgeShieldCheckmarkFill // iOS "person.badge.shield.checkmark.fill"
     VaultPlan.Icon.RESET -> Icons.AutoMirrored.Filled.Undo
 }
 
@@ -391,7 +391,7 @@ internal fun VaultActionScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth().background(KaspaTeal.copy(alpha = 0.12f), RoundedCornerShape(16.dp)).padding(14.dp),
                     ) {
-                        Icon(Icons.Filled.Shield, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                        Icon(com.kachat.app.ui.theme.IosSymbols.LockShieldFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(vs(R.string.vault56_paid_by_own_backup, "Paid by the Vault's Own Backup"), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text(paidBy, color = colors.textSecondary, fontSize = 13.sp)
@@ -629,7 +629,7 @@ internal fun VaultBackupScreen(manager: WaitingPeriodManager, explorer: KaspaExp
     ) {
         manager.backupEntries()?.map { entry ->
             VaultBackupLine(
-                entry.id, if (entry.vault == null) Icons.Filled.Key else Icons.Filled.Shield,
+                entry.id, if (entry.vault == null) com.kachat.app.ui.theme.IosSymbols.KeyFill else com.kachat.app.ui.theme.IosSymbols.LockShieldFill, // iOS "key.fill" / "lock.shield.fill"
                 entry.vault?.let { WaitingPeriodText.title(it.wait) } ?: recoveryTitle, if (entry.vault == null) detail else null, entry.coins,
             )
         }

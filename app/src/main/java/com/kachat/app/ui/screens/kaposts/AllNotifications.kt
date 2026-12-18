@@ -2,6 +2,7 @@ package com.kachat.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -215,46 +216,53 @@ fun AllNotificationsSheet(
             Modifier.fillMaxSize().background(colors.background)
                 .then(if (inDock) Modifier.statusBarsPadding().padding(bottom = LocalDockInset.current) else Modifier.navigationBarsPadding())
         ) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                // Clear All, top left (iOS a0271930, owner 2026-11-28); rows also swipe left to delete.
-                val kaPostItems by viewModel.notifications.collectAsState()
-                val mutedSet by viewModel.muted.collectAsState()
-                val blockedSet by viewModel.blocked.collectAsState()
-                // Posts switched off: its rows aren't listed (iOS 09c9e601)
-                val bellPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
-                val hasRows = walletEntries.isNotEmpty() ||
-                    (bellPostsOn && kaPostItems.any { !viewModel.isHidden(it.actorAddress, mutedSet, blockedSet) })
-                val haptic = com.kachat.app.util.rememberHaptics()
-                BellClearAllButton(
-                    enabled = hasRows,
-                    onConfirm = {
-                        // the wallet's rows go with their ids, KaPost's up to the newest one loaded;
-                        // with Posts off none of its rows is shown, so none is cleared (audit N3)
-                        // Only the wallet rows on screen: the list holds back ones older than the
-                        // oldest loaded post while more pages are to come, and those weren't seen
-                        // (iOS audit 2026-11-29). Read before the KaPost rows are cleared.
-                        val shownPosts = if (bellPostsOn) {
-                            kaPostItems.filterNot { viewModel.isHidden(it.actorAddress, mutedSet, blockedSet) }
-                        } else emptyList()
-                        val postPaging = viewModel.pagingState(KaPostsViewModel.PAGE_NOTIFICATIONS)
-                        val shownWallet = GlobalNotificationCenterStore.shownInBell(
-                            walletEntries, shownPosts.minOfOrNull { it.timestampMs },
-                            postPaging.hasMore && postPaging.error == null,
-                        )
-                        viewModel.clearAllNotifications(postsOn = bellPostsOn)
-                        allViewModel.walletCenter.remove(shownWallet.map { it.id })
-                        haptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                    },
-                    modifier = Modifier.align(Alignment.CenterStart),
-                )
-                if (inDock) {
-                    // the other tabs' balance (iOS 5.6 `BalanceToolbarLabel`)
-                    val dockBalance by walletViewModel.fullBalance.collectAsState()
-                    BalanceLabelRow(dockBalance, copyOnTap = true, modifier = Modifier.align(Alignment.Center))
-                } else {
-                    SheetBarButton(stringResource(R.string.done), onClick = close, modifier = Modifier.align(Alignment.CenterEnd))
-                }
-            }
+            // one toolbar row, as iOS lays its bar out: Clear All leading, the balance centred clear of it, Done trailing (a Box
+            // put the balance over Clear All on a wallet-only account's Notifications tab)
+            com.kachat.app.ui.screens.IosToolbarRow(
+                modifier = Modifier.fillMaxWidth().then(Modifier.height(52.dp)).padding(horizontal = 16.dp),
+                leading = {
+                    // Clear All, top left (iOS a0271930, owner 2026-11-28); rows also swipe left to delete.
+                    val kaPostItems by viewModel.notifications.collectAsState()
+                    val mutedSet by viewModel.muted.collectAsState()
+                    val blockedSet by viewModel.blocked.collectAsState()
+                    // Posts switched off: its rows aren't listed (iOS 09c9e601)
+                    val bellPostsOn by com.kachat.app.ui.KaPostsFeature.enabled.collectAsState()
+                    val hasRows = walletEntries.isNotEmpty() ||
+                        (bellPostsOn && kaPostItems.any { !viewModel.isHidden(it.actorAddress, mutedSet, blockedSet) })
+                    val haptic = com.kachat.app.util.rememberHaptics()
+                    BellClearAllButton(
+                        enabled = hasRows,
+                        onConfirm = {
+                            // the wallet's rows go with their ids, KaPost's up to the newest one loaded;
+                            // with Posts off none of its rows is shown, so none is cleared (audit N3)
+                            // Only the wallet rows on screen: the list holds back ones older than the
+                            // oldest loaded post while more pages are to come, and those weren't seen
+                            // (iOS audit 2026-11-29). Read before the KaPost rows are cleared.
+                            val shownPosts = if (bellPostsOn) {
+                                kaPostItems.filterNot { viewModel.isHidden(it.actorAddress, mutedSet, blockedSet) }
+                            } else emptyList()
+                            val postPaging = viewModel.pagingState(KaPostsViewModel.PAGE_NOTIFICATIONS)
+                            val shownWallet = GlobalNotificationCenterStore.shownInBell(
+                                walletEntries, shownPosts.minOfOrNull { it.timestampMs },
+                                postPaging.hasMore && postPaging.error == null,
+                            )
+                            viewModel.clearAllNotifications(postsOn = bellPostsOn)
+                            allViewModel.walletCenter.remove(shownWallet.map { it.id })
+                            haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                        },
+                    )
+                },
+                principal = {
+                    if (inDock) {
+                        // the other tabs' balance (iOS 5.6 `BalanceToolbarLabel`)
+                        val dockBalance by walletViewModel.fullBalance.collectAsState()
+                        BalanceLabelRow(dockBalance, copyOnTap = true)
+                    }
+                },
+                trailing = {
+                    if (!inDock) SheetBarButton(stringResource(R.string.done), onClick = close)
+                },
+            )
             Text(
                 stringResource(R.string.notifications),
                 color = colors.textPrimary,

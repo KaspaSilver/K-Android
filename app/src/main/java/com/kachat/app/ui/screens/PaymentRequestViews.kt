@@ -228,9 +228,11 @@ private fun PaymentRequestShareButton(enabled: Boolean = true, onClick: () -> Un
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.4f)
-            .clip(RoundedCornerShape(8.dp))
+            // a capsule in K's green, as iOS's Review draws Share (`Capsule().fill(accentColor.opacity(0.15))`)
+            .clip(RoundedCornerShape(50))
+            .background(KaspaTeal.copy(alpha = 0.15f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
         Icon(Icons.Outlined.IosShare, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
         Text(stringResource(R.string.share), color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

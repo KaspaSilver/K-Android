@@ -43,9 +43,13 @@ class AddressActivityService @Inject constructor(
         const val CONCURRENCY = 2
     }
 
-    private suspend fun readyApi(): KaspaRestApi? =
-        networkService.kaspaRestApi.value
-            ?: withTimeoutOrNull(10_000) { networkService.kaspaRestApi.filterNotNull().first() }
+    /** On its own client: 45 s on testnet, 20 s on mainnet ([NetworkService.addressActivityApi], iOS 47463893). */
+    private suspend fun readyApi(): KaspaRestApi? {
+        if (networkService.kaspaRestApi.value == null) {
+            withTimeoutOrNull(10_000) { networkService.kaspaRestApi.filterNotNull().first() } ?: return null
+        }
+        return networkService.addressActivityApi()
+    }
 
     /**
      * The subset of [addresses] the chain has ever seen, mapped to the block time of their last

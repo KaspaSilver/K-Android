@@ -1029,7 +1029,8 @@ class TokenWallet @Inject constructor(
             }
         }
         val entries = try {
-            walletService.get().getSpendingAddressList()
+            // balances only: no address is asked about its history here (iOS getSpendingAddressList)
+            walletService.get().getSpendingAddressList(probeUsed = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

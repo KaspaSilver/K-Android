@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 
 import com.kachat.app.R
 import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Flag
 import android.content.Intent
@@ -788,6 +789,8 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
             KaPostsOverlayStatusBar(
                 leading = navController?.let { { AllNotificationsBell(onClick = { showAllNotifications = true }) } },
                 trailing = { com.kachat.app.ui.ProfileSettingsButton(onClick = onOpenSettings) },
+                // iOS `.navigationTitle("Profile")`, no balance in its place
+                title = stringResource(R.string.profile),
             )
             if (navController != null) {
                 AccountBackupBanner(viewModel = profileWalletViewModel, onOpenBackup = { navController.navigate("account_backup") })
@@ -805,7 +808,8 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.log_out), color = colors.danger, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             }
-            Spacer(Modifier.height(24.dp))
+            // 24 above the dock, as iOS's Log Out sits: under it, it was hidden behind the dock
+            Spacer(Modifier.height(24.dp + com.kachat.app.ui.screens.LocalDockInset.current))
         }
         if (showAllNotifications && navController != null) {
             AllNotificationsSheet(navController = navController, onDismiss = { showAllNotifications = false })
@@ -824,7 +828,8 @@ private fun KaPostsUnavailable(onOpenSettings: (() -> Unit)? = null, navControll
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(androidx.compose.material.icons.Icons.Default.Forum, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(34.dp))
+        // iOS "text.bubble": one speech bubble with lines
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Chat, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.kaposts_not_on_testnet),
@@ -9156,6 +9161,9 @@ internal fun KaPostsOverlayStatusBar(
     leading: (@Composable () -> Unit)? = null,
     /** What sits top right: Profile's bell (iOS 148a5331 `AllNotificationsBell`). */
     trailing: (@Composable () -> Unit)? = null,
+    /** An inline title in the balance's place: a screen whose iOS bar has a navigation title and no principal item
+     *  (Profile on testnet, iOS `KaPostsUnavailableProfile`). */
+    title: String? = null,
 ) {
     // iOS KaPostsStatusChrome: ONE inline bar - a back chevron on the leading side on a screen
     // that is the root of a cover, then the connection dot (top left, as on every other KaChat
@@ -9194,7 +9202,13 @@ internal fun KaPostsOverlayStatusBar(
             }
             // No connection dot (iOS 518fdc8c: only at the top of Settings and on Profile's gear).
         } },
-        principal = { BalanceTopBarLabel() },
+        principal = {
+            if (title != null) {
+                Text(title, color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
+            } else {
+                BalanceTopBarLabel()
+            }
+        },
         trailing = { trailing?.invoke() },
     )
 }

@@ -63,6 +63,23 @@ class NetworkService @Inject constructor(
     }
     @Volatile private var historyFirstTryApi: KaspaRestApi? = null
 
+    /** `addresses/active`'s own client (iOS 47463893 `AddressActivityService.timeout`): testnet's server takes 13 to 27
+     *  seconds over 100 different addresses, mainnet's about 1, so a stalled request is given up on after 45 s on
+     *  testnet and 20 s on mainnet - on testnet the shared client's 30 s ended good answers and sent Discover to
+     *  its slow fallback sweep. */
+    private val addressActivityClient: OkHttpClient by lazy {
+        val seconds = if (com.kachat.app.util.KaspaNetwork.isTestnet) ADDRESS_ACTIVITY_TESTNET_TIMEOUT_S else ADDRESS_ACTIVITY_MAINNET_TIMEOUT_S
+        okHttpClient.newBuilder()
+            .readTimeout(seconds, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(seconds, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+    @Volatile private var addressActivityApi: KaspaRestApi? = null
+
+    /** The REST API for `addresses/active` ([AddressActivityService]), on [addressActivityClient]; null before the
+     *  REST URL has loaded. */
+    fun addressActivityApi(): KaspaRestApi? = addressActivityApi ?: _kaspaRestApi.value
+
     /** One try of a history page: [api], and [close] once the try is over. */
     class HistoryPageApi(val api: KaspaRestApi, private val ownPool: okhttp3.ConnectionPool?) {
         fun close() { ownPool?.evictAll() }
@@ -144,6 +161,7 @@ class NetworkService @Inject constructor(
             settings.kaspaRestUrl.collectLatest { url ->
                 createApi<KaspaRestApi>(url)?.let {
                     historyFirstTryApi = createApi<KaspaRestApi>(url, historyFirstTryClient)
+                    addressActivityApi = createApi<KaspaRestApi>(url, addressActivityClient)
                     kaspaRestUrl = url
                     _kaspaRestApi.value = it
                 }
@@ -201,5 +219,8 @@ class NetworkService @Inject constructor(
         const val HISTORY_FIRST_TRY_TIMEOUT_S = 10L
         /** A history page's retry, on a connection of its own (iOS 9e6d97bf). */
         const val HISTORY_RETRY_TIMEOUT_S = 20L
+        /** `addresses/active` (iOS 47463893): see [addressActivityClient]. */
+        const val ADDRESS_ACTIVITY_MAINNET_TIMEOUT_S = 20L
+        const val ADDRESS_ACTIVITY_TESTNET_TIMEOUT_S = 45L
     }
 }

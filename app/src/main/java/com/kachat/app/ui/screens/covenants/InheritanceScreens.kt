@@ -24,6 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -300,7 +303,7 @@ fun InheritanceScreen(
         if (!hasSetup && !InheritanceManager.isComingSoon) add(FloatingActionItem(stringResource(R.string.inh56_scan_for_past), Icons.Filled.Refresh) { scan() })
         // with vaults or without (owner, 2026-12-17)
         if (!InheritanceManager.isComingSoon) add(FloatingActionItem(stringResource(R.string.inh56_look_up_trusted), Icons.Filled.Search) { sheet = InheritanceSheet.LookUp })
-        if (hasSetup) add(FloatingActionItem(stringResource(R.string.inh56_vault_details), Icons.Filled.Info) { page = InheritancePage.Details })
+        if (hasSetup) add(FloatingActionItem(stringResource(R.string.inh56_vault_details), Icons.Outlined.Info) { page = InheritancePage.Details })
         if (vaults.isNotEmpty()) add(FloatingActionItem(stringResource(R.string.inh56_vault_addresses), Icons.AutoMirrored.Filled.List) { page = InheritancePage.Addresses })
         // the empty screen is that page
         if (!isEmpty) add(FloatingActionItem(stringResource(R.string.inh56_how_it_works), Icons.Outlined.HelpOutline) { sheet = InheritanceSheet.About })
@@ -409,7 +412,7 @@ fun InheritanceScreen(
         choices = ending.let { id ->
             listOf(
                 FloatingActionItem(context.getString(R.string.inh56_end_early), Icons.AutoMirrored.Filled.Undo, isDestructive = true) { id?.let { open(InheritanceSheet.End(it)) } },
-                FloatingActionItem(context.getString(R.string.cancel), Icons.Filled.Error, startsGroup = true),
+                FloatingActionItem(context.getString(R.string.cancel), Icons.Filled.Close, startsGroup = true), // iOS "xmark"
             )
         },
         onDone = { ending = null },
@@ -419,7 +422,7 @@ fun InheritanceScreen(
         choices = removing.let { item ->
             listOf(
                 FloatingActionItem(context.getString(R.string.remove), Icons.Filled.Delete, isDestructive = true) { item?.let { manager.stopFollowing(it) } },
-                FloatingActionItem(context.getString(R.string.cancel), Icons.Filled.Error, startsGroup = true),
+                FloatingActionItem(context.getString(R.string.cancel), Icons.Filled.Close, startsGroup = true), // iOS "xmark"
             )
         },
         onDone = { removing = null },
@@ -477,10 +480,10 @@ private fun InheritanceIntro(modifier: Modifier) {
         Column(Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Point(Icons.Filled.HourglassEmpty, stringResource(R.string.inh56_point_limit))
             Point(Icons.Filled.CheckCircle, stringResource(R.string.inh56_point_check_in))
-            Point(Icons.Filled.VerifiedUser, stringResource(R.string.inh56_point_trusted))
+            Point(com.kachat.app.ui.theme.IosSymbols.PersonBadgeShieldCheckmarkFill, stringResource(R.string.inh56_point_trusted))
             Point(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.inh56_point_end_early))
             Point(Icons.Filled.Search, stringResource(R.string.inh56_point_nothing_to_hand))
-            Point(Icons.Outlined.Lens, stringResource(R.string.inh56_point_backup))
+            Point(Icons.Filled.RadioButtonChecked, stringResource(R.string.inh56_point_backup))
         }
     }
 }
@@ -849,7 +852,8 @@ private fun AddressField(text: String, onChange: (String) -> Unit, problem: Stri
         value = text, onValueChange = onChange,
         placeholder = { Text(stringResource(R.string.inh56_address_placeholder), fontFamily = FontFamily.Monospace) },
         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = colors.textPrimary),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrect = false),
+        // no suggestions over an address (iOS `.autocorrectionDisabled()`): the keyboard's word strip offered "is", "I", "and"
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrect = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
         maxLines = 8,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
@@ -880,7 +884,8 @@ private fun AddressField(text: String, onChange: (String) -> Unit, problem: Stri
 @Composable
 private fun SmallButton(title: String, icon: ImageVector, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(KaspaTeal.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        // a capsule, as iOS draws Paste and Scan QR
+        Modifier.clip(RoundedCornerShape(50)).background(KaspaTeal.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))

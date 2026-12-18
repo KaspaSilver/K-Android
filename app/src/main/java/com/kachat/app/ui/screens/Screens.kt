@@ -59,6 +59,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Dock
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.outlined.Book
@@ -6501,7 +6502,12 @@ fun SpendingAddressSendFlow(
                         // reads as a mistake, so it just says how much moved (iOS
                         // SpendingAddressWithdrawView; the chatting address's names it, iOS
                         // WithdrawKaspaView).
-                        recipient = if (isCompoundMode && spendingIndex != null) null else ruleSentTo ?: knsResolvedDomain ?: feeRecipient,
+                        // what the screens before called it, otherwise the address itself (iOS `recipientName ?? recipient`)
+                        recipient = if (isCompoundMode && spendingIndex != null) null else ruleSentTo ?: knsResolvedDomain
+                            ?: com.kachat.app.services.AddressBookManager.shared?.entry(feeRecipient)?.customName
+                            ?: prefillName?.takeIf { feeRecipient == prefillAddress?.trim() || isSwapDeposit }
+                            ?: ownPick?.takeIf { it.first == feeRecipient }?.second
+                            ?: feeRecipient,
                     )
                     // Kept on Sending until it's in a block, ten seconds at most. Still only waiting by then, the screen
                     // says so: raised, left, or through by itself while it's read (iOS 47463893 `showsWaiting`, owner
@@ -6883,6 +6889,8 @@ fun SpendingAddressSendFlow(
                 val name = knsResolvedDomain
                     ?: com.kachat.app.services.AddressBookManager.shared?.entry(recipient)?.customName
                     ?: prefillName?.takeIf { recipient == prefillAddress }
+                    // picked from Your Other Addresses: its name, as Review showed it (iOS `recipientName`)
+                    ?: ownPick?.takeIf { it.first == recipient }?.second
                 val sompi = it
                 // what the Review showed: one that would pay more doesn't go
                 val expectedFee = totalFeeSompi
@@ -7238,7 +7246,8 @@ fun SpendingAddressSendFlow(
     val stepFromLabel = stringResource(R.string.from)
     val stepToLabel = stringResource(R.string.to)
     // To's Your Other Addresses (iOS 47463893, owner 2026-12-17): its dropdown, the addresses in it, and a fresh one
-    val ownEntries = if (currentStep == SendKaspaStep.RECIPIENT && !isCompoundMode && !isGift && rule == null) rememberOwnAddressEntries(viewModel) else emptyList()
+    // a vault's send lists them too (iOS loads them whatever the rule)
+    val ownEntries = if (currentStep == SendKaspaStep.RECIPIENT && !isCompoundMode && !isGift) rememberOwnAddressEntries(viewModel) else emptyList()
     val knownChattingForOwn by viewModel.knownChattingSompi.collectAsState()
     val pickFresh: () -> Unit = fresh@{
         if (isFindingOwn) return@fresh
@@ -7322,7 +7331,8 @@ fun SpendingAddressSendFlow(
                         onScan = { showScanner = true },
                         focusOnAppear = true,
                         // Send Kaspa's own addresses (iOS 47463893): not where the recipient is fixed, a gift or Compound
-                        ownMenu = if (isCompoundMode || isGift || rule != null || recipientIsFixed || siteHost != null || isSwapDeposit) null else ownMenu,
+                        // a vault's send has it too (iOS ContactsView `recipientStep` passes it whatever the rule)
+                        ownMenu = if (isCompoundMode || isGift || recipientIsFixed || siteHost != null || isSwapDeposit) null else ownMenu,
                         ownChoices = { ownChoices },
                         isFindingOwn = isFindingOwn,
                     )
@@ -10004,7 +10014,7 @@ fun SettingsScreen(
                     }
                 }
                 SettingsFormSection(title = stringResource(R.string.settings_back_up_account)) {
-                    SettingsActionItem(stringResource(R.string.view_seed_phrase), Icons.Outlined.Key, KaspaTeal, labelColor = LocalAppColors.current.textPrimary) {
+                    SettingsActionItem(stringResource(R.string.view_seed_phrase), com.kachat.app.ui.theme.IosSymbols.KeyOutline, KaspaTeal, labelColor = LocalAppColors.current.textPrimary) {
                         if (biometricSeedPhraseEnabled) {
                             context.authenticateWithDeviceCredential(
                                 title = context.getString(R.string.unlock_to_view_your_12_or_24),
@@ -11085,13 +11095,13 @@ fun AdvancedSettingsSections(
         // the explorer's name in iOS's caption
         SettingsNavigationItem(
             stringResource(R.string.kaspa_explorer),
-            Icons.Default.Explore,
+            Icons.Outlined.Explore, // iOS "safari": the compass as an outline
             explorerName,
             valueFontSize = 12.sp,
             onClick = onOpenExplorer,
         )
         SettingsDivider(inset = IosRowTextInset)
-        SettingsNavigationItem(stringResource(R.string.diagnostics), Icons.Outlined.MonitorHeart, onClick = onOpenDiagnostics)
+        SettingsNavigationItem(stringResource(R.string.diagnostics), com.kachat.app.ui.theme.IosSymbols.Stethoscope, onClick = onOpenDiagnostics) // iOS "stethoscope"
     }
     SettingsFormSection(title = null) {
         // Mainnet <-> testnet (no footer). The choice applies at the next launch, all at once (iOS
@@ -11105,7 +11115,7 @@ fun AdvancedSettingsSections(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Science, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+            Icon(com.kachat.app.ui.theme.IosSymbols.TestTube2, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(16.dp))
             Text(
                 stringResource(R.string.testnet),

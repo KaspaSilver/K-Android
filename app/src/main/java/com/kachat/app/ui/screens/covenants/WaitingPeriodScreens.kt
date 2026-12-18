@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -47,6 +48,8 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Outbox
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -218,7 +221,7 @@ fun CovenantsScreen(
             if (showsWaiting) {
                 // the Vault (owner, 2026-12-14), where Waiting Period was; its dot while Kaspa is on hold to send
                 CovenantsRow(
-                    title = vs(R.string.vault56_timed_vaults, "Timed Vaults"), icon = Icons.Filled.Shield,
+                    title = vs(R.string.vault56_timed_vaults, "Timed Vaults"), icon = com.kachat.app.ui.theme.IosSymbols.LockShieldFill, // iOS "lock.shield.fill"
                     detail = if (total > 0L) WaitingPeriodText.amount(total) else null, dot = waiting.isNotEmpty(), onClick = onOpenWaitingPeriods,
                 )
                 // (owner, 2026-12-16)
@@ -345,6 +348,17 @@ fun WaitingPeriodsScreen(
     val hasSetup = remember(setupChanges, ownAddress, vaults) { manager.hasSetup }
     val generation = remember(setupChanges, ownAddress, vaults) { manager.generation }
     var sheet by remember { mutableStateOf<VaultSheet?>(null) }
+    /** The sheet a closing one asked for next (Backup's Set Up, Escape's Reset): opened once it has gone. */
+    var queuedSheet by remember { mutableStateOf<VaultSheet?>(null) }
+    fun openQueuedSheet() {
+        val queued = queuedSheet ?: return
+        queuedSheet = null
+        scope.launch {
+            // iOS opens it half a second after the first started to go; this one has already gone
+            delay(200L)
+            sheet = queued
+        }
+    }
     var page by remember { mutableStateOf<VaultPage?>(null) }
     com.kachat.app.ui.screens.OnHubSectionLeft { sheet = null }
     var cancelling by remember { mutableStateOf<WaitingPeriodHold?>(null) }
@@ -433,7 +447,7 @@ fun WaitingPeriodsScreen(
         if (canAdd) add(FloatingActionItem(if (hasVaults) vs(R.string.vault56_add_timed_vault, "Add Timed Vault") else vs(R.string.vault56_create, "Create a Timed Vault"), Icons.Filled.Add) { create() })
         // with a setup on this phone its vaults are kept up with anyway
         if (!hasSetup && !WaitingPeriodManager.IS_COMING_SOON) add(FloatingActionItem(vs(R.string.vault56_scan_past, "Scan for Past Vaults"), Icons.Filled.Refresh) { scan() })
-        if (hasDetails) add(FloatingActionItem(vs(R.string.vault56_details, "Timed Vault Details"), Icons.Filled.Info) { page = VaultPage.Details })
+        if (hasDetails) add(FloatingActionItem(vs(R.string.vault56_details, "Timed Vault Details"), Icons.Outlined.Info) { page = VaultPage.Details })
         if (hasVaults) add(FloatingActionItem(vs(R.string.vault56_vault_addresses, "Vault Addresses"), Icons.Filled.FormatListNumbered) { page = VaultPage.Addresses })
         // the empty screen is that page
         if (hasVaults) add(FloatingActionItem(vs(R.string.vault56_how_it_works, "How Timed Vaults Work"), Icons.Filled.HelpOutline) { sheet = VaultSheet.About })
@@ -523,7 +537,7 @@ fun WaitingPeriodsScreen(
         choices = cancelling.let { hold ->
             listOf(
                 FloatingActionItem(vs(R.string.vault56_put_back, "Put Back in Vault"), Icons.AutoMirrored.Filled.Undo) { hold?.let { open(VaultSheet.Back(it)) } },
-                FloatingActionItem(vs(R.string.vault56_send_to_safe, "Send to Safe Address"), Icons.Outlined.Shield, isDestructive = true) { hold?.let { open(VaultSheet.Cancel(it)) } },
+                FloatingActionItem(vs(R.string.vault56_send_to_safe, "Send to Safe Address"), com.kachat.app.ui.theme.IosSymbols.LockShield, isDestructive = true) { hold?.let { open(VaultSheet.Cancel(it)) } },
                 FloatingActionItem(vs(R.string.vault56_let_it_go, "Let It Go Ahead"), Icons.Filled.HourglassEmpty, startsGroup = true),
             )
         },
@@ -538,7 +552,7 @@ fun WaitingPeriodsScreen(
         },
         choices = sweeping.let { vault ->
             listOf(
-                FloatingActionItem(vs(R.string.vault56_sweep_to_safe, "Sweep to Safe Address"), Icons.Outlined.Shield, isDestructive = true) { vault?.let { open(VaultSheet.Sweep(it)) } },
+                FloatingActionItem(vs(R.string.vault56_sweep_to_safe, "Sweep to Safe Address"), com.kachat.app.ui.theme.IosSymbols.LockShield, isDestructive = true) { vault?.let { open(VaultSheet.Sweep(it)) } },
                 FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Delete, startsGroup = true),
             )
         },
@@ -549,11 +563,12 @@ fun WaitingPeriodsScreen(
         val done = {
             sheet = null
             scope.launch { quietly { manager.run(); manager.safeHoldings() } }
+            openQueuedSheet()
             Unit
         }
         // only Cancel closes setup until the vault is made (owner, 2026-12-15), never a swipe down
         IosFullSheet(onDismissed = done, swipeToDismiss = false) { close ->
-            VaultSheetContent(shown, manager, explorer, walletViewModel, close, next = { sheet = it })
+            VaultSheetContent(shown, manager, explorer, walletViewModel, close, next = { queuedSheet = it })
         }
     }
 }
@@ -561,19 +576,18 @@ fun WaitingPeriodsScreen(
 @Composable
 private fun VaultSheetContent(
     shown: VaultSheet, manager: WaitingPeriodManager, explorer: com.kachat.app.models.KaspaExplorer, walletViewModel: WalletViewModel, close: () -> Unit,
+    /** The sheet to open once this one has gone (iOS `open(_:)`, half a second after). */
     next: (VaultSheet) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val action: @Composable (suspend () -> com.kachat.app.services.covenants.VaultPlan) -> Unit = { make ->
         VaultActionScreen(manager, explorer, make = make, onCancel = close) { _, _ -> close() }
     }
     when (shown) {
         VaultSheet.Recovery -> VaultRecoverySetup(manager, explorer, onCancel = close) {
+            // Set Up once this sheet has gone (iOS: half a second after): queued with the page, whose scope outlives this
+            // sheet's - this one's was cancelled as the sheet left, and Set Up never came
+            next(VaultSheet.SetUp)
             close()
-            scope.launch {
-                delay(500L)
-                next(VaultSheet.SetUp)
-            }
         }
         VaultSheet.SetUp -> WaitingPeriodSetUp(manager, explorer, walletViewModel, onClose = close)
         is VaultSheet.Add -> WaitingPeriodReceive(shown.vault, manager, walletViewModel, onClose = close)
@@ -586,12 +600,9 @@ private fun VaultSheetContent(
         is VaultSheet.Delete -> action { manager.planDelete(shown.vault) }
         is VaultSheet.Escape -> action { manager.planEscape(shown.vault) }
         VaultSheet.EscapeAll -> VaultActionScreen(manager, explorer, make = { manager.planEscape(null) }, onCancel = close) { _, allSent ->
+            // only once nothing is left behind; opened by the page once this sheet has gone (see Recovery)
+            if (allSent) next(VaultSheet.Reset)
             close()
-            // only once nothing is left behind
-            if (allSent) scope.launch {
-                delay(500L)
-                next(VaultSheet.Reset)
-            }
         }
         VaultSheet.Repair -> action { manager.planRepair() }
         VaultSheet.Reset -> VaultResetScreen(manager, explorer, walletViewModel, onClose = close)
@@ -630,7 +641,7 @@ private fun VaultIntro(modifier: Modifier) {
         ) {
             if (icon > 0.dp) {
                 Box(Modifier.padding(top = if (icon > 70.dp) 12.dp else 4.dp).size(icon).background(KaspaTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Shield, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(icon * 0.42f))
+                    Icon(com.kachat.app.ui.theme.IosSymbols.LockShieldFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(icon * 0.42f)) // iOS "lock.shield.fill"
                 }
             }
             Text(vs(R.string.vault56_intro_title, "A Timed Vault for Your Kaspa"), color = colors.textPrimary, fontSize = if (tight) 20.sp else 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -640,10 +651,10 @@ private fun VaultIntro(modifier: Modifier) {
                 verticalArrangement = Arrangement.spacedBy(if (icon > 70.dp) 14.dp else if (tight) 5.dp else 10.dp),
             ) {
                 IntroPoint(Icons.Filled.HourglassEmpty, vs(R.string.vault56_intro_waits, "Every withdrawal waits first, from 10 minutes to 30 days."), size)
-                IntroPoint(Icons.Filled.Key, vs(R.string.vault56_intro_phrase, "Your 12-word Recovery Phrase can stop one, or send it right away. Keep it apart from your account's words."), size)
+                IntroPoint(com.kachat.app.ui.theme.IosSymbols.KeyFill, vs(R.string.vault56_intro_phrase, "Your 12-word Recovery Phrase can stop one, or send it right away. Keep it apart from your account's words."), size)
                 IntroPoint(Icons.Filled.VerifiedUser, vs(R.string.vault56_intro_phone, "Someone with your phone or your words can't get your Kaspa out before you stop them."), size)
-                IntroPoint(Icons.Filled.People, vs(R.string.vault56_intro_trusted, "If you lose your Recovery Phrase, everything can go to your Trusted Address."), size)
-                IntroPoint(Icons.Filled.Shield, vs(R.string.vault56_backup_note, "About 10 KAS is kept on chain as a backup, so your account's words alone restore your vaults. It comes back when you reset."), size)
+                IntroPoint(com.kachat.app.ui.theme.IosSymbols.PersonBadgeShieldCheckmarkFill, vs(R.string.vault56_intro_trusted, "If you lose your Recovery Phrase, everything can go to your Trusted Address."), size)
+                IntroPoint(Icons.Filled.RadioButtonChecked, vs(R.string.vault56_backup_note, "About 10 KAS is kept on chain as a backup, so your account's words alone restore your vaults. It comes back when you reset."), size)
             }
         }
     }
@@ -669,7 +680,7 @@ private fun SafeRow(sompi: Long, onClick: () -> Unit) {
             onClick()
         }.padding(18.dp),
     ) {
-        Icon(Icons.Filled.Shield, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
+        Icon(com.kachat.app.ui.theme.IosSymbols.LockShieldFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(vs(R.string.vault56_safe_address, "Safe Address"), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text(vs(R.string.vault56_move_from_safe, "Move from Safe Address"), color = colors.textSecondary, fontSize = 12.sp)
@@ -723,8 +734,8 @@ private fun RuleCard(
             Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 AddressCardActionButton(stringResource(R.string.wallet_send), Icons.Filled.ArrowUpward, enabled = (held ?: 0L) > 0L, onClick = onSend)
                 if (!WaitingPeriodManager.IS_COMING_SOON) AddressCardActionButton(vs(R.string.vault56_receive, "Receive"), Icons.Filled.ArrowDownward, enabled = left > 0, onClick = onReceive)
-                AddressCardActionButton(vs(R.string.vault56_take_out, "Take Out"), Icons.Filled.Unarchive, enabled = (held ?: 0L) > 0L, onClick = onTakeOut)
-                AddressCardActionButton(vs(R.string.vault56_sweep, "Sweep"), Icons.Outlined.Shield, enabled = (held ?: 0L) > 0L || isWaiting || isMissing, onClick = onSweep)
+                AddressCardActionButton(vs(R.string.vault56_take_out, "Take Out"), Icons.Outlined.Outbox, /* iOS "tray.and.arrow.up" */ enabled = (held ?: 0L) > 0L, onClick = onTakeOut)
+                AddressCardActionButton(vs(R.string.vault56_sweep, "Sweep"), com.kachat.app.ui.theme.IosSymbols.LockShield, /* iOS "lock.shield" */ enabled = (held ?: 0L) > 0L || isWaiting || isMissing, onClick = onSweep)
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -965,6 +976,17 @@ private fun VaultDetailsScreen(
     val trusted = remember(setupChanges, vaults) { manager.trustedAddress }
     val past = remember(holds) { WaitingPeriodManager.past(holds) }
     var sheet by remember { mutableStateOf<VaultSheet?>(null) }
+    /** The sheet a closing one asked for next (Backup's Set Up, Escape's Reset): opened once it has gone. */
+    var queuedSheet by remember { mutableStateOf<VaultSheet?>(null) }
+    fun openQueuedSheet() {
+        val queued = queuedSheet ?: return
+        queuedSheet = null
+        scope.launch {
+            // iOS opens it half a second after the first started to go; this one has already gone
+            delay(200L)
+            sheet = queued
+        }
+    }
     var onSafe by remember { mutableStateOf<List<Pair<String, Long>>?>(null) }
     LaunchedEffect(Unit) { quietly { manager.checkBackup() } }
     // again on the beat while it's up, and after anything done here
@@ -980,7 +1002,7 @@ private fun VaultDetailsScreen(
                 // what cancels and sweeps put on Safe Addresses (owner, 2026-12-16: a new one every time)
                 Column(Modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.Shield, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
+                        Icon(com.kachat.app.ui.theme.IosSymbols.LockShieldFill, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
                         Text(vs(R.string.vault56_safe_address, "Safe Address"), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Text(onSafe?.let { list -> WaitingPeriodText.amount(list.fold(0L) { s, p -> com.kachat.app.services.covenants.ContractSpend.plus(s, p.second) }) } ?: "--", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -1044,8 +1066,9 @@ private fun VaultDetailsScreen(
         IosFullSheet(onDismissed = {
             sheet = null
             scope.launch { quietly { manager.run() } }
+            openQueuedSheet()
         }, swipeToDismiss = false) { close ->
-            VaultSheetContent(shown, manager, explorer, walletViewModel, close, next = { sheet = it })
+            VaultSheetContent(shown, manager, explorer, walletViewModel, close, next = { queuedSheet = it })
         }
     }
 }
@@ -1065,7 +1088,7 @@ private fun PastRow(hold: WaitingPeriodHold, title: String, onClick: () -> Unit)
                     WaitingPeriodHold.End.SENT -> Icons.Filled.Check
                     WaitingPeriodHold.End.ESCAPED -> Icons.Filled.ArrowOutward
                     WaitingPeriodHold.End.BACK -> Icons.AutoMirrored.Filled.Undo
-                    else -> Icons.Filled.Shield
+                    else -> com.kachat.app.ui.theme.IosSymbols.LockShieldFill // iOS "lock.shield.fill"
                 },
                 contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp),
             )

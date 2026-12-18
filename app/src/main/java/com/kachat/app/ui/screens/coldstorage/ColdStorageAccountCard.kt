@@ -262,7 +262,7 @@ internal fun ColdStorageKpubQrView(account: ColdStorageManager.ColdAccount) {
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = rememberQrBitmapPainter(account.kpub),
+                painter = rememberQrBitmapPainter(account.kpub, lowCorrection = true), // L, as iOS ColdStorageView: a long kpub at M scans worse
                 contentDescription = stringResource(R.string.qr_code),
                 modifier = Modifier.size(240.dp),
             )

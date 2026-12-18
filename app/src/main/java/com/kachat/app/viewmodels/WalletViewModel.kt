@@ -1848,16 +1848,13 @@ class WalletViewModel @Inject constructor(
                 // Tied to the same account: it writes there even after a switch, and nothing
                 // (counting 0) once that account has been removed.
                 val quantumMatched = spendingAddressDiscovery.discoverQuantumAddresses(sweepAccount) { balancesUnavailable = true }
-                // Load first, THEN reconcile: the list fetch already reads every address's
-                // balance in one go, so the reservation check can use those instead of making
-                // its own per-address REST calls - which is both faster and the reason this
-                // used to come back empty-handed, since those extra calls are exactly what the
-                // public API throttles. loadManageAddressesAndAwait rather than the fire-and-
-                // forget variant, or the rows would not be there yet to read.
-                loadManageAddressesAndAwait()
                 // Addresses found: the Wallet screen's Spending total was read without them
-                // (iOS 4f8e14bb).
+                // (iOS 4f8e14bb), and Manage Addresses' rows too (iOS `.ownAddressUtxoActivity`,
+                // which only the open screen reloads on). Not waited for: the Discover ends with
+                // its own sweep, as iPhone's does - the list's Used / Unused probes are an address
+                // at a time and kept Wallet's pull "Scanning" for as long as they took.
                 if (matched.isNotEmpty() || quantumMatched > 0) {
+                    loadManageAddresses()
                     refreshBalance()
                     // a pull's kUSDT check asks about what this found too (iOS 1c54aa68 `.ownAddressUtxoActivity`)
                     tokenWallet.get().kaspaDiscoverFoundAddresses()

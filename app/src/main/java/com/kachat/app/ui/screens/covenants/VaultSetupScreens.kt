@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -139,18 +140,35 @@ internal fun RowScope.Wheel(range: IntRange, selected: Int, label: (Int) -> Stri
     val centered by remember { derivedStateOf { state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > 0 && state.layoutInfo.visibleItemsInfo.firstOrNull()?.let { state.firstVisibleItemScrollOffset > it.size / 2 } == true) 1 else 0 } }
     LaunchedEffect(centered) { onSelect((range.first + centered).coerceIn(range)) }
     Box(Modifier.weight(1f).height(200.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxWidth().height(rowHeight).padding(horizontal = 4.dp).background(LocalAppColors.current.textSecondary.copy(alpha = 0.12f), RoundedCornerShape(8.dp)))
+        // the picked row's capsule, as iOS's wheel draws it
+        Box(Modifier.fillMaxWidth().height(rowHeight).padding(horizontal = 4.dp).background(LocalAppColors.current.textSecondary.copy(alpha = 0.12f), RoundedCornerShape(50)))
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val rowPx = with(density) { rowHeight.toPx() }
         LazyColumn(
             state = state, flingBehavior = fling, contentPadding = PaddingValues(vertical = (200.dp - rowHeight) / 2), userScrollEnabled = enabled,
             modifier = Modifier.fillMaxSize(),
         ) {
             items(range.count()) { index ->
                 val value = range.first + index
-                Box(Modifier.fillMaxWidth().height(rowHeight), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxWidth().height(rowHeight).graphicsLayer {
+                        // the rows turn away and fade the farther they are from the middle, as on a drum (iOS's wheel): read while
+                        // drawing, so scrolling redraws them without recomposing
+                        val info = state.layoutInfo
+                        val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return@graphicsLayer
+                        val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                        val rows = (item.offset + item.size / 2f - middle) / rowPx
+                        val away = kotlin.math.abs(rows)
+                        rotationX = (-rows * 20f).coerceIn(-75f, 75f)
+                        cameraDistance = 12f * density.density
+                        alpha = (1f - away * 0.22f).coerceIn(0.2f, 1f)
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         remember(value) { label(value) },
                         color = if (index == centered) LocalAppColors.current.textPrimary else LocalAppColors.current.textSecondary,
-                        fontSize = if (index == centered) 20.sp else 17.sp,
+                        fontSize = 20.sp,
                     )
                 }
             }
@@ -587,7 +605,7 @@ internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaEx
                                 OutlinedTextField(
                                     value = trustedText, onValueChange = { trustedText = it }, placeholder = { Text("kaspa:…") }, modifier = Modifier.fillMaxWidth(),
                                     textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = colors.textPrimary), maxLines = 8,
-                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrect = false),
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrect = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     SmallPill(vs(R.string.vault56_paste, "Paste"), Icons.Filled.ContentPaste) { clipboard.getText()?.text?.trim()?.let { trustedText = it } }
@@ -633,7 +651,7 @@ internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaEx
                                     // testnet only (owner, 2026-12-17), to try vaults without writing words down: never on mainnet
                                     if (com.kachat.app.util.KaspaNetwork.isTestnet) {
                                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                            SmallPill(if (copiedWords) vs(R.string.vault56_copied, "Copied") else vs(R.string.vault56_copy, "Copy"), if (copiedWords) Icons.Filled.Check else Icons.Filled.ContentCopy) {
+                                            PlainLinkButton(if (copiedWords) vs(R.string.vault56_copied, "Copied") else vs(R.string.vault56_copy, "Copy"), if (copiedWords) Icons.Filled.Check else Icons.Filled.ContentCopy) {
                                                 clipboard.setText(AnnotatedString(shown.first.mapIndexed { i, w -> "${i + 1}. $w" }.joinToString("\n")))
                                                 haptic(IosHaptic.SUCCESS)
                                                 copiedWords = true
@@ -645,7 +663,7 @@ internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaEx
                                         }
                                     }
                                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                        SmallPill(vs(R.string.vault56_show_seedqr, "Show SeedQR for KasSigner"), Icons.Filled.QrCode) { showSeedQr = true }
+                                        PlainLinkButton(vs(R.string.vault56_show_seedqr, "Show SeedQR for KasSigner"), Icons.Filled.QrCode) { showSeedQr = true }
                                     }
                                 }
                             }
@@ -721,6 +739,19 @@ internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaEx
                 warning = vs(R.string.vault56_seedqr_warning, "This code is your vault's Recovery Phrase. Anyone who scans it can sweep your vault and take it. Show it only to your KasSigner."),
             )
         }
+    }
+}
+
+/** A plain button in K's green, icon and title with no capsule behind them (iOS a `Button { Label(...) }` with
+ *  `.font(.subheadline.weight(.semibold))`): the Recovery Phrase's Copy and Show SeedQR for KasSigner. */
+@Composable
+private fun PlainLinkButton(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+        Text(title, color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -843,7 +874,7 @@ internal fun SafeAddressMove(manager: WaitingPeriodManager, explorer: KaspaExplo
                 OutlinedTextField(
                     value = destination, onValueChange = { destination = it }, placeholder = { Text("kaspa:…") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = colors.textPrimary),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrect = false),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrect = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TextButton(onClick = { clipboard.getText()?.text?.trim()?.let { destination = it } }) {

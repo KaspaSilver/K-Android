@@ -421,7 +421,7 @@ fun WelcomeScreen(
                 question = if (showAdvanced) com.kachat.app.ui.components.PanelMenu.Question(stringResource(R.string.wo56_advanced_sign_in), "") else null,
                 choices = listOf(
                     com.kachat.app.ui.components.FloatingActionItem(
-                        stringResource(R.string.wo56_create_with_passphrase), Icons.Default.Key,
+                        stringResource(R.string.wo56_create_with_passphrase), com.kachat.app.ui.theme.IosSymbols.KeyOutline, // iOS "key"
                         hint = stringResource(R.string.wo56_create_with_passphrase_hint), showsHint = true,
                     ) { onCreateWithPassphrase() },
                     com.kachat.app.ui.components.FloatingActionItem(

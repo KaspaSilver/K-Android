@@ -789,10 +789,11 @@ private fun LiveCard(live: ExplorerLive, stats: ExplorerNetworkStats, running: B
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ExplorerLiveDot()
-                    Text(stringResource(R.string.ex_live).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ex_live).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.explorerRedacted())
                 }
                 ExplorerDaaScore(live, hasStats = !LocalExplorerRedacted.current)
-                Text(stringResource(R.string.ex_daa_score), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                // iOS's `.redacted(.placeholder)` greys every label, not only the numbers
+                Text(stringResource(R.string.ex_daa_score), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.explorerRedacted())
             }
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -805,7 +806,7 @@ private fun LiveCard(live: ExplorerLive, stats: ExplorerNetworkStats, running: B
                     style = Tabular,
                     modifier = Modifier.explorerRedacted(),
                 )
-                Text(stringResource(R.string.ex_blocks_per_second), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text(stringResource(R.string.ex_blocks_per_second), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.explorerRedacted())
             }
         }
     }

@@ -32,17 +32,21 @@ object QrModules {
 
     fun cached(key: String): ImageBitmap? = cache.get(key)
 
-    fun key(content: String, margin: Int, byteMode: Boolean): String =
-        "${if (byteMode) 'b' else 't'}|$margin|$content"
+    fun key(content: String, margin: Int, byteMode: Boolean, lowCorrection: Boolean = byteMode): String =
+        "${if (byteMode) 'b' else 't'}${if (lowCorrection) 'L' else 'M'}|$margin|$content"
 
     /**
      * [content] as a QR, one pixel per module with [margin] modules of quiet zone. [byteMode]:
      * the content is raw bytes carried in ISO-8859-1 (a KSPT frame, KasSigner's raw-byte QR).
      * Null for no content or content too long for a QR.
+     *
+     * Error correction as iOS's: M, Core Image's `CIQRCodeGenerator` default, for addresses, links and payment
+     * requests; [lowCorrection] L for a long text one screen shows to one camera (an extended public key, iOS
+     * ColdStorageView / AccountKpubView), and always for raw bytes (iOS `ByteModeQRCode`, `.levelL`).
      */
-    fun encode(content: String, margin: Int, byteMode: Boolean = false): ImageBitmap? {
+    fun encode(content: String, margin: Int, byteMode: Boolean = false, lowCorrection: Boolean = byteMode): ImageBitmap? {
         if (content.isEmpty()) return null
-        val key = key(content, margin, byteMode)
+        val key = key(content, margin, byteMode, lowCorrection)
         cache.get(key)?.let { return it }
         val matrix = try {
             com.google.zxing.qrcode.QRCodeWriter().encode(
@@ -52,6 +56,11 @@ object QrModules {
                 0,
                 buildMap {
                     put(com.google.zxing.EncodeHintType.MARGIN, margin)
+                    put(
+                        com.google.zxing.EncodeHintType.ERROR_CORRECTION,
+                        if (lowCorrection) com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L
+                        else com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M,
+                    )
                     if (byteMode) put(com.google.zxing.EncodeHintType.CHARACTER_SET, "ISO-8859-1")
                 },
             )
@@ -105,13 +114,13 @@ class QrModulePainter(
 }
 
 @Composable
-private fun rememberQrModulePainter(content: String, size: Int, padding: Int, byteMode: Boolean): Painter {
+private fun rememberQrModulePainter(content: String, size: Int, padding: Int, byteMode: Boolean, lowCorrection: Boolean = byteMode): Painter {
     val sizePx = with(LocalDensity.current) { size.dp.roundToPx() }.toFloat()
-    val key = QrModules.key(content, padding, byteMode)
+    val key = QrModules.key(content, padding, byteMode, lowCorrection)
     // A code already made shows in the first frame; a new one a frame or two later.
     val image by produceState(initialValue = QrModules.cached(key), key) {
         if (value != null || content.isEmpty()) return@produceState
-        value = withContext(Dispatchers.Default) { QrModules.encode(content, padding, byteMode) }
+        value = withContext(Dispatchers.Default) { QrModules.encode(content, padding, byteMode, lowCorrection) }
     }
     return remember(image, sizePx) { QrModulePainter(image, Size(sizePx, sizePx)) }
 }
@@ -121,8 +130,10 @@ private fun rememberQrModulePainter(content: String, size: Int, padding: Int, by
 fun rememberQrBitmapPainter(
     content: String,
     size: Int = 512,
-    padding: Int = 0
-): Painter = rememberQrModulePainter(content, size, padding, byteMode = false)
+    padding: Int = 0,
+    /** Error correction L, not M: see [QrModules.encode]. */
+    lowCorrection: Boolean = false,
+): Painter = rememberQrModulePainter(content, size, padding, byteMode = false, lowCorrection = lowCorrection)
 
 /**
  * Byte-mode QR encoding for raw binary payloads (e.g. a KSPT transaction frame) — ISO-8859-1 maps

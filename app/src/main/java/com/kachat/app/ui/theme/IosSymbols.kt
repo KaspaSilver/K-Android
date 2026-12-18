@@ -1,7 +1,11 @@
 package com.kachat.app.ui.theme
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
@@ -892,6 +896,143 @@ object IosSymbols {
             strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
         )
         builder.build()
+    }
+
+    /**
+     * "lock.shield.fill" (iOS: Covenants' Timed Vaults row): a solid shield with a padlock cut out of it, the shackle and the
+     * body as holes (even-odd). Drawn here to the same idea; the shield is the outline [ShieldSlash] uses, filled.
+     */
+    val LockShieldFill: ImageVector by lazy {
+        val shape = androidx.compose.ui.graphics.vector.PathBuilder().apply {
+            // the shield
+            moveTo(12f, 2f)
+            lineTo(20f, 5f)
+            lineTo(20f, 11f)
+            curveTo(20f, 16f, 16.6f, 20.3f, 12f, 22f)
+            curveTo(7.4f, 20.3f, 4f, 16f, 4f, 11f)
+            lineTo(4f, 5f)
+            close()
+            // the padlock's body
+            moveTo(9.6f, 11f)
+            lineTo(14.4f, 11f)
+            curveTo(14.85f, 11f, 15.2f, 11.35f, 15.2f, 11.8f)
+            lineTo(15.2f, 15.2f)
+            curveTo(15.2f, 15.65f, 14.85f, 16f, 14.4f, 16f)
+            lineTo(9.6f, 16f)
+            curveTo(9.15f, 16f, 8.8f, 15.65f, 8.8f, 15.2f)
+            lineTo(8.8f, 11.8f)
+            curveTo(8.8f, 11.35f, 9.15f, 11f, 9.6f, 11f)
+            close()
+            // its shackle, a ring standing on the body
+            moveTo(10.1f, 10.6f)
+            lineTo(10.1f, 9.4f)
+            curveTo(10.1f, 8.35f, 10.95f, 7.5f, 12f, 7.5f)
+            curveTo(13.05f, 7.5f, 13.9f, 8.35f, 13.9f, 9.4f)
+            lineTo(13.9f, 10.6f)
+            lineTo(12.9f, 10.6f)
+            lineTo(12.9f, 9.4f)
+            curveTo(12.9f, 8.9f, 12.5f, 8.5f, 12f, 8.5f)
+            curveTo(11.5f, 8.5f, 11.1f, 8.9f, 11.1f, 9.4f)
+            lineTo(11.1f, 10.6f)
+            close()
+        }.nodes
+        ImageVector.Builder(
+            name = "LockShieldFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).addPath(
+            pathData = shape,
+            fill = SolidColor(Color.Black),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        ).build()
+    }
+
+    /** Material [icon]'s paths, filled, into [builder] (for the symbols put together from Material's own below). */
+    private fun addFilledPaths(builder: ImageVector.Builder, group: VectorGroup) {
+        for (node in group) {
+            when (node) {
+                is VectorPath -> builder.addPath(pathData = node.pathData, pathFillType = node.pathFillType, fill = SolidColor(Color.Black))
+                is VectorGroup -> addFilledPaths(builder, node)
+            }
+        }
+    }
+
+    /** "key.fill" (iOS: the Recovery Phrase points): Material's Key stood up as iOS's is, the bow on top and the teeth to
+     *  the right (mirrored, then turned a quarter left). */
+    val KeyFill: ImageVector by lazy {
+        val builder = ImageVector.Builder(name = "KeyFill", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        builder.addGroup(rotate = -90f, scaleX = -1f, pivotX = 12f, pivotY = 12f)
+        addFilledPaths(builder, Icons.Filled.Key.root)
+        builder.clearGroup()
+        builder.build()
+    }
+
+    /** "key" (iOS: View 12 or 24 Words, Create with a Passphrase): Material's outlined Key stood up as iOS's is, the
+     *  bow on top and the teeth to the right. */
+    val KeyOutline: ImageVector by lazy {
+        val builder = ImageVector.Builder(name = "KeyOutline", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        builder.addGroup(rotate = -90f, scaleX = -1f, pivotX = 12f, pivotY = 12f)
+        addFilledPaths(builder, Icons.Outlined.Key.root)
+        builder.clearGroup()
+        builder.build()
+    }
+
+    /** "person.badge.shield.checkmark.fill" (iOS: the Trusted Address points): a person, a little shield with a check at
+     *  its lower right (Material's Person and VerifiedUser). */
+    val PersonBadgeShieldCheckmarkFill: ImageVector by lazy {
+        val builder = ImageVector.Builder(name = "PersonBadgeShieldCheckmarkFill", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        builder.addGroup(scaleX = 0.82f, scaleY = 0.82f, pivotX = 2f, pivotY = 3f)
+        addFilledPaths(builder, Icons.Filled.Person.root)
+        builder.clearGroup()
+        builder.addGroup(scaleX = 0.5f, scaleY = 0.5f, pivotX = 23f, pivotY = 23f)
+        addFilledPaths(builder, Icons.Filled.VerifiedUser.root)
+        builder.clearGroup()
+        builder.build()
+    }
+
+    /** Lines [d] stroked 1.5 wide with round ends and joins, as an outline symbol. */
+    private fun strokedSymbol(name: String, vararg d: String): ImageVector {
+        val builder = ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        for (path in d) {
+            builder.addPath(
+                pathData = addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = 1.5f,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+            )
+        }
+        return builder.build()
+    }
+
+    /** "stethoscope" (iOS: Settings > Advanced > Diagnostics): two earpieces down to a bowl, its tube out to a round
+     *  chestpiece. Drawn here to the same idea. */
+    val Stethoscope: ImageVector by lazy {
+        strokedSymbol(
+            "Stethoscope",
+            // the two earpiece tubes, meeting in the bowl
+            "M5,3.5 L5,8.5 C5,11.8 7.2,13.5 9,13.5 C10.8,13.5 13,11.8 13,8.5 L13,3.5",
+            // the tube from the bowl to the chestpiece
+            "M9,13.5 L9,15.5 C9,18.6 11,20.5 13.8,20.5 C16.6,20.5 18.5,18.6 18.5,16.2 L18.5,14.6",
+            // the chestpiece
+            "M18.5,10.6 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0",
+            // the earpiece tips
+            "M3.8,3.5 L6.2,3.5", "M11.8,3.5 L14.2,3.5",
+        )
+    }
+
+    /** "testtube.2" (iOS: Settings > Advanced > Testnet): two test tubes side by side, each with a lip and a fill line.
+     *  Drawn here to the same idea. */
+    val TestTube2: ImageVector by lazy {
+        strokedSymbol(
+            "TestTube2",
+            // left tube: the lip, the walls and the rounded bottom
+            "M4,3.5 L10,3.5", "M5,3.5 L5,17.5 C5,19.4 6.3,20.5 7,20.5 C7.7,20.5 9,19.4 9,17.5 L9,3.5",
+            // right tube
+            "M14,3.5 L20,3.5", "M15,3.5 L15,17.5 C15,19.4 16.3,20.5 17,20.5 C17.7,20.5 19,19.4 19,17.5 L19,3.5",
+            // fill lines and marks
+            "M5,12 L9,12", "M15,12 L19,12", "M6.6,7.5 L7.6,7.5", "M16.6,7.5 L17.6,7.5",
+        )
     }
 
     /** A circle as one contour. */

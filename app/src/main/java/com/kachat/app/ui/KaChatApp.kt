@@ -1878,22 +1878,7 @@ fun MainShell(
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = label,
-                                        color = if (selected) KaspaTeal else LocalAppColors.current.textPrimary,
-                                        // Longer labels ("Leaderboard", "Kaspa Hub") shrink in a
-                                        // five-tab dock rather than clip.
-                                        fontSize = when {
-                                            label.length > 11 -> 7.sp
-                                            label.length > 9 -> 8.sp
-                                            else -> 10.sp
-                                        },
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                        // iOS 26's tab labels are medium weight, selected or not.
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                    DockLabel(label, color = if (selected) KaspaTeal else LocalAppColors.current.textPrimary)
                                 }
                             }
                         }
@@ -2814,5 +2799,36 @@ internal class DockCopyProfileHold(private val now: () -> Long = { android.os.Sy
 
         /** The menu opens unless an account switch is going or a sheet that can't be swiped away keeps the screens up. */
         fun mayOpen(switching: Boolean, canClose: Boolean): Boolean = !switching && canClose
+    }
+}
+
+/**
+ * A dock tab's label: 10 sp, smaller only as far as it must to fit its tab on one line (iOS 26's tab bar shrinks a label
+ * only when it doesn't fit). Counting letters shrank "Notifications" on a wallet-only dock to 7 sp where 10 fitted.
+ */
+@Composable
+private fun DockLabel(label: String, color: Color) {
+    androidx.compose.foundation.layout.BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val widthPx = constraints.maxWidth
+        val size = remember(label, widthPx) {
+            // iOS 26's tab labels are medium weight, selected or not
+            listOf(10f, 9f, 8f, 7f).firstOrNull { sp ->
+                measurer.measure(
+                    label,
+                    androidx.compose.ui.text.TextStyle(fontSize = sp.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1, softWrap = false,
+                ).size.width <= widthPx
+            } ?: 7f
+        }
+        Text(
+            text = label,
+            color = color,
+            fontSize = size.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }

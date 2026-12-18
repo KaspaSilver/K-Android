@@ -370,8 +370,13 @@ internal fun ExplorerStatTile(
                 Image(painterResource(R.drawable.ic_kaspa_logo), contentDescription = null, modifier = Modifier.size(22.dp))
             } else {
                 Box(Modifier.size(22.dp).clip(CircleShape).background(KaspaTeal), contentAlignment = Alignment.Center) {
-                    // black on the accent (iOS 1c54aa68, audit 2026-12-10-6 UI3)
-                    Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))
+                    // black on the accent (iOS 1c54aa68, audit 2026-12-10-6 UI3); a placeholder square while there are no
+                    // numbers, as iOS's redaction draws an image
+                    if (LocalExplorerRedacted.current) {
+                        Box(Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(Color.Black.copy(alpha = 0.22f)))
+                    } else {
+                        Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))
+                    }
                 }
             }
             // All the row's free width, as iOS's title before its Spacer: a weighted Spacer for the
@@ -393,7 +398,7 @@ internal fun ExplorerStatTile(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = colors.textTertiary,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(15.dp).explorerRedacted(),
                 )
             }
         }

@@ -3028,7 +3028,11 @@ private fun makeSwapQr(text: String, sizePx: Int): androidx.compose.ui.graphics.
     if (text.isEmpty() || sizePx <= 0) return null
     val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
         text, com.google.zxing.BarcodeFormat.QR_CODE, sizePx, sizePx,
-        mapOf(com.google.zxing.EncodeHintType.MARGIN to 0),
+        // M, as iOS's `swapQRImage` (Core Image's default); ZXing's own default is L
+        mapOf(
+            com.google.zxing.EncodeHintType.MARGIN to 0,
+            com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M,
+        ),
     )
     val w = matrix.width
     val h = matrix.height

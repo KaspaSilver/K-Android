@@ -1288,20 +1288,28 @@ private fun OwnAddressCard(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    title,
-                    color = colors.textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                // only an empty address says Used / Unused (iOS 3ec67648, owner 2026-12-06); an unknown
-                // balance says neither (iOS 1e8a5e22, audit 2026-12-06 L2)
-                if (balance == 0L) OwnAddressUsedTag(used)
-                Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // the name has all the room the balance leaves (SwiftUI's name, Spacer, balance): a weighted Spacer
+                // beside it split that room in half, and "Address #37" read "Address ..." beside a 4-figure balance
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        title,
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    // only an empty address says Used / Unused (iOS 3ec67648, owner 2026-12-06); an unknown
+                    // balance says neither (iOS 1e8a5e22, audit 2026-12-06 L2)
+                    if (balance == 0L) OwnAddressUsedTag(used)
+                }
+                Spacer(Modifier.width(8.dp))
                 // whole, on one line beside the name: the tag and the address have theirs to themselves (iOS 47463893);
                 // unknown is "--", never 0 (iOS 1e8a5e22, audit 2026-12-06 L2)
                 Text(
@@ -2105,20 +2113,15 @@ fun SendReviewValue(text: String) {
     )
 }
 
-/** A review row's address line under its name: small, monospaced, shortened. */
+/** A review row's address line under its name: small, monospaced, in full and wrapped, as iOS's `SendReviewAddress`
+ *  always is (vaults' Review, Inheritance's Trusted Address, Cold Storage); [middleEllipsis] cuts it in the middle. */
 @Composable
 fun SendReviewAddress(address: String, middleEllipsis: Boolean = false) {
     val colors = LocalAppColors.current
     if (middleEllipsis) {
         MiddleEllipsisText(address, color = colors.textSecondary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
     } else {
-        Text(
-            if (address.length > 20) "${address.take(14)}...${address.takeLast(6)}" else address,
-            color = colors.textSecondary,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-        )
+        SendReviewFullAddress(address)
     }
 }
 

@@ -16,9 +16,7 @@ import com.kachat.app.util.AppText
 import com.kachat.app.util.KaspaUnit
 import com.kachat.app.util.UserFacingError
 import com.kachat.app.util.tr
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
@@ -132,8 +130,8 @@ private fun written(parts: List<Pair<CovenantTime.Span, Long>>, width: MeasureFo
 /** [skeleton]'s parts in the app's language, with the phone's own clock when [withTime]. */
 private fun date(ms: Long, skeleton: String, withTime: Boolean): String {
     val locale: Locale = AppText.locale
-    val clock = if (!withTime) "" else if (DateFormat.is24HourFormat(AppText.context())) "Hmm" else "hmm"
-    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton + clock), locale).format(Date(ms))
+    // the date and the time joined as iOS joins them ("Dec 18 at 12:29 PM")
+    return com.kachat.app.util.IosDateText.format(ms, skeleton, withTime, locale, DateFormat.is24HourFormat(AppText.context()))
 }
 
 /** "Sep 24", as lists date their rows. */

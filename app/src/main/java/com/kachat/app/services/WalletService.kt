@@ -430,8 +430,13 @@ class WalletService @Inject constructor(
      * or every balance lookup failed) — a real wallet always lists at least index 0, so callers
      * can treat empty as "the live check failed", and [WalletViewModel.generateNewSpendingAddress]
      * does exactly that. A failed load never overwrites the persisted snapshot.
+     *
+     * [probeUsed] false (iOS `getSpendingAddressList`, which never probes): balances only - "used" comes from what is
+     * already known (a balance, an earlier answer), no address is asked about its history, and the Manage Addresses
+     * snapshot is left alone. For callers that only want the balances: Wallet's pull (kUSDT's look at Kaspa
+     * holders) and the vaults' payers. Manage Addresses' own load probes.
      */
-    suspend fun getSpendingAddressList(): List<SpendingAddressEntry> {
+    suspend fun getSpendingAddressList(probeUsed: Boolean = true): List<SpendingAddressEntry> {
         val account = walletManager.getActiveAccount() ?: return emptyList()
         val maxIndex = WalletManager.legacyMaxSpendingIndex(account)
         val api = readyApi() ?: return emptyList()
@@ -510,6 +515,7 @@ class WalletService @Inject constructor(
                         val everUsed = when {
                             walletManager.isAddressKnownUsed(address) -> true
                             (balance ?: 0L) > 0L -> { walletManager.markAddressUsed(address); true }
+                            !probeUsed -> false
                             else -> {
                                 val used = try {
                                     api.getTransactions(address, limit = 1).isNotEmpty()
@@ -539,8 +545,11 @@ class WalletService @Inject constructor(
         // the two accounts' addresses, so they are neither saved under this account nor handed
         // back as its list - a failed load, as callers read an empty answer.
         if (walletManager.getActiveAccount()?.address != account.address) return emptyList()
-        // Persist the snapshot so the next open paints instantly (see cachedSpendingAddressList).
-        try { walletManager.setManageAddressesSnapshot(account.address, gson.toJson(entries)) } catch (e: Exception) { /* best-effort */ }
+        // Persist the snapshot so the next open paints instantly (see cachedSpendingAddressList) - only a load that
+        // asked about history: an unprobed row's "unused" is no answer.
+        if (probeUsed) {
+            try { walletManager.setManageAddressesSnapshot(account.address, gson.toJson(entries)) } catch (e: Exception) { /* best-effort */ }
+        }
         return entries
     }
 

@@ -2590,8 +2590,8 @@ object InheritanceText {
     private fun formatted(ms: Long, skeleton: String): String = runCatching {
         val locale = com.kachat.app.util.AppText.locale
         val is24 = runCatching { android.text.format.DateFormat.is24HourFormat(com.kachat.app.util.AppText.context()) }.getOrDefault(false)
-        val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton + if (is24) "Hmm" else "hmm")
-        java.text.SimpleDateFormat(pattern, locale).format(java.util.Date(ms))
+        // the date and the time joined as iOS joins them ("Dec 19, 2027 at 7:00 PM")
+        com.kachat.app.util.IosDateText.format(ms, skeleton, withTime = true, locale = locale, is24 = is24)
     }.getOrDefault(java.util.Date(ms).toString())
 
     /**
