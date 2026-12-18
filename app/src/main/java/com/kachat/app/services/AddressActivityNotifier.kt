@@ -841,8 +841,9 @@ class AddressActivityNotifier @Inject constructor(
         // transaction's Received push (`address_activity`, same tx_id) already showing, means none.
         // in the app's language (iOS audit 2026-11-27 M10). "Received 50 KAS on kaspa:qq…" (iOS 63daa3ed, owner
         // 2026-12-10): the address it landed on, nothing under it - no "Chatting address" label, which read like where it
-        // came from.
-        val title = notice(com.kachat.app.R.string.recv63_received_on, "${com.kachat.app.repository.ChatRepository.formatKas(totalSompi)} ${KaspaUnit.symbol}", shortAddress(address))
+        // came from. In the notification's body, not its title (iOS b5ca77e2, owner 2026-12-18): a title is one line, so
+        // the address was cut off; the body wraps. The bell's row keeps it as its title.
+        val sentence = notice(com.kachat.app.R.string.recv63_received_on, "${com.kachat.app.repository.ChatRepository.formatKas(totalSompi)} ${KaspaUnit.symbol}", shortAddress(address))
         val pushShowing = notificationHelper.isReceivedPushShowing(dedupeKey, totalSompi)
         // A Cold Storage address has no history sheet of its own here: the tap opens Wallet (iOS
         // 428a797b).
@@ -851,8 +852,8 @@ class AddressActivityNotifier @Inject constructor(
         // `InAppBanner.pushArrived`, 2026-11-22).
         if (banner && !notificationHelper.pushArrived(dedupeKey) && notificationHelper.claimForBanner(dedupeKey) && !pushShowing) {
             notificationHelper.showAddressActivity(
-                title = title,
-                text = "",
+                title = "",
+                text = sentence,
                 dedupeKey = dedupeKey,
                 kind = kindOf(address),
                 // One address per notification here (each receipt is posted per address), so the
@@ -862,7 +863,7 @@ class AddressActivityNotifier @Inject constructor(
         }
         // Also list it in the Profile notifications bell; the row opens the same address's
         // History (iOS 95e2cba).
-        notificationCenter.record("wallet-$dedupeKey", "wallet", title, "", happenedAtMs ?: System.currentTimeMillis(), address.takeIf { opensAddress })
+        notificationCenter.record("wallet-$dedupeKey", "wallet", sentence, "", happenedAtMs ?: System.currentTimeMillis(), address.takeIf { opensAddress })
         Log.i(TAG, "Notified external receive $dedupeKey")
     }
 

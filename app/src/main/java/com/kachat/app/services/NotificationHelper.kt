@@ -522,10 +522,25 @@ class NotificationHelper @Inject constructor(
         )
         val soundEnabled = settings.notificationSoundEnabled.first()
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
+        val body = withoutBidiControls(text)
         val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(withoutBidiControls(title))
-            .setContentText(withoutBidiControls(text))
+            // no title for a Received notice: its sentence is the body, which wraps (iOS b5ca77e2)
+            .setContentTitle(withoutBidiControls(title).ifBlank { null })
+            .setContentText(body)
+            .apply {
+                if (title.isBlank() && body.isNotBlank()) {
+                    // Android draws a body on one line in the banner and the collapsed row; iOS wraps it. Two lines there
+                    // fit "Received 50 KAS on kaspa:qq…" whole (owner, 2026-12-18: the address was cut off), all of it
+                    // when expanded.
+                    setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                    setCustomContentView(bodyView(R.layout.notification_body_wrapped, body))
+                    setCustomHeadsUpContentView(bodyView(R.layout.notification_body_wrapped, body))
+                    setCustomBigContentView(bodyView(R.layout.notification_body_expanded, body))
+                } else {
+                    setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                }
+            }
             // the transaction, so its Received push and the app's notice show once (iOS 428a797b)
             .addExtras(txIdExtras(dedupeKey))
             .setAutoCancel(true)
@@ -539,6 +554,9 @@ class NotificationHelper @Inject constructor(
             NotificationManagerCompat.from(context).notify(notificationId, notification)
         } catch (_: SecurityException) {}
     }
+
+    private fun bodyView(layout: Int, text: String) =
+        android.widget.RemoteViews(context.packageName, layout).apply { setTextViewText(R.id.notification_body, text) }
 
     /**
      * A `.kachat` name push (an offer, a sale, a renewal reminder; `name_event`) while the app is

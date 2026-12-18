@@ -107,8 +107,10 @@ object OwnChangeLedger {
 
 /**
  * A Received KAS push (`address_activity`) in K's words (iOS 63daa3ed NotificationService
- * `describeOwnChange`): "Received 50 KAS on kaspa:qq…", the address it landed on, nothing under it
- * (the service sends "Funds received" with the address and the amount apart); a send's own leftover
+ * `describeOwnChange`): "Received 50 KAS on kaspa:qq…", the address it landed on, nothing else (the
+ * service sends "Funds received" with the address and the amount apart). The sentence is the body,
+ * with no title (iOS b5ca77e2, owner 2026-12-18): a title is one line, which cut the address off; the
+ * body wraps. A send's own leftover
  * noted by [OwnChangeLedger] as what happened, "Leftover Kaspa Moved". Anything it can't read shows
  * as the push service sent it.
  */
@@ -138,8 +140,8 @@ object ReceivedPushWording {
         val amount = amountKas?.trim().orEmpty()
         val landed = address?.trim().orEmpty()
         if (amount.isNotEmpty() && landed.isNotEmpty()) {
-            title = received("$amount KAS", shortAddress(landed))
-            body = ""
+            title = ""
+            body = received("$amount KAS", shortAddress(landed))
         }
         if (isOwnChange) {
             title = leftoverTitle()

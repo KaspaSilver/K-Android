@@ -64,10 +64,10 @@ class BotShareReceivedNotices63Test {
     private val landed = "kaspa:qrcm3nyd6cgxt0ldvkm6h8ef34xdzm98cgxj2c7mmfh7a8hgaws3uxwrafkqv"
 
     @Test
-    fun `a Received push names the address it landed on and nothing under it`() {
+    fun `a Received push names the address it landed on, in the body with no title`() {
         val text = rewrite("50", landed, own = false)
-        assertEquals("Received 50 KAS on ${landed.take(14)}...${landed.takeLast(6)}", text.title)
-        assertEquals("", text.body)
+        assertEquals("", text.title)
+        assertEquals("Received 50 KAS on ${landed.take(14)}...${landed.takeLast(6)}", text.body)
     }
 
     @Test

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A title-less notice's sentence, wrapped onto a second line in the banner and the collapsed row instead of cut off
+     at one (iOS b5ca77e2: the Received sentence is the body, which iOS wraps). -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notification_body"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center_vertical"
+    android:ellipsize="end"
+    android:maxLines="2"
+    android:textAppearance="@style/TextAppearance.Compat.Notification" />
