@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,12 @@ private val SwapStartSaver = androidx.compose.runtime.saveable.Saver<SwapStart?,
     save = { savedSwapStart(it, swapStartProcess) },
     restore = { restoredSwapStart(it, swapStartProcess) },
 )
+
+/** Transact's room at the bottom: the pill (56) on its 16 of padding, and a little air (iOS 1b1327c7). */
+internal val WalletTransactClearance = 84.dp
+
+/** The squares' two rows at their smallest (compact, name and value side by side; iOS 1b1327c7). */
+internal val WalletSquaresMinHeight = 46.dp * 2 + 10.dp
 
 /** The Kaspa held under covenants, for Wallet's Covenants square (iOS 63daa3ed `CovenantsHeldText`). Pure. */
 internal object CovenantsHeld {
@@ -260,13 +267,20 @@ fun WalletScreen(
     // `CovenantsHeldText`), hidden with the eye as every amount here is.
     val givenGifts by giftViewModel.manager.given.collectAsState()
     val giftStates by giftViewModel.manager.states.collectAsState()
-    val waitingSompi by waitingPeriodViewModel.manager.totalSompi.collectAsState()
+    val waitingSompi by waitingPeriodViewModel.manager.totalSompiFlow.collectAsState()
+    val waitingHolds by waitingPeriodViewModel.manager.holdsFlow.collectAsState()
     LaunchedEffect(address) {
         if (address == null) return@LaunchedEffect
         com.kachat.app.ui.screens.covenants.quietly { waitingPeriodViewModel.manager.run() }
     }
-    val covenantsHeldSompi = remember(givenGifts, giftStates, waitingSompi) {
-        CovenantsHeld.sompi(com.kachat.app.services.covenants.KaspaGiftManager.lockedSompi(givenGifts, giftStates), waitingSompi)
+    // and Inheritance Vaults' (iOS 0c5a227d `waiting.totalSompi.addingSaturated(inheritance.totalSompi)`)
+    val inheritanceSompi = com.kachat.app.ui.screens.covenants.rememberInheritanceSompi()
+    val inheritanceReadyCount = com.kachat.app.ui.screens.covenants.rememberInheritanceReadyCount()
+    val covenantsHeldSompi = remember(givenGifts, giftStates, waitingSompi, inheritanceSompi) {
+        CovenantsHeld.sompi(
+            com.kachat.app.services.covenants.KaspaGiftManager.lockedSompi(givenGifts, giftStates),
+            CovenantsHeld.sompi(waitingSompi, inheritanceSompi),
+        )
     }
 
     // Notifications (Kaspa and kUSDT received), for the Notifications page.
@@ -276,6 +290,15 @@ fun WalletScreen(
     // Wallet's eye (iOS 217f59ed `WalletPrivacy`): kept across launches, apart from Portfolio's own.
     val walletValuesHidden by portfolioViewModel.walletValuesHidden.collectAsState()
     val dockInset = LocalDockInset.current
+    /** The cards above the squares, as last measured (iOS 1b1327c7 `topCardsHeight`). */
+    var topCardsHeightPx by remember { mutableIntStateOf(0) }
+    /** The price card is drawn without its line (short of room), so [topCardsHeightPx] was measured without it. */
+    var priceLineHidden by remember { mutableStateOf(false) }
+    /** Claim Testnet Kaspa's faucet, full screen, and the chatting balance before it opened (to see the claim land). */
+    var showFaucet by remember { mutableStateOf(false) }
+    var faucetBalanceBefore by remember { mutableStateOf<Long?>(null) }
+    val faucetScope = rememberCoroutineScope()
+    val faucetContext = androidx.compose.ui.platform.LocalContext.current
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = LocalAppColors.current.background,
@@ -287,7 +310,8 @@ fun WalletScreen(
                 balanceLabel = {
                     BalanceLabelRow(
                         if (walletValuesHidden) com.kachat.app.ui.screens.portfolio.MASKED_AMOUNT
-                        else knownChattingSompi?.let { KaspaUnit.amount(it) } ?: "-- ${KaspaUnit.symbol}"
+                        else knownChattingSompi?.let { KaspaUnit.amount(it) } ?: "-- ${KaspaUnit.symbol}",
+                        isMasked = walletValuesHidden,
                     )
                 },
                 // No backup strip: it's on Profile only (iOS 518fdc8c, owner 2026-11-23).
@@ -324,20 +348,44 @@ fun WalletScreen(
         ) {
             val current = address
             if (current != null) {
+                // One screen, no scrolling (iOS 1b1327c7, owner 2026-12-14): the squares take what the cards above leave,
+                // above Transact. Still a scroll view, so pulling down scans, and so it scrolls only where nothing could fit.
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val topCardsHeight = with(density) { topCardsHeightPx.toDp() }
+                // the price card's line goes when the squares couldn't keep their full size with it, worked out against the
+                // cards as they'd be with it, so it doesn't flip back and forth
+                val lineShown = topCardsHeightPx == 0 || !priceLineHidden
+                val roomWithLine = maxHeight - dockInset - topCardsHeight - 16.dp - 8.dp - WalletTransactClearance -
+                    (if (lineShown) 0.dp else com.kachat.app.ui.screens.portfolio.TrendCardLineHeight)
+                val showsPriceLine = roomWithLine >= WalletSquareFullMinHeight * 2 + 10.dp
+                val squaresHeight = maxOf(
+                    WalletSquaresMinHeight,
+                    roomWithLine + (if (showsPriceLine) 0.dp else com.kachat.app.ui.screens.portfolio.TrendCardLineHeight),
+                )
+                LaunchedEffect(showsPriceLine) { priceLineHidden = !showsPriceLine }
+                // the two rows and the gap between, filled; rows too short for a square's two lines draw them compact
+                val rowHeight = ((squaresHeight - 10.dp) / 2).coerceAtLeast(0.dp)
+                val compactSquares = rowHeight < WalletSquareFullMinHeight
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
-                        // room to scroll the last square clear of Transact
-                        .padding(top = 8.dp, bottom = 88.dp + dockInset),
+                        // Transact's room at the bottom, kept clear
+                        .padding(top = 8.dp, bottom = WalletTransactClearance + dockInset),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    // Everything above the squares, measured straight from the layout so the squares fill the rest.
+                    Column(
+                        Modifier.fillMaxWidth().onSizeChanged { topCardsHeightPx = it.height },
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                     // One of your .kachat names expired and is in grace: renew it in time (at the
                     // top of the Wallet tab, as KaPay has it; iOS 428a797b). Draws nothing otherwise.
                     KachatExpiredNamesBanner(walletAddress = current)
                     // Kaspa's price (iOS a512e744, owner 2026-12-02)
-                    WalletPriceCard(portfolioViewModel) { navController.navigate(PortfolioRoutes.PRICE_CHART) }
+                    WalletPriceCard(portfolioViewModel, showsLine = showsPriceLine) { navController.navigate(PortfolioRoutes.PRICE_CHART) }
                     // One row for everything held (iOS a512e744; a row per asset here before).
                     WalletAssetsRow(
                         kaspaSompi = walletKaspaTotal(knownChattingSompi, spendingTotalSompi),
@@ -363,20 +411,14 @@ fun WalletScreen(
                     if (remember(current, backupConfirmedAt, backupPendingAddresses) { viewModel.accountBackupStatus.isHygieneDue(current) }) {
                         BackupHygieneCard { navController.navigate("backup_hygiene") }
                     }
-                    // Testnet only: free TN10 coins for the chatting address, from the official faucet.
-                    if (KaspaNetwork.isTestnet) {
-                        TestnetFaucetClaimButton(
-                            address = current,
-                            balanceSompi = { viewModel.balanceSompi.value },
-                            refreshBalance = { viewModel.refreshBalanceAndAwait() },
-                        )
+                    // (Claim Testnet Kaspa is in Transact since iOS 1b1327c7, owner 2026-12-14: a card here before.)
                     }
                     // Portfolio, Cold Storage, Your Usernames and Covenants as squares, two across (iOS 63daa3ed
                     // `squares`, owner 2026-12-10: Covenants back from Kaspa Hub in Buy/Sell History's place, which is the
                     // clock at the top left now). Portfolio and Cold Storage left Kaspa Hub for here.
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            modifier = Modifier.fillMaxWidth().height(rowHeight),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             WalletSquare(
@@ -386,6 +428,7 @@ fun WalletScreen(
                                 onClick = { navController.navigate(WalletRoutes.PORTFOLIO) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 tint = WalletSquareTint.PORTFOLIO,
+                                compact = compactSquares,
                             )
                             WalletSquare(
                                 title = stringResource(R.string.cold_storage),
@@ -394,10 +437,11 @@ fun WalletScreen(
                                 onClick = { navController.navigate(WalletRoutes.COLD_STORAGE) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 tint = WalletSquareTint.COLD_STORAGE,
+                                compact = compactSquares,
                             )
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            modifier = Modifier.fillMaxWidth().height(rowHeight),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             // Your Usernames (iOS 518fdc8c YourDomainsCard), as KaPay's Wallet tab has it.
@@ -412,6 +456,7 @@ fun WalletScreen(
                                     { KachatExpiredCountPill(expiredNames.size) }
                                 } else null,
                                 tint = WalletSquareTint.USERNAMES,
+                                compact = compactSquares,
                             )
                             // what's held under covenants: gifts not yet opened, and any waiting period (iOS 63daa3ed)
                             WalletSquare(
@@ -422,10 +467,15 @@ fun WalletScreen(
                                 onClick = { navController.navigate(WalletRoutes.COVENANTS) { launchSingleTop = true } },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 tint = WalletSquareTint.HISTORY,
+                                compact = compactSquares,
+                                // Kaspa on hold to send from a Timed Vault, or an Inheritance Vault that's over (iOS 0c5a227d
+                                // `WalletSquare.dot`: `!vaults.waiting.isEmpty || inheritance.readyCount > 0`)
+                                dot = com.kachat.app.services.covenants.WaitingPeriodManager.waiting(waitingHolds).isNotEmpty() || inheritanceReadyCount > 0,
                             )
                         }
                     }
                     // Notifications are behind Profile's bell since iOS 148a5331, with KaPost's.
+                }
                 }
             }
             PullToRefreshContainer(state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter))
@@ -435,17 +485,28 @@ fun WalletScreen(
     // Send, Receive, Request Payment, Swap and Buy, out of one pill at the bottom center (iOS
     // a512e744 `actionsMenu`, owner 2026-12-02; a row of four round buttons and a Request Payment
     // card before). Swap is kUSDT or other cryptos, either way round; Buy is by debit card, Kaspa or
-    // kUSDT.
+    // kUSDT. Swap and Buy only where a provider may be offered, by country (iOS 5d764661 `transactItems`, App Review
+    // 3.1.5(iii)); neither anywhere since iOS 62f2b6ae.
     if (address != null) {
+        // redraws when the country is known or changes
+        com.kachat.app.services.ExchangeAvailability.country.collectAsState().value
+        val swapLabel = stringResource(R.string.wallet_swap)
+        val buyLabel = stringResource(R.string.a51wallet_buy_with_debit_card)
         FloatingActionMenu(
             label = stringResource(R.string.actions),
             items = listOf(
                 FloatingActionItem(stringResource(R.string.wallet_send), Icons.Filled.ArrowUpward) { action = WalletAction.SEND },
                 FloatingActionItem(stringResource(R.string.wallet_receive), Icons.Filled.ArrowDownward) { action = WalletAction.RECEIVE_CHOICE },
                 FloatingActionItem(stringResource(R.string.pr_request_payment), Icons.Outlined.Description) { action = WalletAction.REQUEST },
-                FloatingActionItem(stringResource(R.string.wallet_swap), Icons.Filled.SwapHoriz) { showSwapStart = true },
-                FloatingActionItem(stringResource(R.string.a51wallet_buy_with_debit_card), Icons.Filled.CreditCard) { showBuyStart = true },
-            ),
+            ) + listOfNotNull(
+                FloatingActionItem(swapLabel, Icons.Filled.SwapHoriz) { showSwapStart = true }.takeIf { swapStartOffered().isNotEmpty() },
+                FloatingActionItem(buyLabel, Icons.Filled.CreditCard) { showBuyStart = true }.takeIf { DebitCardBuy.isOffered },
+            ) + testnetFaucetItems(address) {
+                TestnetFaucet.prepare(faucetContext, it)
+                haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                faucetBalanceBefore = viewModel.balanceSompi.value.takeIf { viewModel.knownChattingSompi.value != null }
+                showFaucet = true
+            },
             icon = Icons.Filled.SwapVert,
             width = 264.dp,
             bottomInset = dockInset,
@@ -462,6 +523,24 @@ fun WalletScreen(
             navController = navController,
             onBack = { showNotifications = false },
         )
+    }
+    // Claim Testnet Kaspa's faucet (iOS 1b1327c7): closed, the chatting balance is watched for the claim landing.
+    if (showFaucet) {
+        TestnetFaucetBrowser(onClose = {
+            showFaucet = false
+            val claimed = address
+            val before = faucetBalanceBefore
+            if (claimed != null) faucetScope.launch {
+                val landed = TestnetFaucet.checkForClaim(faucetContext, claimed, before,
+                    currentAddress = { viewModel.address.value },
+                    balanceSompi = { viewModel.balanceSompi.value },
+                    refreshBalance = { viewModel.refreshBalanceAndAwait() })
+                if (landed) {
+                    haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                    IosToasts.show(faucetContext.getString(R.string.w56_testnet_kaspa_received))
+                }
+            }
+        })
     }
     // Manage kUSDT, from a notification.
     TokenManagePage(token = openToken, walletViewModel = viewModel, onBack = { openToken = null })
@@ -548,6 +627,15 @@ private fun ReceiveSwitcherSheet(
     var receivesGift by remember { mutableStateOf(false) }
     /** A gift is being opened: the sheet stays. */
     var opensGift by remember { mutableStateOf(false) }
+    /** Kaspa, picked: which address it goes to, the Chatting Address or a fresh quantum-resistant one (iOS 1b1327c7,
+     *  owner 2026-12-14). */
+    var choosingKaspaAddress by remember { mutableStateOf(false) }
+    /** The Kaspa page's address, worked out while the choice shows, so its page slides in complete (iOS 8004db51
+     *  `readySlot`, owner 2026-12-16). Nothing is handed out by this. */
+    var readySlot by remember { mutableStateOf<com.kachat.app.services.QuantumReceiveSlot?>(null) }
+    /** Bumped by Back from a page: worked out again, the one just shown may have been paid meanwhile (audit 2026-12-16
+     *  WO-8). */
+    var prepareTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         // Whether this account's spending addresses can be worked out here: one derivation (cached after the first).
@@ -558,22 +646,51 @@ private fun ReceiveSwitcherSheet(
             if (!available) page = ReceivePage.CHATTING
         }
     }
+    // The addresses and their QR codes, ready before any is asked for: one landing while its page slid in made the page
+    // come together in pieces (iOS 8004db51 `prepare`, owner 2026-12-16).
+    LaunchedEffect(prepareTick) {
+        val account = viewModel.address.value
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            account?.let { QrModules.encode(it, 0) }
+            warmedAddress?.let { QrModules.encode(it, 0) }
+        }
+        if (keysAvailable == false) return@LaunchedEffect
+        val slot = runCatching { viewModel.freshQuantumReceiveSlot() }.getOrNull()
+        if (viewModel.address.value != account) return@LaunchedEffect
+        slot?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { QrModules.encode(it.address, 0) } }
+        readySlot = slot
+    }
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = !opensGift, qrScreen = true) { close ->
         BackHandler(onBack = close)
-        val step: Any = if (receivesGift) "gift" else page ?: "choice"
-        SendStepTransition(step = step, order = { if (it == "choice") 0 else 1 }, modifier = Modifier.fillMaxSize()) { shown ->
+        val step: Any = if (receivesGift) "gift" else page ?: if (choosingKaspaAddress) "kaspaChoice" else "choice"
+        SendStepTransition(
+            step = step,
+            order = { when (it) { "choice" -> 0; "kaspaChoice", "gift" -> 1; else -> 2 } },
+            modifier = Modifier.fillMaxSize(),
+        ) { shown ->
             when (shown) {
                 "gift" -> KaspaGiftReceive(viewModel, onClose = close, onBusyChange = { opensGift = it })
                 "choice" -> ReceiveChoice(
                     onPick = { page = it },
+                    // a wallet-only account has no Chatting Address to choose (iOS 8004db51)
+                    onKaspa = { if (com.kachat.app.services.WalletOnly.isOn) page = ReceivePage.KASPA else choosingKaspaAddress = true },
                     onGift = { receivesGift = true },
+                    onCancel = close,
+                )
+                "kaspaChoice" -> ReceiveKaspaAddressChoice(
+                    onPick = { page = it },
+                    onBack = { choosingKaspaAddress = false },
                     onCancel = close,
                 )
                 is ReceivePage -> Column(Modifier.fillMaxSize().background(qrScreenBackground())) {
                     // no Back when there's nothing to choose (no spending keys here)
                     SendStepHeader(
                         stringResource(R.string.wallet_receive),
-                        onBack = if (keysAvailable == false) null else ({ page = null }),
+                        onBack = if (keysAvailable == false) null else ({
+                            readySlot = null
+                            prepareTick += 1
+                            page = null
+                        }),
                     )
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         // one screen, no scrolling where it fits (owner, 2026-12-01): the QR shrinks to fit
@@ -587,7 +704,7 @@ private fun ReceiveSwitcherSheet(
                                         onDismiss = close,
                                     )
                                 }
-                                ReceivePage.KASPA -> FreshReceivePage(viewModel, quantum = true, warmedAddress = null, onWarmed = {}, onDismiss = close)
+                                ReceivePage.KASPA -> FreshReceivePage(viewModel, quantum = true, warmedAddress = null, onWarmed = {}, onDismiss = close, ready = readySlot)
                                 ReceivePage.KUSDT -> FreshReceivePage(viewModel, quantum = false, warmedAddress = warmedAddress, onWarmed = onWarmed, onDismiss = close)
                             }
                         }
@@ -603,7 +720,7 @@ private fun ReceiveSwitcherSheet(
 /** Receive's first step (iOS 4ae506da `ReceiveSwitcherSheet.choice`): "What do you want to receive?", Cancel at the
  *  bottom. */
 @Composable
-private fun ReceiveChoice(onPick: (ReceivePage) -> Unit, onGift: () -> Unit, onCancel: () -> Unit) {
+private fun ReceiveChoice(onPick: (ReceivePage) -> Unit, onKaspa: () -> Unit, onGift: () -> Unit, onCancel: () -> Unit) {
     val haptic = com.kachat.app.util.rememberHaptics()
     StepChoiceSheet(
         title = stringResource(R.string.wallet_receive),
@@ -614,10 +731,12 @@ private fun ReceiveChoice(onPick: (ReceivePage) -> Unit, onGift: () -> Unit, onC
         ActionSheetRow(
             icon = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
             title = stringResource(R.string.kaspa),
-            subtitle = stringResource(R.string.a4ae5_receive_kaspa_sub),
+            // the Chatting Address or a fresh quantum-resistant one, asked next (iOS 1b1327c7, owner 2026-12-14)
+            // a wallet-only account: "A new address each time, for Kaspa only." (iOS 5.6 `WalletOnly.word`)
+            subtitle = com.kachat.app.services.accountString(R.string.w56_receive_kaspa_sub),
             onClick = {
                 haptic(com.kachat.app.util.IosHaptic.SELECTION)
-                onPick(ReceivePage.KASPA)
+                onKaspa()
             },
         )
         ActionSheetRow(
@@ -642,6 +761,38 @@ private fun ReceiveChoice(onPick: (ReceivePage) -> Unit, onGift: () -> Unit, onC
     }
 }
 
+/** Receive > Kaspa (iOS 1b1327c7 `kaspaAddressChoice`, owner 2026-12-14): the Chatting Address or a fresh
+ *  quantum-resistant address, then its QR; Back to the first choice. */
+@Composable
+private fun ReceiveKaspaAddressChoice(onPick: (ReceivePage) -> Unit, onBack: () -> Unit, onCancel: () -> Unit) {
+    val haptic = com.kachat.app.util.rememberHaptics()
+    StepChoiceSheet(
+        title = stringResource(R.string.wallet_receive),
+        question = stringResource(R.string.w56_where_kaspa_land),
+        onCancel = onCancel,
+        onBack = onBack,
+    ) {
+        ActionSheetRow(
+            icon = com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRightFill,
+            title = com.kachat.app.services.accountString(R.string.chatting_address),
+            subtitle = stringResource(R.string.w56_chatting_same_every_time),
+            onClick = {
+                haptic(com.kachat.app.util.IosHaptic.SELECTION)
+                onPick(ReceivePage.CHATTING)
+            },
+        )
+        ActionSheetRow(
+            icon = com.kachat.app.ui.theme.IosSymbols.LockShield,
+            title = stringResource(R.string.w56_fresh_quantum_resistant),
+            subtitle = stringResource(R.string.w56_new_each_time),
+            onClick = {
+                haptic(com.kachat.app.util.IosHaptic.SELECTION)
+                onPick(ReceivePage.KASPA)
+            },
+        )
+    }
+}
+
 /**
  * Receive's Kaspa page (a fresh quantum-resistant address, [quantum]) or kUSDT page (a fresh regular one), each worked
  * out once while it shows and handed out after a second on screen or a copy (iOS 4ae506da `FreshReceivePage`). The
@@ -655,10 +806,12 @@ private fun FreshReceivePage(
     warmedAddress: String?,
     onWarmed: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** The Kaspa page's address when it's already worked out, on screen from the first frame (iOS 8004db51 `ready`). */
+    ready: com.kachat.app.services.QuantumReceiveSlot? = null,
 ) {
-    var address by remember { mutableStateOf(if (quantum) null else warmedAddress) }
+    var address by remember { mutableStateOf(if (quantum) ready?.address else warmedAddress) }
     /** The Kaspa page's slot: the one shown is the one handed out. */
-    var quantumSlot by remember { mutableStateOf<com.kachat.app.services.QuantumReceiveSlot?>(null) }
+    var quantumSlot by remember { mutableStateOf(if (quantum) ready else null) }
     var resolving by remember { mutableStateOf(address == null) }
     var revealed by remember { mutableStateOf(false) }
     /** Bumped by Try Again: the Kaspa page asks again. */
@@ -765,7 +918,8 @@ private fun FreshReceivePage(
  */
 @Composable
 private fun SwapStartSheet(onDismiss: () -> Unit) {
-    var start by remember { mutableStateOf<SwapStart?>(null) }
+    // One swap offered here (by country): it opens straight, with no question (iOS 5d764661, owner 2026-12-15).
+    var start by remember { mutableStateOf(swapStartOffered().singleOrNull()) }
     IosFullSheet(onDismissed = onDismiss, swipeToDismiss = false) { close ->
         // Back closes the sheet (as Swap's cover did); the swap's own steps go back first
         BackHandler(onBack = close)
@@ -780,7 +934,9 @@ private fun SwapStartSheet(onDismiss: () -> Unit) {
                     question = stringResource(R.string.wallet_swap_question),
                     onCancel = close,
                 ) {
-                    ActionSheetRow(
+                    val offered = swapStartOffered()
+                    // each only where its provider may be offered, by country (iOS 5d764661, owner 2026-12-15)
+                    if (SwapStart.SWAP_KUSDT in offered) ActionSheetRow(
                         icon = com.kachat.app.ui.screens.tokens.rememberKusdtLogoPainter(),
                         title = stringResource(R.string.wallet_swap_kusdt),
                         subtitle = stringResource(R.string.wallet_swap_kusdt_sub),
@@ -788,7 +944,7 @@ private fun SwapStartSheet(onDismiss: () -> Unit) {
                     )
                     // ChangeNOW is mainnet only: on testnet its payout and refund would be kaspatest: addresses, and real
                     // coins could be paid in (iOS 1c54aa68, audit 2026-12-10-5 M2)
-                    if (!com.kachat.app.util.KaspaNetwork.isTestnet) ActionSheetRow(
+                    if (SwapStart.SWAP_OTHER in offered) ActionSheetRow(
                         icon = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
                         title = stringResource(R.string.wallet_swap_other),
                         subtitle = stringResource(R.string.wallet_swap_other_sub),
@@ -799,6 +955,16 @@ private fun SwapStartSheet(onDismiss: () -> Unit) {
                 SwapScreen(start = shown, onDone = close)
             }
         }
+    }
+}
+
+/** The swaps Swap offers here (iOS 5d764661 `SwapStartSheet.init`): kUSDT where the pool may be offered, Other Cryptos on
+ *  mainnet where ChangeNOW may be. Neither anywhere since iOS 62f2b6ae, so Transact has no Swap. */
+private fun swapStartOffered(): List<SwapStart> = buildList {
+    val availability = com.kachat.app.services.ExchangeAvailability
+    if (availability.allows(com.kachat.app.services.ExchangeAvailability.Feature.KUSDT_POOL)) add(SwapStart.SWAP_KUSDT)
+    if (!com.kachat.app.util.KaspaNetwork.isTestnet && availability.allows(com.kachat.app.services.ExchangeAvailability.Feature.CHANGE_NOW)) {
+        add(SwapStart.SWAP_OTHER)
     }
 }
 
@@ -843,8 +1009,8 @@ private fun BuyStartSheet(onDismiss: () -> Unit) {
                     question = stringResource(R.string.wallet_buy_question),
                     onCancel = close,
                 ) {
-                    if (DebitCardBuy.isOffered) {
-                        ActionSheetRow(
+                    if (DebitCardBuy.isOffered || DebitCardBuy.offersKusdtCard) {
+                        if (DebitCardBuy.isOffered) ActionSheetRow(
                             icon = androidx.compose.ui.res.painterResource(R.drawable.ic_kaspa_logo),
                             title = stringResource(R.string.buysell_buy_with_debit_card),
                             // the order's stage under the row of its own kind only (iOS 46bde0ad,
@@ -855,7 +1021,9 @@ private fun BuyStartSheet(onDismiss: () -> Unit) {
                                 DebitCardBuy.open(tracker, openSwap = swapToKaspa, openPage = { next = BuyNext.Kaspa(it) })
                             },
                         )
-                        ActionSheetRow(
+                        // only where a new order may be started (iOS 0c5a227d `offersKusdtCard`); DebitCardBuy.openKusdtOnly
+                        // opens only the followed one otherwise
+                        if (DebitCardBuy.offersKusdtCard) ActionSheetRow(
                             icon = com.kachat.app.ui.screens.tokens.rememberKusdtLogoPainter(),
                             title = stringResource(R.string.wallet_buy_kusdt_card),
                             subtitle = DebitCardBuy.kusdtOrderLine(followedBuy)
@@ -864,7 +1032,10 @@ private fun BuyStartSheet(onDismiss: () -> Unit) {
                         )
                     } else {
                         Text(
-                            stringResource(R.string.wallet_card_mainnet_only),
+                            // mainnet: nothing offered in this country (iOS 5d764661 `BuyKaspaSheet`)
+                            stringResource(
+                                if (com.kachat.app.util.KaspaNetwork.isTestnet) R.string.wallet_card_mainnet_only else R.string.appreview_buying_not_offered,
+                            ),
                             color = LocalAppColors.current.textSecondary,
                             fontSize = 15.sp,
                             textAlign = TextAlign.Center,

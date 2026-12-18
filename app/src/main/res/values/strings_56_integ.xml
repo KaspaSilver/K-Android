@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">Delete That Screenshot</string>
+    <string name="integ_c_screenshot_online">A screenshot of your 12 or 24 words can end up online. Delete it from your photos and write the words on paper instead.</string>
+    <string name="integ_c_hidden_recording">Hidden while screen is being recorded or mirrored</string>
+    <string name="integ_delete_has_vaults">This account has vaults. Kaspa in them isn\'t counted here: sign in to see it.</string>
+    <string name="integ_delete_not_counted">Not counted here: %s in Covenants.</string>
+    <string name="integ_send_not_from_chatting">You need to send this from an address that is not your Chatting Address.</string>
+</resources>

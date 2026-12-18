@@ -948,7 +948,7 @@ fun KachatSetupGuideScreen(onClose: () -> Unit) {
                     }
                 }
                 1 -> {
-                    header({ Icon(Icons.Default.Verified, null, tint = KaspaTeal, modifier = Modifier.size(48.dp)) }, R.string.kg_how_title, R.string.kg_how_body)
+                    header({ Icon(Icons.Default.Verified, null, tint = KaspaTeal, modifier = Modifier.size(48.dp)) }, R.string.kg_how_title, com.kachat.app.services.WalletOnly.word(R.string.kg_how_body))
                     bulletList(listOf(R.string.kg_how_commit, R.string.kg_how_period, R.string.kg_how_miners))
                 }
                 2 -> {

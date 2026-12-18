@@ -183,6 +183,8 @@ class GiftRequestChat @Inject constructor(
      */
     /** [quiet]: filed read, with no banner (the opener's own note: they just did it; iOS 7d3fc478, audit 2026-12-07-2 L2). */
     suspend fun postNote(id: String, address: String, text: String, icon: String, atMs: Long, accepted: Boolean, quiet: Boolean = false) {
+        // a wallet-only account has no chats (iOS 8004db51)
+        if (com.kachat.app.services.WalletOnly.isOn) return
         val account = load() ?: return
         val rowId = id.lowercase()
         synchronized(lock) {

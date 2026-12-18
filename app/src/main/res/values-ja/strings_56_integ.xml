@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">そのスクリーンショットを削除</string>
+    <string name="integ_c_screenshot_online">12語または24語のスクリーンショットは、ネット上に流出するおそれがあります。写真から削除して、代わりに紙に書き留めてください。</string>
+    <string name="integ_c_hidden_recording">画面収録中またはミラーリング中は非表示になります</string>
+    <string name="integ_delete_has_vaults">このアカウントには金庫があります。中のKaspaはここに含まれていません。確認するにはログインしてください。</string>
+    <string name="integ_delete_not_counted">ここに含まれていないもの：Covenantsの%s。</string>
+    <string name="integ_send_not_from_chatting">チャットアドレス以外のアドレスから送ってください。</string>
+</resources>

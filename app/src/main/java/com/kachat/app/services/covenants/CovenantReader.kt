@@ -30,6 +30,8 @@ object CovenantReader {
                 return if (isHome) ExplorerTxKind.GIFT_RETURNED else ExplorerTxKind.GIFT_OPENED
             }
             WaitingPeriod.kind(redeem, tag, payloadHex)?.let { return it }
+            // Inheritance Vaults (iOS 0c5a227d): a check-in, a claim, or ended early
+            Inheritance.move(redeem, tag)?.let { return it }
             // Gift Requests' pots (iOS b4ca4a7b): someone new asking, and the owner taking it out
             if (GiftRequestPot.fromRedeem(redeem) != null) {
                 when (GiftRequestPot.entry(tag)) {

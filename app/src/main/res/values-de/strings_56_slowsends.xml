@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Deine Zahlung wartet noch</string>
+    <string name="slow_send_tap_to_raise">Tippe, um ihre Gebühr zu erhöhen.</string>
+    <string name="slow_send_summary">%1$s an %2$s</string>
+    <string name="slow_send_went_through">Deine Zahlung ist durch</string>
+    <string name="slow_send_didnt_go_through">Deine Zahlung ging nicht durch</string>
+    <string name="slow_send_dropped_body">Sie hat zu lange gewartet, deshalb hat das Netzwerk sie verworfen. Das Kaspa ist noch auf deiner Adresse.</string>
+    <string name="slow_send_landed">Sie ist gerade durchgegangen, ihre Gebühr bleibt also, wie sie war.</string>
+    <string name="slow_send_too_low">Das Netzwerk braucht eine höhere Gebühr, um sie stattdessen zu nehmen.</string>
+    <string name="slow_send_depended_on">Etwas, das du danach gesendet hast, nutzt ihr Restgeld. Ihre Gebühr lässt sich deshalb nicht mehr erhöhen.</string>
+    <string name="slow_send_not_enough">Auf dieser Adresse ist nicht genug übrig, um die Gebühr so weit zu erhöhen.</string>
+    <string name="slow_send_gone">Diese Zahlung wartet nicht mehr.</string>
+    <string name="slow_send_pays_now">Sie zahlt jetzt %1$s. Wähle eine höhere Gebühr.</string>
+    <string name="slow_send_from_amount">Von dieser Zahlung blieb nichts übrig, deshalb geht die zusätzliche Gebühr vom Betrag ab.</string>
+    <string name="slow_send_busy">Das Netzwerk ist ausgelastet, deshalb wartet diese Zahlung noch auf einen Block.</string>
+    <string name="slow_send_could_take">Mit ihrer Gebühr kann das etwa %1$s dauern.</string>
+    <string name="slow_send_still_waiting">Wartet noch</string>
+    <string name="slow_send_raise_or_leave">Erhöhe ihre Gebühr, damit sie schneller ankommt, oder lass sie: Sie geht durch, sobald das Netzwerk ruhiger ist. Bezahlt wird nur einmal.</string>
+    <string name="slow_send_raise_the_fee">Gebühr erhöhen</string>
+    <string name="slow_send_leave_it">So lassen</string>
+    <string name="slow_send_row_subtitle">Diese Zahlung wartet noch. Mit einer höheren Gebühr geht es schneller.</string>
+</resources>

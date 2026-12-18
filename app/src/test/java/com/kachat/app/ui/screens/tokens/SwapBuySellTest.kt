@@ -18,11 +18,15 @@ class SwapBuySellTest {
 
     @Test
     fun `Buy offers crypto or debit card on mainnet, and on testnet the sheet that says buying is mainnet only`() {
-        assertEquals(BuyOpening.CHOOSER, buyOpening(isTestnet = false))
+        assertEquals(BuyOpening.CHOOSER, buyOpening(isTestnet = false, cardOffered = true, cryptoOffered = true))
         // never straight to ChangeNOW's coin list off mainnet (iOS 1c54aa68, audit 2026-12-10-5 M2)
-        assertEquals(BuyOpening.CHOOSER, buyOpening(isTestnet = true))
-        assertTrue(DebitCardBuyOffer.isOffered(isTestnet = false))
-        assertFalse(DebitCardBuyOffer.isOffered(isTestnet = true))
+        assertEquals(BuyOpening.CHOOSER, buyOpening(isTestnet = true, cardOffered = false, cryptoOffered = true))
+        // no card here: crypto at once; nothing to pay with here: the sheet, which says why (iOS 5d764661)
+        assertEquals(BuyOpening.CRYPTO, buyOpening(isTestnet = false, cardOffered = false, cryptoOffered = true))
+        assertEquals(BuyOpening.CHOOSER, buyOpening(isTestnet = false, cardOffered = false, cryptoOffered = false))
+        assertTrue(DebitCardBuyOffer.isOffered(isTestnet = false, cardBuyAllowed = true))
+        assertFalse(DebitCardBuyOffer.isOffered(isTestnet = false, cardBuyAllowed = false))
+        assertFalse(DebitCardBuyOffer.isOffered(isTestnet = true, cardBuyAllowed = true))
     }
 
     @Test

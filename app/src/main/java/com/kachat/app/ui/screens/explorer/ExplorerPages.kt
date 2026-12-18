@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -39,6 +40,8 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Numbers
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.NorthEast
@@ -89,6 +92,7 @@ import com.kachat.app.services.explorer.ExplorerBlock
 import com.kachat.app.services.explorer.ExplorerFailure
 import com.kachat.app.services.explorer.ExplorerIO
 import com.kachat.app.services.explorer.ExplorerRoute
+import com.kachat.app.services.explorer.ExplorerTopAddresses
 import com.kachat.app.services.explorer.ExplorerTransaction
 import com.kachat.app.services.explorer.ExplorerTxKind
 import com.kachat.app.services.tokens.WalletToken
@@ -137,6 +141,51 @@ internal fun ExplorerPage(
             load = { viewModel.api.address(route.address) },
         ) { info: ExplorerAddress -> ExplorerAddressView(viewModel, info, onBack, open) }
         is ExplorerRoute.Chart -> ExplorerChartScreen(viewModel, route.metric, onBack)
+        ExplorerRoute.TopAddresses -> ExplorerLoader(
+            viewModel, cacheKey, stringResource(R.string.ex56_top_addresses), onBack, share = null,
+            load = { viewModel.api.topAddresses() },
+        ) { list: ExplorerTopAddresses -> ExplorerTopAddressesView(list, onBack, open) }
+    }
+}
+
+/** The 1,000 addresses holding the most Kaspa, from kaspa.stream's ranking (iOS 47463893 `ExplorerTopAddressesView`,
+ *  owner 2026-12-14). A tap opens the address. */
+@Composable
+private fun ExplorerTopAddressesView(list: ExplorerTopAddresses, onBack: () -> Unit, open: (ExplorerRoute) -> Unit) {
+    ExplorerPageScaffold(stringResource(R.string.ex56_top_addresses), onBack, share = null) {
+        explorerCardRows("top", list.rows, dividerStart = 62.dp) { row ->
+            val colors = LocalAppColors.current
+            Row(
+                Modifier.fillMaxWidth().explorerRow { open(ExplorerRoute.Address(row.address)) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    "${row.rank}", color = colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular,
+                    maxLines = 1, modifier = Modifier.widthIn(min = 36.dp),
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ExplorerMonoText(row.address, middle = true, color = colors.textPrimary)
+                    Text(
+                        "${ExplorerFormat.grouped(row.kas)} KAS", color = colors.textPrimary, fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold, style = Tabular, maxLines = 1,
+                    )
+                }
+                ExplorerChevron()
+            }
+        }
+        list.updated?.let { updated ->
+            item(key = "top-footer") {
+                // verbatim on iOS too: kaspa.stream's name and the time, in the phone's own date format
+                val stamp = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                    .format(java.util.Date(updated))
+                Text(
+                    "Ranked by kaspa.stream, $stamp.",
+                    color = LocalAppColors.current.textSecondary, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = SECTION_GAP),
+                )
+            }
+        }
     }
 }
 
@@ -353,6 +402,9 @@ private fun rememberExplorerPrice(viewModel: ExplorerViewModel): Double? {
 private fun ExplorerTransactionView(viewModel: ExplorerViewModel, tx: ExplorerTransaction, onBack: () -> Unit, open: (ExplorerRoute) -> Unit) {
     val own by viewModel.ownAddress.collectAsState()
     var showPayload by rememberSaveable { mutableStateOf(false) }
+    /** The payload shown as text, when it reads as text (iOS 47463893, owner 2026-12-14). */
+    var payloadDecoded by rememberSaveable { mutableStateOf(false) }
+    val decodedPayload = remember(tx.payloadHex) { ExplorerFormat.payloadText(tx.payloadHex) }
     val clipboard = LocalClipboardManager.current
     val haptic = rememberHaptics()
     val copied = stringResource(R.string.ab_copied)
@@ -462,21 +514,48 @@ private fun ExplorerTransactionView(viewModel: ExplorerViewModel, tx: ExplorerTr
                             )
                         }
                         AnimatedVisibility(showPayload) {
+                            val showsText = payloadDecoded && decodedPayload != null
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 SelectionContainer {
-                                    Text(tx.payloadHex, color = colors.textSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                    Text(
+                                        if (showsText) decodedPayload.orEmpty() else tx.payloadHex,
+                                        color = if (showsText) colors.textPrimary else colors.textSecondary,
+                                        fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                                    )
                                 }
-                                Row(
-                                    Modifier.clickable {
-                                        clipboard.setText(AnnotatedString(tx.payloadHex))
-                                        haptic(IosHaptic.SUCCESS)
-                                        IosToasts.show(copied)
-                                    },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(15.dp))
-                                    Text(stringResource(R.string.ex_copy_payload), color = KaspaTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        Modifier.clickable {
+                                            clipboard.setText(AnnotatedString(if (showsText) decodedPayload.orEmpty() else tx.payloadHex))
+                                            haptic(IosHaptic.SUCCESS)
+                                            IosToasts.show(copied)
+                                        },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(15.dp))
+                                        Text(
+                                            stringResource(if (showsText) R.string.ex56_copy_text else R.string.ex_copy_payload),
+                                            color = KaspaTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    // the bytes as text, when they are text (a K message is sealed: only its prefix reads)
+                                    if (decodedPayload != null) {
+                                        Row(
+                                            Modifier.clickable { payloadDecoded = !payloadDecoded },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                if (payloadDecoded) Icons.Filled.Numbers else Icons.AutoMirrored.Filled.Notes,
+                                                contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(15.dp),
+                                            )
+                                            Text(
+                                                stringResource(if (payloadDecoded) R.string.ex56_show_hex else R.string.ex56_decode),
+                                                color = KaspaTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -895,7 +974,7 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
             }
             when {
                 info.username != null -> Text("@${info.username}", color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                isYou -> Text(stringResource(R.string.ex_your_chatting_address), color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                isYou -> Text(com.kachat.app.services.accountString(R.string.ex_your_chatting_address), color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             // two even lines, never hyphenated
             SelectionContainer {

@@ -185,7 +185,8 @@ class Receive4ae5Test {
     fun `one price fetch at a time, none beside a waiting retry`() {
         assertTrue(KasPriceRefresh.mayStart(fetching = false, retryPending = false))
         assertFalse(KasPriceRefresh.mayStart(fetching = true, retryPending = false))
-        assertFalse(KasPriceRefresh.mayStart(fetching = false, retryPending = true))
+        // a retry asleep no longer holds a fetch up (iOS 47463893, audit 2026-12-16 N9)
+        assertTrue(KasPriceRefresh.mayStart(fetching = false, retryPending = true))
         assertTrue(KasPriceRefresh.isNewer(2_000L, 1_000L))
         assertFalse(KasPriceRefresh.isNewer(1_000L, 1_000L))
     }

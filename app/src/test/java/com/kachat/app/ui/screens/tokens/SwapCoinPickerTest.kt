@@ -9,7 +9,8 @@ import org.junit.Test
  *  folded by network, then the rest. */
 class SwapCoinPickerTest {
 
-    private val coins = SwapCoinChoices.everyCoin(includingKaspa = false)
+    // every provider offered (none is since iOS 62f2b6ae: ExchangeAvailability)
+    private val coins = SwapCoinChoices.everyCoin(includingKaspa = false, pool = true, changeNow = true)
 
     @Test
     fun `every coin, kUSDT first, then USD Coin's and Tether's networks, then the rest`() {
@@ -21,7 +22,7 @@ class SwapCoinPickerTest {
         assertEquals(usdt, coins.subList(1 + usdc.size, 1 + usdc.size + usdt.size))
         assertEquals(SwapCoin.BTC, coins[1 + usdc.size + usdt.size])
         assertEquals(1 + SwapCoin.CURATED.size, coins.size)
-        assertEquals(SwapCoin.KAS, SwapCoinChoices.everyCoin(includingKaspa = true).first())
+        assertEquals(SwapCoin.KAS, SwapCoinChoices.everyCoin(includingKaspa = true, pool = true, changeNow = true).first())
     }
 
     @Test

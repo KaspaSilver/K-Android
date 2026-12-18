@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">Удалите этот скриншот</string>
+    <string name="integ_c_screenshot_online">Скриншот ваших 12 или 24 слов может попасть в интернет. Удалите его из фото и запишите слова на бумаге.</string>
+    <string name="integ_c_hidden_recording">Скрыто, пока идёт запись или трансляция экрана</string>
+    <string name="integ_delete_has_vaults">У этого аккаунта есть хранилища. Kaspa в них здесь не учтены: войдите, чтобы их увидеть.</string>
+    <string name="integ_delete_not_counted">Здесь не учтено: %s в Covenants.</string>
+    <string name="integ_send_not_from_chatting">Отправьте это с адреса, который не является вашим адресом для чата.</string>
+</resources>

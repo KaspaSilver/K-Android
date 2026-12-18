@@ -38,6 +38,15 @@ data class ChessTournamentMessage(
     val p: Long? = null,
 )
 
+/**
+ * Online chess (1v1 and tournaments) is off for now (iOS 47463893 `ChessOnline`, owner 2026-12-17: people only play the
+ * bots). Everything behind it is kept: turn this on and Play's choices, its leaderboards and the arena come back as they
+ * were. A 1:1 chat's Play Chess is unchanged.
+ */
+object ChessOnline {
+    const val isOn = false
+}
+
 object ChessTournamentCodec {
     const val ARENA_CHANNEL = "chess-arena"
     const val PLAYER_COUNT = 8

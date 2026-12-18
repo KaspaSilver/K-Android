@@ -194,6 +194,9 @@ class PushRegistrationManager @Inject constructor(
         val kaPostsOn: Boolean = true,
         /** The gift and invite links waiting to be opened (iOS d866f750 `GiftLinkWatch.changed`). */
         val giftAddresses: List<String> = emptyList(),
+        /** The account is wallet only (iOS 5.6): no chats, groups, rooms, pots or primary address; its Main Address
+         *  among the Received KAS ones. Made one or back, it re-registers. */
+        val walletOnly: Boolean = false,
     )
 
     /** The switches the push service filters on, in the request's order: KaPost's likes,
@@ -242,6 +245,8 @@ class PushRegistrationManager @Inject constructor(
         .combine(com.kachat.app.ui.KaPostsFeature.enabled) { inputs, on -> inputs.copy(kaPostsOn = on) }
         // A gift or invite given, opened or back updates `gift_addresses` (iOS d866f750).
         .combine(com.kachat.app.services.covenants.GiftLinkWatch.pushed) { inputs, gifts -> inputs.copy(giftAddresses = gifts) }
+        // A wallet-only account made one or back re-registers at once (iOS 5.6 `WalletOnly.set`).
+        .combine(WalletOnly.on) { inputs, walletOnly -> inputs.copy(walletOnly = walletOnly) }
 
     init {
         // The background gate's "could anything be shown?" half (audit 2026-11-25 N7): signed in
@@ -655,7 +660,10 @@ class PushRegistrationManager @Inject constructor(
         // Own address included alongside active contacts, matching iOS's collectWatchedAddresses
         // — the server routes by SENDER (find_devices_watching), so without it a handshake from a
         // not-yet-known sender could never be pushed.
-        val activeContacts = chatRepository.getContacts().first()
+        // A wallet-only account registers no chats, no groups and no primary address: strangers' messages are pushed
+        // to it (iOS 8004db51 `collectWatchedAddresses` / `collectPrimaryAddress` / `groupIdsToSend`).
+        val walletOnly = WalletOnly.isOn
+        val activeContacts = if (walletOnly) emptyList() else chatRepository.getContacts().first()
             .filter { it.conversationStatus == "active" }
         // At most what the service takes, the most recent chats first: past it, it refuses the whole
         // registration and nothing is pushed at all (iOS 345a03c3, audit 2026-12-03 M14).
@@ -665,7 +673,7 @@ class PushRegistrationManager @Inject constructor(
             val latest = chatRepository.latestMessageTimes(walletAddress)
             mostRecentFirst(activeContacts, { latest[it.id] ?: 0L }, { it.id })
         }
-        val watchedAddresses = cappedWatchedAddresses(walletAddress, contactsByLatest.map { it.id })
+        val watchedAddresses = if (walletOnly) emptyList() else cappedWatchedAddresses(walletAddress, contactsByLatest.map { it.id })
         val watchedSet = watchedAddresses.toSet()
         // The aliases INCOMING messages from these contacts carry (same aliases the message sync
         // fetches with). Registering them narrows the server's alias filter to OUR conversations,
@@ -675,7 +683,7 @@ class PushRegistrationManager @Inject constructor(
         )
         // Blinded group ids to be pushed for (per group, per other non-muted member) — iOS parity.
         // Non-empty flips the registration to the TransitionalGroups auth shape.
-        val watchedGroupIds = collectWatchedGroupIds(walletAddress)
+        val watchedGroupIds = if (walletOnly) emptyList() else collectWatchedGroupIds(walletAddress)
         // Public Chats and KaPost (iOS 148a5331): the rooms whose bell is on with who is hidden in
         // them, and this account's KaPost key, switches and watched authors.
         val features = collectFeatureFields(privateKey, walletAddress)
@@ -683,7 +691,7 @@ class PushRegistrationManager @Inject constructor(
         // Skip the network round-trip entirely when the server-accepted snapshot is unchanged —
         // this is what collapses the startup trigger + init-observer + foreground triggers into
         // one actual registration.
-        val fingerprint = registrationFingerprint(token, walletAddress, watchedAddresses, aliases, watchedGroupIds, features)
+        val fingerprint = registrationFingerprint(token, walletAddress + if (walletOnly) "|wallet-only" else "", watchedAddresses, aliases, watchedGroupIds, features)
         if (!force && fingerprint == lastRegisteredFingerprint) return@withLock
         // The same registration an earlier process sent, under a day ago with this build: a cold
         // start (a push or a periodic job waking K included) no longer sends it again (N3).
@@ -755,7 +763,7 @@ class PushRegistrationManager @Inject constructor(
                 watchedAddresses = watchedAddresses,
                 aliases = aliases,
                 watchedGroupIds = watchedGroupIds,
-                primaryAddress = walletAddress,
+                primaryAddress = if (WalletOnly.isOn) "" else walletAddress,
             )
             api.register(
                 PushRegistrationRequest(
@@ -765,7 +773,8 @@ class PushRegistrationManager @Inject constructor(
                     // Non-null (even empty) would force TransitionalGroups; send null when there
                     // are no groups so DM-only devices stay on the simpler LegacyV1 shape.
                     watchedGroupIds = watchedGroupIds.ifEmpty { null },
-                    primaryAddress = walletAddress,
+                    // none for a wallet-only account (iOS 8004db51 `collectPrimaryAddress`)
+                    primaryAddress = walletAddress.takeUnless { WalletOnly.isOn },
                     aliases = aliases,
                     // Public Chats and KaPosts (back since iOS 148a5331): the rooms whose bell is
                     // on, and this account's KaPosts key with its per-kind switches, as KaPost
@@ -795,6 +804,8 @@ class PushRegistrationManager @Inject constructor(
                     giftAddresses = features.giftAddresses,
                     // this account's gift request pot: a `gift_request` push for each request (iOS b4ca4a7b)
                     giftRequestPots = features.giftRequestPots,
+                    // this account's vault addresses: a `vault_spent` push when one is spent (iOS 8004db51)
+                    vaultAddresses = features.vaultAddresses,
                     auth = auth,
                 )
             )
@@ -898,6 +909,8 @@ class PushRegistrationManager @Inject constructor(
             features.giftAddresses.joinToString("+"),
             // the gift request pot (iOS b4ca4a7b)
             features.giftRequestPots.joinToString("+"),
+            // the vault addresses (iOS 8004db51 `buildWatchedSignature`'s vaults)
+            features.vaultAddresses.joinToString("+"),
         ).joinToString("\n")
     )
 
@@ -916,6 +929,8 @@ class PushRegistrationManager @Inject constructor(
         val giftAddresses: List<String> = emptyList(),
         /** This account's gift request pot, once it has held Kaspa (iOS b4ca4a7b `collectGiftRequestPots`). */
         val giftRequestPots: List<String> = emptyList(),
+        /** This account's vault addresses a withdrawal would be spent from (iOS 8004db51 `collectVaultAddresses`). */
+        val vaultAddresses: List<String> = emptyList(),
     )
 
     /**
@@ -928,7 +943,8 @@ class PushRegistrationManager @Inject constructor(
      */
     private suspend fun collectFeatureFields(privateKey: ByteArray, walletAddress: String): FeatureFields {
         val repository = broadcastRepository.get()
-        val rooms = repository.getNotifyEnabledChannelNames().first()
+        // no rooms on a wallet-only account (iOS 8004db51: PublicChatService is given no wallet)
+        val rooms = if (WalletOnly.isOn) emptyList() else repository.getNotifyEnabledChannelNames().first()
             .filter {
                 it !in com.kachat.app.models.FeaturedBroadcastChannels.SERVICE_CHANNELS &&
                     com.kachat.app.models.FeaturedBroadcastChannels.isIndexerTracked(it)
@@ -953,8 +969,11 @@ class PushRegistrationManager @Inject constructor(
         // every Chatting Address's gifts and invites of this account's (audit 2026-12-05 M2)
         val gifts = runCatching { giftLinkWatch.get().pushAddresses() }.getOrDefault(emptyList())
         // this account's gift request pot, once it has held Kaspa (iOS b4ca4a7b `collectGiftRequestPots`)
-        val pots = runCatching { listOfNotNull(giftRequestManager.get().registeredPot()) }.getOrDefault(emptyList())
-        return FeatureFields(rooms, hiddenSenders, pubkey, kinds, watchAuthors, blocked, watchOnly, gifts, pots)
+        val pots = if (WalletOnly.isOn) emptyList()
+            else runCatching { listOfNotNull(giftRequestManager.get().registeredPot()) }.getOrDefault(emptyList())
+        // the vault addresses a withdrawal would be spent from (iOS 8004db51 `collectVaultAddresses`)
+        val vaults = PushVaultHooks.currentAddresses()
+        return FeatureFields(rooms, hiddenSenders, pubkey, kinds, watchAuthors, blocked, watchOnly, gifts, pots, vaults)
     }
 
     /**

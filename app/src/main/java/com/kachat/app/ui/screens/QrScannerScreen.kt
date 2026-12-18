@@ -455,3 +455,46 @@ private fun CameraScannerBody(
         }
     }
 }
+
+/**
+ * Scans a seed's code from KasSigner (Tools > Import / Export > Export > Seed Backup > QR Export; iOS 5.6
+ * `SeedQRScannerView`, owner 2026-12-15): a Standard SeedQR, a CompactSeedQR or a Plain Text QR
+ * ([com.kachat.app.util.SeedQR]). Hands back the words and closes; anything else is refused over the camera, which
+ * goes on looking. What was read is never shown. [wordList]: BIP39 English, for the timed vault's Recovery Phrase too.
+ */
+@Composable
+fun SeedQrScannerScreen(wordList: List<String>, onWords: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    val latestWords by androidx.compose.runtime.rememberUpdatedState(onWords)
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val done = remember { AtomicBoolean(false) }
+    var refused by remember { mutableStateOf(false) }
+    val notASeed = stringResource(R.string.wo56_seedqr_not_a_seed)
+    CameraScannerSheet(
+        title = stringResource(R.string.wo56_scan_seedqr),
+        deniedMessage = stringResource(R.string.qr_enable_camera_access),
+        onDismiss = onDismiss,
+        onResult = { result, close ->
+            if (done.get()) return@CameraScannerSheet
+            val words = com.kachat.app.util.SeedQR.words(result.text, seedQrBytePayload(result), wordList)
+            if (words == null) {
+                refused = true
+                return@CameraScannerSheet
+            }
+            if (!done.compareAndSet(false, true)) return@CameraScannerSheet
+            haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+            latestWords(words)
+            close()
+        },
+    ) {
+        ScannerPlate(stringResource(R.string.wo56_seedqr_point), if (refused) notASeed else null)
+    }
+}
+
+/** A code's byte-mode payload, when it has one (a CompactSeedQR's 16 or 32 bytes); a Standard SeedQR is numeric mode
+ *  and has none. Only ZXing's byte segments: the encoded codewords ([Result.getRawBytes]) are not the payload. */
+private fun seedQrBytePayload(result: Result): ByteArray? {
+    @Suppress("UNCHECKED_CAST")
+    val segments = result.resultMetadata?.get(com.google.zxing.ResultMetadataType.BYTE_SEGMENTS) as? List<ByteArray>
+    if (segments.isNullOrEmpty()) return null
+    return segments.reduce { acc, segment -> acc + segment }
+}

@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -295,6 +297,13 @@ class ExplorerApi @Inject constructor(
     fun cachedName(address: String): String? =
         runCatching { registry.cachedIdentity(address) }.getOrNull()?.label?.let { KachatNameLabel.display(it) }
 
+    // MARK: Top addresses (iOS 47463893, owner 2026-12-14)
+
+    /** kaspa.stream's ranking of the addresses holding the most Kaspa (`/addresses/top`: 10,000, amounts in whole KAS),
+     *  its first 1,000. Only well-formed rows on this network. */
+    suspend fun topAddresses(): ExplorerTopAddresses =
+        ExplorerParsing.topAddresses(get("/addresses/top")) { KaspaAddress.isValidOnActiveNetwork(it) }
+
     // MARK: History for the charts
 
     /** The network's hashrate over [period], oldest first, in H/s. */
@@ -327,8 +336,24 @@ class ExplorerApi @Inject constructor(
         return ExplorerParsing.downsample(points, 240)
     }
 
-    /** KAS's price over [period], from the price feed Portfolio uses (CoinGecko, then Gate.io). */
-    suspend fun priceHistory(period: ExplorerKPeriod): List<ExplorerChartPoint> {
+    /**
+     * KAS's price over [period], from the price feed Portfolio uses (CoinGecko, then Gate.io). The price history behind
+     * the Market Cap chart, kept 5 minutes and asked once at a time (iOS 47463893, owner 2026-12-14: Market Cap took a
+     * while to open; CoinGecko's keyless tier throttles K's other price asks, and a throttled one waits before Gate.io).
+     * The Explorer home warms the chart's first period ([warmMarketCap]).
+     */
+    suspend fun priceHistory(period: ExplorerKPeriod): List<ExplorerChartPoint> =
+        priceHistoryCache.points(period) { fetchPriceHistory(period) }
+
+    private val priceHistoryCache = ExplorerPriceHistoryCache()
+    private val warmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /** The Market Cap chart's first period (30 days), fetched ahead while the Explorer home shows. */
+    fun warmMarketCap() {
+        warmScope.launch { runCatchingNonCancel { priceHistory(ExplorerKPeriod.MONTH) } }
+    }
+
+    private suspend fun fetchPriceHistory(period: ExplorerKPeriod): List<ExplorerChartPoint> {
         val days = when (period) {
             ExplorerKPeriod.DAY -> 1
             ExplorerKPeriod.WEEK -> 7
@@ -392,6 +417,33 @@ object ExplorerParsing {
             out[i] = ((hi shl 4) or lo).toByte()
         }
         return out
+    }
+
+    /**
+     * kaspa.stream's `/addresses/top` answer (a list whose first entry holds `ranking`: rank, address, amount in whole
+     * KAS, and `timestamp`) as its first 1,000 well-formed rows, ranked from 1 (iOS 47463893 `ExplorerAPI.topAddresses`).
+     * [isValid] keeps this network's addresses. A timestamp past 100,000,000,000 is in milliseconds.
+     */
+    fun topAddresses(answer: JsonElement, isValid: (String) -> Boolean): ExplorerTopAddresses {
+        val first = (answer as? JsonArray)?.firstOrNull() as? JsonObject ?: throw ExplorerFailure.BadAnswer()
+        val ranking = first.get("ranking") as? JsonArray ?: throw ExplorerFailure.BadAnswer()
+        class Entry(val rank: Int, val address: String, val amount: Double)
+        val entries = ranking.mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            val rank = long(o.get("rank"))?.toInt() ?: return@mapNotNull null
+            val address = string(o.get("address")) ?: return@mapNotNull null
+            val amount = double(o.get("amount")) ?: return@mapNotNull null
+            Entry(rank, address, amount)
+        }
+        val seen = HashSet<String>()
+        val rows = entries
+            .sortedBy { it.rank }
+            .filter { isValid(it.address) && it.amount.isFinite() && it.amount >= 0 && seen.add(it.address) }
+            .take(1000)
+            .mapIndexed { index, e -> ExplorerTopAddresses.Row(index + 1, e.address, minOf(e.amount, 30_000_000_000.0).toLong()) }
+        if (rows.isEmpty()) throw ExplorerFailure.BadAnswer()
+        val updated = double(first.get("timestamp"))?.let { ts -> (if (ts > 100_000_000_000.0) ts else ts * 1000).toLong() }
+        return ExplorerTopAddresses(rows, updated)
     }
 
     fun isHexId(text: String): Boolean = text.length == 64 && text.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
@@ -729,3 +781,27 @@ object ExplorerParsing {
     fun addressIn(text: String): String? =
         Regex("kaspa(test)?:[a-z0-9]{50,70}").find(text.lowercase())?.value
 }
+
+/** [ExplorerApi.priceHistory]'s answers by period: 5 minutes, one fetch at a time; an empty answer isn't kept (iOS
+ *  47463893 `ExplorerPriceHistoryCache`). */
+internal class ExplorerPriceHistoryCache(private val clock: () -> Long = System::currentTimeMillis) {
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    private val kept = HashMap<ExplorerKPeriod, Pair<Long, List<ExplorerChartPoint>>>()
+    private val running = HashMap<ExplorerKPeriod, kotlinx.coroutines.Deferred<List<ExplorerChartPoint>>>()
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    suspend fun points(period: ExplorerKPeriod, fetch: suspend () -> List<ExplorerChartPoint>): List<ExplorerChartPoint> {
+        val task = mutex.withLock {
+            kept[period]?.let { (at, points) -> if (clock() - at < 300_000L) return points }
+            running[period] ?: scope.async { fetch() }.also { running[period] = it }
+        }
+        val points = try {
+            task.await()
+        } finally {
+            mutex.withLock { if (running[period] === task) running.remove(period) }
+        }
+        if (points.isNotEmpty()) mutex.withLock { kept[period] = clock() to points }
+        return points
+    }
+}
+

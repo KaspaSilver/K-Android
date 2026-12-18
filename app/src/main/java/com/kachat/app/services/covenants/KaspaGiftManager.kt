@@ -396,6 +396,17 @@ class KaspaGiftManager @Inject constructor(
         lookSoon(draft.owner)
     }
 
+    /** Its fee was raised while it waited ([com.kachat.app.services.SlowSends], iOS 47463893 `sendReplaced`): the gift names
+     *  the try that counts, and what it puts on the gift ([sompi]) when the raised fee came out of the amount. */
+    fun sendReplaced(owner: String, old: String, new: String, sompi: Long? = null) {
+        ifStill(owner) {
+            val item = _given.value.firstOrNull { it.txId == old.lowercase() } ?: return@ifStill Unit
+            update(item.address) { given ->
+                given.copy(txId = new.lowercase(), amountSompi = sompi?.takeIf { it > 0 } ?: given.amountSompi)
+            }
+        }
+    }
+
     /** A send whose answer was lost: its address says whether it went. */
     fun didLose(draft: KaspaGiftDraft) {
         ifStill(draft.owner) { update(draft.address) { it.copy(isUnsure = true) } } ?: return

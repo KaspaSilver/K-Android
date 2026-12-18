@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">Tindakan Postingan</string>
+    <string name="posts56_already_gone_out_cancel">Postingan ini sudah terkirim, jadi tidak bisa dibatalkan.</string>
+    <string name="posts56_err_earlier_payment_waiting">Pembayaran sebelumnya dari alamat ini masih menunggu jaringan, jadi belum bisa membayar lagi. Coba lagi nanti atau bayar dari alamat lain.</string>
+    <string name="names56_price_low_to_high">Harga: Terendah ke Tertinggi</string>
+    <string name="names56_price_high_to_low">Harga: Tertinggi ke Terendah</string>
+    <string name="names56_changes_the_order">Mengubah urutan</string>
+    <string name="names56_buy_name_expired">Nama ini sudah kedaluwarsa, jadi tidak bisa dibeli.</string>
+    <string name="ex56_kind_waiting_back">Kembalikan ke Brankas</string>
+    <string name="ex56_history_timed_vault">Brankas Berwaktu</string>
+</resources>

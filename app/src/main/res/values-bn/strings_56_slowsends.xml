@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">আপনার পেমেন্ট এখনও অপেক্ষায় আছে</string>
+    <string name="slow_send_tap_to_raise">ফি বাড়াতে ট্যাপ করুন।</string>
+    <string name="slow_send_summary">%1$s → %2$s</string>
+    <string name="slow_send_went_through">আপনার পেমেন্ট সম্পন্ন হয়েছে</string>
+    <string name="slow_send_didnt_go_through">আপনার পেমেন্ট সম্পন্ন হয়নি</string>
+    <string name="slow_send_dropped_body">এটি অনেকক্ষণ অপেক্ষা করেছে, তাই নেটওয়ার্ক এটি বাদ দিয়েছে। Kaspa এখনও আপনার ঠিকানায় আছে।</string>
+    <string name="slow_send_landed">এটি এইমাত্র সম্পন্ন হয়েছে, তাই ফি আগের মতোই থাকছে।</string>
+    <string name="slow_send_too_low">এটির বদলে নিতে নেটওয়ার্কের আরও বেশি ফি দরকার।</string>
+    <string name="slow_send_depended_on">এর পরে আপনি যা পাঠিয়েছেন তা এর অবশিষ্ট অংশ ব্যবহার করছে, তাই ফি আর বাড়ানো যাবে না।</string>
+    <string name="slow_send_not_enough">এই ঠিকানায় ফি এতটা বাড়ানোর মতো যথেষ্ট নেই।</string>
+    <string name="slow_send_gone">এই পেমেন্ট আর অপেক্ষায় নেই।</string>
+    <string name="slow_send_pays_now">এখন এটি %1$s দিচ্ছে। আরও বেশি ফি বেছে নিন।</string>
+    <string name="slow_send_from_amount">এই পেমেন্ট থেকে কিছু অবশিষ্ট নেই, তাই অতিরিক্ত ফি পরিমাণ থেকে কাটা হবে।</string>
+    <string name="slow_send_busy">নেটওয়ার্ক ব্যস্ত, তাই এই পেমেন্ট এখনও ব্লকে যাওয়ার অপেক্ষায় আছে।</string>
+    <string name="slow_send_could_take">এই ফিতে প্রায় %1$s লাগতে পারে।</string>
+    <string name="slow_send_still_waiting">এখনও অপেক্ষায়</string>
+    <string name="slow_send_raise_or_leave">দ্রুত পাঠাতে ফি বাড়ান, অথবা এভাবেই রাখুন, নেটওয়ার্ক ফাঁকা হলে এটি সম্পন্ন হবে। এটি শুধু একবারই পরিশোধ হতে পারে।</string>
+    <string name="slow_send_raise_the_fee">ফি বাড়ান</string>
+    <string name="slow_send_leave_it">এভাবেই রাখুন</string>
+    <string name="slow_send_row_subtitle">এই পেমেন্ট এখনও অপেক্ষায় আছে। বেশি ফি দিলে দ্রুত যাবে।</string>
+</resources>

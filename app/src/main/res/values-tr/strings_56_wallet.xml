@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">Sohbet adresi kopyalandı %1$s</string>
+    <string name="w56_testnet_kaspa_received">Testnet Kaspa\'sı alındı.</string>
+    <string name="w56_receive_kaspa_sub">Sohbet Adresin ya da yeni, kuantuma dayanıklı bir adres.</string>
+    <string name="w56_where_kaspa_land">Kaspa\'nız nereye gelsin?</string>
+    <string name="w56_chatting_same_every_time">Sohbet ettiğin adres. Her seferinde aynıdır.</string>
+    <string name="w56_fresh_quantum_resistant">Yeni Kuantuma Dayanıklı Adres</string>
+    <string name="w56_new_each_time">Her seferinde yeni bir adres, yalnızca Kaspa için.</string>
+    <string name="w56_exact_amount">Belirli Tutar</string>
+    <string name="w56_any_amount">Herhangi Bir Tutar</string>
+    <string name="w56_whoever_pays_picks">Ödeyen kişi tutarı seçer.</string>
+    <string name="w56_fresh_address">Yeni Adres</string>
+    <string name="w56_your_other_addresses">Diğer Adreslerin</string>
+    <string name="w56_pick_several_note">Kaspa\'nın çıkabileceği her adresi seç. Aynı anda birkaçından göndermek, zincirde aynı kişiye ait olduklarını gösterir.</string>
+    <string name="w56_some_unchecked">Bazı adresler kontrol edilemedi, bu yüzden Kaspa bulunan bir adres burada eksik olabilir.</string>
+    <string name="w56_none_hold_kaspa">Adreslerinin hiçbirinde Kaspa yok.</string>
+    <string name="w56_picked_count">%1$d seçildi</string>
+    <string name="w56_more_than_picked_hold">Bu, seçtiğin adreslerdeki tutardan fazla.</string>
+    <string name="w56_picked_not_enough_fee">Seçtiğin adreslerde bu tutar ve ağ ücreti için yeterli Kaspa yok.</string>
+    <string name="w56_one_tx_carries">Bir işlem %1$d coin taşıyabilir, bu daha fazlasını gerektiriyor. Daha küçük bir tutar gönder, sonra kalanını gönder.</string>
+    <string name="w56_max_one_tx">En fazla, bir işlemin taşıyabileceği kadardır: %1$d coin. Kalanı için tekrar gönder.</string>
+    <string name="w56_other_moves_fresh">%2$s üzerindeki diğer %1$s, yeni bir kuantuma karşı korumalı adresine taşınır, çünkü bu gönderim anahtarını zincire koyar.</string>
+    <string name="w56_idle_picked">Seçtiğin ama bu tutarın gerektirmediği adresler: %1$d. Onlardan hiçbir şey çıkmaz.</string>
+    <string name="w56_n_addresses">%1$d adres</string>
+    <string name="w56_hide_empty_used">Boş Kullanılmış Adresleri Gizle</string>
+    <string name="w56_hide_empty_used_hint">Üzerinde hiçbir şey olmayan her kullanılmış adresi bu listeden kaldırır.</string>
+    <string name="w56_address_visibility_hint">Bu listede hangi adreslerin görüneceğini seç.</string>
+    <string name="w56_still_checking_used">Hangi adreslerin kullanıldığı hâlâ denetleniyor. Birazdan tekrar dene.</string>
+    <string name="w56_no_empty_used">Gizlenecek boş kullanılmış adres yok.</string>
+    <string name="w56_addresses_hidden">Gizlenen adres: %1$d.</string>
+    <string name="w56_some_still_checked">Bazıları hâlâ denetleniyor.</string>
+    <string name="w56_portfolio_actions">Portföy İşlemleri</string>
+</resources>

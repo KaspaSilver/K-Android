@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Pembayaranmu masih menunggu</string>
+    <string name="slow_send_tap_to_raise">Ketuk untuk menaikkan biayanya.</string>
+    <string name="slow_send_summary">%1$s ke %2$s</string>
+    <string name="slow_send_went_through">Pembayaranmu berhasil</string>
+    <string name="slow_send_didnt_go_through">Pembayaranmu tidak berhasil</string>
+    <string name="slow_send_dropped_body">Terlalu lama menunggu, jadi jaringan membatalkannya. Kaspa masih ada di alamatmu.</string>
+    <string name="slow_send_landed">Pembayaran baru saja berhasil, jadi biayanya tetap seperti semula.</string>
+    <string name="slow_send_too_low">Jaringan memerlukan biaya lebih tinggi untuk menerimanya sebagai pengganti.</string>
+    <string name="slow_send_depended_on">Sesuatu yang kamu kirim setelahnya memakai sisa dari pembayaran ini, jadi biayanya tidak bisa dinaikkan lagi.</string>
+    <string name="slow_send_not_enough">Sisa di alamat ini tidak cukup untuk menaikkan biaya sebesar itu.</string>
+    <string name="slow_send_gone">Pembayaran ini tidak lagi menunggu.</string>
+    <string name="slow_send_pays_now">Sekarang membayar %1$s. Pilih biaya yang lebih tinggi.</string>
+    <string name="slow_send_from_amount">Tidak ada sisa dari pembayaran ini, jadi biaya tambahannya diambil dari jumlahnya.</string>
+    <string name="slow_send_busy">Jaringan sedang sibuk, jadi pembayaran ini masih menunggu masuk ke blok.</string>
+    <string name="slow_send_could_take">Dengan biayanya, itu bisa memakan waktu sekitar %1$s.</string>
+    <string name="slow_send_still_waiting">Masih menunggu</string>
+    <string name="slow_send_raise_or_leave">Naikkan biayanya agar lebih cepat terkirim, atau biarkan dan pembayaran selesai saat jaringan lebih sepi. Hanya bisa dibayar sekali.</string>
+    <string name="slow_send_raise_the_fee">Naikkan biaya</string>
+    <string name="slow_send_leave_it">Biarkan</string>
+    <string name="slow_send_row_subtitle">Pembayaran ini masih menunggu. Biaya lebih tinggi membuatnya lebih cepat terkirim.</string>
+</resources>

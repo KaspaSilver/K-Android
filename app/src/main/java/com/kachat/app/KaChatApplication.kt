@@ -179,6 +179,16 @@ class KaChatApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var waitingPeriodManager: dagger.Lazy<com.kachat.app.services.covenants.WaitingPeriodManager>
 
+    /** Inheritance Vaults (iOS 0c5a227d `InheritanceManager.shared`): built at launch, so Timed Vaults and every send in K refuse
+     *  their addresses from the start ([com.kachat.app.services.covenants.VaultInheritanceHooks]). */
+    @Inject
+    lateinit var inheritanceManager: dagger.Lazy<com.kachat.app.services.covenants.InheritanceManager>
+
+    /** Payments still waiting for a block, watched from launch (iOS 47463893 `SlowSends`): it follows sign-in and app-active
+     *  itself, and keeps sends' held coins with their account. */
+    @Inject
+    lateinit var slowSends: dagger.Lazy<com.kachat.app.services.SlowSends>
+
     /** Invites nobody opened go back to the shared pot (iOS 7e0a520b, on app-active). */
     @Inject
     lateinit var inviteManager: dagger.Lazy<com.kachat.app.services.invites.InviteManager>
@@ -255,6 +265,8 @@ class KaChatApplication : Application(), Configuration.Provider {
         // Kaspa Hub's switches, before any push or poll asks whether Posts is on (iOS 09c9e601
         // `KaPostsFeature`, read from the saved switches).
         startupStep("Kaspa Hub sections") { com.kachat.app.ui.DockLayout.init(this) }
+        // Which exchange features this country may be offered (iOS 5d764661 `ExchangeAvailability`, App Review 3.1.5(iii)).
+        startupStep("exchange availability") { com.kachat.app.services.ExchangeAvailability.init(this) }
         // Before any service fails its first request: what failed offline retries once it's back.
         startupStep("connection return") { com.kachat.app.services.NetworkReturn.init(this) }
 
@@ -277,6 +289,15 @@ class KaChatApplication : Application(), Configuration.Provider {
         // KaPost and Public Chats (iOS 148a5331)
         startupStep("public chat scanning") { broadcastScanningService.get() }
         startupStep("scheduled KaPosts") { kaPostsScheduledStore.get() }
+        // slow sends and Raise the Fee (iOS 47463893)
+        startupStep("slow sends") { slowSends.get() }
+        // Timed Vaults, at launch as the iPhone's `shared` is when push asks: the push registration's vault addresses and the
+        // quiet Received KAS of a closed vault's returning coins (`PushVaultHooks`) are there for a push that starts K too
+        startupStep("timed vaults") { waitingPeriodManager.get() }
+        startupStep("inheritance vaults") {
+            // its loop only looks while K is in front (iOS's runs on the main actor while the app is active)
+            inheritanceManager.get().isForeground = { notificationHelper.get().appForegroundFlow.value }
+        }
         // KaPost activity polling and the bell count load their caches (the KNS profile cache, the
         // notification stores) as they are built - nothing the first frame shows - so they are built
         // off the main thread; a screen that needs one first simply waits for it to finish.
@@ -299,7 +320,12 @@ class KaChatApplication : Application(), Configuration.Provider {
                         launch(logOnly) { kaspaGiftManager.get().run() }
                         launch(logOnly) { giftRequestAsker.get().resumePending() }
                         launch(logOnly) { inviteManager.get().run() }
-                        launch(logOnly) { waitingPeriodManager.get().run() }
+                        // Covenants: sends on hold whose time is over leave, then Inheritance Vaults (iOS 0c5a227d
+                        // `startForegroundContactSweep`, one after the other)
+                        launch(logOnly) {
+                            waitingPeriodManager.get().run()
+                            inheritanceManager.get().run()
+                        }
                     }
                 }
         }
@@ -449,6 +475,8 @@ class KaChatApplication : Application(), Configuration.Provider {
                 // on screen is suppressed); a racing push for the same tx collapses via the
                 // txId dedupe inside NotificationHelper.
                 startupStep("notifications: foreground") { notificationHelper.get().setAppForeground(true) }
+                // the country again, as iOS follows the App Store's while K runs
+                startupStep("exchange availability: foreground") { com.kachat.app.services.ExchangeAvailability.refresh() }
                 // Notifications may have been turned on or off in Android's settings meanwhile.
                 owner.lifecycleScope.launch(Dispatchers.IO + logOnly) { pushState.get().refreshSystemNotifications() }
                 // Immediate catch-up diff for address activity (external receipts while the app

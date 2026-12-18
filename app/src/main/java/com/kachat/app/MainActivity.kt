@@ -478,6 +478,8 @@ class MainActivity : AppCompatActivity() {
             NotificationHelper.EXTRA_WALLET_ACTIVITY_ADDRESS,
             NotificationHelper.EXTRA_KACHAT_NAME,
             NotificationHelper.EXTRA_OPEN_MONEY_RULES,
+            NotificationHelper.EXTRA_OPEN_INHERITANCE,
+            com.kachat.app.services.SlowSends.EXTRA_TAPPED,
             com.kachat.app.services.KaPostsIntents.EXTRA_OPEN_KAPOSTS,
             com.kachat.app.services.KaPostsIntents.EXTRA_KAPOST_TXID,
             com.kachat.app.services.KaPostsIntents.EXTRA_KAPOST_FOCUS_TXID,
@@ -494,10 +496,22 @@ class MainActivity : AppCompatActivity() {
      * so another app can't open posts through them.
      */
     private fun consumeFeatureNotificationTarget(intent: Intent): Boolean {
+        // A payment still waiting, or one that didn't go through (iOS 47463893 thread `slow-sends`, `SlowSends.openTapped`):
+        // its Raise the Fee once the account is loaded, or the bell.
+        intent.getStringExtra(com.kachat.app.services.SlowSends.EXTRA_TAPPED)?.takeIf { it.isNotBlank() }?.let { tapped ->
+            com.kachat.app.ui.screens.SlowSendRoute.openTapped(tapped)
+            return true
+        }
         // A send on hold that can leave, or one nobody started here: Wallet > Covenants (iOS 1c54aa68; Kaspa Hub > Covenants
         // in between, iOS 52d9b709, thread `money-rules`). Pending, so a cold start opens it once the shell is up.
         if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_MONEY_RULES, false)) {
             com.kachat.app.ui.screens.HubLinkRouter.open(com.kachat.app.ui.AppTab.COVENANTS)
+            return true
+        }
+        // An Inheritance Vault about to end, or one left here that can be claimed (iOS 0c5a227d thread `inheritance`,
+        // `InheritanceRoute.open()`): Inheritance Vaults, pending so a cold start opens it once the shell is up.
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_INHERITANCE, false)) {
+            com.kachat.app.ui.screens.covenants.VaultRoutes.inheritance.value = true
             return true
         }
         val kaPostsInternal = com.kachat.app.services.KaPostsIntents.isInternalIntent(this, intent)

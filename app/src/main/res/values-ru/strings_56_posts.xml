@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">Действия с постами</string>
+    <string name="posts56_already_gone_out_cancel">Этот пост уже опубликован, поэтому его нельзя отменить.</string>
+    <string name="posts56_err_earlier_payment_waiting">Предыдущий платёж с этого адреса ещё ждёт сеть, поэтому снова платить с него пока нельзя. Попробуйте позже или заплатите с другого адреса.</string>
+    <string name="names56_price_low_to_high">Цена: по возрастанию</string>
+    <string name="names56_price_high_to_low">Цена: по убыванию</string>
+    <string name="names56_changes_the_order">Меняет порядок</string>
+    <string name="names56_buy_name_expired">Срок действия этого имени истёк, поэтому его нельзя купить.</string>
+    <string name="ex56_kind_waiting_back">Вернуть в хранилище</string>
+    <string name="ex56_history_timed_vault">Хранилище с задержкой</string>
+</resources>

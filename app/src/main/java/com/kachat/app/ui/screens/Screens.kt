@@ -286,8 +286,6 @@ fun ChatThreadScreen(
     val reactionsFlow = remember(contactId) { chatViewModel.getReactions(contactId) }
     val reactions by reactionsFlow.collectAsStateWhileStarted(initial = emptyList())
     val reactionsByTxId = remember(reactions) { reactions.groupBy { it.targetTxId } }
-    // Incoming messages shown before their sender was checked: each bubble gets its tag (iOS 1c54aa68, audit 2026-12-10-7)
-    val senderChecks by com.kachat.app.services.UnverifiedSenders.info.collectAsState()
     // Reply quotes show the stored original's sender and text, never the envelope's claim (iOS 1c54aa68, audit
     // 2026-12-10-3 M2): this window's rows, then the store, read once per original.
     val messagesByTxId = remember(messages) { messages.associateBy { it.id } }
@@ -2381,12 +2379,6 @@ fun ChatThreadScreen(
                                         preview = MessageReply.previewText(content).take(160),
                                     )
                                 },
-                                // "Checking sender…" / "Sender not verified": a multi-part voice note or photo shows the worst of its parts'
-                                senderCheckTag = if (msg.direction == "sent" || senderChecks.isEmpty()) null
-                                    else com.kachat.app.services.UnverifiedSenders.worst(
-                                        (partGroupForRow?.parts ?: listOf(msg)).filter { it.direction != "sent" }
-                                            .map { com.kachat.app.services.UnverifiedSenders.tag(senderChecks, it.id, contactId) }
-                                    ),
                                 // Offered on your own delivered text messages only - never on a
                                 // photo, voice note, chess move or payment (iOS's
                                 // MessageEditCodec.isEditable gate, same conditions).
@@ -3114,7 +3106,9 @@ internal fun PaymentCardBubble(
     onLongPress: () -> Unit = {},
     onDoubleClick: () -> Unit = {},
     /** The payment's txid: a KaPost tip's card says "Received tip" / "Sent tip" ([paymentCardHeading]). */
-    txId: String? = null
+    txId: String? = null,
+    /** "From @name" / "To @name": a payment filed in Your Address (iOS c0c4ee64 `counterparty`). */
+    counterparty: String? = null,
 ) {
     val shape = RoundedCornerShape(18.dp)
     val outgoingGreen = LocalAppColors.current.outgoingBubble
@@ -3174,6 +3168,15 @@ internal fun PaymentCardBubble(
                 overflow = TextOverflow.Ellipsis,
                 color = if (isSent) Color.White else LocalAppColors.current.textPrimary
             )
+            if (counterparty != null) {
+                // who it's from or to, plainly (iOS c0c4ee64, owner 2026-12-14): their name when K knows one
+                MiddleEllipsisText(
+                    text = counterparty,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isSent) Color.White.copy(alpha = 0.9f) else LocalAppColors.current.textPrimary
+                )
+            }
             if (note != null) {
                 Text(
                     text = note,
@@ -3267,10 +3270,6 @@ fun MessageBubble(
     giftRequest: com.kachat.app.services.covenants.GiftRequestChat.Card? = null,
     onGift: (() -> Unit)? = null,
     onIgnoreGift: (() -> Unit)? = null,
-    /** An incoming message shown before its sender was checked against the transaction's inputs:
-     *  "Checking sender…" until settled, then "Sender not verified" (orange, never red) when it
-     *  couldn't be proven (iOS 1c54aa68 `senderCheckTag`). */
-    senderCheckTag: com.kachat.app.services.UnverifiedSenders.Tag? = null,
     /** The message a reply quotes, as this chat holds it; null when it isn't loaded: the quote then
      *  has no name (iOS 1c54aa68 `replySenderDisplayName` / `replyQuotePreview`, audit 2026-12-10-3 M2). */
     replyOriginal: ReplyOriginal? = null,
@@ -3554,7 +3553,14 @@ fun MessageBubble(
                 // and optional note line. Unparseable content (legacy/foreign payments) falls
                 // back to the old plain text bubble plus the orange "Payment" capsule — the
                 // capsule only shows in that fallback, never alongside the card.
-                val cardParts = remember(message.plaintextBody, isSent) { parsePaymentCardParts(message.plaintextBody) }
+                // In Your Address, its last line "From: <address>" / "To: <address>" names the other side: shown
+                // as "From @name" / "To @name" (iOS c0c4ee64 `paymentCardParts` counterparty, owner 2026-12-14).
+                val counterpartySplit = remember(message.plaintextBody, message.contactId) {
+                    if (message.contactId.equals(message.walletAddress, ignoreCase = true))
+                        com.kachat.app.util.OwnChatPayments.splitCounterparty(message.plaintextBody) else null
+                }
+                val cardText = counterpartySplit?.first ?: message.plaintextBody
+                val cardParts = remember(cardText, isSent) { parsePaymentCardParts(cardText) }
                 val cardToken = remember(message.plaintextBody) { com.kachat.app.ui.screens.tokens.paymentCardToken(message.plaintextBody) }
                 if (cardParts != null) {
                     PaymentCardBubble(
@@ -3562,6 +3568,10 @@ fun MessageBubble(
                         note = cardParts.second,
                         isSent = isSent,
                         token = cardToken,
+                        counterparty = counterpartySplit?.second?.let { address ->
+                            stringResource(if (isSent) R.string.a56chats_payment_to else R.string.a56chats_payment_from,
+                                com.kachat.app.models.addressDisplayName(address))
+                        },
                         // only a received payment's unverified notice: our own unknown send says
                         // "Not confirmed" in its delivery label instead
                         isWarning = !isSent && message.deliveryStatus == "warning",
@@ -3885,18 +3895,7 @@ fun MessageBubble(
             )
         }
 
-        if (!isSent && senderCheckTag != null) {
-            Text(
-                text = stringResource(
-                    if (senderCheckTag == com.kachat.app.services.UnverifiedSenders.Tag.NOT_VERIFIED) R.string.a1c54_chats_sender_not_verified
-                    else R.string.a1c54_chats_checking_sender
-                ),
-                color = if (senderCheckTag == com.kachat.app.services.UnverifiedSenders.Tag.NOT_VERIFIED) LocalAppColors.current.warning
-                    else LocalAppColors.current.textSecondary,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
+        // Nothing about a sender being checked or verified shows (iOS 47463893, owner 2026-12-17).
 
         // A reaction (not the message) that failed to send: red "Retry" under the message, paired
         // with the error icon shown on the reaction pill. Shown for reactions on any message (yours
@@ -4948,6 +4947,7 @@ fun ManageAddressesScreen(
 ) {
     val addresses by viewModel.manageAddresses.collectAsState()
     val chattingAddress by viewModel.address.collectAsState()
+    val walletOnly by com.kachat.app.services.WalletOnly.on.collectAsState()
     // Null until the chatting balance has answered: "--", never "0 KAS" (iOS 83806b3d).
     val knownChattingSompi by viewModel.knownChattingSompi.collectAsState()
     val loading by viewModel.manageAddressesLoading.collectAsState()
@@ -5086,6 +5086,33 @@ fun ManageAddressesScreen(
         }
     }
 
+    /** Hide Empty Used Addresses is reading balances (iOS 01fb2214 `isHidingEmpty`). */
+    var isHidingEmpty by remember { mutableStateOf(false) }
+    val hideEmptyScope = rememberCoroutineScope()
+    /** Address Actions > Hide Empty Used Addresses (iOS 01fb2214, owner 2026-12-15): every used address on the list that
+     *  holds nothing, at once ([WalletViewModel.hideEmptyUsedAddresses]). */
+    val hideEmptyUsed: () -> Unit = hide@{
+        if (isHidingEmpty) return@hide
+        isHidingEmpty = true
+        hideEmptyScope.launch {
+            try {
+                when (val result = viewModel.hideEmptyUsedAddresses()) {
+                    null -> Unit
+                    WalletViewModel.HideEmptyUsed.Unreachable -> IosToasts.error(context.getString(R.string.a1c54_cov_couldnt_reach_network))
+                    is WalletViewModel.HideEmptyUsed.Done -> when {
+                        result.count == 0 -> IosToasts.show(context.getString(if (result.checking) R.string.w56_still_checking_used else R.string.w56_no_empty_used))
+                        else -> {
+                            val count = context.getString(R.string.w56_addresses_hidden, result.count)
+                            IosToasts.show(if (result.checking) count + " " + context.getString(R.string.w56_some_still_checked) else count)
+                        }
+                    }
+                }
+            } finally {
+                isHidingEmpty = false
+            }
+        }
+    }
+
     /** The floating +'s choice: a regular address or a quantum-resistant one, each chosen on purpose
      *  (iOS 5b7c772c `generateNew(quantum:)`). */
     val generateNew: (Boolean) -> Unit = { quantum ->
@@ -5118,8 +5145,8 @@ fun ManageAddressesScreen(
     val moreItems: (com.kachat.app.services.WalletService.SpendingAddressEntry) -> List<com.kachat.app.ui.components.FloatingActionItem> = { entry ->
         listOfNotNull(
             if (entry.balanceSompi > 0L) com.kachat.app.ui.components.FloatingActionItem(
-                context.getString(R.string.send_to_chatting_address), Icons.Default.ArrowCircleUp,
-                hint = context.getString(R.string.moves_kaspa_to_your_chatting_address), showsHint = true,
+                context.getString(com.kachat.app.services.WalletOnly.word(R.string.send_to_chatting_address)), Icons.Default.ArrowCircleUp,
+                hint = context.getString(com.kachat.app.services.WalletOnly.word(R.string.moves_kaspa_to_your_chatting_address)), showsHint = true,
             ) { sendToChattingTarget = entry } else null,
             receiveItem(entry.address, false),
             // As unchecking it in Address Visibility. Any address, funded too: it comes back from
@@ -5143,20 +5170,7 @@ fun ManageAddressesScreen(
                 navigationIcon = {
                     SheetBarBackButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp))
                 },
-                // Address Visibility at the top right (iOS 824a30bb, owner 2026-11-26), not in a
-                // sheet behind the floating button.
-                actions = {
-                    val haptic = com.kachat.app.util.rememberHaptics()
-                    SheetBarIconButton(
-                        Icons.Default.Checklist,
-                        stringResource(R.string.address_visibility),
-                        onClick = {
-                            haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                            onNavigateToVisibility()
-                        },
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
-                },
+                // Address Visibility is in Address Actions (iOS 47463893, owner 2026-12-17; at the top right since 2026-11-26)
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = LocalAppColors.current.background)
             )
         },
@@ -5197,7 +5211,8 @@ fun ManageAddressesScreen(
                         KaspaAddressBalanceCard(
                             label = stringResource(R.string.total_balance),
                             sompi = com.kachat.app.services.explorer.ExplorerMath.add(known, spendingSum),
-                            parts = listOf(
+                            // none on a wallet-only account (iOS 5.6 `accountSummary`)
+                            parts = if (walletOnly) emptyList() else listOf(
                                 stringResource(R.string.wallet_chatting) to known,
                                 stringResource(R.string.wallet_spending) to spendingSum,
                             ),
@@ -5221,15 +5236,29 @@ fun ManageAddressesScreen(
             val chatting = chattingAddress
             if (chatting != null) {
                 item {
+                    // The address people chat with is always used; a wallet-only account's is like any other, "Checking"
+                    // while the chain hasn't said (iOS 5.6 `mainAddressIsUsed`).
+                    var mainEverUsed by remember(chatting) { mutableStateOf<Boolean?>(null) }
+                    LaunchedEffect(chatting, walletOnly) {
+                        if (walletOnly && mainEverUsed == null) mainEverUsed = viewModel.addressEverUsed(chatting)
+                    }
+                    val mainUsed: Boolean? = if (!walletOnly || (knownChattingSompi ?: 0L) > 0L) true else mainEverUsed
                     ManagedAddressCard(
-                        name = stringResource(R.string.chatting_address),
+                        name = com.kachat.app.services.accountString(R.string.chatting_address),
                         amount = managedKasAmount(knownChattingSompi),
                         canSend = (knownChattingSompi ?: 0L) > 0L,
-                        used = ManagedAddressUsed.USED,
+                        used = when (mainUsed) {
+                            true -> ManagedAddressUsed.USED
+                            false -> ManagedAddressUsed.UNUSED
+                            null -> ManagedAddressUsed.CHECKING
+                        },
                         ownsUsername = chatting in domainOwningAddresses,
                         quantum = QuantumProtection.NOT_PROTECTED,
                         nameAccessory = {
-                            Icon(Icons.Default.Forum, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
+                            // no chats on a wallet-only account (iOS 5.6)
+                            if (!walletOnly) {
+                                Icon(Icons.Default.Forum, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
+                            }
                         },
                         detail = {
                             knownChattingSompi?.let { sompi ->
@@ -5262,14 +5291,15 @@ fun ManageAddressesScreen(
                 // iOS `emptyState`.
                 item {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp),
+                        // its last line ran under Address Actions on a small phone (iOS 8004db51)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp).padding(top = 16.dp, bottom = 90.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(Icons.Default.CreditCard, null, tint = LocalAppColors.current.textSecondary, modifier = Modifier.size(40.dp))
                         Text(stringResource(R.string.no_spending_addresses), color = LocalAppColors.current.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            stringResource(R.string.generate_one_below_to_start_sending_payments),
+                            com.kachat.app.services.accountString(R.string.generate_one_below_to_start_sending_payments),
                             color = LocalAppColors.current.textSecondary,
                             fontSize = 15.sp,
                             textAlign = TextAlign.Center,
@@ -5386,14 +5416,15 @@ fun ManageAddressesScreen(
         }
     }
 
-    // The floating +, clear of the dock: which kind of address, in its own panel (iOS e36493c5, owner
-    // 2026-12-03; a half sheet before), saying plainly that kUSDT can't go to or from a
-    // quantum-protected one. Not while a pull-down Discover is still writing the list (audit
-    // 2026-11-26).
+    // Address Actions, a pill at the bottom center, clear of the dock (iOS 47463893, owner 2026-12-17; a + in the corner
+    // since 2026-12-03, a half sheet before): which kind of address, saying plainly that kUSDT can't go to or from a
+    // quantum-protected one, then tidying the list and Address Visibility. Not while a pull-down Discover is still
+    // writing the list (audit 2026-11-26).
     com.kachat.app.ui.components.FloatingActionMenu(
-        label = stringResource(R.string.addrcard_new_address),
+        label = stringResource(R.string.address_actions),
         width = 312.dp,
         bottomInset = dockInset,
+        pillTitle = stringResource(R.string.address_actions),
         items = listOf(
             com.kachat.app.ui.components.FloatingActionItem(
                 stringResource(R.string.addrcard_regular_address), Icons.Default.Add,
@@ -5403,9 +5434,18 @@ fun ManageAddressesScreen(
                 stringResource(R.string.addrcard_quantum_protected_address), Icons.Outlined.Shield,
                 hint = stringResource(R.string.addrcard_quantum_protected_address_subtitle), showsHint = true,
             ) { generateNew(true) },
+            // tidying the list (iOS 01fb2214, owner 2026-12-15), then which addresses show (iOS 47463893)
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.w56_hide_empty_used), Icons.Default.VisibilityOff,
+                hint = stringResource(R.string.w56_hide_empty_used_hint), startsGroup = true, showsHint = true,
+            ) { hideEmptyUsed() },
+            com.kachat.app.ui.components.FloatingActionItem(
+                stringResource(R.string.address_visibility), Icons.Default.Checklist,
+                hint = stringResource(R.string.w56_address_visibility_hint), showsHint = true,
+            ) { onNavigateToVisibility() },
         ),
         warning = stringResource(R.string.addrcard_no_kusdt_on_quantum),
-        isBusy = isGeneratingAddress,
+        isBusy = isGeneratingAddress || isHidingEmpty,
         isDisabled = isDiscoveringAddresses,
     )
     com.kachat.app.ui.components.PanelMenuOverlay(cardMenu)
@@ -5664,7 +5704,7 @@ fun AddressVisibilityScreen(
     com.kachat.app.ui.components.PanelQuestion(
         question = if (showHideAllConfirm) com.kachat.app.ui.components.PanelMenu.Question(
             stringResource(R.string.hide_all_addresses_title),
-            stringResource(R.string.hide_all_addresses_message),
+            com.kachat.app.services.accountString(R.string.hide_all_addresses_message),
         ) else null,
         choices = listOf(
             com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.hide_all), Icons.Default.VisibilityOff, isDestructive = true) {
@@ -6040,7 +6080,7 @@ private fun AddressVisibilityChattingRow(address: String, balanceSompi: Long) {
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Text(stringResource(R.string.chatting_address), color = LocalAppColors.current.textSecondary, fontSize = 12.sp, maxLines = 1)
+                Text(com.kachat.app.services.accountString(R.string.chatting_address), color = LocalAppColors.current.textSecondary, fontSize = 12.sp, maxLines = 1)
             }
             Text(
                 "${address.take(16)}…${address.takeLast(6)}",
@@ -6105,7 +6145,7 @@ fun SpendingAddressSendFlow(
     /** Pre-fills the recipient (Address Book > Send KAS, iOS `WithdrawKaspaView(prefillAddress:)`);
      *  it stays editable. */
     prefillAddress: String? = null,
-    /** What the pre-filled address is called, when nothing else names it (Donate to K, iOS a512e744). */
+    /** What the pre-filled address is called, when nothing else names it (iOS a512e744). */
     prefillName: String? = null,
     /** Someone's payment request (a tapped or pasted link, iOS c6851d6 `WithdrawKaspaView
      *  (paymentRequest:)`): its address is locked in, its amount and memo filled in. A request
@@ -6131,9 +6171,9 @@ fun SpendingAddressSendFlow(
      *  amount, with how long there is to open it, the Kaspa goes to a contract address made for the
      *  link, and it ends on its QR code. */
     isGift: Boolean = false,
-    /** Covenants (iOS bbb15042): what's sent leaves from this rule (its wait in seconds), which puts it
+    /** Covenants (iOS bbb15042; a Timed Vault since iOS 0c5a227d): what's sent leaves from this vault, which puts it
      *  on hold first. There is no From to pick, and the fee is the network's. */
-    rule: Int? = null,
+    rule: com.kachat.app.services.covenants.VaultID? = null,
     /** The pre-filled recipient can't be changed (Kaspa put under a rule, a pot, a requester; iOS bbb15042). */
     recipientIsFixed: Boolean = false,
     /** What the fixed recipient is (iOS 1e8a5e22 `fixedRecipient`): its least, title and warning. Every caller with
@@ -6190,6 +6230,13 @@ fun SpendingAddressSendFlow(
     var sendError by remember { mutableStateOf<String?>(null) }
     /// [sendError] is a send that may have gone (its answer was lost): Not confirmed, Done only.
     var sendOutcomeUnknown by remember { mutableStateOf(false) }
+    /// Out, and still not in a block ([com.kachat.app.services.SlowSends], iOS 47463893 `stillWaiting`); its fee being
+    /// raised takes the screen's place ([raising]). [checkingLanding]: K looks for it in a block, ten seconds at most,
+    /// while the screen stays on Sending.
+    var stillWaiting by remember { mutableStateOf<SwipeUpWaiting?>(null) }
+    var raising by remember { mutableStateOf<String?>(null) }
+    var checkingLanding by remember { mutableStateOf(false) }
+    val slowSends = rememberSlowSends()
     // This presentation's own sends (iOS's per-sheet isSending/sentTransaction): one closed
     // mid-send leaves its send running in the view model, and its outcome is never shown here
     // or on the next send screen.
@@ -6219,6 +6266,12 @@ fun SpendingAddressSendFlow(
     var maxRequest by remember { mutableStateOf(0) }
     /** The payment request this send pays, if any ([paymentRequest], or one pasted in). */
     var activeRequest by remember { mutableStateOf<com.kachat.app.models.PaymentRequest?>(null) }
+    /** To's Your Other Addresses (iOS 47463893): its panel, the address picked there with its name, a fresh one being
+     *  worked out, and why it couldn't be. */
+    val ownMenu = remember { com.kachat.app.ui.components.PanelMenu() }
+    var ownPick by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var isFindingOwn by remember { mutableStateOf(false) }
+    var ownProblem by remember { mutableStateOf<String?>(null) }
     /** Fills in a payment request: the address (locked), the exact amount and the memo. The
      *  amount stays editable; whatever it says is what is sent, through the same exact parser. */
     fun applyRequest(request: com.kachat.app.models.PaymentRequest) {
@@ -6230,13 +6283,16 @@ fun SpendingAddressSendFlow(
         maxRequest += 1
         isEstimatingMax = false
         recipientInput = request.address
+        // Any Amount: the payer types it on the keypad (iOS c0c4ee64, owner 2026-12-14)
+        if (request.isAnyAmount) return
         // the exact amount is what's sent; the field shows it in whichever unit it is in
         fiatAmountState.setExactKas(request.amountText, fiatPriceInCurrency)
     }
 
     // Kaspa Gifts and Covenants (iOS bbb15042)
     val giftManager = if (isGift) hiltViewModel<com.kachat.app.viewmodels.KaspaGiftViewModel>().manager else null
-    val ruleManager = if (rule != null) hiltViewModel<com.kachat.app.viewmodels.WaitingPeriodViewModel>().manager else null
+    val vaultManager = hiltViewModel<com.kachat.app.viewmodels.WaitingPeriodViewModel>().manager
+    val ruleManager = if (rule != null) vaultManager else null
     /** The gift's link and address, made again whenever its day changes. */
     var gift by remember { mutableStateOf<com.kachat.app.services.covenants.KaspaGiftDraft?>(null) }
     val giftJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
@@ -6252,6 +6308,8 @@ fun SpendingAddressSendFlow(
     var giftLinkGoesToChat by remember { mutableStateOf(false) }
     /** The send a rule put on hold (what the last screen says about it), and who it's for. */
     var ruleHold by remember { mutableStateOf<com.kachat.app.services.covenants.WaitingPeriodHold?>(null) }
+    /** What the Review was priced at, sompi a gram: the withdrawal is built at the same (iOS 0c5a227d `ruleRate`). */
+    var ruleRate by remember { mutableStateOf<Double?>(null) }
     var ruleSentTo by remember { mutableStateOf<String?>(null) }
     val covenantHaptic = com.kachat.app.util.rememberHaptics()
     /** The link and its address, for the time picked, counted from now; [then] once they're there. The
@@ -6283,9 +6341,28 @@ fun SpendingAddressSendFlow(
     var source by remember { mutableStateOf<SendSource>(lockedSource ?: SendSource.Chatting) }
     /** The From step's Choose an Address is on (its list shows), before or after a pick. */
     var choosingFrom by remember { mutableStateOf(false) }
+    /** The From addresses ticked ([allowsSeveral]): one is [source], two or more a Multi Send (iOS 01fb2214, owner
+     *  2026-12-15; From's own list since 47463893). */
+    var picks by remember { mutableStateOf<List<SendSource>>(emptyList()) }
+    /** Ticked or unticked by hand: nothing is ticked for them after that. */
+    var wasTicked by remember { mutableStateOf(false) }
+    /** What a Multi Send spends from each, as priced for the Review. */
+    var multiPlan by remember { mutableStateOf<com.kachat.app.util.MultiSendPlan?>(null) }
+    /** From can be several addresses: a plain send, wherever it goes (iOS `allowsSeveral`). */
+    val allowsSeveral = rule == null && !isGift && !isCompoundMode && !isSwapDeposit && !isForInvites && !recipientIsFixed &&
+        !inlineChat && siteHost == null && lockedSource == null && activeRequest == null && paymentRequest == null
+    /** Two addresses or more: one transaction spends from them all (Multi Send). One is an ordinary send from it. */
+    val isMulti = allowsSeveral && picks.size > 1
+    /** One address ticked is the send's [source]; with several, [source] is out of it. */
+    fun setPicks(next: List<SendSource>) {
+        picks = next
+        source = if (next.size == 1) next[0] else SendSource.Chatting
+    }
     /** The From address's balance: the amount's Available and its check. */
     // a failed read of the From balance says so, with Retry (iOS 1c54aa68, audit 2026-12-10-4 L5)
-    val sourceBalanceState = if (rule != null && ruleManager != null) null else rememberSendSourceBalanceState(source, viewModel)
+    val multiBalanceState = rememberMultiSendBalance(picks, enabled = isMulti, walletViewModel = viewModel)
+    val singleBalanceState = if (rule != null && ruleManager != null) null else rememberSendSourceBalanceState(source, viewModel)
+    val sourceBalanceState = if (isMulti) multiBalanceState else singleBalanceState
     val sourceBalanceSompi = if (rule != null && ruleManager != null) com.kachat.app.ui.screens.covenants.rememberRuleBalance(rule, ruleManager) else sourceBalanceState?.balanceSompi
     val chattingAddress by viewModel.address.collectAsState()
     val sourceIndex = if (isCompoundMode) spendingIndex else source.spendingIndex
@@ -6408,19 +6485,66 @@ fun SpendingAddressSendFlow(
                 onComplete?.invoke()
                 // a swap's deposit is written down by its own watcher, whatever has become of this screen
                 if (!isSwapDeposit) onSent?.invoke(txId)
+                // a website hears of one id only, so that one is never replaced; the exchange was made for a swap deposit's
+                // amount, so a raised fee comes only out of what's left over (iOS 47463893, audit 2026-12-17-2)
+                if (siteHost != null) slowSends.forget(txId)
+                if (isSwapDeposit) slowSends.keepAmount(txId)
                 // from a chat: its link went to the message field, and this closes (iOS 7d3fc478 `inlineChat`)
                 if (isGift && giftLinkGoesToChat) onDone()
                 else if (isGift) giftSent = true
-                else sentTransaction = SentTransaction(
-                    txId = txId,
-                    amountSompi = ruleHold?.sompi ?: KaspaUnit.sompiFromUserText(amountInput)?.takeIf { it > 0 },
-                    // The domain when one was resolved, otherwise the address itself. A spending
-                    // address's compound is a self-send: naming this address as the recipient
-                    // reads as a mistake, so it just says how much moved (iOS
-                    // SpendingAddressWithdrawView; the chatting address's names it, iOS
-                    // WithdrawKaspaView).
-                    recipient = if (isCompoundMode && spendingIndex != null) null else ruleSentTo ?: knsResolvedDomain ?: feeRecipient,
-                )
+                else {
+                    val shown = SentTransaction(
+                        txId = txId,
+                        amountSompi = ruleHold?.sompi ?: KaspaUnit.sompiFromUserText(amountInput)?.takeIf { it > 0 },
+                        // The domain when one was resolved, otherwise the address itself. A spending
+                        // address's compound is a self-send: naming this address as the recipient
+                        // reads as a mistake, so it just says how much moved (iOS
+                        // SpendingAddressWithdrawView; the chatting address's names it, iOS
+                        // WithdrawKaspaView).
+                        recipient = if (isCompoundMode && spendingIndex != null) null else ruleSentTo ?: knsResolvedDomain ?: feeRecipient,
+                    )
+                    // Kept on Sending until it's in a block, ten seconds at most. Still only waiting by then, the screen
+                    // says so: raised, left, or through by itself while it's read (iOS 47463893 `showsWaiting`, owner
+                    // 2026-12-17). Not a website's send, nor one under a chat.
+                    if (siteHost != null || inlineChat) {
+                        sentTransaction = shown
+                    } else {
+                        checkingLanding = true
+                        val landing = try {
+                            slowSends.landing(txId)
+                        } finally {
+                            checkingLanding = false
+                        }
+                        val item = if (landing == com.kachat.app.services.SlowSendRules.Landing.Waiting) slowSends.pending(txId) else null
+                        if (item == null) {
+                            sentTransaction = (landing as? com.kachat.app.services.SlowSendRules.Landing.Landed)?.let { shown.copy(txId = it.txId) } ?: shown
+                        } else {
+                            val quote = slowSends.quote(item)
+                            stillWaiting = SwipeUpWaiting(
+                                text = SlowSendText.waiting(context, quote?.seconds),
+                                onRaise = if (quote == null) null else {
+                                    {
+                                        stillWaiting = null
+                                        raising = item.id
+                                    }
+                                },
+                                onLeave = {
+                                    stillWaiting = null
+                                    slowSends.leave(item.id)
+                                    onDone()
+                                },
+                            )
+                            while (stillWaiting != null) {
+                                val now = slowSends.landing(txId, withinMs = 3_000)
+                                if (now is com.kachat.app.services.SlowSendRules.Landing.Landed && stillWaiting != null) {
+                                    stillWaiting = null
+                                    sentTransaction = shown.copy(txId = now.txId)
+                                }
+                                kotlinx.coroutines.delay(300)
+                            }
+                        }
+                    }
+                }
             }
         } else {
             val error = result.exceptionOrNull()
@@ -6448,16 +6572,52 @@ fun SpendingAddressSendFlow(
     /** Sending to yourself is allowed (iOS 289a5fed `quantumPaysItself`, owner 2026-12-09; the sixth 12-08 audit's L7 had
      *  refused it as a fee for nothing), except a quantum-protected address paying itself: the send puts its key on chain,
      *  so what came back would sit on an exposed key. Never in Compound, which merges an address into itself on purpose. */
-    val quantumPaysItself = !isCompoundMode &&
+    val quantumPaysItself = !isCompoundMode && if (isMulti) {
+        picks.any { pick ->
+            pick.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } == true &&
+                pick.address(chattingAddress)?.trim()?.equals(effectiveAddress.trim(), ignoreCase = true) == true
+        }
+    } else {
         source.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } == true &&
-        source.address(chattingAddress)?.trim()?.equals(effectiveAddress.trim(), ignoreCase = true) == true
+            source.address(chattingAddress)?.trim()?.equals(effectiveAddress.trim(), ignoreCase = true) == true
+    }
     val hasValidRecipient = if (isGift) gift != null else if (knsResolvedAddress != null) true else (isValidAddress && !isResolvingKns)
     /** Too little to be given as a gift, or put under a rule (iOS bbb15042 `giftProblem`). */
     // the pot takes no less than its own least (iOS 7e0a520b); only a waiting period's and the request pot's have one besides
     // (iOS 1e8a5e22, audit 2026-12-06 L3)
     val leastAdded = com.kachat.app.ui.screens.covenants.sendFixedRecipientLeast(isForInvites, fixedRecipient)
-    val giftProblem: String? = amountSompi?.takeIf { it > 0 }?.let { sompi ->
+    // an Inheritance Vault's address whose date has passed, or a deleted vault's: no send goes there (iOS af4a0aff
+    // `vaultProblem`, `InheritanceManager.refusal`)
+    // a Timed Vault's Kaspa to the vault itself or to an Inheritance Vault (iOS 0c5a227d `vaultProblem`, owner 2026-12-16)
+    val vaultRuleProblem: String? = if (rule == null || isGift || !hasValidRecipient || ruleManager == null) null else remember(effectiveAddress, rule) {
+        val typed = effectiveAddress.trim()
         when {
+            ruleManager.isOwn(typed, rule) -> com.kachat.app.services.covenants.VaultException(com.kachat.app.services.covenants.VaultException.Kind.OWN_ADDRESS).message
+            runCatching { com.kachat.app.services.covenants.inheritanceManager(context).isVaultAddress(typed) }.getOrDefault(false) ->
+                com.kachat.app.services.covenants.VaultException(com.kachat.app.services.covenants.VaultException.Kind.INHERITANCE).message
+            else -> null
+        }
+    }
+    val inheritanceRefusal: String? = vaultRuleProblem ?: if (isGift || !hasValidRecipient) null else remember(effectiveAddress, amountSompi) {
+        runCatching { com.kachat.app.services.covenants.inheritanceManager(context).refusal(effectiveAddress.trim())?.message }.getOrNull()
+    }
+    /** Kaspa for one of the account's own vaults (iOS 0c5a227d `paysOwnVault`): its least, and the Chatting Address never pays it
+     *  (owner, 2026-12-15: nothing on chain ties it to a vault). A fixed one from the first frame, before it's in the field. */
+    val paysOwnVault: Boolean = rule == null && !isGift && remember(effectiveAddress, prefillAddress, recipientIsFixed) {
+        val address = (if (recipientIsFixed) prefillAddress ?: effectiveAddress else effectiveAddress).trim()
+        address.isNotEmpty() && (vaultManager.isVaultAddress(address) ||
+            runCatching { com.kachat.app.services.covenants.inheritanceManager(context).isVaultAddress(address) }.getOrDefault(false))
+    }
+    /** Kaspa for one of the account's vaults never leaves the Chatting Address (iOS 0c5a227d `excludesChatting`, owner
+     *  2026-12-15): nothing on chain ties it to a vault. From leaves it out, and the send refuses it. */
+    val excludesChatting = paysOwnVault
+    val inheritanceDepositNote: String? = if (isGift || !hasValidRecipient) null else remember(effectiveAddress) {
+        runCatching { com.kachat.app.services.covenants.inheritanceManager(context).depositNote(effectiveAddress.trim()) }.getOrNull()
+    }
+    val giftProblem: String? = inheritanceRefusal ?: amountSompi?.takeIf { it > 0 }?.let { sompi ->
+        when {
+            paysOwnVault && sompi < com.kachat.app.services.covenants.WaitingPeriod.MINIMUM_DEPOSIT_SOMPI ->
+                stringResource(R.string.covuibb_add_at_least, com.kachat.app.ui.screens.covenants.WaitingPeriodText.amount(com.kachat.app.services.covenants.WaitingPeriod.MINIMUM_DEPOSIT_SOMPI))
             recipientIsFixed && leastAdded != null && sompi < leastAdded ->
                 stringResource(R.string.covuibb_add_at_least, com.kachat.app.ui.screens.covenants.WaitingPeriodText.amount(leastAdded))
             isGift && sompi < com.kachat.app.services.covenants.KaspaGift.MINIMUM_SOMPI ->
@@ -6473,12 +6633,13 @@ fun SpendingAddressSendFlow(
     // send's own shape with the extra in. A send that can't go throws: no fee, and the reason under
     // the fee card. Debounced; Send waits for it. [feeRefresh] works it out again on its own: a
     // send stopped because its fee went up, or Try Again under a failed estimate.
-    LaunchedEffect(if (hasValidRecipient) feeRecipient else "", amountSompi, manualUtxos, sourceAddress, sourceIndex, feeTier, customExtraFeeSompi, feeRefresh, activeRequest) {
+    LaunchedEffect(if (hasValidRecipient) feeRecipient else "", amountSompi, manualUtxos, sourceAddress, sourceIndex, feeTier, customExtraFeeSompi, feeRefresh, activeRequest, if (isMulti) picks else null) {
         val estimatedAmount = amountSompi?.takeIf { it > 0 }
-        if (!hasValidRecipient || estimatedAmount == null) {
+        if (!hasValidRecipient || estimatedAmount == null || (isMulti && picks.isEmpty())) {
             normalFeeSompi = null
             builtFeeSompi = null
             coinsLeftBehind = 0
+            multiPlan = null
             feeError = null
             isEstimatingFee = false
             return@LaunchedEffect
@@ -6489,6 +6650,7 @@ fun SpendingAddressSendFlow(
         if (rule != null && ruleManager != null) {
             try {
                 val quote = ruleManager.quote(rule, estimatedAmount, feeRecipient)
+                ruleRate = quote.feeRate
                 normalFeeSompi = quote.fee
                 builtFeeSompi = quote.fee
                 feeError = null
@@ -6505,10 +6667,34 @@ fun SpendingAddressSendFlow(
         }
         val tier = feeTier
         val customExtra = customExtraFeeSompi
+        // Multi Send: the plan the Review shows and the swipe sends (iOS 01fb2214)
+        if (isMulti) {
+            val picked = picks
+            try {
+                val base = viewModel.planMultiSend(picked, feeRecipient, estimatedAmount)
+                val extra = com.kachat.app.util.SendFeeModel.extraFee(base.estimate.networkFeeSompi, tier.multiplier, customExtra)
+                val paid = if (extra > 0L) viewModel.planMultiSend(picked, feeRecipient, estimatedAmount, extra) else base
+                normalFeeSompi = base.estimate.networkFeeSompi
+                builtFeeSompi = paid.estimate.networkFeeSompi + paid.estimate.foldedChangeSompi
+                coinsLeftBehind = paid.estimate.coinsLeftBehind
+                multiPlan = paid
+                feeError = null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                normalFeeSompi = null
+                builtFeeSompi = null
+                coinsLeftBehind = 0
+                multiPlan = null
+                feeError = UserFacingError.message(e, context.getString(R.string.could_not_work_out_the_network_fee))
+            }
+            isEstimatingFee = false
+            return@LaunchedEffect
+        }
         // A request to a chatting address goes out as a chat payment, its memo encrypted inside:
         // priced as that, not as a plain transfer (iOS 4f8e14bb).
         val chatPaymentRequest = activeRequest
-            ?.takeIf { it.toChattingAddress && it.address.equals(feeRecipient, ignoreCase = true) && !isCompoundMode && requestChatViewModel != null }
+            ?.takeIf { it.toChattingAddress && !com.kachat.app.services.WalletOnly.isOn && it.address.equals(feeRecipient, ignoreCase = true) && !isCompoundMode && requestChatViewModel != null }
         val chatPaymentPayload = chatPaymentRequest
             ?.let { com.kachat.app.util.MessageProtocol.estimatedPaymentPayloadSize(it.memo.trim(), estimatedAmount) }
             ?: 0
@@ -6568,7 +6754,13 @@ fun SpendingAddressSendFlow(
                 val maxCustomExtra = customExtraFeeSompi
                 // A Compound consolidates the coins picked in Coin Control when there are any
                 // (iOS 4f8e14bb); they go through the Max below, on exactly those coins.
-                if (isCompoundMode && spendingIndex != null && !coinsPickedByHand) {
+                if (isMulti) {
+                    // everything the picked addresses can send together in one transaction (iOS 01fb2214)
+                    val max = viewModel.maxMultiSend(picks, feeRecipient, maxTier.multiplier, maxCustomExtra)
+                    if (maxRequest != request) return@launch
+                    fiatAmountState.setExactKas(KaspaUnit.plain(max.amountSompi), fiatPriceInCurrency)
+                    maxCapped = max.cappedAtInputLimit
+                } else if (isCompoundMode && spendingIndex != null && !coinsPickedByHand) {
                     val (maxSompi, chunk) = viewModel.maxConsolidatableChunk(fromAddress, spendingIndex, maxTier.multiplier, maxCustomExtra)
                     // a newer Max (another speed tapped meanwhile) decides the amount
                     if (maxRequest != request) return@launch
@@ -6581,7 +6773,7 @@ fun SpendingAddressSendFlow(
                     // A chat=1 request goes out as a chat payment: its Max leaves room for the
                     // payload it carries from the chatting address (audit A5).
                     val maxChatRequest = activeRequest
-                        ?.takeIf { it.toChattingAddress && it.address.equals(feeRecipient, ignoreCase = true) && !isCompoundMode && requestChatViewModel != null }
+                        ?.takeIf { it.toChattingAddress && !com.kachat.app.services.WalletOnly.isOn && it.address.equals(feeRecipient, ignoreCase = true) && !isCompoundMode && requestChatViewModel != null }
                     val max = viewModel.estimateMaxSendableAmount(
                         sourceAddress, sourceIndex, manualUtxos, maxTier.multiplier, maxCustomExtra, recipientScriptLen,
                         // priced on the largest amount there can be: the payload's amount field only grows with it
@@ -6611,7 +6803,9 @@ fun SpendingAddressSendFlow(
      *  [com.kachat.app.util.KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION] coins, and this address
      *  holds more (iOS `maxCappedNote`). */
     val maxInputLimit = com.kachat.app.util.KaspaUtxoSelector.MAX_INPUTS_PER_TRANSACTION
-    val maxCappedNote = if (isCompoundMode) {
+    val maxCappedNote = if (isMulti) {
+        stringResource(R.string.w56_max_one_tx, maxInputLimit)
+    } else if (isCompoundMode) {
         stringResource(R.string.max_capped_compound, maxInputLimit, maxInputLimit)
     } else {
         stringResource(R.string.max_capped_send, maxInputLimit)
@@ -6623,12 +6817,25 @@ fun SpendingAddressSendFlow(
     // The fee speed, a custom fee or From changed while the amount is Max: Max is worked out again
     // for it, or the send would need more than the coins hold (iOS bc3e1ff3). A key typed since
     // Max leaves the amount alone. Coin control's change calls it itself, below.
-    val maxInputs = Triple(feeTier, customExtraFeeSompi, source)
+    val maxInputs = listOf(feeTier, customExtraFeeSompi, source, picks)
     var maxInputsSeen by remember { mutableStateOf(maxInputs) }
     LaunchedEffect(maxInputs) {
         if (maxInputs == maxInputsSeen) return@LaunchedEffect
+        // other picks: coins picked on one address can't pay from others, and the plan is made again (iOS 01fb2214)
+        if (maxInputs[3] != maxInputsSeen[3]) {
+            multiPlan = null
+            manualUtxos = null
+        }
         maxInputsSeen = maxInputs
-        if (usedMax) setMaxAmount()
+        if (usedMax && (!allowsSeveral || picks.isNotEmpty())) setMaxAmount()
+    }
+    // what it costs depends on the address it goes to: Max is worked out again for it (iOS 47463893, audit 2026-12-17 M6)
+    var maxRecipientSeen by remember { mutableStateOf(effectiveAddress.trim()) }
+    LaunchedEffect(effectiveAddress.trim(), hasValidRecipient) {
+        val now = effectiveAddress.trim()
+        if (now == maxRecipientSeen) return@LaunchedEffect
+        maxRecipientSeen = now
+        if (usedMax && hasValidRecipient && !isCompoundMode && (!allowsSeveral || picks.isNotEmpty())) setMaxAmount()
     }
     // The swipe waits for the amount and the fee it shows to be the ones that will be sent: not
     // while Max or the fee is being worked out again, and not when the fee couldn't be (iOS
@@ -6640,6 +6847,19 @@ fun SpendingAddressSendFlow(
         // account switched under a locked source; iOS 09c9e601, audit 2026-11-28 L7)
         if (!isCompoundMode && canSend && !sendSourceMatchesAccount(source, source.spendingIndex?.let { viewModel.spendingAddressAt(it) })) {
             sendError = context.getString(R.string.swap09c_not_this_account)
+            return@send
+        }
+        // its date may have passed while the Review was up (iOS af4a0aff)
+        if (!isGift && canSend) {
+            val refused = runCatching { com.kachat.app.services.covenants.inheritanceManager(context).refusal(effectiveAddress.trim())?.message }.getOrNull()
+            if (refused != null) {
+                sendError = refused
+                return@send
+            }
+        }
+        // the From step never offers it; refused here too (iOS 0c5a227d `excludesChatting`)
+        if (canSend && excludesChatting && (if (isMulti) SendSource.Chatting in picks else source == SendSource.Chatting)) {
+            sendError = context.getString(R.string.integ_send_not_from_chatting)
             return@send
         }
         amountSompi?.takeIf { canSend }?.let {
@@ -6654,6 +6874,8 @@ fun SpendingAddressSendFlow(
             }
             val request = activeRequest
             val recipient = effectiveAddress.trim()
+            // a send is going to the reserved Fresh Address: the next one is another (iOS 47463893)
+            viewModel.usedSelfSendAddress(recipient)
             if (rule != null) {
                 // The rule puts it on hold (iOS bbb15042). It goes on whatever becomes of this screen, and it's
                 // on Covenants' list from before it leaves.
@@ -6667,7 +6889,7 @@ fun SpendingAddressSendFlow(
                 viewModel.sends.start(sendId)
                 coroutineScope.launch {
                     val result: Result<String> = try {
-                        val hold = manager.start(rule, sompi, recipient, name, expectedFee)
+                        val hold = manager.start(rule, sompi, recipient, name, expectedFee, ruleRate)
                         ruleHold = hold
                         ruleSentTo = name ?: recipient
                         Result.success(hold.txId)
@@ -6773,10 +6995,20 @@ fun SpendingAddressSendFlow(
                         .onFailure { error -> if (error is com.kachat.app.services.SendOutcomeUnknownException) onOutcomeUnknown?.invoke(error.txId) }
                 }
             }
+            // Multi Send (iOS 01fb2214): from every picked address that the plan the Review showed spends, in one
+            // transaction; refused when the coins changed so that other addresses would pay
+            if (isMulti) {
+                viewModel.sendMulti(
+                    sendId, picks, recipient, it, extraFeeSompi, expectedFeeSompi = totalFeeSompi,
+                    expectedFrom = multiPlan?.leaving?.map { pair -> pair.first }?.toSet(),
+                )
+                return@let
+            }
             // No rate override: the engine prices the base at the network minimum, and the speed
             // or custom fee goes on top as the flat extra shown (SendFeeModel).
-            if (request != null && !isCompoundMode && request.toChattingAddress && request.address.equals(recipient, ignoreCase = true) &&
-                requestChatViewModel != null
+            // (a wallet-only account has no chats: a plain send, iOS 5.6 audit 2026-12-16 WO-2)
+            if (request != null && !isCompoundMode && request.toChattingAddress && !com.kachat.app.services.WalletOnly.isOn &&
+                request.address.equals(recipient, ignoreCase = true) && requestChatViewModel != null
             ) {
                 // A chatting address (iOS c6851d6): a chat payment from the From address, the memo
                 // encrypted to them inside it - it lands in your chat with them like any payment
@@ -6920,8 +7152,12 @@ fun SpendingAddressSendFlow(
     // a resolved username shows on Review only once verified, as "@name" (SendReviewParty, iOS f5def5c8)
     val recipientName = knsResolvedDomain ?: savedRecipientName
         ?: prefillName?.takeIf { trimmedRecipient == prefillAddress || isSwapDeposit }
-    val ruleName = remember(rule) { rule?.let { com.kachat.app.ui.screens.covenants.WaitingPeriodText.title(it) } }
-    val sourceName = if (isCompoundMode) stringResource(R.string.send_this_address) else ruleName ?: sendSourceTitle(source)
+        // picked from Your Other Addresses: its name (iOS 47463893)
+        ?: ownPick?.takeIf { it.first == trimmedRecipient }?.second
+    val ruleName = remember(rule) { rule?.let { com.kachat.app.ui.screens.covenants.WaitingPeriodText.title(it.wait) } }
+    val sourceName = if (isCompoundMode) stringResource(R.string.send_this_address)
+        else if (isMulti) stringResource(R.string.w56_n_addresses, picks.size)
+        else ruleName ?: sendSourceTitle(source)
     val feeText = totalFeeSompi?.let { "${KaspaUnit.plain(it)} ${KaspaUnit.symbol}" }
     val openFeeEditor: () -> Unit = {
         totalFeeSompi?.let {
@@ -6989,16 +7225,62 @@ fun SpendingAddressSendFlow(
         )
     }
 
+    // closed by a route while it said it's waiting: watched in the background again (iOS 47463893 `leaveAll`)
+    DisposableEffect(Unit) {
+        onDispose { if (stillWaiting != null) slowSends.leaveAll() }
+    }
+    // its fee being raised takes the screen's place (iOS 47463893 `raising`)
+    raising?.let { id ->
+        RaiseFeeScreen(id = id, onDone = onDone, onReplaced = { txId -> if (isSwapDeposit) onSent?.invoke(txId) })
+        return
+    }
+
     val stepFromLabel = stringResource(R.string.from)
     val stepToLabel = stringResource(R.string.to)
+    // To's Your Other Addresses (iOS 47463893, owner 2026-12-17): its dropdown, the addresses in it, and a fresh one
+    val ownEntries = if (currentStep == SendKaspaStep.RECIPIENT && !isCompoundMode && !isGift && rule == null) rememberOwnAddressEntries(viewModel) else emptyList()
+    val knownChattingForOwn by viewModel.knownChattingSompi.collectAsState()
+    val pickFresh: () -> Unit = fresh@{
+        if (isFindingOwn) return@fresh
+        isFindingOwn = true
+        ownProblem = null
+        val typed = recipientInput
+        coroutineScope.launch {
+            val fresh = viewModel.freshSelfSendAddress()
+            isFindingOwn = false
+            // something else typed, or the step left, meanwhile
+            if (currentStep != SendKaspaStep.RECIPIENT || recipientInput != typed) return@launch
+            if (fresh == null) {
+                ownProblem = context.getString(R.string.a1c54_cov_couldnt_reach_network)
+                return@launch
+            }
+            ownPick = fresh to context.getString(R.string.w56_fresh_address)
+            recipientInput = fresh
+        }
+    }
+    val ownChoices = ownAddressChoices(
+        entries = ownEntries,
+        fixedFrom = lockedSource?.address(chattingAddress),
+        chattingAddress = chattingAddress,
+        chattingSompi = knownChattingForOwn,
+        isQuantumSpent = { viewModel.isQuantumAddressSpentLocally(it) },
+        onPick = { address, name ->
+            ownProblem = null
+            ownPick = address to name
+            recipientInput = address
+        },
+        onFresh = pickFresh,
+    )
+    LaunchedEffect(ownChoices.size, ownEntries) { ownMenu.refresh(ownChoices) }
     // a gift's From and its calendar are opened from the amount, and go back to it (iOS bbb15042)
     SendStepTransition(currentStep, order = { if (isGift) giftStepOrder(it) else it.ordinal }) { shown ->
         when (shown) {
             // Step 1 - To
-            SendKaspaStep.RECIPIENT -> SendStepScreen(
+            SendKaspaStep.RECIPIENT -> Box(Modifier.fillMaxSize()) {
+            SendStepScreen(
                 title = screenTitle,
                 onCancel = onDone,
-                canContinue = hasValidRecipient,
+                canContinue = hasValidRecipient && inheritanceRefusal == null,
                 onContinue = { go(afterRecipient) },
             ) {
                 Column(
@@ -7035,12 +7317,20 @@ fun SpendingAddressSendFlow(
                         nameResolutions = nameResolutions,
                         selectedTld = selectedTld,
                         onSelectResolution = selectResolution,
-                        lookupError = knsError,
+                        lookupError = inheritanceRefusal ?: knsError,
                         isValidAddress = isValidAddress,
                         onScan = { showScanner = true },
                         focusOnAppear = true,
+                        // Send Kaspa's own addresses (iOS 47463893): not where the recipient is fixed, a gift or Compound
+                        ownMenu = if (isCompoundMode || isGift || rule != null || recipientIsFixed || siteHost != null || isSwapDeposit) null else ownMenu,
+                        ownChoices = { ownChoices },
+                        isFindingOwn = isFindingOwn,
                     )
+                    ownProblem?.let { Text(it, color = LocalAppColors.current.danger, fontSize = 13.sp) }
                 }
+            }
+            // drawn over the whole step, growing out of the pill
+            com.kachat.app.ui.components.PanelMenuOverlay(ownMenu)
             }
 
             // Expires (iOS 7d3fc478 `expiryStep`, owner 2026-12-08: time frames are never a row of pills): each length a
@@ -7091,36 +7381,53 @@ fun SpendingAddressSendFlow(
                 title = screenTitle,
                 onBack = backStep(SendKaspaStep.FROM)?.let { back -> { go(back) } },
                 onCancel = onDone,
-                canContinue = !(choosingFrom && source is SendSource.Chatting) && !quantumPaysItself,
+                // one list (iOS 47463893): one or several ticked where several may be
+                canContinue = (if (allowsSeveral) picks.isNotEmpty() && !(excludesChatting && SendSource.Chatting in picks)
+                    else !(excludesChatting && source == SendSource.Chatting)) && !quantumPaysItself,
                 onContinue = { go(SendKaspaStep.AMOUNT) },
                 compact = inlineChat,
             ) {
-                SendFromStepContent(
+                // picked before the recipient became that same quantum-protected address: it isn't in the list any more
+                LaunchedEffect(Unit) {
+                    if (quantumPaysItself && picks.isNotEmpty()) {
+                        setPicks(picks.filterNot { pick ->
+                            pick.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } == true &&
+                                pick.address(chattingAddress).equals(effectiveAddress.trim(), ignoreCase = true)
+                        })
+                    }
+                    // one of your vaults never takes Kaspa from the Chatting Address, picked before the recipient changed or not
+                    if (allowsSeveral && excludesChatting && SendSource.Chatting in picks) setPicks(picks.filter { it != SendSource.Chatting })
+                }
+                SendFromListContent(
                     source = source,
                     onSourceChange = { picked ->
                         if (picked != source) {
+                            picks = emptyList()
                             source = picked
                             // coins picked on one address can't pay from another
                             manualUtxos = null
                             coinsPickedByHand = false
                         }
                     },
-                    choosingFrom = choosingFrom,
-                    onChoosingFromChange = { choosingFrom = it },
-                    balanceSompi = sourceBalanceSompi,
+                    allowsSeveral = allowsSeveral,
+                    picks = picks,
+                    onPicksChange = { next ->
+                        if (next != picks) {
+                            setPicks(next)
+                            manualUtxos = null
+                            coinsPickedByHand = false
+                        }
+                    },
+                    wasTicked = wasTicked,
+                    onTicked = { wasTicked = true },
+                    recipient = effectiveAddress.trim(),
+                    excludeChatting = excludesChatting,
                     walletViewModel = viewModel,
                     balanceFailed = sourceBalanceState?.failed == true,
                     onRetryBalance = sourceBalanceState?.retry,
-                    // a quantum-protected From paying itself (iOS 289a5fed)
-                    header = {
-                        if (quantumPaysItself) {
-                            Text(
-                                stringResource(R.string.a289_quantum_pays_itself),
-                                color = Color(0xFFFF9500),
-                                fontSize = 13.sp,
-                            )
-                        }
-                    },
+                    compact = inlineChat,
+                    // no line for a quantum-protected From paying itself: that address isn't in the list at all (iOS 5.6,
+                    // owner 2026-12-17: picked and then refused, it only confused); Continue stays off until another is picked
                 )
             }
 
@@ -7159,9 +7466,10 @@ fun SpendingAddressSendFlow(
                     SendStepChip(stepToLabel, recipientName ?: trimmedRecipient, isAddress = recipientName == null)
                     SendStepChip(stepFromLabel, sourceName)
                 }
-                val request = activeRequest
+                val request = activeRequest?.takeUnless { it.isAnyAmount }
                 if (request != null) {
-                    // A request's amount is fixed: no keypad, the request itself instead.
+                    // A request's amount is fixed: no keypad, the request itself instead (Any Amount has the keypad, iOS
+                    // c0c4ee64).
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -7174,12 +7482,12 @@ fun SpendingAddressSendFlow(
                         SendReviewAmount(stringResource(R.string.send_youre_sending), amountSompi?.takeIf { it > 0 }, fiatPriceInCurrency, fiatCurrencyCode)
                         requestSummary(request)
                         if (exceedsBalance) {
-                            Text(stringResource(R.string.send_exceeds_balance), color = LocalAppColors.current.danger, fontSize = 13.sp, textAlign = TextAlign.Center)
+                            Text(stringResource(if (isMulti) R.string.w56_more_than_picked_hold else R.string.send_exceeds_balance), color = LocalAppColors.current.danger, fontSize = 13.sp, textAlign = TextAlign.Center)
                         }
                     }
                 } else {
                     val footnote = sendError
-                        ?: if (exceedsBalance) stringResource(R.string.send_exceeds_balance)
+                        ?: if (exceedsBalance) stringResource(if (isMulti) R.string.w56_more_than_picked_hold else R.string.send_exceeds_balance)
                         else if (giftProblem != null) giftProblem
                         else if (rule != null && (amountSompi ?: 0) > 0 && feeError != null) feeError
                         else if (usedMax && maxCapped) maxCappedNote
@@ -7293,7 +7601,9 @@ fun SpendingAddressSendFlow(
                 onCancel = onDone,
                 onBack = backStep(SendKaspaStep.REVIEW)?.let { back -> { go(back) } },
                 title = stringResource(if (isCompoundMode) R.string.swipe_up_to_consolidate else R.string.swipe_up_to_send),
-                isBusy = isSending,
+                // still Sending while K looks for it in a block, and while it says it's waiting (iOS 47463893)
+                isBusy = isSending || checkingLanding || stillWaiting != null,
+                waiting = stillWaiting,
                 isEnabled = canSend,
                 amountSompi = amountSompi?.takeIf { it > 0 },
                 recipient = if (isCompoundMode || isGift) null else (knsResolvedDomain ?: trimmedRecipient),
@@ -7396,7 +7706,10 @@ fun SpendingAddressSendFlow(
                                 SendReviewParty(label = stepToLabel, address = trimmedRecipient, name = recipientName, isRecipient = true)
                             }
                             HorizontalDivider(color = LocalAppColors.current.divider)
-                            if (rule != null) {
+                            if (isMulti) {
+                                // every address with what leaves it, then where the rest goes (iOS 01fb2214)
+                                MultiSendReviewFrom(multiPlan, picks, chattingAddress, feeFailed = feeError != null, sourceName = sourceName)
+                            } else if (rule != null) {
                                 SendReviewRow(stepFromLabel) { SendReviewValue(sourceName) }
                             } else {
                                 SendReviewParty(label = stepFromLabel, address = sourceAddress, fallbackName = sourceName)
@@ -7427,12 +7740,15 @@ fun SpendingAddressSendFlow(
                         com.kachat.app.ui.screens.covenants.SendReviewNote(
                             Icons.Default.HourglassEmpty,
                             // Kaspa Hub > Covenants (iOS 7d3fc478, audit 2026-12-07-2 M7)
-                            stringResource(R.string.a7db72_waits_first, remember(rule) { com.kachat.app.ui.screens.covenants.WaitingPeriodText.length(rule) }),
+                            stringResource(R.string.a7db72_waits_first, remember(rule) { com.kachat.app.ui.screens.covenants.WaitingPeriodText.length(rule.wait) }),
                         )
                     } else if (isForInvites) {
                         com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, stringResource(R.string.invui7e_becomes_invites))
-                    } else if (recipientIsFixed && fixedRecipient == com.kachat.app.ui.screens.covenants.SendFixedRecipient.WAITING_PERIOD) {
-                        // only Kaspa put under a waiting period (iOS 1e8a5e22)
+                    } else if (!isGift && inheritanceDepositNote != null) {
+                        // that Inheritance Vault address's own date (iOS af4a0aff `depositNote`)
+                        com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, inheritanceDepositNote)
+                    } else if (paysOwnVault) {
+                        // Kaspa put in one of the account's own vaults (iOS 0c5a227d `paysOwnVault`)
                         com.kachat.app.ui.screens.covenants.SendReviewNote(Icons.Default.HourglassEmpty, stringResource(R.string.covuibb_from_then_on))
                     }
 
@@ -7454,7 +7770,8 @@ fun SpendingAddressSendFlow(
                         onCommit = {},
                         // A quantum source spends every coin it has (iOS 5d9bb760, audit
                         // 2026-12-01 M2), so there's nothing to pick.
-                        showsCoinControl = sourceIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } != true,
+                        // no Coin Control for a Multi Send (iOS 01fb2214)
+                        showsCoinControl = !isMulti && sourceIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } != true,
                         coinControlSummary = coinControlSummary(manualUtxos),
                         onCoinControl = { if (!isSending) showCoinControl = true },
                         onEditFee = openFeeEditor,
@@ -8009,7 +8326,7 @@ fun IdentityAddressDetailScreen(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.chatting_address), color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.Bold) },
+                title = { Text(com.kachat.app.services.accountString(R.string.chatting_address), color = LocalAppColors.current.textPrimary, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     // At the root of the "Received" History sheet: Done, as iOS's
                     // OwnAddressHistorySheet puts it (13046ad); a back arrow everywhere else.
@@ -8049,7 +8366,7 @@ fun IdentityAddressDetailScreen(
             // The card an address's own page opens with (iOS 5b7c772c KaspaAddressBalanceCard):
             // the wallet's own balance for this address, as Manage Addresses shows it.
             // The full address under the name (iOS 824a30bb): the cards no longer show it.
-            KaspaAddressBalanceCard(label = stringResource(R.string.chatting_address), sompi = balanceSompi, address = address?.ifEmpty { null }, priceViewModel = priceViewModel)
+            KaspaAddressBalanceCard(label = com.kachat.app.services.accountString(R.string.chatting_address), sompi = balanceSompi, address = address?.ifEmpty { null }, priceViewModel = priceViewModel)
             // Right above what it switches, the way Chats has it: History, UTXOs, Domains, on the
             // app's page switch (`PageCycleBar`, iOS 518fdc8c). Each tap fades to the next page.
             com.kachat.app.ui.components.PageCycleBar(
@@ -8113,7 +8430,7 @@ fun IdentityAddressDetailScreen(
     if (showPublicKey) {
         AddressPublicKeyOverlay(
             address = address.orEmpty(),
-            note = stringResource(R.string.this_is_the_public_half_of_your),
+            note = com.kachat.app.services.accountString(R.string.this_is_the_public_half_of_your),
             onDismiss = { showPublicKey = false },
         )
     }
@@ -9202,6 +9519,8 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
     val privateKey = remember { viewModel.getPrivateKeyHex() }
     val words = remember { mnemonic.split(" ") }
     val context = LocalContext.current
+    /** The words as a SeedQR for KasSigner (iOS 5.6, owner 2026-12-15). */
+    var showSeedQr by remember { mutableStateOf(false) }
 
     // Blocks screenshots and screen recording of the seed phrase / private key for as long as
     // this screen is on-screen (window-level flag, the standard Android mechanism - unlike iOS,
@@ -9210,18 +9529,34 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
     // screens. Set on the window it is drawn in, a dialog's own if it is ever in one (a bottom
     // sheet must be SecureOn itself - see rememberHostWindow). Counted with every other secure
     // screen on that window, so one leaving can't lift it early (audit 2026-12-07 L26).
-    SecureWindowWhileShown(rememberHostWindow())
+    // From API 35 both a screenshot and a recording can be seen as they happen, so this screen does what the iPhone does
+    // (iOS 5.6 `SecureView`, `userDidTakeScreenshotNotification`): the words are blurred while the screen is recorded or
+    // mirrored, and a screenshot gets "Delete That Screenshot". Below it the window still refuses the capture.
+    if (!com.kachat.app.ui.components.ScreenCapture.isDetectable) SecureWindowWhileShown(rememberHostWindow())
+    com.kachat.app.ui.components.ScreenshotWarning(enabled = revealed && !showSeedQr)
     // no other app's overlay over Reveal and Copy (security audit 2026-11-27 S3)
     OverlayTouchGuard()
 
     // Auto-hides the words again after a window long enough to write them down (20 s, iOS d063b897;
     // the private key reveals stay at 7) instead of leaving them on screen indefinitely once
     // revealed — someone glancing at the phone later shouldn't still see them.
-    LaunchedEffect(revealed) {
-        if (revealed) {
+    LaunchedEffect(revealed, showSeedQr) {
+        // not under the SeedQR: it hides them as it closes (iOS 5.6, audit 2026-12-16 N6)
+        if (revealed && !showSeedQr) {
             delay(20_000)
             revealed = false
         }
+    }
+    if (showSeedQr) {
+        SeedQrSheet(
+            words = words,
+            hasPassphrase = !passphrase.isNullOrEmpty(),
+            // the words hide once it closes, not under it: it closed itself while being scanned (iOS audit 2026-12-16 N6)
+            onDismiss = {
+                showSeedQr = false
+                revealed = false
+            },
+        )
     }
 
     Scaffold(
@@ -9323,6 +9658,8 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
                     )
                 }
             } else {
+                // blurred while the screen is recorded or mirrored (iOS `SecureView`)
+                com.kachat.app.ui.components.HiddenWhileRecorded(Modifier.fillMaxWidth()) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -9333,7 +9670,9 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(LocalAppColors.current.surface)
+                                // a fill and an edge of its own: the sheet's own colour in Dark (iOS 5.6)
+                                .background(IosTertiaryFill())
+                                .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -9352,9 +9691,11 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
                         }
                     }
                 }
-                // Under the words, with the same FLAG_SECURE window and 7-second auto-hide.
+                }
+                // Under the words, with the same window, blur and 7-second auto-hide.
                 if (passphrase != null) {
                     Spacer(modifier = Modifier.height(12.dp))
+                    com.kachat.app.ui.components.HiddenWhileRecorded(Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -9375,6 +9716,7 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
+                    }
                 }
             }
 
@@ -9387,7 +9729,9 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
                     // the phrase is how it reaches a password manager, which is a safer home for
                     // it than a photograph of a notebook (iOS f9beba1).
                     TextButton(onClick = {
-                        copyPrivateKeyWithAutoWipe(context, mnemonic, label = "recovery phrase")
+                        // one per line with its place, "1. spirit" (iOS 5.6 `SeedPhrase.numbered`, owner 2026-12-17); K's own
+                        // Paste leaves the numbers out
+                        copyPrivateKeyWithAutoWipe(context, com.kachat.app.util.SeedQR.numbered(words), label = "recovery phrase")
                         secretCopyHaptic(com.kachat.app.util.IosHaptic.SUCCESS)
                         IosToasts.show(context.getString(R.string.words_copied_clipboard_will_clear_in_30s))
                     }) {
@@ -9409,6 +9753,13 @@ fun SeedPhraseScreen(viewModel: WalletViewModel, onBack: () -> Unit) {
                             Text(stringResource(R.string.copy_private_key_hex), color = KaspaTeal)
                         }
                     }
+                    TextButton(onClick = { showSeedQr = true }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.QrCode, null, tint = KaspaTeal, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.wo56_show_seedqr), color = KaspaTeal)
+                        }
+                    }
                 }
             }
             
@@ -9428,15 +9779,14 @@ fun SettingsScreen(
     connectionViewModel: ConnectionViewModel = hiltViewModel(),
     chatViewModel: ChatViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
-    /** The hub's back arrow: Settings is pushed from Profile's gear (iOS 1de489f0). */
-    onBack: () -> Unit = { navController.popBackStack() },
+    /** The hub's back arrow: Settings is pushed from Profile's gear (iOS 1de489f0). Null on a wallet-only account's
+     *  dock, where it is a tab (iOS 5.6). */
+    onBack: (() -> Unit)? = { navController.popBackStack() },
     /** Account > Switch Account: the accounts saved on this phone ([AccountMenu]), as holding Profile on the
      *  dock shows them. */
     onSwitchAccount: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    /** Donate to K's Send Kaspa is up (iOS a512e744). */
-    var showDonate by remember { mutableStateOf(false) }
     val balance by walletViewModel.fullBalance.collectAsState()
     val dotColorHex by connectionViewModel.dotColorHex.collectAsState()
     val biometricSeedPhraseEnabled by walletViewModel.biometricSeedPhraseEnabled.collectAsState()
@@ -9514,6 +9864,8 @@ fun SettingsScreen(
     // as ChatRestoreProgressOverlay on the storage pages), so their visibility lives up here.
     var showResyncChatPicker by remember { mutableStateOf(false) }
     var showResyncScopeDialog by remember { mutableStateOf(false) }
+    /** A wallet-only account (iOS 5.6): no chats, posts or anything social here, and what Profile had. */
+    val walletOnly by com.kachat.app.services.WalletOnly.on.collectAsState()
 
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
@@ -9540,7 +9892,7 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SheetBarBackButton(onClick = onBack)
+                if (onBack != null) SheetBarBackButton(onClick = onBack) else Spacer(Modifier.width(63.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BalanceLabelRow(balance, copyOnTap = true) }
                 // iOS ConnectionStatusIndicator as a lone toolbar item: its 44 target in the bar's glass capsule,
                 // 63 wide and 44 tall (measured on the iPhone 2026-12-11), not a disc.
@@ -9565,6 +9917,8 @@ fun SettingsScreen(
                 maxLines = 1,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
+            // a wallet-only account has no Profile: its backup banner is here (iOS 5.6)
+            if (walletOnly) AccountBackupBanner(viewModel = walletViewModel, onOpenBackup = { navController.navigate("account_backup") })
             }
             }
         }
@@ -9595,8 +9949,10 @@ fun SettingsScreen(
                     SettingsDivider(inset = IosRowTextInset)
                     SettingsNavigationItem(stringResource(R.string.notifications), com.kachat.app.ui.theme.IosSymbols.BellBadge, onClick = { navController.navigate("settings_section/notifications") })
                     SettingsDivider(inset = IosRowTextInset)
-                    SettingsNavigationItem(settingsSectionTitle("chats"), com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRight, onClick = { navController.navigate("settings_section/chats") })
-                    SettingsDivider(inset = IosRowTextInset)
+                    if (!walletOnly) {
+                        SettingsNavigationItem(settingsSectionTitle("chats"), com.kachat.app.ui.theme.IosSymbols.BubbleLeftAndBubbleRight, onClick = { navController.navigate("settings_section/chats") })
+                        SettingsDivider(inset = IosRowTextInset)
+                    }
                     SettingsNavigationItem(stringResource(R.string.appearance), com.kachat.app.ui.theme.IosSymbols.PaintbrushPointed, onClick = { navController.navigate("settings_section/appearance") })
                     SettingsDivider(inset = IosRowTextInset)
                     SettingsNavigationItem(stringResource(R.string.storage), com.kachat.app.ui.theme.IosSymbols.InternalDrive, onClick = { navController.navigate("settings_section/storage") })
@@ -9606,28 +9962,11 @@ fun SettingsScreen(
                     SettingsNavigationItem(stringResource(R.string.a51settings_help_and_about), com.kachat.app.ui.theme.IosSymbols.QuestionmarkCircle, onClick = { navController.navigate("settings_section/help") })
                     }
                 }
-                // Donate to K, on its own under the list (iOS a512e744, owner 2026-12-02): Send Kaspa
-                // with the address filled in, so it opens on From. Mainnet only: testnet coins aren't
-                // worth giving.
-                val donateFrom by walletViewModel.address.collectAsState()
-                if (donateFrom != null && com.kachat.app.util.KaspaNetwork.launch == com.kachat.app.util.KaspaNetwork.Type.MAINNET) {
-                    val donateHaptic = com.kachat.app.util.rememberHaptics()
-                    Surface(
-                        color = LocalAppColors.current.surface,
-                        shape = RoundedCornerShape(26.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        SettingsActionItem(
-                            stringResource(R.string.a51settings_donate),
-                            Icons.Default.Favorite,
-                            KaspaTeal,
-                            labelColor = LocalAppColors.current.textPrimary,
-                        ) {
-                            donateHaptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                            showDonate = true
-                        }
-                    }
-                }
+                // Donate to K left (iOS 5d764661, owner 2026-12-15): App Review 3.1.1 holds that paying the developer needs
+                // In-App Purchase.
+                // a wallet-only account has no Profile: Log Out is here (iOS 5.6); then the app's version, under
+                // everything (iOS 5.6, owner 2026-12-14)
+                SettingsHubFooter(walletOnly = walletOnly, onLogOut = { walletViewModel.logout() })
             }
 
             if (sectionKey == "account") {
@@ -9675,16 +10014,10 @@ fun SettingsScreen(
                             navController.navigate("seed_phrase")
                         }
                     }
-                    // Without a passphrase, nothing would protect the seed if someone got past the
-                    // PIN (iOS 4abb4a58).
-                    val accountHasPassphrase = remember(accountAddress) { walletViewModel.getActivePassphrase() != null }
-                    if (com.kachat.app.services.NfcCard.isAvailable(context) && accountHasPassphrase) {
-                        SettingsDivider(inset = IosRowTextInset)
-                        SettingsActionItem(stringResource(R.string.back_up_to_nfc_card), Icons.Filled.Nfc, KaspaTeal, labelColor = LocalAppColors.current.textPrimary) {
-                            unlockAccountBackup(context, biometricSeedPhraseEnabled) { navController.navigate("nfc_card_backup") }
-                        }
-                    }
+                    // Back Up to NFC Card left with NFC (iOS 5d764661, owner 2026-12-15, App Review 2.1).
                 }
+                // to watch this account in another wallet (iOS 5.6, owner 2026-12-15)
+                ExtendedPublicKeySection(biometricSeedPhraseEnabled = biometricSeedPhraseEnabled)
                 SettingsFormSection(title = stringResource(R.string.security)) {
                     // Shared with the accounts screen's App Settings (see AppSettingsScreen.kt) -
                     // every row is app-wide, so both entry points render the exact same items.
@@ -9757,6 +10090,8 @@ fun SettingsScreen(
                     // Settings (iOS AppWideCustomizationPickers); the fee estimate belongs to this
                     // account's Settings only.
                     AppWideCustomizationPickers(walletViewModel)
+                    // a wallet-only account has no composer, Profile or Kaspa Hub (iOS 5.6)
+                    if (!walletOnly) {
                     SettingsDivider()
                     // Moved here from Chats: it decides whether a number is drawn on the composer,
                     // which is a display preference, not a chat behaviour.
@@ -9770,11 +10105,14 @@ fun SettingsScreen(
                     SettingsSwitchItem(stringResource(R.string.hub09c_show_profile_badge), showProfileBadge) { shown ->
                         com.kachat.app.ui.DockLayout.setProfileBadgeShown(shown)
                     }
+                    }
                 }
                 // Which sections Kaspa Hub's menu lists, and their order (iOS 09c9e601, owner
                 // 2026-11-28).
+                if (!walletOnly) {
                 SettingsFormSection(title = null, footer = stringResource(R.string.hub09c_choose_footer)) {
                     KaspaHubSettingsRow(onClick = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KASPA_HUB) })
+                }
                 }
             }
 
@@ -9884,7 +10222,8 @@ fun SettingsScreen(
                 // History, the one cloud provider, and the wipe-and-resync.
                 val localStorageSizeBytes by chatViewModel.localStorageSizeBytes.collectAsState()
                 LaunchedEffect(Unit) { chatViewModel.refreshLocalStorageSize() }
-                SettingsFormSection(title = stringResource(R.string.on_this_device)) {
+                // no messages to keep, export or re-sync on a wallet-only account (iOS 5.6)
+                if (!walletOnly) SettingsFormSection(title = stringResource(R.string.on_this_device)) {
                     MessageRetentionSetting(chatViewModel)
                     SettingsDivider()
                     // iOS: a footnote line in the card, not a label/value row.
@@ -9949,7 +10288,7 @@ fun SettingsScreen(
                 }
                 // iOS chatHistorySection: two buttons, a spinner at the end of the one running, both
                 // disabled while either runs. No footer.
-                SettingsFormSection(title = stringResource(R.string.chat_history)) {
+                if (!walletOnly) SettingsFormSection(title = stringResource(R.string.chat_history)) {
                     SettingsBusyActionItem(
                         label = stringResource(R.string.export_chat_history),
                         icon = Icons.Default.IosShare,
@@ -9987,7 +10326,7 @@ fun SettingsScreen(
                 // is wiped until a choice there (iOS 76aec44f; here from Settings, iOS a512e744).
                 val resyncPhase by chatViewModel.restoreCoordinator.phase.collectAsState()
                 val resyncInFlight = resyncPhase is com.kachat.app.services.BackupRestoreCoordinator.Phase.Running
-                SettingsFormSection(title = null) {
+                if (!walletOnly) SettingsFormSection(title = null) {
                     SettingsActionItem(
                         stringResource(R.string.wipe_resync_incoming),
                         Icons.Default.Sync,
@@ -10007,23 +10346,6 @@ fun SettingsScreen(
             // The hub is a tab and its pages stay inside it: each runs on under the dock and ends
             // clear of it.
             Spacer(modifier = Modifier.height(24.dp + LocalDockInset.current))
-        }
-    }
-
-    // Donate to K's Send Kaspa (iOS a512e744 `donateSection`).
-    if (showDonate) {
-        val donateFromAddress by walletViewModel.address.collectAsState()
-        val donateBalanceSompi by walletViewModel.balanceSompi.collectAsState()
-        IosFullSheet(onDismissed = { showDonate = false }, swipeToDismiss = false) { close ->
-            SpendingAddressSendFlow(
-                fromAddress = donateFromAddress.orEmpty(),
-                balanceSompi = donateBalanceSompi,
-                title = stringResource(R.string.chats_send_kaspa),
-                viewModel = walletViewModel,
-                onDone = close,
-                prefillAddress = DonateToK.ADDRESS,
-                prefillName = DonateToK.NAME,
-            )
         }
     }
 
@@ -10085,14 +10407,6 @@ private fun settingsSectionTitle(sectionKey: String): String = when (sectionKey)
     "diagnostics" -> stringResource(R.string.diagnostics)
     "help" -> stringResource(R.string.a51settings_help_and_about)
     else -> ""
-}
-
-/** Where Donate to K sends (iOS a512e744 `donationAddress`). */
-internal object DonateToK {
-    /** @kdigitalfreedom's address. Written here, not looked up from the username: a name can lapse or
-     *  be sold, and a donation must never follow it to someone else. */
-    const val ADDRESS = "kaspa:qqu4esq4aw8n06dscadan6mx0y98w09wzpts6curehp4pwz0vdtc2wv0cxzsy"
-    const val NAME = "kdigitalfreedom"
 }
 
 /** Settings > Account, the name (iOS a512e744 `AccountNameSection`): your own label for this account,
@@ -10971,10 +11285,13 @@ fun BalanceLabelRow(
     /** Chats, Profile and Settings: a tap copies the exact figure (iOS's balance toolbar label,
      *  "Balance copied to clipboard."). */
     copyOnTap: Boolean = false,
+    /** Wallet's eye, for a wallet-only account's total (iOS 5.6 `FundOrBalance(isMasked:)`). */
+    isMasked: Boolean = false,
 ) {
     // At exactly 0 KAS, Tap To Fund Your Chatting Address in its place (iOS 09c9e601
     // `FundOrBalance`, kept while its Buy flow is open: audit 2026-11-28 H1).
-    FundOrBalance { BalanceLabelRowContent(balance, modifier, copyOnTap) }
+    // A tap copies the Chatting Address on every screen (FundOrBalance, iOS c0c4ee64), no longer the figure.
+    FundOrBalance(isMasked = isMasked) { BalanceLabelRowContent(balance, modifier, copyOnTap = false) }
 }
 
 @Composable
@@ -11592,7 +11909,7 @@ private fun WalletNotificationSection(viewModel: SettingsViewModel) {
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
-                    stringResource(R.string.when_a_spending_address_receives_kaspa_from),
+                    com.kachat.app.services.accountString(R.string.when_a_spending_address_receives_kaspa_from),
                     color = LocalAppColors.current.textSecondary,
                     fontSize = 12.sp,
                 )
@@ -11710,7 +12027,9 @@ private fun KaspaNodeQuickAccessSection(viewModel: ConnectionViewModel) {
     var expanded by remember { mutableStateOf(false) }
 
     val normalizedTrusted = trustedNodeAddress.trim()
-    val defaultAddress = com.kachat.app.repository.AppSettingsRepository.DEFAULT_TRUSTED_NODE_ADDRESS
+    // the selected network's own default (iOS c0c4ee64: testnet-10 has one, alpha-10.kaspa.stream)
+    val defaultNetwork by com.kachat.app.util.KaspaNetwork.selected.collectAsState()
+    val defaultAddress = com.kachat.app.repository.AppSettingsRepository.defaultNodeAddress(defaultNetwork)
     val matchingSaved = savedNodeAddresses.firstOrNull { it.address.trim() == normalizedTrusted }
 
     val selectedLabel = when {
@@ -11754,9 +12073,8 @@ private fun KaspaNodeQuickAccessSection(viewModel: ConnectionViewModel) {
                     Icon(Icons.Default.UnfoldMore, null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    // The shipped default node is a mainnet node - not offered on testnet (iOS bdae4b7).
-                    val selectedNetwork by com.kachat.app.util.KaspaNetwork.selected.collectAsState()
-                    if (selectedNetwork == com.kachat.app.util.KaspaNetwork.Type.MAINNET || normalizedTrusted == defaultAddress.trim()) {
+                    // Each network's own default (iOS c0c4ee64: testnet-10's is alpha-10.kaspa.stream).
+                    run {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.default_recommended)) },
                         onClick = {
@@ -12106,7 +12424,8 @@ fun ConnectionSettingsScreen(
             // room, and every room and KaPost follow this indexer (iOS 148a5331).
             SettingsFormSection(
                 title = stringResource(R.string.message_indexer),
-                footer = stringResource(R.string.shell_message_indexer_footer),
+                // a wallet-only account reads none of them (iOS 5.6)
+                footer = if (com.kachat.app.services.WalletOnly.on.collectAsState().value) null else stringResource(R.string.shell_message_indexer_footer),
             ) {
                 ConnectionUrlField(label = stringResource(R.string.indexer_url), value = indexerUrl)
             }
@@ -12326,13 +12645,13 @@ fun ChattingAddressQrPage(
 ) {
     AddressReceivePage(dismiss = dismiss, onDismiss = onDismiss) {
         AddressReceiveView(
-            title = stringResource(R.string.chatting_address),
+            title = com.kachat.app.services.accountString(R.string.chatting_address),
             address = address,
             balanceLine = if (showsBalance) balanceSompi?.let { KaspaUnit.groupedAmount(it) } else null,
             privacyNote = ReceiveNotes.chattingAddress(),
             notes = listOf(
                 ReceiveNotes.kaspaAndKusdt(),
-                ReceiveNote(ReceiveNote.Kind.INFO, stringResource(R.string.names54_qr_chatting_address_subtitle)),
+                ReceiveNote(ReceiveNote.Kind.INFO, com.kachat.app.services.accountString(R.string.names54_qr_chatting_address_subtitle)),
             ),
             icon = { KaspaLogoIcon() },
         )
@@ -13908,7 +14227,7 @@ fun ChatInfoScreen(
                         AddressReceiveView(
                             title = headerDisplayName,
                             address = contactId,
-                            addressLabel = stringResource(R.string.chatting_address),
+                            addressLabel = com.kachat.app.services.accountString(R.string.chatting_address),
                             privacyNote = if (isSelf) ReceiveNotes.chattingAddress() else null,
                             notes = listOf(ReceiveNotes.kaspaAndKusdt()),
                             icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = contactId) },

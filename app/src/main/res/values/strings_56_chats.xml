@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">A group can\'t have more than 50 members.</string>
+    <string name="a56chats_vault_withdrawal_started">Vault Withdrawal Started</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa is leaving your vault. Not you? Cancel it with your Recovery Phrase in Wallet &gt; Covenants.</string>
+    <string name="a56chats_payment_from">From %1$s</string>
+    <string name="a56chats_payment_to">To %1$s</string>
+    <string name="a56chats_chat_actions">Chat Actions</string>
+    <string name="a56chats_contact_actions">Contact Actions</string>
+    <string name="a56chats_gift_scan_or_send">Scan it in K with Transact &gt; Receive &gt; Kaspa Gift, or send the link: it works without K too. The first to open it gets the Kaspa.</string>
+</resources>

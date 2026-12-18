@@ -221,7 +221,7 @@ class SwapService @Inject constructor(
     /** "Swapped 10 KAS for 0.26 kUSDT", for the screen's toast; cleared once shown. */
     var notice by mutableStateOf<String?>(null)
 
-    /** Bumped when the agreements are accepted or the account changes ([agreementsAccepted]). */
+    /** Bumped when the agreements are accepted or the account changes ([agreementAccepted]). */
     private var agreementsRevision by mutableIntStateOf(0)
 
     val isKusdt: Boolean get() = otherCoin.isTrestly
@@ -233,7 +233,7 @@ class SwapService @Inject constructor(
         get() {
             kusdtFrom?.let { return it }
             val chatting = walletManager.activeAddressFlow.value ?: return null
-            return TrestlyTarget(context.getString(R.string.chatting_address), chatting, null)
+            return TrestlyTarget(context.getString(com.kachat.app.services.WalletOnly.word(R.string.chatting_address)), chatting, null)
         }
 
     /** The typed "You Send" in base units: sompi for a buy, kUSDT units for a sell. */
@@ -1072,7 +1072,7 @@ class SwapService @Inject constructor(
                 if (saleMost != null && depositSompi != null && depositSompi > saleMost) {
                     if (changeNowSession != session) return@launch
                     changeNowSession = null
-                    val label = saleSource?.label ?: context.getString(R.string.chatting_address)
+                    val label = saleSource?.label ?: context.getString(com.kachat.app.services.WalletOnly.word(R.string.chatting_address))
                     createSwapState = CreateSwapUiState(
                         CreateSwapStatus.FAILED,
                         errorMessage = context.getString(R.string.swapbb_most_can_send, label, "${KaspaUnit.plain(saleMost)} ${KaspaUnit.symbol}"),
@@ -1260,6 +1260,13 @@ class SwapService @Inject constructor(
         if (!confirmed) noteTrestlyInputs(spent, txid, owner, history)
     }
 
+    /** A deposit's fee was raised ([SlowSends], iOS 47463893 `sendReplaced`): the swap names the try that counts. */
+    fun sendReplaced(old: String, new: String) {
+        if (history.none { it.kasSendTxId.equals(old, ignoreCase = true) }) return
+        history = history.map { if (it.kasSendTxId.equals(old, ignoreCase = true)) it.copy(kasSendTxId = new.lowercase()) else it }
+        saveHistory()
+    }
+
     /** K sent the deposit for this swap ("Send KAS from K"): kept on the swap, so the deposit
      *  screen stops offering a second payment (iOS d88891ea `recordDepositSent`, audit 2026-11-27
      *  M1). An empty [txId] (a send cancelled mid-submit, which may still land) counts too. */
@@ -1421,11 +1428,40 @@ class SwapService @Inject constructor(
         storeTrestlyInputs(SwapOutcomes.trestlyInputsKept(loadTrestlyInputs(owner), history, txid, spent), owner)
     }
 
-    /** A kUSDT trade's outcome, "not accepted" only when proven by its coins. */
+    /**
+     * A kUSDT trade's outcome, "not accepted" only when proven by its coins. Its inputs include the pool's and the
+     * token's covenant coins, which are never at the trading address, so "every coin listed there" was never true and a
+     * failed trade stayed "Sending" forever (iOS 47463893, audit 2026-12-17-2). Only the address's own coins can be
+     * checked: a trade that landed spent every input, so one of them a node (never the REST API alone) still lists
+     * unspent at the address proves it didn't, on two looks ten minutes apart (one still waiting in a mempool looks the
+     * same). Nothing listed, or no node answer, stays unknown.
+     */
     private suspend fun trestlyOutcome(swap: SwapTransaction): SwapOutcomes.TransactionOutcome {
         val owner = account ?: return SwapOutcomes.TransactionOutcome.UNKNOWN
-        return provenOutcome(swap.id, loadTrestlyInputs(owner)[swap.id], swap.payinAddress)
+        val outcome = transactionOutcome(swap.id)
+        if (outcome != SwapOutcomes.TransactionOutcome.NOT_ACCEPTED) return outcome
+        val spent = loadTrestlyInputs(owner)[swap.id]
+        val address = swap.payinAddress
+        if (spent.isNullOrEmpty() || address.isNullOrEmpty()) return SwapOutcomes.TransactionOutcome.UNKNOWN
+        val listed = try {
+            withContext(Dispatchers.IO) { nodePoolManager.getUtxosByAddressesFromNodes(listOf(address)) }
+                ?.mapTo(HashSet()) { "${it.outpoint.transactionId.lowercase()}:${it.outpoint.index.toUInt()}" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return SwapOutcomes.TransactionOutcome.UNKNOWN
+        val (verdict, since) = SwapOutcomes.trestlyUnspentLook(
+            anyListed = SwapOutcomes.listsAny(spent, listed),
+            firstSeenMs = trestlyUnspentSince[swap.id],
+            nowMs = System.currentTimeMillis(),
+        )
+        if (since == null) trestlyUnspentSince.remove(swap.id) else trestlyUnspentSince[swap.id] = since
+        return verdict
     }
+
+    /** When each "Sending" kUSDT trade's inputs were first seen still unspent at its address (in memory, as iOS). */
+    private val trestlyUnspentSince = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /**
      * A kUSDT swap still "Sending" an hour on whose transaction the network doesn't have: marked failed, never
@@ -1535,17 +1571,24 @@ class SwapService @Inject constructor(
 
     // Agreements
 
-    /** Swap opens only once both third-party agreements are accepted on this account. */
-    val agreementsAccepted: Boolean
-        get() {
-            @Suppress("UNUSED_VARIABLE") val revision = agreementsRevision
-            val key = currentAccount()?.let { agreementsStorageKey(AGREEMENTS_VERSION, it) } ?: return false
-            return prefs.getBoolean(key, false)
-        }
+    /**
+     * Each provider's agreement on its own (iOS 5d764661, owner 2026-12-15): only the ones offered in this country are
+     * asked for ([ExchangeAvailability]). The key from before ([agreementsStorageKey]) means both were accepted.
+     */
+    enum class AgreementProvider(val raw: String) { CHANGE_NOW("changenow"), TRESTLY("trestly") }
 
-    fun acceptAgreements() {
-        val key = currentAccount()?.let { agreementsStorageKey(AGREEMENTS_VERSION, it) } ?: return
-        prefs.edit().putBoolean(key, true).apply()
+    fun agreementAccepted(provider: AgreementProvider): Boolean {
+        @Suppress("UNUSED_VARIABLE") val revision = agreementsRevision
+        val account = currentAccount() ?: return false
+        return prefs.getBoolean(agreementsStorageKey(AGREEMENTS_VERSION, account), false) ||
+            prefs.getBoolean(agreementKey(provider, AGREEMENTS_VERSION, account), false)
+    }
+
+    fun acceptAgreements(providers: List<AgreementProvider>) {
+        val account = currentAccount() ?: return
+        val editor = prefs.edit()
+        for (provider in providers) editor.putBoolean(agreementKey(provider, AGREEMENTS_VERSION, account), true)
+        editor.apply()
         agreementsRevision += 1
     }
 
@@ -1691,6 +1734,10 @@ class SwapService @Inject constructor(
 
         fun historyKey(account: String): String = "kachat_swap_history_$account"
         fun agreementsStorageKey(version: Int, account: String): String = "kachat_swap_agreements_v${version}_$account"
+
+        /** One provider's agreement (iOS 5d764661 `agreementKey`). */
+        fun agreementKey(provider: AgreementProvider, version: Int, account: String): String =
+            "kachat_swap_agreements_v${version}_${provider.raw}_$account"
 
         /** 1% under the quote: the least the swap goes ahead for, if the pool moves before it lands. */
         fun minimumOut(quote: Long): Long = quote - quote / 100
@@ -2027,7 +2074,10 @@ class SwapService @Inject constructor(
             editor.remove(saleSourcesKey(account))
             editor.remove(unconfirmedDepositsKey(account))
             editor.remove(trestlyInputsKey(account))
-            for (version in 1..AGREEMENTS_VERSION) editor.remove(agreementsStorageKey(version, account))
+            for (version in 1..AGREEMENTS_VERSION) {
+                editor.remove(agreementsStorageKey(version, account))
+                for (provider in AgreementProvider.entries) editor.remove(agreementKey(provider, version, account))
+            }
             editor.apply()
         }
 

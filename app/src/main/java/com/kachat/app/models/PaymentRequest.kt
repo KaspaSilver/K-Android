@@ -14,7 +14,8 @@ import java.security.MessageDigest
  * `https://share.kdigitalfreedom.app/pay/<address>?amount=<KAS>&memo=<text>&chat=1&by=<address>&sig=<hex>` (or
  * `kachat://pay/...`):
  * - the address without `kaspa:` on mainnet (like profile links), with `kaspatest:` on testnet;
- * - `amount` in KAS, at most 8 decimals, "." as the separator;
+ * - `amount` in KAS, at most 8 decimals, "." as the separator; left out, the payer picks the amount (Any Amount, iOS
+ *   c0c4ee64, owner 2026-12-14: [amountSompi] 0; K before 5.6 doesn't read such a link as a request);
  * - `memo` optional, at most [MEMO_LIMIT] characters;
  * - `chat=1` when the address is the requester's chatting address: then the payment goes as a
  *   chat payment, with the memo encrypted to them in it. A spending address can't read a memo, so
@@ -89,22 +90,30 @@ class PaymentRequest private constructor(
     /** The amount in KAS, exact: "12.5", "0.00000001". */
     val amountText: String get() = KaspaUnit.plain(amountSompi)
 
+    /** No amount asked: whoever pays picks it (iOS c0c4ee64 `isAnyAmount`, owner 2026-12-14). */
+    val isAnyAmount: Boolean get() = amountSompi == 0L
+
+    /** "12.5 KAS", or [anyAmount] ("Any Amount", R.string.w56_any_amount) for an Any Amount request (iOS `amountLabel`). */
+    fun amountLabel(anyAmount: String): String = if (isAnyAmount) anyAmount else "$amountText ${KaspaUnit.symbol}"
+
     /** The link's address segment and query, shared by both forms. */
     val linkTail: String
         get() {
             val path = if (address.startsWith("kaspa:")) address.removePrefix("kaspa:") else address
-            val query = StringBuilder("amount=").append(amountText)
+            // Any Amount leaves `amount` out (iOS c0c4ee64)
+            val parts = mutableListOf<String>()
+            if (!isAnyAmount) parts.add("amount=$amountText")
             // Only unreserved characters stay as they are: "&", "=", "+", "#" and spaces in a memo
             // are all escaped, so it reads back exactly as written whatever decodes it.
-            if (memo.isNotEmpty()) query.append("&memo=").append(percentEncodeUnreserved(memo))
-            if (toChattingAddress) query.append("&chat=1")
+            if (memo.isNotEmpty()) parts.add("memo=" + percentEncodeUnreserved(memo))
+            if (toChattingAddress) parts.add("chat=1")
             val creator = creator
             val signature = signature
             if (creator != null && signature != null) {
                 val by = if (creator.startsWith("kaspa:")) creator.removePrefix("kaspa:") else creator
-                query.append("&by=").append(by).append("&sig=").append(signature.joinToString("") { "%02x".format(it) })
+                parts.add("by=$by&sig=" + signature.joinToString("") { "%02x".format(it) })
             }
-            return "$path?$query"
+            return if (parts.isEmpty()) path else "$path?${parts.joinToString("&")}"
         }
 
     /** The link the Copy button gives out: `https://share.kdigitalfreedom.app/pay/...` (iOS bbb15042). */
@@ -160,9 +169,14 @@ class PaymentRequest private constructor(
             if (!KaspaAddress.isValidOnActiveNetwork(full)) return null
             val items = queryItems(rawQuery)
             fun value(name: String): String? = items.firstOrNull { it.first.lowercase() == name }?.second
-            val amountText = value("amount") ?: return null
-            if (!amountText.all { it in '0'..'9' || it == '.' }) return null
-            val sompi = KaspaUnit.sompiFromUserText(amountText)?.takeIf { it > 0 } ?: return null
+            // no amount: Any Amount (0); one given must be exact and positive (iOS c0c4ee64)
+            val amountText = value("amount")
+            val sompi = if (amountText != null) {
+                if (!amountText.all { it in '0'..'9' || it == '.' }) return null
+                KaspaUnit.sompiFromUserText(amountText)?.takeIf { it > 0 } ?: return null
+            } else {
+                0L
+            }
             val unsigned = create(full, sompi, value("memo") ?: "", value("chat") == "1")
             val by = value("by")
             val sig = value("sig")

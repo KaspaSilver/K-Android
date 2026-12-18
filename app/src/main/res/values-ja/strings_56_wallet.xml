@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">チャットアドレスをコピーしました %1$s</string>
+    <string name="w56_testnet_kaspa_received">テストネットのKaspaを受け取りました。</string>
+    <string name="w56_receive_kaspa_sub">チャット用アドレス、または新しい耐量子アドレス。</string>
+    <string name="w56_where_kaspa_land">Kaspaの受け取り先はどこにしますか？</string>
+    <string name="w56_chatting_same_every_time">チャットに使うアドレスです。毎回同じです。</string>
+    <string name="w56_fresh_quantum_resistant">新しい耐量子アドレス</string>
+    <string name="w56_new_each_time">毎回新しいアドレス。Kaspa専用です。</string>
+    <string name="w56_exact_amount">金額を指定</string>
+    <string name="w56_any_amount">金額指定なし</string>
+    <string name="w56_whoever_pays_picks">支払う人が金額を決めます。</string>
+    <string name="w56_fresh_address">新しいアドレス</string>
+    <string name="w56_your_other_addresses">自分の他のアドレス</string>
+    <string name="w56_pick_several_note">Kaspa を送り出してよいアドレスをすべて選んでください。複数から同時に送ると、同じ人のアドレスだとチェーン上でわかります。</string>
+    <string name="w56_some_unchecked">確認できなかったアドレスがあるため、Kaspaが入っているアドレスがここに出ていない可能性があります。</string>
+    <string name="w56_none_hold_kaspa">Kaspaが入っているアドレスはありません。</string>
+    <string name="w56_picked_count">%1$d件選択中</string>
+    <string name="w56_more_than_picked_hold">選んだアドレスの残高を超えています。</string>
+    <string name="w56_picked_not_enough_fee">選んだアドレスの残高では、この金額とネットワーク手数料に足りません。</string>
+    <string name="w56_one_tx_carries">1回の取引で送れるコインは%1$d枚までで、これにはさらに必要です。少ない金額を送ってから、残りを送ってください。</string>
+    <string name="w56_max_one_tx">最大は1回の取引で送れる分です：%1$d枚のコイン。残りはもう一度送ってください。</string>
+    <string name="w56_other_moves_fresh">%2$s の残り %1$s は、あなたの新しい量子耐性アドレスに移ります。この送金でそのアドレスの鍵がチェーン上に公開されるためです。</string>
+    <string name="w56_idle_picked">選んだうち、この金額に不要なアドレス：%1$d件。そこからは何も出ません。</string>
+    <string name="w56_n_addresses">%1$d個のアドレス</string>
+    <string name="w56_hide_empty_used">空の使用済みアドレスを非表示</string>
+    <string name="w56_hide_empty_used_hint">残高のない使用済みアドレスをすべてこのリストから外します。</string>
+    <string name="w56_address_visibility_hint">このリストに表示するアドレスを選びます。</string>
+    <string name="w56_still_checking_used">どのアドレスが使用済みか確認中です。少ししてからもう一度お試しください。</string>
+    <string name="w56_no_empty_used">非表示にする空の使用済みアドレスはありません。</string>
+    <string name="w56_addresses_hidden">非表示にしたアドレス：%1$d件。</string>
+    <string name="w56_some_still_checked">一部はまだ確認中です。</string>
+    <string name="w56_portfolio_actions">ポートフォリオの操作</string>
+</resources>

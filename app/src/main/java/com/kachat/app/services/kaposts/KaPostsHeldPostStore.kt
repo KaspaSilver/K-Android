@@ -26,7 +26,7 @@ class KaPostsHeldPostStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val walletManager: WalletManager,
 ) {
-    private data class Entry(
+    internal data class Entry(
         val id: String,
         val text: String,
         val threadSegments: List<String>,
@@ -50,20 +50,28 @@ class KaPostsHeldPostStore @Inject constructor(
 
     private fun currentKey(): String? = currentAddress()?.let { key(it) }
 
-    private fun load(key: String): List<Entry> {
-        val raw = prefs.getString(key, null) ?: return emptyList()
-        return try {
-            gson.fromJson(raw, Array<Entry>::class.java)?.toList().orEmpty()
-        } catch (_: Exception) {
-            emptyList()
+    /** What one key holds, one entry at a time (iOS 47463893 `SavedList`, audit 2026-12-17-2): an entry this build
+     *  can't read is kept as it was for the next [store], and a saved text that isn't a list is copied aside once
+     *  (`<key>_unreadable`) and reads as empty, so nothing writes over it unseen. */
+    private class Saved(val items: List<Entry>, val unreadable: List<com.google.gson.JsonElement>)
+
+    private fun load(key: String): Saved {
+        val raw = runCatching { prefs.getString(key, null) }.getOrNull()
+        val read = parse(raw)
+        if (read.notAList) {
+            val aside = com.kachat.app.util.SavedJsonList.asideKey(key)
+            if (!prefs.contains(aside)) prefs.edit().putString(aside, raw).apply()
+            android.util.Log.w("KaPostsHeldPostStore", "Held posts unreadable: kept aside")
         }
+        return Saved(read.items, read.unreadable)
     }
 
-    private fun store(entries: List<Entry>, key: String) {
-        if (entries.isEmpty()) {
+    /** Writes [entries] back with the unreadable ones [load] found; the key goes only when neither is left. */
+    private fun store(entries: List<Entry>, unreadable: List<com.google.gson.JsonElement>, key: String) {
+        if (entries.isEmpty() && unreadable.isEmpty()) {
             prefs.edit().remove(key).apply()
         } else {
-            prefs.edit().putString(key, gson.toJson(entries)).apply()
+            prefs.edit().putString(key, com.kachat.app.util.SavedJsonList.keeping(gson.toJson(entries), unreadable)).apply()
         }
     }
 
@@ -78,9 +86,10 @@ class KaPostsHeldPostStore @Inject constructor(
     ) {
         val key = active[id] ?: abandoned[id] ?: currentKey() ?: return
         if (id !in abandoned) active[id] = key
-        val entries = load(key).filterNot { it.id == id } +
+        val saved = load(key)
+        val entries = saved.items.filterNot { it.id == id } +
             Entry(id, text, threadSegments, quotedRemoteId, replyRemoteId)
-        store(entries, key)
+        store(entries, saved.unreadable, key)
     }
 
     /** A thread's unposted segments, held the way the composer holds them: the last one is the
@@ -94,7 +103,8 @@ class KaPostsHeldPostStore @Inject constructor(
     @Synchronized
     fun release(id: String) {
         val key = active.remove(id) ?: abandoned.remove(id) ?: return
-        store(load(key).filterNot { it.id == id }, key)
+        val saved = load(key)
+        store(saved.items.filterNot { it.id == id }, saved.unreadable, key)
     }
 
     /**
@@ -126,7 +136,7 @@ class KaPostsHeldPostStore @Inject constructor(
         val key = active[id] ?: abandoned[id] ?: return
         val address = currentAddress() ?: return
         if (key != key(address)) return
-        val entry = load(key).firstOrNull { it.id == id } ?: return
+        val entry = load(key).items.firstOrNull { it.id == id } ?: return
         saveDraft(entry, address)
         release(id)
     }
@@ -136,12 +146,13 @@ class KaPostsHeldPostStore @Inject constructor(
     fun recover() {
         val address = currentAddress() ?: return
         val key = key(address)
-        val entries = load(key)
+        val saved = load(key)
+        val entries = saved.items
         val leftovers = entries.filter { it.id !in active }
         if (leftovers.isEmpty()) return
         leftovers.forEach { saveDraft(it, address) }
         leftovers.forEach { abandoned.remove(it.id) }
-        store(entries.filter { it.id in active }, key)
+        store(entries.filter { it.id in active }, saved.unreadable, key)
     }
 
     private fun saveDraft(entry: Entry, address: String) {
@@ -159,10 +170,24 @@ class KaPostsHeldPostStore @Inject constructor(
         private fun key(address: String): String =
             "kachat_kaposts_held_" + address.trim().lowercase()
 
+        /** The saved text entry by entry; one without an id or text is unreadable. Pure, for the tests. */
+        internal fun parse(raw: String?): com.kachat.app.util.SavedJsonList.Read<Entry> =
+            com.kachat.app.util.SavedJsonList.read(raw) { element ->
+                val o = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@read null
+                fun string(name: String): String? =
+                    o.get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+                val id = string("id") ?: return@read null
+                val text = string("text") ?: return@read null
+                val segments = o.get("threadSegments")?.takeIf { it.isJsonArray }?.asJsonArray
+                    ?.mapNotNull { e -> e.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString }
+                    .orEmpty()
+                Entry(id, text, segments, string("quotedRemoteId"), string("replyRemoteId"))
+            }
+
         /** Delete Account: one wallet's kept posts, from this device. */
         fun removeAllData(context: Context, walletAddress: String) {
             context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().remove(key(walletAddress)).apply()
+                .edit().remove(key(walletAddress)).remove(com.kachat.app.util.SavedJsonList.asideKey(key(walletAddress))).apply()
         }
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">Thao tác bài đăng</string>
+    <string name="posts56_already_gone_out_cancel">Bài đăng này đã được gửi đi nên không thể hủy.</string>
+    <string name="posts56_err_earlier_payment_waiting">Một khoản thanh toán trước từ địa chỉ này vẫn đang chờ mạng nên chưa thể thanh toán lại. Hãy thử lại sau hoặc trả từ địa chỉ khác.</string>
+    <string name="names56_price_low_to_high">Giá: Thấp đến cao</string>
+    <string name="names56_price_high_to_low">Giá: Cao đến thấp</string>
+    <string name="names56_changes_the_order">Đổi thứ tự</string>
+    <string name="names56_buy_name_expired">Tên này đã hết hạn nên không thể mua.</string>
+    <string name="ex56_kind_waiting_back">Đưa lại vào két</string>
+    <string name="ex56_history_timed_vault">Két sắt hẹn giờ</string>
+</resources>

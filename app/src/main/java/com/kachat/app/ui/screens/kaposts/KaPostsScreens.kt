@@ -1825,6 +1825,10 @@ private fun KaPostsFeedScreen(
                             pagingFooter(feedPaging, keySuffix = "feed-$page") {
                                 viewModel.loadMoreFeed(tab, manual = true)
                             }
+                            // room to scroll the last post and Load More out from under Post Actions (iOS 47463893)
+                            item(key = "feed-pill-clearance-$page", contentType = "feed-pill-clearance") {
+                                Spacer(Modifier.fillMaxWidth().height(80.dp))
+                            }
                         }
                     }
                     // Hard guarantee on top of the clipToBounds above: the indicator only
@@ -1848,8 +1852,8 @@ private fun KaPostsFeedScreen(
         }
     }
 
-    // The action button (iOS db9dc228 `createPostButton`, owner 2026-12-02): New Post, Bookmarks, Drafts
-    // and Scheduled. Not on your profile since iOS 1de489f0 (owner 2026-12-03: Posts is on the dock).
+    // Post Actions (iOS db9dc228 `createPostButton`, owner 2026-12-02; a named pill since 47463893): New Post,
+    // Bookmarks, Drafts and Scheduled. Not on your profile since iOS 1de489f0 (owner 2026-12-03: Posts is on the dock).
     if (rootMode == KaPostsRootMode.FEED) {
         // 16 above the dock the feed runs under, or with the dock hidden (a thread is open) above the
         // system bar alone.
@@ -1866,8 +1870,9 @@ private fun KaPostsFeedScreen(
             val backToTopScope = rememberCoroutineScope()
             val backToTopHaptic = com.kachat.app.util.rememberHaptics()
             Box(
-                // over the action button's middle: its 20 margin, 8 in (56 to 40), its 16 and 56, and 12 between
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = actionInset + 84.dp),
+                // at the right, just above the 56 Post Actions pill (16 off the bottom) and 12 between: level with it,
+                // a long language's pill title ran under this (iOS 47463893, audit 2026-12-17-2)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = actionInset + 84.dp),
             ) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = awayFromTop,
@@ -1894,10 +1899,13 @@ private fun KaPostsFeedScreen(
                 }
             }
         }
+        // Post Actions, a named pill at the bottom center (iOS 47463893, owner 2026-12-17; a button in the corner before).
         com.kachat.app.ui.components.FloatingActionMenu(
-            label = stringResource(R.string.kpui_new_post),
+            label = stringResource(R.string.posts56_post_actions),
             icon = SquareAndPencilLarge,
+            width = 280.dp,
             bottomInset = actionInset,
+            pillTitle = stringResource(R.string.posts56_post_actions),
             items = listOf(
                 com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.kpui_new_post), Icons.Default.Add) {
                     if (fundingGate.active) showFundingGate = true else showComposer = true
@@ -3283,7 +3291,11 @@ fun KaPostCell(
                     when {
                         // the post's signed mentions ride along, so the tap opens who
                         // the author meant (iOS e493c97, IOS-068)
-                        mention != null -> viewModel.openMentionProfile(mention.item, post.mentionedPubkeys)
+                        // and the one key signed for its only @token, opened when the name has changed hands (iOS 47463893)
+                        mention != null -> viewModel.openMentionProfile(
+                            mention.item, post.mentionedPubkeys,
+                            com.kachat.app.viewmodels.KaPostsViewModel.keySignedForOnlyMention(post),
+                        )
                         link != null -> tappedLinkUrl = link.item
                         !isRoot -> onOpenThread()
                     }
@@ -6373,7 +6385,7 @@ fun KaPostsProfileOverlay(
             ) {
                 // The bar - back chevron, dot, balance - with the banner starting BELOW it (iOS).
                 val qrHaptic = com.kachat.app.util.rememberHaptics()
-                val qrLabel = stringResource(R.string.chatting_address)
+                val qrLabel = com.kachat.app.services.accountString(R.string.chatting_address)
                 CompositionLocalProvider(LocalKaPostsBack provides profileSlide.back) {
                     KaPostsOverlayStatusBar(
                         trailing = if (isMine || address.isEmpty()) null else ({
@@ -6452,7 +6464,7 @@ private fun KaPostsPosterAddressQrSheet(
                 AddressReceiveView(
                     title = name,
                     address = address,
-                    addressLabel = stringResource(R.string.chatting_address),
+                    addressLabel = com.kachat.app.services.accountString(R.string.chatting_address),
                     notes = listOf(ReceiveNotes.kaspaAndKusdt()),
                     modifier = Modifier.weight(1f),
                     icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = address) },
@@ -7284,7 +7296,7 @@ internal fun KaPostsNotificationsList(
                         Icon(Icons.Default.NotificationsNone, null, tint = colors.textSecondary, modifier = Modifier.size(40.dp))
                         Text(stringResource(R.string.kpui_nothing_yet), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                         Text(
-                            if (allInOne) stringResource(R.string.kpui_notif_empty_all)
+                            if (allInOne) com.kachat.app.services.accountString(R.string.kpui_notif_empty_all)
                             else stringResource(R.string.kpui_notif_empty),
                             color = colors.textSecondary,
                             fontSize = 15.sp,
@@ -8725,7 +8737,7 @@ fun KaPostsTippingSettingsScreen(
                         icon = null,
                         showIcon = false,
                         value = when (val source = tipSource) {
-                            SendSource.Chatting -> stringResource(R.string.chatting_address)
+                            SendSource.Chatting -> com.kachat.app.services.accountString(R.string.chatting_address)
                             is SendSource.Spending -> source.label
                             null -> stringResource(R.string.kaposts_tips_from_not_available)
                         },

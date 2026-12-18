@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 interface DeleteAccountBalanceDeps {
     fun walletManager(): WalletManager
     fun covenantNetwork(): CovenantNetwork
+    fun waitingPeriodManager(): com.kachat.app.services.covenants.WaitingPeriodManager
+    fun inheritanceManager(): com.kachat.app.services.covenants.InheritanceManager
+    fun kaspaGiftManager(): com.kachat.app.services.covenants.KaspaGiftManager
 }
 
 /**
@@ -172,5 +176,54 @@ fun DeleteAccountTotalBalanceCard(accountAddress: String) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Under Delete Account's Total Balance (iOS 0c5a227d `DeleteAccountSheet.covenantsNote`, audit 2026-12-16 MON-2): the total is
+ * the account's addresses, and Kaspa in vaults and gifts isn't on them. Signed in, what Covenants holds (Timed Vaults,
+ * Inheritance Vaults, gifts not yet opened); signed out, only that it has vaults is known. Nothing to say: nothing shown.
+ */
+@Composable
+fun DeleteAccountCovenantsNote(accountAddress: String) {
+    val context = LocalContext.current
+    val deps = remember {
+        runCatching {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, DeleteAccountBalanceDeps::class.java)
+        }.getOrNull()
+    } ?: return
+    val active by deps.walletManager().activeAddressFlow.collectAsState()
+    val loggedOut by deps.walletManager().loggedOutFlow.collectAsState()
+    val isSignedIn = !loggedOut && active?.let { KaspaNetwork.isSameAccount(it, accountAddress) } == true
+    val waiting by deps.waitingPeriodManager().totalSompiFlow.collectAsState()
+    val inheritanceHeld by deps.inheritanceManager().held.collectAsState()
+    val given by deps.kaspaGiftManager().given.collectAsState()
+    val giftStates by deps.kaspaGiftManager().states.collectAsState()
+    val note = if (!isSignedIn) {
+        val hasVaults = remember(accountAddress) {
+            runCatching {
+                com.kachat.app.services.covenants.VaultRecovery.setups(com.kachat.app.services.covenants.CovenantStore.prefs(context), accountAddress).isNotEmpty() ||
+                    com.kachat.app.services.covenants.InheritanceManager.hasSavedVaults(context, accountAddress)
+            }.getOrDefault(false)
+        }
+        if (hasVaults) stringResource(R.string.integ_delete_has_vaults) else null
+    } else {
+        val held = remember(waiting, inheritanceHeld, given, giftStates) {
+            UtxoMath.addingSaturated(
+                UtxoMath.addingSaturated(waiting, deps.inheritanceManager().totalSompi),
+                com.kachat.app.services.covenants.KaspaGiftManager.lockedSompi(given, giftStates),
+            )
+        }
+        if (held > 0L) stringResource(R.string.integ_delete_not_counted, "${KaspaUnit.plain(held)} ${KaspaUnit.symbol}") else null
+    }
+    if (note != null) {
+        Text(
+            note,
+            color = LocalAppColors.current.warning,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Layers
@@ -85,6 +87,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.drawBehind
+import com.kachat.app.ui.components.panelMenuTap
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -178,6 +183,12 @@ fun SendRecipientCard(
     onSelectResolution: (com.kachat.app.services.NameResolution) -> Unit = {},
     /** Puts the cursor in the field when it appears empty (a send's first step). */
     focusOnAppear: Boolean = false,
+    /** Your Other Addresses (iOS 47463893 `ownMenu`, owner 2026-12-17): a dropdown of the account's own addresses. The
+     *  screen draws its panel ([com.kachat.app.ui.components.PanelMenuOverlay]); null leaves the pill out. */
+    ownMenu: com.kachat.app.ui.components.PanelMenu? = null,
+    ownChoices: () -> List<com.kachat.app.ui.components.FloatingActionItem> = { emptyList() },
+    /** A fresh one is being worked out. */
+    isFindingOwn: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val clipboard = LocalClipboardManager.current
@@ -246,6 +257,34 @@ fun SendRecipientCard(
                 SendInputPill(stringResource(R.string.scan_qr), Icons.Default.QrCodeScanner, enabled, onClick = onScan)
                 // Always there, empty or not: the picker says how to add some (iOS bc3e1ff3).
                 SendInputPill(stringResource(R.string.contacts), ContactsIcon, enabled) { showAddressBook = true }
+            }
+            if (ownMenu != null) {
+                val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                val ownLabel = stringResource(R.string.w56_your_other_addresses)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KaspaTeal.copy(alpha = 0.15f))
+                        // a tap, not a press: the step scrolls from it
+                        .then(
+                            if (isFindingOwn || !enabled) Modifier
+                            else Modifier.panelMenuTap(ownMenu, com.kachat.app.ui.components.PanelMenu.Placement.BELOW, ownLabel) {
+                                focusManager.clearFocus()
+                                ownChoices()
+                            }
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Icon(com.kachat.app.ui.theme.IosSymbols.WalletPass, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+                    Text(ownLabel, color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    if (isFindingOwn) {
+                        com.kachat.app.ui.theme.IosActivityIndicator(modifier = Modifier.size(14.dp), color = KaspaTeal, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
+                    }
+                }
             }
             // Who the coins are going to - the card Create chat shows (iOS ac0ef19): the domain
             // typed, else the address's own .kachat name (iOS 6ac48a7).
@@ -951,6 +990,21 @@ fun OwnAddressList(
     /** Only the ones holding Kaspa (and the chatting address): where it's being spent whole (iOS
      *  bbb15042 `onlyFunded`). */
     onlyFunded: Boolean = false,
+    /** Every address but the Chatting Address (iOS 01fb2214 `excludeChatting`: Kaspa for a Timed Vault). */
+    excludeChatting: Boolean = false,
+    /** No headings: the Chatting Address is one of the list (Send Kaspa's From, iOS 47463893 `isOneList`, owner
+     *  2026-12-17). */
+    isOneList: Boolean = false,
+    /** Where the Kaspa is going: a quantum-protected address can't pay itself (the send puts its key on chain), so it isn't
+     *  in the list at all (iOS 47463893, owner 2026-12-17: picked and then refused, it only confused). */
+    recipient: String? = null,
+    /** Multi Send (iOS 01fb2214 `picks`): several can be picked, each with Kaspa on it, with what they hold together and
+     *  Select All on top; [onPick] isn't called, [onPicksChange] is. Null: one pick. */
+    picks: List<SendSource>? = null,
+    onPicksChange: (List<SendSource>) -> Unit = {},
+    /** Once a node has said what each holds: what can be picked, and whether every balance is known (iOS 47463893
+     *  `onLoaded`). */
+    onLoaded: (pickable: List<SendSource>, isSure: Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = LocalAppColors.current
     val chattingAddress by walletViewModel.address.collectAsState()
@@ -959,8 +1013,10 @@ fun OwnAddressList(
     val knownChattingBalance by walletViewModel.knownChattingSompi.collectAsState()
     val allEntries by walletViewModel.manageAddresses.collectAsState()
     var loaded by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (RecentAddressListLoad.isFresh(chattingAddress) && allEntries.isNotEmpty()) {
+    /** Retry under "Some addresses couldn't be checked" (iOS 47463893, audit 2026-12-17 M2): the nodes asked again. */
+    var retry by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(retry) {
+        if (retry == 0 && RecentAddressListLoad.isFresh(chattingAddress) && allEntries.isNotEmpty()) {
             loaded = true
             return@LaunchedEffect
         }
@@ -968,10 +1024,29 @@ fun OwnAddressList(
         RecentAddressListLoad.loaded(chattingAddress)
         loaded = true
     }
-    val entries = remember(allEntries, excludeQuantum, onlyFunded) {
-        ownAddressListOrder(ownAddressListShown(allEntries, excludeQuantum, { it.hidden }, { it.isQuantum }, { it.balanceSompi }, onlyFunded)) {
+    val entries = remember(allEntries, excludeQuantum, onlyFunded, recipient) {
+        ownAddressListOrder(
+            ownAddressListShown(allEntries, excludeQuantum, { it.hidden }, { it.isQuantum }, { it.balanceSompi }, onlyFunded)
+                .filter { !it.isQuantum || recipient == null || !it.address.equals(recipient.trim(), ignoreCase = true) }
+        ) {
             it.isQuantum to it.index
         }
+    }
+    /** A balance couldn't be read: one holding Kaspa may be missing (only where the list is the funded ones). */
+    val unknownBalances = remember(allEntries, onlyFunded, entries) {
+        (if (onlyFunded) allEntries else entries).filter { it.balanceUnknown }.map { it.address }.toSet()
+    }
+    /** Every address that can be picked for a Multi Send, with what it holds (iOS `pickable`). */
+    val pickable: List<Pair<SendSource, Long>> = buildList {
+        val chattingHeld = knownChattingBalance
+        if (!excludeChatting && chattingAddress != null && chattingHeld != null && chattingHeld > 0L) add(SendSource.Chatting to chattingHeld)
+        entries.filter { it.balanceSompi > 0L }.forEach {
+            add(SendSource.Spending(it.index, it.address, spendingAddressDisplayLabel(it.index, it.label)) to it.balanceSompi)
+        }
+    }
+    val latestOnLoaded by androidx.compose.runtime.rememberUpdatedState(onLoaded)
+    LaunchedEffect(loaded, allEntries, knownChattingBalance) {
+        if (loaded) latestOnLoaded(pickable.map { it.first }, unknownBalances.isEmpty())
     }
     val blockedNote = stringResource(R.string.swap09c_quantum_cant_use)
     // Each quantum address's tag, worked out once when the list loads, from this phone's spend
@@ -1044,21 +1119,34 @@ fun OwnAddressList(
         flush()
     }
 
+    /** Whether [address] is ticked in a Multi Send's list. */
+    fun isPicked(address: String?): Boolean =
+        picks?.any { it.address(chattingAddress).equals(address, ignoreCase = true) } == true
+    /** A tap: one pick, or a tick added or taken off. */
+    fun tap(source: SendSource) {
+        val current = picks ?: return onPick(source)
+        val address = source.address(chattingAddress)
+        onPicksChange(if (isPicked(address)) current.filterNot { it.address(chattingAddress).equals(address, ignoreCase = true) } else current + source)
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (picks != null) OwnAddressPicksBar(pickable, picks, chattingAddress, onPicksChange)
         val chatting = chattingAddress
-        if (chatting != null) {
-            OwnAddressListSectionTitle(stringResource(R.string.chatting_address))
+        val chattingTitle = stringResource(com.kachat.app.services.WalletOnly.word(R.string.chatting_address))
+        val walletOnly by com.kachat.app.services.WalletOnly.on.collectAsState()
+        if (chatting != null && !excludeChatting && (picks == null || (knownChattingBalance ?: 0L) > 0L)) {
+            // one list on a wallet-only account: "Addresses" over them all, no Spending heading (iOS 5.6)
+            if (!isOneList) OwnAddressListSectionTitle(if (walletOnly) stringResource(R.string.addresses) else chattingTitle)
             OwnAddressCard(
-                title = stringResource(R.string.chatting_address),
+                title = chattingTitle,
                 address = chatting,
                 balance = knownChattingBalance,
                 used = used[chatting],
-                isSelected = chatting == selected,
-                onClick = { onPick(SendSource.Chatting) },
+                isSelected = chatting == selected || isPicked(chatting),
+                onClick = { tap(SendSource.Chatting) },
             )
         }
         // no heading over nothing, when none of them holds Kaspa (iOS bbb15042)
-        if (!onlyFunded || entries.isNotEmpty() || !loaded) {
+        if (!isOneList && !walletOnly && (!onlyFunded || entries.isNotEmpty() || !loaded)) {
             OwnAddressListSectionTitle(stringResource(R.string.pr_spending_addresses), Modifier.padding(top = 8.dp))
         }
         if (entries.isEmpty() && !loaded) {
@@ -1077,11 +1165,79 @@ fun OwnAddressList(
                     balance = entry.balanceSompi.takeUnless { entry.balanceUnknown },
                     used = used[entry.address],
                     quantum = quantumTags[entry.address],
-                    isSelected = entry.address == selected && !blocked,
-                    onClick = { onPick(SendSource.Spending(entry.index, entry.address, label)) },
+                    isSelected = (entry.address == selected || isPicked(entry.address)) && !blocked,
+                    onClick = { tap(SendSource.Spending(entry.index, entry.address, label)) },
                     blockedNote = if (blocked) blockedNote else null,
                 )
             }
+        }
+        // one whose balance couldn't be read isn't listed as holding any: said, never left out in silence (iOS 47463893,
+        // audit 2026-12-17 M2)
+        if (onlyFunded && loaded && unknownBalances.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.w56_some_unchecked), color = colors.warning, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.retry),
+                    color = colors.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { retry += 1 },
+                )
+            }
+        } else if (onlyFunded && loaded && pickable.isEmpty()) {
+            Text(stringResource(R.string.w56_none_hold_kaspa), color = colors.textSecondary, fontSize = 13.sp)
+        }
+    }
+}
+
+/** A Multi Send's list's top (iOS 01fb2214 `picksBar`): how many are ticked and what they hold together, and Select All
+ *  (or Deselect All once every one is). */
+@Composable
+private fun OwnAddressPicksBar(
+    pickable: List<Pair<SendSource, Long>>,
+    picks: List<SendSource>,
+    chattingAddress: String?,
+    onPicksChange: (List<SendSource>) -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val haptic = com.kachat.app.util.rememberHaptics()
+    val picked = picks.mapNotNull { it.address(chattingAddress)?.lowercase() }.toSet()
+    val total = pickable.filter { it.first.address(chattingAddress)?.lowercase() in picked }
+        .fold(0L) { acc, it -> com.kachat.app.util.UtxoMath.addingSaturated(acc, it.second) }
+    val everyOne = pickable.isNotEmpty() && pickable.all { it.first.address(chattingAddress)?.lowercase() in picked }
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.w56_picked_count, picked.size), color = colors.textSecondary, fontSize = 12.sp)
+            KachatFitText(
+                "${KaspaUnit.plain(total)} ${KaspaUnit.symbol}",
+                color = colors.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                minScale = 0.7f,
+            )
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .alpha(if (pickable.isEmpty()) 0.4f else 1f)
+                .clip(RoundedCornerShape(50))
+                .background(KaspaTeal.copy(alpha = 0.15f))
+                .clickable(enabled = pickable.isNotEmpty(), role = Role.Button) {
+                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+                    onPicksChange(if (everyOne) emptyList() else pickable.map { it.first })
+                }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text(
+                stringResource(if (everyOne) R.string.deselect_all else R.string.select_all),
+                color = KaspaTeal,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -1145,32 +1301,25 @@ private fun OwnAddressCard(
                 // only an empty address says Used / Unused (iOS 3ec67648, owner 2026-12-06); an unknown
                 // balance says neither (iOS 1e8a5e22, audit 2026-12-06 L2)
                 if (balance == 0L) OwnAddressUsedTag(used)
+                Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+                // whole, on one line beside the name: the tag and the address have theirs to themselves (iOS 47463893);
+                // unknown is "--", never 0 (iOS 1e8a5e22, audit 2026-12-06 L2)
+                Text(
+                    "${balance?.let { KaspaUnit.plain(it) } ?: "--"} ${KaspaUnit.symbol}",
+                    color = if ((balance ?: 0L) > 0L) colors.textPrimary else colors.textSecondary,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
             }
             if (quantum != null) QuantumProtectionTag(quantum)
-            Text(
-                if (address.length > 20) "${address.take(14)}...${address.takeLast(6)}" else address,
+            // the whole address, cut in the middle where it doesn't fit (iOS 47463893)
+            MiddleEllipsisText(
+                address,
                 color = colors.textSecondary,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-            )
-        }
-        if (balance != null) {
-            Text(
-                "${KaspaUnit.plain(balance)} ${KaspaUnit.symbol}",
-                color = if (balance > 0L) colors.textPrimary else colors.textSecondary,
-                fontSize = 15.sp,
-                maxLines = 1,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-            )
-        } else {
-            // unknown, never 0 (iOS 1e8a5e22, audit 2026-12-06 L2)
-            Text(
-                "-- ${KaspaUnit.symbol}",
-                color = colors.textSecondary,
-                fontSize = 15.sp,
-                maxLines = 1,
-                style = TextStyle(fontFeatureSettings = "tnum"),
             )
         }
         Icon(
@@ -1429,9 +1578,7 @@ fun SendContinueButton(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.background)
-            // iOS's .bar: a shade apart from the sheet behind it
-            .background(if (colors.isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.03f))
+            // no bar behind it: the button sits clean on the screen (iOS c0c4ee64, owner 2026-12-14)
             .navigationBarsPadding()
             .imePadding()
             .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -1543,15 +1690,34 @@ fun SendStepScreen(
     ) {
         SendStepHeader(title, onBack = onBack, onCancel = if (onBack == null) null else onCancel)
         Column(Modifier.weight(1f).fillMaxWidth(), content = content)
-        SendContinueButton(
-            title = continueTitle,
-            isEnabled = canContinue,
-            onCancel = if (onBack == null) onCancel else null,
-            secondaryTitle = secondaryTitle,
-            secondaryIcon = secondaryIcon,
-            onSecondary = onSecondary,
-            action = onContinue,
-        )
+        // no bar, but a long list fades out before the buttons: it read through them (iOS 47463893, 2026-12-17); a tap
+        // beside or between the buttons never picks what's under them
+        val fadeBase = LocalAppColors.current.background
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val up = 12.dp.toPx()
+                    val fade = 20.dp.toPx()
+                    drawRect(
+                        Brush.verticalGradient(listOf(fadeBase.copy(alpha = 0f), fadeBase), startY = -up, endY = -up + fade),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, -up),
+                        size = androidx.compose.ui.geometry.Size(size.width, fade),
+                    )
+                    drawRect(fadeBase, topLeft = androidx.compose.ui.geometry.Offset(0f, -up + fade), size = androidx.compose.ui.geometry.Size(size.width, size.height + up - fade))
+                }
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            SendContinueButton(
+                title = continueTitle,
+                isEnabled = canContinue,
+                onCancel = if (onBack == null) onCancel else null,
+                secondaryTitle = secondaryTitle,
+                secondaryIcon = secondaryIcon,
+                onSecondary = onSecondary,
+                action = onContinue,
+            )
+        }
     }
 }
 
@@ -1728,7 +1894,7 @@ fun SendFromStepContent(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SelectablePill(
-                title = stringResource(R.string.chatting_address),
+                title = com.kachat.app.services.accountString(R.string.chatting_address),
                 selected = !choosingFrom,
                 modifier = Modifier.weight(1f),
             ) {
@@ -1765,7 +1931,7 @@ fun SendFromStepContent(
                         .padding(14.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(stringResource(R.string.chatting_address), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(com.kachat.app.services.accountString(R.string.chatting_address), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             "${address.take(14)}...${address.takeLast(6)}",
                             color = colors.textSecondary,
@@ -1824,7 +1990,7 @@ fun SendFromStepContent(
 /** The name of where a send comes from: "Chatting Address", or the picked address's name. */
 @Composable
 fun sendSourceTitle(source: SendSource): String = when (source) {
-    SendSource.Chatting -> stringResource(R.string.chatting_address)
+    SendSource.Chatting -> com.kachat.app.services.accountString(R.string.chatting_address)
     is SendSource.Spending -> source.label
 }
 

@@ -96,6 +96,12 @@ data class PushRegistrationRequest(
      * (iOS b4ca4a7b, kachat-indexer docs/GIFT_REQUEST_PUSH.md).
      */
     @SerializedName("gift_request_pots") val giftRequestPots: List<String> = emptyList(),
+    /**
+     * This account's vault addresses a withdrawal would be spent from (owner, 2026-12-14): a `vault_spent` push the moment
+     * one is spent, so a withdrawal nobody started here is seen while it can still be cancelled (iOS 8004db51,
+     * kachat-indexer docs/VAULT_SPENT_PUSH.md). K also checks every time it opens.
+     */
+    @SerializedName("vault_addresses") val vaultAddresses: List<String> = emptyList(),
     @SerializedName("auth") val auth: PushAuthRequest? = null,
 )
 

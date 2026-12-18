@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">آدرس گفت‌وگو کپی شد %1$s</string>
+    <string name="w56_testnet_kaspa_received">Kaspa شبکه آزمایشی دریافت شد.</string>
+    <string name="w56_receive_kaspa_sub">آدرس گفتگوی شما، یا یک آدرس تازه مقاوم در برابر کوانتوم.</string>
+    <string name="w56_where_kaspa_land">کسپای شما کجا برسد؟</string>
+    <string name="w56_chatting_same_every_time">آدرسی که از آن گفتگو می‌کنید. هر بار همان است.</string>
+    <string name="w56_fresh_quantum_resistant">آدرس تازه مقاوم در برابر کوانتوم</string>
+    <string name="w56_new_each_time">هر بار یک آدرس تازه، فقط برای Kaspa.</string>
+    <string name="w56_exact_amount">مبلغ دقیق</string>
+    <string name="w56_any_amount">هر مبلغی</string>
+    <string name="w56_whoever_pays_picks">هر کس پرداخت کند مبلغ را انتخاب می‌کند.</string>
+    <string name="w56_fresh_address">آدرس تازه</string>
+    <string name="w56_your_other_addresses">نشانی‌های دیگر شما</string>
+    <string name="w56_pick_several_note">هر آدرسی را که کاسپا می‌تواند از آن خارج شود انتخاب کنید. ارسال هم‌زمان از چند آدرس روی زنجیره نشان می‌دهد که همه مال یک نفرند.</string>
+    <string name="w56_some_unchecked">برخی نشانی‌ها بررسی نشدند، پس شاید نشانی دارای Kaspa اینجا نباشد.</string>
+    <string name="w56_none_hold_kaspa">هیچ‌یک از نشانی‌های شما Kaspa ندارد.</string>
+    <string name="w56_picked_count">%1$d انتخاب شد</string>
+    <string name="w56_more_than_picked_hold">این بیشتر از موجودی آدرس‌هایی است که انتخاب کرده‌اید.</string>
+    <string name="w56_picked_not_enough_fee">آدرس‌هایی که انتخاب کرده‌اید برای این مبلغ و کارمزد شبکه کافی نیستند.</string>
+    <string name="w56_one_tx_carries">یک تراکنش می‌تواند %1$d سکه ببرد و این بیشتر لازم دارد. مبلغ کمتری بفرستید و سپس بقیه را بفرستید.</string>
+    <string name="w56_max_one_tx">حداکثر همان است که یک تراکنش می‌تواند ببرد: %1$d سکه. برای بقیه دوباره بفرستید.</string>
+    <string name="w56_other_moves_fresh">%1$s باقی‌مانده در %2$s به آدرس تازه‌ای از شما که در برابر کوانتوم محافظت شده می‌رود، چون این ارسال کلیدش را روی زنجیره می‌گذارد.</string>
+    <string name="w56_idle_picked">آدرس‌های انتخاب‌شده‌ای که این مبلغ لازم ندارد: %1$d. چیزی از آن‌ها خارج نمی‌شود.</string>
+    <string name="w56_n_addresses">%1$d آدرس</string>
+    <string name="w56_hide_empty_used">پنهان کردن آدرس‌های استفاده‌شدهٔ خالی</string>
+    <string name="w56_hide_empty_used_hint">هر آدرس استفاده‌شده‌ای را که چیزی در آن نیست از این فهرست برمی‌دارد.</string>
+    <string name="w56_address_visibility_hint">انتخاب کنید کدام نشانی‌ها در این فهرست نمایش داده شوند.</string>
+    <string name="w56_still_checking_used">هنوز در حال بررسی آدرس‌های استفاده‌شده هستیم. کمی بعد دوباره امتحان کنید.</string>
+    <string name="w56_no_empty_used">آدرس استفاده‌شدهٔ خالی برای پنهان کردن نیست.</string>
+    <string name="w56_addresses_hidden">آدرس‌های پنهان‌شده: %1$d.</string>
+    <string name="w56_some_still_checked">برخی هنوز در حال بررسی‌اند.</string>
+    <string name="w56_portfolio_actions">اقدامات سبد دارایی</string>
+</resources>

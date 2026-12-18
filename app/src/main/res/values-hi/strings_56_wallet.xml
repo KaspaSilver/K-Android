@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">चैटिंग पता कॉपी हुआ %1$s</string>
+    <string name="w56_testnet_kaspa_received">टेस्टनेट Kaspa मिल गया।</string>
+    <string name="w56_receive_kaspa_sub">आपका चैटिंग पता, या एक नया क्वांटम-प्रतिरोधी पता।</string>
+    <string name="w56_where_kaspa_land">आपका कैस्पा कहाँ पहुँचे?</string>
+    <string name="w56_chatting_same_every_time">वह पता जिससे आप चैट करते हैं। हर बार वही रहता है।</string>
+    <string name="w56_fresh_quantum_resistant">नया क्वांटम-प्रतिरोधी पता</string>
+    <string name="w56_new_each_time">हर बार एक नया पता, केवल Kaspa के लिए।</string>
+    <string name="w56_exact_amount">सटीक राशि</string>
+    <string name="w56_any_amount">कोई भी राशि</string>
+    <string name="w56_whoever_pays_picks">भुगतान करने वाला राशि चुनता है।</string>
+    <string name="w56_fresh_address">नया पता</string>
+    <string name="w56_your_other_addresses">आपके अन्य पते</string>
+    <string name="w56_pick_several_note">हर वह पता चुनें जहाँ से कास्पा जा सकता है। एक साथ कई पतों से भेजने पर चेन पर दिखता है कि वे एक ही व्यक्ति के हैं।</string>
+    <string name="w56_some_unchecked">कुछ पतों की जाँच नहीं हो सकी, इसलिए Kaspa वाला कोई पता यहाँ छूट सकता है।</string>
+    <string name="w56_none_hold_kaspa">आपके किसी भी पते पर Kaspa नहीं है।</string>
+    <string name="w56_picked_count">%1$d चुने गए</string>
+    <string name="w56_more_than_picked_hold">यह आपके चुने पतों में मौजूद राशि से ज़्यादा है।</string>
+    <string name="w56_picked_not_enough_fee">आपके चुने पतों में इस राशि और इसके नेटवर्क शुल्क के लिए काफ़ी नहीं है।</string>
+    <string name="w56_one_tx_carries">एक लेनदेन %1$d कॉइन ले जा सकता है, और इसे ज़्यादा चाहिए। कम राशि भेजें, फिर बाकी भेजें।</string>
+    <string name="w56_max_one_tx">अधिकतम उतना है जितना एक लेनदेन ले जा सकता है: %1$d कॉइन। बाकी के लिए फिर भेजें।</string>
+    <string name="w56_other_moves_fresh">%2$s के बाकी %1$s आपके एक नए क्वांटम सुरक्षित पते पर जाते हैं, क्योंकि यह भेजना उसकी कुंजी को चेन पर रख देता है।</string>
+    <string name="w56_idle_picked">आपके चुने पते जिनकी इस राशि को ज़रूरत नहीं: %1$d। उनसे कुछ नहीं जाता।</string>
+    <string name="w56_n_addresses">%1$d पते</string>
+    <string name="w56_hide_empty_used">खाली इस्तेमाल किए गए पते छिपाएँ</string>
+    <string name="w56_hide_empty_used_hint">हर इस्तेमाल किया गया पता, जिस पर कुछ नहीं है, इस सूची से हटाता है।</string>
+    <string name="w56_address_visibility_hint">चुनें कि इस सूची में कौन-से पते दिखें।</string>
+    <string name="w56_still_checking_used">अभी जाँच हो रही है कि कौन से पते इस्तेमाल हुए हैं। थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="w56_no_empty_used">छिपाने के लिए कोई खाली इस्तेमाल किया गया पता नहीं है।</string>
+    <string name="w56_addresses_hidden">छिपाए गए पते: %1$d।</string>
+    <string name="w56_some_still_checked">कुछ की अभी जाँच हो रही है।</string>
+    <string name="w56_portfolio_actions">पोर्टफ़ोलियो कार्रवाइयाँ</string>
+</resources>

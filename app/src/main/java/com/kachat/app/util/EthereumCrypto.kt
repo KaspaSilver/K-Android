@@ -90,6 +90,9 @@ object EthereumHex {
     fun bytes(text: String): ByteArray? {
         var hex = text.lowercase()
         if (hex.startsWith("0x")) hex = hex.substring(2)
+        // ASCII hex digits only: Character.digit takes other scripts' digits too, so "\uFF10a" read as a byte (iOS 5.6,
+        // audit 2026-12-17-2)
+        if (!hex.all { it in '0'..'9' || it in 'a'..'f' }) return null
         if (hex.length % 2 != 0) return null
         val out = ByteArray(hex.length / 2)
         for (i in out.indices) {

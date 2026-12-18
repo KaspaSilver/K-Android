@@ -455,14 +455,15 @@ fun PortfolioScreen(
       }
     }
 
-    // The floating + in the bottom-right corner, above the dock: every way to add to, import into or
-    // export this portfolio rises out of it (iOS db9dc228, owner 2026-12-02; a full sheet before).
+    // Portfolio Actions, a pill at the bottom center above the dock (iOS 47463893, owner 2026-12-17; a + in the corner
+    // since 2026-12-02, a full sheet before): every way to add to, import into or export this portfolio rises out of it.
     // Gone while selecting rows.
     if (!selectingState.value) {
         FloatingActionMenu(
-            label = stringResource(R.string.ab_actions_a11y),
-            width = 272.dp,
+            label = stringResource(R.string.w56_portfolio_actions),
+            width = 300.dp,
             bottomInset = dockInset,
+            pillTitle = stringResource(R.string.w56_portfolio_actions),
             items = actionItems.value,
             openRequest = actionsRequest,
             interceptTap = {
@@ -1131,7 +1132,7 @@ private fun AddressEntryDialog(
                     }) {
                         Icon(Icons.Default.Forum, null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.dock12_use_my_chatting_address), color = KaspaTeal, fontSize = 12.sp)
+                        Text(com.kachat.app.services.accountString(R.string.dock12_use_my_chatting_address), color = KaspaTeal, fontSize = 12.sp)
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -3138,7 +3139,7 @@ private fun FeesSpentCard(fees: com.kachat.app.models.PortfolioFeeSummary, curre
         Text(stringResource(R.string.portfolio_fees_spent), color = colors.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         if (fees.count == 0) {
             Text("—", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text(stringResource(R.string.portfolio_fees_empty_hint), color = colors.textSecondary, fontSize = 12.sp)
+            Text(com.kachat.app.services.accountString(R.string.portfolio_fees_empty_hint), color = colors.textSecondary, fontSize = 12.sp)
         } else {
             Text(
                 if (hidden) MASKED_AMOUNT else formatFeeKas(fees.totalKas),

@@ -45,6 +45,14 @@ enum class ExplorerTxKind(
     WAITING_HELD(R.string.ex_kind_waiting_held, R.string.ex_kind_waiting_held, R.string.ex_kind_waiting_held_about),
     WAITING_SENT(R.string.ex_kind_waiting_sent, R.string.ex_kind_waitings_sent, R.string.ex_kind_waiting_sent_about),
     WAITING_CANCELLED(R.string.ex_kind_waiting_cancelled, R.string.ex_kind_waitings_cancelled, R.string.ex_kind_waiting_cancelled_about),
+    /** Taken to the vault's Trusted Address by the account's words, for a lost Recovery Phrase (iOS 47463893, owner 2026-12-15). */
+    WAITING_ESCAPED(R.string.ex56_kind_waiting_escaped, R.string.ex56_kind_waitings_escaped, R.string.ex56_kind_waiting_escaped_about),
+    /** A withdrawal put back into its vault (owner, 2026-12-16). */
+    WAITING_BACK(R.string.ex56_kind_waiting_back, R.string.ex56_kind_waitings_back, R.string.ex56_kind_waiting_back_about),
+    /** Inheritance vaults (owner, 2026-12-16): a check-in, a claim by the heir, an end early by the owner. */
+    INHERITANCE_CHECKED_IN(R.string.ex56_kind_inheritance_checked_in, R.string.ex56_kind_inheritance_checked_ins, R.string.ex56_kind_inheritance_checked_in_about),
+    INHERITANCE_CLAIMED(R.string.ex56_kind_inheritance_claimed, R.string.ex56_kind_inheritances_claimed, R.string.ex56_kind_inheritance_claimed_about),
+    INHERITANCE_ENDED(R.string.ex56_kind_inheritance_ended, R.string.ex56_kind_inheritances_ended, R.string.ex56_kind_inheritance_ended_about),
     /** K's invites ([com.kachat.app.services.invites.InviteContracts], iOS 7e0a520b): added to the shared pot, taken out
      *  of it for someone or put behind a link, opened by someone new, and back in the pot. */
     INVITE_ADDED(R.string.ex_kind_invite_added, R.string.ex_kind_invites_added, R.string.ex_kind_invite_added_about),
@@ -294,19 +302,29 @@ object ExplorerChartPick {
     }
 }
 
+/** The 1,000 addresses holding the most Kaspa, from kaspa.stream's ranking (iOS 47463893 `ExplorerAPI.TopAddresses`,
+ *  owner 2026-12-14). [updated] in epoch milliseconds, when it said. */
+data class ExplorerTopAddresses(val rows: List<Row>, val updated: Long?) {
+    /** [rank] from 1; [kas] in whole KAS. */
+    data class Row(val rank: Int, val address: String, val kas: Long)
+}
+
 /** What the explorer can open: a page each. Written as text so the page stack survives in saved state. */
 sealed class ExplorerRoute {
     data class Transaction(val id: String) : ExplorerRoute()
     data class Block(val hash: String) : ExplorerRoute()
     data class Address(val address: String) : ExplorerRoute()
-    /** A home tile's full chart. */
+    /** A home tile's full chart (Hashrate, Network Fee, Block Reward, Market Cap). */
     data class Chart(val metric: ExplorerChartMetric) : ExplorerRoute()
+    /** The 1,000 addresses holding the most Kaspa (iOS 47463893, owner 2026-12-14; the KAS Price tile's place before). */
+    data object TopAddresses : ExplorerRoute()
 
     fun encode(): String = when (this) {
         is Transaction -> "tx:$id"
         is Block -> "block:$hash"
         is Address -> "address:$address"
         is Chart -> "chart:${metric.name}"
+        TopAddresses -> "top:addresses"
     }
 
     companion object {
@@ -319,6 +337,7 @@ sealed class ExplorerRoute {
                 "block" -> Block(rest)
                 "address" -> Address(rest)
                 "chart" -> ExplorerChartMetric.entries.firstOrNull { it.name == rest }?.let { Chart(it) }
+                "top" -> TopAddresses
                 else -> null
             }
         }

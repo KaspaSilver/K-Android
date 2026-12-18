@@ -121,4 +121,25 @@ object PaymentNoticeProof {
     /** Whether an unverified notice bubble filed at [filedAt] should go, given [verdict]. */
     fun shouldGiveUp(verdict: Verdict, filedAt: Long, now: Long): Boolean =
         verdict is Verdict.Unknown && verdict.settled && filedAt > 0L && now - filedAt >= UNVERIFIED_GIVE_UP_MS
+
+    /** The payment sync looks at unverified notice bubbles again at most this often (iOS 47463893: five minutes). */
+    const val RECHECK_INTERVAL_MS = 5 * 60 * 1000L
+    /** An unverified claim nobody holds is let go of only this long after it was filed: nodes keep a waiting payment
+     *  about a day (iOS 47463893, audit 2026-12-17-2 M4). */
+    const val NEVER_LANDED_AFTER_MS = 25 * 60 * 60 * 1000L
+    /** ... and only on two looks this far apart, so one failed read says nothing. */
+    const val NEVER_LANDED_LOOKS_APART_MS = 10 * 60 * 1000L
+
+    /** What the sync does with an unverified claim no chain answer settled (iOS `recheckUnverifiedNoticeBubbles`). */
+    enum class NeverLanded { KEEP, FIRST_LOOK, REMOVE }
+
+    /**
+     * [filedAt]: when the claim was kept; [apiNeverHadIt]: the explorer's definite "no such transaction"; [inMempool]: a
+     * node holds it waiting; [absentSince]: when an earlier look found it nowhere, null for none.
+     */
+    fun neverLanded(filedAt: Long, apiNeverHadIt: Boolean, inMempool: Boolean, absentSince: Long?, now: Long): NeverLanded {
+        if (filedAt <= 0L || now - filedAt <= NEVER_LANDED_AFTER_MS || !apiNeverHadIt || inMempool) return NeverLanded.KEEP
+        if (absentSince == null) return NeverLanded.FIRST_LOOK
+        return if (now - absentSince >= NEVER_LANDED_LOOKS_APART_MS) NeverLanded.REMOVE else NeverLanded.KEEP
+    }
 }

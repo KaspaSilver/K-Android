@@ -25,8 +25,8 @@ class CovenantsRowsTest {
     }
 
     @Test
-    fun `its pages are Kaspa Gifts and Waiting Period, apart from Wallet's`() {
-        assertEquals(setOf("covenants_gifts", "covenants_waiting_periods"), CovenantsRoutes.ALL)
+    fun `its pages are Kaspa Gifts, Timed Vaults and Inheritance Vaults, apart from Wallet's`() {
+        assertEquals(setOf("covenants_gifts", "covenants_waiting_periods", "covenants_inheritance"), CovenantsRoutes.ALL)
         assertFalse(com.kachat.app.ui.screens.WalletRoutes.GIFTS in CovenantsRoutes.ALL)
     }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">Elimina quello screenshot</string>
+    <string name="integ_c_screenshot_online">Uno screenshot delle tue 12 o 24 parole può finire online. Eliminalo dalle tue foto e scrivi le parole su carta.</string>
+    <string name="integ_c_hidden_recording">Nascosto durante la registrazione o la duplicazione dello schermo</string>
+    <string name="integ_delete_has_vaults">Questo account ha dei caveau. I Kaspa al loro interno non sono contati qui: accedi per vederli.</string>
+    <string name="integ_delete_not_counted">Non contati qui: %s in Covenants.</string>
+    <string name="integ_send_not_from_chatting">Devi inviarlo da un indirizzo che non sia il tuo indirizzo di chat.</string>
+</resources>

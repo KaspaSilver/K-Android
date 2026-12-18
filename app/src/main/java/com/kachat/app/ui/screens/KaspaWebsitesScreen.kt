@@ -89,7 +89,7 @@ val KASPA_WEBSITES = listOf(
     KaspaWebsite("Kas-Smiths", "https://kas-smiths.org", Icons.Outlined.Hardware),              // hammer
     KaspaWebsite("Kaspa Core R&D", "https://t.me/kasparnd", Icons.Outlined.Science),            // atom
     // Free testnet-10 KAS for the app's testnet mode (Settings > Connection > Testnet uses TN10).
-    KaspaWebsite("TN10 Faucet", "https://faucet-tn10.kaspanet.io", Icons.Filled.WaterDrop),     // drop.fill
+    KaspaWebsite("TN10 Faucet", "https://faucet-tn10.kaspa.stream", Icons.Filled.WaterDrop),     // drop.fill
 )
 
 /**

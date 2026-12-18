@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">Xóa ảnh chụp màn hình đó</string>
+    <string name="integ_c_screenshot_online">Ảnh chụp màn hình 12 hoặc 24 từ của bạn có thể bị lộ lên mạng. Hãy xóa nó khỏi thư viện ảnh và chép các từ ra giấy.</string>
+    <string name="integ_c_hidden_recording">Bị ẩn khi màn hình đang được ghi hoặc phản chiếu</string>
+    <string name="integ_delete_has_vaults">Tài khoản này có kho. Kaspa trong đó không được tính ở đây: đăng nhập để xem.</string>
+    <string name="integ_delete_not_counted">Không tính ở đây: %s trong Covenants.</string>
+    <string name="integ_send_not_from_chatting">Bạn cần gửi từ một địa chỉ không phải Địa chỉ trò chuyện.</string>
+</resources>

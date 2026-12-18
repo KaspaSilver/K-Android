@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Your Payment Is Still Waiting</string>
+    <string name="slow_send_tap_to_raise">Tap to raise its fee.</string>
+    <string name="slow_send_summary">%1$s to %2$s</string>
+    <string name="slow_send_went_through">Your Payment Went Through</string>
+    <string name="slow_send_didnt_go_through">Your Payment Didn\'t Go Through</string>
+    <string name="slow_send_dropped_body">It waited too long, so the network dropped it. The Kaspa is still on your address.</string>
+    <string name="slow_send_landed">It just went through, so its fee stays as it was.</string>
+    <string name="slow_send_too_low">The network needs a higher fee than that to take it instead.</string>
+    <string name="slow_send_depended_on">Something you sent after it uses what\'s left over from it, so its fee can\'t be raised any more.</string>
+    <string name="slow_send_not_enough">There isn\'t enough left on this address to raise the fee that much.</string>
+    <string name="slow_send_gone">This payment isn\'t waiting any more.</string>
+    <string name="slow_send_pays_now">It pays %1$s now. Pick a higher fee.</string>
+    <string name="slow_send_from_amount">Nothing was left over from this payment, so the extra fee comes out of the amount.</string>
+    <string name="slow_send_busy">The network is busy, so this payment is still waiting to get into a block.</string>
+    <string name="slow_send_could_take">At its fee that could take about %1$s.</string>
+    <string name="slow_send_still_waiting">Still Waiting</string>
+    <string name="slow_send_raise_or_leave">Raise its fee to send it sooner, or leave it and it goes through once the network is quieter. It can only be paid once.</string>
+    <string name="slow_send_raise_the_fee">Raise the Fee</string>
+    <string name="slow_send_leave_it">Leave It</string>
+    <string name="slow_send_row_subtitle">This payment is still waiting. A higher fee sends it sooner.</string>
+</resources>

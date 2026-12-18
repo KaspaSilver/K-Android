@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">تم نسخ عنوان الدردشة %1$s</string>
+    <string name="w56_testnet_kaspa_received">تم استلام Kaspa التجريبية.</string>
+    <string name="w56_receive_kaspa_sub">عنوان الدردشة الخاص بك، أو عنوان جديد مقاوم للحوسبة الكمية.</string>
+    <string name="w56_where_kaspa_land">أين يجب أن تصل كاسبا الخاصة بك؟</string>
+    <string name="w56_chatting_same_every_time">العنوان الذي تدردش منه. هو نفسه في كل مرة.</string>
+    <string name="w56_fresh_quantum_resistant">عنوان جديد مقاوم للحوسبة الكمية</string>
+    <string name="w56_new_each_time">عنوان جديد في كل مرة، لـ Kaspa فقط.</string>
+    <string name="w56_exact_amount">مبلغ محدد</string>
+    <string name="w56_any_amount">أي مبلغ</string>
+    <string name="w56_whoever_pays_picks">من يدفع يختار المبلغ.</string>
+    <string name="w56_fresh_address">عنوان جديد</string>
+    <string name="w56_your_other_addresses">عناوينك الأخرى</string>
+    <string name="w56_pick_several_note">اختر كل عنوان يمكن أن تخرج منه كاسبا. الإرسال من عدة عناوين معًا يُظهر على السلسلة أنها للشخص نفسه.</string>
+    <string name="w56_some_unchecked">تعذّر فحص بعض العناوين، لذا قد يغيب هنا عنوان يحتوي على Kaspa.</string>
+    <string name="w56_none_hold_kaspa">لا يوجد Kaspa في أي من عناوينك.</string>
+    <string name="w56_picked_count">تم اختيار %1$d</string>
+    <string name="w56_more_than_picked_hold">هذا أكثر مما تحمله العناوين التي اخترتها.</string>
+    <string name="w56_picked_not_enough_fee">العناوين التي اخترتها لا تحمل ما يكفي لهذا المبلغ ورسوم الشبكة.</string>
+    <string name="w56_one_tx_carries">يمكن لمعاملة واحدة أن تحمل %1$d عملة، وهذا يحتاج إلى أكثر. أرسل مبلغًا أصغر، ثم أرسل الباقي.</string>
+    <string name="w56_max_one_tx">الحد الأقصى هو ما تحمله معاملة واحدة: %1$d عملة. أرسل مرة أخرى للباقي.</string>
+    <string name="w56_other_moves_fresh">الباقي %1$s على %2$s ينتقل إلى عنوان جديد لك محمي من الكم، لأن هذا الإرسال يضع مفتاحه على السلسلة.</string>
+    <string name="w56_idle_picked">عناوين اخترتها ولا يحتاجها هذا المبلغ: %1$d. لا يخرج منها شيء.</string>
+    <string name="w56_n_addresses">عدد العناوين: %1$d</string>
+    <string name="w56_hide_empty_used">إخفاء العناوين المستخدمة الفارغة</string>
+    <string name="w56_hide_empty_used_hint">يزيل من هذه القائمة كل عنوان مستخدم لا شيء عليه.</string>
+    <string name="w56_address_visibility_hint">اختر العناوين التي تظهر في هذه القائمة.</string>
+    <string name="w56_still_checking_used">ما زال التحقق من العناوين المستخدمة جاريًا. حاول مرة أخرى بعد قليل.</string>
+    <string name="w56_no_empty_used">لا توجد عناوين مستخدمة فارغة لإخفائها.</string>
+    <string name="w56_addresses_hidden">العناوين المخفية: %1$d.</string>
+    <string name="w56_some_still_checked">ما زال التحقق من بعضها جاريًا.</string>
+    <string name="w56_portfolio_actions">إجراءات المحفظة</string>
+</resources>

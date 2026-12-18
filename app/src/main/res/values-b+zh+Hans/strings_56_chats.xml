@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">群组成员不能超过 50 人。</string>
+    <string name="a56chats_vault_withdrawal_started">保险库提取已开始</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa 正在离开你的保险库。不是你？在 Wallet &gt; Covenants 用恢复短语取消。</string>
+    <string name="a56chats_payment_from">来自 %1$s</string>
+    <string name="a56chats_payment_to">至 %1$s</string>
+    <string name="a56chats_chat_actions">聊天操作</string>
+    <string name="a56chats_contact_actions">联系人操作</string>
+    <string name="a56chats_gift_scan_or_send">在 K 中用 交易 &gt; 接收 &gt; Kaspa 礼物 扫描，或发送链接：没有 K 也能用。谁先打开谁就得到 Kaspa。</string>
+</resources>

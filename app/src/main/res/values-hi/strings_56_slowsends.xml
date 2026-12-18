@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">आपका भुगतान अभी भी प्रतीक्षा में है</string>
+    <string name="slow_send_tap_to_raise">शुल्क बढ़ाने के लिए टैप करें।</string>
+    <string name="slow_send_summary">%1$s → %2$s</string>
+    <string name="slow_send_went_through">आपका भुगतान पूरा हो गया</string>
+    <string name="slow_send_didnt_go_through">आपका भुगतान पूरा नहीं हुआ</string>
+    <string name="slow_send_dropped_body">इसने बहुत देर प्रतीक्षा की, इसलिए नेटवर्क ने इसे हटा दिया। Kaspa अभी भी आपके पते पर है।</string>
+    <string name="slow_send_landed">यह अभी-अभी पूरा हुआ, इसलिए इसका शुल्क वैसा ही रहेगा।</string>
+    <string name="slow_send_too_low">इसकी जगह लेने के लिए नेटवर्क को इससे ज़्यादा शुल्क चाहिए।</string>
+    <string name="slow_send_depended_on">इसके बाद आपने जो भेजा, वह इसकी बची राशि का उपयोग करता है, इसलिए इसका शुल्क अब नहीं बढ़ाया जा सकता।</string>
+    <string name="slow_send_not_enough">इस पते पर शुल्क इतना बढ़ाने के लिए पर्याप्त राशि नहीं बची है।</string>
+    <string name="slow_send_gone">यह भुगतान अब प्रतीक्षा में नहीं है।</string>
+    <string name="slow_send_pays_now">अभी यह %1$s दे रहा है। ज़्यादा शुल्क चुनें।</string>
+    <string name="slow_send_from_amount">इस भुगतान से कुछ नहीं बचा, इसलिए अतिरिक्त शुल्क राशि में से लिया जाएगा।</string>
+    <string name="slow_send_busy">नेटवर्क व्यस्त है, इसलिए यह भुगतान अभी भी ब्लॉक में जाने की प्रतीक्षा कर रहा है।</string>
+    <string name="slow_send_could_take">इस शुल्क पर लगभग %1$s लग सकते हैं।</string>
+    <string name="slow_send_still_waiting">अभी भी प्रतीक्षा में</string>
+    <string name="slow_send_raise_or_leave">जल्दी भेजने के लिए इसका शुल्क बढ़ाएँ, या ऐसे ही छोड़ दें और नेटवर्क खाली होने पर यह पूरा हो जाएगा। इसका भुगतान केवल एक बार हो सकता है।</string>
+    <string name="slow_send_raise_the_fee">शुल्क बढ़ाएँ</string>
+    <string name="slow_send_leave_it">ऐसे ही छोड़ें</string>
+    <string name="slow_send_row_subtitle">यह भुगतान अभी भी प्रतीक्षा में है। ज़्यादा शुल्क से यह जल्दी जाएगा।</string>
+</resources>

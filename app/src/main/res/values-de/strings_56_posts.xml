@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">Beitragsaktionen</string>
+    <string name="posts56_already_gone_out_cancel">Dieser Beitrag ist bereits veröffentlicht und kann daher nicht mehr abgebrochen werden.</string>
+    <string name="posts56_err_earlier_payment_waiting">Eine frühere Zahlung von dieser Adresse wartet noch auf das Netzwerk, daher kann sie noch nicht wieder zahlen. Versuche es später noch einmal oder zahle von einer anderen Adresse.</string>
+    <string name="names56_price_low_to_high">Preis: aufsteigend</string>
+    <string name="names56_price_high_to_low">Preis: absteigend</string>
+    <string name="names56_changes_the_order">Ändert die Reihenfolge</string>
+    <string name="names56_buy_name_expired">Dieser Name ist abgelaufen und kann daher nicht gekauft werden.</string>
+    <string name="ex56_kind_waiting_back">Zurück in den Tresor legen</string>
+    <string name="ex56_history_timed_vault">Zeittresor</string>
+</resources>

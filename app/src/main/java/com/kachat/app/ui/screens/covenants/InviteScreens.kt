@@ -798,7 +798,7 @@ internal fun InviteOpenContent(
             inviter != null -> stringResource(R.string.invui7e_invited_you_by, "@$inviter", InviteText.given)
             else -> stringResource(R.string.invui7e_invited_you, InviteText.given)
         }
-        is KaspaGiftState.Opened -> stringResource(if (isOurs) R.string.invui7e_its_yours else R.string.invui7e_already_opened)
+        is KaspaGiftState.Opened -> stringResource(if (isOurs) com.kachat.app.services.WalletOnly.word(R.string.invui7e_its_yours) else R.string.invui7e_already_opened)
         is KaspaGiftState.Returned -> stringResource(R.string.invui7e_went_back)
     }
     val amount = (state as? KaspaGiftState.Opened)?.amount?.takeIf { isOurs }
@@ -861,7 +861,14 @@ internal fun InviteOpenContent(
             )
             // in the guide a chat can't open over it, so Say Hi opens it once the guide is done (iOS b4ca4a7b, audit
             // 2026-12-05-2 M14)
-            InviteRules.OpenBottom.SAY_HI -> if (onDone != null) {
+            InviteRules.OpenBottom.SAY_HI -> if (com.kachat.app.services.WalletOnly.isOn) {
+                // no chats to say it in (iOS 8004db51)
+                SendContinueButton(
+                    title = stringResource(R.string.done),
+                    isEnabled = true,
+                    action = { if (onDone != null) close(leftUnopened = false) else onClose() },
+                )
+            } else if (onDone != null) {
                 SendContinueButton(
                     title = stringResource(R.string.done),
                     isEnabled = true,

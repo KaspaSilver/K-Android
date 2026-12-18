@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">已复制聊天地址 %1$s</string>
+    <string name="w56_testnet_kaspa_received">已收到测试网 Kaspa。</string>
+    <string name="w56_receive_kaspa_sub">你的聊天地址，或一个新的抗量子地址。</string>
+    <string name="w56_where_kaspa_land">你的 Kaspa 要到账到哪里？</string>
+    <string name="w56_chatting_same_every_time">你用来聊天的地址，每次都一样。</string>
+    <string name="w56_fresh_quantum_resistant">新的抗量子地址</string>
+    <string name="w56_new_each_time">每次一个新地址，仅用于 Kaspa。</string>
+    <string name="w56_exact_amount">指定金额</string>
+    <string name="w56_any_amount">任意金额</string>
+    <string name="w56_whoever_pays_picks">由付款人决定金额。</string>
+    <string name="w56_fresh_address">新地址</string>
+    <string name="w56_your_other_addresses">你的其他地址</string>
+    <string name="w56_pick_several_note">选择 Kaspa 可以从哪些地址发出。同时从多个地址发送，会在链上显示它们属于同一个人。</string>
+    <string name="w56_some_unchecked">有些地址无法检查，因此这里可能缺少某个持有 Kaspa 的地址。</string>
+    <string name="w56_none_hold_kaspa">你的地址中都没有 Kaspa。</string>
+    <string name="w56_picked_count">已选 %1$d 个</string>
+    <string name="w56_more_than_picked_hold">超出了所选地址的余额。</string>
+    <string name="w56_picked_not_enough_fee">所选地址的余额不足以支付这笔金额及其网络费。</string>
+    <string name="w56_one_tx_carries">一笔交易最多可用 %1$d 枚币，而这笔需要更多。先发送较小的金额，再发送其余部分。</string>
+    <string name="w56_max_one_tx">最大值是一笔交易能承载的量：%1$d 枚币。其余部分请再次发送。</string>
+    <string name="w56_other_moves_fresh">%2$s 上其余的 %1$s 会转到你的一个新抗量子保护地址，因为这次发送会把它的密钥公开在链上。</string>
+    <string name="w56_idle_picked">已选但这笔金额用不到的地址：%1$d 个。它们不会有任何支出。</string>
+    <string name="w56_n_addresses">%1$d 个地址</string>
+    <string name="w56_hide_empty_used">隐藏已用的空地址</string>
+    <string name="w56_hide_empty_used_hint">把所有已使用且没有余额的地址移出此列表。</string>
+    <string name="w56_address_visibility_hint">选择在此列表中显示哪些地址。</string>
+    <string name="w56_still_checking_used">仍在检查哪些地址已使用。请稍后再试。</string>
+    <string name="w56_no_empty_used">没有可隐藏的已用空地址。</string>
+    <string name="w56_addresses_hidden">已隐藏地址：%1$d 个。</string>
+    <string name="w56_some_still_checked">部分地址仍在检查中。</string>
+    <string name="w56_portfolio_actions">投资组合操作</string>
+</resources>

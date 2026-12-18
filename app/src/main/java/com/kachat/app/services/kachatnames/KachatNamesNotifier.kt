@@ -127,7 +127,9 @@ class KachatNamesNotifier @Inject constructor(
             // for the chatting address's (iOS b49a021d, owner 2026-11-27: "make sure no one misses it").
             // a different wallet signed in meanwhile: this answer isn't its
             if (actions.myAddress != wallet) return
-            reminders.schedule(owned, p, wallet, chattingKey = me, pushCoversChatting = pushState.isActive)
+            reminders.schedule(owned, p, wallet, chattingKey = me,
+                // a wallet-only account registers no primary address: push sends its names no reminder (iOS 5.6)
+                pushCoversChatting = pushState.isActive && !com.kachat.app.services.WalletOnly.isOn)
 
             var old = prefs.getString(key(wallet), null)?.let(Snapshot::decode)
             // Name rows reach the Profile bell since iOS b49a021d; before, the bell refused them.
@@ -209,10 +211,10 @@ class KachatNamesNotifier @Inject constructor(
         is News.RenewOpen -> s(R.string.kn_bell_renewal_open, day(n.expiresAt))
         is News.Expired -> s(R.string.kn_bell_expired_body, day(n.renewBy))
         is News.Lapsed -> s(R.string.kn_bell_lapsed_available_body)
-        is News.Sold -> n.price?.let { s(R.string.kn_bell_paid, KaspaUnit.plain(it)) } ?: s(R.string.kn_bell_listing_bought)
+        is News.Sold -> n.price?.let { s(R.string.kn_bell_paid, com.kachat.app.ui.screens.KaspaAmountGrouping.grouped(KaspaUnit.plain(it))) } ?: s(R.string.kn_bell_listing_bought)
         is News.SoldByOffer -> s(R.string.kn_bell_accepted_offer)
         is News.Reclaimed -> s(R.string.kn_bell_freed_body)
-        is News.NewOffer -> s(R.string.kn_bell_offered, KaspaUnit.plain(n.amount))
+        is News.NewOffer -> s(R.string.kn_bell_offered, com.kachat.app.ui.screens.KaspaAmountGrouping.grouped(KaspaUnit.plain(n.amount)))
         is News.MyOfferAccepted -> s(R.string.kn_bell_yours_now, com.kachat.app.models.KachatNameLabel.display(n.name))
         is News.MyOfferDeclined -> s(R.string.kn_bell_declined_body)
         is News.MyOfferExpired -> s(R.string.kn_bell_offer_expired_body)

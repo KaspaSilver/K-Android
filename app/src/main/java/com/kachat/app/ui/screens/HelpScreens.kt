@@ -528,139 +528,93 @@ private fun HelpRow(icon: ImageVector, label: String, subtitle: String, onClick:
 }
 
 /**
- * "Claim Testnet Kaspa", on Wallet, testnet only (iOS 182ae68, 2a81767, bfe9f022).
- * The official TN10 faucet sits behind a Cloudflare check, so it can't be claimed in the
- * background: the button copies the chatting address in its `kaspatest:` form and opens the
- * faucet in the in-app browser, with a strip saying it's copied. The faucet allows one claim a
- * day, so once the chatting balance goes up after a visit the button locks for 24 hours (kept
- * per address, with a countdown). No rise leaves it free to try again.
+ * "Claim Testnet Kaspa", in Wallet's Transact on testnet (iOS 1b1327c7 `TestnetFaucet`, owner 2026-12-14; a card on
+ * Wallet before). The official TN10 faucet sits behind a Cloudflare check, so it can't be claimed in the background: the
+ * choice copies the chatting address (`kaspatest:` form) and opens the faucet in the in-app browser, with a strip saying
+ * it's copied, where you paste it, pass the check and claim the most it offers. The faucet allows one claim a day, so
+ * once the address's balance goes up after a visit the choice is off for 24 hours (kept per address), saying when it's
+ * back.
  */
-@Composable
-fun TestnetFaucetClaimButton(
-    address: String,
-    balanceSompi: () -> Long,
-    refreshBalance: suspend () -> Unit,
-) {
-    val colors = LocalAppColors.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val prefs = remember { context.getSharedPreferences("kachat_tn10_faucet", android.content.Context.MODE_PRIVATE) }
-    val key = "claimed_${address.lowercase()}"
-    var claimedAt by remember(key) { mutableStateOf(prefs.getLong(key, 0L).takeIf { it > 0L }) }
-    var showFaucet by remember { mutableStateOf(false) }
-    var balanceBefore by remember { mutableStateOf<Long?>(null) }
-    var checkingClaim by remember { mutableStateOf(false) }
-    // TimelineView(.periodic(by: 60)): re-read the clock every minute for the countdown.
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (true) {
-            now = System.currentTimeMillis()
-            kotlinx.coroutines.delay(60_000L)
-        }
-    }
-    val until = claimedAt?.let { it + FAUCET_LOCK_MS }?.takeIf { it > now }
-    val locked = until != null
+object TestnetFaucet {
+    /** The TN10 faucet (iOS 1b1327c7: faucet-tn10.kaspa.stream). */
+    const val FAUCET_URL = "https://faucet-tn10.kaspa.stream"
+    private const val LOCK_MS = 24L * 60 * 60 * 1000
 
-    /** After the faucet closes: the payment usually lands within seconds, so watch the chatting
-     *  balance for up to a minute. A rise means the claim went through - lock for 24 hours. */
-    suspend fun checkForClaim() {
-        val before = balanceBefore ?: return
-        checkingClaim = true
-        try {
-            repeat(12) { attempt ->
-                if (attempt > 0) kotlinx.coroutines.delay(5_000L)
-                runCatching { refreshBalance() }
-                if (balanceSompi() > before) {
-                    val at = System.currentTimeMillis()
-                    claimedAt = at
-                    now = at
-                    prefs.edit().putLong(key, at).apply()
-                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                    return
-                }
+    private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences("kachat_tn10_faucet", android.content.Context.MODE_PRIVATE)
+
+    private fun key(address: String) = "claimed_${address.lowercase()}"
+
+    /** When it can be claimed again (epoch ms); null when it can now. */
+    fun unlockAt(context: android.content.Context, address: String, now: Long = System.currentTimeMillis()): Long? =
+        prefs(context).getLong(key(address), 0L).takeIf { it > 0L }?.let { it + LOCK_MS }?.takeIf { it > now }
+
+    /** Copies the address, in its TN10 form, before the faucet opens. */
+    fun prepare(context: android.content.Context, address: String) {
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Kaspa address", com.kachat.app.util.KaspaNetwork.reencode(address, "kaspatest")))
+    }
+
+    /** After the faucet closes: the payment usually lands within seconds, so the chatting balance is watched for up to a
+     *  minute. A rise means the claim went through: off for 24 hours. True when it did. */
+    suspend fun checkForClaim(
+        context: android.content.Context,
+        address: String,
+        balanceBefore: Long?,
+        currentAddress: () -> String?,
+        balanceSompi: () -> Long,
+        refreshBalance: suspend () -> Unit,
+    ): Boolean {
+        val before = balanceBefore ?: return false
+        repeat(12) { attempt ->
+            if (attempt > 0) kotlinx.coroutines.delay(5_000L)
+            if (currentAddress() != address) return false
+            runCatching { refreshBalance() }
+            if (currentAddress() == address && balanceSompi() > before) {
+                prefs(context).edit().putLong(key(address), System.currentTimeMillis()).apply()
+                return true
             }
-        } finally {
-            checkingClaim = false
         }
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-            .background(KaspaTeal.copy(alpha = if (locked) 0.06f else 0.15f))
-            .clickable(enabled = !locked && !checkingClaim) {
-                // The faucet's address field takes the TN10 form; the wallet already shows it
-                // that way on testnet - this makes sure of it.
-                clipboard.setText(androidx.compose.ui.text.AnnotatedString(com.kachat.app.util.KaspaNetwork.reencode(address, "kaspatest")))
-                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                balanceBefore = balanceSompi()
-                showFaucet = true
-            }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            when {
-                checkingClaim -> Icons.Default.HourglassTop
-                locked -> Icons.Default.CheckCircle
-                else -> Icons.Default.WaterDrop
-            },
-            contentDescription = null,
-            tint = if (locked) colors.textSecondary else KaspaTeal,
-            modifier = Modifier.size(28.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.faucet_claim_title),
-                color = if (locked) colors.textSecondary else colors.textPrimary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                when {
-                    checkingClaim -> stringResource(R.string.faucet_waiting)
-                    until != null -> stringResource(R.string.faucet_claimed_again_in, faucetRemaining(until - now))
-                    else -> stringResource(R.string.faucet_claim_subtitle)
-                },
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-            )
-        }
-        if (!locked && !checkingClaim) {
-            Spacer(Modifier.width(8.dp))
-            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
-        }
-    }
-
-    if (showFaucet) {
-        val close = {
-            showFaucet = false
-            scope.launch { checkForClaim() }
-            Unit
-        }
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = close,
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
-            com.kachat.app.ui.screens.ForceFullScreenDialogWindow()
-            InAppBrowserScreen(
-                url = FAUCET_URL,
-                title = "faucet-tn10.kaspanet.io",
-                notice = stringResource(R.string.faucet_address_copied_notice),
-                onClose = close,
-            )
-        }
+        return false
     }
 }
 
-private const val FAUCET_URL = "https://faucet-tn10.kaspanet.io"
-private const val FAUCET_LOCK_MS = 24L * 60 * 60 * 1000
+/** Transact's Claim Testnet Kaspa on testnet, set apart by a line; off for a day after a claim, saying when it's back
+ *  ("Claimed. You can claim again in 15h 21m."). Nothing on mainnet. */
+@Composable
+fun testnetFaucetItems(address: String?, onClaim: (String) -> Unit): List<com.kachat.app.ui.components.FloatingActionItem> {
+    if (!com.kachat.app.util.KaspaNetwork.isTestnet || address == null) return emptyList()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val now = System.currentTimeMillis()
+    val until = TestnetFaucet.unlockAt(context, address, now)
+    return listOf(
+        com.kachat.app.ui.components.FloatingActionItem(
+            title = stringResource(R.string.faucet_claim_title),
+            icon = Icons.Default.WaterDrop,
+            hint = until?.let { stringResource(R.string.faucet_claimed_again_in, faucetRemaining(it - now)) } ?: "",
+            startsGroup = true,
+            showsHint = until != null,
+            isDisabled = until != null,
+        ) { onClaim(address) },
+    )
+}
+
+/** The faucet, full screen, with the strip saying the address is copied. */
+@Composable
+fun TestnetFaucetBrowser(onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        com.kachat.app.ui.screens.ForceFullScreenDialogWindow()
+        InAppBrowserScreen(
+            url = TestnetFaucet.FAUCET_URL,
+            title = TestnetFaucet.FAUCET_URL.removePrefix("https://"),
+            notice = com.kachat.app.services.accountString(R.string.faucet_address_copied_notice),
+            onClose = onClose,
+        )
+    }
+}
 
 /** "5h 12m" / "37m" - iOS's abbreviated DateComponentsFormatter, at least a minute. */
 private fun faucetRemaining(ms: Long): String {

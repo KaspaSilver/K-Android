@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">Pindai di K lewat Transaksi > Terima > Terima Hadiah Kaspa, atau kirim tautannya: bisa juga tanpa K. Yang pertama membuka mendapat Kaspa.</string>
     <string name="covuibb_no_gifts_yet">Belum Ada Hadiah</string>
     <string name="covuibb_no_gifts_note">Beri lewat Kirim. Hadiah tampil di sini, juga setelah dibuka atau kembali menjadi milik Anda.</string>
     <string name="covuibb_waiting_to_be_opened">Menunggu Dibuka</string>

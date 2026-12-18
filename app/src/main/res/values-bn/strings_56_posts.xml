@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">পোস্ট অ্যাকশন</string>
+    <string name="posts56_already_gone_out_cancel">এই পোস্টটি ইতিমধ্যে পাঠানো হয়ে গেছে, তাই এটি বাতিল করা যাবে না।</string>
+    <string name="posts56_err_earlier_payment_waiting">এই ঠিকানা থেকে আগের একটি পেমেন্ট এখনও নেটওয়ার্কের অপেক্ষায় আছে, তাই এটি এখনই আবার পেমেন্ট করতে পারবে না। পরে আবার চেষ্টা করুন বা অন্য ঠিকানা থেকে পেমেন্ট করুন।</string>
+    <string name="names56_price_low_to_high">দাম: কম থেকে বেশি</string>
+    <string name="names56_price_high_to_low">দাম: বেশি থেকে কম</string>
+    <string name="names56_changes_the_order">ক্রম বদলায়</string>
+    <string name="names56_buy_name_expired">এই নামের মেয়াদ শেষ হয়ে গেছে, তাই এটি কেনা যাবে না।</string>
+    <string name="ex56_kind_waiting_back">ভল্টে ফেরত রাখুন</string>
+    <string name="ex56_history_timed_vault">সময়বদ্ধ ভল্ট</string>
+</resources>

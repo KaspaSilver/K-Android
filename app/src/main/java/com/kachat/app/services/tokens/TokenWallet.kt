@@ -447,7 +447,7 @@ class TokenWallet @Inject constructor(
     /** "Chatting Address", or the address's name as Manage Addresses shows it: the one you gave it,
      *  else "Address #3". Derives. */
     fun label(holding: TokenHolding): String {
-        val index = holding.spendingIndex ?: return context.getString(R.string.chatting_address)
+        val index = holding.spendingIndex ?: return context.getString(com.kachat.app.services.WalletOnly.word(R.string.chatting_address))
         return runCatching { walletManager.ownAddressLabel(holding.address) }.getOrNull()
             ?: WalletManager.spendingAddressTitle(index)
     }
@@ -793,7 +793,8 @@ class TokenWallet @Inject constructor(
                     // comes a little after the coin: wait for it (up to NOTICE_WAIT_MS), so the
                     // chat's "Sent you 1.00 kUSDT" is the only ping (iOS, owner 2026-11-22).
                     val now = System.currentTimeMillis()
-                    val firstSeen = if (!filedByChat && holdingId == TokenHolding.CHATTING_ID) {
+                    // (a wallet-only account has no chat to wait for, iOS 5.6)
+                    val firstSeen = if (!filedByChat && holdingId == TokenHolding.CHATTING_ID && !com.kachat.app.services.WalletOnly.isOn) {
                         synchronized(awaitingNotice) { awaitingNotice.getOrPut(key) { now } }
                     } else null
                     if (shouldHoldForNotice(firstSeen, now)) {
@@ -1176,6 +1177,8 @@ class TokenWallet @Inject constructor(
     fun forgetLocalData(account: String) {
         val editor = prefs.edit()
         for (token in tokens) for (kind in listOf("activity", "seen", "seenmap", "hidden", "shown", "receivewatch")) editor.remove("token_${kind}_${token.id}_$account")
+        // a history set aside as unreadable goes with the account too (iOS 47463893)
+        for (token in tokens) editor.remove(com.kachat.app.util.SavedJsonList.asideKey(activityKey(account, token)))
         editor.apply()
         // What Trestly's code kept for each spending address's key (liquidity positions, followed
         // trades): read now, while the account's derived-address cache still exists (iOS
@@ -1199,6 +1202,7 @@ class TokenWallet @Inject constructor(
             }
             if (activityAccount == account) {
                 activityAccount = null
+                activityUnreadable = emptyMap()
                 clearActivity = true
             }
             if (recentReceiveAccount == account) {
@@ -1226,6 +1230,23 @@ class TokenWallet @Inject constructor(
 
     private fun activityKey(account: String, token: WalletToken) = "token_activity_${token.id}_$account"
 
+    /** The signed-in account's history entries this build couldn't read, by token id, written back as they were. */
+    @Volatile private var activityUnreadable: Map<String, List<com.google.gson.JsonElement>> = emptyMap()
+
+    /** One token's saved history, one entry at a time (iOS 47463893 `SavedList`, audit 2026-12-17-2): an entry this
+     *  build can't read is kept for the next save, never written over, and a saved text that isn't a list is copied
+     *  aside once (`<key>_unreadable`) and reads as empty. */
+    private fun readActivity(key: String): com.kachat.app.util.SavedJsonList.Read<TokenActivity> {
+        val raw = runCatching { prefs.getString(key, null) }.getOrNull()
+        val read = parseActivity(raw)
+        if (read.notAList) {
+            val aside = com.kachat.app.util.SavedJsonList.asideKey(key)
+            if (!prefs.contains(aside)) prefs.edit().putString(aside, raw).apply()
+            Log.w(TAG, "Token history unreadable: kept aside")
+        }
+        return read
+    }
+
     /** The account's saved history, read once per account. */
     private fun loadActivityIfNeeded(account: String) {
         synchronized(lock) {
@@ -1233,9 +1254,13 @@ class TokenWallet @Inject constructor(
             activityAccount = account
         }
         val loaded = HashMap<String, List<TokenActivity>>()
+        val unreadable = HashMap<String, List<com.google.gson.JsonElement>>()
         for (token in tokens) {
-            prefs.getString(activityKey(account, token), null)?.let { loaded[token.id] = decodeActivity(it) }
+            val read = readActivity(activityKey(account, token))
+            if (read.items.isNotEmpty()) loaded[token.id] = read.items
+            if (read.unreadable.isNotEmpty()) unreadable[token.id] = read.unreadable
         }
+        activityUnreadable = unreadable
         _activity.value = loaded
     }
 
@@ -1244,8 +1269,9 @@ class TokenWallet @Inject constructor(
         // history: loading it here showed it on the account signed in (iOS bf7867f7, audit 2026-12-07 L17).
         if (!isShownAccount(account)) {
             synchronized(lock) {
-                val saved = prefs.getString(activityKey(account, token), null)?.let { decodeActivity(it) }.orEmpty()
-                prefs.edit().putString(activityKey(account, token), encodeActivity(insertedActivity(saved, row))).apply()
+                val key = activityKey(account, token)
+                val saved = readActivity(key)
+                prefs.edit().putString(key, com.kachat.app.util.SavedJsonList.keeping(encodeActivity(insertedActivity(saved.items, row)), saved.unreadable)).apply()
             }
             return
         }
@@ -1255,7 +1281,10 @@ class TokenWallet @Inject constructor(
             _activity.value = _activity.value + (token.id to capped)
             capped
         }
-        prefs.edit().putString(activityKey(account, token), encodeActivity(rows)).apply()
+        prefs.edit().putString(
+            activityKey(account, token),
+            com.kachat.app.util.SavedJsonList.keeping(encodeActivity(rows), activityUnreadable[token.id].orEmpty()),
+        ).apply()
     }
 
     /** Runs [block] on this object's scope: work that must outlive the screen that started it
@@ -1559,6 +1588,23 @@ class TokenWallet @Inject constructor(
             }
             return array.toString()
         }
+
+        /** The saved text entry by entry; one without an id or kind is unreadable. Pure, for the tests. */
+        internal fun parseActivity(raw: String?): com.kachat.app.util.SavedJsonList.Read<TokenActivity> =
+            com.kachat.app.util.SavedJsonList.read(raw) { element ->
+                val o = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@read null
+                fun str(name: String): String? = o.get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+                fun num(name: String): Long? = o.get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asLong
+                val id = str("id")?.takeIf { it.isNotEmpty() } ?: return@read null
+                val kind = str("kind")?.takeIf { it.isNotEmpty() } ?: return@read null
+                TokenActivity(
+                    id = id, kind = kind, units = num("units") ?: 0L, counterparty = str("counterparty").orEmpty(),
+                    date = num("date") ?: 0L,
+                    pending = o.get("pending")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: false,
+                    holdingId = str("holdingId") ?: TokenHolding.CHATTING_ID,
+                    fee = num("fee"),
+                )
+            }
 
         internal fun decodeActivity(json: String): List<TokenActivity> {
             val array = try { JSONArray(json) } catch (e: Exception) { return emptyList() }

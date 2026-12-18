@@ -96,7 +96,7 @@ class KasPriceViewModel @Inject constructor(
         // its age shows: an old saved price is marked stale, never shown as current (iOS 1c54aa68, audit 2026-12-10-5 M8)
         com.kachat.app.util.KasPriceAge.note(currencyCode, persisted?.fetchedAtMillis)
         if (persisted != null && System.currentTimeMillis() - persisted.fetchedAtMillis < KasPriceRepository.FRESH_MILLIS) return
-        // one fetch at a time, and none beside a retry waiting out CoinGecko's throttle (iOS 4ae506da)
+        // one fetch at a time; a retry asleep doesn't hold it up (iOS 47463893, audit 2026-12-16 N9)
         if (!KasPriceRefresh.mayStart(refreshingCurrency != null, retryPending = !fromRetry && retryJob?.isActive == true)) return
         refreshingCurrency = currencyCode
         viewModelScope.launch {
@@ -139,8 +139,10 @@ class KasPriceViewModel @Inject constructor(
 
 /** [KasPriceViewModel]'s fetch rules (iOS 4ae506da `KasPriceModel.refresh`), pure for tests. */
 internal object KasPriceRefresh {
-    /** A fetch starts only when none is out and no retry is waiting out a throttle. */
-    fun mayStart(fetching: Boolean, retryPending: Boolean): Boolean = !fetching && !retryPending
+    /** A fetch starts only when none is out. A retry asleep doesn't hold it up: opening an amount screen asks at once
+     *  (iOS 47463893, audit 2026-12-16 N9; a retry waiting out a throttle held it before, iOS 4ae506da). */
+    @Suppress("UNUSED_PARAMETER")
+    fun mayStart(fetching: Boolean, retryPending: Boolean): Boolean = !fetching
 
     /** Whether a price saved at [savedAt] is newer than the one shown, fetched at [shownAt]. */
     fun isNewer(savedAt: Long, shownAt: Long): Boolean = savedAt > shownAt

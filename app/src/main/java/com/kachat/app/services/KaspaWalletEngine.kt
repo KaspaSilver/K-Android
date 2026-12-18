@@ -33,6 +33,8 @@ class KaspaWalletEngine @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     /** Manage Addresses after a spending address's send (iOS 46bde0ad `settleSpendingChange`). */
     private val changeSettler: dagger.Lazy<SpendingChangeSettler>,
+    /** A payment that went out is watched until it's in a block (iOS 47463893 `SlowSends.watch`). */
+    private val slowSends: dagger.Lazy<SlowSends>,
 ) {
     // The REST UTXO endpoint lags behind what we've actually broadcast — sending twice
     // in quick succession (e.g. two chat messages back to back) would otherwise select
@@ -124,6 +126,66 @@ class KaspaWalletEngine @Inject constructor(
         synchronized(pendingLock) { pendingChangeUtxos[address]?.removeAll { outpointKey(it.outpoint) in keys } }
     }
 
+    /** Change a send left, offered to the next send from its address before it's in a block: by "txid:index", the
+     *  coin and its address, with when it was recorded. */
+    data class OfferedChange(val address: String, val coin: UtxoEntry, val recordedAtMs: Long)
+
+    /** A payment's fee is being raised ([SlowSends]): what the try it replaces left over is taken off the offer before the
+     *  replacement goes out, so nothing sent meanwhile builds on change that may never exist (iOS 47463893
+     *  `withdrawOfferedChange`, audit 2026-12-17-2 M3). Returns what was offered. */
+    fun withdrawOfferedChange(txId: String): List<OfferedChange> = synchronized(pendingLock) {
+        val taken = ArrayList<OfferedChange>()
+        for ((address, coins) in pendingChangeUtxos) {
+            val gone = coins.filter { it.outpoint.transactionId.equals(txId, ignoreCase = true) }
+            if (gone.isEmpty()) continue
+            coins.removeAll(gone)
+            gone.forEach { taken += OfferedChange(address, it, pendingRecordedAtMs[outpointKey(it.outpoint)] ?: System.currentTimeMillis()) }
+        }
+        taken
+    }
+
+    /** The raise was refused: the first try still stands, and so does its change (iOS `restoreOfferedChange`). */
+    fun restoreOfferedChange(taken: List<OfferedChange>) {
+        if (taken.isEmpty()) return
+        val cutoff = System.currentTimeMillis() - PENDING_UTXO_TTL_MS
+        synchronized(pendingLock) {
+            for (entry in taken) {
+                if (entry.recordedAtMs < cutoff) continue
+                val list = pendingChangeUtxos.getOrPut(entry.address) { mutableListOf() }
+                if (list.none { outpointKey(it.outpoint) == outpointKey(entry.coin.outpoint) }) list.add(entry.coin)
+                pendingRecordedAtMs[outpointKey(entry.coin.outpoint)] = entry.recordedAtMs
+            }
+        }
+    }
+
+    /** Another try than these landed: none of their change will ever exist (iOS `dropOfferedChange`). */
+    fun dropOfferedChange(txIds: List<String>) {
+        txIds.forEach { withdrawOfferedChange(it) }
+    }
+
+    /** A raised payment's new try was taken ([SlowSends], iOS `sendReplaced`): the first never lands, so what it left over
+     *  follows the new one, offered where the first one's was ([hadOffered]). */
+    fun sendReplaced(newTxId: String, transaction: RawTransaction, hadOffered: List<OfferedChange>) {
+        if (hadOffered.isEmpty()) return
+        val now = System.currentTimeMillis()
+        synchronized(pendingLock) {
+            for (address in hadOffered.map { it.address }.distinct()) {
+                val script = runCatching { KaspaAddress.getScriptPublicKey(address) }.getOrNull() ?: continue
+                val list = pendingChangeUtxos.getOrPut(address) { mutableListOf() }
+                transaction.outputs.forEachIndexed { index, output ->
+                    if (!output.scriptPublicKey.scriptPublicKey.equals(script, ignoreCase = true)) return@forEachIndexed
+                    val coin = UtxoEntry(
+                        address = address,
+                        outpoint = Outpoint(transactionId = newTxId, index = index),
+                        utxoEntry = UtxoData(amount = output.amount, scriptPublicKey = ScriptPublicKey(script), blockDaaScore = 0, isCoinbase = false),
+                    )
+                    if (list.none { outpointKey(it.outpoint) == outpointKey(coin.outpoint) }) list.add(coin)
+                    pendingRecordedAtMs[outpointKey(coin.outpoint)] = now
+                }
+            }
+        }
+    }
+
     /** Every input of a signature-rejected send, so the failure names its coin: amount, whether it
      *  was pending (a chained change output) or confirmed, and whether its script is the sender's
      *  own (iOS logSignatureRejection). */
@@ -154,8 +216,8 @@ class KaspaWalletEngine @Inject constructor(
         reserveSpentOutpoints(spentUtxos.map { it.outpoint })
     }
 
-    /** One accepted submit: what it spent and the change it left, for [recordSpend]. */
-    private data class SubmittedSend(val txId: String, val spentUtxos: List<UtxoEntry>, val changeUtxo: UtxoEntry?)
+    /** One accepted submit: what it spent and the change it left, for [recordSpend]; [tx] as it went out. */
+    private data class SubmittedSend(val txId: String, val spentUtxos: List<UtxoEntry>, val changeUtxo: UtxoEntry?, val tx: RawTransaction)
 
     /** The node rejections that mean "state mismatch between nodes", not "bad transaction":
      *  the submit node is behind the one that served the UTXO snapshot, or behind a just-
@@ -262,6 +324,10 @@ class KaspaWalletEngine @Inject constructor(
          *  false sends nothing, with [SendAccountChangedException] (iOS f5def5c8 `expectedSender`,
          *  audit 2026-12-05 L12). */
         stillWanted: (() -> Boolean)? = null,
+        /** A payment someone waits on: watched until it's in a block, so a slow one says Still Waiting and its fee can
+         *  be raised with the same coins (iOS 47463893 `SlowSends.watch`). Null for messages, vault actions, websites'
+         *  sends, kUSDT and the rest that never are. */
+        slowSend: SlowSendWatch? = null,
     ): Result<String> = sendMutex.withLock {
         if (stillWanted != null && !stillWanted()) return Result.failure(SendAccountChangedException())
         try {
@@ -645,7 +711,7 @@ class KaspaWalletEngine @Inject constructor(
                     )
                 )
             } else null
-            return Result.success(SubmittedSend(transactionId, selectionResult.selectedUtxos, changeUtxo))
+            return Result.success(SubmittedSend(transactionId, selectionResult.selectedUtxos, changeUtxo, signedTx))
             }
 
             val submitted = try {
@@ -683,6 +749,15 @@ class KaspaWalletEngine @Inject constructor(
             }.getOrElse { return Result.failure(it) }
 
             recordSpend(fromAddress, changeTo, submitted.spentUtxos, submitted.changeUtxo)
+            slowSend?.let { watch ->
+                runCatching {
+                    slowSends.get().watch(
+                        submitted.tx, submitted.txId, submitted.spentUtxos,
+                        sources = watch.sourceIndex?.let { mapOf(fromAddress to it) } ?: emptyMap(),
+                        owner = watch.owner, recipient = toAddress, chat = watch.chat, keepsAmount = watch.keepsAmount,
+                    )
+                }.onFailure { Log.w("KaspaWalletEngine", "Couldn't watch ${submitted.txId.take(12)}: ${it.message}") }
+            }
             Result.success(submitted.txId)
         } catch (e: Exception) {
             // The caller's coroutine was cancelled (the screen went, mid-submit): thrown, never a
@@ -728,6 +803,8 @@ class KaspaWalletEngine @Inject constructor(
         /** The fee the Review showed, held to as in [sendKaspa] (iOS 4f8e14bb `checkFeeAgainstReview`
          *  on a chat payment). Null: no check. */
         expectedFeeSompi: Long? = null,
+        /** Watched until it's in a block ([sendKaspa]'s), its coins signed by [sourceSpendingIndex]. */
+        slowSend: SlowSendWatch? = null,
     ): Result<String> {
         // The account the source is derived from: its change slot is probed and picked there too
         // (iOS fb2323e, IOS-109 / AND-056 follow-up).
@@ -815,6 +892,7 @@ class KaspaWalletEngine @Inject constructor(
                     changeLanded = pick?.let { tx.pays(it.address) } == true
                     spentOutpoints = tx.inputs.map { outpointKey(it.previousOutpoint) }.toSet()
                 },
+                slowSend = slowSend?.copy(sourceIndex = sourceSpendingIndex),
             )
         } catch (e: Throwable) {
             // Interrupted with the outcome unknown: watched but hidden until it holds Kaspa, as
@@ -873,6 +951,157 @@ class KaspaWalletEngine @Inject constructor(
      * caller can fall back to the REST gateway. The gateway rate-limits a burst (HTTP 429),
      * and a balance refresh that silently fails is a header that never moves after a send.
      */
+    // MARK: - Multi Send (iOS 01fb2214 `ChatService+MultiSend`, owner 2026-12-15)
+
+    /** One of the addresses a Multi Send may spend from: the Chatting Address ([spendingIndex] null) or a spending one. */
+    data class MultiSendPick(val address: String, val spendingIndex: Int?) {
+        val isChatting: Boolean get() = spendingIndex == null
+        val isQuantum: Boolean get() = spendingIndex?.let { WalletManager.isQuantumIndex(it) } == true
+    }
+
+    /** The picked addresses' coins as a node says, and what the node listed on each (for whether a send empties one). */
+    class MultiSendRead(val sources: List<com.kachat.app.util.MultiSendSource>, val listed: Map<String, List<UtxoEntry>>)
+
+    /**
+     * The picked addresses' coins, each read from a node (iOS `multiSendSources`): the Chatting Address its confirmed,
+     * ripe coins (as its sends spend), a spending address its free ripe ones, the unripe mining rewards counted as left
+     * behind (a quantum one's key goes on chain).
+     */
+    suspend fun multiSendSources(picks: List<MultiSendPick>): MultiSendRead {
+        val sources = ArrayList<com.kachat.app.util.MultiSendSource>()
+        val listed = HashMap<String, List<UtxoEntry>>()
+        for (pick in picks) {
+            val fetched = nodePoolManager.getUtxosByAddress(pick.address) ?: throw java.io.IOException(NO_NODE_ANSWERED)
+            listed[pick.address] = fetched
+            val free = reconcileUtxos(pick.address, fetched)
+            val ripe = filterSpendableCoinbase(free)
+            val coins = if (pick.isChatting) ripe.filter { it.utxoEntry.blockDaaScore > 0L && !it.utxoEntry.isCoinbase } else ripe
+            sources += com.kachat.app.util.MultiSendSource(
+                address = pick.address,
+                isQuantum = pick.isQuantum,
+                isChatting = pick.isChatting,
+                coins = coins,
+                unspendable = if (pick.isChatting) 0 else free.size - ripe.size,
+                scriptLen = runCatching { KaspaAddress.getScriptPublicKey(pick.address).length / 2 }
+                    .getOrDefault(com.kachat.app.util.SendFeeModel.STANDARD_SCRIPT_LEN),
+            )
+        }
+        return MultiSendRead(sources, listed)
+    }
+
+    /** What went out ([sendMulti]): the transaction, the coins it spent, and whether it empties [plan]'s change owner. */
+    class MultiSendResult(
+        val txId: String,
+        val plan: com.kachat.app.util.MultiSendPlan,
+        val changeOwnerEmptied: Boolean,
+    )
+
+    /**
+     * Sends a Multi Send (iOS `ChatService.sendMulti`): queued behind every other send, priced again from the coins of
+     * this moment and refused when it would pay more than the Review showed ([expectedFeeSompi]) or leave other addresses
+     * than it listed ([expectedFrom]). [signers] each address's key (a quantum one's redeem script too); [claimFreshChange]
+     * a fresh quantum slot for change that can't go back onto a key this send reveals, asked only when needed; it may
+     * throw to refuse (nothing is sent then). [stillOwner]: false sends nothing ([SendAccountChangedException]).
+     */
+    suspend fun sendMulti(
+        picks: List<MultiSendPick>,
+        toAddress: String,
+        amountSompi: Long,
+        extraFeeSompi: Long,
+        expectedFeeSompi: Long?,
+        expectedFrom: Set<String>?,
+        signers: () -> Map<String, com.kachat.app.util.MultiSendPlanner.Signer>,
+        claimFreshChange: suspend () -> WalletManager.QuantumChangePick?,
+        stillOwner: () -> Boolean,
+        onBuilt: (com.kachat.app.util.MultiSendPlan, WalletManager.QuantumChangePick?) -> Unit,
+        /** The account it goes from: watched until it's in a block, so a slow one can have its fee raised (iOS
+         *  `ChatService.sendMulti` -> `SlowSends.watch`). Null: not watched. */
+        slowSendOwner: String? = null,
+    ): MultiSendResult = sendMutex.withLock {
+        if (!stillOwner()) throw SendAccountChangedException()
+        KaspaAddress.otherNetworkReason(toAddress)?.let { throw IllegalArgumentException(it) }
+        require(isValidAddress(toAddress)) { "Invalid recipient address: $toAddress" }
+        val api = networkService.kaspaRestApi.value ?: throw IllegalStateException(COIN_FETCH_NOT_CONNECTED)
+        val keys = signers()
+        val read = multiSendSources(picks)
+        val recipientScript = KaspaAddress.getScriptPublicKey(toAddress)
+        val plan = com.kachat.app.util.MultiSendPlanner.plan(
+            read.sources, amountSompi, recipientScript.length / 2, extraFeeSompi,
+            leadingOutpoint = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(read.sources.flatMap { it.coins }),
+        )
+        val used = plan.coins.map { it.address }.toSet()
+        // the Review lists who pays: other addresses than those, and it's shown again first (iOS audit 2026-12-17 M3)
+        if (expectedFrom != null && expectedFrom != used) throw SendFeeChangedException(plan.feeSompi)
+        val revealed = picks.filter { it.isQuantum && it.address in used }
+        // a quantum-protected address can't pay itself: the send puts its key on chain
+        if (revealed.any { it.address.equals(toAddress, ignoreCase = true) }) {
+            throw IllegalStateException(appContext.getString(R.string.a289_quantum_pays_itself))
+        }
+        val fresh = if (plan.changeGoesToFresh) {
+            claimFreshChange() ?: throw IllegalStateException(appContext.getString(R.string.quantum_next_address_failed))
+        } else null
+        run {
+            val tx = com.kachat.app.util.MultiSendPlanner.build(plan, toAddress, fresh?.address ?: plan.changeOwner, keys)
+            // what the Review showed: a send rebuilt here that would pay more doesn't go (iOS `checkFeeAgainstReview`)
+            if (expectedFeeSompi != null) {
+                val inTotal = UtxoMath.total(plan.coins.map { it.utxo.utxoEntry.amount })
+                val outTotal = UtxoMath.total(tx.outputs.map { it.amount })
+                if (inTotal >= outTotal && inTotal - outTotal > expectedFeeSompi + REVIEW_FEE_MARGIN_SOMPI) {
+                    throw SendFeeChangedException(inTotal - outTotal)
+                }
+            }
+            // checked again after the reads above
+            if (!stillOwner()) throw SendAccountChangedException()
+            // whether it spends every coin the change owner holds, judged before its coins are held out of every pick
+            val ownerListed = plan.changeOwner?.let { read.listed[it] }
+            val emptied = ownerListed != null &&
+                SourceEmptiedRule.emptiesSource(ownerListed, plan.estimate.spentOutpoints) { isReserved(it.outpoint) }
+            onBuilt(plan, fresh)
+            Log.i("KaspaWalletEngine", "Submitting a multi send: ${plan.coins.size} coins from ${used.size} addresses")
+            val rememberOutcome = used.none { it.equals(toAddress, ignoreCase = true) }
+            val txId = nodePoolManager.submitConfirmingKnown(tx, api, rememberUnknownOutcome = rememberOutcome) {
+                try {
+                    nodePoolManager.submitWaitingForParent(tx, allowOrphan = false, escalateOrphan = false)
+                } catch (e: Exception) {
+                    val isTransportFailure = e is kotlinx.coroutines.TimeoutCancellationException ||
+                        e is io.grpc.StatusException || e is io.grpc.StatusRuntimeException
+                    if (!isTransportFailure) throw e
+                    nodePoolManager.refreshBroadcastConnection()
+                    try {
+                        nodePoolManager.submitWaitingForParent(tx, allowOrphan = false, escalateOrphan = false)
+                    } catch (e2: Exception) {
+                        if (e2 is kotlinx.coroutines.CancellationException && e2 !is kotlinx.coroutines.TimeoutCancellationException) throw e2
+                        throw SubmitConfirmation.keepLostAnswer(e, e2)
+                    }
+                }
+            }
+            // each address's coins as spent; the change offered to the next send from where it went
+            val changeTo = fresh?.address ?: plan.changeOwner
+            val changeScript = changeTo?.let { runCatching { KaspaAddress.getScriptPublicKey(it) }.getOrNull() }
+            val changeUtxo = if (plan.change > 0 && changeTo != null && changeScript != null && tx.outputs.size > 1) {
+                UtxoEntry(changeTo, Outpoint(txId, 1), UtxoData(plan.change, ScriptPublicKey(changeScript), 0, false))
+            } else null
+            for ((address, coins) in plan.coins.groupBy { it.address }) {
+                val ownChange = changeUtxo?.takeIf { changeTo.equals(address, ignoreCase = true) }
+                recordSpend(address, changeTo ?: address, coins.map { it.utxo }, ownChange)
+            }
+            if (changeUtxo != null && plan.coins.none { it.address.equals(changeTo, ignoreCase = true) }) {
+                recordSpend(changeTo!!, changeTo, emptyList(), changeUtxo)
+            }
+            // watched until it's in a block, each address's spending index with it (iOS `ChatService.sendMulti` -> `SlowSends.watch`)
+            slowSendOwner?.let { owner ->
+                runCatching {
+                    slowSends.get().watch(
+                        tx, txId, plan.coins.map { it.utxo },
+                        sources = picks.mapNotNull { pick -> pick.spendingIndex?.let { pick.address to it } }.distinctBy { it.first.lowercase() }.toMap(),
+                        owner = owner, recipient = toAddress,
+                    )
+                }.onFailure { Log.w("KaspaWalletEngine", "Couldn't watch ${txId.take(12)}: ${it.message}") }
+            }
+            MultiSendResult(txId, plan, emptied)
+        }
+    }
+
     suspend fun nodeBalance(address: String): Long? =
         // A total that is not a real value (a broken node, IOS-020) reads as "no answer", so
         // the caller asks the REST gateway instead.
@@ -915,6 +1144,16 @@ class KaspaWalletEngine @Inject constructor(
             )
         }
         return spendable
+    }
+
+    /**
+     * Whether a node lists a plain coin on [address] that isn't a mining reward, the coins sends from this app hold included:
+     * with none spendable, everything there is on its way somewhere, and that passes by itself (iOS 0c5a227d
+     * `withdrawalSpendableUtxos`, 2026-12-17). False when no node answered.
+     */
+    suspend fun listsCoinOnItsWay(address: String): Boolean {
+        val listed = nodePoolManager.getUtxosByAddress(address) ?: return false
+        return listed.any { it.utxoEntry.isPlainSpendable && !it.utxoEntry.isCoinbase }
     }
 
     /**
@@ -986,6 +1225,9 @@ class KaspaWalletEngine @Inject constructor(
      * Non-coinbase UTXOs are always spendable. The virtual DAA score is only fetched when coinbase
      * is actually present, so ordinary (non-mining) addresses pay no extra round trip. If the score
      * can't be fetched, coinbase is kept and the node arbitrates — no worse than before this filter.
+     * A mature one is a coin like any other, unmarked, so the Chatting Address spends it too (iOS 47463893
+     * `ripened`: it counted them in its balance and never sent them); with no score they stay marked, and a
+     * chat payment or a send from the Chatting Address leaves them out.
      */
     private suspend fun filterSpendableCoinbase(utxos: List<UtxoEntry>): List<UtxoEntry> {
         if (utxos.none { it.utxoEntry.isCoinbase }) return utxos
@@ -995,10 +1237,13 @@ class KaspaWalletEngine @Inject constructor(
             Log.w("KaspaWalletEngine", "Could not fetch virtualDaaScore for coinbase maturity; keeping all UTXOs", e)
             return utxos
         }
-        return utxos.filter { u ->
-            // An overflowing or negative DAA score (a nonsense node value) is not yet mature (IOS-020).
-            !u.utxoEntry.isCoinbase || UtxoMath.isMatureCoinbase(u.utxoEntry.blockDaaScore, COINBASE_MATURITY, virtualDaaScore)
-        }
+        return SlowSendRules.ripened(
+            utxos.filter { u ->
+                // An overflowing or negative DAA score (a nonsense node value) is not yet mature (IOS-020).
+                !u.utxoEntry.isCoinbase || UtxoMath.isMatureCoinbase(u.utxoEntry.blockDaaScore, COINBASE_MATURITY, virtualDaaScore)
+            },
+            virtualDaaScore,
+        )
     }
 
     /**

@@ -1339,7 +1339,9 @@ class BroadcastRepository @Inject constructor(
 
     /** An account is open and signed in: the rooms' sweep and polls run only then (iOS b78fdb0,
      *  "Signed out: no rooms to sweep"). */
-    fun isSignedIn(): Boolean = myAddress() != null && !walletManager.isLoggedOut
+    fun isSignedIn(): Boolean = myAddress() != null && !walletManager.isLoggedOut &&
+        // a wallet-only account has no rooms (iOS 8004db51: PublicChatService is given no wallet)
+        !com.kachat.app.services.WalletOnly.isOn
 
     /**
      * Whether a room push arriving while the app is in front is one this account still wants

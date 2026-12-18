@@ -49,11 +49,13 @@ class Swap5d9Test {
 
     @Test
     fun `Other Cryptos picks from Kaspa and ChangeNOW coins, never kUSDT`() {
-        val coins = swapOtherPickerCoins()
+        // every provider offered (none is since iOS 62f2b6ae: ExchangeAvailability)
+        val every = SwapCoinChoices.everyCoin(includingKaspa = true, pool = true, changeNow = true)
+        val coins = swapOtherPickerCoins(every)
         assertTrue(SwapCoin.KAS in coins)
         assertFalse(SwapCoin.KUSDT in coins)
         assertTrue(SwapCoin.BTC in coins)
-        val first = swapOtherFirstCoin(SwapCoin.BTC)
+        val first = swapOtherFirstCoin(SwapCoin.BTC, every.filter { it != SwapCoin.KAS })
         assertTrue(first != SwapCoin.KUSDT && first != SwapCoin.KAS)
     }
 

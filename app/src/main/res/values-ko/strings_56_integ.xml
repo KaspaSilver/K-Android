@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">그 스크린샷 삭제</string>
+    <string name="integ_c_screenshot_online">12개 또는 24개 단어를 찍은 스크린샷은 온라인에 유출될 수 있습니다. 사진에서 삭제하고 대신 종이에 단어를 적어 두세요.</string>
+    <string name="integ_c_hidden_recording">화면을 녹화하거나 미러링하는 동안 숨겨집니다</string>
+    <string name="integ_delete_has_vaults">이 계정에는 금고가 있습니다. 그 안의 Kaspa는 여기에 포함되지 않습니다. 보려면 로그인하세요.</string>
+    <string name="integ_delete_not_counted">여기에 포함되지 않음: Covenants의 %s.</string>
+    <string name="integ_send_not_from_chatting">채팅 주소가 아닌 주소에서 보내야 합니다.</string>
+</resources>

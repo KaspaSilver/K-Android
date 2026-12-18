@@ -20,7 +20,8 @@ data class ChessBoardChoice(val kind: Kind, val period: ChessLeaderboardPeriod) 
 object ChessHomeBoards {
     val choices: List<ChessBoardChoice> by lazy {
         val kinds: List<ChessBoardChoice.Kind> =
-            listOf(ChessBoardChoice.Kind.Duel, ChessBoardChoice.Kind.Tournament) +
+            // the bots' alone with online chess off (iOS 47463893 `ChessOnline`)
+            (if (ChessOnline.isOn) listOf(ChessBoardChoice.Kind.Duel, ChessBoardChoice.Kind.Tournament) else emptyList()) +
                 ChessBot.all.map { ChessBoardChoice.Kind.Bot(it.level) }
         kinds.flatMap { kind -> ChessLeaderboardPeriod.entries.map { ChessBoardChoice(kind, it) } }
     }

@@ -165,6 +165,10 @@ internal fun MultisigSendView(
     val typedIsValid = remember(typed) { KaspaAddress.isValidOnActiveNetwork(typed) }
     val address = resolved?.address ?: typed.takeIf { typedIsValid }
     val sompi = KaspaUnit.sompiFromUserText(amountText)?.takeIf { it > 0L }
+    // an Inheritance Vault's address whose date has passed, or a deleted vault's (iOS af4a0aff, `InheritanceManager.refusal`)
+    val inheritanceRefusal: String? = remember(address, step) {
+        address?.let { runCatching { com.kachat.app.services.covenants.inheritanceManager(context).refusal(it)?.message }.getOrNull() }
+    }
 
     /** The network's rate is in: nothing is signed at the floor rate before it (iOS 1c54aa68, audit 2026-12-10-4 L5). */
     var rateQuoted by remember { mutableStateOf(false) }
@@ -323,7 +327,7 @@ internal fun MultisigSendView(
                 SendStep.RECIPIENT -> SendStepScreen(
                     title = title,
                     onCancel = close,
-                    canContinue = address != null && !isResolving,
+                    canContinue = address != null && !isResolving && inheritanceRefusal == null,
                     onContinue = { go(SendStep.AMOUNT) },
                 ) {
                     Column(
@@ -341,7 +345,7 @@ internal fun MultisigSendView(
                             isResolving = isResolving,
                             resolvedAddress = resolved?.address,
                             resolvedName = resolved?.display,
-                            lookupError = lookupError,
+                            lookupError = inheritanceRefusal ?: lookupError,
                             isValidAddress = typedIsValid,
                             onScan = { scanning = true },
                             nameResolutions = resolutions,
@@ -416,6 +420,12 @@ internal fun MultisigSendView(
                         val now = built
                         if (now != null) {
                             MultisigSummary(now.transaction, walletLabel = label, recipientName = now.recipientName)
+                            // an Inheritance Vault address's own date (iOS af4a0aff `depositNote`)
+                            remember(now) {
+                                now.transaction.payments.asSequence().mapNotNull { payment ->
+                                    runCatching { com.kachat.app.services.covenants.inheritanceManager(context).depositNote(payment.address) }.getOrNull()
+                                }.firstOrNull()
+                            }?.let { Text(it, color = colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
                             if (now.replacesWaiting) {
                                 MultisigNote(stringResource(R.string.mview345_uses_waiting), Icons.Filled.Warning, iconColor = colors.warning, textColor = colors.warning)
                             }

@@ -447,7 +447,7 @@ class NodePoolManager @Inject constructor(
     private fun allowsPublicFallback(pinned: String?): Boolean {
         val trimmed = pinned?.trim().orEmpty()
         if (trimmed.isEmpty()) return true
-        return isSameNode(trimmed, AppSettingsRepository.DEFAULT_TRUSTED_NODE_ADDRESS)
+        return isSameNode(trimmed, AppSettingsRepository.defaultNodeAddress(com.kachat.app.util.KaspaNetwork.launch))
     }
 
     /**
@@ -1436,6 +1436,10 @@ class NodePoolManager @Inject constructor(
         submit: suspend () -> String,
     ): String {
         val txId = expectedTxId.lowercase()
+        // the account it belongs to, before the submit: its answer can come after a switch (iOS 47463893 `reserveSpentOutpoints(owner:)`)
+        val owner = currentOwner()
+        // a waiting payment whose change this spends can't have its fee raised any more, from the moment it goes (iOS 47463893)
+        SlowSends.noteSpentIfRunning(spent)
         val hold = OutpointReservations.shared.hold(spent)
         // Which nodes answered this submit with a rejection: their own mempool answer isn't taken
         // as proof that it went out (iOS 83806b3d `SubmitAnswers`).
@@ -1466,8 +1470,97 @@ class NodePoolManager @Inject constructor(
             }
             throw e
         }
-        OutpointReservations.shared.reserve(spent)
+        OutpointReservations.shared.reserve(spent, owner)
+        SlowSends.noteSpentIfRunning(spent)
         return sent
+    }
+
+    /** The signed-in account, null signed out. */
+    private fun currentOwner(): String? =
+        runCatching { if (walletManager.isLoggedOut) null else walletManager.getAddress() }.getOrNull()
+
+    /**
+     * Puts [transaction] in the place of a payment still waiting that spends the same coins ([SlowSends], iOS 47463893
+     * `replaceTransaction`, the node's `SubmitTransactionReplacement`). A node that doesn't hold the first any more takes
+     * it as a new one: the same coins, so only one of the two can ever land. Each answer is kept (audit 2026-12-17-2 M2,
+     * [ReplacementVerdicts]): a refusal from any node is the answer, even when another lost its answer; it goes as a new
+     * one only when every node that answered held no first try; and it's unknown ([SendOutcomeUnknownException]) only
+     * when no node gave a verdict. Asked of the node the next broadcast uses, and once more on a freshly dialled
+     * connection when nothing answered (iOS hedges it over several nodes).
+     */
+    suspend fun replaceTransaction(transaction: RawTransaction) {
+        val txId = com.kachat.app.util.KaspaTransactionId.compute(transaction).lowercase()
+        val owner = currentOwner()
+        val spent = transaction.inputs.map { it.previousOutpoint }
+        val verdicts = ReplacementVerdicts()
+        suspend fun ask() {
+            val answer = try {
+                getBroadcastConnection().submitTransactionReplacement(transaction)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                if (SubmitConfirmation.isLostAnswer(e)) verdicts.noteLost()
+                throw e
+            }
+            if (answer.hasError() && answer.error.message.isNotEmpty()) {
+                verdicts.noteError(answer.error.message)
+                throw IllegalStateException(answer.error.message)
+            }
+            if (!answer.transactionId.equals(txId, ignoreCase = true)) {
+                verdicts.noteLost()
+                throw SubmitAnswerMismatchException(txId, answer.transactionId)
+            }
+        }
+        try {
+            try {
+                ask()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                if (!isTransportFailure(e) || verdicts.refusal != null) throw e
+                Log.w("NodePoolManager", "Replacement got no answer, reconnecting and asking once more: ${e.javaClass.simpleName}")
+                refreshBroadcastConnection()
+                ask()
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            val known = isTransactionKnown(txId, null, afterRejection = !verdicts.answerLost)
+            when (verdicts.outcome(known)) {
+                ReplacementVerdicts.Outcome.TAKEN -> {
+                    OutpointReservations.shared.reserve(spent, owner)
+                    return
+                }
+                ReplacementVerdicts.Outcome.REFUSED -> throw IllegalStateException(verdicts.refusal)
+                ReplacementVerdicts.Outcome.AS_NEW -> {
+                    // no node held the first one any more: an ordinary submit, of the same coins
+                    submitConfirmingKnown(transaction, null, rememberUnknownOutcome = false) {
+                        submitWaitingForParent(transaction, escalateOrphan = false)
+                    }
+                    return
+                }
+                ReplacementVerdicts.Outcome.UNKNOWN -> throw SendOutcomeUnknownException(txId, e)
+                ReplacementVerdicts.Outcome.FAILED -> throw e
+            }
+        }
+        OutpointReservations.shared.reserve(spent, owner)
+    }
+
+    /** Whether a node holds [txId] waiting, not as an orphan and as a transaction whose id is [txId] (iOS 47463893
+     *  `getMempoolEntry(txId:)` with `!isOrphan`): the primary and the three fastest others, the trusted node alone when
+     *  one is set. False for any failure: never "gone" on its own. */
+    suspend fun isWaitingInMempool(txId: String): Boolean = verifiedMempoolHolders(txId, emptySet()) > 0
+
+    /** Whether the network's built-in REST server says [txId] was accepted (iOS `isAcceptedViaREST(builtInOnly: true)`). */
+    suspend fun isAcceptedByBuiltInRest(txId: String): Boolean {
+        val api = builtInRestApi() ?: return false
+        return isAcceptedViaRest(api, txId)
+    }
+
+    /** The virtual DAA score from the node the next broadcast uses; null when it can't answer. */
+    suspend fun virtualDaaScore(): Long? = try {
+        getBroadcastConnection().getBlockDagInfo().virtualDaaScore.takeIf { it > 0 }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        if (e is kotlinx.coroutines.TimeoutCancellationException) null else throw e
+    } catch (e: Exception) {
+        null
     }
 
     /**

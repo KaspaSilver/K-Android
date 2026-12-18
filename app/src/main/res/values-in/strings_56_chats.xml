@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">Grup tidak bisa memiliki lebih dari 50 anggota.</string>
+    <string name="a56chats_vault_withdrawal_started">Penarikan Brankas Dimulai</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa sedang keluar dari brankasmu. Bukan kamu? Batalkan dengan frasa pemulihanmu di Wallet &gt; Covenants.</string>
+    <string name="a56chats_payment_from">Dari %1$s</string>
+    <string name="a56chats_payment_to">Ke %1$s</string>
+    <string name="a56chats_chat_actions">Tindakan Obrolan</string>
+    <string name="a56chats_contact_actions">Tindakan Kontak</string>
+    <string name="a56chats_gift_scan_or_send">Pindai di K lewat Transaksi &gt; Terima &gt; Hadiah Kaspa, atau kirim tautannya: bisa juga tanpa K. Yang pertama membuka mendapat Kaspa.</string>
+</resources>

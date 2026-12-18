@@ -67,6 +67,27 @@ object SwapOutcomes {
         return outpoints.all { it.lowercase() in lower }
     }
 
+    /** Whether [listed] (a node's coins at the address, "txid:index") holds any of [outpoints] (iOS 47463893). */
+    fun listsAny(outpoints: List<String>, listed: Set<String>): Boolean {
+        val lower = listed.mapTo(HashSet()) { it.lowercase() }
+        return outpoints.any { it.lowercase() in lower }
+    }
+
+    /** How long a kUSDT trade's inputs must stay unspent at its address before it reads Failed (iOS 47463893). */
+    const val TRESTLY_UNSPENT_LOOKS_APART_MS = 10 * 60_000L
+
+    /**
+     * One look at a kUSDT trade the network doesn't have (iOS 47463893 `trestlyOutcome`, audit 2026-12-17-2): with none of
+     * its inputs listed unspent, unknown and the first sighting forgotten; with one listed, unknown at the first look
+     * (remembered at [nowMs]) and "not accepted" once [TRESTLY_UNSPENT_LOOKS_APART_MS] have passed since. Returns the
+     * verdict and the first sighting to keep (null: forget it).
+     */
+    fun trestlyUnspentLook(anyListed: Boolean, firstSeenMs: Long?, nowMs: Long): Pair<TransactionOutcome, Long?> {
+        if (!anyListed) return TransactionOutcome.UNKNOWN to null
+        val first = firstSeenMs ?: return TransactionOutcome.UNKNOWN to nowMs
+        return (if (nowMs - first >= TRESTLY_UNSPENT_LOOKS_APART_MS) TransactionOutcome.NOT_ACCEPTED else TransactionOutcome.UNKNOWN) to first
+    }
+
     // MARK: Deposits with no answer
 
     /** How long a deposit with no answer waits before "not accepted" may count (iOS `unconfirmedDepositGrace`). */

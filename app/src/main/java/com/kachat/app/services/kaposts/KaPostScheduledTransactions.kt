@@ -150,12 +150,22 @@ class KaPostScheduledTxBuilder @Inject constructor(
                     splitOffCoin(fromAddress, scriptHex)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
+                } catch (e: SendOutcomeUnknownException) {
+                    // The split may have gone out, spending `confirmed`: nothing is built on those
+                    // coins now (iOS 47463893, audit 2026-12-17-2).
+                    throw e
                 } catch (e: Exception) {
+                    // Not sent: the coins are as they were, so the post is built on them below.
                     Log.w(TAG, "Couldn't split a coin off for a scheduled post: ${e.message}")
                     null
                 }
-                val onCoin = coin?.let { payloadSelfSendOnExactly(listOf(it), payloadBytes, feeRate, scriptHex) }
-                if (coin != null && onCoin != null) return Result.success(signAndHold(onCoin, listOf(coin), privateKey))
+                if (coin != null) {
+                    // The split went out and spent `confirmed`: the post is built on its coin or not
+                    // at all, never on the coins it just spent (iOS 47463893, audit 2026-12-17-2).
+                    val onCoin = payloadSelfSendOnExactly(listOf(coin), payloadBytes, feeRate, scriptHex)
+                        ?: return Result.failure(IllegalStateException("Insufficient funds after fee"))
+                    return Result.success(signAndHold(onCoin, listOf(coin), privateKey))
+                }
             }
 
             single?.let { (tx, coin) -> return Result.success(signAndHold(tx, listOf(coin), privateKey)) }

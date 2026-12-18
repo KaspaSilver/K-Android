@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">اتنسخ عنوان الشات %1$s</string>
+    <string name="w56_testnet_kaspa_received">وصلت Kaspa التجريبية.</string>
+    <string name="w56_receive_kaspa_sub">عنوان الشات بتاعك، أو عنوان جديد مقاوم للكمّي.</string>
+    <string name="w56_where_kaspa_land">الكاسبا بتاعتك توصل فين؟</string>
+    <string name="w56_chatting_same_every_time">العنوان اللي بتشات منه. هو هو كل مرة.</string>
+    <string name="w56_fresh_quantum_resistant">عنوان جديد مقاوم للكمّي</string>
+    <string name="w56_new_each_time">عنوان جديد كل مرة، لـ Kaspa بس.</string>
+    <string name="w56_exact_amount">مبلغ محدد</string>
+    <string name="w56_any_amount">أي مبلغ</string>
+    <string name="w56_whoever_pays_picks">اللي هيدفع يختار المبلغ.</string>
+    <string name="w56_fresh_address">عنوان جديد</string>
+    <string name="w56_your_other_addresses">عناوينك التانية</string>
+    <string name="w56_pick_several_note">اختار كل عنوان ممكن تخرج منه كاسبا. الإرسال من كذا عنوان مع بعض بيبيّن على السلسلة إنهم لنفس الشخص.</string>
+    <string name="w56_some_unchecked">في عناوين ما قدرناش نتأكد منها، فممكن عنوان عليه Kaspa يكون ناقص هنا.</string>
+    <string name="w56_none_hold_kaspa">مفيش Kaspa على أي عنوان من عناوينك.</string>
+    <string name="w56_picked_count">تم اختيار %1$d</string>
+    <string name="w56_more_than_picked_hold">ده أكتر من اللي في العناوين اللي اخترتها.</string>
+    <string name="w56_picked_not_enough_fee">العناوين اللي اخترتها مفيهاش كفاية للمبلغ ده ورسوم الشبكة.</string>
+    <string name="w56_one_tx_carries">المعاملة الواحدة بتشيل %1$d عملة، وده محتاج أكتر. ابعت مبلغ أصغر، وبعدين ابعت الباقي.</string>
+    <string name="w56_max_one_tx">الحد الأقصى هو اللي المعاملة الواحدة تشيله: %1$d عملة. ابعت تاني للباقي.</string>
+    <string name="w56_other_moves_fresh">الباقي %1$s على %2$s بيتنقل لعنوان جديد ليك محمي من الكمّ، عشان الإرسال ده بيحط مفتاحه على السلسلة.</string>
+    <string name="w56_idle_picked">عناوين اخترتها والمبلغ ده مش محتاجها: %1$d. مفيش حاجة بتخرج منها.</string>
+    <string name="w56_n_addresses">عدد العناوين: %1$d</string>
+    <string name="w56_hide_empty_used">إخفاء العناوين المستخدمة الفاضية</string>
+    <string name="w56_hide_empty_used_hint">بيشيل من القايمة دي كل عنوان مستخدم مفيش عليه حاجة.</string>
+    <string name="w56_address_visibility_hint">اختار العناوين اللي تظهر في القايمة دي.</string>
+    <string name="w56_still_checking_used">لسه بنشوف إيه العناوين المستخدمة. جرّب تاني كمان شوية.</string>
+    <string name="w56_no_empty_used">مفيش عناوين مستخدمة فاضية تتخفي.</string>
+    <string name="w56_addresses_hidden">العناوين المخفية: %1$d.</string>
+    <string name="w56_some_still_checked">لسه بنتأكد من بعضها.</string>
+    <string name="w56_portfolio_actions">إجراءات المحفظة</string>
+</resources>

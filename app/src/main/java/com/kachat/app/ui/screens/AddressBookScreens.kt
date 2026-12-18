@@ -183,7 +183,8 @@ fun AddressBookScreen(
                 LazyColumn(
                     state = entriesListState,
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).dismissKeyboardOnScroll(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalDockInset.current + 24.dp),
+                    // room to scroll the last row out from under Contact Actions (iOS 47463893: 80 pt)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalDockInset.current + 80.dp),
                 ) {
                     item {
                         Column(
@@ -243,7 +244,7 @@ interface AddressBookDeps {
 }
 
 /**
- * Contacts' floating + (iOS 1de489f0 `FloatingActionMenu`; a half sheet before): Add Contact, Import
+ * Contacts' Contact Actions pill (iOS 47463893; a floating + from 1de489f0, a half sheet before): Add Contact, Import
  * File, Export File, and - with Nextcloud connected - Import from Nextcloud / Export to Nextcloud. The file is plain JSON, "KaChat Contacts
  * <time>.json" ([AddressBookManager.exportData]), so it moves both ways between iOS and Android.
  */
@@ -373,9 +374,11 @@ private fun AddressBookActions(onAdd: () -> Unit) {
         }
     }
 
+    // Contact Actions, a named pill at the bottom center (iOS 47463893, owner 2026-12-17; a + in the corner before).
     com.kachat.app.ui.components.FloatingActionMenu(
-        label = stringResource(R.string.ab_actions_a11y),
-        width = 272.dp,
+        label = stringResource(R.string.a56chats_contact_actions),
+        width = 300.dp,
+        pillTitle = stringResource(R.string.a56chats_contact_actions),
         // above the dock the list runs under
         bottomInset = LocalDockInset.current,
         items = buildList<FloatingActionItem> {
@@ -437,7 +440,7 @@ private fun AddressBookSearchField(value: String, onValueChange: (String) -> Uni
 
 /**
  * iOS's `Label("Add Address", systemImage: "plus")` as a `.borderedProminent` button: 17pt
- * regular white on the accent, a thin plus 11 before the text, in a 34-high capsule padded 14
+ * regular black on the accent (iOS 47463893), a thin plus 11 before the text, in a 34-high capsule padded 14
  * before the plus and 12 after the text.
  */
 @Composable
@@ -452,9 +455,10 @@ private fun AddressBookProminentButton(title: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Material's plus is 14/24 of its box: 23 draws iOS's 13.5pt glyph.
-        Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
+        // black on the accent, as every button (iOS 47463893)
+        Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.Black, modifier = Modifier.size(23.dp))
         Spacer(Modifier.width(6.dp))
-        Text(title, color = Color.White, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, maxLines = 1)
+        Text(title, color = Color.Black, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, maxLines = 1)
     }
 }
 
@@ -663,7 +667,8 @@ fun AddressBookEntryDetail(
                     ) {
                         showSend = true
                     }
-                    if (!isOwnAddress) {
+                    // no chats on a wallet-only account (iOS 8004db51)
+                    if (!isOwnAddress && !com.kachat.app.services.WalletOnly.isOn) {
                         SettingsDivider()
                         AddressBookActionRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.message), enabled = otherNetwork == null) {
                             if (KaspaAddress.isValidOnActiveNetwork(entry.address)) onOpenChat(entry.address)

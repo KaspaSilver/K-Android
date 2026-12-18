@@ -53,7 +53,7 @@ data class KaChatBot(
                 id = "wallet",
                 nameRes = R.string.bot_wallet_name,
                 summaryRes = R.string.bot_wallet_summary,
-                icon = Icons.Outlined.AccountBalanceWallet,
+                icon = com.kachat.app.ui.theme.IosSymbols.WalletPass,
                 address = "kaspa:qzh3m296f44ez75avxd4k0dyvv5hj6sf06cuzaty5hk89w9nsprr6nngjsfvq",
             ),
             KaChatBot(

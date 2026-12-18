@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -173,6 +174,9 @@ fun AllNotificationsSheet(
     viewModel: KaPostsViewModel = hiltViewModel(),
     walletViewModel: WalletViewModel = hiltViewModel(),
     allViewModel: AllNotificationsViewModel = hiltViewModel(),
+    /** A wallet-only account's dock tab (iOS 5.6 `inDock`): the other tabs' balance at the top, no Done; Profile's bell's
+     *  sheet otherwise. */
+    inDock: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     /** The follower whose User Info is up over the bell. */
@@ -200,14 +204,17 @@ fun AllNotificationsSheet(
         if (newestWallet > walletLastSeen) allViewModel.walletCenter.markAllSeen()
     }
 
-    IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close ->
-        androidx.activity.compose.BackHandler { close() }
+    val sheetBody: @Composable (close: () -> Unit) -> Unit = { close ->
+        if (!inDock) androidx.activity.compose.BackHandler { close() }
         /** Closes the sheet, then runs [then] (iOS: the sheet closes first, then the route). */
         fun closeThen(then: () -> Unit) {
             close()
             then()
         }
-        Column(Modifier.fillMaxSize().background(colors.background).navigationBarsPadding()) {
+        Column(
+            Modifier.fillMaxSize().background(colors.background)
+                .then(if (inDock) Modifier.statusBarsPadding().padding(bottom = LocalDockInset.current) else Modifier.navigationBarsPadding())
+        ) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 // Clear All, top left (iOS a0271930, owner 2026-11-28); rows also swipe left to delete.
                 val kaPostItems by viewModel.notifications.collectAsState()
@@ -240,7 +247,13 @@ fun AllNotificationsSheet(
                     },
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
-                SheetBarButton(stringResource(R.string.done), onClick = close, modifier = Modifier.align(Alignment.CenterEnd))
+                if (inDock) {
+                    // the other tabs' balance (iOS 5.6 `BalanceToolbarLabel`)
+                    val dockBalance by walletViewModel.fullBalance.collectAsState()
+                    BalanceLabelRow(dockBalance, copyOnTap = true, modifier = Modifier.align(Alignment.Center))
+                } else {
+                    SheetBarButton(stringResource(R.string.done), onClick = close, modifier = Modifier.align(Alignment.CenterEnd))
+                }
             }
             Text(
                 stringResource(R.string.notifications),
@@ -292,6 +305,7 @@ fun AllNotificationsSheet(
             }
         }
     }
+    if (inDock) sheetBody {} else IosFullSheet(onDismissed = onDismiss, swipeToDismiss = true) { close -> sheetBody(close) }
 }
 
 /**

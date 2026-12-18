@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">یک گروه نمی‌تواند بیش از 50 عضو داشته باشد.</string>
+    <string name="a56chats_vault_withdrawal_started">برداشت از گاوصندوق آغاز شد</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa در حال خروج از گاوصندوق شماست. شما نبودید؟ با عبارت بازیابی در Wallet &gt; Covenants لغوش کنید.</string>
+    <string name="a56chats_payment_from">از %1$s</string>
+    <string name="a56chats_payment_to">به %1$s</string>
+    <string name="a56chats_chat_actions">اقدامات گفتگو</string>
+    <string name="a56chats_contact_actions">اقدامات مخاطبین</string>
+    <string name="a56chats_gift_scan_or_send">در K از تراکنش &gt; دریافت &gt; هدیه Kaspa اسکن کنید، یا لینک را بفرستید: بدون K هم کار می‌کند. هر کس زودتر باز کند Kaspa را می‌گیرد.</string>
+</resources>

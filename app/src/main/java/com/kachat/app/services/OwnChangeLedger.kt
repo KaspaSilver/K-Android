@@ -46,6 +46,29 @@ object OwnChangeLedger {
         }
     }
 
+    /** A raised payment's new try pays its leftover where the first did ([SlowSends], iOS 47463893 `carry`): what was
+     *  noted for the earlier tries is noted for [newTxId] too. Never throws. */
+    fun carry(context: Context, oldTxIds: List<String>, newTxId: String) {
+        runCatching {
+            synchronized(this) {
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val ledger = decode(prefs.getString(KEY, null))
+                val carried = carried(ledger, oldTxIds, newTxId, System.currentTimeMillis())
+                if (carried != ledger) prefs.edit().putString(KEY, encode(carried)).apply()
+            }
+        }
+    }
+
+    /** [ledger] with each entry of [oldTxIds] noted again under [newTxId], at [nowMs]. */
+    internal fun carried(ledger: Map<String, Long>, oldTxIds: List<String>, newTxId: String, nowMs: Long): Map<String, Long> {
+        val prefixes = oldTxIds.map { it.lowercase() + "|" }
+        val added = ledger.keys.mapNotNull { entry ->
+            prefixes.firstOrNull { entry.startsWith(it) }?.let { "${newTxId.lowercase()}|${entry.removePrefix(it)}" }
+        }
+        if (added.isEmpty()) return ledger
+        return ledger + added.associateWith { nowMs }
+    }
+
     /** Whether K noted [txId]'s output to [address] as a send's own leftover. */
     fun isOwnChange(context: Context, txId: String?, address: String?): Boolean {
         val tx = txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false

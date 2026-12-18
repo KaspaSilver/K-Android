@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">支払いはまだ待機中です</string>
+    <string name="slow_send_tap_to_raise">タップして手数料を上げます。</string>
+    <string name="slow_send_summary">%1$s → %2$s</string>
+    <string name="slow_send_went_through">支払いが完了しました</string>
+    <string name="slow_send_didnt_go_through">支払いは完了しませんでした</string>
+    <string name="slow_send_dropped_body">待ち時間が長すぎたため、ネットワークが取り消しました。Kaspa はあなたのアドレスに残っています。</string>
+    <string name="slow_send_landed">ちょうど完了したため、手数料は元のままです。</string>
+    <string name="slow_send_too_low">置き換えるには、もっと高い手数料が必要です。</string>
+    <string name="slow_send_depended_on">その後に送ったものがこの支払いの残りを使っているため、手数料はもう上げられません。</string>
+    <string name="slow_send_not_enough">このアドレスの残りでは、そこまで手数料を上げられません。</string>
+    <string name="slow_send_gone">この支払いはもう待機していません。</string>
+    <string name="slow_send_pays_now">現在の手数料は%1$sです。もっと高い手数料を選んでください。</string>
+    <string name="slow_send_from_amount">この支払いには残りがないため、追加の手数料は金額から引かれます。</string>
+    <string name="slow_send_busy">ネットワークが混雑しているため、この支払いはまだブロックに入るのを待っています。</string>
+    <string name="slow_send_could_take">この手数料では約%1$sかかる可能性があります。</string>
+    <string name="slow_send_still_waiting">まだ待機中</string>
+    <string name="slow_send_raise_or_leave">手数料を上げると早く送れます。そのままにしても、ネットワークが空けば完了します。支払われるのは一度だけです。</string>
+    <string name="slow_send_raise_the_fee">手数料を上げる</string>
+    <string name="slow_send_leave_it">そのままにする</string>
+    <string name="slow_send_row_subtitle">この支払いはまだ待機中です。手数料を上げると早く送れます。</string>
+</resources>

@@ -28,13 +28,15 @@
     <!-- Biometric/device-credential prompt guarding the seed phrase and account unlock -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- NFC card backup (NfcCard.isAvailable): optional, so a phone with no NFC still installs. -->
-    <uses-permission android:name="android.permission.NFC" />
-
     <!-- Android 12+: other apps' overlays are hidden while a send review, a site's Sign or Send,
          or a seed or key reveal is on screen (OverlayTouchGuard, security audit 2026-11-27 S3).
          A normal permission: no prompt, nothing the user sees. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
+    <!-- A screenshot or a recording of a Recovery Phrase or SeedQR, told as it happens so the iPhone's warning and blur can
+         follow (ui/components/ScreenCaptureWarning.kt; API 34 and 35). Normal permissions: no prompt. -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
 
     <!-- A kUSDT trade keeps running while K is in the background (TradeBackgroundTime: a short foreground service,
          Android's form of the background time iPhone holds for the trade, iOS 1c54aa68 audit 2026-12-10-5 M7).
@@ -52,7 +54,6 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <!-- MainActivity is locked to portrait, which on its own makes Play require a portrait
          screen and hides the app from devices without one (Play Console, K 5.3). -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />

@@ -1075,7 +1075,7 @@ fun NextcloudSettingsSection(chatViewModel: ChatViewModel) {
 
         NcFormSection(
             title = stringResource(R.string.nc_contact_backup),
-            footers = listOf(stringResource(R.string.nc_contact_backup_footer)),
+            footers = listOf(com.kachat.app.services.accountString(R.string.nc_contact_backup_footer)),
         ) {
             SettingsSwitchItem(stringResource(R.string.nc_automatic_sync), autoBackupEnabled) { enabled ->
                 chatViewModel.setNextcloudAutoSyncEnabled(enabled)

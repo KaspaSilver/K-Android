@@ -108,7 +108,10 @@ internal object AddressHistoryRules {
         ExplorerTxKind.GIFT_SENT -> R.string.panelsbb_kind_gift_sent
         ExplorerTxKind.GIFT_OPENED -> R.string.panelsbb_kind_gift_opened
         ExplorerTxKind.GIFT_RETURNED -> R.string.panelsbb_kind_gift_returned
-        ExplorerTxKind.WAITING_ADDED, ExplorerTxKind.WAITING_HELD, ExplorerTxKind.WAITING_CANCELLED -> R.string.covuibb_waiting_period
+        // Timed Vault and Inheritance Vault (iOS 47463893; "Waiting Period" before)
+        ExplorerTxKind.WAITING_ADDED, ExplorerTxKind.WAITING_HELD, ExplorerTxKind.WAITING_CANCELLED,
+        ExplorerTxKind.WAITING_ESCAPED, ExplorerTxKind.WAITING_BACK -> R.string.ex56_history_timed_vault
+        ExplorerTxKind.INHERITANCE_CHECKED_IN, ExplorerTxKind.INHERITANCE_CLAIMED, ExplorerTxKind.INHERITANCE_ENDED -> R.string.ex56_history_inheritance_vault
         // iOS 7e0a520b
         ExplorerTxKind.INVITE_ADDED -> R.string.inv7e_history_invite_added
         ExplorerTxKind.INVITE_MADE, ExplorerTxKind.INVITE_RETURNED -> R.string.inv7e_invites

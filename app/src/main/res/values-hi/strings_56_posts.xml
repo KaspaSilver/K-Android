@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">पोस्ट कार्रवाइयाँ</string>
+    <string name="posts56_already_gone_out_cancel">यह पोस्ट पहले ही भेजी जा चुकी है, इसलिए इसे रद्द नहीं किया जा सकता।</string>
+    <string name="posts56_err_earlier_payment_waiting">इस पते का पिछला भुगतान अभी नेटवर्क का इंतज़ार कर रहा है, इसलिए यह अभी फिर से भुगतान नहीं कर सकता। बाद में फिर कोशिश करें या किसी दूसरे पते से भुगतान करें।</string>
+    <string name="names56_price_low_to_high">क़ीमत: कम से ज़्यादा</string>
+    <string name="names56_price_high_to_low">क़ीमत: ज़्यादा से कम</string>
+    <string name="names56_changes_the_order">क्रम बदलता है</string>
+    <string name="names56_buy_name_expired">इस नाम की अवधि समाप्त हो चुकी है, इसलिए इसे खरीदा नहीं जा सकता।</string>
+    <string name="ex56_kind_waiting_back">तिजोरी में वापस रखें</string>
+    <string name="ex56_history_timed_vault">समयबद्ध तिजोरी</string>
+</resources>

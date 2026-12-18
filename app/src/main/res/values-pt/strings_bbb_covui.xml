@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">Escaneie no K em Transação > Receber > Receber presente em Kaspa, ou envie o link: funciona mesmo sem o K. Quem abrir primeiro fica com os Kaspa.</string>
     <string name="covuibb_no_gifts_yet">Nenhum presente ainda</string>
     <string name="covuibb_no_gifts_note">Dê um em Enviar. Ele aparece aqui, mesmo depois de aberto ou de voltar a ser seu.</string>
     <string name="covuibb_waiting_to_be_opened">Esperando ser abertos</string>

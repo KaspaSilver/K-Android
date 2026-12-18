@@ -108,7 +108,8 @@ fun KaspaAddressBalanceCard(
 ) {
     AddressBalanceCard(
         label = label,
-        amount = "${KaspaUnit.groupedExact(sompi)} ${KaspaUnit.symbol}",
+        // grouped, without trailing zeros (iOS 8004db51 `groupedAmount`)
+        amount = KaspaUnit.groupedAmount(sompi),
         detail = kaspaFiatText(sompi, priceViewModel),
         modifier = modifier,
         address = address,

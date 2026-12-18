@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Ваш платёж всё ещё ждёт</string>
+    <string name="slow_send_tap_to_raise">Нажмите, чтобы повысить комиссию.</string>
+    <string name="slow_send_summary">%1$s → %2$s</string>
+    <string name="slow_send_went_through">Ваш платёж прошёл</string>
+    <string name="slow_send_didnt_go_through">Ваш платёж не прошёл</string>
+    <string name="slow_send_dropped_body">Он ждал слишком долго, и сеть его отбросила. Kaspa по-прежнему на вашем адресе.</string>
+    <string name="slow_send_landed">Он только что прошёл, поэтому комиссия осталась прежней.</string>
+    <string name="slow_send_too_low">Чтобы сеть приняла его вместо первого, нужна более высокая комиссия.</string>
+    <string name="slow_send_depended_on">То, что вы отправили позже, использует остаток от этого платежа, поэтому повысить комиссию уже нельзя.</string>
+    <string name="slow_send_not_enough">На этом адресе осталось недостаточно, чтобы так повысить комиссию.</string>
+    <string name="slow_send_gone">Этот платёж больше не ждёт.</string>
+    <string name="slow_send_pays_now">Сейчас он платит %1$s. Выберите комиссию выше.</string>
+    <string name="slow_send_from_amount">От этого платежа ничего не осталось, поэтому дополнительная комиссия вычитается из суммы.</string>
+    <string name="slow_send_busy">Сеть загружена, поэтому этот платёж всё ещё ждёт попадания в блок.</string>
+    <string name="slow_send_could_take">С его комиссией это может занять примерно %1$s.</string>
+    <string name="slow_send_still_waiting">Всё ещё ждёт</string>
+    <string name="slow_send_raise_or_leave">Повысьте комиссию, чтобы он прошёл быстрее, или оставьте: он пройдёт, когда сеть станет свободнее. Оплачен он может быть только один раз.</string>
+    <string name="slow_send_raise_the_fee">Повысить комиссию</string>
+    <string name="slow_send_leave_it">Оставить</string>
+    <string name="slow_send_row_subtitle">Этот платёж всё ещё ждёт. С более высокой комиссией он пройдёт быстрее.</string>
+</resources>

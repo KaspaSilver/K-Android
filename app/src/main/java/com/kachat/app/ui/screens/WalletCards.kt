@@ -27,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -122,13 +123,25 @@ fun WalletSquare(
     modifier: Modifier = Modifier,
     badge: (@Composable () -> Unit)? = null,
     tint: Color = KaspaTeal,
+    /** A row too short for the full square (iOS 1b1327c7 `walletSquareCompact`, owner 2026-12-14: Wallet is one screen):
+     *  the icon, then the name over the value; shorter still, all on one line. */
+    compact: Boolean = false,
+    /** A red dot on its icon, as the dock's Wallet has (iOS 0c5a227d `WalletSquare.dot`: Kaspa on hold to send from a Timed Vault). */
+    dot: Boolean = false,
 ) {
     val colors = LocalAppColors.current
+    if (compact) {
+        WalletSquareCompact(title, icon, detail, onClick, modifier, badge, tint, dot)
+        return
+    }
     Column(
-        modifier = modifier.walletSquareSurface(icon = icon, tint = tint, minHeight = 124.dp, onClick = onClick),
+        modifier = modifier.walletSquareSurface(icon = icon, tint = tint, minHeight = WalletSquareFullMinHeight, onClick = onClick),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            WalletSquareIcon(icon, tint)
+            Box {
+                WalletSquareIcon(icon, tint)
+                if (dot) com.kachat.app.ui.screens.covenants.RedDot(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
+            }
             // its name beside the icon, white and bold, as Kaspa Price and Assets are (iOS 7d3fc478, owner 2026-12-08)
             Box(Modifier.weight(1f).heightIn(min = 36.dp).padding(start = 10.dp, end = 6.dp), contentAlignment = Alignment.CenterStart) {
                 Text(
@@ -179,6 +192,8 @@ internal fun Modifier.walletSquareSurface(
     onClick: () -> Unit,
     /** Held: a Kaspa Hub card lifts with Share and Open (iOS 1c54aa68); null, a hold does nothing. */
     onLongClick: (() -> Unit)? = null,
+    /** What's inside keeps its own padding (Wallet's compact squares, iOS 1b1327c7): none here, and a smaller faint icon. */
+    compact: Boolean = false,
 ): Modifier {
     val haptic = com.kachat.app.util.rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
@@ -200,7 +215,7 @@ internal fun Modifier.walletSquareSurface(
         .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.30f), tint.copy(alpha = 0.04f))))
         // the icon again, big and faint in the corner (iOS 84 points, tipped 12 degrees back, 18 past the edges)
         .drawBehind {
-            val side = 96.dp.toPx()
+            val side = (if (compact) 64.dp else 96.dp).toPx()
             val past = 18.dp.toPx()
             val left = if (layoutDirection == LayoutDirection.Rtl) -past else size.width - side + past
             translate(left = left, top = size.height - side + past) {
@@ -218,7 +233,96 @@ internal fun Modifier.walletSquareSurface(
             haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
             onClick()
         }
-        .padding(14.dp)
+        .padding(if (compact) 0.dp else 14.dp)
+}
+
+/** Rows shorter than this draw Wallet's squares compact (iOS 1b1327c7 `WalletSquare.fullMinHeight`). */
+internal val WalletSquareFullMinHeight = 100.dp
+
+/** Under this a compact square's name and value go on one line (iOS's `ViewThatFits`: the two-line form's own room). */
+private val WalletSquareTwoLineMinHeight = 60.dp
+
+/**
+ * A Wallet square in a short row (iOS 1b1327c7 `WalletSquare.compactBody`): the icon, then the name over the value
+ * (`twoLineBody`); shorter still, the icon, the name and the value on one line (`oneLineBody`), the value whole and the
+ * name giving way.
+ */
+@Composable
+private fun WalletSquareCompact(
+    title: String,
+    icon: ImageVector,
+    detail: String?,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    badge: (@Composable () -> Unit)?,
+    tint: Color,
+    dot: Boolean = false,
+) {
+    val colors = LocalAppColors.current
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier.walletSquareSurface(icon = icon, tint = tint, minHeight = 0.dp, onClick = onClick, compact = true),
+    ) {
+        val tnum = TextStyle(fontFeatureSettings = "tnum")
+        if (maxHeight >= WalletSquareTwoLineMinHeight) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box {
+                WalletSquareIcon(icon, tint)
+                if (dot) com.kachat.app.ui.screens.covenants.RedDot(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
+            }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    KachatFitText(title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, minScale = 0.7f)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.weight(1f, fill = false)) {
+                            CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.merge(tnum)) {
+                                KachatFitText(detail ?: " ", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, minScale = 0.5f)
+                            }
+                        }
+                        if (badge != null) badge()
+                    }
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.72f)))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp))
+                }
+                Text(
+                    title,
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    lineHeight = 15.sp,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                // the value whole, the name giving way
+                Text(
+                    detail ?: " ",
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    style = tnum,
+                )
+                if (badge != null) badge()
+            }
+        }
+    }
 }
 
 /** A square's icon in its glowing circle, 36 across (iOS `WalletSquare`, `HubSquare`). */
@@ -320,7 +424,7 @@ fun ShareProfileSheet(address: String, shareUrl: String, onDismiss: () -> Unit) 
             AddressReceiveView(
                 title = com.kachat.app.models.addressDisplayName(address),
                 address = address,
-                addressLabel = stringResource(R.string.chatting_address),
+                addressLabel = com.kachat.app.services.accountString(R.string.chatting_address),
                 notes = listOf(ReceiveNotes.kaspaAndKusdt()),
                 modifier = Modifier.weight(1f),
                 icon = { ContactAvatar(imageUrl = null, fallbackText = "", size = 30.dp, address = address) },

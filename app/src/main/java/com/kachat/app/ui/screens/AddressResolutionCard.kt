@@ -94,7 +94,7 @@ fun AddressResolutionCard(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                name ?: stringResource(R.string.no_domain),
+                name ?: stringResource(R.string.names54_no_username_found),
                 color = if (name != null) colors.textPrimary else colors.textSecondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,

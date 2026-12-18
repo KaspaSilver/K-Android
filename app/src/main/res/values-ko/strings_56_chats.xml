@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">그룹 멤버는 최대 50명까지 가능합니다.</string>
+    <string name="a56chats_vault_withdrawal_started">금고 인출이 시작됐어요</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa가 금고에서 나가고 있어요. 본인이 아니라면 Wallet &gt; Covenants에서 복구 문구로 취소하세요.</string>
+    <string name="a56chats_payment_from">%1$s에서</string>
+    <string name="a56chats_payment_to">%1$s(으)로</string>
+    <string name="a56chats_chat_actions">채팅 작업</string>
+    <string name="a56chats_contact_actions">연락처 작업</string>
+    <string name="a56chats_gift_scan_or_send">K에서 거래 &gt; 받기 &gt; Kaspa 선물(으)로 스캔하거나 링크를 보내세요. K가 없어도 됩니다. 먼저 여는 사람이 Kaspa를 받습니다.</string>
+</resources>

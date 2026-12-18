@@ -57,6 +57,10 @@ object WrpcJson {
             add("transaction", transactionJson(message.submitTransactionRequest.transaction))
             addProperty("allowOrphan", message.submitTransactionRequest.allowOrphan)
         }
+        // a payment put in the place of one still waiting, the same coins (iOS 47463893 `submitTransactionReplacement`)
+        Messages.KaspadRequest.PayloadCase.SUBMITTRANSACTIONREPLACEMENTREQUEST -> "submitTransactionReplacement" to JsonObject().apply {
+            add("transaction", transactionJson(message.submitTransactionReplacementRequest.transaction))
+        }
         Messages.KaspadRequest.PayloadCase.NOTIFYUTXOSCHANGEDREQUEST -> {
             val r = message.notifyUtxosChangedRequest
             val method = if (r.command == Rpc.RpcNotifyCommand.NOTIFY_STOP) "unsubscribe" else "subscribe"
@@ -209,6 +213,7 @@ object WrpcJson {
             Messages.KaspadRequest.PayloadCase.GETINFOREQUEST -> b.setGetInfoResponse(Rpc.GetInfoResponseMessage.newBuilder().setError(error))
             Messages.KaspadRequest.PayloadCase.GETUTXOSBYADDRESSESREQUEST -> b.setGetUtxosByAddressesResponse(Rpc.GetUtxosByAddressesResponseMessage.newBuilder().setError(error))
             Messages.KaspadRequest.PayloadCase.SUBMITTRANSACTIONREQUEST -> b.setSubmitTransactionResponse(Rpc.SubmitTransactionResponseMessage.newBuilder().setError(error))
+            Messages.KaspadRequest.PayloadCase.SUBMITTRANSACTIONREPLACEMENTREQUEST -> b.setSubmitTransactionReplacementResponse(Rpc.SubmitTransactionReplacementResponseMessage.newBuilder().setError(error))
             Messages.KaspadRequest.PayloadCase.NOTIFYUTXOSCHANGEDREQUEST -> b.setNotifyUtxosChangedResponse(Rpc.NotifyUtxosChangedResponseMessage.newBuilder().setError(error))
             Messages.KaspadRequest.PayloadCase.NOTIFYBLOCKADDEDREQUEST -> b.setNotifyBlockAddedResponse(Rpc.NotifyBlockAddedResponseMessage.newBuilder().setError(error))
             Messages.KaspadRequest.PayloadCase.GETPEERADDRESSESREQUEST -> b.setGetPeerAddressesResponse(Rpc.GetPeerAddressesResponseMessage.newBuilder().setError(error))
@@ -238,6 +243,9 @@ object WrpcJson {
             )
             Messages.KaspadRequest.PayloadCase.SUBMITTRANSACTIONREQUEST -> b.setSubmitTransactionResponse(
                 Rpc.SubmitTransactionResponseMessage.newBuilder().setTransactionId(str(p["transactionId"]))
+            )
+            Messages.KaspadRequest.PayloadCase.SUBMITTRANSACTIONREPLACEMENTREQUEST -> b.setSubmitTransactionReplacementResponse(
+                Rpc.SubmitTransactionReplacementResponseMessage.newBuilder().setTransactionId(str(p["transactionId"]))
             )
             Messages.KaspadRequest.PayloadCase.NOTIFYUTXOSCHANGEDREQUEST ->
                 b.setNotifyUtxosChangedResponse(Rpc.NotifyUtxosChangedResponseMessage.getDefaultInstance())

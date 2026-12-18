@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">Chatting Address copied %1$s</string>
+    <string name="w56_testnet_kaspa_received">Testnet Kaspa received.</string>
+    <string name="w56_receive_kaspa_sub">Your Chatting Address, or a fresh quantum-resistant address.</string>
+    <string name="w56_where_kaspa_land">Where should your Kaspa land?</string>
+    <string name="w56_chatting_same_every_time">The address you chat from. It\'s the same every time.</string>
+    <string name="w56_fresh_quantum_resistant">Fresh Quantum-Resistant Address</string>
+    <string name="w56_new_each_time">A new address each time, for Kaspa only.</string>
+    <string name="w56_exact_amount">Exact Amount</string>
+    <string name="w56_any_amount">Any Amount</string>
+    <string name="w56_whoever_pays_picks">Whoever pays picks the amount.</string>
+    <string name="w56_fresh_address">Fresh Address</string>
+    <string name="w56_your_other_addresses">Your Other Addresses</string>
+    <string name="w56_pick_several_note">Pick every address the Kaspa may leave from. Sending from several at once shows on chain that they belong to the same person.</string>
+    <string name="w56_some_unchecked">Some addresses couldn\'t be checked, so one holding Kaspa may be missing here.</string>
+    <string name="w56_none_hold_kaspa">None of your addresses hold Kaspa.</string>
+    <string name="w56_picked_count">%1$d picked</string>
+    <string name="w56_more_than_picked_hold">This is more than the addresses you picked hold.</string>
+    <string name="w56_picked_not_enough_fee">The addresses you picked don\'t hold enough for this and its network fee.</string>
+    <string name="w56_one_tx_carries">One transaction can carry %1$d coins, and this needs more. Send a smaller amount, then send again for the rest.</string>
+    <string name="w56_max_one_tx">Max is what one transaction can carry: %1$d coins. Send again for the rest.</string>
+    <string name="w56_other_moves_fresh">The other %1$s on %2$s moves to a new quantum-protected address of yours, because this send puts its key on chain.</string>
+    <string name="w56_idle_picked">Addresses you picked that this amount doesn\'t need: %1$d. Nothing leaves them.</string>
+    <string name="w56_n_addresses">%1$d addresses</string>
+    <string name="w56_hide_empty_used">Hide Empty Used Addresses</string>
+    <string name="w56_hide_empty_used_hint">Takes every used address with nothing on it off this list.</string>
+    <string name="w56_address_visibility_hint">Choose which addresses show on this list.</string>
+    <string name="w56_still_checking_used">Still checking which addresses are used. Try again in a moment.</string>
+    <string name="w56_no_empty_used">No empty used addresses to hide.</string>
+    <string name="w56_addresses_hidden">Addresses hidden: %1$d.</string>
+    <string name="w56_some_still_checked">Some are still being checked.</string>
+    <string name="w56_portfolio_actions">Portfolio Actions</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Ödemen hâlâ bekliyor</string>
+    <string name="slow_send_tap_to_raise">Ücretini artırmak için dokun.</string>
+    <string name="slow_send_summary">%1$s → %2$s</string>
+    <string name="slow_send_went_through">Ödemen tamamlandı</string>
+    <string name="slow_send_didnt_go_through">Ödemen tamamlanmadı</string>
+    <string name="slow_send_dropped_body">Çok uzun bekledi, bu yüzden ağ onu düşürdü. Kaspa hâlâ adresinde.</string>
+    <string name="slow_send_landed">Az önce tamamlandı, bu yüzden ücreti aynı kaldı.</string>
+    <string name="slow_send_too_low">Ağın bunu öncekinin yerine alması için daha yüksek bir ücret gerekiyor.</string>
+    <string name="slow_send_depended_on">Sonradan gönderdiğin bir şey bu ödemeden kalanı kullanıyor, bu yüzden ücreti artık artırılamaz.</string>
+    <string name="slow_send_not_enough">Bu adreste ücreti bu kadar artırmaya yetecek miktar kalmadı.</string>
+    <string name="slow_send_gone">Bu ödeme artık beklemiyor.</string>
+    <string name="slow_send_pays_now">Şu anda %1$s ödüyor. Daha yüksek bir ücret seç.</string>
+    <string name="slow_send_from_amount">Bu ödemeden geriye bir şey kalmadı, bu yüzden ek ücret tutardan düşülür.</string>
+    <string name="slow_send_busy">Ağ yoğun, bu yüzden bu ödeme hâlâ bir bloğa girmeyi bekliyor.</string>
+    <string name="slow_send_could_take">Bu ücretle yaklaşık %1$s sürebilir.</string>
+    <string name="slow_send_still_waiting">Hâlâ bekliyor</string>
+    <string name="slow_send_raise_or_leave">Daha erken gitmesi için ücretini artır ya da olduğu gibi bırak, ağ sakinleşince tamamlanır. Yalnızca bir kez ödenebilir.</string>
+    <string name="slow_send_raise_the_fee">Ücreti artır</string>
+    <string name="slow_send_leave_it">Olduğu gibi bırak</string>
+    <string name="slow_send_row_subtitle">Bu ödeme hâlâ bekliyor. Daha yüksek bir ücretle daha erken gider.</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Seu pagamento ainda está esperando</string>
+    <string name="slow_send_tap_to_raise">Toque para aumentar a taxa.</string>
+    <string name="slow_send_summary">%1$s para %2$s</string>
+    <string name="slow_send_went_through">Seu pagamento foi concluído</string>
+    <string name="slow_send_didnt_go_through">Seu pagamento não foi concluído</string>
+    <string name="slow_send_dropped_body">Ele esperou demais, então a rede o descartou. O Kaspa continua no seu endereço.</string>
+    <string name="slow_send_landed">Ele acabou de ser concluído, então a taxa fica como estava.</string>
+    <string name="slow_send_too_low">A rede precisa de uma taxa maior para aceitá-lo no lugar do outro.</string>
+    <string name="slow_send_depended_on">Algo que você enviou depois usa o que sobrou deste pagamento, então a taxa não pode mais ser aumentada.</string>
+    <string name="slow_send_not_enough">Não sobrou o suficiente neste endereço para aumentar tanto a taxa.</string>
+    <string name="slow_send_gone">Este pagamento não está mais esperando.</string>
+    <string name="slow_send_pays_now">Ele paga %1$s agora. Escolha uma taxa maior.</string>
+    <string name="slow_send_from_amount">Não sobrou nada deste pagamento, então a taxa extra sai do valor.</string>
+    <string name="slow_send_busy">A rede está ocupada, então este pagamento ainda espera para entrar em um bloco.</string>
+    <string name="slow_send_could_take">Com essa taxa, pode levar cerca de %1$s.</string>
+    <string name="slow_send_still_waiting">Ainda esperando</string>
+    <string name="slow_send_raise_or_leave">Aumente a taxa para enviar mais rápido, ou deixe assim e ele será concluído quando a rede estiver mais tranquila. Só pode ser pago uma vez.</string>
+    <string name="slow_send_raise_the_fee">Aumentar a taxa</string>
+    <string name="slow_send_leave_it">Deixar assim</string>
+    <string name="slow_send_row_subtitle">Este pagamento ainda está esperando. Uma taxa maior o envia mais rápido.</string>
+</resources>

@@ -58,6 +58,10 @@ import com.kachat.app.viewmodels.WalletViewModel
 @Composable
 fun ChessPlayerScreen(address: String, onDone: () -> Unit) {
     val vm: ChessTournamentViewModel = hiltViewModel()
+    // With online chess off (iOS 47463893 `ChessOnline`) the record is the bots they beat, each with their fewest moves.
+    val bots: ChessBotBoardsViewModel = hiltViewModel()
+    val botBoards by bots.service.boards.collectAsState()
+    val stampedWins by bots.progress.stampedWins.collectAsState()
     val service = vm.service
     val colors = LocalAppColors.current
     val contacts by vm.contacts.collectAsState()
@@ -131,12 +135,39 @@ fun ChessPlayerScreen(address: String, onDone: () -> Unit) {
                     uriHandler.openUri(explorer.addressUrl(address))
                 }
             }
-            for ((title, board) in listOf(KaPlayText.string("This month") to month, KaPlayText.string("All time") to allTime)) {
-                val record = row(board)
-                SettingsFormSection(title = title) {
-                    ChessRecordLine(KaPlayText.string("1v1 games"), record?.wins ?: 0, record?.losses ?: 0)
-                    SettingsDivider()
-                    ChessRecordLine(KaPlayText.string("Tournaments"), record?.tournamentsWon ?: 0, record?.tournamentsLost ?: 0)
+            for ((period, board) in listOf(ChessLeaderboardPeriod.MONTH to month, ChessLeaderboardPeriod.ALL_TIME to allTime)) {
+                val title = KaPlayText.string(if (period == ChessLeaderboardPeriod.MONTH) "This month" else "All time")
+                if (com.kachat.app.util.ChessOnline.isOn) {
+                    val record = row(board)
+                    SettingsFormSection(title = title) {
+                        ChessRecordLine(KaPlayText.string("1v1 games"), record?.wins ?: 0, record?.losses ?: 0)
+                        SettingsDivider()
+                        ChessRecordLine(KaPlayText.string("Tournaments"), record?.tournamentsWon ?: 0, record?.tournamentsLost ?: 0)
+                    }
+                } else {
+                    // the bots this player beat in the period, with the fewest moves it took
+                    val beaten = com.kachat.app.util.ChessBot.all.mapNotNull { bot ->
+                        bots.service.rows(bot, period, botBoards, stampedWins)
+                            .firstOrNull { it.address.equals(address, ignoreCase = true) }
+                            ?.let { bot to it.moves }
+                    }
+                    if (beaten.isNotEmpty()) {
+                        SettingsFormSection(title = title) {
+                            beaten.forEachIndexed { index, (bot, moves) ->
+                                if (index > 0) SettingsDivider()
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(bot.name, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text(
+                                        com.kachat.app.util.ChessText.format("%d moves", moves), color = colors.success, fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

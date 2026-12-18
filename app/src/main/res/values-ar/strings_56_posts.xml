@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">إجراءات المنشورات</string>
+    <string name="posts56_already_gone_out_cancel">تم نشر هذا المنشور بالفعل، لذا لا يمكن إلغاؤه.</string>
+    <string name="posts56_err_earlier_payment_waiting">لا تزال دفعة سابقة من هذا العنوان تنتظر الشبكة، لذا لا يمكنه الدفع مجددًا بعد. حاول لاحقًا أو ادفع من عنوان آخر.</string>
+    <string name="names56_price_low_to_high">السعر: من الأقل إلى الأعلى</string>
+    <string name="names56_price_high_to_low">السعر: من الأعلى إلى الأقل</string>
+    <string name="names56_changes_the_order">يغيّر الترتيب</string>
+    <string name="names56_buy_name_expired">انتهت صلاحية هذا الاسم، لذا لا يمكن شراؤه.</string>
+    <string name="ex56_kind_waiting_back">إعادة إلى الخزنة</string>
+    <string name="ex56_history_timed_vault">خزنة زمنية</string>
+</resources>

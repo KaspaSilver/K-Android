@@ -177,40 +177,64 @@ class KusdtStoreRelay @Inject constructor(
 
     private val file: AtomicFile get() = AtomicFile(File(context.filesDir, FILE_NAME))
 
+    /** The file is there but couldn't be read this run: nothing is written over it for the rest of the session (iOS
+     *  47463893, audit 2026-12-17-2: an empty copy was cached and the next write wiped it). A later read that works
+     *  lifts it. */
+    private var writesRefused = false
+
     @Synchronized
     private fun loadStore(): MutableMap<String, String> {
         cache?.let { return it }
         val stored = HashMap<String, String>()
-        try {
-            val text = String(file.readFully(), Charsets.UTF_8)
-            val obj = JsonParser.parseString(text)
-            if (obj.isJsonObject) {
+        val f = file
+        val raw: ByteArray? = try {
+            f.readFully()
+        } catch (e: java.io.FileNotFoundException) {
+            null // nothing kept yet
+        } catch (e: Exception) {
+            // not read at all: read again next time; nothing cached, nothing written
+            if (!writesRefused) Log.w(TAG, "the wallet store couldn't be read: no writes to it until it can be")
+            writesRefused = true
+            return HashMap()
+        }
+        if (raw != null) {
+            val obj = try { JsonParser.parseString(String(raw, Charsets.UTF_8)) } catch (e: Exception) { null }
+            if (obj != null && obj.isJsonObject) {
                 for ((k, v) in obj.asJsonObject.entrySet()) {
                     if (v.isJsonPrimitive && v.asJsonPrimitive.isString) stored[k] = v.asString
                 }
+            } else {
+                // read but damaged: copied aside (`<file>.unreadable`, once), then started fresh, as saved lists are.
+                // Refusing every write for good would have lost everything Trestly keeps from then on (audit 2026-12-17-2).
+                val aside = File(context.filesDir, "$FILE_NAME.unreadable")
+                if (!aside.exists()) runCatching { aside.writeBytes(raw) }
+                Log.w(TAG, "the wallet store couldn't be decoded: kept aside, starting fresh")
             }
-        } catch (e: java.io.FileNotFoundException) {
-            // nothing kept yet
-        } catch (e: Exception) {
-            Log.w(TAG, "the wallet store couldn't be read: starting empty")
         }
+        writesRefused = false
         cache = stored
         return stored
     }
 
+    /** False when nothing was written: the saved file couldn't be read this session ([writesRefused]). */
     @Synchronized
-    private fun save(values: MutableMap<String, String>) {
+    private fun save(values: MutableMap<String, String>): Boolean {
+        if (writesRefused) {
+            Log.w(TAG, "the wallet store wasn't written: its file couldn't be read this session")
+            return false
+        }
         cache = values
         val obj = JsonObject()
         values.forEach { (k, v) -> obj.addProperty(k, v) }
         val f = file
-        val out = try { f.startWrite() } catch (e: Exception) { return }
+        val out = try { f.startWrite() } catch (e: Exception) { return true }
         try {
             out.write(obj.toString().toByteArray(Charsets.UTF_8))
             f.finishWrite(out)
         } catch (e: Exception) {
             f.failWrite(out)
         }
+        return true
     }
 
     /** Drops what Trestly's code kept for one owner key: entries named after it, and records in
@@ -277,13 +301,13 @@ class KusdtStoreRelay @Inject constructor(
                 // over the total cap: refuse the write rather than grow without bound
                 val total = all.entries.sumOf { it.key.toByteArray(Charsets.UTF_8).size + it.value.toByteArray(Charsets.UTF_8).size }
                 if (total > MAX_TOTAL_BYTES) return failure("store full")
-                save(all)
+                if (!save(all)) return failure("store unavailable")
                 JsonObject().apply { add("value", JsonObject()) }
             }
             "remove" -> {
                 val all = HashMap(loadStore())
                 stringList(body.get("keys")).filter { it.startsWith("kusdt.") }.forEach { all.remove(it) }
-                save(all)
+                if (!save(all)) return failure("store unavailable")
                 JsonObject().apply { add("value", JsonObject()) }
             }
             else -> failure("bad op")

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">Lösche diesen Screenshot</string>
+    <string name="integ_c_screenshot_online">Ein Screenshot deiner 12 oder 24 Wörter kann online landen. Lösche ihn aus deinen Fotos und schreibe die Wörter stattdessen auf Papier.</string>
+    <string name="integ_c_hidden_recording">Ausgeblendet, während der Bildschirm aufgenommen oder gespiegelt wird</string>
+    <string name="integ_delete_has_vaults">Dieses Konto hat Tresore. Kaspa darin ist hier nicht mitgezählt: Melde dich an, um es zu sehen.</string>
+    <string name="integ_delete_not_counted">Hier nicht mitgezählt: %s in Covenants.</string>
+    <string name="integ_send_not_from_chatting">Das musst du von einer Adresse senden, die nicht deine Chat-Adresse ist.</string>
+</resources>

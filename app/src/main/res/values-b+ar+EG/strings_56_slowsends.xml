@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">دفعتك لسه مستنية</string>
+    <string name="slow_send_tap_to_raise">اضغط عشان تعلّي رسومها.</string>
+    <string name="slow_send_summary">%1$s إلى %2$s</string>
+    <string name="slow_send_went_through">دفعتك تمت</string>
+    <string name="slow_send_didnt_go_through">دفعتك ما تمتش</string>
+    <string name="slow_send_dropped_body">استنت كتير، فالشبكة شالتها. الـ Kaspa لسه على عنوانك.</string>
+    <string name="slow_send_landed">تمت دلوقتي حالًا، فرسومها هتفضل زي ما هي.</string>
+    <string name="slow_send_too_low">الشبكة محتاجة رسوم أعلى عشان تاخدها مكان الأولى.</string>
+    <string name="slow_send_depended_on">حاجة بعتّها بعدها بتستخدم اللي فاضل منها، فمش هينفع تعلّي رسومها تاني.</string>
+    <string name="slow_send_not_enough">مفيش كفاية على العنوان ده عشان تعلّي الرسوم للدرجة دي.</string>
+    <string name="slow_send_gone">الدفعة دي مبقتش مستنية.</string>
+    <string name="slow_send_pays_now">بتدفع دلوقتي %1$s. اختار رسوم أعلى.</string>
+    <string name="slow_send_from_amount">مفيش حاجة فضلت من الدفعة دي، فالرسوم الزيادة هتتخصم من المبلغ.</string>
+    <string name="slow_send_busy">الشبكة زحمة، فالدفعة دي لسه مستنية تدخل في بلوك.</string>
+    <string name="slow_send_could_take">بالرسوم دي ممكن تاخد حوالي %1$s.</string>
+    <string name="slow_send_still_waiting">لسه مستنية</string>
+    <string name="slow_send_raise_or_leave">علّي رسومها عشان تتبعت أسرع، أو سيبها وهتتم لما الشبكة تهدى. مينفعش تتدفع غير مرة واحدة.</string>
+    <string name="slow_send_raise_the_fee">علّي الرسوم</string>
+    <string name="slow_send_leave_it">سيبها زي ما هي</string>
+    <string name="slow_send_row_subtitle">الدفعة دي لسه مستنية. الرسوم الأعلى بتبعتها أسرع.</string>
+</resources>

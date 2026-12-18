@@ -379,7 +379,9 @@ fun AccountBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(colors.surface)
+                                        // a fill and an edge of its own: the sheet's own colour in Dark (iOS 5.6)
+                                        .background(IosTertiaryFill())
+                                        .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(10.dp))
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -443,7 +445,9 @@ fun AccountBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(colors.surface)
+                                // a fill and an edge of its own: the sheet's own colour in Dark (iOS 5.6)
+                                .background(IosTertiaryFill())
+                                .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(10.dp))
                                 .padding(14.dp),
                         )
                     }

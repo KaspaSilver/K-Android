@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">מחקו את צילום המסך</string>
+    <string name="integ_c_screenshot_online">צילום מסך של 12 או 24 המילים שלכם עלול להגיע לאינטרנט. מחקו אותו מהתמונות וכתבו את המילים על נייר במקום.</string>
+    <string name="integ_c_hidden_recording">מוסתר בזמן הקלטת המסך או שיקופו</string>
+    <string name="integ_delete_has_vaults">לחשבון הזה יש כספות. ה-Kaspa שבהן לא נספר כאן: התחברו כדי לראות אותו.</string>
+    <string name="integ_delete_not_counted">לא נספר כאן: %s ב-Covenants.</string>
+    <string name="integ_send_not_from_chatting">צריך לשלוח מכתובת שאינה כתובת הצ\'אט שלך.</string>
+</resources>

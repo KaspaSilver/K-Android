@@ -654,10 +654,14 @@ internal fun TokenSendContent(
                         } else {
                             Text(stringResource(R.string.token_none_of_your_addresses, token.symbol), color = colors.textSecondary, fontSize = 15.sp)
                         }
-                        // buy some here: Swap Stablecoins (Trestly's site, inside KaChat since iOS 148a5331)
-                        SwapStablecoinsButton(walletViewModel)
-                        // or with a debit card (iOS 345a03c3, owner 2026-12-03)
-                        if (token.id == WalletToken.KUSDT.id && DebitCardBuy.isOffered) KusdtDebitCardButton()
+                        // buy some here: Swap Stablecoins (Trestly's site, inside KaChat since iOS 148a5331), where
+                        // Trestly may be offered (iOS 5d764661)
+                        if (com.kachat.app.services.ExchangeAvailability.allows(com.kachat.app.services.ExchangeAvailability.Feature.KUSDT_POOL)) {
+                            SwapStablecoinsButton(walletViewModel)
+                        }
+                        // or with a debit card (iOS 345a03c3, owner 2026-12-03), only where a new order may be started
+                        // (iOS 0c5a227d `offersKusdtCard`)
+                        if (token.id == WalletToken.KUSDT.id && DebitCardBuy.offersKusdtCard) KusdtDebitCardButton()
                     }
                     Text(stringResource(R.string.token_fee_same_address_note), color = colors.textSecondary, fontSize = 13.sp)
                 }

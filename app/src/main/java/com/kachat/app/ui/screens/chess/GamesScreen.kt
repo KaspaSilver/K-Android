@@ -101,7 +101,11 @@ fun GamesScreen(
         ) {
             ChessGameCard(
                 title = KaPlayText.string("Chess"),
-                detail = KaPlayText.string("1v1, tournaments and five bots. Online moves and bot results go on Kaspa."),
+                detail = KaPlayText.string(
+                    // the bots alone with online chess off (iOS 47463893 `ChessOnline`)
+                    if (com.kachat.app.util.ChessOnline.isOn) "1v1, tournaments and five bots. Online moves and bot results go on Kaspa."
+                    else "Five bots, level 1 to 5. Beat one to unlock the next."
+                ),
                 onClick = { navController.navigate(KaPlayRoutes.HOME) },
             ) {
                 Icon(

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">В группе не может быть больше 50 участников.</string>
+    <string name="a56chats_vault_withdrawal_started">Начат вывод из хранилища</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa уходит из вашего хранилища. Это не вы? Отмените фразой восстановления в Wallet &gt; Covenants.</string>
+    <string name="a56chats_payment_from">Из %1$s</string>
+    <string name="a56chats_payment_to">На %1$s</string>
+    <string name="a56chats_chat_actions">Действия с чатами</string>
+    <string name="a56chats_contact_actions">Действия с контактами</string>
+    <string name="a56chats_gift_scan_or_send">Отсканируйте его в K: Операции &gt; Получить &gt; Подарок Kaspa. Или отправьте ссылку: она работает и без K. Kaspa получит тот, кто откроет первым.</string>
+</resources>

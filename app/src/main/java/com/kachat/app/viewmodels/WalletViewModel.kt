@@ -12,7 +12,6 @@ import com.kachat.app.services.AddressHistoryLoad
 import com.kachat.app.services.AddressHistoryMemory
 import com.kachat.app.services.AddressHistoryService
 import com.kachat.app.services.pays
-import com.kachat.app.services.wireName
 import com.kachat.app.services.KaspaWalletEngine
 import com.kachat.app.services.SpendingAddressDiscovery
 import com.kachat.app.services.UtxoEntry
@@ -168,6 +167,9 @@ class WalletViewModel @Inject constructor(
     /** Every revealed spending address together (iOS bfe9f022 WalletView `spendingTotalSompi`):
      *  Wallet's Spending line. Null until it is known. */
     val spendingTotalSompi: StateFlow<Long?> = walletService.spendingTotalBalance
+
+    /** Whether [address] was ever used; null when it couldn't be read (a wallet-only account's Main Address, iOS 5.6). */
+    suspend fun addressEverUsed(address: String): Boolean? = walletService.addressEverUsed(address)
 
     /** The chatting address's balance for Wallet's Chatting line and total (iOS
      *  `wallet.balanceSompi`): null until a fetch has answered, which shows as a dash, never as 0. */
@@ -601,7 +603,11 @@ class WalletViewModel @Inject constructor(
                 // No hidden slot is recycled until kUSDT is known for this account, and never one that may hold it
                 // (iOS 7d3fc478, audit 2026-12-08-4 L27, 2026-12-08 M3); one Generate un-hid meanwhile is passed over
                 // (2026-12-08-3 L15).
-                val recycled = if (!tokens.holdingsKnown) null else receiveRecyclePick(entries, takenRegularIndices(entries, walletAddress) + mayHoldKusdt)
+                // Address #1 of an account made here, never seen, goes out first (iOS 5.6 `isUnseenFirst`)
+                val recycled = receiveRecyclePick(
+                    entries, takenRegularIndices(entries, walletAddress) + mayHoldKusdt,
+                    unseenFirst = walletManager.isUnseenFirst(0, walletAddress), mayRecycle = tokens.holdingsKnown,
+                )
                     ?.takeUnless { walletManager.isFreshRegularIndexTaken(it, walletAddress) || it !in walletManager.getHiddenSpendingIndices(walletAddress) }
                 // Past the chain's end: held while it's checked on chain, so no swap payout, kUSDT Receive, card buy
                 // or Generate takes it meanwhile, and a slot another device used is passed over (iOS 7d3fc478, audit
@@ -724,12 +730,19 @@ class WalletViewModel @Inject constructor(
             val mayHoldKusdt = if (quantum) emptySet() else withContext(Dispatchers.Default) {
                 runCatching { tokens.possibleHoldingIndices() }.getOrDefault(emptySet())
             }
-            val pick = if (!kusdtKnown) null else generateRecyclePick(
+            // Address #1 of an account made here, never seen, is the first one added, even while only Receive's warm-up
+            // has it set aside (iOS 5.6 `isUnseenFirst`, `isTakenForAdding`)
+            val unseenFirst = !quantum && walletManager.isUnseenFirst(0, walletAddress)
+            val pick = generateRecyclePick(
                 entries, quantum, primaryIndex,
                 inFlight = walletManager.inFlightQuantumChange(),
-                taken = takenFreshIndices(entries, walletAddress) + mayHoldKusdt,
-            )?.takeUnless { walletManager.isFreshIndexTaken(it.index, walletAddress) }
+                taken = entries.filter { walletManager.isTakenForAdding(it.index, walletAddress) }.map { it.index }.toSet() + mayHoldKusdt,
+                unseenFirst = unseenFirst,
+                mayRecycle = kusdtKnown,
+            )?.takeUnless { walletManager.isTakenForAdding(it.index, walletAddress) }
             val readyIndex = if (pick != null) {
+                // Receive's warm-up starts over without it (iOS 5.6 `takeForAdding`)
+                walletManager.takeForAdding(pick.index, walletAddress)
                 walletService.setSpendingAddressHidden(pick.index, false)
                 // given out: never handed out as fresh again, even once hidden (iOS 7d3fc478, audit 2026-12-08-3 M14)
                 if (!quantum) walletManager.noteIndexHandedOut(pick.index, walletAddress)
@@ -1111,6 +1124,8 @@ class WalletViewModel @Inject constructor(
                             ?.also { emptiedPick = it }?.address
                     },
                     onSourceEmptied = { emptied, _ -> sourceEmptied = emptied },
+                    // watched until it's in a block (iOS 47463893 `sendFromSpendingAddress` -> `SlowSends.watch`)
+                    slowSend = owner?.let { com.kachat.app.services.SlowSendWatch(owner = it, sourceIndex = index) },
                 )
             } catch (e: Throwable) {
                 // Outcome unknown: watched but hidden until it holds Kaspa, nothing replaced on an
@@ -1183,6 +1198,221 @@ class WalletViewModel @Inject constructor(
         }
     }
 
+    // MARK: - Multi Send (iOS 01fb2214, owner 2026-12-15): several of your own addresses to one place, in one transaction
+
+    /**
+     * Send Kaspa's Your Other Addresses > Fresh Address (iOS 47463893 `freshSelfSendAddress`, owner 2026-12-17): a
+     * quantum-protected address reserved for a send to yourself, off Manage Addresses until the Kaspa lands. The one
+     * reserved last is given again until a send uses it, so picking it and leaving uses nothing up. Null when none could be
+     * checked on chain.
+     */
+    suspend fun freshSelfSendAddress(): String? {
+        val owner = walletManager.getActiveAccount()?.address ?: return null
+        val prefs = appContext.getSharedPreferences(SELF_SEND_PREFS, android.content.Context.MODE_PRIVATE)
+        val key = owner.lowercase()
+        prefs.getString(key, null)?.let { saved -> if (walletService.cachedSpendingAddressUsedState(saved) != true) return saved }
+        val fresh = reserveFreshSpendingAddress() ?: return null
+        if (walletManager.getActiveAccount()?.address != owner) return null
+        prefs.edit().putString(key, fresh).apply()
+        return fresh
+    }
+
+    /** A send is going to [address]: when it's the reserved fresh one, the next one is another (iOS `usedSelfSendAddress`). */
+    fun usedSelfSendAddress(address: String) {
+        val owner = walletManager.getActiveAccount()?.address ?: return
+        val prefs = appContext.getSharedPreferences(SELF_SEND_PREFS, android.content.Context.MODE_PRIVATE)
+        if (prefs.getString(owner.lowercase(), null).equals(address.trim(), ignoreCase = true)) prefs.edit().remove(owner.lowercase()).apply()
+    }
+
+    /** Max of a Multi Send at a speed (iOS `setMaxAmount`'s multi branch): the extra derived from Max's own base. */
+    suspend fun maxMultiSend(
+        picks: List<com.kachat.app.ui.screens.SendSource>,
+        toAddress: String,
+        feeMultiplier: Long,
+        customExtraFeeSompi: Long?,
+    ): MaxSendable {
+        var plan = planMultiSend(picks, toAddress, null, customExtraFeeSompi ?: 0L)
+        if (customExtraFeeSompi == null && feeMultiplier > 1L) {
+            val base = planMultiSend(picks, toAddress, plan.amount).estimate
+            val extra = com.kachat.app.util.SendFeeModel.extraFee(base.networkFeeSompi, feeMultiplier, null)
+            plan = planMultiSend(picks, toAddress, null, extra)
+        }
+        return MaxSendable(plan.amount, plan.isCapped)
+    }
+
+    /** [picks] as the engine names them: the Chatting Address, or a spending address with its index. */
+    private fun multiPicks(picks: List<com.kachat.app.ui.screens.SendSource>): List<KaspaWalletEngine.MultiSendPick> {
+        val chatting = address.value
+        return picks.map { pick ->
+            when (pick) {
+                com.kachat.app.ui.screens.SendSource.Chatting -> KaspaWalletEngine.MultiSendPick(chatting ?: throw IllegalStateException("No account"), null)
+                is com.kachat.app.ui.screens.SendSource.Spending -> KaspaWalletEngine.MultiSendPick(pick.address, pick.index)
+            }
+        }
+    }
+
+    /** The planner's refusal in K's words. */
+    private fun multiSendError(e: com.kachat.app.util.MultiSendRefusedException): Exception = IllegalStateException(
+        when (e.refusal) {
+            com.kachat.app.util.MultiSendPlanner.Refusal.NO_COINS -> appContext.getString(R.string.rel_wallet_err_no_spendable_available)
+            com.kachat.app.util.MultiSendPlanner.Refusal.BALANCE_TOO_LOW -> appContext.getString(R.string.balance_too_low_to_cover_fee)
+            com.kachat.app.util.MultiSendPlanner.Refusal.STORAGE_MASS -> e.message ?: ""
+            com.kachat.app.util.MultiSendPlanner.Refusal.TOO_MANY_COINS -> appContext.getString(R.string.w56_one_tx_carries, e.limit)
+            com.kachat.app.util.MultiSendPlanner.Refusal.NOT_ENOUGH_FOR_FEE -> appContext.getString(R.string.w56_picked_not_enough_fee)
+            com.kachat.app.util.MultiSendPlanner.Refusal.MORE_THAN_HELD -> appContext.getString(R.string.w56_more_than_picked_hold)
+        },
+        e,
+    )
+
+    /** What a Multi Send can spend now, all the picked addresses together (iOS `multiSendBalance`). Null when no node
+     *  answered. */
+    suspend fun multiSendBalance(picks: List<com.kachat.app.ui.screens.SendSource>): Long? = withContext(Dispatchers.Default) {
+        try {
+            walletEngine.multiSendSources(multiPicks(picks)).sources
+                .flatMap { it.coins }.fold(0L) { acc, c -> com.kachat.app.util.UtxoMath.addingSaturated(acc, c.utxoEntry.amount) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** The plan for the Review (iOS `planMultiSend`). [amountSompi] null is Max. Throws why it can't go, in K's words. */
+    suspend fun planMultiSend(
+        picks: List<com.kachat.app.ui.screens.SendSource>,
+        toAddress: String,
+        amountSompi: Long?,
+        extraFeeSompi: Long = 0L,
+    ): com.kachat.app.util.MultiSendPlan = withContext(Dispatchers.Default) {
+        val read = walletEngine.multiSendSources(multiPicks(picks))
+        try {
+            com.kachat.app.util.MultiSendPlanner.plan(
+                read.sources, amountSompi, KaspaAddress.getScriptPublicKey(toAddress.trim()).length / 2, extraFeeSompi,
+                leadingOutpoint = com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.leading(read.sources.flatMap { it.coins }),
+            )
+        } catch (e: com.kachat.app.util.MultiSendRefusedException) {
+            throw multiSendError(e)
+        }
+    }
+
+    /**
+     * Sends a Multi Send (iOS `ChatService.sendMulti`): the same rules as a send from one spending address - queued,
+     * refused after an account switch, never change back onto a quantum-protected address this send reveals, and that
+     * address replaced by the one its change went to. [expectedFrom]: the addresses the Review listed.
+     */
+    fun sendMulti(
+        sendId: String,
+        picks: List<com.kachat.app.ui.screens.SendSource>,
+        toAddress: String,
+        amountSompi: Long,
+        extraFeeSompi: Long,
+        expectedFeeSompi: Long?,
+        expectedFrom: Set<String>?,
+    ) {
+        sends.start(sendId)
+        viewModelScope.launch(Dispatchers.Default) {
+            val owner = walletManager.getActiveAccount()?.address
+            if (owner == null || amountSompi <= 0L) {
+                sends.finish(sendId, Result.failure(IllegalStateException(appContext.getString(R.string.not_sent_you_switched_accounts))))
+                return@launch
+            }
+            val activeIndex = walletManager.getActiveAccount()?.spendingAddressIndex
+            var fresh: WalletManager.QuantumChangePick? = null
+            var revealed: List<KaspaWalletEngine.MultiSendPick> = emptyList()
+            val enginePicks = try {
+                multiPicks(picks)
+            } catch (e: Exception) {
+                sends.finish(sendId, Result.failure(e))
+                return@launch
+            }
+            val result = try {
+                Result.success(walletEngine.sendMulti(
+                    picks = enginePicks,
+                    toAddress = toAddress.trim(),
+                    amountSompi = amountSompi,
+                    extraFeeSompi = extraFeeSompi,
+                    expectedFeeSompi = expectedFeeSompi,
+                    expectedFrom = expectedFrom,
+                    signers = {
+                        // each address's key, taken together for this account; an index that's another address now is refused
+                        enginePicks.associate { pick ->
+                            val index = pick.spendingIndex
+                            pick.address to if (index == null) {
+                                com.kachat.app.util.MultiSendPlanner.Signer(walletManager.getPrivateKeyBytes(), null)
+                            } else {
+                                if (!walletManager.deriveSpendingAddress(index).equals(pick.address, ignoreCase = true)) {
+                                    throw IllegalStateException(appContext.getString(R.string.swap09c_not_this_account))
+                                }
+                                val redeem = if (pick.isQuantum) {
+                                    walletManager.quantumRedeemScript(index)
+                                        ?: throw IllegalStateException(appContext.getString(R.string.could_not_derive_the_quantum_addresss_key))
+                                } else null
+                                com.kachat.app.util.MultiSendPlanner.Signer(walletManager.getSpendingPrivateKeyBytes(index), redeem)
+                            }
+                        }
+                    },
+                    claimFreshChange = {
+                        walletManager.verifiedFreshQuantumChange(owner = owner) { walletService.spendingAddressUsedState(it) }
+                            .also { fresh = it }
+                    },
+                    stillOwner = { walletManager.getActiveAccount()?.address == owner },
+                    onBuilt = { plan, _ ->
+                        val used = plan.coins.map { it.address }.toSet()
+                        revealed = enginePicks.filter { it.isQuantum && it.address in used }
+                    },
+                    // watched until it's in a block (iOS `ChatService.sendMulti` -> `SlowSends.watch`)
+                    slowSendOwner = owner,
+                ))
+            } catch (e: com.kachat.app.util.MultiSendRefusedException) {
+                Result.failure(multiSendError(e))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // cancelled mid-submit: it may have gone, its keys on chain and the change on the fresh slot
+                revealed.forEach { walletManager.markQuantumAddressSpent(it.address, owner = owner) }
+                fresh?.let { walletManager.finishQuantumChangePick(it, reveal = false) }
+                sends.finish(sendId, Result.failure(com.kachat.app.services.SendOutcomeUnknownException("", e)))
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            val sent = result.getOrNull()
+            val unknown = result.exceptionOrNull() is com.kachat.app.services.SendOutcomeUnknownException
+            if (sent != null || unknown) {
+                // it may have landed: the keys on chain
+                revealed.forEach { walletManager.markQuantumAddressSpent(it.address, owner = owner) }
+            }
+            val pick = fresh
+            if (pick != null) {
+                val from = sent?.plan?.changeOwner?.let { changeOwner -> enginePicks.firstOrNull { it.address == changeOwner } }
+                val fromIndex = from?.spendingIndex
+                if (sent != null && fromIndex != null) {
+                    // the address whose key went on chain is replaced by the one its change went to (iOS `settleSpendingChange`)
+                    try {
+                        changeSettler.settle(
+                            sourceIndex = fromIndex, changeIndex = pick.index, sourceEmptied = sent.changeOwnerEmptied,
+                            owner = pick.walletAddress, primaryFollows = fromIndex == activeIndex,
+                            sourceAddress = from.address, spentOutpoints = sent.plan.estimate.spentOutpoints,
+                        )
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        walletManager.finishQuantumChangePick(pick, reveal = true)
+                        throw e
+                    } catch (e: Exception) {
+                        walletManager.revealSpendingAddress(pick.walletAddress, pick.index)
+                    }
+                } else if (sent != null || unknown) {
+                    // watched but hidden until it holds Kaspa
+                    walletManager.revealSpendingAddress(pick.walletAddress, pick.index, shown = sent != null)
+                }
+                walletManager.finishQuantumChangePick(pick, reveal = false)
+            }
+            sends.finish(sendId, result.map { it.txId })
+            if (sent != null && walletManager.getActiveAccount()?.address == owner) {
+                refreshBalance()
+                refreshSpendingAddress()
+                loadManageAddresses()
+            }
+        }
+    }
+
     /**
      * Coin control's data source for a spending address - see `SpendingAddressSendFlow`. Never
      * [addressHistoryService]/[spendingAddressUtxos] - those return a display-only DTO
@@ -1210,7 +1440,15 @@ class WalletViewModel @Inject constructor(
         } else {
             fetched
         }
-        if (spendable.isEmpty()) throw IllegalStateException(appContext.getString(R.string.no_spendable_utxos))
+        if (spendable.isEmpty()) {
+            // all of it is on its way somewhere (a send's change not in a block yet, coins a send holds): that passes by
+            // itself, so Max and the fee say so rather than doing nothing (iOS 0c5a227d `withdrawalSpendableUtxos`, 2026-12-17)
+            val quantumSource = sourceIndex != null && WalletManager.isQuantumIndex(sourceIndex)
+            if (!quantumSource && (fetched.any { it.utxoEntry.isPlainSpendable && !it.utxoEntry.isCoinbase } || walletEngine.listsCoinOnItsWay(address))) {
+                throw IllegalStateException(appContext.getString(R.string.pc_room_no_spendable_funds_yet))
+            }
+            throw IllegalStateException(appContext.getString(R.string.no_spendable_utxos))
+        }
         return spendable
     }
 
@@ -1825,6 +2063,8 @@ class WalletViewModel @Inject constructor(
                     // the indexer so native push works while backgrounded. No-ops without FCM, and
                     // when this account is already registered: every screen's view model runs this.
                     pushRegistrationManager.registerAsyncUnlessRegistered()
+                    // Address #1 off the list until it holds something, and a Discover owed (iOS 5.6 `loadWallet`)
+                    viewModelScope.launch { firstAddressAndOwedDiscover(address) }
                     // A KNS commit an earlier run left without its reveal (iOS 4f8e14bb).
                     viewModelScope.launch {
                         try {
@@ -1867,6 +2107,38 @@ class WalletViewModel @Inject constructor(
     fun refreshBalance() {
         viewModelScope.launch {
             walletService.refreshBalance()
+        }
+    }
+
+    /**
+     * As an account is signed in (iOS 5.6 `loadWallet`): nothing of its other addresses saved here owes a Discover
+     * ([WalletManager.owesDiscover]); Address #1 is hidden once until it holds something
+     * ([WalletManager.hideFirstAddressOnce]); an owed Discover runs, and stays owed until one gets through.
+     */
+    private suspend fun firstAddressAndOwedDiscover(owner: String) {
+        if (walletManager.isLoggedOut) return
+        if (walletManager.hasNoSpendingState(owner)) walletManager.setOwesDiscover(owner, true)
+        val tipSource = runCatching { settings.kaPostsTipSourceIndex(owner).first() }.getOrNull()
+        val firstUsed = withContext(Dispatchers.Default) {
+            val cached = walletService.cachedSpendingAddressList().firstOrNull { it.index == 0 }
+            (cached != null && (cached.everUsed || cached.balanceSompi > 0L)) ||
+                spendingAddressAt(0)?.let { walletManager.isAddressKnownUsed(it) } == true
+        }
+        if (walletManager.getActiveAccount()?.address != owner) return
+        walletManager.hideFirstAddressOnce(owner, tipSource, firstUsed)
+        if (!walletManager.owesDiscover(owner) || _discoveringAddresses.value) return
+        if (!owedDiscoverRunning.compareAndSet(false, true)) return
+        var started = false
+        try {
+            discoverSpendingAddresses(owner) { found ->
+                owedDiscoverRunning.set(false)
+                if (found != SpendingAddressDiscovery.BALANCES_UNAVAILABLE && walletManager.getActiveAccount()?.address == owner) {
+                    walletManager.setOwesDiscover(owner, false)
+                }
+            }
+            started = true
+        } finally {
+            if (!started) owedDiscoverRunning.set(false)
         }
     }
 
@@ -2006,7 +2278,10 @@ class WalletViewModel @Inject constructor(
 
     /** A new account in one tap: 24 words, no passphrase, the next free default name. The seed
      *  phrase comes later, through Profile's backup card (iOS d063b897). */
-    fun createAccountInOneTap() {
+    fun createAccountInOneTap(
+        /** Advanced > Create a Wallet-Only Account (iOS 5.6 `createAccount(kind:)`). */
+        kind: com.kachat.app.services.AccountKind = com.kachat.app.services.AccountKind.SOCIAL,
+    ) {
         if (accountActionRunning()) return
         _isCreatingAccount.value = true
         viewModelScope.launch {
@@ -2019,6 +2294,7 @@ class WalletViewModel @Inject constructor(
                         // nobody has seen these words yet: the backup is owed before the keys are saved
                         onBeforeSave = accountBackupStatus::markPending,
                         onSaveFailed = accountBackupStatus::markDone,
+                        kind = kind,
                     )
                 }
                 finishCreatingAccount()
@@ -2315,7 +2591,14 @@ class WalletViewModel @Inject constructor(
      * the mnemonic is invalid. The passphrase itself can't be validated — a wrong one just derives
      * a different, empty account — so it's only collected on the next screen.
      */
-    fun prepareImport(name: String, words: List<String>): Boolean {
+    /** What the words being imported become on this phone (iOS 5.6 `ImportKindStep`); null: as it was. */
+    private var pendingAccountKind: com.kachat.app.services.AccountKind? = null
+
+    fun prepareImport(
+        name: String,
+        words: List<String>,
+        kind: com.kachat.app.services.AccountKind? = com.kachat.app.services.AccountKind.SOCIAL,
+    ): Boolean {
         if (!walletManager.isValidMnemonic(words)) {
             _importWalletState.value = ImportWalletUiState(
                 status = ImportWalletStatus.FAILED,
@@ -2326,6 +2609,7 @@ class WalletViewModel @Inject constructor(
         }
         pendingAccountName = name
         pendingMnemonicWords = words
+        pendingAccountKind = kind
         pendingImportChoice = com.kachat.app.models.ImportAccountChoice()
         _importWalletState.value = ImportWalletUiState() // clear any prior FAILED before advancing
         return true
@@ -2346,48 +2630,6 @@ class WalletViewModel @Inject constructor(
             // the listed coins, REST-read ones included: a balance shows them (iOS 7d3fc478, audit 2026-12-07-3 M6)
             ?: runCatching { com.kachat.app.util.UtxoMath.checkedTotal(walletEngine.fetchListedUtxosOrThrow(address).map { it.utxoEntry.amount }) }.getOrNull()
 
-    /** The chatting address [words] with [passphrase] gives at [index], for an NFC card restore. */
-    fun previewAddress(words: List<String>, passphrase: String, family: WalletSourceFamily, index: Int): String? =
-        walletManager.previewIdentityAddress(words, passphrase, family, index)
-
-    /**
-     * What goes on an NFC card for the active account (iOS 8d93d7ab `NFCCardBackupView.save`). The
-     * chatting address comes from the same derivation a restore checks against, so the two can't
-     * disagree. The passphrase is never part of it.
-     */
-    suspend fun nfcBackupPayload(): com.kachat.app.services.NfcCardBackupPayload = withContext(Dispatchers.Default) {
-        val account = walletManager.getActiveAccount() ?: throw com.kachat.app.services.NfcCardException.SeedUnavailable()
-        val passphrase = account.passphrase.orEmpty()
-        if (passphrase.isEmpty()) throw com.kachat.app.services.NfcCardException.NoPassphrase()
-        val words = account.mnemonic.split(" ").filter { it.isNotBlank() }
-        val family = WalletSourceFamily.fromRaw(account.sourceFamily)
-        val address = walletManager.previewIdentityAddress(words, passphrase, family, account.chattingAddressIndex)
-        if (address == null || !address.equals(account.address, ignoreCase = true)) {
-            throw com.kachat.app.services.NfcCardException.SeedUnavailable()
-        }
-        com.kachat.app.services.NfcCardBackupPayload(
-            words = words,
-            chattingAddress = address,
-            family = family.wireName,
-            chattingAddressIndex = account.chattingAddressIndex,
-            alias = account.name,
-        )
-    }
-
-    /** Imports a backup read from an NFC card, the way a typed import goes: the Welcome Guide and
-     *  the held sync, no backup owed, the six months started (iOS 8d93d7ab, 836b62bc). */
-    fun commitCardRestore(backup: com.kachat.app.services.NfcCardBackupPayload, family: WalletSourceFamily, passphrase: String) {
-        pendingMnemonicWords = backup.words
-        // An account already saved here keeps the name it has, not the one on the card (iOS
-        // d23e6f7a NFCCardRestoreView).
-        val savedName = walletManager.getAllAccounts()
-            .firstOrNull { com.kachat.app.util.KaspaNetwork.isSameAccount(it.address, backup.chattingAddress) }
-            ?.name?.trim()?.takeIf { it.isNotEmpty() }
-        pendingAccountName = savedName ?: backup.alias
-        pendingImportChoice = com.kachat.app.models.ImportAccountChoice(family, backup.chattingAddressIndex)
-        commitImport(passphrase)
-    }
-
     /** Imports the prepared wallet with the chosen passphrase ("" = none), then logs in. */
     fun commitImport(passphrase: String) {
         if (_importWalletState.value.status == ImportWalletStatus.IMPORTING) return
@@ -2400,7 +2642,8 @@ class WalletViewModel @Inject constructor(
                     passphrase,
                     // what the search found, with or without a passphrase (iOS da467165)
                     family = pendingImportChoice.family,
-                    chattingAddressIndex = pendingImportChoice.index
+                    chattingAddressIndex = pendingImportChoice.index,
+                    kind = pendingAccountKind,
                 )
                 _justImportedWallet.value = true
                 pendingMnemonicWords = emptyList()
@@ -2617,6 +2860,8 @@ class WalletViewModel @Inject constructor(
                     address, amountSompi, feeRateOverride = feeRateOverride, manualUtxos = manualUtxos, extraFeeSompi = extraFeeSompi,
                     excludeCoinbase = true, confirmedOnly = true, expectedFeeSompi = expectedFeeSompi,
                     fromAddress = owner, signingPrivateKey = key,
+                    // watched until it's in a block (iOS 47463893 `sendWithdrawal` -> `SlowSends.watch`)
+                    slowSend = com.kachat.app.services.SlowSendWatch(owner = owner),
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -2720,6 +2965,18 @@ class WalletViewModel @Inject constructor(
             }
             if (walletManager.getActiveAccount()?.address != owner) return@launch
             if (launched) _domainOwningAddresses.value = read.owners
+            // one K hid by itself that holds a username now is back on the list, as Kaspa landing on it does (iOS 47463893)
+            val ownersLower = read.owners.map { it.lowercase() }.toSet()
+            val auto = walletManager.autoHiddenIndices(owner)
+            val back = _manageAddressesRaw.value.filter { it.hidden && it.index in auto && it.address.lowercase() in ownersLower }
+            for (entry in back) {
+                walletService.setSpendingAddressHidden(entry.index, false)
+                if (walletManager.getActiveAccount()?.address != owner) return@launch
+            }
+            if (back.isNotEmpty() && manageAddressesOwner == owner.lowercase()) {
+                val indices = back.map { it.index }.toSet()
+                _manageAddressesRaw.value = _manageAddressesRaw.value.map { if (it.index in indices) it.copy(hidden = false) else it }
+            }
             // The one-time tidy, once balances, uses and names are known (owner, 2026-12-01).
             // An incomplete names read leaves it for a later load, not marked done (S2).
             if (read.complete && walletManager.needsEmptyUsedAddressCleanup(owner)) {
@@ -2737,6 +2994,78 @@ class WalletViewModel @Inject constructor(
      * live, and reads the candidates' coins live once more first: when that fails it runs on a
      * later load. Address Visibility brings any back.
      */
+    /** What Manage Addresses' Hide Empty Used Addresses did (iOS 01fb2214 `hideEmptyUsed`). */
+    sealed class HideEmptyUsed {
+        /** No node answered: nothing hidden. */
+        data object Unreachable : HideEmptyUsed()
+        /** [count] hidden; [checking]: some rows' use or balance wasn't known yet, so they were left. */
+        data class Done(val count: Int, val checking: Boolean) : HideEmptyUsed()
+    }
+
+    /**
+     * Manage Addresses' Address Actions > Hide Empty Used Addresses (iOS 01fb2214, owner 2026-12-15): every used address
+     * on the list that holds nothing, at once. Kept: one holding Kaspa, kUSDT or a username, and one whose use or balance
+     * isn't known. An empty one on Manage kUSDT's list comes off that list too, as with Hide All. Hidden by K, so Kaspa
+     * landing on one later brings it back by itself; Address Visibility brings any back.
+     */
+    suspend fun hideEmptyUsedAddresses(): HideEmptyUsed? {
+        val owner = walletManager.getActiveAccount()?.address ?: return null
+        fun stillOwner() = walletManager.getActiveAccount()?.address == owner
+        val shown = _manageAddressesRaw.value.filter { !it.hidden && it.balanceSompi == 0L }
+        fun isUnknown(entry: WalletService.SpendingAddressEntry) = entry.balanceUnknown || (!entry.everUsed && !entry.liveChecked)
+        val checking = shown.any(::isUnknown)
+        var targets = shown.filter { it.everUsed && !isUnknown(it) }
+        if (targets.isNotEmpty()) {
+            // a node's answer now: the rows may be the saved list's
+            val funded = mutableSetOf<String>()
+            for (entry in targets) {
+                val listed = try {
+                    walletEngine.fetchListedUtxosOrThrow(entry.address, nodeOnly = true)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return if (stillOwner()) HideEmptyUsed.Unreachable else null
+                }
+                if (listed.isNotEmpty()) funded += entry.address.lowercase()
+            }
+            val named = mutableSetOf<String>()
+            named += _domainOwningAddresses.value.map { it.lowercase() }
+            if (com.kachat.app.services.kachatnames.KachatNamesService.isLaunched) {
+                try {
+                    named += kachatRegistry.get().readOwnersOfNames(targets.map { it.address }).owners.map { it.lowercase() }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // the names read failed: what's known already keeps its addresses
+                }
+            }
+            val tokens = tokenWallet.get()
+            val held = if (targets.any { !it.isQuantum }) try {
+                tokens.freshHoldingIndices()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } else emptySet()
+            if (!stillOwner()) return null
+            val keep = held ?: tokens.possibleHoldingIndices()
+            targets = targets.filterNot { it.address.lowercase() in funded || it.address.lowercase() in named || it.index in keep }
+            val hiding = targets.map { it.index }.toSet()
+            if (hiding.isNotEmpty()) {
+                val onKusdtList = tokens.shownEmptyIndices()
+                if (onKusdtList.any { it in hiding }) tokens.setShownEmptyIndices(onKusdtList - hiding)
+                val waiting = walletManager.waitingReceiveIndices(owner)
+                if (waiting.any { it in hiding }) walletManager.setWaitingReceiveIndices(owner, waiting - hiding)
+                walletManager.setSpendingAddressesHidden(owner, walletManager.getHiddenSpendingIndices(owner) + hiding)
+                walletManager.setAutoHiddenIndices(owner, walletManager.autoHiddenIndices(owner) + hiding)
+                if (manageAddressesOwner == owner.lowercase()) {
+                    _manageAddressesRaw.value = _manageAddressesRaw.value.map { if (it.index in hiding) it.copy(hidden = true) else it }
+                }
+            }
+        }
+        return HideEmptyUsed.Done(targets.size, checking)
+    }
+
     private suspend fun hideEmptyUsedAddressesOnce(owner: String, nameOwners: Set<String>) {
         fun stillOwner() = walletManager.getActiveAccount()?.address == owner
         if (manageAddressesOwner != owner.lowercase()) return
@@ -2883,10 +3212,17 @@ internal fun generateRecyclePick(
     primaryIndex: Int?,
     inFlight: Set<Int>,
     taken: Set<Int>,
+    /** Address #1 of an account made here, hidden by K and never seen ([WalletManager.isUnseenFirst], iOS 5.6): the
+     *  first one Add Address gives out, kUSDT known or not. Any other first slot, or the primary, never is. */
+    unseenFirst: Boolean = false,
+    /** kUSDT known for the account: before it, only an unseen Address #1 is recycled (iOS 5.6). */
+    mayRecycle: Boolean = true,
 ): com.kachat.app.services.WalletService.SpendingAddressEntry? =
     entries.sortedBy { it.index }.firstOrNull { entry ->
-        entry.isQuantum == quantum &&
-            entry.hidden && entry.liveChecked && entry.index != primaryIndex && !entry.isCurrent &&
+        val isUnseenFirst = unseenFirst && entry.index == 0
+        entry.isQuantum == quantum && (quantum || mayRecycle || isUnseenFirst) &&
+            entry.hidden && entry.liveChecked &&
+            ((entry.index != primaryIndex && !entry.isCurrent && entry.index != 0) || isUnseenFirst) &&
             entry.balanceSompi == 0L && !entry.balanceUnknown && !entry.everUsed &&
             entry.index !in inFlight && entry.index !in taken
     }
@@ -2900,9 +3236,16 @@ internal fun generateRecyclePick(
 internal fun receiveRecyclePick(
     entries: List<com.kachat.app.services.WalletService.SpendingAddressEntry>,
     taken: Set<Int>,
+    /** Address #1 of an account made here, hidden by K and never seen (iOS 5.6 `isUnseenFirst`): given out first, kUSDT
+     *  known or not. Any other first slot, or the current one, never is (iOS `lowestUnusedRegularAddress`). */
+    unseenFirst: Boolean = false,
+    /** kUSDT known for the account: before it, only an unseen Address #1 is recycled. */
+    mayRecycle: Boolean = true,
 ): Int? =
     entries.sortedBy { it.index }.firstOrNull { entry ->
-        !entry.isQuantum && entry.hidden && entry.liveChecked && !entry.isCurrent &&
+        val isUnseenFirst = unseenFirst && entry.index == 0
+        (mayRecycle || isUnseenFirst) &&
+            !entry.isQuantum && entry.hidden && entry.liveChecked && ((!entry.isCurrent && entry.index != 0) || isUnseenFirst) &&
             entry.balanceSompi == 0L && !entry.balanceUnknown && !entry.everUsed && entry.index !in taken
     }?.index
 
@@ -2936,3 +3279,8 @@ internal object ChatPaymentPricing {
         if (chatPayment && sourceIndex != null) 0 else payloadSize
 }
 
+/** Where Send Kaspa's reserved Fresh Address is kept, per account (iOS 47463893 `selfSendFresh`). */
+private const val SELF_SEND_PREFS = "kachat_self_send_fresh"
+
+/** An owed Discover is running (iOS 5.6 `owesDiscover`): every screen's WalletViewModel signs the account in, one runs it. */
+private val owedDiscoverRunning = java.util.concurrent.atomic.AtomicBoolean(false)

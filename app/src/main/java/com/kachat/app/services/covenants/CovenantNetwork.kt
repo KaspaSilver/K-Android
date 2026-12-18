@@ -195,6 +195,23 @@ class CovenantNetwork @Inject constructor(
         }
     }
 
+    /** When each of [addresses] last had a transaction, of those the chain has ever seen; null when that couldn't be asked (iOS
+     *  `AddressActivityService.lastActivity(for:)`, Timed Vaults' history and scans). */
+    suspend fun lastActivity(addresses: List<String>): Map<String, Long>? = addressActivityService.lastActivity(addresses)
+
+    /** One transaction from the REST API, its inputs' addresses resolved; null when it couldn't be read (iOS
+     *  `fetchFullTransaction(txId:)`, Timed Vaults' hold a stranger started). */
+    suspend fun transaction(txId: String): TransactionResponse? = withContext(Dispatchers.IO) {
+        val api = networkService.kaspaRestApi.value ?: return@withContext null
+        try {
+            api.getTransactionWithInputAddresses(txId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Which of [addresses] the chain has ever seen, lowercase; null when that couldn't be asked. */
     suspend fun everUsed(addresses: List<String>): Set<String>? =
         addressActivityService.lastActivity(addresses)?.keys?.mapTo(HashSet()) { it.lowercase() }

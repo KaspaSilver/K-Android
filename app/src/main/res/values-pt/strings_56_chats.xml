@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">Um grupo não pode ter mais de 50 membros.</string>
+    <string name="a56chats_vault_withdrawal_started">Saque do cofre iniciado</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa está saindo do seu cofre. Não foi você? Cancele com a sua frase de recuperação em Wallet &gt; Covenants.</string>
+    <string name="a56chats_payment_from">Do %1$s</string>
+    <string name="a56chats_payment_to">Para %1$s</string>
+    <string name="a56chats_chat_actions">Ações de conversa</string>
+    <string name="a56chats_contact_actions">Ações de contatos</string>
+    <string name="a56chats_gift_scan_or_send">Escaneie no K em Transação &gt; Receber &gt; Presente de Kaspa, ou envie o link: funciona mesmo sem o K. Quem abrir primeiro fica com os Kaspa.</string>
+</resources>

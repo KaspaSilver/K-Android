@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">Gönderi İşlemleri</string>
+    <string name="posts56_already_gone_out_cancel">Bu gönderi zaten yayınlandı, bu yüzden iptal edilemez.</string>
+    <string name="posts56_err_earlier_payment_waiting">Bu adresten yapılan önceki bir ödeme hâlâ ağı bekliyor, bu yüzden henüz yeniden ödeme yapamaz. Daha sonra yeniden dene ya da başka bir adresten öde.</string>
+    <string name="names56_price_low_to_high">Fiyat: Düşükten Yükseğe</string>
+    <string name="names56_price_high_to_low">Fiyat: Yüksekten Düşüğe</string>
+    <string name="names56_changes_the_order">Sırayı değiştirir</string>
+    <string name="names56_buy_name_expired">Bu adın süresi doldu, bu yüzden satın alınamaz.</string>
+    <string name="ex56_kind_waiting_back">Kasaya Geri Koy</string>
+    <string name="ex56_history_timed_vault">Zamanlı Kasa</string>
+</resources>

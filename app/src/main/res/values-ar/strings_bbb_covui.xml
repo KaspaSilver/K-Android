@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">امسحها في K عبر معاملات > استلام > استلام هدية Kaspa، أو أرسل الرابط: يعمل دون K أيضاً. من يفتحها أولاً يحصل على Kaspa.</string>
     <string name="covuibb_no_gifts_yet">لا توجد هدايا بعد</string>
     <string name="covuibb_no_gifts_note">قدّم هدية عبر إرسال. تظهر هنا حتى بعد فتحها أو عودتها إليك.</string>
     <string name="covuibb_waiting_to_be_opened">بانتظار الفتح</string>

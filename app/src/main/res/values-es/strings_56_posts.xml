@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">Acciones de publicaciones</string>
+    <string name="posts56_already_gone_out_cancel">Esta publicación ya se envió, así que no se puede cancelar.</string>
+    <string name="posts56_err_earlier_payment_waiting">Un pago anterior de esta dirección sigue esperando a la red, así que todavía no puede volver a pagar. Inténtalo más tarde o paga desde otra dirección.</string>
+    <string name="names56_price_low_to_high">Precio: de menor a mayor</string>
+    <string name="names56_price_high_to_low">Precio: de mayor a menor</string>
+    <string name="names56_changes_the_order">Cambia el orden</string>
+    <string name="names56_buy_name_expired">Este nombre ha vencido, así que no se puede comprar.</string>
+    <string name="ex56_kind_waiting_back">Devolver a la bóveda</string>
+    <string name="ex56_history_timed_vault">Bóveda temporizada</string>
+</resources>

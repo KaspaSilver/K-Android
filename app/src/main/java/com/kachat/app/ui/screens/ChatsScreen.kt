@@ -896,8 +896,12 @@ fun ChatsScreen(
                 state = chatListState,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pageFade.value }.dismissKeyboardOnScroll(),
                 // The last row scrolls clear of the dock it runs under (none while selecting:
-                // the selection bar sits above the dock and the Scaffold pads the list above it).
-                contentPadding = PaddingValues(bottom = if (isSelectionMode) 0.dp else dockInset),
+                // the selection bar sits above the dock and the Scaffold pads the list above it),
+                // and out from under Chat Actions (iOS 47463893: 80 pt, none with the bots showing).
+                contentPadding = PaddingValues(
+                    bottom = if (isSelectionMode) 0.dp
+                        else dockInset + if (listFilter != ChatsListFilter.BOTS) 80.dp else 0.dp
+                ),
             ) {
                 // What you pinned, as circles above the list, 4 across and 2 down at most (iOS
                 // db9dc228 `PinnedGrid`). Tap opens, hold lifts the circle with its menu. Nothing pinned: a
@@ -1392,12 +1396,19 @@ fun ChatsScreen(
         )
     }
 
-    // The floating + (iOS db9dc228 `newButton`): New Chat, New Group Chat and Add Public Chat rise out of it;
-    // with only the groups or the public chats showing it's New Group Chat or Add Public Chat. Not while
-    // selecting, and there's nothing to add to the bots.
+    // Chat Actions, a named pill at the bottom center (iOS 47463893 `newButton`, owner 2026-12-17; a + in the corner
+    // before): New Chat, New Group Chat and Add Public Chat rise out of it. With only the groups or the public chats
+    // showing it's New Group Chat or Add Public Chat, and says so. Not while selecting, and there's nothing to add to the bots.
     if (!isSelectionMode && listFilter != ChatsListFilter.BOTS) {
+        val newButtonTitle = when (listFilter) {
+            ChatsListFilter.GROUPS -> stringResource(R.string.chats_new_group_chat)
+            ChatsListFilter.PUBLIC_CHATS -> stringResource(R.string.roomsoptin_add_room)
+            ChatsListFilter.ALL, ChatsListFilter.CHATS, ChatsListFilter.BOTS -> stringResource(R.string.a56chats_chat_actions)
+        }
         com.kachat.app.ui.components.FloatingActionMenu(
-            label = stringResource(R.string.chats_new),
+            label = newButtonTitle,
+            width = 300.dp,
+            pillTitle = newButtonTitle,
             bottomInset = dockInset,
             items = listOf(
                 com.kachat.app.ui.components.FloatingActionItem(
@@ -1810,9 +1821,9 @@ private fun messagePreviewText(message: MessageEntity?, context: android.content
         is KaChatLinkRef.Profile -> return com.kachat.app.models.KaChatBot.bot(link.address)
             ?.let { context.getString(R.string.bot63_preview, context.getString(it.nameRes)) }
             ?: context.getString(R.string.shared_a_kachat_profile)
-        is KaChatLinkRef.PaymentRequest -> return com.kachat.app.util.KaspaUnit.label(
-            context.getString(R.string.pr_preview, link.request.amountText)
-        )
+        // Any Amount reads "Payment Request" (iOS c0c4ee64)
+        is KaChatLinkRef.PaymentRequest -> return if (link.request.isAnyAmount) context.getString(R.string.pr_payment_request)
+            else com.kachat.app.util.KaspaUnit.label(context.getString(R.string.pr_preview, link.request.amountText))
         is KaChatLinkRef.KaPost -> return context.getString(R.string.shared_a_kapost)
         // Translated (iOS audit 2026-11-24 #33).
         is KaChatLinkRef.PublicChatRoom -> return context.getString(R.string.c54_public_chat_room, link.channel)

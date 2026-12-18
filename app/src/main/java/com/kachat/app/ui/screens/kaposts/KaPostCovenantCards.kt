@@ -197,7 +197,7 @@ internal fun KaPostGiftCard(
     val checking = checkingLine()
     val firstToOpen = stringResource(R.string.linksbb_first_to_open_gets_it)
     val stateLine: String? = when (state) {
-        is KaspaGiftState.Opened -> stringResource(if (openedHere) R.string.covuibb_its_yours else R.string.covuibb_already_opened)
+        is KaspaGiftState.Opened -> stringResource(if (openedHere) com.kachat.app.services.WalletOnly.word(R.string.covuibb_its_yours) else R.string.covuibb_already_opened)
         is KaspaGiftState.Returned -> stringResource(R.string.covuibb_not_opened_in_time)
         KaspaGiftState.Unknown -> checking
         KaspaGiftState.Empty -> stringResource(R.string.covuibb_still_on_its_way)
@@ -269,7 +269,7 @@ internal fun KaPostInviteCard(
     val checking = checkingLine()
     val forSomeoneNew = stringResource(R.string.inv7e_for_someone_new)
     val stateLine: String? = when (state) {
-        is KaspaGiftState.Opened -> stringResource(if (openedHere) R.string.covuibb_its_yours else R.string.invui7e_already_opened)
+        is KaspaGiftState.Opened -> stringResource(if (openedHere) com.kachat.app.services.WalletOnly.word(R.string.covuibb_its_yours) else R.string.invui7e_already_opened)
         is KaspaGiftState.Returned -> stringResource(R.string.invui7e_went_back)
         KaspaGiftState.Unknown -> checking
         KaspaGiftState.Empty -> stringResource(R.string.invui7e_still_on_its_way)

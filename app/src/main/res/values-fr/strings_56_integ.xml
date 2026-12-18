@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">Supprimez cette capture d\'écran</string>
+    <string name="integ_c_screenshot_online">Une capture d\'écran de vos 12 ou 24 mots peut finir en ligne. Supprimez-la de vos photos et notez plutôt les mots sur papier.</string>
+    <string name="integ_c_hidden_recording">Masqué pendant l\'enregistrement ou la recopie de l\'écran</string>
+    <string name="integ_delete_has_vaults">Ce compte a des coffres. Les Kaspa qu\'ils contiennent ne sont pas comptés ici : connectez-vous pour les voir.</string>
+    <string name="integ_delete_not_counted">Non compté ici : %s dans Covenants.</string>
+    <string name="integ_send_not_from_chatting">Envoyez-le depuis une adresse qui n\'est pas votre adresse de discussion.</string>
+</resources>

@@ -943,8 +943,22 @@ class KachatNamesRegistry @Inject constructor(
         prepare()
         return when (val src = _source.value) {
             // an expired name's old listing is not for sale, whatever the indexer kept (iOS ba1a734)
-            is Source.Indexer ->
-                forSale(IndexerApi.NameJson.parseListings(get(src.base, "/market/listings?sort=recent")).mapNotNull { it.info(::keyOf) }, graceMs)
+            is Source.Indexer -> {
+                // every page, cheapest first, up to 1,000 names: only the newest page was read, so the cheapest could be
+                // missing (iOS 47463893, owner 2026-12-16)
+                val first = get(src.base, "/market/listings?sort=price_asc&length=200")
+                val found = IndexerApi.NameJson.parseListings(first).toMutableList()
+                var next = IndexerApi.NameJson.listingsCursor(first)
+                for (page in 0 until 4) {
+                    val cursor = next?.let { java.net.URLEncoder.encode(it, "UTF-8") } ?: break
+                    val more = runCatching { get(src.base, "/market/listings?sort=price_asc&length=200&cursor=$cursor") }.getOrNull() ?: break
+                    found += runCatching { IndexerApi.NameJson.parseListings(more) }.getOrNull() ?: break
+                    next = IndexerApi.NameJson.listingsCursor(more)
+                }
+                // one sold or added between two pages isn't twice
+                val seen = HashSet<String>()
+                forSale(found.mapNotNull { it.info(::keyOf) }, graceMs).filter { seen.add(it.display) }
+            }
             else -> {
                 val grace = graceMs
                 (_chainState.value?.names ?: emptyList()).map { RegistryState.info(it) }

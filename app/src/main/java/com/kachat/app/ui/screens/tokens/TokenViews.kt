@@ -270,7 +270,7 @@ fun TokenReceiveSheet(
                     if (fixedHolding == null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             SelectablePill(stringResource(R.string.pr_fresh_address), selected = useFresh, modifier = Modifier.weight(1f)) { useFresh = true }
-                            SelectablePill(stringResource(R.string.chatting_address), selected = !useFresh, modifier = Modifier.weight(1f)) { useFresh = false }
+                            SelectablePill(com.kachat.app.services.accountString(R.string.chatting_address), selected = !useFresh, modifier = Modifier.weight(1f)) { useFresh = false }
                         }
                     }
                 },

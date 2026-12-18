@@ -35,6 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.kachat.app.R
+import com.kachat.app.services.ExchangeAvailability
 import com.kachat.app.ui.screens.ActionSheetContainer
 import com.kachat.app.ui.screens.ActionSheetRow
 import com.kachat.app.ui.screens.IosToastHost
@@ -43,19 +44,38 @@ import com.kachat.app.util.KaspaNetwork
 
 /**
  * Buy Kaspa with Debit Card is offered on mainnet only: Trestly sells by card on mainnet (iOS
- * `DebitCardBuy.isOffered`). Elsewhere Buy goes straight to crypto.
+ * `DebitCardBuy.isOffered`), and only where Stripe's onramp may be offered ([ExchangeAvailability], iOS 5d764661;
+ * nowhere since iOS 62f2b6ae). Elsewhere Buy goes straight to crypto.
  */
 object DebitCardBuyOffer {
-    fun isOffered(isTestnet: Boolean = KaspaNetwork.isTestnet): Boolean = !isTestnet
+    fun isOffered(
+        isTestnet: Boolean = KaspaNetwork.isTestnet,
+        cardBuyAllowed: Boolean = ExchangeAvailability.allows(ExchangeAvailability.Feature.CARD_BUY),
+    ): Boolean = !isTestnet && cardBuyAllowed
+}
+
+/** What a funding card's Buy Kaspa can offer here (iOS 5d764661 `BuyKaspaFlow.offersCrypto` / `offersBuying`). */
+object BuyKaspaOffer {
+    /** Buy Kaspa with Crypto: mainnet, with a coin to pay with in this country (kUSDT or ChangeNOW's). */
+    val offersCrypto: Boolean
+        get() = !KaspaNetwork.isTestnet && SwapCoinChoices.everyCoin(includingKaspa = false).isNotEmpty()
+
+    /** Anything to buy Kaspa with here: a funding card's Buy Kaspa shows only then (testnet keeps it, to say why). */
+    val offersBuying: Boolean
+        get() = KaspaNetwork.isTestnet || DebitCardBuyOffer.isOffered() || offersCrypto
 }
 
 /** What Buy opens first: the chooser of crypto or debit card (mainnet), or crypto at once. */
 internal enum class BuyOpening { CHOOSER, CRYPTO }
 
-internal fun buyOpening(isTestnet: Boolean): BuyOpening =
+internal fun buyOpening(
+    isTestnet: Boolean,
+    cardOffered: Boolean = DebitCardBuyOffer.isOffered(isTestnet),
+    cryptoOffered: Boolean = BuyKaspaOffer.offersCrypto,
+): BuyOpening =
     // off mainnet there's no crypto buy (ChangeNOW): the sheet says buying is mainnet only, never straight to the coin
-    // list (iOS 1c54aa68, audit 2026-12-10-5 M2)
-    if (DebitCardBuyOffer.isOffered(isTestnet) || isTestnet) BuyOpening.CHOOSER else BuyOpening.CRYPTO
+    // list (iOS 1c54aa68, audit 2026-12-10-5 M2); nor with no coin to pay with here, where it says why (iOS 5d764661)
+    if (cardOffered || isTestnet || !cryptoOffered) BuyOpening.CHOOSER else BuyOpening.CRYPTO
 
 /**
  * Buy's choices as a half sheet (iOS 5d9bb760 `BuyKaspaSheet`): Buy Kaspa with Crypto (the funding
@@ -153,13 +173,14 @@ fun BuyKaspaChoices(
             ActionSheetRow(
                 icon = Icons.Filled.QrCode,
                 title = stringResource(R.string.receive_kaspa),
-                subtitle = stringResource(R.string.fund09c_receive_kaspa_sub),
+                subtitle = com.kachat.app.services.accountString(R.string.fund09c_receive_kaspa_sub),
                 onClick = onReceive,
             )
         }
         if (onBuyWithCrypto == null && onBuyWithDebitCard == null && onBuyKusdtCard == null && onReceive == null) {
             Text(
-                stringResource(R.string.wallet_card_mainnet_only),
+                // mainnet: nothing offered in this country (iOS 5d764661)
+                stringResource(if (KaspaNetwork.isTestnet) R.string.wallet_card_mainnet_only else R.string.appreview_buying_not_offered),
                 color = colors.textSecondary,
                 fontSize = 15.sp,
                 textAlign = TextAlign.Center,
@@ -291,7 +312,7 @@ fun BuyKaspaFlow(
             onDismiss = { state.showSheet = false },
             // mainnet only: ChangeNOW's payout and refund on testnet would be kaspatest: addresses (iOS 1c54aa68,
             // audit 2026-12-10-5 M2)
-            onBuyWithCrypto = if (!KaspaNetwork.isTestnet) {
+            onBuyWithCrypto = if (BuyKaspaOffer.offersCrypto) {
                 {
                     state.showSheet = false
                     state.swapStart = SwapStart.BUY

@@ -180,15 +180,27 @@ internal object KaspaGiftText {
 }
 
 /** iOS bbb15042 `WaitingPeriodText`. */
-internal object WaitingPeriodText {
-    /** "1 day", in the app's language. */
-    fun length(seconds: Int): String = written(listOf(CovenantTime.ofWait(seconds)), MeasureFormat.FormatWidth.WIDE)
+object WaitingPeriodText {
+    /** "1 day", in the app's language. A wait picked on the wheel can be "1 day, 2 hours, 30 minutes" (owner, 2026-12-14; iOS
+     *  0c5a227d); whole weeks stay weeks. */
+    fun length(seconds: Int): String = written(parts(seconds), MeasureFormat.FormatWidth.WIDE)
+
+    private fun parts(seconds: Int): List<Pair<CovenantTime.Span, Long>> {
+        if (seconds >= 604_800 && seconds % 604_800 == 0) return listOf(CovenantTime.Span.WEEK to seconds / 604_800L)
+        val made = listOf(
+            CovenantTime.Span.DAY to seconds / 86_400L, CovenantTime.Span.HOUR to seconds % 86_400 / 3_600L, CovenantTime.Span.MINUTE to seconds % 3_600 / 60L,
+        ).filter { it.second > 0L }
+        return made.ifEmpty { listOf(CovenantTime.Span.MINUTE to 0L) }
+    }
 
     /** The length where it stands alone: "1 Day". */
     fun heading(seconds: Int): String = length(seconds).let { if (isEnglish) CovenantTime.capitalized(it) else it }
 
-    /** A rule's name: "1 Day Wait". */
-    fun title(seconds: Int): String = tr(R.string.covuibb_wait_title, CovenantTime.nameOf(heading(seconds), isEnglish))
+    /** A rule's name: "1 Day Wait"; one unit reads "10 Minute Wait", more "1 Day, 2 Hours Wait". */
+    fun title(seconds: Int): String {
+        val heading = heading(seconds)
+        return tr(R.string.covuibb_wait_title, if (parts(seconds).size == 1) CovenantTime.nameOf(heading, isEnglish) else heading)
+    }
 
     /** "23 hr, 12 min"; nothing left is null. */
     fun left(untilMs: Long, now: Long): String? = CovenantTime.left(untilMs - now)?.let { written(it, MeasureFormat.FormatWidth.SHORT) }

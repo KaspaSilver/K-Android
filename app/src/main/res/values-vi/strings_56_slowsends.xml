@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Khoản thanh toán của bạn vẫn đang chờ</string>
+    <string name="slow_send_tap_to_raise">Chạm để tăng phí.</string>
+    <string name="slow_send_summary">%1$s đến %2$s</string>
+    <string name="slow_send_went_through">Khoản thanh toán của bạn đã hoàn tất</string>
+    <string name="slow_send_didnt_go_through">Khoản thanh toán của bạn không hoàn tất</string>
+    <string name="slow_send_dropped_body">Khoản này chờ quá lâu nên mạng đã bỏ qua. Kaspa vẫn ở trên địa chỉ của bạn.</string>
+    <string name="slow_send_landed">Khoản này vừa hoàn tất nên phí giữ nguyên.</string>
+    <string name="slow_send_too_low">Mạng cần mức phí cao hơn để nhận khoản này thay thế.</string>
+    <string name="slow_send_depended_on">Một khoản bạn gửi sau đó dùng phần còn lại của khoản này nên không thể tăng phí nữa.</string>
+    <string name="slow_send_not_enough">Địa chỉ này không còn đủ để tăng phí nhiều như vậy.</string>
+    <string name="slow_send_gone">Khoản thanh toán này không còn chờ nữa.</string>
+    <string name="slow_send_pays_now">Hiện đang trả %1$s. Hãy chọn mức phí cao hơn.</string>
+    <string name="slow_send_from_amount">Khoản thanh toán này không còn phần dư nên phí thêm được trừ vào số tiền.</string>
+    <string name="slow_send_busy">Mạng đang bận nên khoản thanh toán này vẫn đang chờ vào khối.</string>
+    <string name="slow_send_could_take">Với mức phí này có thể mất khoảng %1$s.</string>
+    <string name="slow_send_still_waiting">Vẫn đang chờ</string>
+    <string name="slow_send_raise_or_leave">Tăng phí để gửi nhanh hơn, hoặc để nguyên và khoản này sẽ hoàn tất khi mạng bớt bận. Chỉ có thể thanh toán một lần.</string>
+    <string name="slow_send_raise_the_fee">Tăng phí</string>
+    <string name="slow_send_leave_it">Để nguyên</string>
+    <string name="slow_send_row_subtitle">Khoản thanh toán này vẫn đang chờ. Phí cao hơn sẽ gửi nhanh hơn.</string>
+</resources>

@@ -261,7 +261,10 @@ fun ArcadeChallengeRouting(navController: NavController) {
             }
             in chessRoutes -> {
                 // a bot board holds it until Done or Back; an online game while it's on
-                if (route == com.kachat.app.ui.screens.chess.KaPlayRoutes.BOT_GAME || busyOnline) return@LaunchedEffect
+                // never waiting on `isBusyOnline` with online chess off (iOS 47463893 `ChessOnline`)
+                if (route == com.kachat.app.ui.screens.chess.KaPlayRoutes.BOT_GAME ||
+                    (com.kachat.app.util.ChessOnline.isOn && busyOnline)
+                ) return@LaunchedEffect
                 val tab = com.kachat.app.ui.screens.chess.KaPlayRoutes.gamesTabRoute ?: return@LaunchedEffect
                 if (!navController.popBackStack(tab, inclusive = false)) return@LaunchedEffect
                 ArcadeLinkRouter.challenge.value = null

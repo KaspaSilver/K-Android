@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">Đã sao chép địa chỉ trò chuyện %1$s</string>
+    <string name="w56_testnet_kaspa_received">Đã nhận Kaspa testnet.</string>
+    <string name="w56_receive_kaspa_sub">Địa chỉ trò chuyện của bạn, hoặc một địa chỉ mới chống lượng tử.</string>
+    <string name="w56_where_kaspa_land">Kaspa của bạn sẽ đến đâu?</string>
+    <string name="w56_chatting_same_every_time">Địa chỉ bạn dùng để trò chuyện. Lần nào cũng giống nhau.</string>
+    <string name="w56_fresh_quantum_resistant">Địa chỉ mới chống lượng tử</string>
+    <string name="w56_new_each_time">Mỗi lần một địa chỉ mới, chỉ dành cho Kaspa.</string>
+    <string name="w56_exact_amount">Số tiền cụ thể</string>
+    <string name="w56_any_amount">Số tiền bất kỳ</string>
+    <string name="w56_whoever_pays_picks">Người trả tự chọn số tiền.</string>
+    <string name="w56_fresh_address">Địa chỉ mới</string>
+    <string name="w56_your_other_addresses">Địa chỉ khác của bạn</string>
+    <string name="w56_pick_several_note">Chọn mọi địa chỉ mà Kaspa có thể rời đi. Gửi từ nhiều địa chỉ cùng lúc cho thấy trên chuỗi rằng chúng thuộc về cùng một người.</string>
+    <string name="w56_some_unchecked">Không kiểm tra được một số địa chỉ, nên có thể thiếu địa chỉ đang chứa Kaspa.</string>
+    <string name="w56_none_hold_kaspa">Không có địa chỉ nào của bạn chứa Kaspa.</string>
+    <string name="w56_picked_count">Đã chọn %1$d</string>
+    <string name="w56_more_than_picked_hold">Số này nhiều hơn số dư của các địa chỉ bạn đã chọn.</string>
+    <string name="w56_picked_not_enough_fee">Các địa chỉ bạn đã chọn không đủ cho số này và phí mạng.</string>
+    <string name="w56_one_tx_carries">Một giao dịch mang được %1$d coin, và lần này cần nhiều hơn. Hãy gửi số nhỏ hơn, rồi gửi phần còn lại.</string>
+    <string name="w56_max_one_tx">Tối đa là những gì một giao dịch mang được: %1$d coin. Gửi lại cho phần còn lại.</string>
+    <string name="w56_other_moves_fresh">%1$s còn lại trên %2$s chuyển sang một địa chỉ mới được bảo vệ lượng tử của bạn, vì lần gửi này đưa khóa của nó lên chuỗi.</string>
+    <string name="w56_idle_picked">Địa chỉ bạn đã chọn mà số này không cần: %1$d. Không có gì rời khỏi chúng.</string>
+    <string name="w56_n_addresses">%1$d địa chỉ</string>
+    <string name="w56_hide_empty_used">Ẩn địa chỉ đã dùng còn trống</string>
+    <string name="w56_hide_empty_used_hint">Bỏ khỏi danh sách này mọi địa chỉ đã dùng mà không còn gì.</string>
+    <string name="w56_address_visibility_hint">Chọn những địa chỉ hiển thị trong danh sách này.</string>
+    <string name="w56_still_checking_used">Vẫn đang kiểm tra địa chỉ nào đã dùng. Hãy thử lại sau giây lát.</string>
+    <string name="w56_no_empty_used">Không có địa chỉ đã dùng còn trống nào để ẩn.</string>
+    <string name="w56_addresses_hidden">Số địa chỉ đã ẩn: %1$d.</string>
+    <string name="w56_some_still_checked">Một số vẫn đang được kiểm tra.</string>
+    <string name="w56_portfolio_actions">Thao tác danh mục</string>
+</resources>

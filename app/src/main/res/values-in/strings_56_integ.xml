@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">Hapus Tangkapan Layar Itu</string>
+    <string name="integ_c_screenshot_online">Tangkapan layar 12 atau 24 kata Anda bisa berakhir di internet. Hapus dari foto Anda dan tulis kata-katanya di kertas.</string>
+    <string name="integ_c_hidden_recording">Disembunyikan saat layar direkam atau dicerminkan</string>
+    <string name="integ_delete_has_vaults">Akun ini punya brankas. Kaspa di dalamnya tidak dihitung di sini: masuk untuk melihatnya.</string>
+    <string name="integ_delete_not_counted">Tidak dihitung di sini: %s di Covenants.</string>
+    <string name="integ_send_not_from_chatting">Kirim ini dari alamat yang bukan Alamat Chat-mu.</string>
+</resources>

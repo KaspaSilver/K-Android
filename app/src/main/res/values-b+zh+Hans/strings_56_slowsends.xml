@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">您的付款仍在等待</string>
+    <string name="slow_send_tap_to_raise">点按以提高手续费。</string>
+    <string name="slow_send_summary">%1$s 至 %2$s</string>
+    <string name="slow_send_went_through">您的付款已完成</string>
+    <string name="slow_send_didnt_go_through">您的付款未完成</string>
+    <string name="slow_send_dropped_body">等待时间过长，网络已将其丢弃。Kaspa 仍在您的地址上。</string>
+    <string name="slow_send_landed">付款刚刚完成，因此手续费保持不变。</string>
+    <string name="slow_send_too_low">网络需要更高的手续费才能用它替换。</string>
+    <string name="slow_send_depended_on">您之后发送的内容用到了这笔付款的余款，因此无法再提高手续费。</string>
+    <string name="slow_send_not_enough">此地址的余额不足，无法将手续费提高这么多。</string>
+    <string name="slow_send_gone">这笔付款已不在等待。</string>
+    <string name="slow_send_pays_now">目前手续费为 %1$s。请选择更高的手续费。</string>
+    <string name="slow_send_from_amount">这笔付款没有余款，因此额外的手续费从金额中扣除。</string>
+    <string name="slow_send_busy">网络繁忙，因此这笔付款仍在等待进入区块。</string>
+    <string name="slow_send_could_take">以当前手续费大约需要 %1$s。</string>
+    <string name="slow_send_still_waiting">仍在等待</string>
+    <string name="slow_send_raise_or_leave">提高手续费可更快发送，或保持不变，等网络空闲后即会完成。这笔款只会支付一次。</string>
+    <string name="slow_send_raise_the_fee">提高手续费</string>
+    <string name="slow_send_leave_it">保持不变</string>
+    <string name="slow_send_row_subtitle">这笔付款仍在等待。提高手续费可更快发送。</string>
+</resources>

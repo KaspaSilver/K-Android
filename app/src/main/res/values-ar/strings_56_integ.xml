@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">احذف لقطة الشاشة تلك</string>
+    <string name="integ_c_screenshot_online">قد تصل لقطة شاشة لكلماتك الـ 12 أو 24 إلى الإنترنت. احذفها من صورك واكتب الكلمات على ورقة بدلًا من ذلك.</string>
+    <string name="integ_c_hidden_recording">مخفي أثناء تسجيل الشاشة أو عكسها</string>
+    <string name="integ_delete_has_vaults">لهذا الحساب خزائن. الـ Kaspa الموجود فيها غير محسوب هنا: سجّل الدخول لرؤيته.</string>
+    <string name="integ_delete_not_counted">غير محسوب هنا: %s في Covenants.</string>
+    <string name="integ_send_not_from_chatting">عليك الإرسال من عنوان ليس عنوان الدردشة.</string>
+</resources>

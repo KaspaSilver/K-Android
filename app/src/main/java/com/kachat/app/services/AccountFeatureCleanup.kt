@@ -51,6 +51,7 @@ class AccountFeatureCleanup @Inject constructor(
     private val shareShortcuts: dagger.Lazy<ShareShortcutsManager>,
     // each room's own indexer, per account (iOS bf7867f7 `removeIndexerOverrides(forWallet:)`, audit 2026-12-07 L3)
     private val publicChatSettings: dagger.Lazy<com.kachat.app.services.publicchats.PublicChatSettings>,
+    private val slowSends: dagger.Lazy<SlowSends>,
 ) {
     /**
      * [variant] is one of the deleted account's addresses (any network's form). [allDeleted] is
@@ -109,6 +110,10 @@ class AccountFeatureCleanup @Inject constructor(
         // bbb15042, audit 2026-12-04 M23, L20). The words bring both back, as they do the account.
         step("Kaspa Gifts") { kaspaGiftManager.get().removeAllData(variant) }
         step("Covenants") { waitingPeriodManager.get().removeAllData(variant) }
+        // Inheritance Vaults, their reminders with them (iOS 0c5a227d `InheritanceManager.removeAllData`)
+        step("Inheritance Vaults") { com.kachat.app.services.covenants.InheritanceManager.removeAllData(context, variant) }
+        // payments still waiting and the coins sends held (iOS 47463893 `SlowSends.key`, `spentOutpointsKey`)
+        step("slow sends") { slowSends.get().removeAllData(variant) }
         step("Invites") { inviteManager.get().removeAllData(variant) }
         // its requests and pot, and a request of its own still waiting its turn (iOS b4ca4a7b WalletManager)
         step("Gift Requests") {

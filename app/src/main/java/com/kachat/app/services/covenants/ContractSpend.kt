@@ -35,6 +35,19 @@ object ContractSpend {
     internal fun address(lockingScript: ByteArray): String =
         KaspaAddress.encode(com.kachat.app.util.KaspaNetwork.hrp, 0x08, lockingScript.copyOfRange(2, 34))
 
+    /** Any standard script's address on the network the app runs on (iOS `KaspaAddress.address(fromScriptPublicKey:)`): a
+     *  Schnorr key's, an ECDSA key's or a script hash's; null for anything else. */
+    internal fun addressOf(script: ByteArray): String? {
+        val hrp = com.kachat.app.util.KaspaNetwork.hrp
+        fun at(i: Int) = script[i].toInt() and 0xff
+        return when {
+            script.size == 34 && at(0) == 0x20 && at(33) == 0xac -> KaspaAddress.encode(hrp, 0x00, script.copyOfRange(1, 33))
+            script.size == 35 && at(0) == 0x21 && at(34) == 0xab -> KaspaAddress.encode(hrp, 0x01, script.copyOfRange(1, 34))
+            script.size == 35 && at(0) == 0xaa && at(1) == 0x20 && at(34) == 0x87 -> address(script)
+            else -> null
+        }
+    }
+
     /** An address's script public key; throws the app's "Invalid Kaspa address format." for anything else. */
     internal fun script(address: String): ByteArray =
         runCatching { KachatNames.unhex(KaspaAddress.getScriptPublicKey(address)) }.getOrNull()
@@ -67,10 +80,28 @@ object ContractSpend {
         coins: List<UtxoEntry>, redeem: ByteArray, lockingScript: ByteArray, arguments: ByteArray, tag: ByteArray, sigOps: Int,
         lockTime: Long, sequence: Long, payload: ByteArray, privateKey: ByteArray?,
         outputs: (fee: Long) -> List<ContractOutput>?,
+    ): RawTransaction = build(
+        coins.map { Piece(it, redeem, lockingScript) }, arguments, tag, sigOps, lockTime, sequence, payload, privateKey, outputs,
+    )
+
+    /** One coin with its own contract's script (iOS 0c5a227d `buildContractSpend(coins: [(coin, redeem, lockingScript)])`). */
+    class Piece(val coin: UtxoEntry, val redeem: ByteArray, val lockingScript: ByteArray)
+
+    /**
+     * The same for coins of several contracts that take the same arguments, each with its own script (iOS 0c5a227d: an
+     * inheritance vault's, whose script changes with the day it ends). An empty [tag]: a key behind its hash (KIP-22), not a
+     * contract - the signature, then the script.
+     */
+    fun build(
+        pieces: List<Piece>, arguments: ByteArray, tag: ByteArray, sigOps: Int,
+        lockTime: Long, sequence: Long, payload: ByteArray, privateKey: ByteArray?,
+        outputs: (fee: Long) -> List<ContractOutput>?,
     ): RawTransaction {
-        if (coins.isEmpty()) throw IllegalStateException(NO_COINS)
+        if (pieces.isEmpty()) throw IllegalStateException(NO_COINS)
+        val coins = pieces.map { it.coin }
         // any length: the network took the 520-byte limit on one piece of a script away with covenants
-        val tail = byteArrayOf(tag.size.toByte()) + tag + KachatNames.Codec.pushData(redeem)
+        val entry = if (tag.isEmpty()) ByteArray(0) else byteArrayOf(tag.size.toByte()) + tag
+        val tails = pieces.map { entry + KachatNames.Codec.pushData(it.redeem) }
         val payloadHex = if (payload.isEmpty()) null else KachatNames.hex(payload)
         fun transaction(made: List<ContractOutput>, scripts: List<ByteArray>) = RawTransaction(
             version = 0,
@@ -82,12 +113,12 @@ object ContractSpend {
             payload = payloadHex,
         )
         val free = outputs(0L) ?: throw IllegalStateException(TOO_SMALL)
-        val scriptLength = arguments.size + (if (privateKey == null) 0 else SIGNATURE_LENGTH) + tail.size
+        val signature = if (privateKey == null) 0 else SIGNATURE_LENGTH
         // iOS `computeComputeMass` / `estimateTransactionByteCount` at the network's minimum
         val fee = KaspaMass.calculateFee(
             KaspaMass.calculateMass(
                 numInputs = coins.size, outputScriptLens = free.map { it.script.size }, payloadSize = payload.size,
-                sigOpCountPerInput = sigOps, sigScriptLens = List(coins.size) { scriptLength.toLong() },
+                sigOpCountPerInput = sigOps, sigScriptLens = tails.map { (arguments.size + signature + it.size).toLong() },
             ),
             KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM,
         )
@@ -95,14 +126,13 @@ object ContractSpend {
         if (paid == null || !KaspaMass.fitsStorageMass(coins.map { it.utxoEntry.amount }, paid.map { it.value })) {
             throw IllegalStateException(TOO_SMALL)
         }
-        if (privateKey == null) return transaction(paid, coins.map { arguments + tail })
+        if (privateKey == null) return transaction(paid, tails.map { arguments + it })
         val unsigned = transaction(paid, coins.map { ByteArray(0) })
-        val lockingHex = KachatNames.hex(lockingScript)
-        return transaction(paid, coins.mapIndexed { index, coin ->
-            val sighash = KaspaTransactionSigner.calculateSighash(unsigned, index, coin.utxoEntry.amount, lockingHex)
-            val signature = Schnorr.sign(sighash, privateKey)
+        return transaction(paid, pieces.mapIndexed { index, piece ->
+            val sighash = KaspaTransactionSigner.calculateSighash(unsigned, index, piece.coin.utxoEntry.amount, KachatNames.hex(piece.lockingScript))
+            val signed = Schnorr.sign(sighash, privateKey)
             sighash.fill(0)
-            arguments + byteArrayOf(0x41) + signature + byteArrayOf(0x01) + tail
+            arguments + byteArrayOf(0x41) + signed + byteArrayOf(0x01) + tails[index]
         })
     }
 

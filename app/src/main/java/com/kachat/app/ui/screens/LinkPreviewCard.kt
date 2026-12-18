@@ -1192,6 +1192,15 @@ object KaChatLink {
  * notifications and system intents alike.
  */
 fun openKaChatLink(context: android.content.Context, ref: KaChatLinkRef, fromChat: Boolean = false) {
+    // a wallet-only account opens what's about money, and says so for the rest; signed out, the link waits as ever (iOS 5.6)
+    if (com.kachat.app.services.WalletOnly.refusesSocial) {
+        val social = when (ref) {
+            is KaChatLinkRef.Profile, is KaChatLinkRef.KaPost, is KaChatLinkRef.PublicChatRoom, is KaChatLinkRef.GiftAsk -> true
+            is KaChatLinkRef.HubSection -> ref.tab.onWalletOnly == null
+            else -> false
+        }
+        if (social) return com.kachat.app.services.WalletOnlyRoutes.sayCantOpen()
+    }
     when (ref) {
         is KaChatLinkRef.Profile -> ProfileDeepLink.request(ref.address)
         // Every request is paid here since KaPay retired (iOS 148a5331): Send Kaspa filled in.
@@ -1379,7 +1388,7 @@ fun KaChatInternalLinkCard(
     }
     val title = if (bot != null) stringResource(bot.nameRes) else when (ref) {
         is KaChatLinkRef.Profile -> profileName ?: com.kachat.app.util.KaspaAddress.shortDisplay(ref.address)
-        is KaChatLinkRef.PaymentRequest -> "${ref.request.amountText} ${com.kachat.app.util.KaspaUnit.symbol}"
+        is KaChatLinkRef.PaymentRequest -> ref.request.amountLabel(stringResource(R.string.w56_any_amount))
         is KaChatLinkRef.KaPost -> kaPostAuthorName ?: kaPostFallbackTitle
         is KaChatLinkRef.PublicChatRoom -> "#${ref.channel}"
         is KaChatLinkRef.HubSection -> stringResource(ref.tab.labelRes)

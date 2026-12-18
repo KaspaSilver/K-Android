@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">پرداخت شما هنوز در انتظار است</string>
+    <string name="slow_send_tap_to_raise">برای افزایش کارمزد ضربه بزنید.</string>
+    <string name="slow_send_summary">%1$s به %2$s</string>
+    <string name="slow_send_went_through">پرداخت شما انجام شد</string>
+    <string name="slow_send_didnt_go_through">پرداخت شما انجام نشد</string>
+    <string name="slow_send_dropped_body">بیش از حد منتظر ماند و شبکه آن را کنار گذاشت. Kaspa هنوز در آدرس شماست.</string>
+    <string name="slow_send_landed">همین حالا انجام شد، پس کارمزد آن همان می‌ماند.</string>
+    <string name="slow_send_too_low">شبکه برای جایگزین کردن آن به کارمزد بیشتری نیاز دارد.</string>
+    <string name="slow_send_depended_on">چیزی که بعد از آن فرستاده‌اید از باقی‌ماندهٔ این پرداخت استفاده می‌کند، پس کارمزد آن دیگر قابل افزایش نیست.</string>
+    <string name="slow_send_not_enough">موجودی این آدرس برای این مقدار افزایش کارمزد کافی نیست.</string>
+    <string name="slow_send_gone">این پرداخت دیگر در انتظار نیست.</string>
+    <string name="slow_send_pays_now">اکنون %1$s می‌پردازد. کارمزد بیشتری انتخاب کنید.</string>
+    <string name="slow_send_from_amount">از این پرداخت چیزی باقی نمانده، پس کارمزد اضافه از مبلغ کم می‌شود.</string>
+    <string name="slow_send_busy">شبکه شلوغ است، پس این پرداخت هنوز منتظر ورود به یک بلاک است.</string>
+    <string name="slow_send_could_take">با این کارمزد ممکن است حدود %1$s طول بکشد.</string>
+    <string name="slow_send_still_waiting">هنوز در انتظار</string>
+    <string name="slow_send_raise_or_leave">برای ارسال سریع‌تر کارمزد را افزایش دهید، یا رهایش کنید تا وقتی شبکه خلوت‌تر شد انجام شود. فقط یک بار پرداخت می‌شود.</string>
+    <string name="slow_send_raise_the_fee">افزایش کارمزد</string>
+    <string name="slow_send_leave_it">همین‌طور بماند</string>
+    <string name="slow_send_row_subtitle">این پرداخت هنوز در انتظار است. کارمزد بیشتر آن را زودتر می‌فرستد.</string>
+</resources>

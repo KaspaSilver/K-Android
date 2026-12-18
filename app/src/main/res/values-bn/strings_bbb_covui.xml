@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">K-তে লেনদেন > গ্রহণ করুন > Kaspa উপহার নিন দিয়ে এটি স্ক্যান করুন, অথবা লিংক পাঠান: K ছাড়াও চলে। যে আগে খুলবে সে Kaspa পাবে।</string>
     <string name="covuibb_no_gifts_yet">এখনও কোনো উপহার নেই</string>
     <string name="covuibb_no_gifts_note">পাঠান দিয়ে একটি দিন। খোলা হলে বা আবার আপনার হলেও এটি এখানে থাকে।</string>
     <string name="covuibb_waiting_to_be_opened">খোলার অপেক্ষায়</string>

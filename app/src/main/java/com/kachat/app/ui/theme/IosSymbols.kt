@@ -783,6 +783,117 @@ object IosSymbols {
         close()
     }
 
+    /**
+     * "wallet.pass" / "wallet.pass.fill" (iOS: a wallet-only account, Send's Your Addresses, an own address in a list, a
+     * vault plan's own address): a pass, standing, with a notch at the top and a line across under it. Drawn here (Apple's
+     * symbol artwork stays on Apple's platforms) to the same idea, in place of Material's AccountBalanceWallet.
+     */
+    val WalletPass: ImageVector by lazy { walletPass(filled = false) }
+    val WalletPassFill: ImageVector by lazy { walletPass(filled = true) }
+
+    private fun walletPass(filled: Boolean): ImageVector {
+        val stroke = 1.5f
+        val inset = if (filled) 0f else stroke / 2
+        val left = 4.75f + inset
+        val top = 2.5f + inset
+        val right = 19.25f - inset
+        val bottom = 21.5f - inset
+        val r = 2.75f - inset
+        val notch = 1.75f + inset
+        val card = androidx.compose.ui.graphics.vector.PathBuilder().apply {
+            moveTo(left + r, top)
+            lineTo(12f - notch, top)
+            // the notch, dipping into the pass
+            arcTo(notch, notch, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 12f + notch, y1 = top)
+            lineTo(right - r, top)
+            arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = right, y1 = top + r)
+            lineTo(right, bottom - r)
+            arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = right - r, y1 = bottom)
+            lineTo(left + r, bottom)
+            arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = left, y1 = bottom - r)
+            lineTo(left, top + r)
+            arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = left + r, y1 = top)
+            close()
+            if (filled) {
+                // the line across, a slit through the pass
+                moveTo(4.75f, 8.1f); lineTo(4.75f, 9.4f); lineTo(19.25f, 9.4f); lineTo(19.25f, 8.1f); close()
+            }
+        }.nodes
+        val builder = ImageVector.Builder(
+            name = if (filled) "WalletPassFill" else "WalletPass",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        )
+        val black = SolidColor(Color.Black)
+        if (filled) {
+            builder.addPath(pathData = card, pathFillType = PathFillType.EvenOdd, fill = black)
+        } else {
+            builder.addPath(
+                pathData = card, stroke = black, strokeLineWidth = stroke,
+                strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+            )
+            val line = androidx.compose.ui.graphics.vector.PathBuilder().apply { moveTo(left, 8.75f); lineTo(right, 8.75f) }.nodes
+            builder.addPath(pathData = line, stroke = black, strokeLineWidth = stroke)
+        }
+        return builder.build()
+    }
+
+    /**
+     * "shield.slash" (iOS: a quantum-resistant address whose key a send has put on chain): a shield's outline crossed by a
+     * slash, with a little room round the slash. Drawn here to the same idea, in place of Material's RemoveModerator.
+     */
+    val ShieldSlash: ImageVector by lazy {
+        val stroke = 1.5f
+        val start = floatArrayOf(4f, 3.25f)
+        val end = floatArrayOf(20f, 20.75f)
+        val dx = end[0] - start[0]
+        val dy = end[1] - start[1]
+        val length = kotlin.math.sqrt(dx * dx + dy * dy)
+        // across the slash, its half width and the room round it
+        val nx = -dy / length * (stroke / 2 + 0.9f)
+        val ny = dx / length * (stroke / 2 + 0.9f)
+        // everything but a band round the slash: the shield is drawn inside this (a hole by winding)
+        val clip = androidx.compose.ui.graphics.vector.PathBuilder().apply {
+            moveTo(0f, 0f); lineTo(24f, 0f); lineTo(24f, 24f); lineTo(0f, 24f); close()
+            moveTo(start[0] + nx - dx, start[1] + ny - dy)
+            lineTo(end[0] + nx + dx, end[1] + ny + dy)
+            lineTo(end[0] - nx + dx, end[1] - ny + dy)
+            lineTo(start[0] - nx - dx, start[1] - ny - dy)
+            close()
+        }.nodes
+        val builder = ImageVector.Builder(
+            name = "ShieldSlash",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        )
+        val black = SolidColor(Color.Black)
+        val shield = androidx.compose.ui.graphics.vector.PathBuilder().apply {
+            moveTo(12f, 2.75f)
+            lineTo(19.25f, 5.5f)
+            lineTo(19.25f, 11f)
+            curveTo(19.25f, 15.6f, 16.2f, 19.6f, 12f, 21.25f)
+            curveTo(7.8f, 19.6f, 4.75f, 15.6f, 4.75f, 11f)
+            lineTo(4.75f, 5.5f)
+            close()
+        }.nodes
+        builder.addGroup(clipPathData = clip)
+        builder.addPath(
+            pathData = shield, stroke = black, strokeLineWidth = stroke,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+        builder.clearGroup()
+        val slash = androidx.compose.ui.graphics.vector.PathBuilder().apply { moveTo(start[0], start[1]); lineTo(end[0], end[1]) }.nodes
+        builder.addPath(
+            pathData = slash, stroke = black, strokeLineWidth = stroke,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        builder.build()
+    }
+
     /** A circle as one contour. */
     private fun androidx.compose.ui.graphics.vector.PathBuilder.circle(cx: Float, cy: Float, r: Float) {
         moveTo(cx + r, cy)

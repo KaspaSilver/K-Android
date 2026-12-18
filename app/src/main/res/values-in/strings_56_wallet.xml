@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">Alamat chat disalin %1$s</string>
+    <string name="w56_testnet_kaspa_received">Kaspa testnet diterima.</string>
+    <string name="w56_receive_kaspa_sub">Alamat Chat-mu, atau alamat baru yang tahan kuantum.</string>
+    <string name="w56_where_kaspa_land">Ke mana Kaspa Anda harus masuk?</string>
+    <string name="w56_chatting_same_every_time">Alamat yang kamu pakai untuk chat. Selalu sama.</string>
+    <string name="w56_fresh_quantum_resistant">Alamat Baru Tahan Kuantum</string>
+    <string name="w56_new_each_time">Alamat baru setiap kali, hanya untuk Kaspa.</string>
+    <string name="w56_exact_amount">Jumlah Pasti</string>
+    <string name="w56_any_amount">Jumlah Bebas</string>
+    <string name="w56_whoever_pays_picks">Yang membayar memilih jumlahnya.</string>
+    <string name="w56_fresh_address">Alamat Baru</string>
+    <string name="w56_your_other_addresses">Alamat Anda Lainnya</string>
+    <string name="w56_pick_several_note">Pilih setiap alamat yang boleh mengirim Kaspa. Mengirim dari beberapa sekaligus menunjukkan di chain bahwa semuanya milik orang yang sama.</string>
+    <string name="w56_some_unchecked">Beberapa alamat tidak bisa diperiksa, jadi alamat yang berisi Kaspa mungkin tidak tampil di sini.</string>
+    <string name="w56_none_hold_kaspa">Tidak ada alamatmu yang berisi Kaspa.</string>
+    <string name="w56_picked_count">%1$d dipilih</string>
+    <string name="w56_more_than_picked_hold">Ini lebih dari isi alamat yang kamu pilih.</string>
+    <string name="w56_picked_not_enough_fee">Alamat yang kamu pilih tidak cukup untuk ini dan biaya jaringannya.</string>
+    <string name="w56_one_tx_carries">Satu transaksi bisa membawa %1$d koin, dan ini butuh lebih banyak. Kirim jumlah lebih kecil, lalu kirim sisanya.</string>
+    <string name="w56_max_one_tx">Maks adalah yang bisa dibawa satu transaksi: %1$d koin. Kirim lagi untuk sisanya.</string>
+    <string name="w56_other_moves_fresh">Sisa %1$s di %2$s pindah ke alamat barumu yang terlindungi kuantum, karena pengiriman ini menaruh kuncinya di chain.</string>
+    <string name="w56_idle_picked">Alamat pilihanmu yang tidak dibutuhkan jumlah ini: %1$d. Tidak ada yang keluar darinya.</string>
+    <string name="w56_n_addresses">%1$d alamat</string>
+    <string name="w56_hide_empty_used">Sembunyikan Alamat Terpakai yang Kosong</string>
+    <string name="w56_hide_empty_used_hint">Menghapus setiap alamat terpakai yang kosong dari daftar ini.</string>
+    <string name="w56_address_visibility_hint">Pilih alamat mana yang tampil di daftar ini.</string>
+    <string name="w56_still_checking_used">Masih memeriksa alamat mana yang terpakai. Coba lagi sebentar lagi.</string>
+    <string name="w56_no_empty_used">Tidak ada alamat terpakai yang kosong untuk disembunyikan.</string>
+    <string name="w56_addresses_hidden">Alamat disembunyikan: %1$d.</string>
+    <string name="w56_some_still_checked">Beberapa masih diperiksa.</string>
+    <string name="w56_portfolio_actions">Tindakan Portofolio</string>
+</resources>

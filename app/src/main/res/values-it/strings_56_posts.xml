@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">Azioni post</string>
+    <string name="posts56_already_gone_out_cancel">Questo post è già stato pubblicato, quindi non può essere annullato.</string>
+    <string name="posts56_err_earlier_payment_waiting">Un pagamento precedente da questo indirizzo sta ancora aspettando la rete, quindi non può ancora pagare di nuovo. Riprova più tardi o paga da un altro indirizzo.</string>
+    <string name="names56_price_low_to_high">Prezzo: crescente</string>
+    <string name="names56_price_high_to_low">Prezzo: decrescente</string>
+    <string name="names56_changes_the_order">Cambia l\'ordine</string>
+    <string name="names56_buy_name_expired">Questo nome è scaduto, quindi non può essere acquistato.</string>
+    <string name="ex56_kind_waiting_back">Rimetti nella cassaforte</string>
+    <string name="ex56_history_timed_vault">Cassaforte a tempo</string>
+</resources>

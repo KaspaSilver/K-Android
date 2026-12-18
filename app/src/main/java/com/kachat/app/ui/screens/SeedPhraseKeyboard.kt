@@ -200,8 +200,14 @@ private fun SeedSlot(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (active) KaspaTeal.copy(alpha = 0.15f) else LocalAppColors.current.surface)
-            .then(if (active) Modifier.border(1.5.dp, KaspaTeal, RoundedCornerShape(8.dp)) else Modifier)
+            // a fill and an edge of its own: the sheet's own colour in Dark hid the boxes (iOS 5.6 `tertiarySystemFill`,
+            // 2026-12-17)
+            .background(if (active) KaspaTeal.copy(alpha = 0.15f) else IosTertiaryFill())
+            .border(
+                if (active) 1.5.dp else 1.dp,
+                if (active) KaspaTeal else com.kachat.app.ui.theme.KPalette.hairline,
+                RoundedCornerShape(8.dp),
+            )
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -225,3 +231,8 @@ private fun SeedSlot(
         )
     }
 }
+
+/** iOS `tertiarySystemFill`: a gray that shows on the page and on a sheet, in Light and Dark. */
+@androidx.compose.runtime.Composable
+internal fun IosTertiaryFill(): androidx.compose.ui.graphics.Color =
+    androidx.compose.ui.graphics.Color(0xFF767680).copy(alpha = if (LocalAppColors.current.isDark) 0.24f else 0.12f)

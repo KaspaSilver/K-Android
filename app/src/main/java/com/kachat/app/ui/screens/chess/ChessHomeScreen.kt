@@ -114,7 +114,7 @@ fun ChessHomeScreen(navController: NavController) {
     ChessErrorToast(service)
     val colors = LocalAppColors.current
     // Worked out by the service when the rooms or the time change it, never on every tick.
-    val mine = service.myActiveTournament.collectAsState().value
+    val mine = service.myActiveTournament.collectAsState().value.takeIf { com.kachat.app.util.ChessOnline.isOn }
 
     fun open(mode: ChessLobbyMode) = navController.navigate("chess_mode/${mode.name}")
 
@@ -125,7 +125,8 @@ fun ChessHomeScreen(navController: NavController) {
     val isVisible = ownEntry != null && top?.id == ownEntry.id
     LaunchedEffect(challenge, busyOnline, isVisible) {
         val taken = challenge ?: return@LaunchedEffect
-        if (!isVisible || busyOnline) return@LaunchedEffect
+        // a bot challenge never waits on `isBusyOnline` (true until the arena loads) with online chess off (iOS 47463893)
+        if (!isVisible || (com.kachat.app.util.ChessOnline.isOn && busyOnline)) return@LaunchedEffect
         ChessBotLinkRouter.challenge.value = null
         // A bot still locked: the ladder, which says who to beat first.
         navController.navigate(
@@ -138,7 +139,7 @@ fun ChessHomeScreen(navController: NavController) {
     val board = ChessHomeBoards.choices.getOrElse(boardIndex) { ChessHomeBoards.choices[0] }
     // On appear and on every board switch (iOS onAppear / onChange(of: board)).
     LaunchedEffect(board) {
-        service.refreshIndexerLeaderboards()
+        if (com.kachat.app.util.ChessOnline.isOn) service.refreshIndexerLeaderboards()
         botBoards.refresh()
     }
     // Play's panel: which kind of game (iOS 4b37172c; a half sheet before).
@@ -176,7 +177,7 @@ fun ChessHomeScreen(navController: NavController) {
         ChessRefreshBox(
             onRefresh = {
                 botBoards.refresh(force = true)
-                service.refreshIndexerLeaderboardsNow()
+                if (com.kachat.app.util.ChessOnline.isOn) service.refreshIndexerLeaderboardsNow()
             },
             modifier = Modifier.padding(padding),
         ) {
@@ -191,7 +192,8 @@ fun ChessHomeScreen(navController: NavController) {
                 if (mine != null) {
                     ChessWhereYouAreRow(mine) { open(if (mine.isDuel) ChessLobbyMode.DUEL else ChessLobbyMode.TOURNAMENT) }
                 }
-                ChessPlayCard(vm, playMenu) { playChoices }
+                // with online chess off Play goes straight to the bots (iOS 47463893 `ChessOnline`)
+                ChessPlayCard(vm, playMenu, onBots = { navController.navigate("chess_bots") }) { playChoices }
                 ChessHomeLeaderboard(
                     vm = vm,
                     bots = bots,
@@ -243,7 +245,14 @@ private fun ChessWhereYouAreRow(mine: ChessTournament, onClick: () -> Unit) {
  * the games, your online record, the Play capsule (52 tall, black on the accent), the note.
  */
 @Composable
-private fun ChessPlayCard(vm: ChessTournamentViewModel, playMenu: PanelMenu, playChoices: () -> List<FloatingActionItem>) {
+private fun ChessPlayCard(
+    vm: ChessTournamentViewModel,
+    playMenu: PanelMenu,
+    onBots: () -> Unit,
+    playChoices: () -> List<FloatingActionItem>,
+) {
+    val online = com.kachat.app.util.ChessOnline.isOn
+    val playHaptic = rememberHaptics()
     val colors = LocalAppColors.current
     val allTime by vm.service.board(ChessLeaderboardPeriod.ALL_TIME).collectAsState()
     val me = vm.service.myAddress
@@ -264,10 +273,13 @@ private fun ChessPlayCard(vm: ChessTournamentViewModel, playMenu: PanelMenu, pla
             Icon(chessTabIconPainter(), contentDescription = null, tint = Color.Black, modifier = chessTabIconModifier(40.dp))
         }
         Text(
-            ChessText.string("1v1, tournaments and five bots. Online moves and bot results go on Kaspa."),
+            ChessText.string(
+                if (online) "1v1, tournaments and five bots. Online moves and bot results go on Kaspa."
+                else "Five bots, level 1 to 5. Beat one to unlock the next. Each game's result is stamped on Kaspa when it ends."
+            ),
             color = colors.textSecondary, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
         )
-        if (record != null) {
+        if (online && record != null) {
             val number = java.text.NumberFormat.getIntegerInstance(KaPlayText.locale)
             Text(
                 ChessText.format("Your record: %s won, %s lost", number.format(record.wins), number.format(record.losses)),
@@ -280,17 +292,28 @@ private fun ChessPlayCard(vm: ChessTournamentViewModel, playMenu: PanelMenu, pla
                 .height(52.dp)
                 .clip(CircleShape)
                 .background(KaspaTeal)
-                // a tap (or a hold) opens the panel: no press gesture, so the list keeps its scrolls and
-                // its pull to refresh (iOS b4ca4a7b, audit 2026-12-05-2 M13)
-                .panelMenuTap(playMenu, PanelMenu.Placement.CARD, label = ChessText.string("Play"), items = playChoices),
+                .then(
+                    if (online) {
+                        // a tap (or a hold) opens the panel: no press gesture, so the list keeps its scrolls and
+                        // its pull to refresh (iOS b4ca4a7b, audit 2026-12-05-2 M13)
+                        Modifier.panelMenuTap(playMenu, PanelMenu.Placement.CARD, label = ChessText.string("Play"), items = playChoices)
+                    } else {
+                        Modifier.clickable {
+                            playHaptic(com.kachat.app.util.IosHaptic.SELECTION)
+                            onBots()
+                        }
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(ChessText.string("Play"), color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
         }
-        Text(
-            ChessText.string("Online, five minutes a side and every move is a Kaspa transaction. Bot games stamp their result on Kaspa when they end."),
-            color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
-        )
+        if (online) {
+            Text(
+                ChessText.string("Online, five minutes a side and every move is a Kaspa transaction. Bot games stamp their result on Kaspa when they end."),
+                color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

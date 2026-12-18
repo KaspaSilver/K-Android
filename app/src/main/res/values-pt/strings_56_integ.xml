@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">Apague essa captura de tela</string>
+    <string name="integ_c_screenshot_online">Uma captura de tela das suas 12 ou 24 palavras pode acabar na internet. Apague-a das suas fotos e escreva as palavras em papel.</string>
+    <string name="integ_c_hidden_recording">Oculto enquanto a tela está sendo gravada ou espelhada</string>
+    <string name="integ_delete_has_vaults">Esta conta tem cofres. O Kaspa neles não é contado aqui: entre para vê-lo.</string>
+    <string name="integ_delete_not_counted">Não contado aqui: %s em Covenants.</string>
+    <string name="integ_send_not_from_chatting">Você precisa enviar de um endereço que não seja o seu endereço de chat.</string>
+</resources>

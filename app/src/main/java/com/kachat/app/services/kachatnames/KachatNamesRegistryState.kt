@@ -1664,6 +1664,10 @@ object IndexerApi {
 
             /** `{"listings": [...], "next"}` */
             fun parseListings(e: JsonElement): List<NameJson> = objectOf(e).array("listings").map { from(objectOf(it)) }
+
+            /** The listings page's `next` cursor, null on the last page (iOS 47463893). */
+            fun listingsCursor(e: JsonElement): String? =
+                runCatching { objectOf(e).str("next") }.getOrNull()?.takeIf { it.isNotEmpty() }
         }
     }
 

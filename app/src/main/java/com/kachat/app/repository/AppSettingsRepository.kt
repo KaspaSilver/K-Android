@@ -176,6 +176,19 @@ class AppSettingsRepository @Inject constructor(
         // hence "grpcs://" (see KaspadConnection.kt's parseNodeAddress).
         const val DEFAULT_TRUSTED_NODE_ADDRESS = "grpcs://node.kaspium.io"
 
+        /** Testnet-10's default (iOS c0c4ee64 `defaultTestnetNodeAddress`, owner 2026-12-14): a public kaspa.stream
+         *  node over wRPC, as kaspa.stream's resolvers hand out. Before it, testnet scanned. */
+        const val DEFAULT_TESTNET_NODE_ADDRESS = "wss://alpha-10.kaspa.stream/kaspa/testnet-10/wrpc/json"
+
+        /** The network's default node: what Default (Recommended) picks in Connection Settings (iOS
+         *  `defaultNodeAddress(for:)`). */
+        fun defaultNodeAddress(network: com.kachat.app.util.KaspaNetwork.Type): String =
+            if (network == com.kachat.app.util.KaspaNetwork.Type.MAINNET) DEFAULT_TRUSTED_NODE_ADDRESS else DEFAULT_TESTNET_NODE_ADDRESS
+
+        /** Testnet kept from before it had a default node (scanning) takes the default, once (iOS c0c4ee64
+         *  `kachat_tn10_default_node_v1`). */
+        private val KEY_TN10_DEFAULT_NODE_APPLIED = booleanPreferencesKey("kachat_tn10_default_node_v1")
+
         /** Earlier defaults, moved to [DEFAULT_TRUSTED_NODE_ADDRESS] when read (iOS 148a5331
          *  `legacyDefaultTrustedNodeAddresses`): toccata.kaspium.io (Kaspium's stopgap while
          *  node.kaspium.io's certificate had expired) no longer answers. */
@@ -366,8 +379,8 @@ class AppSettingsRepository @Inject constructor(
     private fun resolveTrestlyApiUrl(profile: ConnectionProfile, network: KaspaNetwork.Type): String =
         profile.trestlyApiUrl?.trim()?.takeIf { it.isNotEmpty() } ?: defaultTrestlyApiUrl(network)
 
-    private fun resolveTrustedNodeAddress(profile: ConnectionProfile): String =
-        profile.trustedNodeAddress?.let { replacingRetiredDefaultNode(it) } ?: DEFAULT_TRUSTED_NODE_ADDRESS
+    private fun resolveTrustedNodeAddress(profile: ConnectionProfile, network: KaspaNetwork.Type): String =
+        profile.trustedNodeAddress?.let { replacingRetiredDefaultNode(it) } ?: defaultNodeAddress(network)
 
     private fun resolveSavedNodeAddresses(profile: ConnectionProfile): List<com.kachat.app.models.SavedNodeAddress> =
         profile.savedNodeAddresses?.let { json ->
@@ -385,7 +398,7 @@ class AppSettingsRepository @Inject constructor(
     val pushIndexerUrl: Flow<String> = runningConnection.resolve { p, n -> indexerOrDefault(p.pushIndexerUrl, DEFAULT_PUSH_INDEXER_URL, n) }
     /** Trestly's API, where kUSDT balances are looked up (Connection Settings' Trestly API URL). */
     val trestlyApiUrl: Flow<String> = runningConnection.resolve(::resolveTrestlyApiUrl)
-    val trustedNodeAddress: Flow<String> = runningConnection.resolve { p, _ -> resolveTrustedNodeAddress(p) }
+    val trustedNodeAddress: Flow<String> = runningConnection.resolve { p, n -> resolveTrustedNodeAddress(p, n) }
     val savedNodeAddresses: Flow<List<com.kachat.app.models.SavedNodeAddress>> =
         runningConnection.map { (p, _) -> resolveSavedNodeAddresses(p) }.distinctUntilChanged()
 
@@ -396,7 +409,7 @@ class AppSettingsRepository @Inject constructor(
     val selectedKaspaRestUrl: Flow<String> = selectedConnection.resolve(::resolveKaspaRestUrl)
     val selectedPushIndexerUrl: Flow<String> = selectedConnection.resolve { p, n -> indexerOrDefault(p.pushIndexerUrl, DEFAULT_PUSH_INDEXER_URL, n) }
     val selectedTrestlyApiUrl: Flow<String> = selectedConnection.resolve(::resolveTrestlyApiUrl)
-    val selectedTrustedNodeAddress: Flow<String> = selectedConnection.resolve { p, _ -> resolveTrustedNodeAddress(p) }
+    val selectedTrustedNodeAddress: Flow<String> = selectedConnection.resolve { p, n -> resolveTrustedNodeAddress(p, n) }
     val selectedSavedNodeAddresses: Flow<List<com.kachat.app.models.SavedNodeAddress>> =
         selectedConnection.map { (p, _) -> resolveSavedNodeAddresses(p) }.distinctUntilChanged()
 
@@ -673,6 +686,12 @@ class AppSettingsRepository @Inject constructor(
             }
             prefs[marker] = true
         }
+        // testnet kept from before it had a default node (scanning) takes the default, once (iOS c0c4ee64): the live keys
+        // when they're testnet's, else the profile set aside for it is left to the switch above
+        if (prefs[KEY_TN10_DEFAULT_NODE_APPLIED] != true && liveKeysNetwork(prefs) == com.kachat.app.util.KaspaNetwork.Type.TESTNET) {
+            if (prefs[KEY_TRUSTED_NODE_ADDRESS]?.trim().isNullOrEmpty()) prefs[KEY_TRUSTED_NODE_ADDRESS] = DEFAULT_TESTNET_NODE_ADDRESS
+            prefs[KEY_TN10_DEFAULT_NODE_APPLIED] = true
+        }
     }
     suspend fun setTrustedNodeAddress(value: String) = dataStore.edit { it[KEY_TRUSTED_NODE_ADDRESS] = value }
     suspend fun setKnownGoodNodeAddresses(addresses: List<String>) = dataStore.edit {
@@ -715,7 +734,12 @@ class AppSettingsRepository @Inject constructor(
                 put(KEY_PUSH_INDEXER_URL, next.pushIndexerUrl)
                 put(KEY_KACHAT_NAMES_INDEXER_URL, next.kachatNamesIndexerUrl)
                 put(KEY_KASPA_REST_URL, next.kaspaRestUrl)
-                put(KEY_TRUSTED_NODE_ADDRESS, next.trustedNodeAddress)
+                // testnet kept from before it had a default node (scanning): the default, once (iOS c0c4ee64)
+                val nextNode = if (to == com.kachat.app.util.KaspaNetwork.Type.TESTNET && next.trustedNodeAddress?.trim().isNullOrEmpty() &&
+                    prefs[KEY_TN10_DEFAULT_NODE_APPLIED] != true
+                ) DEFAULT_TESTNET_NODE_ADDRESS else next.trustedNodeAddress
+                if (to == com.kachat.app.util.KaspaNetwork.Type.TESTNET) prefs[KEY_TN10_DEFAULT_NODE_APPLIED] = true
+                put(KEY_TRUSTED_NODE_ADDRESS, nextNode)
                 put(KEY_SAVED_NODE_ADDRESSES, next.savedNodeAddresses)
                 put(KEY_TRESTLY_API_URL, next.trestlyApiUrl)
                 prefs[KEY_CONNECTION_KEYS_NETWORK] = to.raw
@@ -1098,8 +1122,8 @@ data class ConnectionProfile(
                     indexerUrl = null,
                     pushIndexerUrl = null,
                     kaspaRestUrl = AppSettingsRepository.DEFAULT_KASPA_TESTNET_REST_URL,
-                    // "" = Automatic Scan: the shipped default node is a mainnet node.
-                    trustedNodeAddress = "",
+                    // testnet-10's own default node (iOS c0c4ee64, owner 2026-12-14; Automatic Scan before)
+                    trustedNodeAddress = AppSettingsRepository.DEFAULT_TESTNET_NODE_ADDRESS,
                     savedNodeAddresses = "[]",
                 )
             }

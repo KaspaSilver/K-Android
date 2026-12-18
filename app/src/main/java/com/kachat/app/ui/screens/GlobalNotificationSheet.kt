@@ -86,6 +86,9 @@ private fun routeNotificationEntry(
                 // a send on hold nobody started here: Kaspa Hub > Covenants, where it's cancelled (iOS 7d3fc478, audit
                 // 2026-12-07-2 M7)
                 com.kachat.app.ui.screens.HubLinkRouter.open(com.kachat.app.ui.AppTab.COVENANTS)
+            } else if (target.startsWith(com.kachat.app.services.SlowSends.BELL_TARGET)) {
+                // a payment still waiting: its Raise the Fee (iOS 47463893 `SlowSends.bellTarget`)
+                com.kachat.app.ui.screens.SlowSendRoute.open(target.removePrefix(com.kachat.app.services.SlowSends.BELL_TARGET))
             } else if (target.startsWith("route:")) {
                 // a route this build doesn't know: Wallet, never an address
             } else if (target.isNotEmpty()) {

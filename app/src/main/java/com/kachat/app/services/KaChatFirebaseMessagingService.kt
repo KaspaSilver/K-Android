@@ -730,6 +730,16 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                     // Someone asked for a gift (iOS b4ca4a7b): [handleIntent] has it first; here only if it got through.
                     "gift_request" -> handleGiftRequestPush(data)
 
+                    // Kaspa left one of this account's vaults (iOS 8004db51 NotificationService `vault_spent`; kachat-indexer
+                    // docs/VAULT_SPENT_PUSH.md): a withdrawal was started, here or anywhere. It can still be cancelled with the
+                    // Recovery Phrase, so it always rings; K opens on Covenants, as its own vault notices.
+                    "vault_spent" -> notificationHelper.showMoneyRules(
+                        id = "vault_spent:" + (data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                            ?: data["address"]?.trim()?.lowercase() ?: System.currentTimeMillis().toString()),
+                        title = pushText(R.string.a56chats_vault_withdrawal_started),
+                        text = pushText(R.string.a56chats_vault_withdrawal_body),
+                    )
+
                     // a room push's collapse id is its message's txid (iOS 961fc05a)
                     "broadcast" -> handleRoomPush(data, body, message.collapseKey)
 
@@ -760,23 +770,26 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
                         // Payments land in your own chat and ring as before; a handshake is
                         // first contact like any other (Message Requests).
                         if (type == "handshake" && applyMessageRequestRule(sender, data)) return@runBlocking
-                        // A KaPost tip arrives as a payment push too (same txid as its "tipped
-                        // your post" push): it says "Received a tip" (iOS 2026-11-22).
-                        val tipText = if (type == "payment") tipPaymentPushBody(data) else null
+                        // A KaPost tip arrives as a payment push too (same txid as its "tipped your post" push): a Posts
+                        // notice, "KaPost", "Received a tip: 0.2 KAS", opening the post, never the tipper's chat (iOS
+                        // c0c4ee64 `applyTipAsPostsNotice`, owner 2026-12-14). Whichever of the two comes second shows nothing.
+                        val tip = if (type == "payment") tipOfPaymentPush(data) else null
+                        if (tip != null) {
+                            showTipAsPostsNotice(data, sender, tip)
+                            return@runBlocking
+                        }
                         notificationHelper.show(
                             contactId = sender,
                             // the sender is only the push server's word: named for K's own server alone (iOS 1c54aa68)
                             title = if (pushNamesSender()) contactTitle(sender, sender)
                                 else pushText(if (type == "payment") R.string.dm_notif_received_payment else R.string.dm_notif_new_message),
                             // A payment: "<who> - Sent you 1.5 KAS" (iOS dcb329a).
-                            text = tipText ?: if (type == "payment") paymentPushBody(data["amount"]) else body.ifEmpty { pushText(R.string.dm_notif_new_message) },
+                            text = if (type == "payment") paymentPushBody(data["amount"]) else body.ifEmpty { pushText(R.string.dm_notif_new_message) },
                             // The contact's own Notifications choice (Off, No Sound, Sound), as
                             // for their messages (iOS NotificationService `effectiveMode`).
                             notificationOverride = contactOverride(sender),
                             dedupeTxId = data["tx_id"]?.takeIf { it.isNotBlank() },
                             fromPush = true,
-                            // the tip's KaPost push the system drew came first: replaced quietly
-                            quiet = tipText != null && (replaceSystemDrawnPush(data["tx_id"]) || pushSeenBefore),
                         )
                     }
 
@@ -869,6 +882,11 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
      */
     private suspend fun handleAddressActivityPush(data: Map<String, String>, body: String, sentTitle: String? = null) {
         val txId = data["tx_id"]?.trim()?.takeIf { it.isNotEmpty() }
+        // a closed Timed Vault's coins coming back: K says it once, with the total (iOS 8004db51 `QuietReceives`)
+        if (PushVaultHooks.quiet(txId)) {
+            txId?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
+        }
         // Address Activity off, or an address that no longer notifies (its switch, its Cold
         // Storage account's): the registration may not have caught up yet (iOS 8cb4c88e).
         if (!settingsRepository.addressActivityNotificationsEnabled.first() || !addressActivityWatched(data["address"])) {
@@ -921,9 +939,10 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             Log.i(TAG, "KaPosts push suppressed by notification settings")
             return
         }
-        // A tip is a payment in the tipper's chat: one "Received a tip" notice that opens that
-        // chat, worded as the tip's payment push (iOS 2026-11-22 `applyKaPostsTip`).
-        if (KaPostTipLedger.kaPostsPushKind(data["kaposts_kind"], body) == "tip" && showKaPostTipAsPayment(data, body)) return
+        // A tip stays a Posts notice, opening the post (iOS c0c4ee64, owner 2026-12-14: never the tipper's chat, so being
+        // tipped starts no chat): its post is only filed, so the tip's payment isn't a chat row either. Whichever of the
+        // tip's two pushes (this one and its payment's) comes second shows nothing: both are claimed under the tip's txid.
+        if (KaPostTipLedger.kaPostsPushKind(data["kaposts_kind"], body) == "tip") recordKaPostsTip(data)
         // KaPost's notifications on screen show it already: no banner, but the action is claimed
         // so the poller doesn't draw it later.
         if (notificationHelper.isAppInForeground && kaPostsNotificationPollerLazy.get().isNotificationsScreenVisible) {
@@ -953,6 +972,11 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
     private suspend fun kaPostsActorName(actorPubkey: String?): String? {
         val address = actorPubkey?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { KaPostsService.kaspaAddressFromPubkey(it) } ?: return null
+        return knownName(address)
+    }
+
+    /** What the app calls [address] (iOS NotificationService `knownName(of:)`), else null. */
+    private suspend fun knownName(address: String): String? {
         com.kachat.app.models.KaChatBot.name(address)?.let { return it } // iOS 7e0a520b
         val contact = runCatching { chatRepository.getContact(address) }.getOrNull()
         contact?.alias?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -962,80 +986,69 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     /**
-     * A KaPost "tipped your post" push becomes the tipper's chat notice, exactly as the tip's
-     * payment push reads: titled with their name, "Received a tip: 0.2 KAS", opening their chat,
-     * under the tip's txid (iOS 2026-11-22 `applyKaPostsTip`). Whichever of the two comes second
-     * is not a second notice: the txid is claimed once. False when the push doesn't name the
-     * tipper or the tip, so it shows as sent.
+     * A KaPost "tipped your post" push: its tip (the push's `tx_id` is the tip's txid) and the post it tipped, filed, so the
+     * tip's payment is known as a tip and kept out of Chats (iOS c0c4ee64 `recordKaPostsTip`, owner 2026-12-14). The chat's
+     * own copy of the payment rings nothing.
      */
-    private suspend fun showKaPostTipAsPayment(data: Map<String, String>, body: String): Boolean {
+    private fun recordKaPostsTip(data: Map<String, String>) {
         val txId = data["tx_id"]?.trim()?.lowercase()
-            ?.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } } ?: return false
-        val tipper = data["actor_pubkey"]?.let { KaPostsService.kaspaAddressFromPubkey(it) } ?: return false
+            ?.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } } ?: return
+        notificationHelper.claimWithoutNotifying(txId)
         POST_ID_KEYS.firstNotNullOfOrNull { key -> data[key]?.trim()?.takeIf { it.length == 64 } }
             ?.let { KaPostTipLedger.record(applicationContext, txId, it) }
-        // no KaPost banner for it from the poll either
-        kaPostsNotifierLazy.get().claim(txId)
-        // It reads as a payment in the tipper's chat, so it follows that chat's rules: nothing
-        // from a blocked address, nothing for a contact set to Off, no sound for No Sound (iOS
-        // 8cb4c88e `applyKaPostsTip`, audit 2026-11-24 notifications). Handled either way.
-        if (chatRepository.isChatBlocked(tipper)) {
-            notificationHelper.claimWithoutNotifying(txId)
-            return true
-        }
-        val kas = KaPostTipLedger.amountFromTipPushBody(body) ?: KaPostTipLedger.kasText(data["amount"])
-        notificationHelper.show(
-            contactId = tipper,
-            // who tipped is only the push server's word (iOS 1c54aa68)
-            title = if (pushNamesSender()) contactTitle(tipper, tipper) else pushText(R.string.dm_notif_received_payment),
-            text = tipWording(kas),
-            notificationOverride = contactOverride(tipper),
-            dedupeTxId = txId,
-            // the push's own notice ([PushArrivalRecord] holds back only the app's banners)
-            fromPush = true,
-            // the second of the tip's two pushes (iOS `pushSeenBefore`)
-            quiet = pushSeenBefore,
-        )
-        return true
     }
 
-    /** A payment push's "Received a tip: 0.2 KAS" when the payment is a KaPost tip: known from
-     *  the ledger, or its transaction read once (iOS 2026-11-22 NotificationService "payment").
-     *  Null for any other payment. */
-    private suspend fun tipPaymentPushBody(data: Map<String, String>): String? {
-        val txId = data["tx_id"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        // The push's own payload (raw hex), when it carries one, answers without a request (iOS
-        // 961fc05a, audit 2026-11-25 B18 / M10). The indexer doesn't send it yet.
-        val pushed = data["payload"]?.trim()?.takeIf { it.isNotEmpty() }
-        if (pushed != null) {
+    /** The tipped post's txid when a payment push is a KaPost tip: known from the ledger, the push's own payload, or its
+     *  transaction read once (iOS NotificationService "payment"). Null for any other payment. */
+    private suspend fun tipOfPaymentPush(data: Map<String, String>): String? {
+        val txId = data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        KaPostTipLedger.postId(applicationContext, txId)?.let { return it }
+        // The push's own payload, when it carries one, answers without a request (iOS 961fc05a, audit 2026-11-25 B18).
+        // Only a whole payload does: the push service sends just the sealed part, which never says it's a tip (iOS
+        // c0c4ee64, audit 2026-12-16 T2).
+        val pushed = data["payload"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (pushed != null && WHOLE_PAYLOAD_PREFIXES.any { pushed.startsWith(it) }) {
             val postId = KaPostTipLedger.tipPostIdFromPayloadHex(pushed) ?: return null
             KaPostTipLedger.record(applicationContext, txId, postId)
-            return tipWording(KaPostTipLedger.kasText(data["amount"]))
+            return postId
         }
         // Else a short look at the chain (payload only): most payments aren't tips, and the tip's
         // own KaPost push words it too, so a payment notice isn't held while the API catches up.
-        KaPostTipLedger.postId(applicationContext, txId)
-            ?: kotlinx.coroutines.withTimeoutOrNull(TIP_CHECK_BUDGET_MS) { KaPostTipLedger.tipPostId(applicationContext, txId) }
-            ?: return null
-        return tipWording(KaPostTipLedger.kasText(data["amount"]))
+        return kotlinx.coroutines.withTimeoutOrNull(TIP_CHECK_BUDGET_MS) { KaPostTipLedger.tipPostId(applicationContext, txId) }
+    }
+
+    /**
+     * A tip's payment push as a Posts notice (iOS c0c4ee64 `applyTipAsPostsNotice`, owner 2026-12-14): "KaPost",
+     * "Received a tip: 0.2 KAS", opening the tipped post. Never the tipper's chat: being tipped starts no chat. The tipper
+     * is named only for K's own push server, as a payment's sender is. The tip's KaPost push, if it came first (drawn by
+     * the system while K was away, or by K), is the one notice: this one shows nothing (iOS `quietUnlessFirst`).
+     */
+    private suspend fun showTipAsPostsNotice(data: Map<String, String>, sender: String, postId: String) {
+        val txId = data["tx_id"]?.trim()?.lowercase() ?: return
+        // the chat's own copy rings nothing: the tip is filed quietly in Your Address
+        notificationHelper.claimWithoutNotifying(txId)
+        if (hasSystemDrawnPush(txId)) {
+            kaPostsNotifierLazy.get().claim(txId)
+            return
+        }
+        kaPostsNotifierLazy.get().showKaPosts(
+            text = tipWording(KaPostTipLedger.kasText(data["amount"])),
+            actionTxId = txId,
+            postTxId = postId.lowercase(),
+            subtitle = if (pushNamesSender()) knownName(sender) else null,
+        )
+    }
+
+    /** Whether the system drew a push for [txId] (its tag is the push's collapse id; the app's own carry none). */
+    private fun hasSystemDrawnPush(txId: String): Boolean {
+        val manager = getSystemService(android.app.NotificationManager::class.java) ?: return false
+        return runCatching { manager.activeNotifications.any { it.tag.equals(txId, ignoreCase = true) } }.getOrDefault(false)
     }
 
     /** "Received a tip: 0.2 KAS" (TKAS on testnet), or "Received a tip" with no amount. */
     private fun tipWording(kas: String?): String =
         if (kas != null) com.kachat.app.util.KaspaUnit.label(pushText(R.string.received_a_tip_kas, kas))
         else pushText(R.string.received_a_tip)
-
-    /** Removes the notification the system drew for [txId]'s push (its tag is the push's collapse
-     *  id; the app's own carry none): true when there was one, so the notice replacing it is
-     *  quiet - the second of a tip's two pushes (iOS 2026-11-22 `pushSeenBefore`). */
-    private fun replaceSystemDrawnPush(txId: String?): Boolean {
-        val id = txId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-        val manager = getSystemService(android.app.NotificationManager::class.java) ?: return false
-        val drawn = runCatching { manager.activeNotifications.filter { it.tag.equals(id, ignoreCase = true) } }
-            .getOrNull().orEmpty()
-        drawn.forEach { runCatching { manager.cancel(it.tag, it.id) } }
-        return drawn.isNotEmpty()
-    }
 
     /**
      * A group message. While push is active this is the only banner it gets, and it has to come
@@ -1513,6 +1526,8 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
          *  published contract's `postId`, and `post_id` / `content_id`). Kept in sync with
          *  MainActivity.FCM_KEYS_POST_ID, which reads the same payload when FCM drew it. */
         private val POST_ID_KEYS = listOf("post_id", "postId", "content_id")
+        /** A whole tx payload, hex (`kchat:`, `ciph_msg:`) or with its text root intact (iOS c0c4ee64). */
+        private val WHOLE_PAYLOAD_PREFIXES = listOf("6b636861743a", "636970685f6d73673a", "kchat:", "ciph_msg:")
 
         /** The indexer's previews for a room media envelope (kachat-indexer
          *  docs/ROOM_VOICE_PART_PUSHES.md; iOS `RoomVoicePushBursts.mediaPreviews`). */

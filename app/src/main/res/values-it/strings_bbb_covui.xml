@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">Scansionalo in K con Operazioni > Ricevi > Ricevi regalo Kaspa, oppure invia il link: funziona anche senza K. Chi lo apre per primo riceve i Kaspa.</string>
     <string name="covuibb_no_gifts_yet">Ancora nessun regalo</string>
     <string name="covuibb_no_gifts_note">Fanne uno con Invia. Lo vedi qui, anche quando viene aperto o torna tuo.</string>
     <string name="covuibb_waiting_to_be_opened">Da aprire</string>

@@ -111,6 +111,17 @@ class PaymentNoticeOutbox @Inject constructor(
         else prefs.edit().putString(key, gson.toJson(list)).apply()
     }
 
+    /** Its payment was replaced by a raised fee ([SlowSends], iOS 47463893 `dropUnsentNotice`): the notice of the try that
+     *  never lands goes. */
+    fun drop(txId: String, owner: String) {
+        val key = keyFor(owner)
+        synchronized(listLock) {
+            val list = read(key)
+            if (list.none { it.txId.equals(txId, ignoreCase = true) }) return
+            write(key, list.filterNot { it.txId.equals(txId, ignoreCase = true) })
+        }
+    }
+
     /** Everything kept for [walletAddress]: it's going off this device (iOS bfe9f022). */
     fun removeAllData(walletAddress: String) {
         synchronized(listLock) { prefs.edit().remove(keyFor(walletAddress)).apply() }

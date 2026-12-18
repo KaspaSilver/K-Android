@@ -185,6 +185,8 @@ class ChessTournamentService @Inject constructor(
 
     /** A chess screen came on: keep the arena scanned while any is up. */
     fun acquire() = synchronized(lock) {
+        // online chess off: the arena isn't joined or polled (iOS 47463893 `ChessOnline`)
+        if (!com.kachat.app.util.ChessOnline.isOn) return@synchronized
         refCount += 1
         if (refCount != 1) return@synchronized
         startReducing()
@@ -357,6 +359,7 @@ class ChessTournamentService @Inject constructor(
     }
 
     fun release() = synchronized(lock) {
+        if (!com.kachat.app.util.ChessOnline.isOn) return@synchronized
         refCount = maxOf(0, refCount - 1)
         if (refCount != 0) return@synchronized
         reduceJob?.cancel()

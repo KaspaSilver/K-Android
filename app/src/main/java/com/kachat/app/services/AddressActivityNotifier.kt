@@ -342,6 +342,9 @@ class AddressActivityNotifier @Inject constructor(
         if (settingsRepository.spendingReceiveNotifications.first()) set += spending
         set += coldNotifyAddresses
         set -= walletAddress
+        // no chat push tells of a wallet-only account's Main Address; there the spending switch reads "When one of
+        // your addresses receives Kaspa", so it covers the Main Address too (iOS 5.6, audit 2026-12-17-2)
+        if (WalletOnly.isOn && settingsRepository.spendingReceiveNotifications.first()) set += walletAddress
         // an address whose own switch is off leaves it too (iOS b2d6775c `withoutMuted`)
         return withoutMuted(set, mutedForCurrentWallet())
     }
@@ -493,7 +496,10 @@ class AddressActivityNotifier @Inject constructor(
         // The spending chain has a switch of its own, and each cold account its own. Switched off
         // it is still ours - still watched, still counted for the self-send test - just quiet
         // (iOS ba352a2).
-        val spendingMuted = if (settingsRepository.spendingReceiveNotifications.first()) emptySet() else spending
+        // A wallet-only account's Main Address follows the spending switch ("When one of your addresses receives
+        // Kaspa"); still ours for the self-send test, just quiet (iOS 5.6 `notifiableAddressSet`, audit 2026-12-17-2).
+        val spendingMuted = if (settingsRepository.spendingReceiveNotifications.first()) emptySet()
+            else if (WalletOnly.isOn) spending + walletAddress else spending
         // and each address's own switch (iOS b2d6775c): quiet, still in the bell
         val notifiable = withoutMuted(watched - spendingMuted - coldMutedAddresses, mutedForCurrentWallet())
         // "Ours" for the self-send input test includes the chatting address too.
@@ -642,7 +648,7 @@ class AddressActivityNotifier @Inject constructor(
         // the floor stays below it. Older than ten minutes it's judged on what is named, as before
         // (iOS f5def5c8).
         val undecided = undecidedTransactions(
-            transactions, address, isChatting, floor, nowMs,
+            transactions, address, isChatting && !WalletOnly.isOn, floor, nowMs,
             isHandled = { isHandled(it, walletAddress) },
             isOwn = { named -> isOwnTransfer(named, address, ownAll, multisigWalletOf) },
         )
@@ -970,8 +976,9 @@ class AddressActivityNotifier @Inject constructor(
         prefs.edit().putString(addressFloorsKey(walletAddress), gson.toJson(floors)).apply()
     }
 
-    /** A transaction with no payload: plain KAS, not a KaChat chat payment, message or handshake. */
-    private fun isPlainTransfer(tx: TransactionResponse): Boolean = tx.payload.isNullOrEmpty()
+    /** A transaction with no payload: plain KAS, not a KaChat chat payment, message or handshake. A wallet-only
+     *  account has no chat to tell it: every payment is news (iOS 5.6). */
+    private fun isPlainTransfer(tx: TransactionResponse): Boolean = tx.payload.isNullOrEmpty() || WalletOnly.isOn
     private fun handledKey(walletAddress: String) = "handled_txids_$walletAddress"
 
     private fun loadBaselines(walletAddress: String): Map<String, Long> {
@@ -1253,8 +1260,12 @@ class AddressActivityNotifier @Inject constructor(
          * address, and the address's own switch. Drawn as the Notifies / Silent tag on Manage
          * Addresses' cards.
          */
-        fun ringsOnReceive(featureOn: Boolean, addressSwitchOn: Boolean, isChatting: Boolean, spendingOn: Boolean): Boolean =
-            featureOn && addressSwitchOn && (isChatting || spendingOn)
+        fun ringsOnReceive(
+            featureOn: Boolean, addressSwitchOn: Boolean, isChatting: Boolean, spendingOn: Boolean,
+            walletOnly: Boolean = WalletOnly.isOn,
+        ): Boolean =
+            // a wallet-only account's Main Address follows the spending switch (iOS 5.6 `ringsOnReceive`)
+            featureOn && addressSwitchOn && ((isChatting && !walletOnly) || spendingOn)
 
         /**
          * Whether a receive goes in the bell (iOS 46bde0ad `listsInBell`, owner 2026-12-01): the

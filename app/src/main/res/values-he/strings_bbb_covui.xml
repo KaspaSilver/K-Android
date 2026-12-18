@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">אפשר לסרוק ב-K דרך פעולות > קבלה > קבלת מתנת Kaspa, או לשלוח את הקישור: הוא עובד גם בלי K. הראשון שפותח מקבל את ה-Kaspa.</string>
     <string name="covuibb_no_gifts_yet">אין עדיין מתנות</string>
     <string name="covuibb_no_gifts_note">אפשר לתת מתנה דרך שלח. היא מופיעה כאן גם אחרי שנפתחה או חזרה אליך.</string>
     <string name="covuibb_waiting_to_be_opened">ממתינות לפתיחה</string>

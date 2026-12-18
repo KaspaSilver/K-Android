@@ -385,6 +385,8 @@ class ChatPaymentSender @Inject constructor(
                     extraFeeSompi = request.extraFeeSompi,
                     // The Review's fee, held to from every From (iOS sendPaymentInternal).
                     expectedFeeSompi = request.expectedFeeSompi,
+                    // watched until it's in a block; the chatting address tells the chat (iOS 47463893 `SlowSends.watch`)
+                    slowSend = SlowSendWatch(owner = owner, chat = SlowSendChat(contact = request.contactId, memo = request.memo, tells = true)),
                 )
             } else {
                 // [WalletService.sendKaspa]'s chat-payment call, with the Review's fee held to.
@@ -402,11 +404,21 @@ class ChatPaymentSender @Inject constructor(
                     confirmedOnly = true,
                     greedyAmongManual = true,
                     expectedFeeSompi = request.expectedFeeSompi,
+                    // watched until it's in a block, a tip with its post (iOS 47463893 `SlowSends.watch`)
+                    slowSend = SlowSendWatch(
+                        owner = owner,
+                        chat = SlowSendChat(
+                            contact = request.contactId, memo = request.memo,
+                            tipPostId = request.tip?.postId?.takeIf { request.tipPayload != null },
+                        ),
+                    ),
                 ).getOrThrow().also { walletService.refreshBalance() }
             }
             // A KaPost tip: the chat's card says "Sent tip" and opens the post (iOS 2026-11-22
             // sendPayment -> KaPostTipLedger.record).
-            if (fromChattingAddress && request.tip != null && tipPayload != null) {
+            // From a spending address too (iOS c0c4ee64): either way the tip's row goes to Your Address once it has gone
+            // ([com.kachat.app.repository.ChatRepository.finalizeProvisionalMessage]), never the chat with the poster.
+            if (request.tip != null && (tipPayload != null || !fromChattingAddress)) {
                 KaPostTipLedger.record(context, txId, request.tip.postId)
             }
             if (!fromChattingAddress) sendSpendingPaymentNotice(request.contactId, txId, request.amountSompi, request.memo, owner)
@@ -497,6 +509,35 @@ class ChatPaymentSender @Inject constructor(
             clearNoInputRetryState(pendingId)
             return Outcome.Failed(e.message)
         }
+    }
+
+    /**
+     * The message about a chat's payment goes with the try that counts ([SlowSends], iOS 47463893 `movePaymentRow`): its
+     * id, its amount where the raised fee came out of it ([was] to [sompi]), and the notice the other person gets. Nothing
+     * of the other try stays, here, in the kept notices or in the store.
+     */
+    suspend fun movePaymentRow(owner: String, old: String, new: String, chat: SlowSendChat, was: Long, sompi: Long) {
+        if (old.equals(new, ignoreCase = true)) return
+        chat.tipPostId?.let { KaPostTipLedger.record(context, new, it) }
+        try {
+            val row = chatRepository.getMessage(old, walletAddress = owner)
+                ?: chatRepository.getMessage(old.lowercase(), walletAddress = owner)
+            if (row != null) {
+                val body = row.plaintextBody?.let { text ->
+                    if (was != sompi) text.replaceFirst(KaspaUnit.plain(was), KaspaUnit.plain(sompi)) else text
+                }
+                chatRepository.finalizeProvisionalMessage(
+                    row.id,
+                    row.copy(id = new.lowercase(), plaintextBody = body, amountSompi = if (was != sompi) sompi else row.amountSompi, deliveryStatus = "sent"),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't move the payment row ${old.take(12)} to ${new.take(12)}: ${e.message}")
+        }
+        paymentNoticeOutbox.drop(old, owner)
+        if (chat.tells) sendSpendingPaymentNotice(chat.contact, new.lowercase(), sompi, chat.memo, owner)
     }
 
     /** The payment bubble [pendingId] of a send whose outcome is unknown takes [txId] and

@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -647,6 +648,19 @@ fun PaymentDetailSheet(
                         )
                     }
 
+                    // out, and not in a block yet (iOS 47463893 `SlowSends.peek`, owner 2026-12-17)
+                    val slow = remember(message.id) { com.kachat.app.services.SlowSends.shared?.peek(message.id) }
+                    if (slow != null && System.currentTimeMillis() - slow.startedAtMs > 10_000L) {
+                        ActionSheetRow(
+                            icon = Icons.Default.HourglassEmpty,
+                            title = stringResource(R.string.slow_send_raise_the_fee),
+                            subtitle = stringResource(R.string.slow_send_row_subtitle),
+                        ) {
+                            onDismiss()
+                            // the host waits for this sheet to go first
+                            SlowSendRoute.open(slow.id)
+                        }
+                    }
                     if (isOnChain) {
                         ActionSheetRow(
                             icon = Icons.Default.Public,

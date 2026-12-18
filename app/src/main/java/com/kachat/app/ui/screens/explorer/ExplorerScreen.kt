@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Hive
 import androidx.compose.material.icons.filled.History
@@ -248,7 +249,8 @@ fun ExplorerScreen(viewModel: ExplorerViewModel = hiltViewModel()) {
     // a dialog or the shade over K (paused, still started) stopped and resubscribed it each time (iOS 1c54aa68, audit
     // 2026-12-10-2 L10).
     var onScreen by remember { mutableStateOf(false) }
-    OnScreenPresence(appear = { onScreen = true }, disappear = { onScreen = false })
+    // the Market Cap chart's first period fetched ahead while the Explorer shows (iOS 47463893 `warmMarketCap`)
+    OnScreenPresence(appear = { onScreen = true; viewModel.api.warmMarketCap() }, disappear = { onScreen = false })
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycle) {
@@ -495,6 +497,7 @@ private fun ExplorerHome(viewModel: ExplorerViewModel, running: Boolean, open: (
                             stats = shownStats,
                             lastDayFee = lastDayFee,
                             onOpen = { openRoute(ExplorerRoute.Chart(it)) },
+                            onTopAddresses = { openRoute(ExplorerRoute.TopAddresses) },
                         )
                         Column(Modifier.padding(horizontal = 16.dp)) {
                             SupplyCard(shownStats)
@@ -716,7 +719,7 @@ private fun Suggestions(
                 ) {
                     ExplorerOwnAvatar(ownAddress, ownName, 34.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.chatting_address), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(com.kachat.app.services.accountString(R.string.chatting_address), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         ExplorerMonoText(ownAddress, middle = true)
                     }
                     ExplorerChevron()
@@ -842,7 +845,7 @@ internal fun kActivityFallback(period: ExplorerKPeriod, now: Long = System.curre
     else ExplorerKActivity(period = period, counts = emptyMap(), unavailable = true)
 
 @Composable
-private fun StatsGrid(stats: ExplorerNetworkStats, lastDayFee: Long?, onOpen: (ExplorerChartMetric) -> Unit) {
+private fun StatsGrid(stats: ExplorerNetworkStats, lastDayFee: Long?, onOpen: (ExplorerChartMetric) -> Unit, onTopAddresses: () -> Unit) {
     val context = LocalContext.current
     // What the Network Fee tile's number is: Kaspalytics' last full day, else the demo in debug
     // builds and "–" in release (iOS 01f71184 `feeTileValue`: a wallet doesn't show made-up numbers).
@@ -881,11 +884,13 @@ private fun StatsGrid(stats: ExplorerNetworkStats, lastDayFee: Long?, onOpen: (E
                     feeValue, feeDetail, it, showsChevron = true,
                 ) { onOpen(ExplorerChartMetric.NETWORK_FEES) }
             },
+            // Market Cap in the KAS Price tile's place: the price's chart is Wallet's (iOS 47463893, owner 2026-12-14)
             {
                 ExplorerStatTile(
-                    null, stringResource(R.string.kp_kas_price_bb9bb), String.format(Locale.US, "$%.4f", stats.priceUSD),
+                    Icons.Filled.BarChart, stringResource(R.string.kp_market_cap_d5533),
+                    ExplorerFormat.compactUSD(stats.circulatingSupply / 100_000_000.0 * stats.priceUSD),
                     usDollars, it, showsChevron = true,
-                ) { onOpen(ExplorerChartMetric.PRICE) }
+                ) { onOpen(ExplorerChartMetric.MARKET_CAP) }
             },
         )
         TileRow(
@@ -896,12 +901,12 @@ private fun StatsGrid(stats: ExplorerNetworkStats, lastDayFee: Long?, onOpen: (E
                     it, showsChevron = true,
                 ) { onOpen(ExplorerChartMetric.BLOCK_REWARD) }
             },
+            // and the richest addresses where Market Cap was (iOS 47463893, owner 2026-12-14)
             {
                 ExplorerStatTile(
-                    Icons.Filled.BarChart, stringResource(R.string.kp_market_cap_d5533),
-                    ExplorerFormat.compactUSD(stats.circulatingSupply / 100_000_000.0 * stats.priceUSD),
-                    usDollars, it, showsChevron = true,
-                ) { onOpen(ExplorerChartMetric.MARKET_CAP) }
+                    Icons.Filled.FormatListNumbered, stringResource(R.string.ex56_top_addresses), "1,000",
+                    stringResource(R.string.ex56_holding_the_most_kaspa), it, showsChevron = true,
+                ) { onTopAddresses() }
             },
         )
     }

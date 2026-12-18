@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">آن عکس صفحه را پاک کنید</string>
+    <string name="integ_c_screenshot_online">عکس صفحه‌ای که از ۱۲ یا ۲۴ کلمه شما گرفته شود ممکن است به اینترنت برسد. آن را از عکس‌هایتان پاک کنید و کلمات را به جای آن روی کاغذ بنویسید.</string>
+    <string name="integ_c_hidden_recording">هنگام ضبط یا هم‌رسانی صفحه پنهان است</string>
+    <string name="integ_delete_has_vaults">این حساب خزانه دارد. Kaspa درون آن‌ها اینجا حساب نشده است: برای دیدنش وارد شوید.</string>
+    <string name="integ_delete_not_counted">اینجا حساب نشده: %s در Covenants.</string>
+    <string name="integ_send_not_from_chatting">باید آن را از آدرسی غیر از آدرس گفتگو بفرستید.</string>
+</resources>

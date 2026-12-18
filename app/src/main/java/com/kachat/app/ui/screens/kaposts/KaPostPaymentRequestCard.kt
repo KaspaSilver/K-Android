@@ -79,7 +79,8 @@ fun KaPostPaymentRequestCard(request: PaymentRequest, modifier: Modifier = Modif
     // Read so the card redraws when the live price lands.
     val livePrice by priceViewModel.currentPriceUsd.collectAsState()
     val fiatText = remember(request.amountSompi, currency, livePrice) {
-        livePrice?.takeIf { it > 0 }?.let { price ->
+        // Any Amount has no figure to price (iOS c0c4ee64)
+        livePrice?.takeIf { it > 0 && !request.isAnyAmount }?.let { price ->
             "≈ " + com.kachat.app.util.formatFiatAmount(request.amountSompi / 100_000_000.0 * price, currency)
         }
     }
@@ -134,7 +135,7 @@ fun KaPostPaymentRequestCard(request: PaymentRequest, modifier: Modifier = Modif
                     )
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            "${request.amountText} ${KaspaUnit.symbol}",
+                            request.amountLabel(stringResource(R.string.w56_any_amount)),
                             color = colors.textPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,

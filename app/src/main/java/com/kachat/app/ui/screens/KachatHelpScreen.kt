@@ -258,10 +258,10 @@ private fun KachatPricingPage(service: KachatNamesService?) {
             ) {
                 Text(lengthTitles[tier], color = colors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Box(Modifier.width(92.dp), contentAlignment = Alignment.CenterEnd) {
-                    KachatFitText(KaspaUnit.amount(registerPrices[tier]), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, minScale = 0.7f, textAlign = TextAlign.End)
+                    KachatFitText(KaspaUnit.groupedAmount(registerPrices[tier]), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, minScale = 0.7f, textAlign = TextAlign.End)
                 }
                 Box(Modifier.width(92.dp), contentAlignment = Alignment.CenterEnd) {
-                    KachatFitText(KaspaUnit.amount(renewPrices[tier]), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Normal, minScale = 0.7f, textAlign = TextAlign.End)
+                    KachatFitText(KaspaUnit.groupedAmount(renewPrices[tier]), color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Normal, minScale = 0.7f, textAlign = TextAlign.End)
                 }
             }
         }
@@ -275,7 +275,7 @@ private fun KachatPricingPage(service: KachatNamesService?) {
     }
 
     KachatHelpStep(Icons.Outlined.Eco, tr(R.string.kcn_kp_where_the_price_goes), tr(R.string.kcn_kp_price_goes_to_miners))
-    KachatHelpStep(Icons.Outlined.Lock, tr(R.string.kcn_kp_locked_not_spent), tr(R.string.kcn_kp_locked_with_your_name, KaspaUnit.amount(lockedSompi)))
+    KachatHelpStep(Icons.Outlined.Lock, tr(R.string.kcn_kp_locked_not_spent), tr(R.string.kcn_kp_locked_with_your_name, KaspaUnit.groupedAmount(lockedSompi)))
     KachatHelpStep(Icons.Outlined.CalendarMonth, tr(R.string.kcn_kp_paying_ahead), tr(R.string.kcn_kp_pay_up_to_at_a_time, periods(maxPeriods)))
     KachatHelpStep(Icons.Outlined.ShoppingCart, tr(R.string.kcn_kp_buying_and_selling), tr(R.string.kcn_kp_no_marketplace_fee))
     KachatHelpStep(Icons.Outlined.Lan, stringResource(R.string.kl_network_fee), tr(R.string.kcn_kp_kachat_network_fee_note))

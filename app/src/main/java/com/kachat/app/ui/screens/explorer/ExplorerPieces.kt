@@ -45,6 +45,9 @@ import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.ArrowOutward
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -199,6 +202,12 @@ internal fun ExplorerTxKind.icon(): ImageVector = when (this) {
     ExplorerTxKind.WAITING_ADDED, ExplorerTxKind.WAITING_HELD -> Icons.Filled.HourglassEmpty
     ExplorerTxKind.WAITING_SENT -> Icons.Filled.HourglassBottom
     ExplorerTxKind.WAITING_CANCELLED -> Icons.Filled.Close
+    // iOS 47463893: arrow.up.forward.circle, arrow.uturn.backward, checkmark.circle, person.2.fill, arrow.uturn.backward
+    ExplorerTxKind.WAITING_ESCAPED -> Icons.Filled.ArrowOutward
+    ExplorerTxKind.WAITING_BACK -> Icons.AutoMirrored.Filled.Undo
+    ExplorerTxKind.INHERITANCE_CHECKED_IN -> Icons.Outlined.CheckCircle
+    ExplorerTxKind.INHERITANCE_CLAIMED -> Icons.Filled.People
+    ExplorerTxKind.INHERITANCE_ENDED -> Icons.AutoMirrored.Filled.Undo
     // iOS 7e0a520b: plus, envelope.fill, arrow.uturn.backward
     ExplorerTxKind.INVITE_ADDED -> Icons.Filled.Add
     ExplorerTxKind.INVITE_MADE, ExplorerTxKind.INVITE_OPENED -> Icons.Filled.Email

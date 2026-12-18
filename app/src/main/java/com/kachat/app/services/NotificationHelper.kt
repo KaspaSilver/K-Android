@@ -689,11 +689,13 @@ class NotificationHelper @Inject constructor(
      * Kaspa Hub > Covenants (iOS 7d3fc478, audit 2026-12-07-3 L19). Shown signed out too: the send still leaves only once K is open. [id] names it for
      * [cancelMoneyRules]; [accountName] with more than one account on the phone.
      */
-    suspend fun showMoneyRules(id: String, title: String, text: String, accountName: String? = null) {
+    suspend fun showMoneyRules(id: String, title: String, text: String, accountName: String? = null, opensInheritance: Boolean = false) {
         if (!settings.notificationsEnabled.first()) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_OPEN_MONEY_RULES, true)
+            // an Inheritance Vault about to end, or one that can be claimed (iOS 0c5a227d thread `inheritance`,
+            // `InheritanceRoute.open()`): Inheritance Vaults themselves; the rest Wallet > Covenants
+            putExtra(if (opensInheritance) EXTRA_OPEN_INHERITANCE else EXTRA_OPEN_MONEY_RULES, true)
         }
         val notificationId = id.hashCode()
         val pendingIntent = PendingIntent.getActivity(
@@ -983,6 +985,7 @@ class NotificationHelper @Inject constructor(
         const val EXTRA_OPEN_KACHAT = "open_kachat"
         /** On a covenant's notification ([showMoneyRules]): Kaspa Hub > Covenants opens (iOS 52d9b709; Wallet's before). */
         const val EXTRA_OPEN_MONEY_RULES = "open_money_rules"
+        const val EXTRA_OPEN_INHERITANCE = "open_inheritance"
 
         /** On K's own gift notifications ([showGiftOpened], [showGiftRequest]): the push's `type` and `thread_id`, the
          *  same keys a push the system drew carries, so one tap route serves both (iOS b4ca4a7b). */

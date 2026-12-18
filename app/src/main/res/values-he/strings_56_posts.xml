@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">פעולות פוסטים</string>
+    <string name="posts56_already_gone_out_cancel">הפוסט הזה כבר נשלח, ולכן אי אפשר לבטל אותו.</string>
+    <string name="posts56_err_earlier_payment_waiting">תשלום קודם מהכתובת הזו עדיין ממתין לרשת, ולכן היא עוד לא יכולה לשלם שוב. אפשר לנסות שוב מאוחר יותר או לשלם מכתובת אחרת.</string>
+    <string name="names56_price_low_to_high">מחיר: מהנמוך לגבוה</string>
+    <string name="names56_price_high_to_low">מחיר: מהגבוה לנמוך</string>
+    <string name="names56_changes_the_order">משנה את הסדר</string>
+    <string name="names56_buy_name_expired">תוקף השם הזה פג, ולכן אי אפשר לקנות אותו.</string>
+    <string name="ex56_kind_waiting_back">החזרה לכספת</string>
+    <string name="ex56_history_timed_vault">כספת מתוזמנת</string>
+</resources>

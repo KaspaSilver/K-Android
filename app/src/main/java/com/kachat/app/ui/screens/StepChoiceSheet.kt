@@ -40,10 +40,12 @@ fun StepChoiceSheet(
     title: String,
     question: String,
     onCancel: () -> Unit,
+    /** A choice after another choice (Receive > Kaspa's address, iOS 1b1327c7): Back to the one before. */
+    onBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(LocalAppColors.current.background)) {
-        SendStepHeader(title)
+        SendStepHeader(title, onBack = onBack)
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier

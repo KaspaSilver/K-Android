@@ -799,6 +799,11 @@ class GroupRepository @Inject constructor(
         try {
             rotateEpoch(groupId, "add", report) { roster ->
                 if (roster.none { it.address == contact.id }) {
+                    // Creation's cap holds for adds too (iOS 47463893, audit 2026-12-17-2): a member's
+                    // phone refuses a roster past its own limit.
+                    if (roster.count { !it.isAdmin } >= MAX_GROUP_MEMBERS) {
+                        throw IllegalStateException(context.getString(com.kachat.app.R.string.a56chats_group_member_cap))
+                    }
                     roster.add(GroupMember(address = contact.id, xOnlyPubKeyHex = memberXOnlyPub.toHexString(), isAdmin = false, displayName = contact.alias))
                 }
             }
@@ -1028,6 +1033,7 @@ class GroupRepository @Inject constructor(
         val entity = database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
         if (!entity.isAdmin) throw IllegalStateException("Only the group admin can change the group photo.")
         val privateKey = walletManager.getPrivateKeyBytes()
+        if (!groupPhotoIsStorable(photoHex)) throw IllegalStateException("Photo too large.")
         database.groupDao().upsertGroup(entity.copy(photoHex = photoHex.ifEmpty { null }))
         insertGroupSystemMessage(groupId, walletAddress,
             if (photoHex.isEmpty()) "You removed the group photo" else "You changed the group photo")
@@ -2690,6 +2696,12 @@ class GroupRepository @Inject constructor(
                 val changed = entity.photoHex != newHex
                 // The same photo at the same time again is a no-op: no rewrite (iOS 1c54aa68, audit 2026-12-10-3 R1).
                 if (!changed && blockTime != null && blockTime > 0 && blockTime == appliedAt) return
+                // Over 300 KB, a photo isn't stored (iOS 47463893, audit 2026-12-17-2): on-chain group
+                // photos are far smaller, and a row that big strains every read of the group.
+                if (changed && !groupPhotoIsStorable(newHex)) {
+                    Log.w("GroupRepository", "Group photo of ${(newHex?.length ?: 0) / 2} bytes not stored: over the 300 KB cap")
+                    return
+                }
                 if (changed) database.groupDao().upsertGroup(entity.copy(photoHex = newHex))
                 if (blockTime != null && blockTime > 0) photoAppliedAtPrefs.edit().putLong(appliedAtKey, blockTime).apply()
                 // iMessage-style line for members (the admin emits its own in setGroupPhoto).
@@ -3379,6 +3391,8 @@ class GroupRepository @Inject constructor(
         judgePushes: Boolean = false,
     ): LiveGroupPoll {
         if (walletManager.isLoggedOut) return LiveGroupPoll.Failed
+        // a wallet-only account has no groups (iOS 8004db51: GroupChatService is given no wallet)
+        if (com.kachat.app.services.WalletOnly.isOn) return LiveGroupPoll.Failed
         val api = networkService.indexerApi.value ?: return LiveGroupPoll.Failed
         val walletAddress = walletManager.getActiveAccount()?.address ?: return LiveGroupPoll.Failed
         val since = if (cursor > LIVE_POLL_REWIND_MS) cursor - LIVE_POLL_REWIND_MS else 0L
@@ -3399,15 +3413,31 @@ class GroupRepository @Inject constructor(
             // have to be in before the messages that follow them, or those are rejected for "no
             // root" and a new member's lane isn't read at all. Control rows are read from the same
             // `since` every pass and dedupe on ingest, so they never move the cursor.
+            // Paged as the messages are (iOS 47463893, audit 2026-12-17-2): a full page means more may
+            // be waiting past it. Still full after the last page, the pass doesn't count as complete,
+            // so the sweep's catch-up reads the rest.
+            var controlIncomplete = false
             if (includeControl) {
                 val senders = groups.map { it.adminAddress }.filter { it.isNotEmpty() }.distinct()
                 if (senders.isNotEmpty()) {
-                    val response = api.getGroupControlSince(
-                        GroupControlSinceBody(senders, walletAddress, since, LIVE_POLL_PAGE)
-                    )
-                    for (msg in response.controls.orEmpty()) {
-                        val payloadString = reconstructPayloadString("kchat:1:gctl:", msg.messagePayload) ?: continue
-                        ingestRow("gctl", msg.txId) { handleIncomingControlMessage(payloadString, msg.sender, msg.blockTime, msg.txId, owner = walletAddress) }
+                    var controlPage = since
+                    for (pageIndex in 0 until 10) {
+                        val response = api.getGroupControlSince(
+                            GroupControlSinceBody(senders, walletAddress, controlPage, LIVE_POLL_PAGE)
+                        )
+                        if (!signedInAs(walletAddress)) return LiveGroupPoll.Failed
+                        val controls = response.controls.orEmpty()
+                        for (msg in controls) {
+                            val payloadString = reconstructPayloadString("kchat:1:gctl:", msg.messagePayload) ?: continue
+                            ingestRow("gctl", msg.txId) { handleIncomingControlMessage(payloadString, msg.sender, msg.blockTime, msg.txId, owner = walletAddress) }
+                        }
+                        if (controls.size < LIVE_POLL_PAGE) break
+                        val latest = response.latestBlockTime ?: controls.maxOfOrNull { it.blockTime } ?: controlPage
+                        if (latest <= controlPage || pageIndex >= 9) {
+                            controlIncomplete = true
+                            break
+                        }
+                        controlPage = latest
                     }
                 }
                 if (!signedInAs(walletAddress)) return LiveGroupPoll.Failed
@@ -3438,6 +3468,8 @@ class GroupRepository @Inject constructor(
                     val response = api.getGroupMessagesSince(
                         GroupMessagesSinceBody(chunk, page, LIVE_POLL_PAGE)
                     )
+                    // The account may have changed during the read (iOS 47463893, audit 2026-12-17-2).
+                    if (!signedInAs(walletAddress)) return LiveGroupPoll.Failed
                     val rows = response.messages.orEmpty()
                     // one write for the page (iOS 1c54aa68 `performBatch`, audit 2026-12-10 M7)
                     val groupPage = newGroupPage()
@@ -3467,7 +3499,7 @@ class GroupRepository @Inject constructor(
             val newest = liveCursorHeldForRejections(liveCursorAfterChunks(cursor, chunkReached), rejected, nowMs)
             if (rejected != null) Log.i("GroupRepository", "Live pass held its cursor for rows it couldn't read yet")
             if (onlyGroupId == null) allGroupsCursors[walletAddress] = newest
-            LiveGroupPoll.Answered(newest, complete = rejected == null)
+            LiveGroupPoll.Answered(newest, complete = rejected == null && !controlIncomplete)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: retrofit2.HttpException) {
@@ -3485,6 +3517,8 @@ class GroupRepository @Inject constructor(
         // and invite answers below, each a transaction (iOS has no current wallet then, and its
         // catch-up guards on that; getActiveAccount survives logout here).
         if (walletManager.isLoggedOut) return null
+        // a wallet-only account has no groups (iOS 8004db51: GroupChatService is given no wallet)
+        if (com.kachat.app.services.WalletOnly.isOn) return null
         val api = networkService.indexerApi.value ?: return null
         // On a cold foreground before the user has logged in/imported a wallet there's no active
         // account yet, and getAddress() would throw IllegalStateException. Bail out the same way
@@ -4397,7 +4431,7 @@ class GroupRepository @Inject constructor(
                     existingEntity?.lastReadAt ?: 0L,
                     g.messages.orEmpty().maxOfOrNull { it.blockTime } ?: 0L
                 ).takeIf { it > 0L } ?: System.currentTimeMillis(),
-                photoHex = g.photo ?: existingEntity?.photoHex
+                photoHex = g.photo?.takeIf { groupPhotoIsStorable(it) } ?: existingEntity?.photoHex
             )
             database.groupDao().upsertGroup(entity)
 
@@ -4545,6 +4579,15 @@ private const val LIVE_POLL_REWIND_MS = 10_000L
 
 /** Rows per `since` page; a full page is followed straight away. */
 private const val LIVE_POLL_PAGE = 200
+
+/** The most members besides the admin, as at creation (iOS `GroupChatService.maxGroupMembers`). */
+internal const val MAX_GROUP_MEMBERS = 50
+
+/** 300 KB of photo as hex (iOS `maxStoredGroupPhotoHexChars`). */
+internal const val MAX_STORED_GROUP_PHOTO_HEX_CHARS = 600_000
+
+/** Whether a group photo (hex) may be kept: none at all, or at most 300 KB (iOS 47463893, audit 2026-12-17-2). */
+internal fun groupPhotoIsStorable(hex: String?): Boolean = hex == null || hex.length <= MAX_STORED_GROUP_PHOTO_HEX_CHARS
 
 /** A group push's one-group read looks back this far: the message was mined just before the
  *  push, and the read rewinds [LIVE_POLL_REWIND_MS] more (audit 2026-11-25 N10). */

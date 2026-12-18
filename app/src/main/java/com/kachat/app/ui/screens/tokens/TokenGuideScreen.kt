@@ -83,7 +83,7 @@ fun TokenGuideScreen(onBack: () -> Unit) {
                 }
             }
             TokenGuideCard(Icons.Outlined.MonetizationOn, tr(R.string.kp_kusdt_guide_what_it_is), tr(R.string.kp_kusdt_what_it_is_detail))
-            TokenGuideCard(Icons.Outlined.AccountBalanceWallet, tr(R.string.kp_kusdt_guide_where_it_lives), tr(R.string.kp_kusdt_guide_where_it_lives_detail))
+            TokenGuideCard(Icons.Outlined.AccountBalanceWallet, tr(R.string.kp_kusdt_guide_where_it_lives), tr(com.kachat.app.services.WalletOnly.word(R.string.kp_kusdt_guide_where_it_lives_detail)))
             TokenGuideCard(Icons.Outlined.Hexagon, tr(R.string.kp_kusdt_guide_kas_in_every_coin), tr(R.string.kp_kusdt_coin_holds_kas))
             TokenGuideCard(Icons.Outlined.ArrowCircleUp, tr(R.string.kp_kusdt_guide_sending), tr(R.string.kp_kusdt_guide_sending_detail))
             TokenGuideCard(Icons.AutoMirrored.Outlined.CallMerge, tr(R.string.kp_combine_coins_53994), tr(R.string.kp_kusdt_guide_combine_detail))

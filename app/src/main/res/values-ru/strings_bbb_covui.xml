@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">Отсканируйте его в K: Операции > Получить > Получить подарок Kaspa. Или отправьте ссылку: она работает и без K. Kaspa получит тот, кто откроет первым.</string>
     <string name="covuibb_no_gifts_yet">Подарков пока нет</string>
     <string name="covuibb_no_gifts_note">Подарите через Отправить. Подарок останется здесь и после того, как его откроют или он вернётся.</string>
     <string name="covuibb_waiting_to_be_opened">Ждут открытия</string>

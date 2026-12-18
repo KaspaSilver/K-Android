@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">একটি গ্রুপে 50 জনের বেশি সদস্য থাকতে পারে না।</string>
+    <string name="a56chats_vault_withdrawal_started">ভল্ট থেকে উত্তোলন শুরু হয়েছে</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa আপনার ভল্ট থেকে বের হচ্ছে। আপনি নন? Wallet &gt; Covenants-এ রিকভারি ফ্রেজ দিয়ে বাতিল করুন।</string>
+    <string name="a56chats_payment_from">%1$s থেকে</string>
+    <string name="a56chats_payment_to">%1$s-এ</string>
+    <string name="a56chats_chat_actions">চ্যাট অ্যাকশন</string>
+    <string name="a56chats_contact_actions">পরিচিতি অ্যাকশন</string>
+    <string name="a56chats_gift_scan_or_send">K-তে লেনদেন &gt; গ্রহণ করুন &gt; Kaspa উপহার দিয়ে এটি স্ক্যান করুন, অথবা লিংক পাঠান: K ছাড়াও চলে। যে আগে খুলবে সে Kaspa পাবে।</string>
+</resources>

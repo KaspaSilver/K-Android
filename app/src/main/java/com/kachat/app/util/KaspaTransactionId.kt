@@ -29,6 +29,17 @@ object KaspaTransactionId {
     private val TRANSACTION_ID_KEY = "TransactionID".toByteArray(Charsets.US_ASCII)
 
     fun compute(tx: RawTransaction): String {
+        val bytes = preimage(tx)
+        val digest = Blake2bDigest(TRANSACTION_ID_KEY, 32, null, null)
+        digest.update(bytes, 0, bytes.size)
+        val id = ByteArray(32)
+        digest.doFinal(id, 0)
+        return id.joinToString("") { "%02x".format(it) }
+    }
+
+    /** What a transaction's id is the hash of, its payload last: a vault's hold reads who it's for out of it (iOS 0c5a227d
+     *  `transactionIdPreimage`, `WaitingPeriod.proof`). */
+    fun preimage(tx: RawTransaction): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(le(tx.version.toShort()))
         out.write(le(tx.inputs.size.toLong()))
@@ -53,13 +64,7 @@ object KaspaTransactionId {
         out.write(subnetworkBytes(tx.subnetworkId))
         out.write(le(tx.gas))
         out.write(varBytes(tx.payload?.hexToBytes() ?: ByteArray(0)))
-
-        val digest = Blake2bDigest(TRANSACTION_ID_KEY, 32, null, null)
-        val bytes = out.toByteArray()
-        digest.update(bytes, 0, bytes.size)
-        val id = ByteArray(32)
-        digest.doFinal(id, 0)
-        return id.joinToString("") { "%02x".format(it) }
+        return out.toByteArray()
     }
 
     private fun le(value: Short): ByteArray =

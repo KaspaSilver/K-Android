@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">グループのメンバーは50人までです。</string>
+    <string name="a56chats_vault_withdrawal_started">金庫からの引き出しが始まりました</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspaが金庫から出ようとしています。心当たりがない場合は、Wallet &gt; Covenantsでリカバリーフレーズを使って取り消してください。</string>
+    <string name="a56chats_payment_from">%1$s より</string>
+    <string name="a56chats_payment_to">%1$s へ</string>
+    <string name="a56chats_chat_actions">チャットの操作</string>
+    <string name="a56chats_contact_actions">連絡先の操作</string>
+    <string name="a56chats_gift_scan_or_send">Kの取引 &gt; 受け取る &gt; Kaspaギフトでスキャンするか、リンクを送ってください。Kがなくても使えます。最初に開けた人がKaspaを受け取ります。</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">Adresse de chat copiée %1$s</string>
+    <string name="w56_testnet_kaspa_received">Kaspa de testnet reçus.</string>
+    <string name="w56_receive_kaspa_sub">Votre adresse de discussion, ou une nouvelle adresse résistante au quantique.</string>
+    <string name="w56_where_kaspa_land">Où vos Kaspa doivent-ils arriver ?</string>
+    <string name="w56_chatting_same_every_time">L\'adresse depuis laquelle vous discutez. C\'est toujours la même.</string>
+    <string name="w56_fresh_quantum_resistant">Nouvelle adresse résistante au quantique</string>
+    <string name="w56_new_each_time">Une nouvelle adresse à chaque fois, pour Kaspa uniquement.</string>
+    <string name="w56_exact_amount">Montant exact</string>
+    <string name="w56_any_amount">Montant libre</string>
+    <string name="w56_whoever_pays_picks">Qui paie choisit le montant.</string>
+    <string name="w56_fresh_address">Nouvelle adresse</string>
+    <string name="w56_your_other_addresses">Vos autres adresses</string>
+    <string name="w56_pick_several_note">Choisissez chaque adresse d\'où le Kaspa peut partir. Envoyer depuis plusieurs à la fois montre sur la chaîne qu\'elles appartiennent à la même personne.</string>
+    <string name="w56_some_unchecked">Certaines adresses n\'ont pas pu être vérifiées, il peut donc en manquer une qui contient du Kaspa.</string>
+    <string name="w56_none_hold_kaspa">Aucune de vos adresses ne contient de Kaspa.</string>
+    <string name="w56_picked_count">%1$d choisies</string>
+    <string name="w56_more_than_picked_hold">C\'est plus que ce que contiennent les adresses choisies.</string>
+    <string name="w56_picked_not_enough_fee">Les adresses choisies ne contiennent pas assez pour ce montant et ses frais de réseau.</string>
+    <string name="w56_one_tx_carries">Une transaction peut porter %1$d pièces, et il en faut davantage ici. Envoyez un montant plus petit, puis le reste.</string>
+    <string name="w56_max_one_tx">Le maximum est ce qu\'une transaction peut porter : %1$d pièces. Envoyez à nouveau pour le reste.</string>
+    <string name="w56_other_moves_fresh">Les %1$s restants sur %2$s vont vers une nouvelle adresse à vous, protégée contre le quantique, car cet envoi met sa clé sur la chaîne.</string>
+    <string name="w56_idle_picked">Adresses choisies dont ce montant n\'a pas besoin : %1$d. Rien n\'en part.</string>
+    <string name="w56_n_addresses">%1$d adresses</string>
+    <string name="w56_hide_empty_used">Masquer les adresses utilisées vides</string>
+    <string name="w56_hide_empty_used_hint">Retire de cette liste chaque adresse utilisée qui ne contient rien.</string>
+    <string name="w56_address_visibility_hint">Choisissez les adresses affichées dans cette liste.</string>
+    <string name="w56_still_checking_used">Vérification des adresses utilisées en cours. Réessayez dans un instant.</string>
+    <string name="w56_no_empty_used">Aucune adresse utilisée vide à masquer.</string>
+    <string name="w56_addresses_hidden">Adresses masquées : %1$d.</string>
+    <string name="w56_some_still_checked">Certaines sont encore en cours de vérification.</string>
+    <string name="w56_portfolio_actions">Actions du portefeuille</string>
+</resources>

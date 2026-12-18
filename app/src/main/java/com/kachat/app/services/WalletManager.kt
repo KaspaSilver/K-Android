@@ -761,13 +761,20 @@ class WalletManager @Inject constructor(
     private fun computeActiveAddress(): String? = getActiveAccount()?.address
 
     private fun refreshActiveAddressFlow() {
-        _activeAddress.value = computeActiveAddress()
+        val address = computeActiveAddress()
+        // its kind first: the tabs are built from it (iOS 5.6 `currentWallet willSet`)
+        WalletOnly.activate(address)
+        _activeAddress.value = address
     }
 
     init {
         // the display-name rule (addressDisplayName) reaches the active address through the
         // companion, from code Hilt does not inject
         instance = this
+        // wallet-only accounts (iOS 5.6 `WalletOnly`): the signed-in one's kind, before any tab is built
+        WalletOnly.init(context)
+        WalletOnly.signedOut = sharedPrefs.getBoolean(PREF_LOGGED_OUT, false)
+        WalletOnly.activate(_activeAddress.value)
     }
 
     /**
@@ -899,6 +906,80 @@ class WalletManager @Inject constructor(
         setSpendingAddressesHidden(walletAddress, getHiddenSpendingIndices(walletAddress) + indices)
         val auto = autoHiddenIndices(walletAddress)
         if (!auto.containsAll(indices)) setAutoHiddenIndices(walletAddress, auto + indices)
+    }
+
+    // --- Address #1 hidden until it holds something (iOS 5.6 `hideFirstAddressOnce`, owner 2026-12-17) ----------------
+
+    private fun firstHiddenKey(owner: String) = "spending_first_hidden_v1_$owner"
+    private fun madeHereKey(owner: String) = "spending_made_here_$owner"
+    private fun discoverOwedKey(owner: String) = "spending_discover_owed_$owner"
+
+    /** Nothing about [owner]'s other addresses was ever saved on this phone (iOS 5.6 `hasNoSpendingState`): no first-slot
+     *  look and no saved list. */
+    fun hasNoSpendingState(owner: String): Boolean =
+        !sharedPrefs.contains(firstHiddenKey(owner)) && getManageAddressesSnapshot(owner) == null
+
+    /**
+     * A Discover owed to [owner] (iOS 5.6 `owesDiscover`): iOS owes one when K was deleted and put back with the keys
+     * still in the Keychain, or a network is opened for the first time. An Android uninstall takes the keys with it, so
+     * here it's owed after an import and on a network opened for the first time; owed until one gets through, so K
+     * closed or offline in the middle of it starts it again next time.
+     */
+    fun owesDiscover(owner: String): Boolean = sharedPrefs.getBoolean(discoverOwedKey(owner), false)
+
+    fun setOwesDiscover(owner: String, owed: Boolean) {
+        if (owed) sharedPrefs.edit().putBoolean(discoverOwedKey(owner), true).apply()
+        else sharedPrefs.edit().remove(discoverOwedKey(owner)).apply()
+    }
+
+    /**
+     * Address #1 stays off Manage Addresses until it holds something (iOS 5.6, owner 2026-12-17: the list starts with
+     * just the Chatting Address): the regular chain always covers its first slot, so every account listed one nobody
+     * had added. Once per account, as it's signed in. Hidden by K, not the person ([autoHiddenIndices]), so Kaspa landing
+     * on it brings it back by itself, and it's the first one Add Address or Receive gives out. Left alone once it's been
+     * used ([firstUsedOrFunded]), named, or picked for Tips From ([tipSourceIndex]).
+     */
+    fun hideFirstAddressOnce(owner: String, tipSourceIndex: Int?, firstUsedOrFunded: Boolean) {
+        if (sharedPrefs.getBoolean(firstHiddenKey(owner), false)) return
+        sharedPrefs.edit().putBoolean(firstHiddenKey(owner), true).apply()
+        if (0 in getHiddenSpendingIndices(owner) || getSpendingAddressLabels(owner)[0] != null || tipSourceIndex == 0 ||
+            firstUsedOrFunded
+        ) return
+        hideAutoHidden(owner, listOf(0))
+    }
+
+    /** An account made on this phone, from the build that starts with no Address #1 on (iOS 5.6 `noteMadeHere`): nobody
+     *  has ever seen that one, so it's the first given out. On an older or imported account it may have been shared, so
+     *  it never is (iOS audit 2026-12-17 T-C, M9). */
+    fun noteMadeHere(owner: String) {
+        sharedPrefs.edit().putBoolean(madeHereKey(owner), true).apply()
+    }
+
+    /** Slot [index] is Address #1 of an account made here, hidden by K and nothing landed on it since (iOS 5.6
+     *  `isUnseenFirst`). */
+    fun isUnseenFirst(index: Int, owner: String? = null): Boolean {
+        if (index != 0) return false
+        val account = owner ?: getActiveAccount()?.address ?: return false
+        return 0 in autoHiddenIndices(account) && sharedPrefs.getBoolean(madeHereKey(account), false)
+    }
+
+    /** [isFreshIndexTaken] for Add Address (iOS 5.6 `isTakenForAdding`), where Address #1 of a new account is free while
+     *  only Receive's warm-up has it set aside: nobody has seen it, and Receive takes another. */
+    fun isTakenForAdding(index: Int, owner: String? = null): Boolean {
+        val account = owner ?: getActiveAccount()?.address ?: return false
+        if (!isFreshIndexTaken(index, account)) return false
+        val heldElsewhere = synchronized(freshRegularHolds) {
+            freshRegularHolds.any { it.key.startsWith("$account|") && it.value == index }
+        }
+        return !isUnseenFirst(index, account) || getReceiveAddressIndex(account) != index ||
+            index in waitingReceiveIndices(account) || index in handedOutReceiveIndices(account) || heldElsewhere
+    }
+
+    /** Right before it's shown as added (iOS 5.6 `takeForAdding`): Receive's warm-up starts over without it. */
+    fun takeForAdding(index: Int, owner: String? = null) {
+        val account = owner ?: getActiveAccount()?.address ?: return
+        if (!isUnseenFirst(index, account) || getReceiveAddressIndex(account) != index) return
+        sharedPrefs.edit().remove("receive_index_$account").apply()
     }
 
     /** Slots a chain raise or Discover covered (iOS 7d3fc478, audit 2026-12-08-3 L12, 2026-12-08-4 L25, 2026-12-08-5
@@ -1493,6 +1574,8 @@ class WalletManager @Inject constructor(
         passphrase: String = "",
         onBeforeSave: (String) -> Unit = {},
         onSaveFailed: (String) -> Unit = {},
+        /** What the account is (iOS 5.6 `kind`): kept before it goes live, its tabs are built from it. */
+        kind: AccountKind = AccountKind.SOCIAL,
     ) {
         // A freshly created wallet is by definition a KaChat wallet: standard family, index 0.
         val address = deriveIdentityAddress(mnemonic, passphrase, WalletSourceFamily.KASPA_STANDARD, 0)
@@ -1523,6 +1606,10 @@ class WalletManager @Inject constructor(
         // new words: no gift or waiting period of theirs to look for (iOS bbb15042)
         com.kachat.app.services.covenants.CovenantStore.markNew(context, address)
         stampAccountAddedAt(address)
+        // nobody has seen its Address #1, which starts hidden (iOS 5.6 `noteMadeHere`, `hideFirstAddressOnce`)
+        noteMadeHere(address)
+        hideFirstAddressOnce(address, tipSourceIndex = null, firstUsedOrFunded = false)
+        WalletOnly.set(kind, address)
         setActiveAccount(address)
     }
 
@@ -1548,6 +1635,7 @@ class WalletManager @Inject constructor(
             if (value) clearIdentityKeyCache()
             sharedPrefs.edit().putBoolean(PREF_LOGGED_OUT, value).apply()
             _loggedOut.value = value
+            WalletOnly.signedOut = value
         }
 
     private val _loggedOut = MutableStateFlow(sharedPrefs.getBoolean(PREF_LOGGED_OUT, false))
@@ -1613,7 +1701,9 @@ class WalletManager @Inject constructor(
         name: String,
         passphrase: String = "",
         family: WalletSourceFamily = WalletSourceFamily.KASPA_STANDARD,
-        chattingAddressIndex: Int = 0
+        chattingAddressIndex: Int = 0,
+        /** What the account is from now on (iOS 5.6 `kind`); null: as it was. Importing the words again changes it. */
+        kind: AccountKind? = null,
     ) {
         MnemonicCode.INSTANCE.check(mnemonic)
         // Derive with the passphrase — a different (or empty) passphrase yields a different address
@@ -1652,6 +1742,9 @@ class WalletManager @Inject constructor(
         // Only if this address has never been seen here - re-importing a seed already on the
         // device is not the account arriving again.
         stampAccountAddedAt(address)
+        // its other addresses are looked for until a Discover gets through (iOS 5.6 `owesDiscover`)
+        setOwesDiscover(address, true)
+        if (kind != null) WalletOnly.set(kind, address)
         setActiveAccount(address)
     }
 
@@ -1700,6 +1793,8 @@ class WalletManager @Inject constructor(
         }
         removeAccountState(address)
         refreshActiveAddressFlow()
+        // only now: forgotten earlier, its tabs turned social under the delete (iOS 5.6, audit 2026-12-16 WO-7)
+        WalletOnly.forget(address)
     }
 
     /**
@@ -1732,6 +1827,10 @@ class WalletManager @Inject constructor(
             editor.remove("receive_handed_out_$variant")
             // K's own hides and the retired quantum Receive pointer (iOS 7d3fc478)
             editor.remove("spending_auto_hidden_$variant")
+            // Address #1's once-only look, made here, and an owed Discover (iOS 5.6)
+            editor.remove("spending_first_hidden_v1_$variant")
+            editor.remove("spending_made_here_$variant")
+            editor.remove("spending_discover_owed_$variant")
             editor.remove("receive_retired_quantum_$variant")
             // Receive > Kaspa's own pointer (iOS 4ae506da `quantumReceiveIndex`)
             editor.remove("receive_quantum_index_$variant")
@@ -2389,7 +2488,7 @@ class WalletManager @Inject constructor(
         if (target.isEmpty()) return null
         val account = getActiveAccount() ?: return null
         val wallet = account.address.lowercase()
-        if (target == wallet) return context.getString(com.kachat.app.R.string.chatting_address)
+        if (target == wallet) return context.getString(com.kachat.app.services.WalletOnly.word(com.kachat.app.R.string.chatting_address))
         val maxIndex = maxOf(0, legacyMaxSpendingIndex(account))
         val quantumMax = maxQuantumIndex(account)
         val key = "$wallet|$maxIndex|q$quantumMax"

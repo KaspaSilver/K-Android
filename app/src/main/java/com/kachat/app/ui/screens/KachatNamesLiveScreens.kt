@@ -376,15 +376,16 @@ fun Context.kachatErrorText(e: Throwable): String {
         // localized on iOS too (0312a3f)
         is KachatNamesActions.ActionError.OfferPastExpiry -> getString(R.string.kn_err_offer_past_expiry)
         // localized on iOS too (4f5d95e)
-        is KachatNamesActions.ActionError.PriceChanged -> getString(R.string.kn_err_price_changed, KaspaUnit.amount(e.price))
+        is KachatNamesActions.ActionError.PriceChanged -> getString(R.string.kn_err_price_changed, KaspaUnit.groupedAmount(e.price))
         // localized on iOS too (7e2b6cd, 218dc42)
-        is KachatNamesActions.ActionError.FeeChanged -> getString(R.string.kn_err_fee_changed, KaspaUnit.amount(e.fee))
+        is KachatNamesActions.ActionError.FeeChanged -> getString(R.string.kn_err_fee_changed, KaspaUnit.groupedAmount(e.fee))
         // localized on iOS too (dd836cb)
         is KachatNamesActions.ActionError.RegistrationNotOpen -> getString(R.string.kn_registration_not_open, KachatLive.day(e.opensMs))
         // localized on iOS too (71128c4)
         is KachatNamesActions.ActionError.ExpiredTooLongToRenew -> getString(R.string.kn_err_renew_expired_too_long)
         is KachatNamesActions.ActionError.OfferNameNotActive -> getString(R.string.kn_err_offer_name_not_active)
         is KachatNamesActions.ActionError.AcceptNameExpired -> getString(R.string.kn_err_accept_name_expired)
+        is KachatNamesActions.ActionError.BuyNameExpired -> getString(R.string.names56_buy_name_expired)
         is KachatNamesService.ServiceError.RegistryUpgrading -> getString(R.string.kn_registry_being_upgraded)
         // localized on iOS too (ef6b21e)
         is KachatNamesService.ServiceError.TestnetOnly -> getString(R.string.kachat_names_not_live_here)
@@ -423,7 +424,7 @@ fun Context.kachatErrorText(e: Throwable): String {
 private fun Context.kachatShownFailure(key: String): String? = when (key) {
     KachatNames.Failure.SHOWN_UPGRADING -> getString(R.string.kn_registry_being_upgraded)
     KachatNames.Failure.SHOWN_UPDATE_K -> getString(R.string.names46_update_k_usernames)
-    KachatNames.Failure.SHOWN_NOT_ENOUGH_KAS -> getString(R.string.kn_not_enough_to_combine)
+    KachatNames.Failure.SHOWN_NOT_ENOUGH_KAS -> getString(com.kachat.app.services.WalletOnly.word(R.string.kn_not_enough_to_combine))
     KachatNames.Failure.SHOWN_NAME_LENGTH -> getString(R.string.kn_invalid_length)
     KachatNames.Failure.SHOWN_NAME_CHARACTERS -> getString(R.string.kn_invalid_chars)
     KachatNames.Failure.SHOWN_NAME_HYPHEN -> getString(R.string.kn_invalid_hyphen)
@@ -450,7 +451,7 @@ fun Context.kachatPendingError(m: String): String {
         KachatNamesActions.COMMIT_SENT_AGAIN -> getString(R.string.kn_commit_sent_again)
         // combining many small coins first (iOS f1c16ec)
         KachatNamesActions.COMBINING_COINS -> getString(R.string.kn_combining_coins)
-        KachatNamesActions.NOT_ENOUGH_TO_COMBINE -> getString(R.string.kn_not_enough_to_combine)
+        KachatNamesActions.NOT_ENOUGH_TO_COMBINE -> getString(com.kachat.app.services.WalletOnly.word(R.string.kn_not_enough_to_combine))
         else -> when {
             // the builder's "<op>: insufficient funds: need ..." (audit LOW L12)
             m.contains("insufficient funds") -> getString(R.string.kn_err_not_enough_kas)
@@ -645,7 +646,8 @@ class KachatLiveViewModel @Inject constructor(
     suspend fun reload() {
         if (!isLive) return
         try {
-            listings = registry.listings()
+            // cheapest first everywhere (iOS 47463893, owner 2026-12-16)
+            listings = registry.listings().sortedWith(compareBy<NameInfo>({ it.price }, { it.display }))
             lapsed = registry.lapsed()
             grace = try {
                 registry.inGrace()
@@ -1257,7 +1259,7 @@ fun KachatLiveSearchResult(
                             Status.ACTIVE -> Text(
                                 when {
                                     vm.isMine(n.owner) -> stringResource(R.string.kn_yours)
-                                    n.isListed -> stringResource(R.string.kn_taken_for_sale, KaspaUnit.amount(n.price))
+                                    n.isListed -> stringResource(R.string.kn_taken_for_sale, KaspaUnit.groupedAmount(n.price))
                                     else -> stringResource(R.string.kn_taken)
                                 },
                                 color = colors.textSecondary, fontSize = 12.sp
@@ -1723,7 +1725,7 @@ fun KachatRegistrationCard(registration: PendingRegistration, vm: KachatLiveView
     // The receipt's line for a registration: how much stays locked with the name - the bond and
     // the gap value from the registry's params, not a hard-coded 2 KAS (iOS b3b62f5 `KachatLive.lockedNote`).
     val lockedNote: String? = manifest?.params?.let { p ->
-        stringResource(R.string.kn_locked_receipt_note, KaspaUnit.amount(p.bond + p.gapValue))
+        stringResource(R.string.kn_locked_receipt_note, KaspaUnit.groupedAmount(p.bond + p.gapValue))
     }
 
     // The finished registration (or cancelled commit) as the half sheet shows it (iOS 0870fcc).
@@ -1856,12 +1858,24 @@ fun KachatRegistrationCard(registration: PendingRegistration, vm: KachatLiveView
  */
 @Composable
 fun KachatLiveMarketPage(vm: KachatLiveViewModel?, onOpen: (NameInfo) -> Unit) {
+    // Cheapest first to start with, as the row it was opened from (iOS 47463893 `PriceOrder`, owner 2026-12-16).
+    var lowToHigh by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 4.dp)) {
         KachatLiveSectionHeader(stringResource(R.string.kn_for_sale), null)
+        if (vm != null && vm.listings.size > 1) {
+            com.kachat.app.ui.components.CycleCapsuleButton(
+                options = listOf(true, false),
+                selection = lowToHigh,
+                onSelect = { lowToHigh = it },
+                title = { low -> stringResource(if (low) R.string.names56_price_low_to_high else R.string.names56_price_high_to_low) },
+                hint = stringResource(R.string.names56_changes_the_order),
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
         if (vm == null || vm.listings.isEmpty()) {
             KachatLiveEmpty(if (vm?.loaded != false) stringResource(R.string.kn_no_listings) else null)
         } else {
-            KachatNameGrid(vm.listings) { n -> KachatListingTile(n, vm, onOpen = { onOpen(n) }) }
+            KachatNameGrid(if (lowToHigh) vm.listings else vm.listings.asReversed()) { n -> KachatListingTile(n, vm, onOpen = { onOpen(n) }) }
         }
     }
 }
@@ -1877,7 +1891,7 @@ fun KachatListingTile(n: NameInfo, vm: KachatLiveViewModel, onOpen: () -> Unit, 
     // 30 days on mainnet's yearly clock, the renewal window on testnet's 24-hour one (iOS ad184c3)
     val soonMs = manifest?.params?.expiresSoonMs ?: (30L * 86_400_000L)
     KachatNameTile(n.name, modifier = modifier, onClick = onOpen) {
-        KachatFitText(KaspaUnit.amount(n.price), color = colors.textPrimary)
+        KachatFitText(KaspaUnit.groupedAmount(n.price), color = colors.textPrimary)
         // what a buyer gets: the paid time left, flagged when it's short (iOS ad184c3)
         Text(
             stringResource(R.string.kn_expires_on, KachatLive.day(n.expiresAt)),
@@ -1946,7 +1960,7 @@ fun KachatGraceTile(n: NameInfo, vm: KachatLiveViewModel, onOpen: () -> Unit, mo
             KachatGraceTileCountdown(releaseAt, clock)
         }
         KachatLive.price(vm.registry, n.name)?.let { price ->
-            KachatFitText(KaspaUnit.amount(price), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Normal)
+            KachatFitText(KaspaUnit.groupedAmount(price), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Normal)
         }
     }
 }
@@ -2037,7 +2051,7 @@ fun KachatLapsedTile(
     KachatNameTile(n.name, modifier = modifier, onClick = onOpen) {
         // what claiming it costs: the price for its length (iOS c488d1d)
         KachatLive.price(vm.registry, n.name)?.let { price ->
-            KachatFitText(KaspaUnit.amount(price), color = colors.textPrimary)
+            KachatFitText(KaspaUnit.groupedAmount(price), color = colors.textPrimary)
         }
         KachatButton(stringResource(R.string.km_claim), small = true, prominent = true) {
             // in the gap its reclaim reopens (iOS eea52b2 `claimGap`)
@@ -2141,7 +2155,7 @@ internal fun KachatEventRow(event: Event, showName: Boolean = false) {
         val price = event.price
         val years = event.years
         if (price != null) {
-            Text(KaspaUnit.amount(price), color = colors.textPrimary, fontSize = 15.sp)
+            Text(KaspaUnit.groupedAmount(price), color = colors.textPrimary, fontSize = 15.sp)
         } else if (years != null) {
             Text("+$years", color = colors.textSecondary, fontSize = 15.sp)
         }
@@ -2247,7 +2261,7 @@ fun KachatOfferTile(state: KachatOfferState, showsName: Boolean = false, onTap: 
         Spacer(Modifier.weight(1f))
         Icon(Icons.Filled.PanTool, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(20.dp))
         KachatFitText(
-            KaspaUnit.amount(state.offer.amount), color = colors.textPrimary, fontSize = 17.sp,
+            KaspaUnit.groupedAmount(state.offer.amount), color = colors.textPrimary, fontSize = 17.sp,
             fontWeight = FontWeight.Bold, minScale = 0.6f, textAlign = TextAlign.Center
         )
         val offerName = state.offer.name
@@ -2371,7 +2385,7 @@ fun KachatOfferDetailSheet(state: KachatOfferState, onClose: () -> Unit, vm: Kac
                             ) {
                                 Icon(Icons.Filled.PanTool, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(26.dp))
                                 KachatFitText(
-                                    KaspaUnit.amount(state.offer.amount), color = colors.textPrimary, fontSize = 34.sp,
+                                    KaspaUnit.groupedAmount(state.offer.amount), color = colors.textPrimary, fontSize = 34.sp,
                                     fontWeight = FontWeight.Bold, minScale = 0.5f, textAlign = TextAlign.Center
                                 )
                                 (state.offer.name ?: state.name?.name)?.let { n ->
@@ -2501,13 +2515,13 @@ fun KachatOfferActionForm(
     when (action.kind) {
         KachatOfferAction.Kind.WITHDRAW -> KachatTxSheet(
             title = stringResource(R.string.kn_withdraw_offer), confirmTitle = stringResource(R.string.kn_withdraw),
-            rows = listOf(KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.amount(offer.amount))),
+            rows = listOf(KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.groupedAmount(offer.amount))),
             operation = KachatNamesActions.Operation.Withdraw(offer), operationKey = offer.id, onClose = onClose, vm = vm,
             doneTitle = R.string.kn_ev_offer_withdrawn, embedded = embedded, onBack = onBack, showsCancel = !embedded
         )
         KachatOfferAction.Kind.REFUND -> KachatTxSheet(
             title = stringResource(R.string.kn_refund_offer), confirmTitle = stringResource(R.string.kn_refund),
-            rows = listOf(KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.amount(offer.amount))),
+            rows = listOf(KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.groupedAmount(offer.amount))),
             operation = KachatNamesActions.Operation.Refund(offer), operationKey = offer.id, onClose = onClose, vm = vm,
             doneTitle = R.string.kn_ev_offer_refunded, embedded = embedded, onBack = onBack, showsCancel = !embedded
         )
@@ -2522,7 +2536,7 @@ fun KachatOfferActionForm(
                 warning = stringResource(R.string.kn_accept_warning),
                 rows = listOf(
                     KachatTxRow(stringResource(R.string.kl_name), n.display),
-                    KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.amount(offer.amount)),
+                    KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.groupedAmount(offer.amount)),
                     KachatTxRow(stringResource(R.string.kn_buyer), KachatNamesRegistry.address(offer.buyer)?.let { KachatNamesRegistry.shortAddress(it) } ?: ""),
                 ),
                 operation = KachatNamesActions.Operation.Accept(offer, n), operationKey = offer.id, onClose = onClose, vm = vm,
@@ -2533,7 +2547,7 @@ fun KachatOfferActionForm(
             title = stringResource(R.string.kn_decline_offer), confirmTitle = stringResource(R.string.decline),
             footer = stringResource(R.string.kn_decline_footer),
             rows = listOf(
-                KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.amount(offer.amount)),
+                KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.groupedAmount(offer.amount)),
                 KachatTxRow(stringResource(R.string.kn_buyer), KachatNamesRegistry.address(offer.buyer)?.let { KachatNamesRegistry.shortAddress(it) } ?: ""),
             ),
             operation = KachatNamesActions.Operation.Decline(offer), operationKey = "decline-${offer.id}", onClose = onClose, vm = vm,
@@ -2812,7 +2826,7 @@ fun KachatTxSheet(
                     rows.forEach { KachatCardRow(it.title, it.value) }
                     if (p != null && p.priceFee > 0) {
                         if (rows.isNotEmpty()) HorizontalDivider(color = colors.divider)
-                        KachatCardRow(stringResource(R.string.kn_price_to_miners), KaspaUnit.amount(p.priceFee))
+                        KachatCardRow(stringResource(R.string.kn_price_to_miners), KaspaUnit.groupedAmount(p.priceFee))
                     }
                 }
             }
@@ -2828,7 +2842,7 @@ fun KachatTxSheet(
                 feeTier = feeTier,
                 onFeeTierChange = { chooseTier(it) },
                 isEstimatingFee = building,
-                feeText = p?.let { KaspaUnit.amount(it.networkFee) },
+                feeText = p?.let { KaspaUnit.groupedAmount(it.networkFee) },
                 // KaChat's controls ask for the inline editor's state; the fee is edited on its own
                 // screen here ([onEditFee])
                 isEditingFee = false, customFeeText = "", onCustomFeeTextChange = {}, onStartEditing = {}, onCommit = {},
@@ -2849,7 +2863,7 @@ fun KachatTxSheet(
                     }
                     SendInfoPill {
                         Text(
-                            if (balance != null) stringResource(R.string.kn_balance_after_value, KaspaUnit.amount(maxOf(0L, balance + change)))
+                            if (balance != null) stringResource(R.string.kn_balance_after_value, KaspaUnit.groupedAmount(maxOf(0L, balance + change)))
                             else stringResource(R.string.kn_balance_change_value, KaspaUnit.signed(change))
                         )
                     }
@@ -3239,7 +3253,7 @@ fun KachatClaimSheet(target: KachatClaimTarget, onClose: () -> Unit, onStarted: 
                                 SendStepQuestion(tr(R.string.kcn_kp_for_how_long))
                                 Text(com.kachat.app.models.KachatNameLabel.display(target.name), color = KaspaTeal, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                                 for (y in 1..maxOf(1, maxYears.toInt())) {
-                                    KachatClaimLengthButton(yearsText(y, params), price(y.toLong())?.let { KaspaUnit.amount(it) }) {
+                                    KachatClaimLengthButton(yearsText(y, params), price(y.toLong())?.let { KaspaUnit.groupedAmount(it) }) {
                                         haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
                                         years = y.toLong()
                                         step = KachatClaimStep.REVIEW
@@ -3303,19 +3317,19 @@ fun KachatClaimSheet(target: KachatClaimTarget, onClose: () -> Unit, onStarted: 
                                     when {
                                         q != null -> {
                                             // the first period at the registration price, any further one at the renewal price (iOS c8f1086)
-                                            KachatCardRow(stringResource(R.string.kn_price_to_miners), KaspaUnit.amount(q.price))
-                                            KachatCardRow(stringResource(R.string.kn_bond_returned), KaspaUnit.amount(q.bond))
-                                            KachatCardRow(stringResource(R.string.kn_deposit_returned), KaspaUnit.amount(q.gapDeposit))
-                                            KachatCardRow(stringResource(R.string.kn_commit_returned), KaspaUnit.amount(q.commit))
-                                            KachatCardRow(stringResource(R.string.kn_network_fees), KaspaUnit.amount(q.networkFee))
+                                            KachatCardRow(stringResource(R.string.kn_price_to_miners), KaspaUnit.groupedAmount(q.price))
+                                            KachatCardRow(stringResource(R.string.kn_bond_returned), KaspaUnit.groupedAmount(q.bond))
+                                            KachatCardRow(stringResource(R.string.kn_deposit_returned), KaspaUnit.groupedAmount(q.gapDeposit))
+                                            KachatCardRow(stringResource(R.string.kn_commit_returned), KaspaUnit.groupedAmount(q.commit))
+                                            KachatCardRow(stringResource(R.string.kn_network_fees), KaspaUnit.groupedAmount(q.networkFee))
                                             HorizontalDivider(color = colors.divider)
-                                            KachatCardRow(stringResource(R.string.kl_total), KaspaUnit.amount(q.total), bold = true)
+                                            KachatCardRow(stringResource(R.string.kl_total), KaspaUnit.groupedAmount(q.total), bold = true)
                                             // the bond and the deposit stay with the name: said once, as one amount (iOS b3b62f5)
                                             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Top) {
                                                 Icon(Icons.Default.Lock, contentDescription = null, tint = KaspaTeal, modifier = Modifier.padding(top = 1.dp).size(15.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
-                                                    stringResource(R.string.kn_locked_claim_note, KaspaUnit.amount(q.bond + q.gapDeposit)),
+                                                    stringResource(R.string.kn_locked_claim_note, KaspaUnit.groupedAmount(q.bond + q.gapDeposit)),
                                                     color = KaspaTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                                                 )
                                             }
@@ -3340,7 +3354,7 @@ fun KachatClaimSheet(target: KachatClaimTarget, onClose: () -> Unit, onStarted: 
                                     feeTier = feeTier,
                                     onFeeTierChange = { chooseTier(it) },
                                     isEstimatingFee = quote == null && quoteError == null && notOpen == null,
-                                    feeText = quote?.let { KaspaUnit.amount(it.networkFee) },
+                                    feeText = quote?.let { KaspaUnit.groupedAmount(it.networkFee) },
                                     isEditingFee = false, customFeeText = "", onCustomFeeTextChange = {}, onStartEditing = {}, onCommit = {},
                                     showsCoinControl = false,
                                     onEditFee = { openFeeEditor() },
@@ -3353,7 +3367,7 @@ fun KachatClaimSheet(target: KachatClaimTarget, onClose: () -> Unit, onStarted: 
 
                                 quote?.let { q ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SendInfoPill { Text(stringResource(R.string.kn_available_value, KaspaUnit.amount(q.spendable))) }
+                                        SendInfoPill { Text(stringResource(R.string.kn_available_value, KaspaUnit.groupedAmount(q.spendable))) }
                                     }
                                     // said up front: the KAS is in many small coins (iOS f1c16ec)
                                     if (q.combinesCoins && q.affordable) {
@@ -3367,7 +3381,7 @@ fun KachatClaimSheet(target: KachatClaimTarget, onClose: () -> Unit, onStarted: 
                                     }
                                     if (!q.affordable) {
                                         Text(
-                                            KaspaUnit.label(stringResource(R.string.kn_not_enough)),
+                                            KaspaUnit.label(com.kachat.app.services.accountString(R.string.kn_not_enough)),
                                             color = colors.danger, fontSize = 13.sp, modifier = Modifier.fillMaxWidth()
                                         )
                                     }
@@ -3658,7 +3672,7 @@ fun KachatLiveNameDetailScreen(
             KachatDetailSheet.LIST -> KachatListSheet(info, close)
             KachatDetailSheet.DELIST -> KachatTxSheet(
                 title = stringResource(R.string.kn_delist), confirmTitle = stringResource(R.string.kn_delist),
-                rows = listOf(KachatTxRow(stringResource(R.string.kl_name), info.display), KachatTxRow(stringResource(R.string.kl_listed_at), KaspaUnit.amount(info.price))),
+                rows = listOf(KachatTxRow(stringResource(R.string.kl_name), info.display), KachatTxRow(stringResource(R.string.kl_listed_at), KaspaUnit.groupedAmount(info.price))),
                 operation = KachatNamesActions.Operation.List(info, 0),
                 operationKey = "delist-${info.outpoint.index}-${KachatNames.hex(info.outpoint.txid)}",
                 onClose = close, vm = vm, doneTitle = R.string.kn_ev_delisted
@@ -3742,7 +3756,7 @@ fun KachatLiveNameDetailScreen(
                                 // A listing only stands while the name is active: an expired or lapsed
                                 // name's old asking price is never shown (iOS ba1a734).
                                 Text(stringResource(if (forSale) R.string.kl_price else R.string.kn_not_for_sale), color = colors.textSecondary, fontSize = 12.sp)
-                                if (forSale) Text(KaspaUnit.amount(info.price), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                if (forSale) Text(KaspaUnit.groupedAmount(info.price), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                             }
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 KachatStatusPill(status)
@@ -4038,7 +4052,7 @@ fun KachatLiveBuySheet(info: NameInfo, onClose: () -> Unit, vm: KachatLiveViewMo
         footer = if (soon) stringResource(R.string.kn_buy_soon_left, KachatLive.duration(soonMs, context)) else stringResource(R.string.kn_buy_footer),
         rows = listOf(
             KachatTxRow(stringResource(R.string.kl_name), info.display),
-            KachatTxRow(stringResource(R.string.kn_price_to_seller), KaspaUnit.amount(info.price)),
+            KachatTxRow(stringResource(R.string.kn_price_to_seller), KaspaUnit.groupedAmount(info.price)),
             KachatTxRow(stringResource(R.string.kn_expires), KachatLive.day(info.expiresAt)),
         ),
         operation = KachatNamesActions.Operation.Buy(info), operationKey = "buy-${KachatNames.hex(info.outpoint.txid)}",
@@ -4104,9 +4118,9 @@ fun KachatLiveOfferSheet(
 
     val rows = buildList {
         add(KachatTxRow(stringResource(R.string.kl_name), com.kachat.app.models.KachatNameLabel.display(info.name)))
-        if (info.isListed) add(KachatTxRow(stringResource(R.string.kl_listed_at), KaspaUnit.amount(info.price)))
+        if (info.isListed) add(KachatTxRow(stringResource(R.string.kl_listed_at), KaspaUnit.groupedAmount(info.price)))
         add(KachatTxRow(stringResource(R.string.kn_expires), KachatLive.day(info.expiresAt)))
-        if (amount != null) add(KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.amount(amount)))
+        if (amount != null) add(KachatTxRow(stringResource(R.string.kl_offer), KaspaUnit.groupedAmount(amount)))
         if (refundAfter != null) {
             add(
                 KachatTxRow(
@@ -4169,7 +4183,7 @@ fun KachatLiveOfferSheet(
             currencyCode = fiatCurrencyCode,
             onMax = {},
             showsMax = false,
-            footnote = if (info.isListed) "${stringResource(R.string.kl_listed_at)} ${KaspaUnit.amount(info.price)}" else null,
+            footnote = if (info.isListed) "${stringResource(R.string.kl_listed_at)} ${KaspaUnit.groupedAmount(info.price)}" else null,
             modifier = Modifier.weight(1f),
         )
     }
@@ -4204,7 +4218,7 @@ fun KachatExtendSheet(info: NameInfo, onClose: () -> Unit, vm: KachatLiveViewMod
         else stringResource(R.string.kn_extend_footer_time, yearsText(maxYears.toInt(), params)),
         rows = listOf(
             KachatTxRow(stringResource(R.string.kl_name), info.display),
-            KachatTxRow(pricePerPeriodTitle(params), KaspaUnit.amount(perYear)),
+            KachatTxRow(pricePerPeriodTitle(params), KaspaUnit.groupedAmount(perYear)),
             KachatTxRow(stringResource(R.string.kn_expires), KachatLive.day(info.expiresAt)),
             KachatTxRow(stringResource(R.string.kn_new_expiry), KachatLive.day(info.expiresAt + years * periodMs)),
         ),
@@ -4315,7 +4329,7 @@ fun KachatRenewSheet(info: NameInfo, onClose: () -> Unit, vm: KachatLiveViewMode
                                 for (y in 1..maxOf(1, maxYears)) {
                                     KachatPeriodChoice(
                                         title = yearsText(y, params),
-                                        amount = KaspaUnit.amount(perYear * y),
+                                        amount = KaspaUnit.groupedAmount(perYear * y),
                                         chosen = years == y,
                                     ) {
                                         haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
@@ -4387,7 +4401,7 @@ private fun KachatRenewReview(info: NameInfo, years: Long, onBack: () -> Unit, o
         footer = stringResource(R.string.kn_renew_from_expiry_footer),
         rows = listOf(
             KachatTxRow(stringResource(R.string.kl_name), info.display),
-            KachatTxRow(pricePerPeriodTitle(params), KaspaUnit.amount(perYear)),
+            KachatTxRow(pricePerPeriodTitle(params), KaspaUnit.groupedAmount(perYear)),
             KachatTxRow(
                 stringResource(R.string.kn_new_period),
                 "${KachatLive.day(info.expiresAt)} – ${KachatLive.day(info.expiresAt + years * periodMs)}"
@@ -4419,8 +4433,8 @@ fun KachatListSheet(
     val price = KaspaUnit.sompiFromUserText(priceText)?.takeIf { it > 0 }
     val rows = buildList {
         add(KachatTxRow(stringResource(R.string.kl_name), info.display))
-        if (info.isListed) add(KachatTxRow(stringResource(R.string.kl_listed_at), KaspaUnit.amount(info.price)))
-        if (price != null) add(KachatTxRow(if (info.isListed) tr(R.string.kcn_kp_new_price) else stringResource(R.string.kl_price), KaspaUnit.amount(price)))
+        if (info.isListed) add(KachatTxRow(stringResource(R.string.kl_listed_at), KaspaUnit.groupedAmount(info.price)))
+        if (price != null) add(KachatTxRow(if (info.isListed) tr(R.string.kcn_kp_new_price) else stringResource(R.string.kl_price), KaspaUnit.groupedAmount(price)))
     }
     val doneTitle = if (info.isListed) R.string.kn_done_price_changed else R.string.kn_done_listed
     KachatTxSheet(
@@ -4446,7 +4460,7 @@ fun KachatListSheet(
             currencyCode = fiatCurrencyCode,
             onMax = {},
             showsMax = false,
-            footnote = if (info.isListed) "${stringResource(R.string.kl_listed_at)} ${KaspaUnit.amount(info.price)}" else null,
+            footnote = if (info.isListed) "${stringResource(R.string.kl_listed_at)} ${KaspaUnit.groupedAmount(info.price)}" else null,
             modifier = Modifier.weight(1f),
         )
     }
@@ -4988,7 +5002,7 @@ fun KachatProfileSaveSheet(
     var shortOfFunds by remember { mutableStateOf(false) }
     /** Bumped to work the fee out again (iOS `Task { await quote() }`). */
     var quoteTick by remember { mutableIntStateOf(0) }
-    val notEnoughFundsMessage = KaspaUnit.label(stringResource(R.string.kn_not_enough_funds_send_1_kas))
+    val notEnoughFundsMessage = KaspaUnit.label(com.kachat.app.services.accountString(R.string.kn_not_enough_funds_send_1_kas))
 
     /** The save can't be paid: the chatting address has no spendable coin, or too little for the
      *  fee - read from the error alone, an unreachable node is not "no funds" (iOS
@@ -5069,17 +5083,17 @@ fun KachatProfileSaveSheet(
             FormSection(footer = {
                 when {
                     qe != null -> FundingErrorFooter(qe, shortOfFunds) { showFunding = true }
-                    privacySeen -> FormFooter(stringResource(R.string.kn_saved_on_chain_note))
+                    privacySeen -> FormFooter(com.kachat.app.services.accountString(R.string.kn_saved_on_chain_note))
                     else -> FormFooter(stringResource(R.string.kn_profiles_public_note))
                 }
             }) {
                 if (f != null) {
-                    LabeledRow(stringResource(R.string.kl_network_fee), KaspaUnit.amount(f))
+                    LabeledRow(stringResource(R.string.kl_network_fee), KaspaUnit.groupedAmount(f))
                     if (chattingBalanceKnown) {
                         SettingsDivider()
-                        LabeledRow(stringResource(R.string.kn_chatting_balance), KaspaUnit.amount(chattingBalance))
+                        LabeledRow(com.kachat.app.services.accountString(R.string.kn_chatting_balance), KaspaUnit.groupedAmount(chattingBalance))
                         SettingsDivider()
-                        LabeledRow(stringResource(R.string.kn_balance_after), KaspaUnit.amount(maxOf(0L, chattingBalance - f)), bold = true)
+                        LabeledRow(stringResource(R.string.kn_balance_after), KaspaUnit.groupedAmount(maxOf(0L, chattingBalance - f)), bold = true)
                     }
                 } else {
                     LoadingRow(stringResource(R.string.kl_network_fee))

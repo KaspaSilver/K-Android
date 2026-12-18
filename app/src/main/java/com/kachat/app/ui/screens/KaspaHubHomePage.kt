@@ -62,7 +62,8 @@ fun KaspaHubHomePage(
 ) {
     val colors = LocalAppColors.current
     val hubHidden by DockLayout.hidden.collectAsState()
-    val sections = rememberOrderedHub().filter { it !in hubHidden }
+    // Trestly's site only where Trestly may operate (iOS 62f2b6ae `visibleHub`)
+    val sections = rememberOrderedHub().filter { it !in hubHidden && DockLayout.offeredHere(it) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val dockInset = LocalDockInset.current
     Column(Modifier.fillMaxSize().background(colors.background)) {

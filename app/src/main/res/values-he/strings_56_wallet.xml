@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">כתובת הצ\'אט הועתקה %1$s</string>
+    <string name="w56_testnet_kaspa_received">Kaspa של רשת הבדיקה התקבלו.</string>
+    <string name="w56_receive_kaspa_sub">כתובת הצ\'אט שלכם, או כתובת חדשה עמידה לקוונטים.</string>
+    <string name="w56_where_kaspa_land">לאן ה-Kaspa שלך צריך להגיע?</string>
+    <string name="w56_chatting_same_every_time">הכתובת שממנה אתם משוחחים. היא זהה בכל פעם.</string>
+    <string name="w56_fresh_quantum_resistant">כתובת חדשה עמידה לקוונטים</string>
+    <string name="w56_new_each_time">כתובת חדשה בכל פעם, ל-Kaspa בלבד.</string>
+    <string name="w56_exact_amount">סכום מדויק</string>
+    <string name="w56_any_amount">כל סכום</string>
+    <string name="w56_whoever_pays_picks">מי שמשלם בוחר את הסכום.</string>
+    <string name="w56_fresh_address">כתובת חדשה</string>
+    <string name="w56_your_other_addresses">הכתובות האחרות שלך</string>
+    <string name="w56_pick_several_note">בחר כל כתובת שממנה ה-Kaspa יכול לצאת. שליחה מכמה כתובות יחד מראה בשרשרת שהן שייכות לאותו אדם.</string>
+    <string name="w56_some_unchecked">לא ניתן היה לבדוק חלק מהכתובות, ולכן ייתכן שחסרה כאן כתובת עם Kaspa.</string>
+    <string name="w56_none_hold_kaspa">אין Kaspa באף אחת מהכתובות שלך.</string>
+    <string name="w56_picked_count">נבחרו %1$d</string>
+    <string name="w56_more_than_picked_hold">זה יותר ממה שיש בכתובות שבחרת.</string>
+    <string name="w56_picked_not_enough_fee">בכתובות שבחרת אין מספיק לסכום הזה ולעמלת הרשת שלו.</string>
+    <string name="w56_one_tx_carries">עסקה אחת יכולה לשאת %1$d מטבעות, וכאן צריך יותר. שלח סכום קטן יותר, ואז שלח את השאר.</string>
+    <string name="w56_max_one_tx">המקסימום הוא מה שעסקה אחת יכולה לשאת: %1$d מטבעות. שלח שוב את השאר.</string>
+    <string name="w56_other_moves_fresh">%1$s הנותרים ב-%2$s עוברים לכתובת חדשה שלך המוגנת מפני קוונטים, כי השליחה הזו חושפת את המפתח שלה בשרשרת.</string>
+    <string name="w56_idle_picked">כתובות שבחרת שהסכום הזה לא צריך: %1$d. שום דבר לא יוצא מהן.</string>
+    <string name="w56_n_addresses">%1$d כתובות</string>
+    <string name="w56_hide_empty_used">הסתרת כתובות משומשות וריקות</string>
+    <string name="w56_hide_empty_used_hint">מוריד מהרשימה הזו כל כתובת משומשת שאין בה כלום.</string>
+    <string name="w56_address_visibility_hint">בחר אילו כתובות יוצגו ברשימה הזו.</string>
+    <string name="w56_still_checking_used">עדיין בודקים אילו כתובות שומשו. נסה שוב בעוד רגע.</string>
+    <string name="w56_no_empty_used">אין כתובות משומשות וריקות להסתיר.</string>
+    <string name="w56_addresses_hidden">כתובות שהוסתרו: %1$d.</string>
+    <string name="w56_some_still_checked">חלקן עדיין בבדיקה.</string>
+    <string name="w56_portfolio_actions">פעולות תיק השקעות</string>
+</resources>

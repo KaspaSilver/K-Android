@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">결제가 아직 대기 중입니다</string>
+    <string name="slow_send_tap_to_raise">탭하여 수수료를 올리세요.</string>
+    <string name="slow_send_summary">%1$s → %2$s</string>
+    <string name="slow_send_went_through">결제가 완료되었습니다</string>
+    <string name="slow_send_didnt_go_through">결제가 완료되지 않았습니다</string>
+    <string name="slow_send_dropped_body">너무 오래 대기하여 네트워크가 취소했습니다. Kaspa는 아직 내 주소에 있습니다.</string>
+    <string name="slow_send_landed">방금 완료되어 수수료는 그대로입니다.</string>
+    <string name="slow_send_too_low">대신 처리되려면 더 높은 수수료가 필요합니다.</string>
+    <string name="slow_send_depended_on">이후에 보낸 항목이 이 결제의 남은 금액을 사용하고 있어 더 이상 수수료를 올릴 수 없습니다.</string>
+    <string name="slow_send_not_enough">이 주소에 남은 금액이 부족하여 수수료를 그만큼 올릴 수 없습니다.</string>
+    <string name="slow_send_gone">이 결제는 더 이상 대기 중이 아닙니다.</string>
+    <string name="slow_send_pays_now">현재 %1$s을(를) 지불합니다. 더 높은 수수료를 선택하세요.</string>
+    <string name="slow_send_from_amount">이 결제에는 남은 금액이 없어 추가 수수료가 금액에서 빠집니다.</string>
+    <string name="slow_send_busy">네트워크가 혼잡하여 이 결제가 아직 블록에 들어가기를 기다리고 있습니다.</string>
+    <string name="slow_send_could_take">이 수수료로는 약 %1$s 걸릴 수 있습니다.</string>
+    <string name="slow_send_still_waiting">아직 대기 중</string>
+    <string name="slow_send_raise_or_leave">수수료를 올리면 더 빨리 보낼 수 있습니다. 그대로 두면 네트워크가 한가해질 때 완료됩니다. 결제는 한 번만 이루어집니다.</string>
+    <string name="slow_send_raise_the_fee">수수료 올리기</string>
+    <string name="slow_send_leave_it">그대로 두기</string>
+    <string name="slow_send_row_subtitle">이 결제가 아직 대기 중입니다. 수수료를 올리면 더 빨리 전송됩니다.</string>
+</resources>

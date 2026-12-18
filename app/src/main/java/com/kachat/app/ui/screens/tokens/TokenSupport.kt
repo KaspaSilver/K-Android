@@ -90,7 +90,7 @@ fun localizedTokenName(token: WalletToken): String =
 @Composable
 internal fun rememberHoldingLabel(holding: TokenHolding, tokenViewModel: TokenViewModel, refreshKey: Any? = null): String {
     val fallback = holding.spendingIndex?.let { WalletManager.spendingAddressTitle(it) }
-        ?: stringResource(R.string.chatting_address)
+        ?: com.kachat.app.services.accountString(R.string.chatting_address)
     val label by produceState(fallback, holding.id, holding.address, refreshKey) {
         value = runCatching { tokenViewModel.label(holding) }.getOrDefault(fallback)
     }

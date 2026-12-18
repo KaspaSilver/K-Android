@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">Post Actions</string>
+    <string name="posts56_already_gone_out_cancel">This post has already gone out, so it can\'t be cancelled.</string>
+    <string name="posts56_err_earlier_payment_waiting">An earlier payment from this address is still waiting for the network, so it can\'t pay again yet. Try again later, or pay from another address.</string>
+    <string name="names56_price_low_to_high">Price: Low to High</string>
+    <string name="names56_price_high_to_low">Price: High to Low</string>
+    <string name="names56_changes_the_order">Changes the order</string>
+    <string name="names56_buy_name_expired">This name has expired, so it can\'t be bought.</string>
+    <string name="ex56_top_addresses">Top Addresses</string>
+    <string name="ex56_holding_the_most_kaspa">holding the most Kaspa</string>
+    <string name="ex56_copy_text">Copy Text</string>
+    <string name="ex56_show_hex">Show Hex</string>
+    <string name="ex56_decode">Decode</string>
+    <string name="ex56_kind_waiting_escaped">Sent to Trusted Address</string>
+    <string name="ex56_kind_waitings_escaped">Sent to Trusted Addresses</string>
+    <string name="ex56_kind_waiting_escaped_about">Kaspa taken out of a Timed Vault to the Trusted Address picked when it was made, the only place this can send it.</string>
+    <string name="ex56_kind_waiting_back">Put Back in Vault</string>
+    <string name="ex56_kind_waitings_back">Put Back in Vaults</string>
+    <string name="ex56_kind_waiting_back_about">A withdrawal from a Timed Vault, put back into it before it left.</string>
+    <string name="ex56_kind_inheritance_checked_in">Inheritance Vault Check-In</string>
+    <string name="ex56_kind_inheritance_checked_ins">Inheritance Vault Check-Ins</string>
+    <string name="ex56_kind_inheritance_checked_in_about">The owner of an inheritance vault checked in: its end date moved on, and the Kaspa stays in it.</string>
+    <string name="ex56_kind_inheritance_claimed">Inheritance Vault Claimed</string>
+    <string name="ex56_kind_inheritances_claimed">Inheritance Vaults Claimed</string>
+    <string name="ex56_kind_inheritance_claimed_about">An inheritance vault whose end date passed, sent to the Trusted Address its owner chose.</string>
+    <string name="ex56_kind_inheritance_ended">Inheritance Vault Ended Early</string>
+    <string name="ex56_kind_inheritances_ended">Inheritance Vaults Ended Early</string>
+    <string name="ex56_kind_inheritance_ended_about">An inheritance vault its owner ended early, sent to the Reset Address they chose.</string>
+    <string name="ex56_history_timed_vault">Timed Vault</string>
+    <string name="ex56_history_inheritance_vault">Inheritance Vault</string>
+</resources>

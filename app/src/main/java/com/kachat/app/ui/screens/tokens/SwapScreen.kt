@@ -119,6 +119,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.kachat.app.R
 import com.kachat.app.models.SwapCoin
 import com.kachat.app.models.SwapTransaction
+import com.kachat.app.services.ExchangeAvailability
 import com.kachat.app.services.SwapService
 import com.kachat.app.services.SwapOutcomes
 import com.kachat.app.services.WalletService
@@ -223,12 +224,12 @@ internal fun swapCoinPick(coin: SwapCoin, side: SwapCoinSide, kasIsSendSide: Boo
 }
 
 /** Other Cryptos' coin picker: Kaspa and every ChangeNOW coin; kUSDT is its own Swap. */
-internal fun swapOtherPickerCoins(): List<SwapCoin> =
-    SwapCoinChoices.everyCoin(includingKaspa = true).filter { it != SwapCoin.KUSDT }
+internal fun swapOtherPickerCoins(every: List<SwapCoin> = SwapCoinChoices.everyCoin(includingKaspa = true)): List<SwapCoin> =
+    every.filter { it != SwapCoin.KUSDT }
 
 /** The coin Other Cryptos opens with (iOS 5d9bb760): the list's first that isn't kUSDT. */
-internal fun swapOtherFirstCoin(fallback: SwapCoin): SwapCoin =
-    SwapCoinChoices.everyCoin(includingKaspa = false).firstOrNull { it != SwapCoin.KUSDT } ?: fallback
+internal fun swapOtherFirstCoin(fallback: SwapCoin, every: List<SwapCoin> = SwapCoinChoices.everyCoin(includingKaspa = false)): SwapCoin =
+    every.firstOrNull { it != SwapCoin.KUSDT } ?: fallback
 
 /** The screens after the first (iOS `SwapView.Step`). */
 internal sealed class SwapStep {
@@ -338,13 +339,31 @@ fun SwapScreen(
     DisposableEffect(swap) {
         onDispose { swap.swapScreenClosed() }
     }
-    if (swap.agreementsAccepted || start == SwapStart.HISTORY) {
+    // the history is only a list: no agreement needed to read it
+    val missing = neededAgreements(start).filter { !swap.agreementAccepted(it) }
+    if (missing.isEmpty()) {
         SwapMain(viewModel, start, buyToChatting, onDone)
     } else {
-        SwapAgreementsPage(onCancel = onDone, onAccept = {
+        SwapAgreementsPage(providers = missing, onCancel = onDone, onAccept = {
             haptic(IosHaptic.SUCCESS)
-            swap.acceptAgreements()
+            swap.acceptAgreements(missing)
         })
+    }
+}
+
+/** The providers this Swap can use here (iOS 5d764661 `neededAgreements`, owner 2026-12-15): Trestly for kUSDT,
+ *  ChangeNOW for other coins, each only where offered in this country. The history needs none. */
+internal fun neededAgreements(start: SwapStart): List<SwapService.AgreementProvider> {
+    val coins = SwapCoinChoices.everyCoin(includingKaspa = false)
+    val pool = SwapCoin.KUSDT in coins
+    val changeNow = coins.any { it != SwapCoin.KUSDT }
+    val trestly = if (pool) listOf(SwapService.AgreementProvider.TRESTLY) else emptyList()
+    val other = if (changeNow) listOf(SwapService.AgreementProvider.CHANGE_NOW) else emptyList()
+    return when (start) {
+        SwapStart.HISTORY -> emptyList()
+        SwapStart.SWAP_KUSDT, SwapStart.FORM -> trestly
+        SwapStart.SWAP_OTHER -> other
+        SwapStart.BUY -> other + trestly
     }
 }
 
@@ -442,13 +461,16 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
      *  pay with. */
     fun buyKusdtInstead() {
         preparePair(SwapCoin.KAS, SwapCoin.KUSDT)
-        path = listOf(buyKusdtFirstStep(DebitCardBuy.isOffered))
+        path = listOf(buyKusdtFirstStep(DebitCardBuy.offersKusdtCard))
     }
 
     /** Pay with Debit Card (iOS 7dcef32f `openKusdtCardBuy`): the card purchase as kUSDT only. */
     fun openKusdtCardBuy() {
         DebitCardBuy.openKusdtOnly(cardBuyTracker) { resume -> kusdtCardBuy = KusdtCardBuyOpen(resume) }
     }
+
+    /** Buy Kaspa with Crypto with one coin to pay with: its pair set once (iOS 5d764661 `singleCoinPrepared`). */
+    var singleCoinPrepared by rememberSaveable { mutableStateOf(false) }
 
     // A new Buy, Sell or Buy kUSDT starts with nothing picked: an address picked for an earlier
     // swap never carries in (release audit 2026-11-29 N2, iOS e0ecf6ec SwapView's root). Not
@@ -640,11 +662,37 @@ private fun SwapMain(viewModel: SwapViewModel, start: SwapStart, buyToChatting: 
             Box(Modifier.fillMaxSize().background(colors.background)) {
                 when (val step = shownPath.lastOrNull()) {
                     null -> when (start) {
-                        SwapStart.BUY -> SwapCoinChoiceList(
-                            question = stringResource(R.string.buysell_pay_with_question),
-                            coins = SwapCoinChoices.everyCoin(includingKaspa = false),
-                            onPick = { coin -> choosePair(coin, SwapCoin.KAS) },
-                        )
+                        SwapStart.BUY -> {
+                            val coins = SwapCoinChoices.everyCoin(includingKaspa = false)
+                            val only = coins.singleOrNull()
+                            if (only != null) {
+                                // one coin to pay with here (by country, iOS 5d764661): no question, straight to where it
+                                // lands
+                                LaunchedEffect(Unit) {
+                                    if (!singleCoinPrepared) {
+                                        singleCoinPrepared = true
+                                        preparePair(only, SwapCoin.KAS)
+                                    }
+                                }
+                                SwapDestinationStep(
+                                    swap = swap,
+                                    viewModel = viewModel,
+                                    walletViewModel = walletViewModel,
+                                    choosing = destinationChoosing,
+                                    onChoosingChange = { destinationChoosing = it },
+                                    picked = destinationPicked,
+                                    onPickedChange = { destinationPicked = it },
+                                    executes = false,
+                                    onContinue = { push(SwapStep.Form) },
+                                )
+                            } else {
+                                SwapCoinChoiceList(
+                                    question = stringResource(R.string.buysell_pay_with_question),
+                                    coins = coins,
+                                    onPick = { coin -> choosePair(coin, SwapCoin.KAS) },
+                                )
+                            }
+                        }
                         // Swap > kUSDT: the address first, then KAS ⇄ kUSDT on it (iOS 5d9bb760)
                         SwapStart.SWAP_KUSDT -> SwapSellFromStep(
                             swap = swap,
@@ -1384,7 +1432,7 @@ private fun SwapSaleSourceNote(swap: SwapService) {
         )
     } else if (swap.saleFromAnotherWallet) {
         Text(
-            stringResource(R.string.swapbb_another_wallet_note),
+            com.kachat.app.services.accountString(R.string.swapbb_another_wallet_note),
             color = LocalAppColors.current.textSecondary,
             fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -1406,7 +1454,7 @@ private fun SwapSaleSourceSheet(
 ) {
     val haptic = rememberHaptics()
     val chatting by walletViewModel.address.collectAsState()
-    val chattingLabel = stringResource(R.string.chatting_address)
+    val chattingLabel = com.kachat.app.services.accountString(R.string.chatting_address)
     Column(Modifier.fillMaxSize().background(LocalAppColors.current.background)) {
         IosSheetNavBar(
             title = stringResource(R.string.from),
@@ -1552,12 +1600,17 @@ internal object SwapCoinChoices {
     val groupNames: Map<String, String> = mapOf("usdc" to "USD Coin", "usdt" to "Tether")
 
     /** Every coin K swaps, in the list's order (iOS `everyCoin(includingKaspa:)`). */
-    fun everyCoin(includingKaspa: Boolean): List<SwapCoin> {
+    fun everyCoin(
+        includingKaspa: Boolean,
+        // each only where its provider may be offered, by country (iOS 5d764661, owner 2026-12-15)
+        pool: Boolean = ExchangeAvailability.allows(ExchangeAvailability.Feature.KUSDT_POOL),
+        changeNow: Boolean = ExchangeAvailability.allows(ExchangeAvailability.Feature.CHANGE_NOW),
+    ): List<SwapCoin> {
         val list = ArrayList<SwapCoin>()
         if (includingKaspa) list += SwapCoin.KAS
-        list += SwapCoin.KUSDT
+        if (pool) list += SwapCoin.KUSDT
         // ChangeNOW's coins are mainnet only (iOS 1c54aa68, audit 2026-12-10-5 M2)
-        if (com.kachat.app.util.KaspaNetwork.isTestnet) return list
+        if (com.kachat.app.util.KaspaNetwork.isTestnet || !changeNow) return list
         for (ticker in listOf("usdc", "usdt")) list += SwapCoin.CURATED.filter { it.ticker == ticker }
         list += SwapCoin.CURATED.filter { groupNames[it.ticker] == null }
         return list
@@ -1887,7 +1940,7 @@ private fun SwapSellFromStep(
             .map { it.address }.toSet()
     }
     var loading by remember { mutableStateOf(true) }
-    val chattingLabel = stringResource(R.string.chatting_address)
+    val chattingLabel = com.kachat.app.services.accountString(R.string.chatting_address)
     val choices = remember(chatting, chattingLabel, chattingKas, entries, held, spentQuantum) {
         sellFromChoices(chatting, chattingLabel, chattingKas, entries, held, spentQuantum)
     }
@@ -2185,7 +2238,7 @@ private fun SwapDestinationStep(
     }
     // kUSDT never blocks here (iOS 4ada9c85): the order's Buy Kaspa does, with Buy kUSDT offered
     // there. The picked address holding none while another holds some: the one holding most.
-    val chattingLabelText = stringResource(R.string.chatting_address)
+    val chattingLabelText = com.kachat.app.services.accountString(R.string.chatting_address)
     LaunchedEffect(swap.isKusdt) {
         if (!swap.isKusdt) return@LaunchedEffect
         val tokenWallet = viewModel.tokenWallet
@@ -2226,7 +2279,7 @@ private fun SwapDestinationStep(
                 LaunchedEffect(held) {
                     labels = withContext(Dispatchers.Default) { held.associate { it.id to tokenWallet.label(it) } }
                 }
-                val chattingLabel = stringResource(R.string.chatting_address)
+                val chattingLabel = com.kachat.app.services.accountString(R.string.chatting_address)
                 val choices = remember(chatting, held, labels, chattingLabel) {
                     kusdtDestinationChoices(chatting, chattingLabel, held) { labels[it.id] ?: it.address }
                 }
@@ -2296,7 +2349,7 @@ private fun SwapDestinationStep(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth().iosGlass(18.dp, shadowAlpha = 0f).padding(16.dp),
                     ) {
-                        Text(stringResource(R.string.buysell_fresh_note), color = colors.textSecondary, fontSize = 15.sp)
+                        Text(com.kachat.app.services.accountString(R.string.buysell_fresh_note), color = colors.textSecondary, fontSize = 15.sp)
                         if (swap.toAddress.isNotEmpty()) {
                             Text(swap.toAddress, color = colors.textPrimary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                         }
@@ -3499,17 +3552,24 @@ internal fun trestlyTermsUrl(context: android.content.Context): String {
 }
 
 /**
- * iOS `SwapAgreementsView` ("Before You Swap"): shown before Swap opens until both are accepted on
- * this account. ChangeNOW's for coins on other networks and Trestly's for kUSDT, each a third party
- * K doesn't run, each with its terms and its own checkbox; Continue unlocks when both are checked.
+ * iOS `SwapAgreementsView` ("Before You Swap"): shown before Swap opens until the agreements it needs are accepted on
+ * this account. ChangeNOW's for coins on other networks and Trestly's for kUSDT, each a third party K doesn't run, each
+ * with its terms and its own checkbox; Continue unlocks when every one shown is checked. Only [providers], those offered
+ * here and not yet agreed to (iOS 5d764661, owner 2026-12-15).
  */
 @Composable
-private fun SwapAgreementsPage(onCancel: () -> Unit, onAccept: () -> Unit) {
+private fun SwapAgreementsPage(
+    providers: List<SwapService.AgreementProvider>,
+    onCancel: () -> Unit,
+    onAccept: () -> Unit,
+) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
     var changeNowChecked by rememberSaveable { mutableStateOf(false) }
     var trestlyChecked by rememberSaveable { mutableStateOf(false) }
-    val ready = changeNowChecked && trestlyChecked
+    val asksChangeNow = SwapService.AgreementProvider.CHANGE_NOW in providers
+    val asksTrestly = SwapService.AgreementProvider.TRESTLY in providers
+    val ready = (changeNowChecked || !asksChangeNow) && (trestlyChecked || !asksTrestly)
 
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
         IosSheetNavBar(
@@ -3520,8 +3580,12 @@ private fun SwapAgreementsPage(onCancel: () -> Unit, onAccept: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
         ) {
-            Text(stringResource(R.string.swap_agreements_intro), color = colors.textSecondary, fontSize = 15.sp)
-            AgreementCard(
+            Text(
+                stringResource(if (providers.size > 1) R.string.swap_agreements_intro else R.string.appreview_swap_agreement_intro_one),
+                color = colors.textSecondary,
+                fontSize = 15.sp,
+            )
+            if (asksChangeNow) AgreementCard(
                 title = "ChangeNOW",
                 subtitle = stringResource(R.string.swap_coins_on_other_networks),
                 icon = { Icon(Icons.Filled.SwapHorizontalCircle, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(34.dp)) },
@@ -3532,7 +3596,7 @@ private fun SwapAgreementsPage(onCancel: () -> Unit, onAccept: () -> Unit) {
                 checked = changeNowChecked,
                 onToggle = { changeNowChecked = !changeNowChecked },
             )
-            AgreementCard(
+            if (asksTrestly) AgreementCard(
                 title = "Trestly",
                 subtitle = stringResource(R.string.swap_kusdt_on_kaspa),
                 icon = { TokenIcon(WalletToken.KUSDT, size = 30.dp) },

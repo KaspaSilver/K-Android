@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">Eine Gruppe kann höchstens 50 Mitglieder haben.</string>
+    <string name="a56chats_vault_withdrawal_started">Tresor-Auszahlung gestartet</string>
+    <string name="a56chats_vault_withdrawal_body">Kaspa verlässt deinen Tresor. Nicht du? Stoppe es mit deiner Wiederherstellungsphrase unter Wallet &gt; Covenants.</string>
+    <string name="a56chats_payment_from">Von %1$s</string>
+    <string name="a56chats_payment_to">An %1$s</string>
+    <string name="a56chats_chat_actions">Chat-Aktionen</string>
+    <string name="a56chats_contact_actions">Kontaktaktionen</string>
+    <string name="a56chats_gift_scan_or_send">In K über Transaktion &gt; Empfangen &gt; Kaspa-Geschenk scannen, oder den Link schicken: Er funktioniert auch ohne K. Wer zuerst öffnet, bekommt die Kaspa.</string>
+</resources>

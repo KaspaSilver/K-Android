@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">删除那张截图</string>
+    <string name="integ_c_screenshot_online">12 或 24 个单词的截图可能会流到网上。请从相册中删除，改为把单词写在纸上。</string>
+    <string name="integ_c_hidden_recording">屏幕录制或镜像时已隐藏</string>
+    <string name="integ_delete_has_vaults">此账户有保险库，其中的 Kaspa 未计入此处：登录后即可查看。</string>
+    <string name="integ_delete_not_counted">未计入此处：Covenants 中的 %s。</string>
+    <string name="integ_send_not_from_chatting">请从一个不是聊天地址的地址发送。</string>
+</resources>

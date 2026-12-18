@@ -183,7 +183,7 @@ internal fun KaPostLogOutQuestion(onLogOut: () -> Unit, onDone: () -> Unit) {
     PanelQuestion(
         question = PanelMenu.Question(
             stringResource(R.string.log_out),
-            stringResource(R.string.signs_out_of_this_account_wallet_and),
+            com.kachat.app.services.accountString(R.string.signs_out_of_this_account_wallet_and),
         ),
         choices = listOf(
             FloatingActionItem(stringResource(R.string.log_out), Icons.AutoMirrored.Outlined.Logout, isDestructive = true, action = onLogOut),

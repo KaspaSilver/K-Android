@@ -310,6 +310,8 @@ fun StarterTipsHost(
     }
 
     fun schedule(held: Boolean) {
+        // none on a wallet-only account: they're about chats and posts (iOS 5.6)
+        if (com.kachat.app.services.WalletOnly.isOn) return
         if (!StarterTipsRules.mayStart(held, StarterTips.heldThisLaunch, task[0]?.isActive == true)) return
         // neither tip can come (shown today, turned off or settled): no task at all (iOS 1c54aa68, B4). With no account
         // loaded yet the task looks again once it is.

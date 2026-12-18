@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">वह स्क्रीनशॉट हटाएं</string>
+    <string name="integ_c_screenshot_online">आपके 12 या 24 शब्दों का स्क्रीनशॉट ऑनलाइन पहुँच सकता है। उसे अपनी फ़ोटो से हटा दें और शब्दों को कागज़ पर लिखें।</string>
+    <string name="integ_c_hidden_recording">स्क्रीन रिकॉर्ड या मिरर होने पर छिपा रहता है</string>
+    <string name="integ_delete_has_vaults">इस खाते में वॉल्ट हैं। उनका Kaspa यहाँ नहीं गिना गया: देखने के लिए साइन इन करें।</string>
+    <string name="integ_delete_not_counted">यहाँ नहीं गिना गया: Covenants में %s।</string>
+    <string name="integ_send_not_from_chatting">इसे ऐसे पते से भेजें जो आपका चैट पता न हो।</string>
+</resources>

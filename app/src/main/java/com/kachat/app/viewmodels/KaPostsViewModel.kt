@@ -638,6 +638,23 @@ class KaPostsViewModel @Inject constructor(
          *  inside an email). Same pattern as desktop/iOS and the indexer contract. */
         val MENTION_TOKEN_REGEX = Regex("(^|[\\s(\\[{<\"'])@([a-z0-9-]+(?:\\.[a-z0-9-]+)*)", RegexOption.IGNORE_CASE)
 
+        /**
+         * The key the author signed for a post's only @token: one token in the text and one signed key besides a
+         * reply's parent author (whom K signs on every reply). Null when that isn't plain (a reply whose parent
+         * author isn't known, several tokens or keys), so a tapped mention never opens someone it wasn't signed for
+         * (iOS 47463893 `keySignedForOnlyMention`, audit 2026-12-17-2).
+         */
+        fun keySignedForOnlyMention(post: KaPostDraft): String? {
+            if (post.parentRemoteId != null && post.parentPosterPubkey == null) return null
+            val rendered = com.kachat.app.util.KaPostsMarkdown.render(post.text).text
+            val tokens = MENTION_TOKEN_REGEX.findAll(rendered).map { it.groupValues[2].lowercase() }.filter { it.isNotEmpty() }.toSet()
+            if (tokens.size != 1) return null
+            val parent = post.parentPosterPubkey?.let { com.kachat.app.services.KaPostsChainPosts.xOnly(it) }
+            val own = post.mentionedPubkeys.map { com.kachat.app.services.KaPostsChainPosts.xOnly(it) }.toSet() - setOfNotNull(parent)
+            if (own.size != 1) return null
+            return post.mentionedPubkeys.firstOrNull { com.kachat.app.services.KaPostsChainPosts.xOnly(it) == own.first() }
+        }
+
         /** Rows requested per HTTP page. Matches iOS's KaPostsAPIClient.pageSize: big enough that
          *  the KaChat-marker filter usually still leaves something behind. */
         private const val PAGE_LIMIT = 50
@@ -3070,7 +3087,7 @@ class KaPostsViewModel @Inject constructor(
      *   who the token meant when it was written, whoever holds the name today;
      * - otherwise its .kachat owner (the only name service K reads since iOS 518fdc8c).
      */
-    private suspend fun mentionAddress(token: String, signed: List<String> = emptyList()): String? {
+    private suspend fun mentionAddress(token: String, signed: List<String> = emptyList(), signedForToken: String? = null): String? {
         val results = nameServices.resolveEverywhere(token)
         if (signed.isNotEmpty()) {
             // On the x-only key: an address gives only x, and the signed key may start 03.
@@ -3082,6 +3099,10 @@ class KaPostsViewModel @Inject constructor(
                 com.kachat.app.services.KaPostsChainPosts.xOnly(pk) in keys
             }
             if (match != null) return match.address
+            // None is today's holder: the name changed hands since it was written. Who the author
+            // signed is opened, never today's holder (iOS 47463893, audit 2026-12-17-2): the key
+            // signed for this token when the post makes that plain ([signedForToken]), else nothing.
+            return signedForToken?.let { KaPostsService.kaspaAddressFromPubkey(it) }
         }
         return com.kachat.app.services.NameServicesClient.primary(results, token)?.address
     }
@@ -3158,9 +3179,9 @@ class KaPostsViewModel @Inject constructor(
      *  (iOS 518fdc8c) - and open that user's profile. No key is handed
      *  over: the address gives only the x-only key, and a K key starts with 02 or 03 - the
      *  profile resolves which (XP-034), so Follow never posts for a guessed key (iOS 474388a). */
-    fun openMentionProfile(domain: String, signed: List<String> = emptyList()) {
+    fun openMentionProfile(domain: String, signed: List<String> = emptyList(), signedForToken: String? = null) {
         viewModelScope.launch {
-            val owner = mentionAddress(domain, signed) ?: return@launch
+            val owner = mentionAddress(domain, signed, signedForToken) ?: return@launch
             // your own @: the dock's Profile tab, not a visitor's copy (iOS d089011f)
             val me = myAddress()
             if (com.kachat.app.ui.screens.KaPostsDeepLink.isOwnAddress(owner, me)) {

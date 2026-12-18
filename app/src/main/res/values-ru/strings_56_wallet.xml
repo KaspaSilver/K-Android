@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">Адрес чата скопирован %1$s</string>
+    <string name="w56_testnet_kaspa_received">Kaspa тестовой сети получены.</string>
+    <string name="w56_receive_kaspa_sub">Ваш адрес для чатов или новый квантово-устойчивый адрес.</string>
+    <string name="w56_where_kaspa_land">Куда должны прийти ваши Kaspa?</string>
+    <string name="w56_chatting_same_every_time">Адрес, с которого вы общаетесь. Он всегда один и тот же.</string>
+    <string name="w56_fresh_quantum_resistant">Новый квантово-устойчивый адрес</string>
+    <string name="w56_new_each_time">Каждый раз новый адрес, только для Kaspa.</string>
+    <string name="w56_exact_amount">Точная сумма</string>
+    <string name="w56_any_amount">Любая сумма</string>
+    <string name="w56_whoever_pays_picks">Сумму выбирает тот, кто платит.</string>
+    <string name="w56_fresh_address">Новый адрес</string>
+    <string name="w56_your_other_addresses">Другие ваши адреса</string>
+    <string name="w56_pick_several_note">Выберите все адреса, с которых может уйти Kaspa. Отправка сразу с нескольких показывает в сети, что они принадлежат одному человеку.</string>
+    <string name="w56_some_unchecked">Некоторые адреса не удалось проверить, поэтому адрес с Kaspa мог не попасть в список.</string>
+    <string name="w56_none_hold_kaspa">Ни на одном из ваших адресов нет Kaspa.</string>
+    <string name="w56_picked_count">Выбрано: %1$d</string>
+    <string name="w56_more_than_picked_hold">Это больше, чем есть на выбранных адресах.</string>
+    <string name="w56_picked_not_enough_fee">На выбранных адресах не хватает на эту сумму и комиссию сети.</string>
+    <string name="w56_one_tx_carries">Одна транзакция вмещает %1$d монет, а здесь нужно больше. Отправьте меньшую сумму, затем остальное.</string>
+    <string name="w56_max_one_tx">Максимум — это то, что вмещает одна транзакция: %1$d монет. Отправьте ещё раз остальное.</string>
+    <string name="w56_other_moves_fresh">Остальные %1$s на «%2$s» перейдут на ваш новый адрес с защитой от квантовых атак, потому что эта отправка раскрывает его ключ в сети.</string>
+    <string name="w56_idle_picked">Выбранные адреса, которые не нужны для этой суммы: %1$d. С них ничего не уйдёт.</string>
+    <string name="w56_n_addresses">Адресов: %1$d</string>
+    <string name="w56_hide_empty_used">Скрыть пустые использованные адреса</string>
+    <string name="w56_hide_empty_used_hint">Убирает из списка все использованные адреса, на которых ничего нет.</string>
+    <string name="w56_address_visibility_hint">Выберите, какие адреса показывать в этом списке.</string>
+    <string name="w56_still_checking_used">Ещё проверяем, какие адреса использованы. Попробуйте чуть позже.</string>
+    <string name="w56_no_empty_used">Нет пустых использованных адресов, которые можно скрыть.</string>
+    <string name="w56_addresses_hidden">Скрыто адресов: %1$d.</string>
+    <string name="w56_some_still_checked">Некоторые ещё проверяются.</string>
+    <string name="w56_portfolio_actions">Действия с портфелем</string>
+</resources>

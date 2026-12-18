@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">K\'de İşlem > Al > Kaspa Hediyesi Al ile tarat ya da bağlantıyı gönder: K olmadan da çalışır. Kaspa\'yı ilk açan alır.</string>
     <string name="covuibb_no_gifts_yet">Henüz Hediye Yok</string>
     <string name="covuibb_no_gifts_note">Gonder ile bir tane ver. Açılsa da yeniden senin olsa da burada görünür.</string>
     <string name="covuibb_waiting_to_be_opened">Açılmayı Bekleyen</string>

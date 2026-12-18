@@ -1218,7 +1218,10 @@ fun DeleteAccountSheet(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        if (accountAddress != null) DeleteAccountTotalBalanceCard(accountAddress)
+        if (accountAddress != null) {
+            DeleteAccountTotalBalanceCard(accountAddress)
+            DeleteAccountCovenantsNote(accountAddress)
+        }
         if (notBackedUp && onBackUp != null) {
             ActionSheetRow(
                 icon = Icons.Default.GppMaybe,

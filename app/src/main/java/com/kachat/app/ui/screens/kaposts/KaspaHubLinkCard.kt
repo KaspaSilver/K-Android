@@ -73,6 +73,7 @@ object HubCardLinks {
         "explorer" -> "explorer"
         "kasshi" -> "kasshi"
         "covenants" -> "covenants" // iOS 52d9b709
+        "trestly" -> "trestly" // iOS 62f2b6ae
         else -> null
     }
 
@@ -100,6 +101,7 @@ object HubCardLinks {
         "explorer" -> R.string.kp55_hub_blurb_explorer
         "kasshi" -> R.string.hub_blurb_kasshi
         "covenants" -> R.string.c52_covenants_blurb // iOS 52d9b709
+        "trestly" -> R.string.appreview_trestly_blurb // iOS 62f2b6ae
         else -> null
     }
 }

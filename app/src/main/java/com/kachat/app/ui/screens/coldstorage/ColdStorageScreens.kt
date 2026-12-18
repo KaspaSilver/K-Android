@@ -1933,7 +1933,15 @@ private fun ColdSendFlow(
     }
     // a name's answer counts only as a valid address of this network (iOS 5848fb0)
     val hasValidRecipient = knsResolvedAddress?.let { KaspaAddress.isValidOnActiveNetwork(it) } ?: (isValidRecipient && !isResolvingKns)
-    val canBuild = hasValidRecipient && amountSompi != null
+    // an Inheritance Vault's address whose date has passed, or a deleted vault's (iOS af4a0aff, `InheritanceManager.refusal`)
+    val inheritanceContext = androidx.compose.ui.platform.LocalContext.current
+    val inheritanceRefusal: String? = if (!hasValidRecipient) null else remember(effectiveAddress, formStep) {
+        runCatching { com.kachat.app.services.covenants.inheritanceManager(inheritanceContext).refusal(effectiveAddress.trim())?.message }.getOrNull()
+    }
+    val inheritanceNote: String? = if (!hasValidRecipient || compoundsIntoItself) null else remember(effectiveAddress) {
+        runCatching { com.kachat.app.services.covenants.inheritanceManager(inheritanceContext).depositNote(effectiveAddress.trim()) }.getOrNull()
+    }
+    val canBuild = hasValidRecipient && amountSompi != null && inheritanceRefusal == null
     val exceedsBalance = amountSompi != null && amountSompi > availableBalanceSompi
     // What the swipe-up and Sent name as the recipient: a resolved name as the name. A compound
     // is a self-send, so it names none.
@@ -2159,7 +2167,7 @@ private fun ColdSendFlow(
                     ColdFormStep.RECIPIENT -> SendStepScreen(
                         title = screenTitle,
                         onCancel = onDone,
-                        canContinue = hasValidRecipient,
+                        canContinue = hasValidRecipient && inheritanceRefusal == null,
                         onContinue = { go(ColdFormStep.AMOUNT) },
                     ) {
                         Column(
@@ -2180,7 +2188,7 @@ private fun ColdSendFlow(
                                 nameResolutions = nameResolutions,
                                 selectedTld = selectedTld,
                                 onSelectResolution = selectResolution,
-                                lookupError = knsError,
+                                lookupError = inheritanceRefusal ?: knsError,
                                 isValidAddress = isValidRecipient,
                                 onScan = { showRecipientScanner = true },
                                 focusOnAppear = true,
@@ -2283,6 +2291,10 @@ private fun ColdSendFlow(
                                     }
                                 }
 
+                                // that address's own date (iOS af4a0aff `depositNote`)
+                                inheritanceNote?.let {
+                                    Text(it, color = colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                                }
                                 if (isCompoundMode) {
                                     Text(
                                         if (isQuantumSource)

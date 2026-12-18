@@ -234,6 +234,10 @@ class KachatNamesActions @Inject constructor(
          *  pay for nothing (iOS 71128c4, IOS-055) */
         class OfferNameNotActive : ActionError("Offers can only be made on active names.")
 
+        /** a buy of a name that isn't active: anyone can reclaim it soon, so the buyer would pay
+         *  for nothing (iOS 47463893, audit 2026-12-17-2) */
+        class BuyNameExpired : ActionError("This name has expired, so it can't be bought.")
+
         /** accept on a name that isn't active: the contract would hand it over, to a buyer who
          *  gets a name anyone can reclaim (iOS 71128c4, IOS-055) */
         class AcceptNameExpired :
@@ -816,7 +820,13 @@ class KachatNamesActions @Inject constructor(
      * any more: iOS wallet 301ebfb).
      */
     suspend fun combineCoins(s: Signer): String {
-        val utxos = service.utxosByAddresses(listOf(s.address))
+        // Mining rewards old enough to spend are coins like any other (iOS 0c5a227d `ripened`, 2026-12-17)
+        val read = service.utxosByAddresses(listOf(s.address))
+        val score = if (read.any { it.entry.isCoinbase }) service.currentVirtualDaaScore() else null
+        val utxos = read.map { u ->
+            if (!u.entry.isCoinbase || com.kachat.app.services.SlowSendRules.isYoungReward(true, u.entry.blockDaaScore, score)) u
+            else u.copy(entry = UtxoEntry(u.entry.amount, u.entry.scriptVersion, u.entry.script, u.entry.blockDaaScore, isCoinbase = false, covenantId = u.entry.covenantId, fromRest = u.entry.fromRest))
+        }
         // Not a coin a send still in flight spent, nor a mining reward that may not be mature
         // (iOS 1652437). The fee itself comes from the send below, a zero-amount self-send whose
         // change is everything less the real fee, so no fixed allowance is ever given away.
@@ -896,6 +906,9 @@ class KachatNamesActions @Inject constructor(
             }
             is Operation.Buy -> {
                 validateKey(env.me, "Your key")
+                // An expired listing can be reclaimed by anyone soon: the buyer would pay for nothing
+                // (iOS 47463893, audit 2026-12-17-2), as Offer and Accept refuse.
+                if (op.name.status(m.params.graceMs) != Status.ACTIVE) throw ActionError.BuyNameExpired()
                 b.buy(env, wallet, liveName(op.name, m))
             }
             is Operation.Offer -> {

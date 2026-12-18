@@ -230,8 +230,8 @@ fun ZeroBalanceFundingCard(walletAddress: String?, modifier: Modifier = Modifier
             }
         }
         // Buy Kaspa (iOS 824a30bb): Label("Buy Kaspa", systemImage: "plus"), subheadline semibold,
-        // black on an accent capsule 44 high
-        Row(
+        // black on an accent capsule 44 high. Only where there's something to buy with, by country (iOS 5d764661).
+        if (com.kachat.app.ui.screens.tokens.BuyKaspaOffer.offersBuying) Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             modifier = Modifier
@@ -320,8 +320,8 @@ fun ChatFundingBanner(modifier: Modifier = Modifier) {
                 Icon(Icons.Filled.QrCode, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(16.dp))
                 Text(stringResource(R.string.s709_show_qr), color = KaspaTeal, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
             }
-            // Buy Kaspa: black on the accent
-            Row(
+            // Buy Kaspa: black on the accent; only where there's something to buy with, by country (iOS 5d764661)
+            if (com.kachat.app.ui.screens.tokens.BuyKaspaOffer.offersBuying) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 modifier = Modifier

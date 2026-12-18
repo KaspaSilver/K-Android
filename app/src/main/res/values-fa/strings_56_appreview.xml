@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App Review (iOS 5d764661, 62f2b6ae): exchange features by country, Trestly's site in Kaspa Hub. iPhone's own
+     translations; "Buying isn't offered…" says "your country" where iPhone says "your App Store country". -->
+<resources>
+    <string name="appreview_swap_agreement_intro_one">تبادل از سرویسی استفاده می‌کند که K آن را اداره نمی‌کند. پیش از ادامه بخوانید و بپذیرید.</string>
+    <string name="appreview_trestly_blurb">وب‌سایت kUSDT ‏Trestly، با یکی از آدرس‌های شما متصل.</string>
+    <string name="appreview_trestly_section_text">وب‌سایت خود Trestly، برای kUSDT روی Kaspa. انتخاب کنید کدام آدرس متصل شود: سایت فقط همان را می‌بیند و K پیش از ارسال هر چیزی از آن از شما می‌پرسد.</string>
+    <string name="appreview_buying_not_offered">خرید در کشور شما ارائه نمی‌شود.</string>
+</resources>

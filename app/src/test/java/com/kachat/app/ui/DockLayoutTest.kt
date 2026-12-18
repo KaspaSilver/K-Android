@@ -30,12 +30,14 @@ class DockLayoutTest {
     @Test
     fun `Portfolio, Cold Storage and Covenants live on Wallet, Contacts on Chats, Settings on Profile`() {
         val (dock, hub) = DockLayout.arrangement(emptyList())
-        assertEquals(setOf(AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.COVENANTS, AppTab.ADDRESS_BOOK, AppTab.SETTINGS), AppTab.INSIDE_TABS.keys)
+        // Notifications too, Profile's bell (iOS 5.6; a tab of its own on a wallet-only account's dock)
+        assertEquals(setOf(AppTab.PORTFOLIO, AppTab.COLD_STORAGE, AppTab.COVENANTS, AppTab.ADDRESS_BOOK, AppTab.SETTINGS, AppTab.NOTIFICATIONS), AppTab.INSIDE_TABS.keys)
         for ((tab, home) in AppTab.INSIDE_TABS) {
             assertTrue(tab !in dock && tab !in hub)
             assertEquals(home, tab.home)
             assertTrue(home in dock)
-            assertTrue(tab.insideRoute != null)
+            // the bell is a sheet over Profile, opened by NotificationsRoute, not a pushed page
+            assertTrue(tab == AppTab.NOTIFICATIONS || tab.insideRoute != null)
         }
         assertEquals(AppTab.HUB, AppTab.EXPLORER.home)
         assertEquals(null, AppTab.EXPLORER.insideRoute)

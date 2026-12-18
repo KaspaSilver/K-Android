@@ -134,7 +134,8 @@ class ShareShortcutsManager @Inject constructor(
 
     /** The account whose chats may be share targets: the active one, unless signed out. */
     private fun signedInAccount(): String? =
-        walletManager.activeAddressFlow.value?.takeUnless { walletManager.isLoggedOut }
+        // none to share to on a wallet-only account (iOS 5.6 `syncContactsForExtension`)
+        walletManager.activeAddressFlow.value?.takeUnless { walletManager.isLoggedOut || WalletOnly.isOn }
 
     /**
      * Brings the published shortcuts in line with who is signed in: kept when they are all this

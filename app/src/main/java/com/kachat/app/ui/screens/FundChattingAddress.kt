@@ -39,6 +39,8 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface FundChattingAddressDeps {
     fun walletService(): WalletService
+    /** The Chatting Address a tap on the balance copies (iOS c0c4ee64). */
+    fun walletManager(): com.kachat.app.services.WalletManager
 }
 
 /**
@@ -54,28 +56,65 @@ internal fun showsFundButton(chattingSompi: Long?, buyFlowOpen: Boolean): Boolea
 /**
  * The top bar's chatting balance ([balance]), or the fund button at 0 KAS (iOS 09c9e601
  * `FundOrBalance`). Reads the chatting balance itself, so every top bar that shows it does this.
+ * A tap on the balance copies the Chatting Address, on every screen that shows it, and the app's toast says what was
+ * copied (iOS c0c4ee64, owner 2026-12-14: in place of copying the figure).
  */
 @Composable
-fun FundOrBalance(balance: @Composable () -> Unit) {
+fun FundOrBalance(
+    /** Wallet's eye, for a wallet-only account's total (iOS 5.6). */
+    isMasked: Boolean = false,
+    balance: @Composable () -> Unit,
+) {
     val context = LocalContext.current
-    val walletService = remember {
+    val deps = remember {
         runCatching {
-            dagger.hilt.android.EntryPointAccessors
-                .fromApplication(context.applicationContext, FundChattingAddressDeps::class.java)
-                .walletService()
+            dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, FundChattingAddressDeps::class.java)
         }.getOrNull()
     }
+    val walletService = remember(deps) { deps?.let { runCatching { it.walletService() }.getOrNull() } }
     if (walletService == null) {
         balance()
         return
     }
     val sompi by walletService.balance.collectAsState()
     val known by walletService.balanceKnown.collectAsState()
-    if (showsFundButton(sompi.takeIf { known }, BuyKaspaFlowPresence.isOpen)) {
+    val walletOnly by com.kachat.app.services.WalletOnly.on.collectAsState()
+    if (walletOnly) {
+        // everything the account holds, and nothing to fund (iOS 5.6, owner 2026-12-16)
+        TotalKaspaLabel(isMasked = isMasked)
+    } else if (showsFundButton(sompi.takeIf { known }, BuyKaspaFlowPresence.isOpen)) {
         FundChattingAddressButton()
     } else {
-        balance()
+        val haptic = com.kachat.app.util.rememberHaptics()
+        val copiedLabel = androidx.compose.ui.res.stringResource(R.string.copy_address)
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = copiedLabel,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                ) {
+                    val address = deps?.let { runCatching { it.walletManager().getActiveAccount()?.address }.getOrNull() }
+                        ?: return@clickable
+                    copyChattingAddress(context, address)
+                    haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+                },
+        ) { balance() }
     }
+}
+
+/** "kaspa:xxxx...xxxx": the prefix, then the payload's first and last four (iOS c0c4ee64, owner 2026-12-14). Pure. */
+internal fun chattingAddressCopiedShort(address: String): String {
+    val parts = address.split(':', limit = 2)
+    return if (parts.size == 2 && parts[1].length > 8) "${parts[0]}:${parts[1].take(4)}...${parts[1].takeLast(4)}" else address
+}
+
+/** The balance tapped: the Chatting Address on the clipboard, and the toast over the tabs, 2 s (iOS `AppToast`). */
+private fun copyChattingAddress(context: android.content.Context, address: String) {
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Kaspa address", address))
+    IosToasts.show(context.getString(R.string.w56_chatting_address_copied, chattingAddressCopiedShort(address)), durationMs = 2_000L)
 }
 
 /**

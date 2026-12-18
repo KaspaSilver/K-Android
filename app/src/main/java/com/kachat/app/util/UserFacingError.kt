@@ -26,6 +26,10 @@ object UserFacingError {
         // it's one of the known sentences (release audit 2026-11-27 L2).
         val fallback = translated(fallback)
         if (error == null) return fallback
+        // a node's own words, with two transaction ids in them (iOS 47463893, 2026-12-17: a payment too cheap for a busy
+        // network waited an hour), wherever in the chain of causes they are
+        generateSequence(error) { it.cause?.takeIf { cause -> cause !== it } }.take(8)
+            .firstNotNullOfOrNull { it.message?.let(::earlierPaymentWaiting) }?.let { return it }
         return when (error) {
             is kotlinx.coroutines.CancellationException -> text(R.string.rel_wallet_cancelled, "Cancelled.")
 
@@ -171,6 +175,7 @@ object UserFacingError {
     /** [sentence] in the app's language when it's one of [KNOWN_SENTENCES] or [filledIn]'s
      *  sentences with numbers; any other text as is. */
     fun translated(sentence: String): String {
+        earlierPaymentWaiting(sentence)?.let { return it }
         filledIn(sentence)?.let { return it }
         val id = KNOWN_SENTENCES[sentence] ?: return sentence
         return text(id, sentence)
@@ -255,6 +260,16 @@ object UserFacingError {
             }
         }
         return null
+    }
+
+    /** A node refusing a payment whose coins an earlier one still waiting in its mempool spent: said plainly (iOS
+     *  47463893 `UserFacingError.message`). Null for any other text. */
+    internal fun earlierPaymentWaiting(text: String): String? {
+        if (!text.contains("already spent by transaction") || !text.contains("mempool")) return null
+        return text(
+            R.string.posts56_err_earlier_payment_waiting,
+            "An earlier payment from this address is still waiting for the network, so it can't pay again yet. Try again later, or pay from another address.",
+        )
     }
 
     /** A string resource, or [english] where resources can't be read (a unit test). */

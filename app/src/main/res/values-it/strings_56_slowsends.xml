@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Il tuo pagamento è ancora in attesa</string>
+    <string name="slow_send_tap_to_raise">Tocca per aumentare la commissione.</string>
+    <string name="slow_send_summary">%1$s a %2$s</string>
+    <string name="slow_send_went_through">Il tuo pagamento è andato a buon fine</string>
+    <string name="slow_send_didnt_go_through">Il tuo pagamento non è andato a buon fine</string>
+    <string name="slow_send_dropped_body">Ha aspettato troppo, quindi la rete l\'ha scartato. Il Kaspa è ancora sul tuo indirizzo.</string>
+    <string name="slow_send_landed">È appena andato a buon fine, quindi la commissione resta com\'era.</string>
+    <string name="slow_send_too_low">La rete richiede una commissione più alta per accettarlo al posto del primo.</string>
+    <string name="slow_send_depended_on">Qualcosa che hai inviato dopo usa ciò che è avanzato da questo pagamento, quindi la commissione non si può più aumentare.</string>
+    <string name="slow_send_not_enough">Su questo indirizzo non resta abbastanza per aumentare così tanto la commissione.</string>
+    <string name="slow_send_gone">Questo pagamento non è più in attesa.</string>
+    <string name="slow_send_pays_now">Ora paga %1$s. Scegli una commissione più alta.</string>
+    <string name="slow_send_from_amount">Da questo pagamento non è avanzato nulla, quindi la commissione extra viene tolta dall\'importo.</string>
+    <string name="slow_send_busy">La rete è congestionata, quindi questo pagamento aspetta ancora di entrare in un blocco.</string>
+    <string name="slow_send_could_take">Con la sua commissione potrebbe volerci circa %1$s.</string>
+    <string name="slow_send_still_waiting">Ancora in attesa</string>
+    <string name="slow_send_raise_or_leave">Aumenta la commissione per inviarlo prima, oppure lascialo così: andrà a buon fine quando la rete sarà più tranquilla. Può essere pagato una sola volta.</string>
+    <string name="slow_send_raise_the_fee">Aumenta la commissione</string>
+    <string name="slow_send_leave_it">Lascia così</string>
+    <string name="slow_send_row_subtitle">Questo pagamento è ancora in attesa. Con una commissione più alta arriva prima.</string>
+</resources>

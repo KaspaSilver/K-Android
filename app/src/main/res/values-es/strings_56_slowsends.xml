@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Tu pago sigue esperando</string>
+    <string name="slow_send_tap_to_raise">Toca para subir su comisión.</string>
+    <string name="slow_send_summary">%1$s a %2$s</string>
+    <string name="slow_send_went_through">Tu pago se completó</string>
+    <string name="slow_send_didnt_go_through">Tu pago no se completó</string>
+    <string name="slow_send_dropped_body">Esperó demasiado, así que la red lo descartó. El Kaspa sigue en tu dirección.</string>
+    <string name="slow_send_landed">Acaba de completarse, así que su comisión queda como estaba.</string>
+    <string name="slow_send_too_low">La red necesita una comisión mayor para aceptarlo en su lugar.</string>
+    <string name="slow_send_depended_on">Algo que enviaste después usa lo que sobró de este pago, así que ya no se puede subir su comisión.</string>
+    <string name="slow_send_not_enough">No queda suficiente en esta dirección para subir tanto la comisión.</string>
+    <string name="slow_send_gone">Este pago ya no está esperando.</string>
+    <string name="slow_send_pays_now">Ahora paga %1$s. Elige una comisión mayor.</string>
+    <string name="slow_send_from_amount">No sobró nada de este pago, así que la comisión extra sale del importe.</string>
+    <string name="slow_send_busy">La red está ocupada, así que este pago sigue esperando para entrar en un bloque.</string>
+    <string name="slow_send_could_take">Con su comisión podría tardar alrededor de %1$s.</string>
+    <string name="slow_send_still_waiting">Sigue esperando</string>
+    <string name="slow_send_raise_or_leave">Sube su comisión para enviarlo antes, o déjalo y se completará cuando la red esté más tranquila. Solo se puede pagar una vez.</string>
+    <string name="slow_send_raise_the_fee">Subir la comisión</string>
+    <string name="slow_send_leave_it">Dejarlo así</string>
+    <string name="slow_send_row_subtitle">Este pago sigue esperando. Con una comisión mayor llega antes.</string>
+</resources>

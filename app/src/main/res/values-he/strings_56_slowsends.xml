@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">התשלום שלך עדיין ממתין</string>
+    <string name="slow_send_tap_to_raise">הקישו כדי להעלות את העמלה.</string>
+    <string name="slow_send_summary">%1$s אל %2$s</string>
+    <string name="slow_send_went_through">התשלום שלך עבר</string>
+    <string name="slow_send_didnt_go_through">התשלום שלך לא עבר</string>
+    <string name="slow_send_dropped_body">הוא המתין זמן רב מדי, ולכן הרשת הסירה אותו. ה-Kaspa עדיין בכתובת שלך.</string>
+    <string name="slow_send_landed">הוא עבר ממש עכשיו, ולכן העמלה נשארת כפי שהייתה.</string>
+    <string name="slow_send_too_low">הרשת צריכה עמלה גבוהה יותר כדי לקבל אותו במקום הקודם.</string>
+    <string name="slow_send_depended_on">משהו ששלחת אחריו משתמש במה שנשאר מהתשלום הזה, ולכן אי אפשר עוד להעלות את העמלה.</string>
+    <string name="slow_send_not_enough">לא נשאר מספיק בכתובת הזו כדי להעלות כל כך את העמלה.</string>
+    <string name="slow_send_gone">התשלום הזה כבר לא ממתין.</string>
+    <string name="slow_send_pays_now">הוא משלם עכשיו %1$s. בחרו עמלה גבוהה יותר.</string>
+    <string name="slow_send_from_amount">לא נשאר דבר מהתשלום הזה, ולכן העמלה הנוספת יורדת מהסכום.</string>
+    <string name="slow_send_busy">הרשת עמוסה, ולכן התשלום הזה עדיין ממתין להיכנס לבלוק.</string>
+    <string name="slow_send_could_take">בעמלה הזו זה עשוי לקחת בערך %1$s.</string>
+    <string name="slow_send_still_waiting">עדיין ממתין</string>
+    <string name="slow_send_raise_or_leave">העלו את העמלה כדי לשלוח מהר יותר, או השאירו אותו והוא יעבור כשהרשת תהיה רגועה יותר. אפשר לשלם אותו רק פעם אחת.</string>
+    <string name="slow_send_raise_the_fee">העלאת העמלה</string>
+    <string name="slow_send_leave_it">להשאיר כך</string>
+    <string name="slow_send_row_subtitle">התשלום הזה עדיין ממתין. עמלה גבוהה יותר שולחת אותו מהר יותר.</string>
+</resources>

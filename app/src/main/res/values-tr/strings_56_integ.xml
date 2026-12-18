@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">O Ekran Görüntüsünü Sil</string>
+    <string name="integ_c_screenshot_online">12 veya 24 kelimenin ekran görüntüsü internete sızabilir. Onu fotoğraflarından sil ve kelimeleri bunun yerine kâğıda yaz.</string>
+    <string name="integ_c_hidden_recording">Ekran kaydedilirken veya yansıtılırken gizlenir</string>
+    <string name="integ_delete_has_vaults">Bu hesabın kasaları var. İçlerindeki Kaspa burada sayılmaz: görmek için giriş yap.</string>
+    <string name="integ_delete_not_counted">Burada sayılmayan: Covenants içinde %s.</string>
+    <string name="integ_send_not_from_chatting">Bunu Sohbet Adresin olmayan bir adresten göndermelisin.</string>
+</resources>

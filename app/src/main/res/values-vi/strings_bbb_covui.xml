@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">Quét trong K bằng Giao dịch > Nhận > Nhận quà Kaspa, hoặc gửi liên kết: không có K vẫn dùng được. Ai mở trước thì nhận Kaspa.</string>
     <string name="covuibb_no_gifts_yet">Chưa có quà nào</string>
     <string name="covuibb_no_gifts_note">Tặng một món bằng Gửi. Quà hiện ở đây, kể cả khi đã mở hoặc lại là của bạn.</string>
     <string name="covuibb_waiting_to_be_opened">Đang chờ mở</string>

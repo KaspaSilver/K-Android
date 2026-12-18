@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">إجراءات البوستات</string>
+    <string name="posts56_already_gone_out_cancel">البوست ده اتنشر خلاص، فمش هينفع يتلغي.</string>
+    <string name="posts56_err_earlier_payment_waiting">في دفعة قديمة من العنوان ده لسه مستنية الشبكة، فمش هيقدر يدفع تاني دلوقتي. جرّب بعدين أو ادفع من عنوان تاني.</string>
+    <string name="names56_price_low_to_high">السعر: من الأقل للأعلى</string>
+    <string name="names56_price_high_to_low">السعر: من الأعلى للأقل</string>
+    <string name="names56_changes_the_order">بيغيّر الترتيب</string>
+    <string name="names56_buy_name_expired">الاسم ده انتهت صلاحيته، فمش هينفع يتشترى.</string>
+    <string name="ex56_kind_waiting_back">رجّعه الخزنة</string>
+    <string name="ex56_history_timed_vault">خزنة زمنية</string>
+</resources>

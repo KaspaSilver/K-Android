@@ -5,6 +5,9 @@ import com.kachat.app.services.RawTransaction
 import com.kachat.app.services.UtxoEntry
 import com.kachat.app.services.explorer.ExplorerTxKind
 import com.kachat.app.services.kachatnames.KachatNames
+import com.kachat.app.util.KaspaAddress
+import com.kachat.app.util.KaspaMass
+import com.kachat.app.util.KaspaTransactionId
 import com.kachat.app.util.KaspaUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -13,172 +16,326 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-// Covenants' first rule (owner, 2026-12-04, iOS bbb15042 WaitingPeriod.swift): Kaspa that can't be sent straight away.
-// A send is put on hold first, for as long as the rule says, and can be cancelled until it leaves. The network holds
-// the rule (contracts/waiting_period.sil and waiting_period_hold.sil in the iPhone repository), whoever has the key: K
-// only starts sends, pushes them through once their time is over, and cancels them. No indexer has a part in it.
-// MESSAGING.md, "Covenants".
+// Covenants' first rule (owner, 2026-12-04): Kaspa that can't be sent straight away. A send is put on hold first, for as long
+// as the rule says, and can be cancelled until it leaves. The network holds the rule (contracts/vault.sil, vault_hold.sil and
+// vault_safe.sil in the iPhone repository), whoever has the key: K only starts sends, pushes them through once their time is
+// over, and cancels them. No indexer has a part in it. MESSAGING.md, "Covenants" (iOS 0c5a227d WaitingPeriod.swift).
 //
-// Quantum resistant (owner, 2026-12-04): every rule address hides its key, and a spend, which shows it, leaves nothing
-// behind: what isn't sent goes to the next rule, whose key nobody has seen. The rules of one wait are a chain made
-// beforehand, each naming the one after it. Their keys come from the words, not from the Chatting Address's key, which
-// is on chain for all to see.
+// Quantum resistant (owner, 2026-12-04): every rule address hides its key, and a spend, which shows it, leaves nothing behind:
+// what isn't sent goes to the next rule, whose key nobody has seen. The rules of one wait are a chain made beforehand, each
+// naming the one after it. Their keys come from the words, not from the Chatting Address's key, which is on chain for all to see.
 
-/** One rule's contract: its script, its address, and what it puts a send in. */
-class WaitingPeriod internal constructor(
+/**
+ * Which vault (owner, 2026-12-15: every vault has its own keys, whatever its wait): the setup it belongs to (its Recovery
+ * Phrase and Trusted Address, [VaultRecovery]), its marker coin's slot, a number picked at random when it's made, and its wait,
+ * in one whole number. All of it is in the marker coin, so the account's words find it again. A slot freed by a deleted vault
+ * can be used again: the random number keeps its keys new.
+ */
+@JvmInline
+value class VaultID(val raw: Long) : Comparable<VaultID> {
+    constructor(generation: Int, slot: Int, nonce: Int, wait: Int) :
+        this((((generation.toLong() * 32 + slot) * NONCES + nonce) shl 16) or (wait / 60).toLong())
+
     /** Seconds. */
-    val wait: Int,
+    val wait: Int get() = (raw and 0xffff).toInt() * 60
+    val nonce: Int get() = ((raw shr 16) and 0x7f).toInt()
+    val slot: Int get() = ((raw shr 23) and 0x1f).toInt()
+    val generation: Int get() = (raw shr 28).toInt()
+    val isValid: Boolean get() = raw > 0 && generation < VaultData.GENERATIONS && WaitingPeriod.isValid(wait)
+
+    /** What its keys are made from, beside the words. Never changed: every address depends on it. */
+    val seed: String get() = "$generation:$slot:$nonce:$wait"
+
+    override fun compareTo(other: VaultID): Int = if (wait == other.wait) raw.compareTo(other.raw) else wait.compareTo(other.wait)
+
+    companion object {
+        const val NONCES = 128
+    }
+}
+
+/**
+ * One vault rule's contract (owner, 2026-12-14: the Vault replaced Waiting Period, which nobody had used): its script, its
+ * address, and what it puts a withdrawal in. contracts/vault.sil and vault_hold.sil. The account's words start withdrawals;
+ * only the Recovery Phrase's key ([VaultRecovery]) cancels them or sweeps the vault, and only to the Safe Address, that key's
+ * own address. The type keeps Waiting Period's name in code, as iOS's does.
+ */
+class WaitingPeriod(
+    val vault: VaultID,
     /** Its place in the chain. */
     val index: Int,
     /** X-only, shown by the first spend. */
-    private val owner: ByteArray,
-    /** Of the key that cancels this rule's sends: only its hash is ever shown before it's used. */
-    private val cancelHash: ByteArray,
-    /** The script of the rule after this one, where everything that isn't sent goes. */
+    internal val owner: ByteArray,
+    /** The recovery key's BLAKE2b-256: only its hash is in the script. */
+    internal val recoveryHash: ByteArray,
+    /** The Safe Address's script, where a cancel or a sweep goes: a quantum-resistant script address of the Recovery
+     *  Phrase's second key. */
+    internal val safe: ByteArray,
+    /** The script of the rule after this one, where everything that isn't sent goes. The last rule's is its own Safe Address:
+     *  its end was an address nobody has, and someone with the words could have walked the vault there (owner, 2026-12-16). */
     internal val next: ByteArray,
+    /** The Trusted Address's script (owner, 2026-12-15): where `escape` takes everything when the Recovery Phrase is lost,
+     *  from the rule, its holds and the Safe Address, and nowhere else. Picked when the vault was made; never changed. */
+    internal val trusted: ByteArray,
+    /** The contracts hold only a hash of this and the Trusted Address, so a spend doesn't show it to everyone (owner, 2026-12-16). */
+    internal val trustedSecret: ByteArray,
 ) {
-    internal val waitScore: Long get() = wait.toLong() * SCORE_PER_SECOND
+    val wait: Int get() = vault.wait
+    val isLast: Boolean get() = next.contentEquals(safe)
+    val waitScore: Long get() = wait.toLong() * SCORE_PER_SECOND
 
-    // The scripts, as silverc makes them (`WaitingPeriodTest`)
+    /** Worked out once, with the chain: asked for on every look (audit 2026-12-16 BAT-6). */
+    internal val holdScript: ByteArray = KachatNames.Codec.p2shScript(holdRedeem)
+    internal val lockingScript: ByteArray = KachatNames.Codec.p2shScript(redeem)
+    val address: String = ContractSpend.address(lockingScript)
 
-    /** OnHold's script around who it's for. */
-    internal val holdHead: ByteArray get() = joined(Piece.headStart, pushed(waitScore), Piece.headEnd)
-    internal val holdTail: ByteArray get() = joined(Piece.tailStart, cancelHash, Piece.tailMiddle, versioned(next), Piece.tailEnd)
+    /** What every withdrawal this rule starts waits in ([holdRedeem]). */
+    val holdAddress: String = ContractSpend.address(holdScript)
+
+    val safeAddress: String get() = ContractSpend.address(safe)
+
+    /** Where Put Back in Vault goes; null for the last rule. */
+    val nextAddress: String? get() = if (isLast) null else ContractSpend.address(next)
+
+    /**
+     * What every withdrawal this rule starts waits in, whoever it's for (owner, 2026-12-16): known from the account's words and
+     * the vault's backup alone, so any full node shows what's on hold.
+     */
+    internal val holdRedeem: ByteArray
+        get() = joined(
+            Piece.holdStart, pushed(waitScore), Piece.holdSend, recoveryHash, Piece.holdHurry, recoveryHash, Piece.holdCancel,
+            pushed(versioned(safe)), Piece.holdEscape, owner, Piece.holdEscapeMiddle, trustedHash(trusted, trustedSecret),
+            Piece.holdBack, owner, Piece.holdBackMiddle, pushed(versioned(next)), Piece.holdEnd,
+        )
 
     internal val redeem: ByteArray
         get() = joined(
-            Piece.ruleStart, owner, Piece.ruleHold, pushed(holdHead), Piece.rulePay, pushed(holdTail),
-            Piece.ruleFirst, versioned(next), Piece.ruleSecond, versioned(next), Piece.ruleEnd,
+            Piece.ruleStart, owner, Piece.ruleHold, pushed(versioned(holdScript)),
+            Piece.ruleFirst, pushed(versioned(next)), Piece.ruleSecond, pushed(versioned(next)), Piece.ruleMiddle,
+            recoveryHash, Piece.recoverMiddle, pushed(versioned(safe)), Piece.recoverEnd, owner, Piece.escapeMiddle,
+            trustedHash(trusted, trustedSecret), Piece.ruleEnd,
         )
-
-    internal val lockingScript: ByteArray by lazy { KachatNames.Codec.p2shScript(redeem) }
-
-    /** Where Kaspa under this rule is. */
-    val address: String by lazy { ContractSpend.address(lockingScript) }
-
-    /** The script a send waits in. */
-    internal class Hold(val redeem: ByteArray, val lockingScript: ByteArray)
-
-    /** What a send for this address waits in. */
-    internal fun hold(recipient: ByteArray): Hold {
-        val redeem = joined(holdHead, recipientHash(recipient), holdTail)
-        return Hold(redeem, KachatNames.Codec.p2shScript(redeem))
-    }
-
-    /** Null for what isn't an address. */
-    fun holdAddress(recipientAddress: String): String? =
-        runCatching { ContractSpend.address(hold(ContractSpend.script(recipientAddress)).lockingScript) }.getOrNull()
 
     // Spending
 
-    enum class Failure { TOO_SMALL, LEAVES_TOO_LITTLE, NOT_ENOUGH, TOO_MANY_COINS }
+    enum class Failure { TOO_SMALL, LEAVES_TOO_LITTLE, NOT_ENOUGH, TOO_MANY_COINS, NOT_THIS_VAULT, LAST_ADDRESS }
 
     private fun fail(failure: Failure, most: Long = 0L): Nothing = throw WaitingPeriodException(failure, most)
 
-    private fun spend(
-        coins: List<UtxoEntry>, recipientHash: ByteArray, payload: ByteArray, root: ByteArray, outputs: (fee: Long) -> List<ContractOutput>?,
-    ): RawTransaction = ContractSpend.build(
-        coins = coins, redeem = redeem, lockingScript = lockingScript, arguments = pushed(recipientHash), tag = spendTag, sigOps = 1,
-        lockTime = 0L, sequence = 0L, payload = payload, privateKey = spendKey(root, wait, index), outputs = outputs,
-    )
+    private fun spend(coins: List<UtxoEntry>, payload: ByteArray, root: ByteArray, feeRate: Double, outputs: (Long) -> List<ContractOutput>?): RawTransaction {
+        val total = ContractSpend.total(coins)
+        return ContractSpend.build(
+            coins = coins, redeem = redeem, lockingScript = lockingScript, arguments = ByteArray(0), tag = SPEND_TAG, sigOps = 1,
+            lockTime = 0L, sequence = 0L, payload = payload, privateKey = spendKey(root, vault, index),
+        ) { least ->
+            val storage = outputs(least)?.let { made -> KaspaMass.storageMass(coins.map { it.utxoEntry.amount }, made.map { it.value }) } ?: 0L
+            outputs(priced(least, feeRate, storage, total, MAX_FEE_SOMPI))
+        }
+    }
 
     /**
-     * Puts [amount] on hold for [recipientAddress]; the rest goes to the next rule. Null sends everything one
-     * transaction can carry.
+     * Puts [amount] on hold for [recipientAddress]; the rest goes to the next rule. Null sends everything one transaction can
+     * carry.
      */
-    fun start(amount: Long?, recipientAddress: String, coins: List<UtxoEntry>, root: ByteArray): RawTransaction {
+    fun start(amount: Long?, recipientAddress: String, coins: List<UtxoEntry>, root: ByteArray, feeRate: Double = 0.0): RawTransaction {
         val recipient = ContractSpend.script(recipientAddress)
-        val hold = hold(recipient).lockingScript
-        val hash = recipientHash(recipient)
-        val payload = (PAYLOAD_PREFIX + recipientAddress.lowercase()).toByteArray(Charsets.UTF_8)
+        val hold = holdScript
+        val payload = PAYLOAD_PREFIX + versioned(recipient)
         // every coin that fits, even when fewer would do: this spend shows the key, so nothing should stay behind it
         val used = usable(coins)
         val total = ContractSpend.total(used)
-        fun everything(): RawTransaction = spend(used, hash, payload, root) { fee -> if (fee < total) listOf(ContractOutput(total - fee, hold)) else null }
+        fun everything(): RawTransaction = spend(used, payload, root, feeRate) { fee -> if (fee < total) listOf(ContractOutput(total - fee, hold)) else null }
         if (amount == null) return everything()
         if (ContractSpend.total(coins) <= amount) fail(Failure.NOT_ENOUGH)
         if (total <= amount) fail(Failure.TOO_MANY_COINS, total)
-        if (next.contentEquals(NOWHERE)) fail(Failure.LEAVES_TOO_LITTLE)
-        // the fee is worked out on what's left before it
-        if (total - amount < ContractSpend.plus(MINIMUM_SOMPI, MAX_FEE_SOMPI / 2)) {
+        // the fee is worked out on what's left before it; the chain's last address can leave nothing behind, only send everything
+        val room = ContractSpend.plus(MINIMUM_SOMPI, if (feeRate > 0) MAX_FEE_SOMPI else MAX_FEE_SOMPI / 2)
+        if (isLast || total - amount < room) {
             val whole = everything()
-            // a hundredth of a Kaspa more or less than everything is everything, however little that is
             val sent = whole.outputs[0].amount
+            // Max, quoted at one rate and built at a higher one: within the most a fee can be of everything is everything
+            // (audit 2026-12-17-2)
+            if (sent < amount && ContractSpend.plus(amount, MAX_FEE_SOMPI) >= total) return whole
+            // a hundredth of a Kaspa more or less than everything is everything, however little that is
             if (sent < amount || sent - amount >= minOf(1_000_000L, maxOf(1L, amount / 10))) {
-                fail(if (amount < MINIMUM_SOMPI) Failure.TOO_SMALL else Failure.LEAVES_TOO_LITTLE)
+                fail(if (isLast) Failure.LAST_ADDRESS else if (amount < MINIMUM_SOMPI) Failure.TOO_SMALL else Failure.LEAVES_TOO_LITTLE)
             }
             return whole
         }
         if (amount < MINIMUM_SOMPI) fail(Failure.TOO_SMALL)
-        return spend(used, hash, payload, root) { fee ->
+        return spend(used, payload, root, feeRate) { fee ->
             if (total > ContractSpend.plus(amount, fee)) listOf(ContractOutput(amount, hold), ContractOutput(total - amount - fee, next)) else null
         }
     }
 
     /** Everything to the next rule, with no wait: for Kaspa on an address whose key has been shown. */
-    fun move(coins: List<UtxoEntry>, root: ByteArray): RawTransaction {
-        if (next.contentEquals(NOWHERE)) fail(Failure.NOT_ENOUGH)
+    fun move(coins: List<UtxoEntry>, root: ByteArray, feeRate: Double = 0.0): RawTransaction {
+        if (isLast) fail(Failure.NOT_ENOUGH)
         val used = usable(coins)
         val total = ContractSpend.total(used)
-        return spend(used, ByteArray(32), ByteArray(0), root) { fee -> if (fee < total) listOf(ContractOutput(total - fee, next)) else null }
+        return spend(used, ByteArray(0), root, feeRate) { fee -> if (fee < total) listOf(ContractOutput(total - fee, next)) else null }
     }
 
-    /** Past its wait: to whoever it's for. Nobody's signature is needed. */
-    fun send(coin: UtxoEntry, recipientAddress: String): RawTransaction {
+    /** One coin on hold: [arguments], then the signature unless there's no key. */
+    private fun spendHold(
+        coin: UtxoEntry, tag: ByteArray, arguments: ByteArray = ByteArray(0), sequence: Long = 0L, privateKey: ByteArray?, destination: ByteArray,
+        feeRate: Double = 0.0, cap: Long = MAX_FEE_SOMPI,
+    ): RawTransaction {
+        val amount = coin.utxoEntry.amount
+        return ContractSpend.build(
+            coins = listOf(coin), redeem = holdRedeem, lockingScript = holdScript, arguments = arguments, tag = tag, sigOps = 1,
+            lockTime = 0L, sequence = sequence, payload = ByteArray(0), privateKey = privateKey,
+        ) { least ->
+            val fee = priced(least, feeRate, 0L, amount, cap)
+            if (fee < amount) listOf(ContractOutput(amount - fee, destination)) else null
+        }
+    }
+
+    /** Past its wait: to whoever it's for, as [proof] shows. Nobody's signature is needed. */
+    fun send(coin: UtxoEntry, recipientAddress: String, proof: ByteArray, feeRate: Double = 0.0): RawTransaction =
+        spendHold(coin, SEND_TAG, pushed(proof), waitScore, null, ContractSpend.script(recipientAddress), feeRate)
+
+    /** Speed Up: the same, at once, by the Recovery Phrase. */
+    fun hurry(coin: UtxoEntry, recipientAddress: String, proof: ByteArray, recoveryKey: ByteArray, feeRate: Double = 0.0): RawTransaction {
         val recipient = ContractSpend.script(recipientAddress)
-        val hold = hold(recipient)
-        val amount = coin.utxoEntry.amount
-        return ContractSpend.build(
-            coins = listOf(coin), redeem = hold.redeem, lockingScript = hold.lockingScript, arguments = ByteArray(0), tag = sendTag, sigOps = 1,
-            lockTime = 0L, sequence = waitScore, payload = ByteArray(0), privateKey = null,
-        ) { fee -> if (fee < amount) listOf(ContractOutput(amount - fee, recipient)) else null }
+        val (key, shown) = own(recoveryKey)
+        return spendHold(coin, HURRY_TAG, pushed(proof) + pushed(shown), privateKey = key, destination = recipient, feeRate = feeRate)
     }
 
-    /** To the next rule, at any time until it has left. */
-    fun cancel(coin: UtxoEntry, recipientAddress: String, root: ByteArray): RawTransaction {
-        val hold = hold(ContractSpend.script(recipientAddress))
-        val key = cancelKey(root, wait, index)
-        val shown = CovenantKeys.xOnly(key) ?: throw IllegalArgumentException(ContractSpend.INVALID_ADDRESS)
-        val amount = coin.utxoEntry.amount
-        return ContractSpend.build(
-            coins = listOf(coin), redeem = hold.redeem, lockingScript = hold.lockingScript, arguments = pushed(shown), tag = cancelTag, sigOps = 1,
-            lockTime = 0L, sequence = 0L, payload = ByteArray(0), privateKey = key,
-        ) { fee -> if (fee < amount) listOf(ContractOutput(amount - fee, next)) else null }
+    /** This rule's recovery key from the phrase's, checked against this vault, or [Failure.NOT_THIS_VAULT]. */
+    private fun own(recoveryKey: ByteArray): Pair<ByteArray, ByteArray> {
+        val key = placePrivateKey(recoveryKey, PhraseKey.RECOVERY, Place(vault, index)) ?: fail(Failure.NOT_THIS_VAULT)
+        val shown = publicKey(key) ?: fail(Failure.NOT_THIS_VAULT)
+        if (!KachatNames.blake2b256(shown).contentEquals(recoveryHash)) fail(Failure.NOT_THIS_VAULT)
+        return key to shown
     }
+
+    /** To the Safe Address, at any time until it has left: the Recovery Phrase only. */
+    fun cancel(coin: UtxoEntry, recoveryKey: ByteArray, feeRate: Double = 0.0): RawTransaction {
+        val (key, shown) = own(recoveryKey)
+        return spendHold(coin, CANCEL_TAG, pushed(shown), privateKey = key, destination = safe, feeRate = feeRate, cap = MAX_EXIT_FEE_SOMPI)
+    }
+
+    /** Put Back in Vault, at any time until it has left: the account's words. To the next rule, where everything waits again. */
+    fun back(coin: UtxoEntry, root: ByteArray, feeRate: Double = 0.0): RawTransaction {
+        if (isLast) fail(Failure.LAST_ADDRESS)
+        return spendHold(coin, BACK_TAG, privateKey = spendKey(root, vault, index), destination = next, feeRate = feeRate)
+    }
+
+    /** Everything one spend can carry from this rule to the Safe Address, at any time: the recovery key only. */
+    fun recover(coins: List<UtxoEntry>, recoveryKey: ByteArray, feeRate: Double = 0.0): RawTransaction {
+        val (key, shown) = own(recoveryKey)
+        val used = usable(coins)
+        val total = ContractSpend.total(used)
+        return ContractSpend.build(
+            coins = used, redeem = redeem, lockingScript = lockingScript, arguments = pushed(shown), tag = RECOVER_TAG, sigOps = 1,
+            lockTime = 0L, sequence = 0L, payload = ByteArray(0), privateKey = key,
+        ) { least ->
+            val fee = priced(least, feeRate, 0L, total)
+            if (fee < total) listOf(ContractOutput(total - fee, safe)) else null
+        }
+    }
+
+    // The Trusted Address (owner, 2026-12-15: a lost Recovery Phrase)
+
+    /** Everything one spend can carry from this rule to the Trusted Address, at once: the rule's own key, from the words. */
+    fun escape(coins: List<UtxoEntry>, root: ByteArray, feeRate: Double = 0.0): RawTransaction {
+        val used = usable(coins)
+        val total = ContractSpend.total(used)
+        return ContractSpend.build(
+            coins = used, redeem = redeem, lockingScript = lockingScript, arguments = pushed(trustedSecret), tag = ESCAPE_TAG, sigOps = 1,
+            lockTime = 0L, sequence = 0L, payload = ByteArray(0), privateKey = spendKey(root, vault, index),
+        ) { least ->
+            val fee = priced(least, feeRate, 0L, total)
+            if (fee < total) listOf(ContractOutput(total - fee, trusted)) else null
+        }
+    }
+
+    /** A withdrawal on hold to the Trusted Address instead, before it leaves: the key of the rule that started it. */
+    fun escapeHold(coin: UtxoEntry, root: ByteArray, feeRate: Double = 0.0): RawTransaction =
+        spendHold(coin, ESCAPE_TAG, pushed(trustedSecret), privateKey = spendKey(root, vault, index), destination = trusted, feeRate = feeRate,
+            cap = MAX_EXIT_FEE_SOMPI)
 
     override fun equals(other: Any?): Boolean = this === other ||
-        (other is WaitingPeriod && wait == other.wait && index == other.index && owner.contentEquals(other.owner) &&
-            cancelHash.contentEquals(other.cancelHash) && next.contentEquals(other.next))
+        (other is WaitingPeriod && vault == other.vault && index == other.index && owner.contentEquals(other.owner) &&
+            recoveryHash.contentEquals(other.recoveryHash) && safe.contentEquals(other.safe) && next.contentEquals(other.next) &&
+            trusted.contentEquals(other.trusted) && trustedSecret.contentEquals(other.trustedSecret))
 
-    override fun hashCode(): Int = 31 * (31 * wait + index) + owner.contentHashCode()
+    override fun hashCode(): Int = 31 * (31 * vault.raw.hashCode() + index) + owner.contentHashCode()
 
-    internal fun ownerHexForTest(): String = KachatNames.hex(owner)
-    internal fun cancelHashHexForTest(): String = KachatNames.hex(cancelHash)
+    /**
+     * One rule of one vault: what its own keys from the Recovery Phrase are made for (owner, 2026-12-16: a new Safe Address every
+     * time, and a recovery key of its own, all from the one phrase). The vault moves to its next rule with every spend, so a key
+     * shown on chain never guards or moves anything again.
+     */
+    data class Place(val vault: VaultID, val index: Int) {
+        /** Added to one of the phrase's two keys. Made from that key's public half, which never goes on chain itself: someone who
+         *  works out one place's key can't get from it to another's, or to the phrase's. */
+        internal fun tweak(base: ByteArray, what: PhraseKey): ByteArray =
+            CovenantKeys.derive(base, "vault:${what.raw}:${vault.seed}:$index", 32)
+    }
 
-    private object Piece {
-        val headStart = KachatNames.unhex("7604151a4c95876375")
-        val headEnd = KachatNames.unhex("7600050000000001a569b1b3519c69b4519c6900c3aa20")
-        val tailStart = KachatNames.unhex("876900c200be048096980094a269516776047668511c876375788201209d75768201419d7578aa20")
-        val tailMiddle = KachatNames.unhex("8769765279ac69b3519c69b4519c6900c325")
-        val tailEnd = KachatNames.unhex("876900c200be048096980094a269757551676a6868")
-        val ruleStart = KachatNames.unhex("7604bbdd094a876375788201209d75768201419d757620")
-        val ruleHold = KachatNames.unhex("ac69")
-        val rulePay = KachatNames.unhex("52797e")
-        val ruleFirst = KachatNames.unhex("7e00c3765279aa02000001aa7e01207e7c7e01877e877825")
-        val ruleSecond = KachatNames.unhex("879b6900c2b452a169b4529c6351c325")
-        val ruleEnd = KachatNames.unhex(
-            "87697651c293776800b358a16900b3787853799458a169" +
-                "7652799f6376547978be93557a75785193537a757b75727b68".repeat(MAX_COINS) +
-                "54795479048096980094a26975757575757575757551676a68",
-        )
+    /** The phrase's two keys: the one that cancels, sweeps and speeds up, and the Safe Addresses'. */
+    enum class PhraseKey(val raw: String) { RECOVERY("recovery"), SAFE("safe") }
+
+    internal object Piece {
+        private fun hex(text: String) = KachatNames.unhex(text)
+
+        /** What it pays is tied to no contract: an id on it, and wallets wouldn't spend it (audit 2026-12-16 VR-1). */
+        val free = hex("d520" + "00".repeat(32) + "87")
+        val loop = hex("7652799f6376547978be93557a75785193537a757b75727b68".repeat(MAX_COINS))
+
+        /** The payload's prefix and the output's script after what was shown, hashed as a transaction's id is, against the outpoint. */
+        val provesWho = byteArrayOf(PAYLOAD_PREFIX.size.toByte()) + PAYLOAD_PREFIX + hex("7e78c37e760d") + "TransactionID".toByteArray(Charsets.UTF_8) +
+            hex("a75279ba8769")
+
+        // the hold
+        val holdStart = hex("7604") + SEND_TAG + hex("87637576825197009d75")
+        val holdSend = hex("7600050000000001a569b1b2009cb4519c9b69b976") + free + hex("6978") + provesWho +
+            hex("78c25279be048096980094a26975757551677604") + HURRY_TAG + hex("8763755279825197009d75788201209d75768201419d7578aa20")
+        val holdHurry = hex("8769765279ac69b2009cb4519c9b69b976") + free + hex("695379") + provesWho +
+            hex("78c25279be048096980094a269757575757551677604") + CANCEL_TAG + hex("876375788201209d75768201419d7578aa20")
+        val holdCancel = hex("8769765279ac69b3519c69b4519c6900") + free + hex("6900c3")
+        val holdEscape = hex("876900c200be0400e1f50594a269757551677604") + ESCAPE_TAG + hex("876375788201209d75768201419d757620")
+        val holdEscapeMiddle = hex("ac69b3519c69b4519c6900") + free + hex("697800c37eaa20")
+        val holdBackMiddle = hex("ac69b2009c69b3519c69b4519c6900c3")
+        val holdBack = hex("876900c200be0400e1f50594a269757551677604") + BACK_TAG + hex("876375768201419d757620")
+        val holdEnd = hex("876900c200be048096980094a2697551676a6868686868")
+
+        // the rule
+        val ruleStart = hex("7604") + SPEND_TAG + hex("876375768201419d757620")
+        val ruleHold = hex("ac69b2009c6900c376")
+        val ruleFirst = hex("8778")
+        val ruleSecond = hex("879b6900c2b452a169b4529c6351c3")
+        val ruleMiddle = hex("87697651c293776800b358a16900b3787853799458a169") + loop +
+            hex("54795479048096980094a2697575757575757551677604") + RECOVER_TAG + hex("876375788201209d75768201419d7578aa20")
+        val recoverMiddle = hex("8769765279ac69b4519c6900") + free + hex("6900c3")
+        val recoverEnd = hex("876900b358a16900b3787853799458a169") + loop + hex("00c254790400e1f50594a2697575757575755167") +
+            hex("7604") + ESCAPE_TAG + hex("876375788201209d75768201419d757620")
+        val escapeMiddle = hex("ac69b4519c6900") + free + hex("697800c37eaa20")
+        val ruleEnd = hex("876900b358a16900b3787853799458a169") + loop + hex("00c254790400e1f50594a26975757575757551676a686868")
+
+        // the Safe Address
+        val safeStart = hex("7604") + SAFE_SPEND_TAG + hex("876375768201419d757620")
+        val safeMiddle = hex("ac697551677604") + ESCAPE_TAG + hex("876375788201209d75768201419d757620")
+        val safeEscape = hex("ac69b4519c6900") + free + hex("697800c37eaa20")
+        val safeEnd = hex("876900b358a16900b3787853799458a169") + loop + hex("00c254790400e1f50594a26975757575757551676a6868")
     }
 
     companion object {
-        /** Seconds. What's offered: the words bring a rule back because there are only these. Add to them; never
-         *  change or drop one. */
+        /** Seconds. What's offered: the words bring a vault back because there are only these. Add to them; never change or
+         *  drop one. */
         val CHOICES: List<Int> = listOf(600, 3600, 43_200, 86_400, 259_200, 604_800)
 
-        /** How many rules one wait's chain has, one for every spend. Never changed: every address depends on it. */
+        /** Any other wait picked on the wheel (owner, 2026-12-14): whole minutes, 10 minutes to 30 days. A vault's marker coin
+         *  ([VaultMarker]) carries its wait. */
+        const val MINIMUM_WAIT = 600
+        const val MAXIMUM_WAIT = 30 * 86_400
+        fun isValid(wait: Int): Boolean = wait in CHOICES || (wait % 60 == 0 && wait in MINIMUM_WAIT..MAXIMUM_WAIT)
+
+        /** More waits a self-test checks against silverc: numbers whose top byte reads as a minus, and the longest. */
+        val TEST_WAITS: List<Int> = listOf(5_400, 9_000, 864_000, MAXIMUM_WAIT)
+
+        /** How many rules one vault's chain has, one for every spend. Never changed: every address depends on it. */
         const val CHAIN_LENGTH = 1_000
 
         /** Kaspa counts ten a second. */
@@ -188,75 +345,126 @@ class WaitingPeriod internal constructor(
         const val MAX_COINS = 8
         const val MAX_FEE_SOMPI = 10_000_000L
 
+        /** The same for what leaves the vault for good (a sweep, a cancel, an escape): however far the network's fees rise, the
+         *  way out stays open (owner, 2026-12-16). */
+        const val MAX_EXIT_FEE_SOMPI = 100_000_000L
+
         /** The least that can be sent, or left behind: a smaller coin costs too much to keep on the network. */
         const val MINIMUM_SOMPI = 20_000_000L
 
-        /** The least put under one: enough to send some and leave some. */
+        /** The least put in one: enough to send some and leave some. */
         const val MINIMUM_DEPOSIT_SOMPI = 50_000_000L
 
-        private const val SPEND_TAG = "bbdd094a"
-        private const val SEND_TAG = "151a4c95"
-        private const val CANCEL_TAG = "7668511c"
-        internal val spendTag: ByteArray get() = KachatNames.unhex(SPEND_TAG)
-        internal val sendTag: ByteArray get() = KachatNames.unhex(SEND_TAG)
-        internal val cancelTag: ByteArray get() = KachatNames.unhex(CANCEL_TAG)
+        internal val SPEND_TAG = byteArrayOf(0xb5.toByte(), 0xdb.toByte(), 0x27, 0x31)
+        internal val RECOVER_TAG = byteArrayOf(0x0f, 0x92.toByte(), 0x75, 0xc2.toByte())
+        internal val SEND_TAG = byteArrayOf(0xe4.toByte(), 0x45, 0xfe.toByte(), 0x19)
 
-        const val PAYLOAD_PREFIX = "kmr:1:hold:"
-        private val payloadPrefixHex by lazy { KachatNames.hex(PAYLOAD_PREFIX.toByteArray(Charsets.UTF_8)) }
+        /** Speed Up (owner, 2026-12-16): at once, by the Recovery Phrase. */
+        internal val HURRY_TAG = byteArrayOf(0x3d, 0x12, 0xc8.toByte(), 0x2f)
+        internal val CANCEL_TAG = byteArrayOf(0x76, 0x68, 0x51, 0x1c)
 
-        /** What a spend of one of these scripts did, by its tag; null when it isn't one of them (iOS 77cb89a5 `move`). */
-        internal fun kind(redeem: ByteArray, tag: ByteArray, payloadHex: String): ExplorerTxKind? {
-            val how = KachatNames.hex(tag)
-            if (how == SPEND_TAG && starts(redeem, Piece.ruleStart) && ends(redeem, Piece.ruleEnd)) {
-                return if (payloadHex.startsWith(payloadPrefixHex, ignoreCase = true)) ExplorerTxKind.WAITING_HELD else ExplorerTxKind.WAITING_ADDED
-            }
-            if ((how != SEND_TAG && how != CANCEL_TAG) || !starts(redeem, Piece.headStart) || !ends(redeem, Piece.tailEnd)) return null
-            return if (how == SEND_TAG) ExplorerTxKind.WAITING_SENT else ExplorerTxKind.WAITING_CANCELLED
+        /** The same tag in the rule, the hold and the Safe Address: silverc's for `escape`. */
+        internal val ESCAPE_TAG = byteArrayOf(0x5c, 0x36, 0x47, 0x51)
+
+        /** Put Back in Vault: by the account's words. */
+        internal val BACK_TAG = byteArrayOf(0xf9.toByte(), 0x67, 0xd5.toByte(), 0x89.toByte())
+        internal val SAFE_SPEND_TAG = byteArrayOf(0xbf.toByte(), 0x4a, 0x16, 0x60)
+
+        /** A start's payload: this, then the script (its version first) of who it's for, last. The hold's contract reads it there. */
+        val PAYLOAD_PREFIX: ByteArray = "kvt:2:hold:".toByteArray(Charsets.UTF_8)
+
+        internal val tagsForTest: Map<String, ByteArray>
+            get() = mapOf(
+                "start" to SPEND_TAG, "recover" to RECOVER_TAG, "send" to SEND_TAG, "hurry" to HURRY_TAG, "cancel" to CANCEL_TAG,
+                "escape" to ESCAPE_TAG, "back" to BACK_TAG, "safeSpend" to SAFE_SPEND_TAG,
+            )
+
+        fun spendKey(root: ByteArray, vault: VaultID, index: Int): ByteArray = CovenantKeys.derive(root, "vault:${vault.seed}:$index:spend", 32)
+
+        fun publicKey(key: ByteArray): ByteArray? = CovenantKeys.xOnly(key)
+
+        /** A place's public key from the phrase's (x-only): K works every one out without the phrase. */
+        fun placePublicKey(base: ByteArray, what: PhraseKey, place: Place): ByteArray? = CovenantKeys.xOnlyAdd(base, place.tweak(base, what))
+
+        /** And its private key, from the phrase's. */
+        fun placePrivateKey(key: ByteArray, what: PhraseKey, place: Place): ByteArray? {
+            val base = publicKey(key) ?: return null
+            return CovenantKeys.privateXOnlyAdd(key, place.tweak(base, what))
         }
 
-        private fun starts(bytes: ByteArray, with: ByteArray): Boolean =
-            bytes.size >= with.size && with.indices.all { bytes[it] == with[it] }
+        /** The account's key that sends a Safe Address to the Trusted Address (contracts/vault_safe.sil `escape`), from the words
+         *  like every vault key. Using it shows it, so each place has its own. */
+        fun safeEscapeKey(root: ByteArray, place: Place): ByteArray = CovenantKeys.derive(root, "vault:safe-escape:${place.vault.seed}:${place.index}", 32)
 
-        private fun ends(bytes: ByteArray, with: ByteArray): Boolean =
-            bytes.size >= with.size && with.indices.all { bytes[bytes.size - with.size + it] == with[it] }
+        /** What hides a place's Trusted Address in its contracts; shown only when the words send everything there. */
+        fun trustedSecret(root: ByteArray, place: Place): ByteArray = CovenantKeys.derive(root, "vault:trusted:${place.vault.seed}:${place.index}", 32)
+        fun trustedHash(trusted: ByteArray, secret: ByteArray): ByteArray = KachatNames.blake2b256(secret + versioned(trusted))
 
-        /** After the last rule there is none: nothing can be spent to this. */
-        internal val NOWHERE: ByteArray = ByteArray(35)
+        /** A place's Safe Address, as a script public key: what a cancel or a sweep pays. */
+        fun safeScript(base: ByteArray, place: Place, trusted: ByteArray, root: ByteArray): ByteArray? {
+            val safeKey = placePublicKey(base, PhraseKey.SAFE, place) ?: return null
+            val escape = publicKey(safeEscapeKey(root, place)) ?: return null
+            return safeScript(safeKey, escape, trustedHash(trusted, trustedSecret(root, place)))
+        }
 
-        internal fun spendKey(root: ByteArray, wait: Int, index: Int): ByteArray = CovenantKeys.derive(root, "waiting:$wait:$index:spend", 32)
-        internal fun cancelKey(root: ByteArray, wait: Int, index: Int): ByteArray = CovenantKeys.derive(root, "waiting:$wait:$index:cancel", 32)
+        /** The Safe Address's redeem script (contracts/vault_safe.sil, owner 2026-12-15): the Recovery Phrase's second key moves it
+         *  anywhere; the account's escape key only to the Trusted Address. Its script is the hash of that. */
+        fun safeRedeem(safeKey: ByteArray, escapeKey: ByteArray, trustedHash: ByteArray): ByteArray =
+            joined(Piece.safeStart, safeKey, Piece.safeMiddle, escapeKey, Piece.safeEscape, trustedHash, Piece.safeEnd)
+        fun safeScript(safeKey: ByteArray, escapeKey: ByteArray, trustedHash: ByteArray): ByteArray =
+            KachatNames.Codec.p2shScript(safeRedeem(safeKey, escapeKey, trustedHash))
 
-        /** The two public keys of one rule: who owns it, and who cancels its sends. */
-        private class Keys(val owner: ByteArray, val cancel: ByteArray)
+        private fun rule(root: ByteArray, vault: VaultID, index: Int, recoveryKey: ByteArray, safeKey: ByteArray, trusted: ByteArray, next: ByteArray?): WaitingPeriod? {
+            val place = Place(vault, index)
+            val owner = publicKey(spendKey(root, vault, index)) ?: return null
+            val recovery = placePublicKey(recoveryKey, PhraseKey.RECOVERY, place) ?: return null
+            val safe = safeScript(safeKey, place, trusted, root) ?: return null
+            return WaitingPeriod(vault, index, owner, KachatNames.blake2b256(recovery), safe, next ?: safe, trusted, trustedSecret(root, place))
+        }
 
-        private fun keys(root: ByteArray, wait: Int, index: Int): Keys? {
-            val owner = CovenantKeys.xOnly(spendKey(root, wait, index)) ?: return null
-            val cancel = CovenantKeys.xOnly(cancelKey(root, wait, index)) ?: return null
-            return Keys(owner, cancel)
+        /** The parts of one rule that don't depend on the next one: worked out side by side, they're the work. */
+        private class Parts(val owner: ByteArray, val recoveryHash: ByteArray, val safe: ByteArray, val secret: ByteArray)
+
+        private fun parts(root: ByteArray, vault: VaultID, index: Int, recoveryKey: ByteArray, safeKey: ByteArray, trusted: ByteArray): Parts? {
+            val place = Place(vault, index)
+            val owner = publicKey(spendKey(root, vault, index)) ?: return null
+            val recovery = placePublicKey(recoveryKey, PhraseKey.RECOVERY, place) ?: return null
+            val safe = safeScript(safeKey, place, trusted, root) ?: return null
+            return Parts(owner, KachatNames.blake2b256(recovery), safe, trustedSecret(root, place))
         }
 
         /**
-         * The chain of one wait, from its last rule back: each has the script of the one after it. Empty when a key
-         * can't be made. The keys, which are the work (two thousand of them), are made side by side.
+         * The chain of one vault, from its last rule back: each has the script of the one after it. [recoveryKey] and [safeKey] are
+         * the phrase's public ones; every rule has its own of each. Empty when a key can't be made. The keys, which are the work,
+         * are made side by side.
          */
-        suspend fun chain(root: ByteArray, wait: Int, length: Int = CHAIN_LENGTH): List<WaitingPeriod> = withContext(Dispatchers.Default) {
-            val parts = coroutineScope {
-                (0 until length).chunked(50).map { some -> async { some.map { ensureActive(); keys(root, wait, it) } } }.awaitAll().flatten()
+        suspend fun chain(
+            root: ByteArray, vault: VaultID, recoveryKey: ByteArray, safeKey: ByteArray, trusted: ByteArray, length: Int = CHAIN_LENGTH,
+        ): List<WaitingPeriod> = withContext(Dispatchers.Default) {
+            if (recoveryKey.size != 32 || safeKey.size != 32 || trusted.isEmpty()) return@withContext emptyList()
+            val made = coroutineScope {
+                (0 until length).chunked(50).map { some ->
+                    async { some.map { ensureActive(); parts(root, vault, it, recoveryKey, safeKey, trusted) } }
+                }.awaitAll().flatten()
             }
-            if (parts.any { it == null }) return@withContext emptyList()
+            if (made.any { it == null }) return@withContext emptyList()
             val rules = ArrayList<WaitingPeriod>(length)
-            var next = NOWHERE
+            var next: ByteArray? = null
             for (index in length - 1 downTo 0) {
                 ensureActive()
-                val made = parts[index] ?: return@withContext emptyList()
-                val rule = WaitingPeriod(wait, index, made.owner, KachatNames.blake2b256(made.cancel), next)
+                val part = made[index] ?: return@withContext emptyList()
+                val rule = WaitingPeriod(vault, index, part.owner, part.recoveryHash, part.safe, next ?: part.safe, trusted, part.secret)
                 rules += rule
                 next = rule.lockingScript
             }
             rules.asReversed().toList()
         }
 
-        private fun joined(vararg parts: ByteArray): ByteArray {
+        /** One rule alone, for a test. */
+        internal fun ruleForTest(root: ByteArray, vault: VaultID, index: Int, recoveryKey: ByteArray, safeKey: ByteArray, trusted: ByteArray): WaitingPeriod? =
+            rule(root, vault, index, recoveryKey, safeKey, trusted, null)
+
+        internal fun joined(vararg parts: ByteArray): ByteArray {
             val out = ByteArray(parts.sumOf { it.size })
             var at = 0
             for (part in parts) {
@@ -267,7 +475,7 @@ class WaitingPeriod internal constructor(
         }
 
         /** A script number, pushed: little-endian, with a zero on top when the last byte would read as a minus. */
-        private fun pushed(number: Long): ByteArray {
+        internal fun pushed(number: Long): ByteArray {
             val bytes = ArrayList<Byte>()
             var rest = number
             while (rest > 0) {
@@ -278,18 +486,114 @@ class WaitingPeriod internal constructor(
             return byteArrayOf(bytes.size.toByte()) + bytes.toByteArray()
         }
 
-        private fun pushed(data: ByteArray): ByteArray {
-            require(data.size <= 255)
-            return if (data.size <= 75) byteArrayOf(data.size.toByte()) + data else byteArrayOf(0x4c, data.size.toByte()) + data
+        internal fun pushed(data: ByteArray): ByteArray = when {
+            data.size <= 75 -> byteArrayOf(data.size.toByte()) + data
+            data.size <= 255 -> byteArrayOf(0x4c, data.size.toByte()) + data
+            // the hold's tail with the escape is longer than 255 (owner, 2026-12-15)
+            else -> byteArrayOf(0x4d, (data.size and 0xff).toByte(), (data.size shr 8).toByte()) + data
         }
 
         /** A script as the contracts see it on an output: its version first. */
-        private fun versioned(script: ByteArray): ByteArray = byteArrayOf(0, 0) + script
-
-        private fun recipientHash(script: ByteArray): ByteArray = KachatNames.blake2b256(versioned(script))
+        internal fun versioned(script: ByteArray): ByteArray = byteArrayOf(0, 0) + script
 
         /** The largest first, as many as one spend can use. */
         fun usable(coins: List<UtxoEntry>): List<UtxoEntry> = coins.sortedByDescending { it.utxoEntry.amount }.take(MAX_COINS)
+
+        /**
+         * What a spend that shouldn't wait pays: its least fee at the node's own rate, [feeRate] in sompi a gram (0: the least),
+         * never more than the contracts allow or a tenth of what moves (audit 2026-12-16 VA-8). [storage]: its storage mass. A
+         * node ranks what waits by the fee over whichever of the two masses is larger, and a coin of 0.2 KAS carved out of a
+         * larger one is fifteen times the size its bytes say: at the least fee it waited for hours (2026-12-17).
+         */
+        fun priced(least: Long, feeRate: Double, storage: Long = 0L, moving: Long, cap: Long = MAX_EXIT_FEE_SOMPI): Long {
+            if (least <= 0 || !feeRate.isFinite() || feeRate <= 0) return least
+            val wanted = maxOf(least.toDouble() / KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM, storage.toDouble()) * feeRate
+            val most = minOf(cap, if (moving == Long.MAX_VALUE) Long.MAX_VALUE else moving / 10).toDouble()
+            return maxOf(least, minOf(wanted, most).toLong())
+        }
+
+        /** Up to eight of one Safe Address's coins to the Trusted Address: the account's escape key. [safeKey] is the phrase's
+         *  public one. */
+        fun escapeSafe(coins: List<UtxoEntry>, place: Place, safeKey: ByteArray, trusted: ByteArray, root: ByteArray, feeRate: Double = 0.0): RawTransaction {
+            val escapeKey = safeEscapeKey(root, place)
+            val escape = publicKey(escapeKey) ?: throw IllegalArgumentException(ContractSpend.INVALID_ADDRESS)
+            val key = placePublicKey(safeKey, PhraseKey.SAFE, place) ?: throw IllegalArgumentException(ContractSpend.INVALID_ADDRESS)
+            val secret = trustedSecret(root, place)
+            val redeem = safeRedeem(key, escape, trustedHash(trusted, secret))
+            val used = usable(coins)
+            val total = ContractSpend.total(used)
+            return ContractSpend.build(
+                coins = used, redeem = redeem, lockingScript = KachatNames.Codec.p2shScript(redeem), arguments = pushed(secret), tag = ESCAPE_TAG,
+                sigOps = 1, lockTime = 0L, sequence = 0L, payload = ByteArray(0), privateKey = escapeKey,
+            ) { least ->
+                val fee = priced(least, feeRate, 0L, total)
+                if (fee < total) listOf(ContractOutput(total - fee, trusted)) else null
+            }
+        }
+
+        /** Up to eight of one Safe Address's coins anywhere: the Recovery Phrase's Safe Address key (`spend`). */
+        fun spendSafe(
+            coins: List<UtxoEntry>, place: Place, destination: ByteArray, safePrivateKey: ByteArray, trusted: ByteArray, root: ByteArray, feeRate: Double = 0.0,
+        ): RawTransaction {
+            val key = placePrivateKey(safePrivateKey, PhraseKey.SAFE, place) ?: throw IllegalArgumentException(ContractSpend.INVALID_ADDRESS)
+            val shown = publicKey(key) ?: throw IllegalArgumentException(ContractSpend.INVALID_ADDRESS)
+            val escape = publicKey(safeEscapeKey(root, place)) ?: throw IllegalArgumentException(ContractSpend.INVALID_ADDRESS)
+            val secret = trustedSecret(root, place)
+            val redeem = safeRedeem(shown, escape, trustedHash(trusted, secret))
+            val used = usable(coins)
+            val total = ContractSpend.total(used)
+            return ContractSpend.build(
+                coins = used, redeem = redeem, lockingScript = KachatNames.Codec.p2shScript(redeem), arguments = ByteArray(0), tag = SAFE_SPEND_TAG,
+                sigOps = 1, lockTime = 0L, sequence = 0L, payload = ByteArray(0), privateKey = key,
+            ) { least ->
+                val fee = priced(least, feeRate, 0L, total, MAX_FEE_SOMPI)
+                if (fee < total) listOf(ContractOutput(total - fee, destination)) else null
+            }
+        }
+
+        /** Who a start was for, as its payload says it; null when it isn't one. */
+        fun recipient(payload: ByteArray): String? {
+            if (!starts(payload, PAYLOAD_PREFIX)) return null
+            val script = payload.copyOfRange(PAYLOAD_PREFIX.size, payload.size)
+            if (script.size <= 2 || script[0] != 0.toByte() || script[1] != 0.toByte()) return null
+            return ContractSpend.addressOf(script.copyOfRange(2, script.size))?.lowercase()
+        }
+
+        /** What shows the hold's contract who a start was for: that transaction as its id hashes it, up to its payload's end before
+         *  who it's for. Kept with the hold; null when the transaction isn't a start. */
+        fun proof(start: RawTransaction): ByteArray? {
+            val payload = start.payload?.let { runCatching { KachatNames.unhex(it) }.getOrNull() } ?: return null
+            if (start.version != 0 || !starts(payload, PAYLOAD_PREFIX) || payload.size <= PAYLOAD_PREFIX.size) return null
+            val whole = KaspaTransactionId.preimage(start)
+            return whole.copyOfRange(0, whole.size - payload.size)
+        }
+
+        /** What a spend of one of these scripts did, by its tag; null when it isn't one of them. */
+        internal fun kind(redeem: ByteArray, tag: ByteArray, payloadHex: String): ExplorerTxKind? {
+            if (starts(redeem, Piece.safeStart) && ends(redeem, Piece.safeEnd)) {
+                return if (tag.contentEquals(ESCAPE_TAG)) ExplorerTxKind.WAITING_ESCAPED else null
+            }
+            if (starts(redeem, Piece.ruleStart) && ends(redeem, Piece.ruleEnd)) {
+                if (tag.contentEquals(RECOVER_TAG)) return ExplorerTxKind.WAITING_CANCELLED
+                if (tag.contentEquals(ESCAPE_TAG)) return ExplorerTxKind.WAITING_ESCAPED
+                if (!tag.contentEquals(SPEND_TAG)) return null
+                return if (payloadHex.lowercase().startsWith(KachatNames.hex(PAYLOAD_PREFIX))) ExplorerTxKind.WAITING_HELD else ExplorerTxKind.WAITING_ADDED
+            }
+            if (!starts(redeem, Piece.holdStart) || !ends(redeem, Piece.holdEnd)) return null
+            return when {
+                tag.contentEquals(SEND_TAG) || tag.contentEquals(HURRY_TAG) -> ExplorerTxKind.WAITING_SENT
+                tag.contentEquals(CANCEL_TAG) -> ExplorerTxKind.WAITING_CANCELLED
+                tag.contentEquals(ESCAPE_TAG) -> ExplorerTxKind.WAITING_ESCAPED
+                tag.contentEquals(BACK_TAG) -> ExplorerTxKind.WAITING_BACK
+                else -> null
+            }
+        }
+
+        internal fun starts(bytes: ByteArray, with: ByteArray): Boolean =
+            bytes.size >= with.size && with.indices.all { bytes[it] == with[it] }
+
+        private fun ends(bytes: ByteArray, with: ByteArray): Boolean =
+            bytes.size >= with.size && with.indices.all { bytes[bytes.size - with.size + it] == with[it] }
     }
 }
 
@@ -306,6 +610,10 @@ class WaitingPeriodException(val failure: WaitingPeriod.Failure, val most: Long 
                 WaitingPeriod.Failure.TOO_MANY_COINS -> "${KaspaUnit.plain(most)} ${KaspaUnit.symbol}".let {
                     covenantText(R.string.covcorebb_one_send_can_carry, "One send can carry $it from here. Send the rest after it.", it)
                 }
+                WaitingPeriod.Failure.NOT_THIS_VAULT -> covenantText(R.string.vault56_not_this_vault, "That Recovery Phrase isn't this vault's.")
+                WaitingPeriod.Failure.LAST_ADDRESS -> covenantText(
+                    R.string.vault56_last_address, "This is the vault's last address: send everything, or sweep it to your Safe Address.",
+                )
             }
         }
 }

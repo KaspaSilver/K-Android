@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">دفعتك ما زالت في الانتظار</string>
+    <string name="slow_send_tap_to_raise">اضغط لرفع رسومها.</string>
+    <string name="slow_send_summary">%1$s إلى %2$s</string>
+    <string name="slow_send_went_through">اكتملت دفعتك</string>
+    <string name="slow_send_didnt_go_through">لم تكتمل دفعتك</string>
+    <string name="slow_send_dropped_body">انتظرت طويلًا، لذا أسقطتها الشبكة. ما زال Kaspa على عنوانك.</string>
+    <string name="slow_send_landed">اكتملت للتو، لذا تبقى رسومها كما كانت.</string>
+    <string name="slow_send_too_low">تحتاج الشبكة إلى رسوم أعلى لقبولها بدلًا من الأولى.</string>
+    <string name="slow_send_depended_on">شيء أرسلته بعدها يستخدم ما تبقّى منها، لذا لم يعد من الممكن رفع رسومها.</string>
+    <string name="slow_send_not_enough">لم يتبقَّ ما يكفي على هذا العنوان لرفع الرسوم بهذا القدر.</string>
+    <string name="slow_send_gone">هذه الدفعة لم تعد في الانتظار.</string>
+    <string name="slow_send_pays_now">تدفع الآن %1$s. اختر رسومًا أعلى.</string>
+    <string name="slow_send_from_amount">لم يتبقَّ شيء من هذه الدفعة، لذا تُخصم الرسوم الإضافية من المبلغ.</string>
+    <string name="slow_send_busy">الشبكة مزدحمة، لذا ما زالت هذه الدفعة تنتظر الدخول في كتلة.</string>
+    <string name="slow_send_could_take">بهذه الرسوم قد يستغرق ذلك حوالي %1$s.</string>
+    <string name="slow_send_still_waiting">ما زالت في الانتظار</string>
+    <string name="slow_send_raise_or_leave">ارفع رسومها لإرسالها أسرع، أو اتركها وستكتمل عندما تهدأ الشبكة. لا يمكن دفعها إلا مرة واحدة.</string>
+    <string name="slow_send_raise_the_fee">رفع الرسوم</string>
+    <string name="slow_send_leave_it">اتركها كما هي</string>
+    <string name="slow_send_row_subtitle">هذه الدفعة ما زالت في الانتظار. الرسوم الأعلى ترسلها أسرع.</string>
+</resources>

@@ -129,6 +129,26 @@ object KaspaExtendedPublicKey {
 
     private const val HEX = "0123456789abcdef"
 
+    /**
+     * Writes an account node as "kpub..." (BIP32's 78 bytes: version, depth, the parent's fingerprint, the child
+     * number, chain code, compressed key; Base58Check), what Kaspium, KasWare and KasSigner read (iOS 5.6
+     * `KaspaExtendedPublicKey.serialize`). Public data only; null when a part has the wrong size.
+     */
+    fun serialize(publicKey: ByteArray, chainCode: ByteArray, depth: Int, parentPublicKey: ByteArray, childNumber: Int): String? {
+        if (publicKey.size != 33 || chainCode.size != 32 || parentPublicKey.size != 33) return null
+        val payload = java.io.ByteArrayOutputStream(PAYLOAD_SIZE + 4)
+        payload.write(KPUB_VERSION)
+        payload.write(depth and 0xFF)
+        val sha = java.security.MessageDigest.getInstance("SHA-256")
+        payload.write(RIPEMD160.hash(sha.digest(parentPublicKey)), 0, 4)
+        for (shift in intArrayOf(24, 16, 8, 0)) payload.write((childNumber ushr shift) and 0xFF)
+        payload.write(chainCode)
+        payload.write(publicKey)
+        val body = payload.toByteArray()
+        val checksum = sha.digest(sha.digest(body)).copyOfRange(0, 4)
+        return Base58.encode(body + checksum)
+    }
+
     private val chainKeyCache = object : LinkedHashMap<String, DeterministicKey>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DeterministicKey>?) = size > 32
     }

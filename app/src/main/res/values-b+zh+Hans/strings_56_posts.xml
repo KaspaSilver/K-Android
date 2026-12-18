@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">帖子操作</string>
+    <string name="posts56_already_gone_out_cancel">此帖子已发出，因此无法取消。</string>
+    <string name="posts56_err_earlier_payment_waiting">此地址之前的一笔付款仍在等待网络确认，因此暂时无法再次付款。请稍后再试，或用其他地址付款。</string>
+    <string name="names56_price_low_to_high">价格：从低到高</string>
+    <string name="names56_price_high_to_low">价格：从高到低</string>
+    <string name="names56_changes_the_order">更改排序</string>
+    <string name="names56_buy_name_expired">此名称已过期，因此无法购买。</string>
+    <string name="ex56_kind_waiting_back">放回保险库</string>
+    <string name="ex56_history_timed_vault">定时保险库</string>
+</resources>

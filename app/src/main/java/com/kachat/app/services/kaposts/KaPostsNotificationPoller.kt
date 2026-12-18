@@ -322,9 +322,8 @@ class KaPostsNotificationPoller @Inject constructor(
             // Each banner waits on the last: an account switched meanwhile gets none of the
             // previous account's activity (iOS 46bde0ad, audit 2026-12-01-2 L17).
             if ((try { walletManager.getAddress() } catch (_: Exception) { null }) != address) return
-            // A tip is a payment in the tipper's chat: that chat's banner says "Received a tip"
-            // and opens the chat, so this one would be a second notice for it (iOS 2026-11-22).
-            if (n.contentType == "tip") continue
+            // A tip is a Posts notice (iOS 47463893, owner 2026-12-14: never the tipper's chat). Its
+            // payment push, if it came, is the same tip by its txid: no second banner (below).
             val actor = KaPostsService.kaspaAddressFromPubkey(n.userPublicKey) ?: continue
             // Its push already came, maybe the one you tapped to open K: no second banner (iOS
             // `InAppBanner.pushArrived("kaposts:" + KaPostsBannerLedger.key)`, 2026-11-22).
@@ -346,7 +345,7 @@ class KaPostsNotificationPoller @Inject constructor(
                 // "alice liked your post: <text>", the text cut at 200 characters (iOS 428a797b).
                 // One key per action with the name in it, so each language puts the name where
                 // its word order wants it (iOS 5d9bb760, audit 2026-12-01 L35).
-                text = headline(name, n.contentType, n.voteType, text, n.tipAmountSompi) + if (text.isEmpty()) "" else ": ${prefixCodePoints(text, 200)}",
+                text = headline(name, n.contentType, n.voteType, text, n.tipAmountSompi?.takeIf { it > 0 }) + if (text.isEmpty()) "" else ": ${prefixCodePoints(text, 200)}",
                 actionTxId = n.id,
                 // Same per-kind target rule as the in-app notifications overlay and iOS: a
                 // reply targets the reply ITSELF, and the landing rule opens its parent's thread

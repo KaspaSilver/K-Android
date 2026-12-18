@@ -37,14 +37,51 @@ object ExplorerFormat {
         return "${body.take(6)}…${body.takeLast(6)}"
     }
 
-    /** "12 secs. ago", "just now" under five seconds. */
+    /** "12/01/2026 1:00PM": past an hour, the full date and time, 12-hour (iOS 47463893, owner 2026-12-14: "1 day ago"
+     *  said too little). */
+    fun fullDate(date: Long): String =
+        java.text.SimpleDateFormat("MM/dd/yyyy h:mma", Locale.US).format(java.util.Date(date))
+
+    /** "12 secs. ago", "just now" under five seconds, the full date past an hour. */
     fun ago(context: Context, date: Long, now: Long): String {
         val millis = (now - date).coerceAtLeast(0)
         if (millis < 5_000) return context.getString(R.string.ex_just_now)
+        if (millis >= 3_600_000) return fullDate(date)
         return android.text.format.DateUtils.getRelativeTimeSpanString(
             date.coerceAtMost(now), now, android.text.format.DateUtils.SECOND_IN_MILLIS,
             android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE,
         ).toString()
+    }
+
+    /** A payload's bytes as text, when they're UTF-8 and mostly readable; null otherwise (iOS 47463893, owner
+     *  2026-12-14: Decode). */
+    fun payloadText(hex: String): String? {
+        if (hex.isEmpty() || hex.length % 2 != 0 || hex.length > 200_000) return null
+        val bytes = com.kachat.app.services.explorer.ExplorerParsing.hexBytes(hex) ?: return null
+        val text = try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            return null
+        }
+        if (text.isEmpty()) return null
+        var scalars = 0
+        var readable = 0
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            scalars++
+            if (cp == '\n'.code || cp == '\t'.code || cp == '\r'.code) { readable++; continue }
+            when (Character.getType(cp).toByte()) {
+                Character.CONTROL, Character.FORMAT, Character.UNASSIGNED, Character.PRIVATE_USE -> Unit
+                else -> readable++
+            }
+        }
+        if (readable.toDouble() / scalars < 0.9) return null
+        return text
     }
 
     fun hashrate(hashesPerSecond: Double): String {

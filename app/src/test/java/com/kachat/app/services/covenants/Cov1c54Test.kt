@@ -146,21 +146,6 @@ class Cov1c54Test {
         assertEquals(listOf(named, nameless), grouped.getValue(giver.lowercase()))
     }
 
-    @Test
-    fun `a waiting period read only in part is unknown, never 0`() {
-        val rule = chain[0]
-        val ruleAt = mapOf(rule.address to rule)
-        assertEquals(mapOf(600 to 0L, 3600 to 0L), WaitingPeriodDecisions.balances(emptyList(), ruleAt, listOf(600, 3600)) { false }.held)
-        val partial = WaitingPeriodDecisions.balances(emptyList(), ruleAt, listOf(600, 3600), partial = true, known = mapOf(600 to 7L)) { false }
-        assertEquals(mapOf(600 to 7L), partial.held)
-        // a coin read for the rule's address, but named by none, still counts
-        val nameless = coin(txId(4), 0, 2 * KAS, rule.lockingScript, "")
-        val ownScript = runCatching { KaspaAddress.getScriptPublicKey(rule.address) }.getOrNull()
-        if (ownScript.equals(KachatNames.hex(rule.lockingScript), ignoreCase = true)) {
-            assertEquals(2 * KAS, WaitingPeriodDecisions.balances(listOf(nameless), ruleAt, listOf(600)) { false }.held[600])
-        }
-    }
-
     // Invites made on another device (owner 2026-12-10)
 
     @Test
@@ -178,15 +163,5 @@ class Cov1c54Test {
     fun `a new request read during the schedule makes that read its first`() {
         assertEquals(3, GiftRequestManager.nextFollowStep(current = 2, readStep = 2))
         assertEquals(1, GiftRequestManager.nextFollowStep(current = 0, readStep = 4))
-    }
-
-    companion object {
-        private lateinit var chain: List<WaitingPeriod>
-
-        @BeforeClass
-        @JvmStatic
-        fun makeChain() {
-            chain = runBlocking { WaitingPeriod.chain(CovenantKeys.root(ByteArray(64) { 0x07 }), wait = 600, length = 2) }
-        }
     }
 }

@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">K में लेनदेन > प्राप्त करें > Kaspa उपहार पाएँ से इसे स्कैन करें, या लिंक भेजें: यह K के बिना भी चलता है। जो पहले खोलेगा उसे Kaspa मिलेगा।</string>
     <string name="covuibb_no_gifts_yet">अभी कोई उपहार नहीं</string>
     <string name="covuibb_no_gifts_note">भेजें से एक दें। खुलने या फिर आपका होने के बाद भी यह यहाँ दिखता है।</string>
     <string name="covuibb_waiting_to_be_opened">खुलने के इंतज़ार में</string>

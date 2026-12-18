@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integ_c_delete_screenshot">ওই স্ক্রিনশট মুছুন</string>
+    <string name="integ_c_screenshot_online">আপনার ১২ বা ২৪টি শব্দের স্ক্রিনশট অনলাইনে চলে যেতে পারে। সেটি ছবির গ্যালারি থেকে মুছে ফেলুন এবং শব্দগুলো কাগজে লিখে রাখুন।</string>
+    <string name="integ_c_hidden_recording">স্ক্রিন রেকর্ড বা মিরর করার সময় লুকানো থাকে</string>
+    <string name="integ_delete_has_vaults">এই অ্যাকাউন্টে ভল্ট আছে। সেগুলোর Kaspa এখানে গণনা করা হয়নি: দেখতে সাইন ইন করুন।</string>
+    <string name="integ_delete_not_counted">এখানে গণনা করা হয়নি: Covenants-এ %s।</string>
+    <string name="integ_send_not_from_chatting">এটি এমন ঠিকানা থেকে পাঠান যা আপনার চ্যাট ঠিকানা নয়।</string>
+</resources>

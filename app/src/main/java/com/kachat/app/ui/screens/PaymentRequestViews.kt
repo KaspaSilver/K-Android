@@ -290,6 +290,8 @@ fun CreatePaymentRequestSheet(
         var chosenAddress by remember { mutableStateOf<String?>(null) }
         var amountInput by remember { mutableStateOf("") }
         val fiatAmountState = com.kachat.app.util.rememberKaspaFiatAmountState(onKasTextChange = { amountInput = it })
+        /** Any Amount: no amount in the request, whoever pays picks it (iOS c0c4ee64, owner 2026-12-14). */
+        var anyAmount by remember { mutableStateOf(false) }
         var memo by remember { mutableStateOf("") }
         var copied by remember { mutableStateOf(false) }
         var isWorking by remember { mutableStateOf(false) }
@@ -302,15 +304,15 @@ fun CreatePaymentRequestSheet(
 
         val amountSompi = KaspaUnit.sompiFromUserText(amountInput)?.takeIf { it > 0 }
         /** Ready to hand out: an amount, and an address (or a fresh one to be made). */
-        val canMake = amountSompi != null && (destination == PaymentRequestDestination.FRESH || chosenAddress != null)
-        LaunchedEffect(amountInput, memo, destination, chosenAddress) { copied = false }
+        val canMake = (anyAmount || amountSompi != null) && (destination == PaymentRequestDestination.FRESH || chosenAddress != null)
+        LaunchedEffect(amountInput, anyAmount, memo, destination, chosenAddress) { copied = false }
 
         /**
          * The request to hand out, unsigned (signed by the chatting address as it goes out - the
          * key is only derived then). A fresh address is reserved here, the first time it's needed.
          */
         suspend fun makeRequest(): PaymentRequest? {
-            val sompi = amountSompi ?: return null
+            val sompi = if (anyAmount) 0L else amountSompi ?: return null
             val address = when (destination) {
                 PaymentRequestDestination.FRESH -> freshAddress ?: run {
                     val reserved = walletViewModel.reserveFreshSpendingAddress()
@@ -425,7 +427,7 @@ fun CreatePaymentRequestSheet(
                             PaymentRequestDestination.FRESH -> {
                                 val shownAddress = freshAddress ?: nextFreshAddress
                                 if (shownAddress != null) {
-                                    AddressResolutionCard(address = shownAddress)
+                                    AddressResolutionCard(address = shownAddress, domain = stringResource(R.string.w56_fresh_address))
                                     Text(stringResource(R.string.pr_fresh_footer), color = colors.textSecondary, fontSize = 13.sp)
                                 } else {
                                     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
@@ -465,7 +467,7 @@ fun CreatePaymentRequestSheet(
                     onBack = { go(PaymentRequestStep.DESTINATION) },
                     onCancel = close,
                     continueTitle = stringResource(R.string.review),
-                    canContinue = amountSompi != null,
+                    canContinue = anyAmount || amountSompi != null,
                     onContinue = { go(PaymentRequestStep.REVIEW) },
                 ) {
                     Column(
@@ -487,15 +489,44 @@ fun CreatePaymentRequestSheet(
                                 )
                             }
                         }
+                        // an exact amount on the keypad, or Any Amount: whoever pays picks it (iOS c0c4ee64, owner 2026-12-14)
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SelectablePill(
+                                title = stringResource(R.string.w56_exact_amount),
+                                selected = !anyAmount,
+                                modifier = Modifier.weight(1f),
+                            ) { anyAmount = false }
+                            SelectablePill(
+                                title = stringResource(R.string.w56_any_amount),
+                                selected = anyAmount,
+                                modifier = Modifier.weight(1f),
+                            ) { anyAmount = true }
+                        }
                     }
-                    KaspaKeypadAmountEntry(
-                        fiatAmountState = fiatAmountState,
-                        priceInCurrency = fiatPriceInCurrency,
-                        currencyCode = fiatCurrencyCode,
-                        onMax = {},
-                        showsMax = false,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (anyAmount) {
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(stringResource(R.string.w56_any_amount), color = colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.w56_whoever_pays_picks),
+                                color = colors.textSecondary,
+                                fontSize = 15.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        KaspaKeypadAmountEntry(
+                            fiatAmountState = fiatAmountState,
+                            priceInCurrency = fiatPriceInCurrency,
+                            currencyCode = fiatCurrencyCode,
+                            onMax = {},
+                            showsMax = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
 
                 // Review
@@ -519,13 +550,25 @@ fun CreatePaymentRequestSheet(
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        SendReviewAmount(
-                            label = stringResource(R.string.pr_youre_requesting),
-                            amountSompi = amountSompi,
-                            priceInCurrency = fiatPriceInCurrency,
-                            currencyCode = fiatCurrencyCode,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
+                        if (anyAmount) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(stringResource(R.string.pr_youre_requesting), color = colors.textSecondary, fontSize = 15.sp)
+                                KachatFitText(stringResource(R.string.w56_any_amount), color = colors.textPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold, minScale = 0.5f)
+                                Text(stringResource(R.string.w56_whoever_pays_picks), color = colors.textSecondary, fontSize = 15.sp)
+                            }
+                        } else {
+                            SendReviewAmount(
+                                label = stringResource(R.string.pr_youre_requesting),
+                                amountSompi = amountSompi,
+                                priceInCurrency = fiatPriceInCurrency,
+                                currencyCode = fiatCurrencyCode,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
 
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
@@ -534,7 +577,10 @@ fun CreatePaymentRequestSheet(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            AddressResolutionCard(address = payeeAddress)
+                            AddressResolutionCard(
+                                address = payeeAddress,
+                                domain = if (destination == PaymentRequestDestination.FRESH) stringResource(R.string.w56_fresh_address) else null,
+                            )
                         }
 
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -569,7 +615,7 @@ fun CreatePaymentRequestSheet(
                             )
                         }
                         Text(
-                            stringResource(if (payeeAddress == chattingAddress) R.string.pr_chatting_footer else R.string.pr_memo_shows_note),
+                            stringResource(if (payeeAddress == chattingAddress) com.kachat.app.services.WalletOnly.word(R.string.pr_chatting_footer) else R.string.pr_memo_shows_note),
                             color = colors.textSecondary,
                             fontSize = 13.sp,
                             modifier = Modifier.fillMaxWidth(),
@@ -596,7 +642,7 @@ fun CreatePaymentRequestSheet(
                         }
 
                         Text(
-                            stringResource(R.string.pl_pr_anyone_note),
+                            com.kachat.app.services.accountString(R.string.pl_pr_anyone_note),
                             color = colors.textSecondary,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
@@ -648,7 +694,7 @@ private fun PaymentRequestQrSheet(request: PaymentRequest, onDismissed: () -> Un
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        "${KaspaUnit.plain(request.amountSompi)} ${KaspaUnit.symbol}",
+                        request.amountLabel(stringResource(R.string.w56_any_amount)),
                         color = colors.textPrimary,
                         fontSize = 34.sp,
                         fontWeight = FontWeight.Bold,
@@ -725,7 +771,7 @@ fun ComposerPaymentRequestPreview(request: PaymentRequest, onRemove: () -> Unit,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "${request.amountText} ${KaspaUnit.symbol}",
+                request.amountLabel(stringResource(R.string.w56_any_amount)),
                 color = colors.textPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -776,7 +822,7 @@ fun PaymentRequestSummary(request: PaymentRequest, modifier: Modifier = Modifier
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            "${request.amountText} ${KaspaUnit.symbol}",
+            request.amountLabel(stringResource(R.string.w56_any_amount)),
             color = colors.textPrimary,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
@@ -882,7 +928,7 @@ private fun OwnPaymentRequestSheet(request: PaymentRequest, onDismissed: () -> U
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        "${request.amountText} ${KaspaUnit.symbol}",
+                        request.amountLabel(stringResource(R.string.w56_any_amount)),
                         color = colors.textPrimary,
                         fontSize = 40.sp,
                         fontWeight = FontWeight.Bold,
@@ -897,7 +943,7 @@ private fun OwnPaymentRequestSheet(request: PaymentRequest, onDismissed: () -> U
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         stringResource(
-                            if (request.toChattingAddress) R.string.pr_paid_to_your_chatting else R.string.pr_paid_to_your_spending
+                            if (request.toChattingAddress) com.kachat.app.services.WalletOnly.word(R.string.pr_paid_to_your_chatting) else R.string.pr_paid_to_your_spending
                         ).uppercase(),
                         color = KaspaTeal,
                         fontSize = 12.sp,
@@ -905,7 +951,7 @@ private fun OwnPaymentRequestSheet(request: PaymentRequest, onDismissed: () -> U
                     )
                     AddressResolutionCard(address = request.address)
                     Text(
-                        stringResource(if (request.toChattingAddress) R.string.pr_chatting_footer else R.string.pr_spending_footer_new),
+                        stringResource(if (request.toChattingAddress) com.kachat.app.services.WalletOnly.word(R.string.pr_chatting_footer) else R.string.pr_spending_footer_new),
                         color = colors.textSecondary,
                         fontSize = 13.sp,
                     )

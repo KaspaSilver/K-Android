@@ -253,8 +253,8 @@ fun TokenManageScreen(
     fun moreItems(holding: TokenHolding): List<FloatingActionItem> = listOfNotNull(
         // as Kaspa's Manage Addresses: this address's kUSDT, the Chatting Address filled in
         if (!holding.isChatting && holding.units > 0) FloatingActionItem(
-            context.getString(R.string.send_to_chatting_address), Icons.Outlined.ArrowCircleUp,
-            hint = context.getString(R.string.token_send_to_chatting_subtitle), showsHint = true,
+            context.getString(com.kachat.app.services.WalletOnly.word(R.string.send_to_chatting_address)), Icons.Outlined.ArrowCircleUp,
+            hint = context.getString(com.kachat.app.services.WalletOnly.word(R.string.token_send_to_chatting_subtitle)), showsHint = true,
         ) { sendToChattingTarget = holding } else null,
         combineCoinsItem(context, holding) { combineTarget = holding },
         // as unchecking it in kUSDT Address Visibility; it still counts in the total
@@ -363,8 +363,10 @@ fun TokenManageScreen(
                                     showAbout = true
                                 })
                                 // Open Trestly, a pill beside it (owner, 2026-12-01; it was a row
-                                // under the card)
-                                if (token == WalletToken.KUSDT) {
+                                // under the card), where the kUSDT pool may be offered (iOS 5d764661; nowhere since 62f2b6ae)
+                                if (token == WalletToken.KUSDT &&
+                                    com.kachat.app.services.ExchangeAvailability.allows(com.kachat.app.services.ExchangeAvailability.Feature.KUSDT_POOL)
+                                ) {
                                     OpenTrestlyPill(onClick = {
                                         haptic(IosHaptic.IMPACT_LIGHT)
                                         showTrestly = true
@@ -557,7 +559,7 @@ fun TokenManageScreen(
             token = token,
             startFrom = holding,
             prefillRecipient = chattingAddress,
-            prefillName = stringResource(R.string.chatting_address),
+            prefillName = com.kachat.app.services.accountString(R.string.chatting_address),
             onDismiss = { sendToChattingTarget = null },
             tokenViewModel = tokenViewModel,
             walletViewModel = walletViewModel,
@@ -636,7 +638,8 @@ private fun TokenManageAddressRow(
         ownsUsername = false,
         quantum = null,
         nameAccessory = {
-            if (holding.isChatting) {
+            // no chats on a wallet-only account (iOS 5.6)
+            if (holding.isChatting && !com.kachat.app.services.WalletOnly.on.collectAsState().value) {
                 Icon(Icons.Filled.Forum, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(14.dp))
             }
         },
@@ -776,7 +779,7 @@ fun TokenAddressVisibilityScreen(
                             // the Chatting Address is always Used
                             TokenVisibilityRow(
                                 number = "#0",
-                                caption = stringResource(R.string.chatting_address),
+                                caption = com.kachat.app.services.accountString(R.string.chatting_address),
                                 address = wallet,
                                 listed = true,
                                 dimmed = true,
@@ -856,7 +859,7 @@ fun TokenAddressVisibilityScreen(
     com.kachat.app.ui.components.PanelQuestion(
         question = if (showHideAllConfirm) com.kachat.app.ui.components.PanelMenu.Question(
             stringResource(R.string.hide_all_addresses_title),
-            stringResource(R.string.token_hide_all_message, token.symbol, token.symbol),
+            com.kachat.app.services.accountString(R.string.token_hide_all_message, token.symbol, token.symbol),
         ) else null,
         choices = listOf(
             com.kachat.app.ui.components.FloatingActionItem(stringResource(R.string.hide_all), Icons.Filled.VisibilityOff, isDestructive = true) {

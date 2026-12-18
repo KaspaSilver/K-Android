@@ -97,7 +97,7 @@ data class ReceiveNote(val kind: Kind, val text: String) {
 object ReceiveNotes {
     @Composable fun freshAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.PRIVATE_ADDRESS, stringResource(R.string.receive_note_fresh_address))
     @Composable fun spendingAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.PRIVATE_ADDRESS, stringResource(R.string.receive_note_spending_address))
-    @Composable fun chattingAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.PUBLIC_ADDRESS, stringResource(R.string.receive_note_chatting_address))
+    @Composable fun chattingAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.PUBLIC_ADDRESS, com.kachat.app.services.accountString(R.string.receive_note_chatting_address))
     @Composable fun quantumAddress(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.QUANTUM, stringResource(R.string.receive_note_quantum_address))
     @Composable fun kaspaAndKusdt(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.ALLOWED, stringResource(R.string.receive_note_kaspa_and_kusdt))
     @Composable fun kaspaOnly(): ReceiveNote = ReceiveNote(ReceiveNote.Kind.ALLOWED, stringResource(R.string.receive_note_kaspa_only))

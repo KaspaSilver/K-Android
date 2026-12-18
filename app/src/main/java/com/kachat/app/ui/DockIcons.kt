@@ -57,6 +57,11 @@ internal fun DockTabIcon(
             DockProfilePicture(walletViewModel = walletViewModel, label = label, tint = tint)
             ProfileBackupDot(walletViewModel, Modifier.align(Alignment.TopEnd))
         }
+        // a wallet-only account's: where the backup is asked for, as Profile's (iOS 5.6 `DockDotIcon`)
+        AppTab.SETTINGS -> Box {
+            Icon(rememberVectorPainter(tab.dockIcon), contentDescription = label, tint = tint, modifier = Modifier.size(DOCK_SYMBOL_SIZE))
+            ProfileBackupDot(walletViewModel, Modifier.align(Alignment.TopEnd))
+        }
         else -> Icon(
             painter = if (tab == AppTab.HUB) hubPainter else rememberVectorPainter(tab.dockIcon),
             contentDescription = label,

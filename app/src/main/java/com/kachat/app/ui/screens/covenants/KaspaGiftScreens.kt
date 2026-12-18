@@ -226,7 +226,14 @@ internal fun CovenantCapsule(title: String, icon: ImageVector?, isFilled: Boolea
  */
 @Composable
 internal fun KaspaGiftQr(link: KaspaGiftLink) {
-    GiftLinkQr(remember(link) { link.url }, stringResource(R.string.linksbb_gift_link), stringResource(R.string.covuibb_scan_or_send))
+    // its Kaspa isn't in a block yet, so nobody can open it (iOS 47463893 `KaspaGiftQR`, owner 2026-12-17)
+    val sends = com.kachat.app.ui.screens.rememberSlowSends()
+    val waiting by sends.waiting.collectAsState()
+    val slow = waiting.lastOrNull { it.isTold && it.recipient.equals(link.gift.address, ignoreCase = true) }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (slow != null) com.kachat.app.ui.screens.RaiseFeeRow(onClick = { com.kachat.app.ui.screens.SlowSendRoute.open(slow.id) })
+        GiftLinkQr(remember(link) { link.url }, stringResource(R.string.linksbb_gift_link), stringResource(R.string.a56chats_gift_scan_or_send))
+    }
 }
 
 /** A link's QR code with Copy Link under it: a gift's, and an invite's (iOS 7e0a520b `GiftLinkQR`). */
@@ -543,7 +550,7 @@ private fun KaspaGiftDetail(address: String, manager: KaspaGiftManager, walletVi
         )
     }
     PanelQuestion(
-        question = if (asksTakeBack) PanelMenu.Question(stringResource(R.string.covuibb_take_back_title), stringResource(R.string.covuibb_take_back_note)) else null,
+        question = if (asksTakeBack) PanelMenu.Question(stringResource(R.string.covuibb_take_back_title), com.kachat.app.services.accountString(R.string.covuibb_take_back_note)) else null,
         choices = listOf(
             FloatingActionItem(stringResource(R.string.covuibb_take_it_back), Icons.AutoMirrored.Filled.Undo) { takeBack() },
             FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
@@ -740,7 +747,7 @@ internal fun KaspaGiftLinkContent(
             is KaspaGiftState.Waiting -> if (isOwn) R.string.covuibb_own_link else R.string.covuibb_someone_sent_you
             is KaspaGiftState.Opened -> when {
                 isOwn -> R.string.covuibb_opened
-                isMine -> R.string.covuibb_its_yours
+                isMine -> com.kachat.app.services.WalletOnly.word(R.string.covuibb_its_yours)
                 else -> R.string.covuibb_already_opened
             }
             is KaspaGiftState.Returned -> if (isOwn) R.string.covuibb_its_yours_again else R.string.covuibb_not_opened_in_time
@@ -826,7 +833,7 @@ internal fun KaspaGiftLinkContent(
         }
     }
     PanelQuestion(
-        question = if (asksTakeBack) PanelMenu.Question(stringResource(R.string.covuibb_take_back_title), stringResource(R.string.covuibb_take_back_note)) else null,
+        question = if (asksTakeBack) PanelMenu.Question(stringResource(R.string.covuibb_take_back_title), com.kachat.app.services.accountString(R.string.covuibb_take_back_note)) else null,
         choices = listOf(
             FloatingActionItem(stringResource(R.string.covuibb_take_it_back), Icons.AutoMirrored.Filled.Undo) { openIt() },
             FloatingActionItem(stringResource(R.string.cancel), Icons.Filled.Close),
@@ -842,6 +849,7 @@ internal fun KaspaGiftLinkContent(
 @Composable
 fun KaspaGiftLinkHost(isHeld: Boolean, walletViewModel: WalletViewModel) {
     val scope = rememberCoroutineScope()
+    val giftHostContext = androidx.compose.ui.platform.LocalContext.current
     var shown by remember { mutableStateOf<KaspaGiftLinkRouter.Link?>(null) }
     LaunchedEffect(isHeld) {
         if (isHeld) return@LaunchedEffect
@@ -852,6 +860,13 @@ fun KaspaGiftLinkHost(isHeld: Boolean, walletViewModel: WalletViewModel) {
             if (walletViewModel.pendingWelcomeGuide.value || com.kachat.app.ui.screens.WelcomeGuideRun.isOnboardingRunPending) return@collect
             // a gift or an invite, the same way (iOS 7e0a520b `GiftOrInviteView`)
             val link = pending ?: return@collect
+            // asking for a gift is a chat with whoever it's asked of: a wallet-only account says so (iOS 8004db51)
+            if (com.kachat.app.services.WalletOnly.isOn && link is KaspaGiftLinkRouter.Link.Ask) {
+                if (KaspaGiftLinkRouter.pending.compareAndSet(link, null)) {
+                    com.kachat.app.ui.screens.IosToasts.show(giftHostContext.getString(R.string.wo56_cant_open))
+                }
+                return@collect
+            }
             // a post, profile or Posts search over the tabs would sit on top of it (iOS audit 2026-12-04 M11); a route out, so
             // a composer it closes drops what waited for it (iOS 7d3fc478, audit 2026-12-08-2 L27)
             KaPostsDock.routeOut()
@@ -883,13 +898,12 @@ fun KaspaGiftLinkHost(isHeld: Boolean, walletViewModel: WalletViewModel) {
  * 0.5 KAS" for a 0.2 KAS gift, owner 2026-12-06). The request pot's least is what takes requests (audit 2026-12-06 L3).
  * Every fixed recipient's caller says which (L6); none, the invite pot, gets none of them.
  */
-enum class SendFixedRecipient { WAITING_PERIOD, GIFT_REQUEST_POT, PERSON }
+enum class SendFixedRecipient { GIFT_REQUEST_POT, PERSON }
 
-/** The least a fixed recipient takes, or null for none (iOS 1e8a5e22 `giftProblem`): the invite pot's, a waiting period's, or
+/** The least a fixed recipient takes, or null for none (iOS 1e8a5e22 `giftProblem`): the invite pot's, or
  *  the request pot's coin least plus one request's fee, what takes requests (audit 2026-12-06 L3: 0.1 KAS took none). */
 fun sendFixedRecipientLeast(isForInvites: Boolean, fixedRecipient: SendFixedRecipient?): Long? = when {
     isForInvites -> com.kachat.app.services.invites.InviteContracts.LEAST_ADDED_SOMPI
-    fixedRecipient == SendFixedRecipient.WAITING_PERIOD -> com.kachat.app.services.covenants.WaitingPeriod.MINIMUM_DEPOSIT_SOMPI
     fixedRecipient == SendFixedRecipient.GIFT_REQUEST_POT ->
         com.kachat.app.services.covenants.GiftRequestPot.LEAST + com.kachat.app.services.covenants.GiftRequestPot.MAX_FEE
     else -> null

@@ -97,7 +97,7 @@ class ChessBotProgress @Inject constructor(
         val win = StampedWin(moves, System.currentTimeMillis())
         val all = _stampedWins.value.toMutableMap()
         val levels = all[owner] ?: emptyMap()
-        all[owner] = levels + (bot.level to (levels[bot.level] ?: emptyList()) + win)
+        all[owner] = levels + (bot.level to boundedWins((levels[bot.level] ?: emptyList()) + win))
         _stampedWins.value = all
         prefs.edit().putString(STAMPED_WINS_KEY, gson.toJson(all)).apply()
     }
@@ -126,9 +126,19 @@ class ChessBotProgress @Inject constructor(
         .filter { it.at >= since }
         .minWithOrNull(compareBy({ it.moves }, { it.at }))
 
-    private companion object {
+    internal companion object {
         const val KEY = "chessBotRecords"
         const val STAMPED_WINS_KEY = "chessBotStampedWins"
+        const val MAX_STAMPED_WINS_PER_LEVEL = 200
+
+        /** Bounded (iOS 47463893, audit 2026-12-17-2): the newest 200, and the all-time best wherever it is, so both
+         *  of `bestWin`'s answers stay right. */
+        fun boundedWins(wins: List<StampedWin>): List<StampedWin> {
+            if (wins.size <= MAX_STAMPED_WINS_PER_LEVEL) return wins
+            val best = wins.minWithOrNull(compareBy<StampedWin>({ it.moves }, { it.at }))
+            val kept = wins.sortedBy { it.at }.takeLast(MAX_STAMPED_WINS_PER_LEVEL)
+            return if (best != null && best !in kept) listOf(best) + kept else kept
+        }
     }
 }
 

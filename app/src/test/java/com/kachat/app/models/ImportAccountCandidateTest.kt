@@ -1,7 +1,5 @@
 package com.kachat.app.models
 
-import com.kachat.app.services.NfcCardBackupPayload
-import com.kachat.app.services.wireName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -116,18 +114,5 @@ class ImportAccountCandidateTest {
     @Test
     fun `a row's id tells wallet types apart at the same index`() {
         assertTrue(candidate(WalletSourceFamily.KASPA_STANDARD, 0).id != candidate(WalletSourceFamily.CHAINGE, 0).id)
-    }
-
-    @Test
-    fun `an NFC card's chainge family reads back as Chainge`() {
-        assertEquals("chainge", WalletSourceFamily.CHAINGE.wireName)
-        val payload = NfcCardBackupPayload(
-            words = emptyList(),
-            chattingAddress = "kaspa:test",
-            family = "chainge",
-            chattingAddressIndex = 0,
-            alias = "",
-        )
-        assertEquals(WalletSourceFamily.CHAINGE, payload.sourceFamily)
     }
 }

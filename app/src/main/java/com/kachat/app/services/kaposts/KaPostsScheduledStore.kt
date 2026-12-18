@@ -38,8 +38,9 @@ data class KaPostScheduledEntry(
     /** "txid:index" of every coin this transaction spends - kept out of every other send until
      *  the post is on chain, or it would be invalid by the time its moment came. */
     val spentOutpoints: List<String>,
-    /** The signed transaction itself, for the phone's own fallback submission. */
-    val transaction: RawTransaction,
+    /** The signed transaction itself, for the phone's own fallback submission. Dropped once the post leaves
+     *  `scheduled` (iOS 47463893, audit 2026-12-17-2): nothing sends a settled one again. Null in entries saved since. */
+    val transaction: RawTransaction?,
     /** Whether the indexer took it. False means this phone is the only thing that will send it. */
     val onServer: Boolean = false,
     val status: String = STATUS_SCHEDULED,
@@ -202,7 +203,10 @@ class KaPostsScheduledStore @Inject constructor(
     @Synchronized
     private fun persist(entries: List<KaPostScheduledEntry>) {
         val wallet = loadedWallet ?: return
-        val sorted = entries.sortedBy { it.notBeforeMs }
+        // A settled post (sent, failed or cancelled) keeps no signed transaction (iOS 47463893, audit 2026-12-17-2).
+        val sorted = entries.sortedBy { it.notBeforeMs }.map {
+            if (it.status != KaPostScheduledEntry.STATUS_SCHEDULED && it.transaction != null) it.copy(transaction = null) else it
+        }
         _entries.value = sorted
         // what this build can't read is written back as it was (audit 2026-12-10-4 M1)
         prefs.edit().putString(key(wallet), com.kachat.app.util.SavedJsonList.keeping(gson.toJson(sorted), unreadableEntries)).apply()
@@ -247,7 +251,7 @@ class KaPostsScheduledStore @Inject constructor(
         persist(_entries.value.filterNot { it.txId == entry.txId } + entry)
         inFlight.add(entry.txId)
         try {
-            kaPostsService.get().scheduleOnServer(entry.txId, entry.transaction, notBeforeMs)
+            kaPostsService.get().scheduleOnServer(entry.txId, scheduled.transaction, notBeforeMs)
             entry = entry.copy(onServer = true)
             // Posts turned off while the indexer was asked: the purge may have missed this one on
             // the indexer, so its cancel is owed too (audit 2026-12-01 L13).
@@ -314,10 +318,31 @@ class KaPostsScheduledStore @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: KaPostsApiException) {
-                    // The indexer said it holds no such scheduled post: nothing there to cancel.
-                    // Any other answer (rate limit, bad signature, a 5xx with a body) leaves it
-                    // able to send the post, so it is handled as below (iOS b78fdb0 `isNotFound`).
-                    if (!e.isNotFound) failure = e
+                    // The indexer said it holds no such scheduled post. For one it held, that may
+                    // mean it just sent it: the node is asked, as an edit's cancel does (iOS
+                    // 47463893, audit 2026-12-17-2 M6). Any other answer (rate limit, bad
+                    // signature, a 5xx with a body) leaves it able to send the post, so it is
+                    // handled as below (iOS b78fdb0 `isNotFound`).
+                    if (!e.isNotFound) {
+                        failure = e
+                    } else if (current.onServer && wallet != null) {
+                        when (hasGoneOut(current, wallet)) {
+                            true -> {
+                                if (stillLoaded(wallet)) {
+                                    _entries.value.firstOrNull { it.txId == entry.txId }
+                                        ?.takeIf { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }
+                                        ?.let { found ->
+                                            holdAfterServerSubmit(found.spentOutpoints)
+                                            update(found.copy(status = KaPostScheduledEntry.STATUS_SUBMITTED, submittedAtMs = System.currentTimeMillis()), wallet)
+                                        }
+                                    reminder.cancel(entry.txId)
+                                }
+                                return com.kachat.app.R.string.posts56_already_gone_out_cancel
+                            }
+                            false -> Unit
+                            null -> return com.kachat.app.R.string.posts_couldnt_check_gone_out
+                        }
+                    }
                 } catch (e: Exception) {
                     failure = e
                 }
@@ -678,6 +703,8 @@ class KaPostsScheduledStore @Inject constructor(
      * made while Posts is off ([sendDueLocally], [refreshFromServer]).
      */
     suspend fun purgeForPostsOff() {
+        // a wallet-only account has no Posts, but what its words scheduled as a social one still goes out (iOS 5.6)
+        if (com.kachat.app.services.WalletOnly.isOn) return
         val wallet = loadedWallet ?: return
         if (!stillLoaded(wallet)) return
         val ids = synchronized(this) {
@@ -753,6 +780,8 @@ class KaPostsScheduledStore @Inject constructor(
             // The indexer's to send until it has had its tick. After that an indexer that's
             // down would strand the post, so the phone sends the same signed transaction.
             if (entry.onServer && entry.notBeforeMs + INDEXER_GRACE_MS > now) continue
+            // A scheduled post always has its signed transaction (it's dropped only once settled).
+            val signed = entry.transaction ?: continue
             if (!inFlight.add(entry.txId)) continue
             try {
                 if (entry.notBeforeMs <= now) {
@@ -760,7 +789,7 @@ class KaPostsScheduledStore @Inject constructor(
                 } else {
                     // Still in the future and still only here: offer it to the indexer again.
                     try {
-                        kaPostsService.get().scheduleOnServer(entry.txId, entry.transaction, entry.notBeforeMs)
+                        kaPostsService.get().scheduleOnServer(entry.txId, signed, entry.notBeforeMs)
                         update(entry.copy(onServer = true), wallet)
                         // The indexer sends it now; no reminder to open the app.
                         if (entry.txId != runningReminderTxId) reminder.cancel(entry.txId)
@@ -784,7 +813,7 @@ class KaPostsScheduledStore @Inject constructor(
     private suspend fun submitNow(entry: KaPostScheduledEntry, wallet: String, runningReminderTxId: String?) {
         withContext(NonCancellable) {
             try {
-                val txId = kaPostsService.get().submitScheduledLocally(entry.transaction)
+                val txId = kaPostsService.get().submitScheduledLocally(entry.transaction ?: return@withContext)
                 Log.i(TAG, "Scheduled post submitted from the phone: ${txId.take(12)}")
                 update(entry.copy(status = KaPostScheduledEntry.STATUS_SUBMITTED, submittedAtMs = System.currentTimeMillis()), wallet)
             } catch (e: CancellationException) {
@@ -997,7 +1026,9 @@ class KaPostsScheduledStore @Inject constructor(
                 // Gson leaves a missing field null whatever Kotlin says
                 @Suppress("USELESS_CAST")
                 if ((entry.txId as String?) == null || (entry.text as String?) == null || (entry.status as String?) == null ||
-                    (entry.spentOutpoints as List<String>?) == null || (entry.transaction as RawTransaction?) == null
+                    (entry.spentOutpoints as List<String>?) == null ||
+                    // only a scheduled one needs its signed transaction (a settled one drops it, audit 2026-12-17-2)
+                    (entry.status == KaPostScheduledEntry.STATUS_SCHEDULED && entry.transaction == null)
                 ) null else entry
             }
 

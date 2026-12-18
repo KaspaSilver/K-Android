@@ -177,6 +177,8 @@ fun WelcomeGuideScreen(
         StarterTips.heldThisLaunch = true
         KaspaGiftLinkRouter.pending.collect { pending ->
             if (pending == null || WelcomeGuideGift.link != null || step.ordinal > WelcomeGuideStep.CURRENCY.ordinal) return@collect
+            // asking for one is a chat: a wallet-only account is told once the guide is done (iOS 5.6)
+            if (com.kachat.app.services.WalletOnly.isOn && pending is KaspaGiftLinkRouter.Link.Ask) return@collect
             // only the link taken here leaves the router: one stored meanwhile stays, never cleared unseen, and the one taken
             // never shows again after the guide (iOS 1e8a5e22, audit 2026-12-06 L14)
             if (!KaspaGiftLinkRouter.pending.compareAndSet(pending, null)) return@collect
@@ -184,8 +186,12 @@ fun WelcomeGuideScreen(
             WelcomeGuideGift.link = pending
         }
     }
-    // The steps this run shows: the gift's only with a link (iOS d866f750 `order`).
-    val order = WelcomeGuideStep.entries.filter { it != WelcomeGuideStep.GIFT || giftLink != null }
+    // The steps this run shows: the gift's only with a link (iOS d866f750 `order`). A wallet-only account's has nothing
+    // about messages or the address to chat from (iOS 5.6).
+    val walletOnly = com.kachat.app.services.WalletOnly.isOn
+    val order = WelcomeGuideStep.entries.filter {
+        (it != WelcomeGuideStep.GIFT || giftLink != null) && (!walletOnly || it.ordinal <= WelcomeGuideStep.GIFT.ordinal)
+    }
 
     // One step back. Null on the first step (Language) so the shared button row renders Previous disabled there.
     val goBack: (() -> Unit)? = order.indexOf(step).let { at ->
@@ -217,6 +223,15 @@ fun WelcomeGuideScreen(
                 900L,
             )
         }
+    }
+
+    /** The step after [current], or the end (iOS 5.6 `goOn`). */
+    fun goOn(current: WelcomeGuideStep) {
+        val at = order.indexOf(current)
+        if (at < 0 || at + 1 >= order.size) {
+            walletViewModel.clearOnboardingWizardPending()
+            finish()
+        } else step = order[at + 1]
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -253,7 +268,8 @@ fun WelcomeGuideScreen(
                         WelcomeGuideStep.CURRENCY -> WelcomeGuideCurrencyStep(
                             walletViewModel = walletViewModel,
                             onPrevious = goBack,
-                            onNext = { step = if (giftLink == null) WelcomeGuideStep.FEES else WelcomeGuideStep.GIFT }
+                            isLast = order.lastOrNull() == WelcomeGuideStep.CURRENCY,
+                            onNext = { goOn(WelcomeGuideStep.CURRENCY) }
                         )
                         // The gift's own screen (iOS d866f750): its buttons go on with the guide instead of closing it.
                         WelcomeGuideStep.GIFT -> giftLink?.let { link ->
@@ -264,7 +280,7 @@ fun WelcomeGuideScreen(
                                 onBusyChange = {},
                                 onDone = { leftUnopened ->
                                     WelcomeGuideGift.leftUnopened = leftUnopened
-                                    step = WelcomeGuideStep.FEES
+                                    goOn(WelcomeGuideStep.GIFT)
                                 },
                             )
                         }
@@ -608,6 +624,8 @@ private fun GuideListStep(
     body: String,
     onPrevious: (() -> Unit)?,
     onNext: () -> Unit,
+    /** Null: the button row's own (Next). */
+    nextLabel: String? = null,
     rows: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -629,7 +647,8 @@ private fun GuideListStep(
             content = rows,
         )
         Spacer(Modifier.height(10.dp))
-        WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext)
+        if (nextLabel != null) WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext, nextLabel = nextLabel)
+        else WelcomeGuideButtonRow(onPrevious = onPrevious, onNext = onNext)
     }
 }
 
@@ -676,7 +695,13 @@ private fun WelcomeGuideLanguageStep(walletViewModel: WalletViewModel, onPreviou
  * simply continues to Fees on tap with no restart/reload concern.
  */
 @Composable
-private fun WelcomeGuideCurrencyStep(walletViewModel: WalletViewModel, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
+private fun WelcomeGuideCurrencyStep(
+    walletViewModel: WalletViewModel,
+    onPrevious: (() -> Unit)?,
+    onNext: () -> Unit,
+    /** The guide's last step (a wallet-only account's, iOS 5.6): Finish, not Next. */
+    isLast: Boolean = false,
+) {
     val currencyCode by walletViewModel.currency.collectAsState()
     val current = AppCurrency.fromCode(currencyCode)
     GuideListStep(
@@ -685,6 +710,7 @@ private fun WelcomeGuideCurrencyStep(walletViewModel: WalletViewModel, onPreviou
         body = stringResource(R.string.select_the_currency_youd_like_prices),
         onPrevious = onPrevious,
         onNext = onNext,
+        nextLabel = if (isLast) stringResource(R.string.finish) else null,
     ) {
         AppCurrency.entries.forEach { currency ->
             GuideChoiceRow(title = currency.displayName, isSelected = current == currency) {
@@ -765,7 +791,7 @@ private fun WelcomeGuideFeesStep(
 private fun WelcomeGuideAddressExplainerStep(chattingAddress: String?, onPrevious: (() -> Unit)?, onNext: () -> Unit) {
     GuideScaffold(
         icon = IosSymbols.PersonTextRectangleFill, // iOS "person.text.rectangle.fill"
-        title = stringResource(R.string.welcome_your_chatting_address),
+        title = com.kachat.app.services.accountString(R.string.welcome_your_chatting_address),
         body = stringResource(R.string.welcome_chatting_address_phone_number),
         onPrevious = onPrevious,
         onNext = onNext,

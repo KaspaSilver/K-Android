@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slow sends and Raise the Fee (iOS 47463893 SlowSends, RaiseFeeView), iPhone's own translations. -->
+<resources>
+    <string name="slow_send_still_waiting_title">Votre paiement attend toujours</string>
+    <string name="slow_send_tap_to_raise">Touchez pour augmenter ses frais.</string>
+    <string name="slow_send_summary">%1$s à %2$s</string>
+    <string name="slow_send_went_through">Votre paiement est passé</string>
+    <string name="slow_send_didnt_go_through">Votre paiement n\'est pas passé</string>
+    <string name="slow_send_dropped_body">Il a attendu trop longtemps, le réseau l\'a donc abandonné. Le Kaspa est toujours sur votre adresse.</string>
+    <string name="slow_send_landed">Il vient de passer, ses frais restent donc inchangés.</string>
+    <string name="slow_send_too_low">Le réseau demande des frais plus élevés pour le prendre à la place.</string>
+    <string name="slow_send_depended_on">Un envoi fait après utilise ce qui restait de ce paiement : ses frais ne peuvent plus être augmentés.</string>
+    <string name="slow_send_not_enough">Il ne reste pas assez sur cette adresse pour augmenter autant les frais.</string>
+    <string name="slow_send_gone">Ce paiement n\'attend plus.</string>
+    <string name="slow_send_pays_now">Il paie %1$s actuellement. Choisissez des frais plus élevés.</string>
+    <string name="slow_send_from_amount">Il ne restait rien de ce paiement, les frais supplémentaires sont donc pris sur le montant.</string>
+    <string name="slow_send_busy">Le réseau est chargé, ce paiement attend donc toujours d\'entrer dans un bloc.</string>
+    <string name="slow_send_could_take">Avec ses frais, cela pourrait prendre environ %1$s.</string>
+    <string name="slow_send_still_waiting">Toujours en attente</string>
+    <string name="slow_send_raise_or_leave">Augmentez ses frais pour l\'envoyer plus vite, ou laissez-le : il passera quand le réseau sera plus calme. Il ne peut être payé qu\'une fois.</string>
+    <string name="slow_send_raise_the_fee">Augmenter les frais</string>
+    <string name="slow_send_leave_it">Laisser ainsi</string>
+    <string name="slow_send_row_subtitle">Ce paiement attend toujours. Des frais plus élevés l\'envoient plus vite.</string>
+</resources>

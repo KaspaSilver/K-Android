@@ -811,37 +811,7 @@ class KaspadConnection internal constructor(
      * either — it submits exclusively over gRPC, so this matches the proven-working path.
      */
     suspend fun submitTransaction(tx: RawTransaction, allowOrphan: Boolean = false): String {
-        val rpcTx = rpcTransaction {
-            version = tx.version
-            inputs.addAll(
-                tx.inputs.map { input ->
-                    rpcTransactionInput {
-                        previousOutpoint = rpcOutpoint {
-                            transactionId = input.previousOutpoint.transactionId
-                            index = input.previousOutpoint.index
-                        }
-                        signatureScript = input.signatureScript
-                        sequence = input.sequence
-                        sigOpCount = input.sigOpCount
-                    }
-                }
-            )
-            outputs.addAll(
-                tx.outputs.map { output ->
-                    rpcTransactionOutput {
-                        amount = output.amount
-                        scriptPublicKey = rpcScriptPublicKey {
-                            version = output.scriptPublicKey.version
-                            scriptPublicKey = output.scriptPublicKey.scriptPublicKey
-                        }
-                    }
-                }
-            )
-            lockTime = tx.lockTime
-            subnetworkId = tx.subnetworkId
-            gas = tx.gas
-            tx.payload?.let { payload = it }
-        }
+        val rpcTx = rpcTransactionOf(tx)
         // Audit 2026-12-05 M1: the local id, which the node's answer must name.
         val localTxId = runCatching { com.kachat.app.util.KaspaTransactionId.compute(tx) }.getOrNull()
         return submitRpcTransaction(rpcTx, allowOrphan, expectedTxId = localTxId)
@@ -892,6 +862,25 @@ class KaspadConnection internal constructor(
             throw com.kachat.app.services.SubmitAnswerMismatchException(expected, response.transactionId)
         }
         return expected.lowercase()
+    }
+
+    /**
+     * Puts [tx] in the place of a payment this node holds waiting that spends the same coins
+     * (rusty-kaspa `SubmitTransactionReplacement`, iOS 47463893 `replaceTransaction`): the node's
+     * answer, its error included, as it came. 15 s, as a submit.
+     */
+    suspend fun submitTransactionReplacement(tx: RawTransaction): Rpc.SubmitTransactionReplacementResponseMessage {
+        val rpcTx = rpcTransactionOf(tx)
+        return call(
+            timeoutMs = 15000,
+            build = { id ->
+                kaspadRequest {
+                    this.id = id
+                    submitTransactionReplacementRequest = protowire.submitTransactionReplacementRequestMessage { transaction = rpcTx }
+                }
+            },
+            extract = { it.submitTransactionReplacementResponse }
+        )
     }
 
     /**
@@ -1023,6 +1012,39 @@ class KaspadConnection internal constructor(
         pending.clear()
         channel?.shutdownNow()
     }
+}
+
+/** [tx] as the node takes it, for SubmitTransaction and SubmitTransactionReplacement alike. */
+internal fun rpcTransactionOf(tx: RawTransaction): Rpc.RpcTransaction = rpcTransaction {
+    version = tx.version
+    inputs.addAll(
+        tx.inputs.map { input ->
+            rpcTransactionInput {
+                previousOutpoint = rpcOutpoint {
+                    transactionId = input.previousOutpoint.transactionId
+                    index = input.previousOutpoint.index
+                }
+                signatureScript = input.signatureScript
+                sequence = input.sequence
+                sigOpCount = input.sigOpCount
+            }
+        }
+    )
+    outputs.addAll(
+        tx.outputs.map { output ->
+            rpcTransactionOutput {
+                amount = output.amount
+                scriptPublicKey = rpcScriptPublicKey {
+                    version = output.scriptPublicKey.version
+                    scriptPublicKey = output.scriptPublicKey.scriptPublicKey
+                }
+            }
+        }
+    )
+    lockTime = tx.lockTime
+    subnetworkId = tx.subnetworkId
+    gas = tx.gas
+    tx.payload?.let { payload = it }
 }
 
 /**

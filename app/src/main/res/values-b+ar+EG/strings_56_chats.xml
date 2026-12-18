@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a56chats_group_member_cap">الجروب ما ينفعش يكون فيه أكتر من 50 عضو.</string>
+    <string name="a56chats_vault_withdrawal_started">بدأ سحب من الخزنة</string>
+    <string name="a56chats_vault_withdrawal_body">الـ Kaspa خارج من خزنتك. مش إنت؟ الغيه بعبارة الاسترجاع في Wallet &gt; Covenants.</string>
+    <string name="a56chats_payment_from">من %1$s</string>
+    <string name="a56chats_payment_to">لـ %1$s</string>
+    <string name="a56chats_chat_actions">إجراءات الشات</string>
+    <string name="a56chats_contact_actions">إجراءات جهات الاتصال</string>
+    <string name="a56chats_gift_scan_or_send">امسحها في K من معاملات &gt; استلام &gt; هدية Kaspa، أو ابعت اللينك: بيشتغل من غير K كمان. اللي يفتحها الأول ياخد الـ Kaspa.</string>
+</resources>

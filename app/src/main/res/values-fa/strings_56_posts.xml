@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">اقدامات پست</string>
+    <string name="posts56_already_gone_out_cancel">این پست قبلاً ارسال شده است، پس نمی‌توان آن را لغو کرد.</string>
+    <string name="posts56_err_earlier_payment_waiting">یک پرداخت قبلی از این نشانی هنوز منتظر شبکه است، پس فعلاً نمی‌تواند دوباره پرداخت کند. بعداً دوباره تلاش کنید یا از نشانی دیگری پرداخت کنید.</string>
+    <string name="names56_price_low_to_high">قیمت: از کم به زیاد</string>
+    <string name="names56_price_high_to_low">قیمت: از زیاد به کم</string>
+    <string name="names56_changes_the_order">ترتیب را تغییر می‌دهد</string>
+    <string name="names56_buy_name_expired">این نام منقضی شده است، پس نمی‌توان آن را خرید.</string>
+    <string name="ex56_kind_waiting_back">برگرداندن به گاوصندوق</string>
+    <string name="ex56_history_timed_vault">گاوصندوق زمان‌دار</string>
+</resources>

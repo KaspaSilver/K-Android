@@ -2,7 +2,6 @@
 <!-- The screens of Kaspa Gifts and Covenants (iOS bbb15042). -->
 <resources>
     <!-- Kaspa Gifts -->
-    <string name="covuibb_scan_or_send">Kの取引 > 受け取る > Kaspaギフトを受け取るでスキャンするか、リンクを送ってください。Kがなくても使えます。最初に開けた人がKaspaを受け取ります。</string>
     <string name="covuibb_no_gifts_yet">ギフトはまだありません</string>
     <string name="covuibb_no_gifts_note">送信で贈れます。開けられた後や戻った後もここに残ります。</string>
     <string name="covuibb_waiting_to_be_opened">開けられるのを待っています</string>

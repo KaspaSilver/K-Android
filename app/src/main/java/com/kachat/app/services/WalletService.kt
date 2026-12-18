@@ -83,6 +83,18 @@ class WalletService @Inject constructor(
     private suspend fun readyApi(): KaspaRestApi? =
         networkService.kaspaRestApi.value ?: withTimeoutOrNull(10_000) { networkService.kaspaRestApi.filterNotNull().first() }
 
+    /** Whether [address] was ever used (iOS `spendingAddressUsedState`): known used, or its history has one; null when the
+     *  read failed. A wallet-only account's Main Address is like any other (iOS 5.6 `mainAddressIsUsed`). */
+    suspend fun addressEverUsed(address: String): Boolean? {
+        if (walletManager.isAddressKnownUsed(address)) return true
+        val api = readyApi() ?: return null
+        val used = try { api.getTransactions(address, limit = 1).isNotEmpty() } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) { return null }
+        if (used) walletManager.markAddressUsed(address)
+        return used
+    }
+
     /**
      * Account switch: zero the balances and drop [balanceKnown] back to false so the new account
      * never renders the previous account's numbers while its own first fetch is in flight — a
@@ -186,6 +198,8 @@ class WalletService @Inject constructor(
             // 2026-12-08-5 L28)
             _spendingTotalBalance.value = total.takeUnless { RestOnlyBalance.saysNothing(totalFromNode, it) }
             spendingBalanceReadAt = address to System.currentTimeMillis()
+            // a wallet-only account's top bar adds it to the Main Address's (iOS 5.6 WalletView `TotalKaspa.noteOthers`)
+            TotalKaspa.noteOthers(_spendingTotalBalance.value, runCatching { walletManager.getActiveAccount()?.address }.getOrNull())
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -269,6 +283,8 @@ class WalletService @Inject constructor(
         extraFeeSompi: Long = 0L,
         /** The fee the Review showed; a send that would pay more goes nowhere (iOS 4f8e14bb). */
         expectedFeeSompi: Long? = null,
+        /** Watched until it's in a block (iOS 47463893 `SlowSends.watch`). */
+        slowSend: SlowSendWatch? = null,
     ): String {
         // Off the main thread, as [sendKaspa]: this also derives the spending key (BIP39 PBKDF2).
         val result = withContext(kotlinx.coroutines.Dispatchers.Default) { walletEngine.sendSpendingPayment(
@@ -281,6 +297,7 @@ class WalletService @Inject constructor(
             extraFeeSompi = extraFeeSompi,
             isAddressUsed = { spendingAddressUsedState(it) },
             expectedFeeSompi = expectedFeeSompi,
+            slowSend = slowSend,
         ) }
 
         if (result.isSuccess) {

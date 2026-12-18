@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.kachat.app.services.ExchangeAvailability
 import com.kachat.app.R
 import com.kachat.app.services.WalletManager
 import com.kachat.app.services.tokens.CardBuy
@@ -138,8 +139,19 @@ fun rememberCardBuyTracker(): CardBuyTracker {
  * ([BuyKaspaStatus.line] of [shownOrder]).
  */
 object DebitCardBuy {
-    /** Trestly sells by card on mainnet only. */
-    val isOffered: Boolean get() = KaspaNetwork.launch == KaspaNetwork.Type.MAINNET
+    /** Trestly sells by card on mainnet only, and only where Stripe's onramp may be offered ([ExchangeAvailability]):
+     *  nothing reopens it, not even an order under way (iOS 62f2b6ae, owner 2026-12-17: App Review 3.1.5(iii)). */
+    val isOffered: Boolean
+        get() = KaspaNetwork.launch == KaspaNetwork.Type.MAINNET && ExchangeAvailability.allows(ExchangeAvailability.Feature.CARD_BUY)
+
+    /** A new order may be started: mainnet, where Stripe's onramp may be offered (none since 2026-12-17; iOS 0c5a227d
+     *  `canStartNew`, audit 2026-12-17-2 #7). */
+    val canStartNew: Boolean
+        get() = KaspaNetwork.launch == KaspaNetwork.Type.MAINNET && ExchangeAvailability.allows(ExchangeAvailability.Feature.CARD_BUY)
+
+    /** Buy kUSDT with Debit Card is offered: only when a new order may be started (iOS 0c5a227d `offersKusdtCard`, owner
+     *  2026-12-17: an order under way no longer brings it back). Nothing is cleared here, so it's safe in composition. */
+    val offersKusdtCard: Boolean get() = canStartNew
 
     /**
      * Buy Kaspa with Debit Card tapped: a paid order whose kUSDT arrived goes on to Buy Kaspa with
@@ -158,12 +170,13 @@ object DebitCardBuy {
                 return
             }
             tracker.clear()
-            openPage(null)
+            if (canStartNew) openPage(null)
             return
         }
         if (buy != null) {
             val units = buy.mintedUnits
-            if (buy.stage == CardBuy.Stage.ARRIVED && units != null) {
+            // the swap is a kUSDT pool trade: only where the pool may be offered (audit 2026-12-17-2 #7)
+            if (buy.stage == CardBuy.Stage.ARRIVED && units != null && ExchangeAvailability.allows(ExchangeAvailability.Feature.KUSDT_POOL)) {
                 val target = buy.target
                 tracker.clear()
                 openSwap(target, units)
@@ -177,7 +190,7 @@ object DebitCardBuy {
             }
             tracker.clear()
         }
-        openPage(null)
+        if (canStartNew) openPage(null)
     }
 
     /**
@@ -186,7 +199,9 @@ object DebitCardBuy {
      * and a new one starts ([openPage] with null). Never on to Swap: Buy kUSDT is only for kUSDT.
      */
     fun openKusdtOnly(tracker: CardBuyTracker, openPage: (CardBuy?) -> Unit) {
-        openPage(kusdtOnlyResume(tracker))
+        val resume = kusdtOnlyResume(tracker)
+        // a new order only where one may be started; else only the followed one (iOS 0c5a227d, audit 2026-12-17-2 #7)
+        if (resume != null || canStartNew) openPage(resume)
     }
 
     /**
@@ -305,7 +320,7 @@ fun BuyKaspaScreen(
      *  Address. */
     var picked by remember {
         mutableStateOf(
-            if (preferChatting) walletManager.activeAddressFlow.value?.let { TrestlyTarget(tr(R.string.chatting_address), it, null) }
+            if (preferChatting) walletManager.activeAddressFlow.value?.let { TrestlyTarget(tr(com.kachat.app.services.WalletOnly.word(R.string.chatting_address)), it, null) }
             else null
         )
     }
@@ -353,7 +368,8 @@ fun BuyKaspaScreen(
     }
 
     val swap: (CardBuy) -> Unit = { buy ->
-        buy.mintedUnits?.let { units ->
+        // a kUSDT pool trade: only where the pool may be offered (iOS 0c5a227d)
+        buy.mintedUnits?.takeIf { ExchangeAvailability.allows(ExchangeAvailability.Feature.KUSDT_POOL) }?.let { units ->
             val target = buy.target
             tracker.clear()
             onSwapToKaspa(target, units)
@@ -472,11 +488,11 @@ private fun BuyAddressStep(
                 BuyAddressCard(
                     title = freshTitle ?: stringResource(R.string.buykaspa_fresh_address),
                     address = fresh?.second,
-                    note = stringResource(R.string.buykaspa_fresh_note),
+                    note = com.kachat.app.services.accountString(R.string.buykaspa_fresh_note),
                 )
             } else {
                 // regular addresses only (kUSDT can't be on a quantum one)
-                val chattingLabel = stringResource(R.string.chatting_address)
+                val chattingLabel = com.kachat.app.services.accountString(R.string.chatting_address)
                 OwnAddressList(
                     selected = picked?.address,
                     walletViewModel = walletViewModel,
@@ -877,6 +893,8 @@ private fun StripePageBar(onOpen: () -> Unit) {
 @Composable
 private fun CardBuyStatusBar(buy: CardBuy, onSwap: ((CardBuy) -> Unit)?, onDone: () -> Unit) {
     val colors = LocalAppColors.current
+    // Swap to Kaspa is a kUSDT pool trade: only where the pool may be offered, Done elsewhere (iOS 0c5a227d)
+    val noSwap = onSwap == null || !ExchangeAvailability.allows(ExchangeAvailability.Feature.KUSDT_POOL)
     val haptic = rememberHaptics()
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -892,14 +910,14 @@ private fun CardBuyStatusBar(buy: CardBuy, onSwap: ((CardBuy) -> Unit)?, onDone:
                 IosActivityIndicator(modifier = Modifier.size(16.dp))
             }
             Text(
-                BuyKaspaStatus.line(buy, kusdtOnly = onSwap == null),
+                BuyKaspaStatus.line(buy, kusdtOnly = noSwap),
                 color = colors.textPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
         }
-        if (buy.stage == CardBuy.Stage.ARRIVED && onSwap == null) {
+        if (buy.stage == CardBuy.Stage.ARRIVED && noSwap) {
             // only kUSDT was bought: Done clears the order and closes (iOS 7dcef32f)
             Box(
                 contentAlignment = Alignment.Center,
@@ -915,7 +933,7 @@ private fun CardBuyStatusBar(buy: CardBuy, onSwap: ((CardBuy) -> Unit)?, onDone:
             ) {
                 Text(stringResource(R.string.done), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
-        } else if (buy.stage == CardBuy.Stage.ARRIVED && onSwap != null) {
+        } else if (buy.stage == CardBuy.Stage.ARRIVED && onSwap != null && !noSwap) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,

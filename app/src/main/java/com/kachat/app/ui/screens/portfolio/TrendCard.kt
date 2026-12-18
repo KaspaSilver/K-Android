@@ -70,6 +70,9 @@ internal fun TrendCard(
     /** "as of 2:14 PM" under a value that is old: the value is dimmed and no change is shown (iOS 1c54aa68,
      *  audit 2026-12-10-5 M8). */
     staleNote: String? = null,
+    /** The line under the figures. Off where the screen is short of room (Wallet with banners up, iOS 1b1327c7
+     *  `TrendCard.showsLine`, owner 2026-12-14). */
+    showsLine: Boolean = true,
     onTap: () -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -138,7 +141,7 @@ internal fun TrendCard(
             }
             CardChevron()
         }
-        Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+        if (showsLine) Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
             when {
                 points.size >= 2 -> TrendLine(points)
                 placeholder != null -> Text(
@@ -219,7 +222,12 @@ internal fun RefreshChartOnResume(viewModel: PortfolioViewModel) {
 /** Kaspa's price at the top of the Wallet tab (iOS a512e744 `WalletPriceCard`, owner 2026-12-02; it
  *  was one of Portfolio's two squares). [viewModel] is the one the chart it opens reads. */
 @Composable
-internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) {
+internal fun WalletPriceCard(
+    viewModel: PortfolioViewModel,
+    /** The chart line; off when Wallet is short of room (iOS 1b1327c7). */
+    showsLine: Boolean = true,
+    onOpen: () -> Unit,
+) {
     val price by viewModel.currentPriceUsd.collectAsState()
     val change24h by viewModel.priceChange24h.collectAsState()
     val history by viewModel.priceHistory.collectAsState()
@@ -246,9 +254,14 @@ internal fun WalletPriceCard(viewModel: PortfolioViewModel, onOpen: () -> Unit) 
         rangeLabel = if (history.size >= 2) rangeLabelFor(rangeDays, viewModel.yearToDateDays()) else "24h",
         points = history,
         staleNote = staleNote,
+        showsLine = showsLine,
         onTap = onOpen,
     )
 }
+
+/** What the price card's line takes, with the gap above it: Wallet works out whether it fits (iOS 1b1327c7
+ *  `TrendCard.lineHeight`). */
+internal val TrendCardLineHeight = 70.dp
 
 /** Worth nothing is only said with a price: without one ([value] null) it's a dash (iOS 345a03c3
  *  `worth`, audit 2026-12-03 M21). */

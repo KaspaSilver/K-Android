@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K 5.6 (iPhone 0c5a227d): Wallet, Send / Receive / Request, Multi Send, Manage Addresses, Portfolio -->
+<resources>
+    <string name="w56_chatting_address_copied">Endereço de chat copiado %1$s</string>
+    <string name="w56_testnet_kaspa_received">Kaspa de testnet recebido.</string>
+    <string name="w56_receive_kaspa_sub">Seu endereço de chat, ou um novo endereço resistente a computação quântica.</string>
+    <string name="w56_where_kaspa_land">Onde seus Kaspa devem chegar?</string>
+    <string name="w56_chatting_same_every_time">O endereço de onde você conversa. É sempre o mesmo.</string>
+    <string name="w56_fresh_quantum_resistant">Novo endereço resistente a quântica</string>
+    <string name="w56_new_each_time">Um endereço novo a cada vez, só para Kaspa.</string>
+    <string name="w56_exact_amount">Valor exato</string>
+    <string name="w56_any_amount">Qualquer valor</string>
+    <string name="w56_whoever_pays_picks">Quem pagar escolhe o valor.</string>
+    <string name="w56_fresh_address">Endereço novo</string>
+    <string name="w56_your_other_addresses">Seus outros endereços</string>
+    <string name="w56_pick_several_note">Escolha cada endereço de onde o Kaspa pode sair. Enviar de vários ao mesmo tempo mostra na cadeia que são da mesma pessoa.</string>
+    <string name="w56_some_unchecked">Alguns endereços não puderam ser verificados, então pode faltar aqui um com Kaspa.</string>
+    <string name="w56_none_hold_kaspa">Nenhum dos seus endereços tem Kaspa.</string>
+    <string name="w56_picked_count">%1$d escolhidos</string>
+    <string name="w56_more_than_picked_hold">Isso é mais do que os endereços escolhidos têm.</string>
+    <string name="w56_picked_not_enough_fee">Os endereços escolhidos não têm o suficiente para isso e a taxa de rede.</string>
+    <string name="w56_one_tx_carries">Uma transação pode levar %1$d moedas, e isto precisa de mais. Envie um valor menor e depois o restante.</string>
+    <string name="w56_max_one_tx">O máximo é o que uma transação pode levar: %1$d moedas. Envie de novo para o restante.</string>
+    <string name="w56_other_moves_fresh">Os outros %1$s em %2$s vão para um novo endereço seu protegido contra quântica, porque este envio coloca a chave dele na cadeia.</string>
+    <string name="w56_idle_picked">Endereços escolhidos de que este valor não precisa: %1$d. Nada sai deles.</string>
+    <string name="w56_n_addresses">%1$d endereços</string>
+    <string name="w56_hide_empty_used">Ocultar endereços usados vazios</string>
+    <string name="w56_hide_empty_used_hint">Tira desta lista cada endereço usado que não tem nada.</string>
+    <string name="w56_address_visibility_hint">Escolha quais endereços aparecem nesta lista.</string>
+    <string name="w56_still_checking_used">Ainda verificando quais endereços foram usados. Tente de novo em instantes.</string>
+    <string name="w56_no_empty_used">Nenhum endereço usado vazio para ocultar.</string>
+    <string name="w56_addresses_hidden">Endereços ocultados: %1$d.</string>
+    <string name="w56_some_still_checked">Alguns ainda estão sendo verificados.</string>
+    <string name="w56_portfolio_actions">Ações do portfólio</string>
+</resources>

@@ -263,7 +263,7 @@ private fun TrestlyConnectPage(
     }
     var pickedID by remember { mutableStateOf<String?>(null) }
 
-    val chattingLabel = stringResource(R.string.chatting_address)
+    val chattingLabel = com.kachat.app.services.accountString(R.string.chatting_address)
     val freshLabel = stringResource(R.string.pr_fresh_address)
     val choices = remember(chatting, held, labels, entries, fresh, chattingLabel, freshLabel) {
         val list = ArrayList<TrestlyTarget>()
@@ -467,7 +467,9 @@ internal fun KusdtDebitCardButton() {
                 .background(KaspaTeal.copy(alpha = 0.15f))
                 .clickable {
                     haptic(IosHaptic.IMPACT_LIGHT)
-                    opened = KusdtCardBuyOpened(DebitCardBuy.kusdtOnlyResume(tracker))
+                    val resume = DebitCardBuy.kusdtOnlyResume(tracker)
+                    // a new order only where one may be started; else only the followed one (iOS 0c5a227d)
+                    if (resume != null || DebitCardBuy.canStartNew) opened = KusdtCardBuyOpened(resume)
                 }
                 .padding(horizontal = 12.dp),
         ) {

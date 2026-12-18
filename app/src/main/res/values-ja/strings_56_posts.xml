@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="posts56_post_actions">投稿の操作</string>
+    <string name="posts56_already_gone_out_cancel">この投稿はすでに送信されたため、キャンセルできません。</string>
+    <string name="posts56_err_earlier_payment_waiting">このアドレスからの以前の支払いがまだネットワークを待っているため、まだ次の支払いはできません。後でもう一度試すか、別のアドレスから支払ってください。</string>
+    <string name="names56_price_low_to_high">価格の安い順</string>
+    <string name="names56_price_high_to_low">価格の高い順</string>
+    <string name="names56_changes_the_order">並び順を変えます</string>
+    <string name="names56_buy_name_expired">この名前は期限切れのため、購入できません。</string>
+    <string name="ex56_kind_waiting_back">金庫に戻す</string>
+    <string name="ex56_history_timed_vault">時限金庫</string>
+</resources>

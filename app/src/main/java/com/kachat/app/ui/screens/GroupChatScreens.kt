@@ -2783,13 +2783,10 @@ fun GroupChatInfoScreen(
         // A group invite is encrypted to a public key decoded from the address itself - there is
         // no handshake or prior chat to require. Limiting this to saved contacts made it look
         // like there was; the only thing missing was somewhere to put an address.
-        // Address a typed domain resolved to (.kachat first, like everywhere else an address is
-        // accepted), the name it resolved as, and every service's answer for "Other domains"
-        // (iOS 6ac48a7).
+        // Address a typed username resolved to (.kachat first, like everywhere else an address is
+        // accepted), and the name it resolved as (iOS 6ac48a7; 47463893).
         var addResolvedDomain by remember { mutableStateOf<String?>(null) }
         var addResolvedName by remember { mutableStateOf<String?>(null) }
-        var addResolutions by remember { mutableStateOf<List<com.kachat.app.services.NameResolution>>(emptyList()) }
-        var addSelectedTld by remember { mutableStateOf<com.kachat.app.services.NameServiceTLD?>(null) }
         var addDomainNotFound by remember { mutableStateOf<String?>(null) }
         var addResolvingDomain by remember { mutableStateOf(false) }
         val addSelectResolution: (com.kachat.app.services.NameResolution) -> Unit = { resolution ->
@@ -2797,10 +2794,10 @@ fun GroupChatInfoScreen(
             resolution.address?.takeIf { com.kachat.app.util.KaspaAddress.isValidOnActiveNetwork(it) }?.let {
                 addResolvedDomain = it
                 addResolvedName = resolution.display
-                addSelectedTld = resolution.tld
                 addDomainNotFound = null
             }
         }
+        val addOverMemberCap = members.count { !it.isAdmin } + addSelected.size > 50
         val candidates = remember(conversations, existingAddresses, query) {
             conversations.map { it.contact }
                 .distinctBy { it.id }
@@ -2815,8 +2812,6 @@ fun GroupChatInfoScreen(
         LaunchedEffect(addSearch) {
             addResolvedDomain = null
             addResolvedName = null
-            addResolutions = emptyList()
-            addSelectedTld = null
             addDomainNotFound = null
             val trimmed = addSearch.trim().lowercase()
             if (trimmed.isEmpty() || com.kachat.app.util.KaspaAddress.isValid(trimmed) ||
@@ -2829,7 +2824,6 @@ fun GroupChatInfoScreen(
             // debounce typing: the search box changes on every keystroke
             kotlinx.coroutines.delay(300)
             val results = chatViewModel.resolveEverywhere(trimmed)
-            addResolutions = results
             addResolvingDomain = false
             val primary = com.kachat.app.services.NameServicesClient.primary(results, trimmed)
             if (primary != null) {
@@ -2999,13 +2993,20 @@ fun GroupChatInfoScreen(
                         Text(it, color = LocalAppColors.current.danger, style = MaterialTheme.typography.bodySmall)
                     }
                     Spacer(Modifier.height(8.dp))
+                    // More picked than the group has room for (iOS 47463893, audit 2026-12-17-2): creation's cap holds for
+                    // adds too, as a member's phone refuses a roster past its own limit.
+                    if (addOverMemberCap) {
+                        Text(stringResource(R.string.a56chats_group_member_cap),
+                            color = LocalAppColors.current.danger, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(6.dp))
+                    }
                     Text(stringResource(R.string.new_members_can_read_messages_from_the),
                         color = LocalAppColors.current.textSecondary, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = addSelected.isNotEmpty() && !addBusy,
+                    enabled = addSelected.isNotEmpty() && !addBusy && !addOverMemberCap,
                     onClick = {
                         // Confirm with the estimated fee first — each add rotates the group key.
                         addChosen = addSelected.toList()

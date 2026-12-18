@@ -12,6 +12,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Warning
@@ -89,6 +91,14 @@ object SendFailureSimulation {
 
 private enum class SwipePhase { FORM, SENDING }
 
+/** Out, and not in a block after a while ([com.kachat.app.services.SlowSends], iOS 47463893 `SwipeUpWaiting`): the
+ *  sending screen says so, and the fee can be raised. [onRaise] null when it can't be raised from here. */
+data class SwipeUpWaiting(
+    val text: String,
+    val onRaise: (() -> Unit)? = null,
+    val onLeave: () -> Unit,
+)
+
 /**
  * A send screen with "Swipe up to Send" pinned at the bottom (iOS 7abc06e
  * `SwipeUpToSendScrollView`, from KaChat Wallet). Press the bar and drag it up: the whole screen
@@ -145,6 +155,15 @@ fun SwipeUpToSendScreen(
     /** It went out and the screen goes on to a step of its own, with no Sent in between (a Kaspa Gift's
      *  QR code, iOS bbb15042): never "Failed" for the want of [sent]. */
     goesOn: Boolean = false,
+    /** Sent, and still waiting for a block (iOS 47463893): Still Waiting, with Raise the Fee and Leave It. */
+    waiting: SwipeUpWaiting? = null,
+    /** It worked with no one transaction to show (a vault action's several, iOS 0c5a227d `succeeded`): [outcome] says what. */
+    succeeded: Boolean = false,
+    /** What's going out, live, under "Sending" (a vault action's transactions), and what became of it under "Failed" (iOS
+     *  0c5a227d `working`). */
+    working: (@Composable () -> Unit)? = null,
+    /** Try Again was tapped: the form is coming back (iOS 0c5a227d `onReturn`). */
+    onReturn: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -225,6 +244,7 @@ fun SwipeUpToSendScreen(
     /** Try Again: back down to the form, filled in as it was. */
     fun returnToForm() {
         if (phase != SwipePhase.SENDING || confirmed) return
+        onReturn?.invoke()
         settle(0f)
         // After the screen is back down, so the sending screen doesn't change on its way out.
         scope.launch {
@@ -236,7 +256,8 @@ fun SwipeUpToSendScreen(
 
     // while the send goes out a route never closes this screen: it waits until it's over (iOS 7612c310 `TabSheets`, audit
     // 2026-12-08-6 M9, M10)
-    com.kachat.app.ui.HoldsRoutes(isBusy)
+    // ... except once it says it's still waiting: a route may close it then (iOS 47463893 `idleSendSheet(busy: isSending && stillWaiting == nil)`)
+    com.kachat.app.ui.HoldsRoutes(isBusy && waiting == null)
     LaunchedEffect(isBusy) {
         if (isBusy) {
             sendStarted = true
@@ -246,8 +267,8 @@ fun SwipeUpToSendScreen(
             if (!confirmed) showFailure()
         }
     }
-    LaunchedEffect(sent) {
-        if (sent != null) {
+    LaunchedEffect(sent, succeeded) {
+        if (sent != null || succeeded) {
             confirmed = true
             haptic(IosHaptic.SUCCESS)
         }
@@ -326,7 +347,7 @@ fun SwipeUpToSendScreen(
                 amountSompi = if (phase == SwipePhase.SENDING) sendingAmountSompi ?: amountSompi else amountSompi,
                 recipient = if (phase == SwipePhase.SENDING) sendingRecipient ?: recipient else recipient,
                 sent = if (dagShown) sent else null,
-                done = dagShown && sent != null,
+                done = dagShown && (sent != null || succeeded),
                 failure = if (failed && dagShown) failureMessage ?: failedFallback ?: stringResource(R.string.swipe_send_failed_fallback) else null,
                 isSending = phase == SwipePhase.SENDING,
                 armed = armed,
@@ -339,6 +360,11 @@ fun SwipeUpToSendScreen(
                 workingLabel = workingLabel,
                 recipientLine = recipientLine,
                 outcome = outcome,
+                working = working,
+                // once the DAG has had its moment, and Raise the Fee brings the form back first (iOS 47463893)
+                waiting = if (dagShown) waiting?.let { shown ->
+                    shown.copy(onRaise = shown.onRaise?.let { raise -> { returnToForm(); raise() } })
+                } else null,
                 modifier = Modifier
                     .fillMaxSize()
                     .offset { IntOffset(0, max(0f, heightPx - lift).roundToInt()) },
@@ -419,12 +445,14 @@ private fun SendProgressScreen(
     workingLabel: String?,
     recipientLine: Int,
     outcome: (@Composable () -> Unit)?,
+    waiting: SwipeUpWaiting? = null,
+    working: (@Composable () -> Unit)? = null,
     modifier: Modifier,
 ) {
     val colors = LocalAppColors.current
     val uriHandler = LocalUriHandler.current
-    // Sent or failed: the DAG steps back and the outcome takes over.
-    val finished = done || failure != null
+    // Sent, failed or still waiting: the DAG steps back and the outcome takes over.
+    val finished = done || failure != null || waiting != null
     val dagAlpha by animateFloatAsState(if (finished) 0.35f else 1f, tween(350), label = "dag")
     Column(
         modifier = modifier
@@ -455,7 +483,13 @@ private fun SendProgressScreen(
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(86.dp))
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(visible = failure != null && !done, enter = scaleIn(initialScale = 0.4f) + fadeIn()) {
+            // iOS hourglass.circle.fill: black on orange
+            androidx.compose.animation.AnimatedVisibility(visible = waiting != null && !done, enter = scaleIn(initialScale = 0.4f) + fadeIn()) {
+                Box(Modifier.size(72.dp).background(SlowSendOrange, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = Color.Black, modifier = Modifier.size(40.dp))
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = failure != null && !done && waiting == null, enter = scaleIn(initialScale = 0.4f) + fadeIn()) {
                 Box(contentAlignment = Alignment.Center) {
                     Box(Modifier.size(56.dp).background(Color.White, CircleShape))
                     Icon(Icons.Default.Cancel, contentDescription = null, tint = colors.danger, modifier = Modifier.size(86.dp))
@@ -476,6 +510,7 @@ private fun SendProgressScreen(
                     else -> stringResource(
                         when {
                             done -> R.string.sent
+                            waiting != null -> R.string.slow_send_still_waiting
                             failure != null && outcomeUnknown -> R.string.swipe_not_confirmed
                             failure != null -> R.string.swipe_failed
                             isSending -> R.string.swipe_sending
@@ -525,6 +560,20 @@ private fun SendProgressScreen(
             }
         }
 
+        if (waiting != null && !done) {
+            Text(
+                waiting.text + if (waiting.onRaise == null) "" else " " + stringResource(R.string.slow_send_raise_or_leave),
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .padding(top = 24.dp)
+                    .fillMaxWidth()
+                    .sendKaspaGlass(14.dp)
+                    .padding(14.dp),
+            )
+        }
+
         if (sent != null) {
             val url = explorer.txUrl(sent.txId)
             Column(
@@ -563,6 +612,16 @@ private fun SendProgressScreen(
             }
         }
 
+        if (isSending && !done && working != null) {
+            Column(
+                Modifier
+                    .padding(top = 20.dp)
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+            ) { working() }
+        }
+
         if (done && outcome != null) {
             Column(
                 Modifier
@@ -575,7 +634,39 @@ private fun SendProgressScreen(
 
         Spacer(Modifier.weight(1f))
 
-        AnimatedVisibility(visible = done || failure != null, enter = slideInVertically { it } + fadeIn()) {
+        // Still Waiting: Raise the Fee and Leave It (iOS 47463893)
+        AnimatedVisibility(visible = waiting != null && !done, enter = slideInVertically { it } + fadeIn()) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                waiting?.onRaise?.let { onRaise ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .background(KaspaTeal, RoundedCornerShape(28.dp))
+                            .clickable(onClick = onRaise),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.slow_send_raise_the_fee), color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .sendKaspaGlass(25.dp)
+                        .border(1.dp, KaspaTeal.copy(alpha = 0.35f), RoundedCornerShape(25.dp))
+                        .clickable { waiting?.onLeave?.invoke() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.slow_send_leave_it), color = KaspaTeal, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = (done || failure != null) && (done || waiting == null), enter = slideInVertically { it } + fadeIn()) {
             Box(
                 modifier = Modifier
                     .padding(horizontal = 20.dp)
@@ -597,6 +688,9 @@ private fun SendProgressScreen(
         }
     }
 }
+
+/** iOS's orange (`Color.orange`), for a payment still waiting. */
+internal val SlowSendOrange = Color(0xFFFF9500)
 
 private fun kasText(sompi: Long): String {
     var text = "%.8f".format(java.util.Locale.US, sompi / 100_000_000.0)

@@ -9,8 +9,10 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
@@ -87,7 +90,33 @@ enum class AppTab(
     KASSHI("kasshi", "kasshi", R.string.kasshi, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay),
     // Covenants (iOS 52d9b709 `.covenants`): rules for your Kaspa that the network itself keeps, Kaspa Gifts first. A
     // Wallet square again since iOS 63daa3ed (owner 2026-12-10; a Kaspa Hub section from 2026-12-07). iOS "checkmark.seal".
-    COVENANTS("covenants", "covenants", R.string.covuibb_covenants, com.kachat.app.ui.theme.IosSymbols.CheckmarkSealFill, com.kachat.app.ui.theme.IosSymbols.CheckmarkSeal);
+    COVENANTS("covenants", "covenants", R.string.covuibb_covenants, com.kachat.app.ui.theme.IosSymbols.CheckmarkSealFill, com.kachat.app.ui.theme.IosSymbols.CheckmarkSeal),
+    // Trestly (iOS 62f2b6ae `.trestly`, owner 2026-12-17): Trestly's own kUSDT website in K's browser, one of your addresses
+    // connected. K's only way to it since the native kUSDT swap, card buying and ChangeNOW left (App Review 3.1.5(iii)).
+    // Not where Trestly may not operate ([DockLayout.offeredHere]). iOS "dollarsign.arrow.circlepath".
+    TRESTLY("trestly", "trestly", R.string.connection_trestly, Icons.Filled.CurrencyExchange, Icons.Filled.CurrencyExchange),
+    // Every notification, as a tab: a wallet-only account's dock (iOS 5.6 `.notifications`, owner 2026-12-16). Behind
+    // Profile's bell otherwise. iOS "bell".
+    NOTIFICATIONS("notifications", "notifications_tab", R.string.notifications, Icons.Filled.Notifications, Icons.Outlined.Notifications);
+
+    /** Its name on a wallet-only account's dock (iOS 5.6 `walletOnlyDockLabel`): five tabs leave no room for the
+     *  longest ones in some languages (German, Russian, Spanish). */
+    @get:StringRes
+    val walletOnlyDockLabelRes: Int
+        get() = when (this) {
+            KACHAT_NAMES -> R.string.wo56_dock_usernames
+            NOTIFICATIONS -> R.string.wo56_dock_notifications
+            else -> labelRes
+        }
+
+    /** Where a route goes on a wallet-only account (iOS 5.6 `onWalletOnly`): Settings has what Profile had. Null
+     *  for what it doesn't have. */
+    val onWalletOnly: AppTab?
+        get() = when (this) {
+            CHATS, KAPOSTS, HUB, GAMES, APPS, KASSHI -> null
+            PROFILE -> SETTINGS
+            else -> this
+        }
 
     /** Where a screen lives: its dock tab (itself, when it is one), else Kaspa Hub (iOS a512e744 `home`). */
     val home: AppTab get() = INSIDE_TABS[this] ?: if (this in DEFAULT_DOCK) this else HUB
@@ -130,7 +159,12 @@ enum class AppTab(
          *  Chats, Settings on Profile. A link to one (`.../hub/portfolio`) opens it there. Covenants is a Wallet square
          *  again (iOS 63daa3ed, owner 2026-12-10; a Kaspa Hub section from 2026-12-07). */
         val INSIDE_TABS: Map<AppTab, AppTab> =
-            mapOf(PORTFOLIO to WALLET, COLD_STORAGE to WALLET, COVENANTS to WALLET, ADDRESS_BOOK to CHATS, SETTINGS to PROFILE)
+            mapOf(PORTFOLIO to WALLET, COLD_STORAGE to WALLET, COVENANTS to WALLET, ADDRESS_BOOK to CHATS, SETTINGS to PROFILE,
+                // Profile's bell; a tab of its own on a wallet-only account's dock (iOS 5.6)
+                NOTIFICATIONS to PROFILE)
+
+        /** A wallet-only account's dock: Wallet in the middle (iOS 5.6 `AppTab.walletOnlyDock`, owner 2026-12-16). */
+        val WALLET_ONLY_DOCK: List<AppTab> = listOf(KACHAT_NAMES, ADDRESS_BOOK, WALLET, NOTIFICATIONS, SETTINGS)
 
         fun fromKey(key: String): AppTab? = entries.firstOrNull { it.key == key }
         fun fromRoute(route: String?): AppTab? = route?.let { r -> entries.firstOrNull { it.route == r } }
@@ -267,12 +301,27 @@ object DockLayout {
     /** The hidden sections' saved form: their keys, sorted, comma-separated (as iOS). Pure. */
     internal fun hiddenRaw(hidden: Set<AppTab>): String = hidden.map { it.key }.sorted().joinToString(",")
 
-    /** [hub] without the switched-off sections. Pure. */
-    internal fun visible(hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> = hub.filter { it !in hidden }
+    /** [hub] without the switched-off sections, nor one not offered here ([offeredHere]). */
+    internal fun visible(hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> = hub.filter { it !in hidden && offeredHere(it) }
+
+    /** Trestly's site only where Trestly may operate (iOS 62f2b6ae `visibleHub`, App Review 3.1.5(iii), owner
+     *  2026-12-17); every other section everywhere. */
+    fun offeredHere(tab: AppTab): Boolean =
+        tab != AppTab.TRESTLY ||
+            com.kachat.app.services.ExchangeAvailability.allows(com.kachat.app.services.ExchangeAvailability.Feature.TRESTLY_SITE)
 
     /** Every section switched off: Kaspa Hub leaves the dock (iOS `DockLayout.dock(_:hub:hidden:)`). Pure. */
     internal fun dockFor(dock: List<AppTab>, hub: List<AppTab>, hidden: Set<AppTab>): List<AppTab> =
-        dock.filter { tab -> tab != AppTab.HUB || hub.any { it !in hidden } }
+        // a wallet-only account has its own (iOS 5.6, owner 2026-12-16)
+        if (com.kachat.app.services.WalletOnly.isOn) AppTab.WALLET_ONLY_DOCK
+        else dock.filter { tab -> tab != AppTab.HUB || hub.any { it !in hidden } }
+
+    /** Another kind of account signed in: its dock (iOS 5.6 `accountKindChanged`). */
+    fun accountKindChanged() {
+        KaPostsFeature.accountKindChanged()
+        val newDock = dockFor(AppTab.DEFAULT_DOCK, _hub.value, _hidden.value)
+        if (newDock != _dock.value) _dock.value = newDock
+    }
 
     /** The sections in the saved order (any not in it at the end, in [alphabetical]'s order), or
      *  [alphabetical] when none is saved (iOS `DockLayout.ordered`). Pure. */
@@ -435,7 +484,14 @@ object HubRouter {
  * it were off.
  */
 object KaPostsFeature {
-    val enabled: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
+    private val _enabled = MutableStateFlow(true)
+    // off on a wallet-only account (iOS 5.6 `KaPostsFeature.isEnabled`)
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    /** Another kind of account signed in ([DockLayout.accountKindChanged]). */
+    internal fun accountKindChanged() {
+        _enabled.value = !com.kachat.app.services.WalletOnly.isOn
+    }
 
     val isEnabled: Boolean get() = enabled.value
 
@@ -460,7 +516,8 @@ object AppIconBadge {
     private val _count = MutableStateFlow(0)
     val count: StateFlow<Int> = _count.asStateFlow()
     fun update(value: Int) {
-        _count.value = value.coerceAtLeast(0)
+        // nothing social to count on a wallet-only account (iOS 5.6 `appIconCount`)
+        _count.value = if (com.kachat.app.services.WalletOnly.isOn) 0 else value.coerceAtLeast(0)
     }
 }
 
@@ -479,3 +536,4 @@ class ShellBadgesViewModel @Inject constructor(
     /** KaPost's unseen activity, for the app icon. */
     val kaPostsUnseen: StateFlow<Int> = kaPostsUnseen.unseenCount
 }
+
