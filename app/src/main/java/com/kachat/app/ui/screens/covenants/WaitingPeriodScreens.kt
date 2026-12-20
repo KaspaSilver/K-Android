@@ -375,7 +375,10 @@ fun WaitingPeriodsScreen(
     val hasDetails = hasSetup || past.isNotEmpty()
 
     // on the foreground beat; nothing asked while K isn't active (audit 2026-12-10-2 L10)
+    var first by remember { mutableStateOf(true) }
     LookWhileShown(ownAddress, beatOffsetMs = 3_000L) {
+        if (first) manager.opened()
+        first = false
         manager.run()
         manager.safeHoldings()
     }
@@ -583,7 +586,7 @@ private fun VaultSheetContent(
         VaultActionScreen(manager, explorer, make = make, onCancel = close) { _, _ -> close() }
     }
     when (shown) {
-        VaultSheet.Recovery -> VaultRecoverySetup(manager, explorer, onCancel = close) {
+        VaultSheet.Recovery -> VaultRecoverySetup(manager, explorer, onCancel = close, walletViewModel = walletViewModel) {
             // Set Up once this sheet has gone (iOS: half a second after): queued with the page, whose scope outlives this
             // sheet's - this one's was cancelled as the sheet left, and Set Up never came
             next(VaultSheet.SetUp)

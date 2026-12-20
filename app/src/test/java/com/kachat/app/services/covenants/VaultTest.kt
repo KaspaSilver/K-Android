@@ -373,4 +373,33 @@ class VaultTest {
             chain = runBlocking { WaitingPeriod.chain(root, vault, recoveryPublic, safePublic, trusted) }
         }
     }
+
+    @Test
+    fun `a backup paid by a regular address it empties is priced with its change on a quantum address, as the send builds it`() = runBlocking {
+        // 2026-12-20: the Review priced the change as a regular address's, the send moved it to a fresh quantum one, a byte longer,
+        // and paid 1,100 sompi more than the Review showed: refused every time
+        val regular = byteArrayOf(0x20) + bytes(0x31) + byteArrayOf(0xac.toByte())
+        val coins = listOf(coin(1, 40, regular))
+        val fund = KachatNames.Codec.p2shScript(byteArrayOf(0x51))
+        val sig = com.kachat.app.util.KaspaMass.SCHNORR_SIGNATURE_SCRIPT_LEN
+        val amount = 13 * KAS
+        fun built(changeScriptLen: Int, extra: Long) = com.kachat.app.util.KaspaUtxoSelector.selectUtxosAndCalculateFee(
+            utxos = coins, amountSompi = amount, feeRateSompiPerGram = com.kachat.app.util.KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM,
+            payloadBytes = null, recipientScriptLen = fund.size, changeScriptLen = changeScriptLen, extraFeeSompi = extra, signatureScriptSize = sig,
+            allowNoChangeOutput = true,
+        ).estimatedFee
+        for (extra in listOf(0L, 150_000L)) {
+            val priced = WaitingPeriodManager.payerFee(coins, false, fund.size, sig, amount, extra, listed = { coins }) { false }
+            assertEquals("extra $extra", built(com.kachat.app.util.SendFeeModel.P2SH_SCRIPT_LEN, extra), priced)
+            assertEquals(1_100L, priced - built(com.kachat.app.util.SendFeeModel.STANDARD_SCRIPT_LEN, extra))
+        }
+        // one it doesn't empty keeps its change, on its own script
+        val more = coins + coin(2, 40, regular)
+        val kept = WaitingPeriodManager.payerFee(more, false, fund.size, sig, amount, 0L, listed = { more }) { false }
+        assertEquals(com.kachat.app.util.KaspaUtxoSelector.selectUtxosAndCalculateFee(
+            utxos = more, amountSompi = amount, feeRateSompiPerGram = com.kachat.app.util.KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM,
+            payloadBytes = null, recipientScriptLen = fund.size, changeScriptLen = com.kachat.app.util.SendFeeModel.STANDARD_SCRIPT_LEN, signatureScriptSize = sig,
+            allowNoChangeOutput = true,
+        ).estimatedFee, kept)
+    }
 }

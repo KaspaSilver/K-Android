@@ -941,8 +941,18 @@ class InheritanceManager @Inject constructor(
         if (!isComingSoon) runCatching { restore() }.onFailure { if (it is CancellationException) throw it }
         refresh(all = true)
         refreshLeft(look = true, all = true)
+        // what each one found holds, read now: a find alone left a new one off the list until the screen was opened again (iOS,
+        // vault test 2026-12-20)
+        refreshLeft()
         tellReady()
         remind()
+    }
+
+    /** Inheritance Vaults opened: its look on chain (and for ones another phone made) is due now, even when the [run] it asked for
+     *  found one already under way and returned (vault test 2026-12-20). */
+    suspend fun opened(): Unit = withContext(Dispatchers.Main.immediate) {
+        restoreLook = Look()
+        mergedAt = 0L
     }
 
     /** Coins of a setup that stopped, or of a deleted vault, still on chain. */

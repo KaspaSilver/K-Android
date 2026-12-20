@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -354,6 +355,8 @@ fun SwipeUpToSendScreen(
                 explorer = explorer,
                 onDone = onDone,
                 onTryAgain = ::returnToForm,
+                // nothing went: leaving is safe (2026-12-20, a vault payment refused every time left no way out)
+                onClose = onCancel,
                 outcomeUnknown = outcomeUnknown,
                 releaseLabel = releaseLabel,
                 doneLabel = doneLabel,
@@ -373,7 +376,10 @@ fun SwipeUpToSendScreen(
     }
     // Back is Cancel on the form; while the send screen is up it does nothing until Done or Try
     // Again (iOS interactiveDismissDisabled while sending).
-    BackHandler(enabled = phase == SwipePhase.SENDING) {}
+    // Once it failed, Back leaves as Cancel does (Done after an unknown outcome): nothing more is coming (2026-12-20).
+    BackHandler(enabled = phase == SwipePhase.SENDING) {
+        if (failed && dagShown && !confirmed) { if (outcomeUnknown) onDone() else onCancel() }
+    }
 }
 
 @Composable
@@ -440,6 +446,8 @@ private fun SendProgressScreen(
     explorer: KaspaExplorer,
     onDone: () -> Unit,
     onTryAgain: () -> Unit,
+    /** Shown under Try Again once it failed: leaves the screen. */
+    onClose: (() -> Unit)? = null,
     releaseLabel: String?,
     doneLabel: String?,
     workingLabel: String?,
@@ -684,6 +692,11 @@ private fun SendProgressScreen(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
                 )
+            }
+        }
+        if (onClose != null && failure != null && !done && !outcomeUnknown && waiting == null) {
+            TextButton(onClick = onClose, modifier = Modifier.padding(bottom = 24.dp)) {
+                Text(stringResource(R.string.cancel), color = KaspaTeal, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             }
         }
     }

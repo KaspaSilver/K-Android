@@ -1758,6 +1758,14 @@ class WaitingPeriodManager @Inject constructor(
     /** On opening K, coming back to it, and while it's open. Runs to its end whatever happens to the one asking. */
     suspend fun run(): Unit = scope.async { runNow() }.await()
 
+    /** Timed Vaults opened: with no setup on this phone, its look on chain is due now, never an hour on (vault test 2026-12-20: one
+     *  made on another phone with the same words showed only after Scan for Past Vaults). */
+    suspend fun opened(): Unit = onActor {
+        load()
+        val owner = account ?: return@onActor
+        if (VaultRecovery.setups(prefs, owner).isEmpty()) restoreLook = VaultLook()
+    }
+
     private suspend fun runNow() {
         load()
         // one left running for the account before never holds this one up
@@ -3053,18 +3061,18 @@ class WaitingPeriodManager @Inject constructor(
         restoreLook = VaultLook()
     }
 
-    /** What a payment from one of the account's addresses costs at the least, as its Review prices it (iOS
-     *  `estimateSpendingAddressWithdrawalFee(...).total(extra: 0)`). */
-    private suspend fun leastFee(index: Int, to: String, amount: Long): Long = withContext(Dispatchers.IO) {
+    /** What a payment from one of the account's addresses costs, [extra] included, as its Review prices it (iOS
+     *  `estimateSpendingAddressWithdrawalFee(...).total(extra: 0)`): built as [payFrom]'s send builds it. */
+    private suspend fun leastFee(index: Int, to: String, amount: Long, extra: Long = 0L): Long = withContext(Dispatchers.IO) {
         val address = walletManager.deriveSpendingAddress(index)
-        val coins = walletEngine.get().fetchUtxosOrThrow(address)
+        val engine = walletEngine.get()
         val quantum = WalletManager.isQuantumIndex(index)
-        com.kachat.app.util.SendFeeModel.estimate(
-            utxos = coins, manual = if (quantum) com.kachat.app.util.KaspaUtxoSelector.quantumSourceCoins(coins) else null, amountSompi = amount,
-            recipientScriptLen = ContractSpend.script(to).size,
-            changeScriptLen = if (quantum) com.kachat.app.util.SendFeeModel.P2SH_SCRIPT_LEN else com.kachat.app.util.SendFeeModel.STANDARD_SCRIPT_LEN,
-            signatureScriptSize = WalletManager.signatureScriptSize(index),
-        ).total(0L)
+        // a regular source's send leaves its mining rewards out, as [KaspaWalletEngine.sendSpendingPayment] does
+        val coins = engine.fetchUtxosOrThrow(address).filter { quantum || !it.utxoEntry.isCoinbase }
+        payerFee(
+            coins, quantum, ContractSpend.script(to).size, WalletManager.signatureScriptSize(index), amount, extra,
+            listed = { if (quantum) emptyList() else engine.fetchListedUtxosOrThrow(address) },
+        ) { engine.isReserved(it.outpoint) }
     }
 
     /** A payment from one of the account's addresses (never the Chatting Address): iOS `sendFromSpendingAddress`. */
@@ -3111,7 +3119,8 @@ class WaitingPeriodManager @Inject constructor(
         val least = leastFee(payerIndex, address, amount)
         // enough left to be a coin of its own after it too
         val extra = if (paying - amount > 30_000_000L) extraFee(least, rate, amount, paying - amount) else 0L
-        val fee = ContractSpend.plus(least, extra)
+        // priced again with the extra: it can take another coin
+        val fee = if (extra > 0L) leastFee(payerIndex, address, amount, extra) else least
         val plan = VaultPlan(
             VaultPlan.Headline.CREATE,
             covenantText(R.string.vault56_marker_note, "This small coin stays on chain so your account's words can always find this vault. It comes back when you delete the vault."),
@@ -3358,7 +3367,8 @@ class WaitingPeriodManager @Inject constructor(
             if (paying <= short) throw VaultException(VaultException.Kind.NOT_ENOUGH)
             val least = leastFee(index, fund.address, short)
             val extra = extraFee(least, rate, short, paying - short)
-            val fee = ContractSpend.plus(least, extra)
+            // priced again with the extra: it can take another coin
+            val fee = if (extra > 0L) leastFee(index, fund.address, short, extra) else least
             if (owner != account) throw VaultException(VaultException.Kind.SIGNED_OUT)
             plan.fee = ContractSpend.plus(plan.fee, fee)
             plan.from.clear()
@@ -3767,6 +3777,28 @@ class WaitingPeriodManager @Inject constructor(
     }
 
     companion object {
+        /** [leastFee]'s pricing, pure: a payment of [amount] from [coins] with [extra] on top, what it spends less what it pays out
+         *  (its fee, the extra in it, and change too small to keep). A regular source the payment empties ([listed]: the coins a node
+         *  lists on it) has its change moved to a fresh quantum address, a byte longer, 11 grams: priced so, or the send pays more
+         *  than the Review showed and is refused (2026-12-20). */
+        internal suspend fun payerFee(
+            coins: List<UtxoEntry>, quantum: Boolean, recipientScriptLen: Int, signatureScriptSize: Int, amount: Long, extra: Long,
+            listed: suspend () -> List<UtxoEntry>, isReserved: (UtxoEntry) -> Boolean,
+        ): Long {
+            fun priced(changeScriptLen: Int) = com.kachat.app.util.SendFeeModel.estimate(
+                utxos = coins, manual = if (quantum) com.kachat.app.util.KaspaUtxoSelector.quantumSourceCoins(coins) else null, amountSompi = amount,
+                recipientScriptLen = recipientScriptLen,
+                changeScriptLen = changeScriptLen,
+                signatureScriptSize = signatureScriptSize,
+                extraFeeSompi = extra,
+            )
+            var estimate = priced(if (quantum) com.kachat.app.util.SendFeeModel.P2SH_SCRIPT_LEN else com.kachat.app.util.SendFeeModel.STANDARD_SCRIPT_LEN)
+            if (!quantum && com.kachat.app.services.SourceEmptiedRule.emptiesSource(listed(), estimate.spentOutpoints, isReserved)) {
+                estimate = priced(com.kachat.app.util.SendFeeModel.P2SH_SCRIPT_LEN)
+            }
+            return estimate.networkFeeSompi + estimate.foldedChangeSompi
+        }
+
         private const val TAG = "TimedVaults"
         private const val DAY = 86_400_000L
         private const val COINBASE_MATURITY = 1_000L

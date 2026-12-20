@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -257,6 +258,7 @@ internal fun WaitingPeriodSetUp(manager: WaitingPeriodManager, explorer: KaspaEx
                         delay(10_000L)
                     }
                 }
+                DiscoverPayersOnce(walletViewModel)
             }
             else -> {
                 BackHandler(onBack = onClose)
@@ -284,6 +286,16 @@ internal fun WaitingPeriodSetUp(manager: WaitingPeriodManager, explorer: KaspaEx
             }
         }
     }
+}
+
+/** Addresses another phone with the same words made since this one last looked are on the payer lists only once a Discover finds
+ *  them (vault test 2026-12-20): one runs, both chains, as a payer list opens; [onFinished] reads the list again (the lists that
+ *  read it every 10 s need nothing). */
+@Composable
+internal fun DiscoverPayersOnce(walletViewModel: WalletViewModel?, onFinished: suspend () -> Unit = {}) {
+    if (walletViewModel == null) return
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { walletViewModel.discoverSpendingAddresses { scope.launch { quietly { onFinished() } } } }
 }
 
 /** The addresses that can pay a vault's backup, the one picked checked; with none, what's needed and the way to Manage Addresses,
@@ -351,14 +363,24 @@ private fun payerTitle(payer: WalletService.SpendingAddressEntry): String = paye
 internal fun WaitingPeriodReceive(vault: VaultID, manager: WaitingPeriodManager, walletViewModel: WalletViewModel, onClose: () -> Unit) {
     val colors = LocalAppColors.current
     val balances by manager.balancesFlow.collectAsState()
+    val currents by manager.currentFlow.collectAsState()
     var deposit by remember(vault) { mutableStateOf<WaitingPeriodManager.Deposit?>(null) }
     var isAdding by remember { mutableStateOf(false) }
     val addScope = rememberCoroutineScope()
     val running = com.kachat.app.ui.screens.rememberScreenRunning(androidx.lifecycle.Lifecycle.State.RESUMED)
+    // the vault's place and balance when [deposit] was worked out: another phone's withdrawal moves it on while this is up, so
+    // it's worked out again when either changes, and again right before Add Kaspa (iOS, vault test 2026-12-20)
+    val stateKey by rememberUpdatedState("${currents["${vault.raw}"]}|${balances[vault]}")
+    var shownFor by remember(vault) { mutableStateOf<String?>(null) }
+    suspend fun workOut() {
+        val key = stateKey
+        deposit = try { manager.depositAddress(vault) } catch (e: CancellationException) { throw e } catch (e: Exception) { WaitingPeriodManager.Deposit.Unreachable }
+        shownFor = key
+    }
     LaunchedEffect(vault) {
         // its backup may take a moment to land
         while (deposit == null || deposit == WaitingPeriodManager.Deposit.BackingUp) {
-            deposit = try { manager.depositAddress(vault) } catch (e: CancellationException) { throw e } catch (e: Exception) { WaitingPeriodManager.Deposit.Unreachable }
+            workOut()
             if (deposit == WaitingPeriodManager.Deposit.BackingUp) delay(3_000L)
         }
     }
@@ -375,7 +397,10 @@ internal fun WaitingPeriodReceive(vault: VaultID, manager: WaitingPeriodManager,
                         fromAddress = from, balanceSompi = balance, title = vs(R.string.vault56_add_kaspa, "Add Kaspa"), viewModel = walletViewModel,
                         onDone = {
                             isAdding = false
-                            addScope.launch { quietly { manager.refresh() } }
+                            addScope.launch {
+                                quietly { manager.refresh() }
+                                workOut()
+                            }
                         },
                         prefillAddress = where.address, prefillName = title, recipientIsFixed = true,
                     )
@@ -387,6 +412,7 @@ internal fun WaitingPeriodReceive(vault: VaultID, manager: WaitingPeriodManager,
                 while (running) {
                     delay(8_000L)
                     quietly { manager.refresh() }
+                    if (!isAdding && stateKey != shownFor) workOut()
                 }
             }
             BackHandler(onBack = onClose)
@@ -403,7 +429,13 @@ internal fun WaitingPeriodReceive(vault: VaultID, manager: WaitingPeriodManager,
                     modifier = Modifier.weight(1f),
                     icon = { com.kachat.app.ui.screens.KaspaLogoIcon() },
                 )
-                SendContinueButton(title = vs(R.string.vault56_add_kaspa, "Add Kaspa"), isEnabled = true) { isAdding = true }
+                SendContinueButton(title = vs(R.string.vault56_add_kaspa, "Add Kaspa"), isEnabled = true) {
+                    // where it goes at this moment, never where it went when this opened
+                    addScope.launch {
+                        workOut()
+                        if (deposit is WaitingPeriodManager.Deposit.Address) isAdding = true
+                    }
+                }
             }
         }
         null -> {
@@ -471,7 +503,7 @@ private fun SecureWords(modifier: Modifier = Modifier, content: @Composable () -
  * Address are kept on this phone; the words themselves are never kept. Only Cancel closes it (owner, 2026-12-15).
  */
 @Composable
-internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaExplorer, onCancel: () -> Unit, onDone: () -> Unit) {
+internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaExplorer, onCancel: () -> Unit, walletViewModel: WalletViewModel? = null, onDone: () -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     val clipboard = LocalClipboardManager.current
@@ -531,6 +563,7 @@ internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaEx
                 delay(10_000L)
             }
         }
+        DiscoverPayersOnce(walletViewModel)
     }
 
     val step = when {

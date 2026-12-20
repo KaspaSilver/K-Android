@@ -1082,7 +1082,7 @@ internal fun VaultResetScreen(manager: WaitingPeriodManager, explorer: KaspaExpl
                     ) { step = 3 }
                 }
             }
-            3 -> VaultRecoverySetup(manager, explorer, onCancel = onClose) { step = 4 }
+            3 -> VaultRecoverySetup(manager, explorer, onCancel = onClose, walletViewModel = walletViewModel) { step = 4 }
             else -> WaitingPeriodSetUp(manager, explorer, walletViewModel, onClose = onClose)
         }
     }

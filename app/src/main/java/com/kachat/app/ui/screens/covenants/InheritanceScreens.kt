@@ -67,6 +67,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -257,6 +258,7 @@ fun InheritanceScreen(
 
     var first by remember { mutableStateOf(true) }
     LookWhileShown(ownAddress, beatOffsetMs = 7_000L) {
+        if (first) manager.opened()
         manager.run(look = first)
         first = false
     }
@@ -715,6 +717,7 @@ private fun InheritanceCreate(viewModel: InheritanceViewModel, walletViewModel: 
     // an address of this account's own gives up what it's for, and is said to
     val resetIsOwn = resetScript != null && remember(resetText, chatting) { viewModel.vaults.trustedScript(resetText).script == null }
 
+    if (step == CreateStep.PAYER) DiscoverPayersOnce(walletViewModel)
     // the balances, again every 10 s, so Kaspa sent to one shows: only while they're on screen (audit 2026-12-16 BAT-9)
     LaunchedEffect(step == CreateStep.PAYER) {
         while (step == CreateStep.PAYER) {
@@ -905,11 +908,32 @@ private fun InheritanceReceive(manager: InheritanceManager, id: InheritanceID, w
     var deposit by remember(id) { mutableStateOf<Pair<String, Int>?>(null) }
     var problem by remember(id) { mutableStateOf<String?>(null) }
     var isAdding by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // where the vault's Kaspa sat when [deposit] was worked out: a check-in (here or on another phone) moves it to a new end date,
+    // and the address shown would end at the old one, so it's worked out again (iOS, vault test 2026-12-20)
+    val stateKey by rememberUpdatedState(held[id]?.toSortedMap()?.entries?.joinToString(",") { "${it.key}:${it.value}" }.orEmpty())
+    var shownFor by remember(id) { mutableStateOf<String?>(null) }
+    /** Worked out again; a failure takes the address away rather than leave an old one up. */
+    suspend fun workOut() {
+        val key = stateKey
+        try {
+            deposit = manager.depositAddress(id)
+            problem = null
+            shownFor = key
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            deposit = null
+            problem = covenantError(e)
+        }
+    }
     LaunchedEffect(id) {
         while (deposit == null) {
+            val key = stateKey
             try {
                 deposit = manager.depositAddress(id)
                 problem = null
+                shownFor = key
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -920,11 +944,14 @@ private fun InheritanceReceive(manager: InheritanceManager, id: InheritanceID, w
             }
         }
     }
-    LaunchedEffect(deposit) {
+    LaunchedEffect(deposit != null) {
         if (deposit == null) return@LaunchedEffect
         while (true) {
             delay(8_000L)
             quietly { manager.refresh() }
+            // moved by a check-in, or the address shown has reached its end
+            val shown = deposit
+            if (!isAdding && shown != null && (stateKey != shownFor || id.clock.now() >= shown.second)) workOut()
         }
     }
     val where = deposit
@@ -934,6 +961,10 @@ private fun InheritanceReceive(manager: InheritanceManager, id: InheritanceID, w
             fromAddress = own, balanceSompi = balanceSompi, title = stringResource(R.string.inh56_add_kaspa), viewModel = walletViewModel,
             onDone = {
                 isAdding = false
+                scope.launch {
+                    quietly { manager.refresh() }
+                    workOut()
+                }
             },
             prefillAddress = where.first, prefillName = remember(id) { InheritanceText.title(id) }, recipientIsFixed = true,
         )
@@ -956,7 +987,13 @@ private fun InheritanceReceive(manager: InheritanceManager, id: InheritanceID, w
                 )
             }
             CovenantPageBar {
-                CovenantCapsule(stringResource(R.string.inh56_add_kaspa), icon = Icons.Filled.Add, isFilled = true, modifier = Modifier.weight(1f), height = 52.dp) { isAdding = true }
+                CovenantCapsule(stringResource(R.string.inh56_add_kaspa), icon = Icons.Filled.Add, isFilled = true, modifier = Modifier.weight(1f), height = 52.dp) {
+                    // the end date counts from now: worked out at the tap, never when this opened
+                    scope.launch {
+                        workOut()
+                        if (deposit != null) isAdding = true
+                    }
+                }
             }
         }
         problem != null -> StepChoiceSheet(title = stringResource(R.string.inh56_inheritance_vaults), question = problem.orEmpty(), onCancel = onClose) {}
@@ -1230,6 +1267,7 @@ private fun InheritanceRepair(viewModel: InheritanceViewModel, walletViewModel: 
         payers = viewModel.payers()
         loaded = true
     }
+    DiscoverPayersOnce(walletViewModel) { payers = viewModel.payers() }
     val picked = payer
     if (reviewing && picked != null) {
         Review({ viewModel.manager.planRepair(picked) }, { reviewing = false }, onClose) { _, _ -> onClose() }
