@@ -99,7 +99,6 @@ import androidx.compose.ui.unit.sp
 import com.kachat.app.R
 import com.kachat.app.services.AddressBookEntry
 import com.kachat.app.services.AddressBookManager
-import com.kachat.app.services.NextcloudService
 import com.kachat.app.ui.components.FloatingActionItem
 import com.kachat.app.ui.theme.KaspaTeal
 import com.kachat.app.ui.theme.LocalAppColors
@@ -236,31 +235,15 @@ fun AddressBookScreen(
     AddressBookActions(onAdd = { showAdd = true })
 }
 
-/** Reaches the app's [NextcloudService] from the Address Book's composables. */
-@dagger.hilt.EntryPoint
-@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
-interface AddressBookDeps {
-    fun nextcloud(): NextcloudService
-}
-
 /**
  * Contacts' Contact Actions pill (iOS 47463893; a floating + from 1de489f0, a half sheet before): Add Contact, Import
- * File, Export File, and - with Nextcloud connected - Import from Nextcloud / Export to Nextcloud. The file is plain JSON, "KaChat Contacts
+ * File and Export File (no Nextcloud since 5.6, iOS fda98c49). The file is plain JSON, "KaChat Contacts
  * <time>.json" ([AddressBookManager.exportData]), so it moves both ways between iOS and Android.
  */
 @Composable
 private fun AddressBookActions(onAdd: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val nextcloud = remember {
-        runCatching {
-            dagger.hilt.android.EntryPointAccessors
-                .fromApplication(context.applicationContext, AddressBookDeps::class.java).nextcloud()
-        }.getOrNull()
-    }
-    val ncAccount by (nextcloud?.account ?: kotlinx.coroutines.flow.MutableStateFlow(null)).collectAsState()
-    val connected = ncAccount != null
-    var showNextcloudImporter by remember { mutableStateOf(false) }
 
     fun runImport(data: ByteArray) {
         scope.launch {
@@ -357,23 +340,6 @@ private fun AddressBookActions(onAdd: () -> Unit) {
         }
     }
 
-    fun exportToNextcloud() {
-        val service = nextcloud ?: return
-        val data = exportBytes() ?: return
-        scope.launch {
-            try {
-                val path = service.uploadToKaChatFolder(
-                    data, AddressBookManager.exportFileName(), "application/json", keepSpaces = true
-                )
-                IosToasts.show(context.getString(R.string.pnc_saved_to, path))
-            } catch (e: Exception) {
-                IosToasts.error(
-                    context.getString(R.string.pnc_export_failed, com.kachat.app.util.UserFacingError.message(e, context.getString(R.string.please_try_again)))
-                )
-            }
-        }
-    }
-
     // Contact Actions, a named pill at the bottom center (iOS 47463893, owner 2026-12-17; a + in the corner before).
     com.kachat.app.ui.components.FloatingActionMenu(
         label = stringResource(R.string.a56chats_contact_actions),
@@ -390,32 +356,9 @@ private fun AddressBookActions(onAdd: () -> Unit) {
                 ) { fileImporter.launch(arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")) }
             )
             add(FloatingActionItem(stringResource(R.string.ab_export_file), Icons.Default.FileUpload, stringResource(R.string.ab_export_file_sub)) { exportToFile() })
-            if (connected) {
-                add(FloatingActionItem(stringResource(R.string.pnc_import), Icons.Default.CloudDownload, stringResource(R.string.ab_nc_import_sub)) { showNextcloudImporter = true })
-                add(FloatingActionItem(stringResource(R.string.pnc_export), Icons.Default.CloudUpload, stringResource(R.string.ab_nc_export_sub_k)) { exportToNextcloud() })
-            }
         },
     )
 
-    if (showNextcloudImporter && nextcloud != null) {
-        NextcloudFileSelectDialog(
-            service = nextcloud,
-            allowedExtensions = setOf("json"),
-            onDismiss = { showNextcloudImporter = false },
-            onPick = { file ->
-                showNextcloudImporter = false
-                scope.launch {
-                    try {
-                        runImport(nextcloud.downloadFile(file.path, maxBytes = 50_000_000L))
-                    } catch (e: Exception) {
-                        IosToasts.error(
-                            context.getString(R.string.pnc_import_failed, com.kachat.app.util.UserFacingError.message(e, context.getString(R.string.please_try_again)))
-                        )
-                    }
-                }
-            },
-        )
-    }
 }
 
 /** iOS's `Label(title, systemImage:)` as a borderless button in a Form: the icon and 17pt

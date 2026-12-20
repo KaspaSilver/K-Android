@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="a1c54_chats_nextcloud_upload_failed">فشل الرفع إلى Nextcloud.</string>
-    <string name="a1c54_chats_retry_upload">إعادة محاولة الرفع</string>
-    <string name="a1c54_chats_send_first_on_chain">إرسال أول %1$s على السلسلة</string>
     <string name="a1c54_chats_couldnt_prepare_photo">تعذّر تجهيز هذه الصورة.</string>
 </resources>

@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">ユーザー名（.kachat 名）を持つ人だけがメッセージリクエストに届きます。それ以外の人からの最初のメッセージは非表示になり、通知もされません。再び表示するには「誰でも」を選んでください。すでにチャットしている相手には影響しません。</string>
     <string name="c54_failed_start_recording">録音を開始できませんでした: %1$s</string>
     <string name="c54_failed_encode_audio">オーディオをエンコードできませんでした: %1$s</string>
-    <string name="c54_failed_prepare_audio">オーディオを準備できませんでした: %1$s</string>
     <string name="c54_sent_a_link">リンクを送信しました</string>
     <string name="c54_public_chat_room">公開チャットルーム #%1$s</string>
     <string name="c54_search_contacts_address_username">連絡先、またはアドレスやユーザー名を検索</string>

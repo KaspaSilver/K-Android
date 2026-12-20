@@ -3,7 +3,7 @@
      translations; "Buying isn't offered…" says "your country" where iPhone says "your App Store country". -->
 <resources>
     <string name="appreview_swap_agreement_intro_one">ההחלפה משתמשת בשירות ש־K לא מפעילה. קרא והסכם לפני שתמשיך.</string>
-    <string name="appreview_trestly_blurb">אתר ה-kUSDT של Trestly, עם אחת הכתובות שלך מחוברת.</string>
+    <string name="appreview_trestly_blurb">אתר ה-kUSDT של Trestly.</string>
     <string name="appreview_trestly_section_text">האתר של Trestly עצמו, ל-kUSDT ב-Kaspa. בחרו איזו כתובת לחבר: האתר רואה רק אותה, ו-K שואל אתכם לפני שנשלח ממנה משהו.</string>
     <string name="appreview_buying_not_offered">רכישה אינה זמינה במדינה שלך.</string>
 </resources>

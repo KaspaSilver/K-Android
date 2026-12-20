@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">只有拥有用户名（.kachat 名称）的人才能进入你的消息请求。其他人的第一条消息会被隐藏，也不会通知你；选择“任何人”即可重新看到。不影响已经在和你聊天的人。</string>
     <string name="c54_failed_start_recording">无法开始录音：%1$s</string>
     <string name="c54_failed_encode_audio">无法编码音频：%1$s</string>
-    <string name="c54_failed_prepare_audio">无法准备音频：%1$s</string>
     <string name="c54_sent_a_link">发送了一个链接</string>
     <string name="c54_public_chat_room">公开聊天室 #%1$s</string>
     <string name="c54_search_contacts_address_username">搜索联系人，或地址或用户名</string>

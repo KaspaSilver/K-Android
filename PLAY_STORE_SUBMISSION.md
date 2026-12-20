@@ -149,7 +149,7 @@ device (ML Kit language-id, bundled).
 | Messages — other in-app messages | Yes (ephemeral) | No | Public post text goes to KaChat's translation service **only** when the reader taps Translate. The request carries no identifier. |
 | App activity — other | Yes (ephemeral) | No | Which addresses/rooms/groups to watch, sent to the indexer for push. Addresses are hashed in the auth preimage. |
 | Device ID | Yes | No | FCM registration token, sent to the KaChat indexer's `/v1/push`, signed with the wallet key. |
-| Photos | No | No | Attached from the device and sent in-chat or in a post; never uploaded to a KaChat service except the user's own Nextcloud. |
+| Photos | No | No | Attached from the device and sent in-chat or in a post; never uploaded to a KaChat service. |
 | Audio | No | No | Voice messages, recorded on device. |
 | Contacts | No | No | No contacts permission. |
 | Location | No | No | No location permission. |
@@ -168,7 +168,8 @@ Third-party hosts contacted and what each sees:
 - profile pictures from linked social accounts: `api.fxtwitter.com`, `unavatar.io`,
   `pbs.twimg.com`, `discord.com`, `cdn.discordapp.com`, `api.github.com` and the avatar host its
   answer names (the handle being looked up);
-- the user's own Nextcloud server (backups, Automatic Sync);
+- once, for an account that connected one before 5.6: the user's own Nextcloud server, to revoke
+  the app password K made there (K has no Nextcloud of its own since 5.6);
 - on link previews, whatever host a received link points at, which is how that host learns the
   reader's IP. Inherent to link previews, and matches iOS.
 
@@ -212,14 +213,13 @@ even though K's camera, microphone and NFC are optional. Do not drop these.
 `usesCleartextTraffic="true"` is deliberate and documented in the manifest: Kaspa node gRPC
 (protowire, ports 16110/16210) is plaintext by protocol and a `networkSecurityConfig` can only
 scope a cleartext allowance by domain, which is useless for a pool of bare peer IPs. Every HTTP
-surface in the app is https-only at the application layer, and the one user-editable server
-field (Nextcloud) rejects `http://` in the UI and again in `NextcloudService.normalizeServer`.
+surface in the app is https-only at the application layer.
 Expect to explain this if a reviewer asks.
 
 **Moving between the GitHub APK and the Play build.** They share the package name but not the
 signing key (Play re-signs with Play App Signing's key), so one can't update the other. Someone
 switching must uninstall first, which deletes K's local data. Say so in the release notes and
-the GitHub release page, and tell people to back up (or turn on Nextcloud Automatic Sync) first.
+the GitHub release page, and tell people to back up (Settings > Storage > export the chat history) first.
 
 ## 6. Risk notes
 

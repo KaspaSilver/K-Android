@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">רשמו קנייה או מכירה באופן ידני.</string>
     <string name="pf_export_csv_sub">כתבו את העסקאות של תיק ההשקעות הזה לקובץ.</string>
     <string name="pf_import_csv_sub">קראו עסקאות מקובץ.</string>
-    <string name="pnc_import_sub">בחרו קובץ CSV מה-Nextcloud שלכם.</string>
     <string name="portfolio">תיק השקעות</string>
     <string name="portfolio_fees_count_loading">עסקאות: %1$d. חלק מהמחירים עדיין נטענים.</string>
     <string name="portfolio_fees_count_priced">עסקאות: %1$d, לפי מחיר כל יום.</string>

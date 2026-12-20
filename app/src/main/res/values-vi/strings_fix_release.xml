@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">Không có ứng dụng nào để chia sẻ tệp CSV</string>
     <string name="rel5_saves_photo_to_gallery">Lưu ảnh vào thư viện của bạn.</string>
     <string name="rel5_chess_time_control">Cờ vua - %1$s</string>
-    <string name="rel5_backed_up_just_now">Vừa sao lưu xong</string>
     <string name="rel5_audio_file_empty">Tệp âm thanh trống</string>
     <string name="rel5_enter_valid_amount">Nhập số tiền hợp lệ.</string>
     <string name="rel5_server_error_code">Máy chủ trả về lỗi (%1$d). Hãy thử lại sau giây lát.</string>

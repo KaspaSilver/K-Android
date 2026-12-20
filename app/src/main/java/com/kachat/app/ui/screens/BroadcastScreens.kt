@@ -618,8 +618,7 @@ fun BroadcastChannelScreen(
     }
 
     val micContext = LocalContext.current
-    // The mic records on chain, always: a room has no "via Nextcloud" step (iOS PublicChatChannelView
-    // `startVoiceMessage` -> `recorder.start()`).
+    // The mic records on chain (iOS PublicChatChannelView `startVoiceMessage` -> `recorder.start()`).
     // A Don't Allow just stops, as in groups: someone who has only now said no isn't told again (iOS 5d533a44
     // `VoiceNoteRecorder.start`).
     val recordAudioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

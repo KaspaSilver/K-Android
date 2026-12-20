@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">Запишите покупку или продажу вручную.</string>
     <string name="pf_export_csv_sub">Запишите транзакции этого портфеля в файл.</string>
     <string name="pf_import_csv_sub">Загрузите транзакции из файла.</string>
-    <string name="pnc_import_sub">Выберите CSV-файл в вашем Nextcloud.</string>
     <string name="portfolio">Портфель</string>
     <string name="portfolio_fees_count_loading">Транзакций: %1$d. Некоторые цены ещё загружаются.</string>
     <string name="portfolio_fees_count_priced">Транзакций: %1$d, по цене каждого дня.</string>

@@ -1,7 +1,6 @@
 package com.kachat.app.services.grpc
 
 import com.kachat.app.services.PushState
-import com.kachat.app.util.MediaLocationStrip
 import com.kachat.app.viewmodels.PushRowStatus
 import com.kachat.app.viewmodels.pushRowStatus
 import kotlinx.coroutines.delay
@@ -111,12 +110,4 @@ class Infra1c54Test {
         assertEquals(setOf("node-r9", "node-r10"), found.toSet())
     }
 
-    @Test
-    fun `only JPEG, and PNG and WebP from Android 11, are written back in place`() {
-        assertTrue(MediaLocationStrip.canRewrite("image/jpeg", sdk = 26))
-        assertFalse(MediaLocationStrip.canRewrite("image/png", sdk = 29))
-        assertTrue(MediaLocationStrip.canRewrite("image/png", sdk = 30))
-        assertTrue(MediaLocationStrip.canRewrite("image/webp", sdk = 34))
-        assertFalse(MediaLocationStrip.canRewrite("image/heic", sdk = 34))
-    }
 }

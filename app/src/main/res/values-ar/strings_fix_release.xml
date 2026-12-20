@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">لا يوجد تطبيق لمشاركة ملف CSV</string>
     <string name="rel5_saves_photo_to_gallery">يحفظ الصورة في معرض الصور.</string>
     <string name="rel5_chess_time_control">شطرنج - %1$s</string>
-    <string name="rel5_backed_up_just_now">تم النسخ الاحتياطي للتو</string>
     <string name="rel5_audio_file_empty">الملف الصوتي فارغ</string>
     <string name="rel5_enter_valid_amount">أدخل مبلغًا صالحًا.</string>
     <string name="rel5_server_error_code">أعاد الخادم خطأً (%1$d). حاول مرة أخرى بعد قليل.</string>

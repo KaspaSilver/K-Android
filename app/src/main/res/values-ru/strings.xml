@@ -205,7 +205,6 @@
     <string name="sound_vibration">Звук и вибрация</string>
     <string name="storage">Хранилище</string>
     <string name="on_this_device">На этом устройстве</string>
-    <string name="cloud_storage">Облачное хранилище</string>
     <string name="support_email">Email поддержки</string>
     <string name="telegram">Telegram</string>
     <string name="total">Всего</string>
@@ -264,13 +263,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">Комиссия сети</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">Импорт из Nextcloud</string>
-    <string name="pnc_export">Экспорт в Nextcloud</string>
-    <string name="pnc_saved_to">Сохранено в %1$s в Nextcloud.</string>
-    <string name="pnc_export_failed">Не удалось экспортировать в Nextcloud: %1$s</string>
-    <string name="pnc_import_failed">Не удалось импортировать из Nextcloud: %1$s</string>
-    <string name="pnc_all_files">Все файлы</string>
-    <string name="pnc_folder_empty">Эта папка пуста.</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">Сегодня</string>
     <string name="chat_day_yesterday">Вчера</string>
@@ -300,7 +292,6 @@
     <string name="testnet">Testnet</string>
     <string name="testnet_restart_to_testnet">Полностью закройте K и откройте снова, чтобы завершить переход на Testnet.</string>
     <string name="testnet_restart_to_mainnet">Полностью закройте K и откройте снова, чтобы завершить возврат на Mainnet.</string>
-    <string name="nextcloud_off_on_testnet">Nextcloud отключён, пока включена тестовая сеть.</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">Передано</string>
     <string name="kn_ev_delisted">Снято с продажи</string>
@@ -374,20 +365,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">Голосовое сообщение</string>
     <string name="composer_file">Файл</string>
-    <string name="media_take_on_chain_photo">Снять фото в блокчейн</string>
-    <string name="media_send_photo_on_chain">Отправить фото в блокчейн</string>
-    <string name="media_record_on_chain">Записать в блокчейн</string>
-    <string name="media_take_on_chain_photo_subtitle">Сделайте фото и отправьте в блокчейн, сжатое до нужного размера.</string>
-    <string name="media_send_photo_on_chain_subtitle">Выберите изображение и отправьте в блокчейн, сжатое до нужного размера.</string>
-    <string name="media_take_photo_via_nextcloud">Снять фото через Nextcloud</string>
-    <string name="media_record_via_nextcloud">Записать через Nextcloud</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">Полное качество. Загружается в ваш Nextcloud; в чате будет ссылка.</string>
-    <string name="media_record_via_nextcloud_subtitle">До 5 минут. Загружается в ваш Nextcloud; в чате будет ссылка.</string>
     <string name="composer_pay_subtitle">Отправить Kaspa этому контакту.</string>
     <string name="composer_camera_subtitle">Сделайте фото и отправьте.</string>
     <string name="composer_photo_subtitle">Выберите изображение из медиатеки и отправьте.</string>
     <string name="composer_voice_subtitle">Запишите голосовое сообщение и отправьте.</string>
-    <string name="composer_file_subtitle">Отправьте любой файл из вашего Nextcloud. Он покажется как превью.</string>
     <string name="group_composer_camera_subtitle">Сделайте фото и отправьте в группу.</string>
     <string name="group_composer_photo_subtitle">Выберите изображение из медиатеки и отправьте в группу.</string>
     <string name="group_composer_voice_subtitle">Запишите голосовое сообщение и отправьте в группу.</string>
@@ -398,9 +379,6 @@
     <string name="payment_switch_currency">Переключить между Kaspa и вашей валютой</string>
     <string name="payment_dust_warning">Отправка менее 0,1 KAS может не пройти из-за ограничения сети на минимальный размер транзакции (dust limit).</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">Отправить фото или видео через Nextcloud</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">Полное качество или видео. Загружается в ваш Nextcloud; в чате будет ссылка.</string>
-    <string name="media_video_load_failed">Не удалось загрузить это видео. Попробуйте другое.</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">Получено</string>
     <string name="copy_transaction_id">Скопировать ID транзакции</string>
@@ -431,7 +409,6 @@
     <string name="paste">Вставить</string>
     <string name="scan_qr">Сканировать QR</string>
     <string name="network_fee">Комиссия сети</string>
-    <string name="nextcloud">Nextcloud</string>
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">Основной</string>
@@ -606,7 +583,6 @@
     <string name="ab_export_file">Экспорт в файл</string>
     <string name="ab_import_file_sub">Добавить контакты из экспорта контактов.</string>
     <string name="ab_export_file_sub">Сохранить контакты с их фото в файл.</string>
-    <string name="ab_nc_import_sub">Выберите экспорт контактов в вашем Nextcloud.</string>
     <string name="ab_couldnt_read_file">Не удалось прочитать этот файл.</string>
     <string name="ab_nothing_to_export">Пока нечего экспортировать. Сначала добавьте контакт.</string>
     <string name="ab_export_failed">Экспорт не удался. Не получилось записать файл.</string>
@@ -759,9 +735,6 @@
     <string name="select_group">Выбрать группу</string>
     <string name="groups_pin_top_hint">Переносит чат в ряд над вашими чатами.</string>
     <string name="pinned_to_top_row">Закреплено в верхнем ряду</string>
-    <string name="nc_uploading">Загрузка в Nextcloud…</string>
-    <string name="nc_upload_failed_sends_on_chain">Не удалось загрузить. Отправится в блокчейн.</string>
-    <string name="nc_photo_upload_failed_toast">Не удалось загрузить в Nextcloud. При отправке фото уйдёт в блокчейн.</string>
     <string name="video">Видео</string>
     <string name="swipe_up_to_send">Смахните вверх, чтобы отправить</string>
     <string name="swipe_up_to_consolidate">Смахните вверх, чтобы объединить</string>
@@ -1150,8 +1123,6 @@
     <string name="these_words_are_invalid_double_check_the">Эти слова недействительны. Проверьте их ещё раз - последнее слово содержит контрольную сумму, поэтому одно неверное слово не проходит проверку.</string>
     <string name="invalid_words_please_enter_12_or_24">Недействительные слова. Введите 12 или 24 слова.</string>
     <string name="the_active_account_changed_switch_back_to">Активный аккаунт изменился. Вернитесь на тот аккаунт и попробуйте ещё раз.</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud отклонил имя пользователя или пароль приложения.</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud прислал пустой файл.</string>
     <string name="selected_utxos_are_no_longer_available_please">Выбранные UTXO больше недоступны - выберите заново</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">Это награды за майнинг (coinbase), которые ещё не созрели. Каждую из них можно потратить вскоре (примерно через 1–2 минуты) после добычи — попробуйте ещё раз чуть позже.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">Это награды за майнинг (coinbase), которые ещё не созрели. Каждую из них можно потратить вскоре (примерно через 1–2 минуты) после добычи - попробуйте ещё раз чуть позже.</string>
@@ -1197,32 +1168,13 @@
     <string name="resync_select_chats_subtitle">Выберите чаты для очистки и повторной синхронизации. Всё остальное не затрагивается.</string>
     <string name="resync_cancel_subtitle">Оставить ваши сообщения как есть.</string>
     <string name="screen_lock_required_message">Настройте блокировку экрана на этом телефоне (Настройки &gt; Безопасность), чтобы удалять аккаунт или просматривать секретные ключи в K.</string>
-    <string name="show_password">Показать пароль</string>
-    <string name="hide_password">Скрыть пароль</string>
     <string name="unlock_change_seed_phrase_lock">Разблокируйте, чтобы изменить биометрическую блокировку 12 или 24 слов</string>
     <string name="unlock_change_account_login_lock">Разблокируйте, чтобы изменить биометрическую блокировку входа в аккаунт</string>
     <string name="unlock_change_private_key_lock">Разблокируйте, чтобы изменить биометрическую блокировку приватного ключа</string>
-    <string name="nc_server">Сервер</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">Имя пользователя</string>
-    <string name="nc_app_password">Пароль приложения</string>
     <string name="nc_use_https">Используйте https. Незашифрованные соединения не поддерживаются.</string>
     <string name="nc_connect">Подключить</string>
-    <string name="nc_connected_account">Подключённый аккаунт</string>
-    <string name="nc_start_folder">Начальная папка</string>
-    <string name="nc_automatic_sync">Автосинхронизация</string>
-    <string name="nc_last_synced">Последняя синхронизация</string>
-    <string name="nc_backup_folder">Папка резервных копий</string>
-    <string name="nc_default_folder">%1$s (по умолчанию)</string>
-    <string name="nc_back_up_now">Создать копию контактов сейчас</string>
-    <string name="nc_last_backup">Последняя копия</string>
-    <string name="nc_no_backup_yet">На этом сервере пока нет копии.</string>
-    <string name="nc_backup_uploaded">Копия контактов создана.</string>
-    <string name="nc_contact_backup">Резервная копия контактов</string>
     <string name="nc_contact_backup_footer">Здесь в зашифрованном виде сохраняются только ваши контакты. Сообщения и групповые чаты восстанавливаются с помощью сид-фразы.</string>
-    <string name="nc_disconnect">Отключить</string>
-    <string name="nc_disconnect_title">Отключить Nextcloud</string>
-    <string name="nc_disconnect_message">Пароль приложения удаляется из зашифрованного хранилища этого устройства. Подключиться снова можно в любой момент.</string>
     <string name="send_outcome_unknown">Возможно, отправка прошла, но сеть её не подтвердила. Проверьте баланс, прежде чем отправлять снова.</string>
     <string name="swipe_not_confirmed">Не подтверждено</string>
     <string name="secure_store_title">K не может открыть ваши аккаунты</string>
@@ -1292,7 +1244,6 @@
     <string name="microphone_access_required">Требуется доступ к микрофону</string>
     <string name="allow_camera_access_in_settings_to_take_photos">Разрешите доступ к камере в Настройках, чтобы снимать фото в чатах.</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">Разрешите доступ к микрофону в Настройках, чтобы записывать голосовые сообщения.</string>
-    <string name="media_record_on_chain_up_to">До %1$s, отправляется в блокчейн.</string>
     <string name="photo_quality">Качество фото</string>
     <string name="photo_quality_high">Высокое</string>
     <string name="photo_quality_medium">Среднее</string>
@@ -1318,9 +1269,6 @@
     <string name="notification_mode_default">По умолчанию (%1$s)</string>
     <string name="checking_address_n">Проверка адреса #%1$d</string>
     <string name="n_found_so_far">Найдено пока: %1$d</string>
-    <string name="nc_use_all_files">Использовать все файлы</string>
-    <string name="nc_use_this_folder">Использовать эту папку</string>
-    <string name="nc_no_subfolders">Вложенных папок нет.</string>
     <string name="nc_could_not_load_file">Не удалось загрузить этот файл.</string>
     <string name="voice_message_unavailable">Голосовое сообщение недоступно</string>
     <string name="tap_to_retry">Нажмите, чтобы повторить</string>
@@ -1346,8 +1294,6 @@
         <item quantity="many">Создать «%1$s» и пригласить %2$d участников?</item>
         <item quantity="other">Создать «%1$s» и пригласить %2$d участников?</item>
     </plurals>
-    <string name="nc_revoke_failed_title">Не удалось удалить пароль приложения</string>
-    <string name="nc_revoke_failed_message">K не смог удалить свой пароль приложения с %1$s. С этого телефона он удалён, но там им ещё можно войти: удалите его в Nextcloud в разделе «Настройки &gt; Безопасность &gt; Устройства и сеансы».</string>
     <string name="fee_too_high">Слишком высокая комиссия</string>
     <string name="a_message_fee_can_be_at_most_1_kas">Комиссия за сообщение — не больше 1 KAS.</string>
     <string name="use_a_high_fee">Использовать высокую комиссию?</string>

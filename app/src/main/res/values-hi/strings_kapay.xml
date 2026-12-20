@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">किसी खरीद या बिक्री को हाथ से दर्ज करें।</string>
     <string name="pf_export_csv_sub">इस पोर्टफोलियो के लेन-देन एक फ़ाइल में लिखें।</string>
     <string name="pf_import_csv_sub">किसी फ़ाइल से लेन-देन पढ़ें।</string>
-    <string name="pnc_import_sub">अपने Nextcloud से एक CSV फ़ाइल चुनें।</string>
     <string name="portfolio">पोर्टफोलियो</string>
     <string name="portfolio_fees_count_loading">लेन-देन: %1$d. कुछ कीमतें अभी लोड हो रही हैं।</string>
     <string name="portfolio_fees_count_priced">लेन-देन: %1$d, हर दिन की कीमत पर।</string>

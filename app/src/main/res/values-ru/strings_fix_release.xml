@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">Нет приложения, чтобы поделиться CSV</string>
     <string name="rel5_saves_photo_to_gallery">Сохраняет фото в галерею.</string>
     <string name="rel5_chess_time_control">Шахматы - %1$s</string>
-    <string name="rel5_backed_up_just_now">Резервная копия только что создана</string>
     <string name="rel5_audio_file_empty">Аудиофайл пуст</string>
     <string name="rel5_enter_valid_amount">Введите правильную сумму.</string>
     <string name="rel5_server_error_code">Сервер вернул ошибку (%1$d). Попробуйте ещё раз чуть позже.</string>

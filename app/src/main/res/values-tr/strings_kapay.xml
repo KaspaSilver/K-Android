@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">Bir alım veya satımı elle kaydet.</string>
     <string name="pf_export_csv_sub">Bu portföyün işlemlerini bir dosyaya yaz.</string>
     <string name="pf_import_csv_sub">İşlemleri bir dosyadan oku.</string>
-    <string name="pnc_import_sub">Nextcloud\'undan bir CSV dosyası seç.</string>
     <string name="portfolio">Portfoy</string>
     <string name="portfolio_fees_count_loading">İşlemler: %1$d. Bazı fiyatlar hâlâ yükleniyor.</string>
     <string name="portfolio_fees_count_priced">İşlemler: %1$d, her günün fiyatıyla.</string>

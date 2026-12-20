@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">Ghi lại một giao dịch mua hoặc bán thủ công.</string>
     <string name="pf_export_csv_sub">Ghi các giao dịch của danh mục đầu tư này ra một tệp.</string>
     <string name="pf_import_csv_sub">Đọc các giao dịch từ một tệp.</string>
-    <string name="pnc_import_sub">Chọn một tệp CSV từ Nextcloud của bạn.</string>
     <string name="portfolio">Danh mục đầu tư</string>
     <string name="portfolio_fees_count_loading">Giao dịch: %1$d. Một số giá vẫn đang tải.</string>
     <string name="portfolio_fees_count_priced">Giao dịch: %1$d, theo giá từng ngày.</string>

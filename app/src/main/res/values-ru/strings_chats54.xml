@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">Только люди с именем пользователя (именем .kachat) попадают в ваши «Запросы на переписку». Первые сообщения от остальных скрываются и не присылают уведомлений; выберите «Все», чтобы снова их видеть. На тех, с кем вы уже переписываетесь, это не влияет.</string>
     <string name="c54_failed_start_recording">Не удалось начать запись: %1$s</string>
     <string name="c54_failed_encode_audio">Не удалось закодировать аудио: %1$s</string>
-    <string name="c54_failed_prepare_audio">Не удалось подготовить аудио: %1$s</string>
     <string name="c54_sent_a_link">Отправил(а) ссылку</string>
     <string name="c54_public_chat_room">Публичная комната #%1$s</string>
     <string name="c54_search_contacts_address_username">Поиск контактов, адреса или имени пользователя</string>

@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">सिर्फ़ उपयोगकर्ता नाम (एक .kachat नाम) वाले लोग आपके मैसेज अनुरोध तक पहुँच सकते हैं। बाकी सभी के पहले मैसेज छिपे रहते हैं और आपको सूचित नहीं करते; उन्हें फिर से देखने के लिए \"कोई भी\" चुनें। जिनसे आप पहले से चैट करते हैं, उन पर इसका असर नहीं पड़ता।</string>
     <string name="c54_failed_start_recording">रिकॉर्डिंग शुरू नहीं हो सकी: %1$s</string>
     <string name="c54_failed_encode_audio">ऑडियो एन्कोड नहीं हो सका: %1$s</string>
-    <string name="c54_failed_prepare_audio">ऑडियो तैयार नहीं हो सका: %1$s</string>
     <string name="c54_sent_a_link">एक लिंक भेजा</string>
     <string name="c54_public_chat_room">सार्वजनिक चैट रूम #%1$s</string>
     <string name="c54_search_contacts_address_username">संपर्क, या कोई पता या यूज़रनेम खोजें</string>

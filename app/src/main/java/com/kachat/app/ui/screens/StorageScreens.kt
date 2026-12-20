@@ -74,9 +74,8 @@ import com.kachat.app.viewmodels.ChatViewModel
 
 /**
  * Settings > Storage sub-pages. The Storage entry itself is a hub of category rows (rendered by
- * [SettingsScreen] under `sectionKey == "storage"`), like iOS's Settings > Storage. Nextcloud
- * ([NextcloudStorageScreen]) is the one cloud option on Android - the same self-hosted
- * option as on iOS, and the only sync that works across both platforms.
+ * [SettingsScreen] under `sectionKey == "storage"`), like iOS's Settings > Storage. K has no cloud
+ * option of its own since 5.6 (iOS fda98c49: Nextcloud left).
  *
  * Local (on-device) storage has no settings of its own — just the "Local storage used" readout —
  * so it stays inline on the hub instead of becoming a third row that would open a page holding a
@@ -86,8 +85,7 @@ import com.kachat.app.viewmodels.ChatViewModel
 /**
  * Device-level message retention, iOS's "Message retention" menu Picker on the Storage hub
  * (Keep forever / 30 days / 90 days / 1 year). This governs how long messages live on THIS device
- * — older messages are permanently deleted regardless of whether any backup is connected — so it
- * is intentionally separate from (and not gated by) Nextcloud.
+ * — older messages are permanently deleted on this device.
  */
 @Composable
 fun MessageRetentionSetting(chatViewModel: ChatViewModel) {
@@ -110,25 +108,6 @@ fun MessageRetentionSetting(chatViewModel: ChatViewModel) {
             chatViewModel.refreshLocalStorageSize()
         },
     )
-}
-
-/**
- * Settings > Storage > Nextcloud — the self-hosted cloud backup, iOS's NextcloudSettingsView: an
- * inset-grouped Form page ([SettingsFormPage]) whose sections (connect form, or the account,
- * start/backup folders, automatic + manual backup, restore and disconnect) are
- * [NextcloudSettingsSection]'s.
- */
-@Composable
-fun NextcloudStorageScreen(
-    onBack: () -> Unit,
-    chatViewModel: ChatViewModel = hiltViewModel()
-) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        SettingsFormPage(title = stringResource(R.string.nextcloud), onBack = onBack) {
-            NextcloudSettingsSection(chatViewModel)
-        }
-        ChatRestoreProgressOverlay(chatViewModel.restoreCoordinator)
-    }
 }
 
 /** "Re-syncing... 3 of 7 chats", the one [BackupRestoreCoordinator] stage that carries numbers. */

@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">بس اللي عندهم اسم مستخدم (اسم .kachat) يقدروا يوصلوا لطلبات الرسائل بتاعتك. أول رسايل من أي حد تاني بتستخبى ومش بيجيلك إشعارات بيها؛ اختار \"أي حد\" عشان تشوفها تاني. الناس اللي بتكلمهم أصلاً مش هيتأثروا.</string>
     <string name="c54_failed_start_recording">مقدرناش نبدأ التسجيل: %1$s</string>
     <string name="c54_failed_encode_audio">مقدرناش نرمّز الصوت: %1$s</string>
-    <string name="c54_failed_prepare_audio">مقدرناش نجهّز الصوت: %1$s</string>
     <string name="c54_sent_a_link">بعت لينك</string>
     <string name="c54_public_chat_room">أوضة دردشة عامة #%1$s</string>
     <string name="c54_search_contacts_address_username">دوّر في جهات الاتصال، أو على عنوان أو اسم مستخدم</string>

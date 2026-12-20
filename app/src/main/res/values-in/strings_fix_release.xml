@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">Tidak ada aplikasi untuk membagikan CSV</string>
     <string name="rel5_saves_photo_to_gallery">Menyimpan foto ke galeri Anda.</string>
     <string name="rel5_chess_time_control">Catur - %1$s</string>
-    <string name="rel5_backed_up_just_now">Baru saja dicadangkan</string>
     <string name="rel5_audio_file_empty">File audio kosong</string>
     <string name="rel5_enter_valid_amount">Masukkan jumlah yang valid.</string>
     <string name="rel5_server_error_code">Server mengembalikan galat (%1$d). Coba lagi sebentar lagi.</string>

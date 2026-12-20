@@ -10,9 +10,4 @@
     <string name="a1c54_infra_push_failing">Сбой</string>
     <string name="a1c54_infra_push_not_registered">Не зарегистрировано</string>
     <string name="a1c54_infra_retry">Повторить</string>
-    <string name="a1c54_infra_nc_auth_failed">Nextcloud больше не принимает пароль приложения K, поэтому автоматическая синхронизация остановлена. Отключитесь, затем подключитесь снова с новым паролем приложения.</string>
-    <string name="a1c54_infra_nc_checking">Проверка…</string>
-    <string name="a1c54_infra_nc_backup_check_failed">Не удалось проверить наличие резервной копии: %1$s</string>
-    <string name="a1c54_infra_nc_sharing_disabled">Ваш сервер Nextcloud не разрешает публичные ссылки, поэтому файлом нельзя поделиться в чате. Попросите администратора включить общий доступ по ссылке.</string>
-    <string name="a1c54_infra_nc_quota_exceeded">Хранилище Nextcloud заполнено. Освободите там место и попробуйте снова.</string>
 </resources>

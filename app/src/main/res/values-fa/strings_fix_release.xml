@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">برنامه‌ای برای اشتراک‌گذاری CSV وجود ندارد</string>
     <string name="rel5_saves_photo_to_gallery">عکس را در گالری شما ذخیره می‌کند.</string>
     <string name="rel5_chess_time_control">شطرنج - %1$s</string>
-    <string name="rel5_backed_up_just_now">همین الان پشتیبان‌گیری شد</string>
     <string name="rel5_audio_file_empty">فایل صوتی خالی است</string>
     <string name="rel5_enter_valid_amount">یک مبلغ معتبر وارد کن.</string>
     <string name="rel5_server_error_code">سرور خطا برگرداند (%1$d). کمی بعد دوباره امتحان کن.</string>

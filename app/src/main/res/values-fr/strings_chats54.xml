@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">Seules les personnes ayant un nom d\'utilisateur (un nom .kachat) peuvent atteindre vos Demandes de message. Les premiers messages des autres sont masqués et ne vous envoient pas de notification ; choisissez Tout le monde pour les revoir. Les personnes avec qui vous discutez déjà ne sont pas concernées.</string>
     <string name="c54_failed_start_recording">Impossible de démarrer l\'enregistrement : %1$s</string>
     <string name="c54_failed_encode_audio">Impossible d\'encoder l\'audio : %1$s</string>
-    <string name="c54_failed_prepare_audio">Impossible de préparer l\'audio : %1$s</string>
     <string name="c54_sent_a_link">A envoyé un lien</string>
     <string name="c54_public_chat_room">Salon de discussion public #%1$s</string>
     <string name="c54_search_contacts_address_username">Rechercher des contacts, une adresse ou un nom d\'utilisateur</string>

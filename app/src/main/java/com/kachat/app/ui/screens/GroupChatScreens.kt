@@ -324,7 +324,6 @@ fun GroupChatThreadScreen(
     val pendingPhotoUri = anyPendingPhotoUri?.takeIf { chatViewModel.groupPendingPhotoBelongsTo(groupId) }
     // An animated GIF going on chain: "GIF Quality", its tiers GIFs, a GIF badge (iOS d7c56280).
     val pendingPhotoIsGif by chatViewModel.groupPendingPhotoIsGif.collectAsState()
-    val nextcloudStaged by chatViewModel.groupNextcloudStaged.collectAsState()
     val voiceRecordingState by chatViewModel.groupVoiceRecordingState.collectAsState()
     val groupVoiceNoteFee by chatViewModel.groupVoiceNoteFeeSompi.collectAsState()
     // Send on an on-chain photo asks High / Medium / Low first, at the group budgets (iOS
@@ -362,24 +361,9 @@ fun GroupChatThreadScreen(
     /** The composer's + panel, as in 1:1 (iOS 1de489f0, owner 2026-12-03). */
     val plusPanel = remember { com.kachat.app.ui.components.PanelMenu() }
     val plusFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    // On chain or via Nextcloud is asked in the + panel itself now (iOS 4b37172c; a half sheet before).
     // The sender whose avatar was tapped. One sheet serves every row - the parent presents it
     // for whichever sender was tapped, rather than a menu attached to each avatar in the list.
     var senderSheetTarget by remember { mutableStateOf<SenderSheetTarget?>(null) }
-    // "Send from Nextcloud" — only offered when a Nextcloud account is connected (Settings >
-    // Storage > Nextcloud). Picking a file sends its public share link as a normal group text
-    // message, which recipients' link-preview cards render as tappable media. Matches 1:1 chat.
-    val nextcloudAccount by chatViewModel.nextcloud.account.collectAsState()
-    var showNextcloudPicker by remember { mutableStateOf(false) }
-    // a picked share link lands in the composer with the keyboard up (iOS `stageNextcloudLink`: isMessageFocused = true)
-    val nextcloudPickFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    var nextcloudPicks by remember { mutableStateOf(0) }
-    LaunchedEffect(nextcloudPicks) {
-        if (nextcloudPicks > 0) {
-            androidx.compose.runtime.withFrameNanos { }
-            runCatching { nextcloudPickFocus.requestFocus() }
-        }
-    }
     // Local-only multi-select for deleting individual messages (never the whole group - see
     // GroupChatInfoScreen's delete for that) - toggled from the top bar's "Select" action.
     var isSelectingMessages by remember { mutableStateOf(false) }
@@ -450,8 +434,7 @@ fun GroupChatThreadScreen(
      *  current estimate is there (iOS 7612c310 `sendAfterEstimateText`, audit 2026-12-08-6 M2, as 1:1's). */
     var groupSendAfterEstimateText by remember(groupId) { mutableStateOf<String?>(null) }
     val groupCouldntReachNetwork = stringResource(R.string.covuibb_couldnt_reach)
-    val photoGoesOnChain = pendingPhotoUri != null &&
-        nextcloudStaged.let { it == null || it.phase is ChatViewModel.NextcloudStagedMedia.Phase.Failed }
+    val photoGoesOnChain = pendingPhotoUri != null
     val textFeeTyped = feeRateOverride != null
     val feeSubject = when {
         photoGoesOnChain -> MessageFeeSpeeds.Subject.PHOTO
@@ -463,7 +446,7 @@ fun GroupChatThreadScreen(
     val feeBaseOf: (MessageFeeSpeeds.Subject) -> Long? = { subject ->
         when (subject) {
             MessageFeeSpeeds.Subject.PHOTO -> pendingPhotoTier?.let { groupPhotoTierFees[it] }
-            MessageFeeSpeeds.Subject.VOICE -> if (voiceRecordingState.viaNextcloud) estimatedFeeRaw else groupVoiceNoteFee
+            MessageFeeSpeeds.Subject.VOICE -> groupVoiceNoteFee
             MessageFeeSpeeds.Subject.TEXT -> estimatedFeeRaw?.let { fee ->
                 feeRateOverride?.let { com.kachat.app.util.FeeSpeed.baseFromFee(fee, it.toDouble(), networkFeeRate) } ?: fee
             }
@@ -616,7 +599,6 @@ fun GroupChatThreadScreen(
             return@LaunchedEffect
         }
         delay(450)
-        if (!chatViewModel.groupPendingPhotoGoesOnChain) return@LaunchedEffect
         pendingPhotoTier = com.kachat.app.util.PhotoTier.LOW
         chatViewModel.prepareGroupPhotoTiers()
         // asked once per photo, not again when the group is opened with it staged
@@ -691,12 +673,8 @@ fun GroupChatThreadScreen(
     }
 
     val micContext = LocalContext.current
-    // See the 1:1 composer: where the media chosen in the "+" panel goes - on chain or via
-    // Nextcloud - has to survive the permission prompt and the camera/picker round trip.
-    var voiceViaNextcloud by remember { mutableStateOf(false) }
-    var cameraViaNextcloud by remember { mutableStateOf(false) }
     val recordAudioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) chatViewModel.startGroupVoiceRecording(groupId, viaNextcloud = voiceViaNextcloud)
+        if (granted) chatViewModel.startGroupVoiceRecording(groupId)
     }
     // Photo on chain: images only - no on-chain path fits a video.
     val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -710,50 +688,20 @@ fun GroupChatThreadScreen(
         errorMessage = null
         chatViewModel.setGroupPendingGif(groupId, uri) { errorMessage = it }
     }
-    // "Send Photo or Video via Nextcloud": videos too. A picked video waits in the composer like a
-    // photo, uploading meanwhile (iOS a890102, 7abc06e).
-    val nextcloudMediaPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        if (micContext.contentResolver.getType(uri)?.startsWith("video/") == true) {
-            // A failure shows above the composer, as iOS's group chat shows it (not a toast).
-            errorMessage = null
-            chatViewModel.setGroupPendingNextcloudVideo(groupId, uri) { errorMessage = it }
-        } else {
-            chatViewModel.setGroupPendingPhoto(groupId, uri, viaNextcloud = true)
-        }
-    }
     // See the 1:1 composer: access off for good shows the alert with Open Settings (iOS ca013fc8).
     var deniedMediaAccess by remember { mutableStateOf<com.kachat.app.util.MediaAccess?>(null) }
     com.kachat.app.util.MediaAccessAlert(deniedMediaAccess) { deniedMediaAccess = null }
-    val startCameraCapture = rememberCameraCaptureLauncher(onDenied = { deniedMediaAccess = it }) { uri -> chatViewModel.setGroupPendingPhoto(groupId, uri, viaNextcloud = cameraViaNextcloud) }
-    val startVoiceRecordingIfPermitted = { viaNextcloud: Boolean ->
-        voiceViaNextcloud = viaNextcloud
+    val startCameraCapture = rememberCameraCaptureLauncher(onDenied = { deniedMediaAccess = it }) { uri -> chatViewModel.setGroupPendingPhoto(groupId, uri) }
+    val startVoiceRecordingIfPermitted = {
         if (chatViewModel.voiceRecordingSupported) {
             if (ContextCompat.checkSelfPermission(micContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                chatViewModel.startGroupVoiceRecording(groupId, viaNextcloud = viaNextcloud)
+                chatViewModel.startGroupVoiceRecording(groupId)
             } else {
                 // A fresh Don't Allow just stops: they've only now said no.
                 com.kachat.app.util.MediaAccess.MICROPHONE.request(micContext, recordAudioPermissionLauncher) { deniedMediaAccess = it }
             }
         }
     }
-    val startMedia: (ComposerMediaKind, Boolean) -> Unit = { kind, viaNextcloud ->
-        when (kind) {
-            ComposerMediaKind.CAMERA -> {
-                cameraViaNextcloud = viaNextcloud
-                startCameraCapture()
-            }
-            ComposerMediaKind.PHOTO -> if (viaNextcloud) {
-                nextcloudMediaPickerLauncher.launch(
-                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                )
-            } else {
-                photoPickerLauncher.launch("image/*")
-            }
-            ComposerMediaKind.VOICE -> startVoiceRecordingIfPermitted(viaNextcloud)
-        }
-    }
-
     // The very first population of the list (opening the group chat) jumps instantly instead of
     // animating - matches ChatThreadScreen's identical fix in Screens.kt (the LazyColumn otherwise
     // renders at the top first, and animating from there visibly scrolls through the whole
@@ -962,7 +910,7 @@ fun GroupChatThreadScreen(
                     if (pendingPhotoUri != null) {
                         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             // A photo's fee always shows, whatever the setting (owner, 2026-12-08, iOS 7d3fc478): on
-                            // chain, its quality and fee pills, each a tap to change; via Nextcloud, the link's fee.
+                            // chain, its quality and fee pills, each a tap to change.
                             if (photoGoesOnChain) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -981,35 +929,27 @@ fun GroupChatThreadScreen(
                                         failedText = if (photoPrepFailedUri != null && photoPrepFailedUri == pendingPhotoUri) stringResource(R.string.a1c54_chats_couldnt_prepare_photo) else null,
                                     )
                                 }
-                            } else if (chatViewModel.groupPhotoViaNextcloud) {
-                                groupFeePill(estimatedFee)
                             }
                             groupPhotoPreviewRow(
                                 pendingPhotoUri = pendingPhotoUri,
                                 isGif = pendingPhotoIsGif,
-                                staged = nextcloudStaged,
                                 onCancel = { chatViewModel.cancelGroupPendingPhoto() },
                                 onSend = {
-                                    if (chatViewModel.groupPendingPhotoGoesOnChain) {
-                                        // On chain: at the quality and speed its pills show; none yet (a Nextcloud
-                                        // upload that failed), asked now (iOS 7d3fc478)
-                                        val tier = pendingPhotoTier
-                                        if (tier != null) {
-                                            sendPhotoAt(tier)
-                                        } else {
-                                            chatViewModel.prepareGroupPhotoTiers()
-                                            sendAfterQuality = true
-                                            showPhotoQualitySheet = true
-                                        }
+                                    // At the quality and speed its pills show; none yet, asked now (iOS 7d3fc478)
+                                    val tier = pendingPhotoTier
+                                    if (tier != null) {
+                                        sendPhotoAt(tier)
                                     } else {
-                                        chatViewModel.sendPendingGroupPhoto(groupId)
+                                        chatViewModel.prepareGroupPhotoTiers()
+                                        sendAfterQuality = true
+                                        showPhotoQualitySheet = true
                                     }
                                 }
                             )
                         }
                     } else if (voiceRecordingState.isActive) {
                         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            // On chain the sum over the parts it goes as (iOS 7c5c22e3); via Nextcloud the link's fee.
+                            // The sum over the parts it goes as (iOS 7c5c22e3).
                             // Always shown, at its speed; ready, a tap opens the Network Fee panel (owner, 2026-12-08,
                             // iOS 7d3fc478).
                             groupFeePill(
@@ -1030,7 +970,6 @@ fun GroupChatThreadScreen(
                                     // the speed picked in the fee panel, taken now
                                     chatViewModel.sendRecordedGroupVoice(groupId, feeSpeeds.takeVoiceScale())
                                 },
-                                onSendFirstOnChain = { chatViewModel.sendGroupVoiceFirstPartOnChain(groupId) },
                             )
                         }
                     } else {
@@ -1214,8 +1153,7 @@ fun GroupChatThreadScreen(
                                     .weight(1f)
                                     .chatComposerFieldModifier()
                                     // the keyboard back: the fee panel it stood in for goes (iOS 7d3fc478)
-                                    .onFocusChanged { if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close() }
-                                    .focusRequester(nextcloudPickFocus),
+                                    .onFocusChanged { if (it.isFocused && feeSpeeds.showPanel) feeSpeeds.close() },
                                 textStyle = chatComposerTextStyle(),
                                 // a message starts with a capital, as the phone's keyboard does elsewhere (owner 2026-12-08)
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
@@ -1252,59 +1190,24 @@ fun GroupChatThreadScreen(
                                         fun add(title: String, hint: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit) {
                                             add(com.kachat.app.ui.components.FloatingActionItem(title, icon, hint, action = action))
                                         }
-                                        // Camera, Photo and Voice Message each ask on chain or via Nextcloud when a
-                                        // server is connected (that choice replaced the "Send Media via Nextcloud"
-                                        // setting), next in the same panel (iOS 4b37172c; a half sheet before), and go
-                                        // straight on chain when none is. A group's on-chain voice cap, 1:50 (iOS
-                                        // 7c5c22e3 VoiceNotePolicy.group).
-                                        val voiceSeconds = com.kachat.app.util.VoiceNotePolicy.GROUP.maxSeconds.toInt()
-                                        add(
-                                            composerMediaItem(
-                                                ComposerMediaKind.CAMERA, stringResource(R.string.camera), stringResource(R.string.group_composer_camera_subtitle),
-                                                Icons.Default.CameraAlt, nextcloudAccount != null, voiceSeconds, startMedia,
-                                            )
-                                        )
-                                        add(
-                                            composerMediaItem(
-                                                ComposerMediaKind.PHOTO, stringResource(R.string.photo), stringResource(R.string.group_composer_photo_subtitle),
-                                                Icons.Default.Image, nextcloudAccount != null, voiceSeconds, startMedia,
-                                            )
-                                        )
+                                        // Camera, Photo and Voice Message go on chain (iOS fda98c49: K's own Nextcloud
+                                        // left in 5.6, and with it the on chain or via Nextcloud step).
+                                        add(stringResource(R.string.camera), stringResource(R.string.group_composer_camera_subtitle), Icons.Default.CameraAlt) {
+                                            startCameraCapture()
+                                        }
+                                        add(stringResource(R.string.photo), stringResource(R.string.group_composer_photo_subtitle), Icons.Default.Image) {
+                                            photoPickerLauncher.launch("image/*")
+                                        }
                                         // Always on chain: a GIF from your library, made to fit the quality you pick
                                         // (iOS d7c56280).
                                         add(stringResource(R.string.gif), stringResource(R.string.group_composer_gif_subtitle), Icons.Default.VideoLibrary) {
                                             gifPickerLauncher.launch(com.kachat.app.util.PickAnimatedImage.request())
                                         }
-                                        add(
-                                            composerMediaItem(
-                                                ComposerMediaKind.VOICE, stringResource(R.string.composer_voice_message), stringResource(R.string.group_composer_voice_subtitle),
-                                                Icons.Default.Mic, nextcloudAccount != null, voiceSeconds, startMedia,
-                                            )
-                                        )
-                                        if (nextcloudAccount != null) {
-                                            // iOS "doc": a plain page, no text lines
-                                            add(
-                                                stringResource(R.string.composer_file), stringResource(R.string.composer_file_subtitle),
-                                                Icons.Outlined.InsertDriveFile,
-                                            ) { showNextcloudPicker = true }
+                                        add(stringResource(R.string.composer_voice_message), stringResource(R.string.group_composer_voice_subtitle), Icons.Default.Mic) {
+                                            startVoiceRecordingIfPermitted()
                                         }
                                     },
                                 )
-                                if (showNextcloudPicker) {
-                                    NextcloudPickerDialog(
-                                        service = chatViewModel.nextcloud,
-                                        onDismiss = { showNextcloudPicker = false },
-                                        onPick = { link, _ ->
-                                            showNextcloudPicker = false
-                                            // Stage the link in the composer for review instead of
-                                            // auto-sending — the user presses send themselves (iOS `stageNextcloudLink`).
-                                            val current = draft.text
-                                            val staged = if (current.isEmpty()) link else "$current $link"
-                                            draft = TextFieldValue(staged, TextRange(staged.length))
-                                            nextcloudPicks++
-                                        }
-                                    )
-                                }
                             } else {
                                 IconButton(
                                     // an edit, or the text at its speed (sendGroupText, iOS 7d3fc478)
@@ -1640,7 +1543,6 @@ private fun groupFeePill(feeSompi: Long?, modifier: Modifier = Modifier, estimat
 private fun groupPhotoPreviewRow(
     pendingPhotoUri: android.net.Uri?,
     isGif: Boolean,
-    staged: ChatViewModel.NextcloudStagedMedia?,
     onCancel: () -> Unit,
     onSend: () -> Unit,
 ) {
@@ -1657,9 +1559,9 @@ private fun groupPhotoPreviewRow(
         IconButton(onClick = onCancel) {
             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cancel_photo), tint = LocalAppColors.current.danger)
         }
-        PendingMediaThumbnail(pendingPhotoUri, isVideo = staged?.isVideo == true, isGif = isGif)
-        PendingMediaLabel(staged)
-        PendingMediaSendButton(staged, size = 32.dp, onSend = onSend)
+        PendingMediaThumbnail(pendingPhotoUri, isGif = isGif)
+        PendingMediaLabel()
+        PendingMediaSendButton(size = 32.dp, onSend = onSend)
     }
 }
 

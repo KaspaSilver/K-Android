@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">CSV を共有できるアプリがありません</string>
     <string name="rel5_saves_photo_to_gallery">写真をギャラリーに保存します。</string>
     <string name="rel5_chess_time_control">チェス - %1$s</string>
-    <string name="rel5_backed_up_just_now">たった今バックアップしました</string>
     <string name="rel5_audio_file_empty">音声ファイルが空です</string>
     <string name="rel5_enter_valid_amount">有効な金額を入力してください。</string>
     <string name="rel5_server_error_code">サーバーがエラーを返しました（%1$d）。少し待ってからもう一度お試しください。</string>

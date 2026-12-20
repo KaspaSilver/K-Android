@@ -79,12 +79,10 @@ object LinkPreviewService {
     /**
      * A preview fetch never reaches into the reader's own network (security audit L1): a public
      * name that resolves to a loopback, link-local, private (site-local) or IPv6 unique-local
-     * address is refused, as if it didn't resolve. Android only. The person's own Nextcloud may be
-     * there ([ownNextcloudHost]).
+     * address is refused, as if it didn't resolve. Android only.
      */
     private object PublicOnlyDns : okhttp3.Dns {
         override fun lookup(hostname: String): List<java.net.InetAddress> {
-            if (isOwnNextcloud(hostname)) return okhttp3.Dns.SYSTEM.lookup(hostname)
             // every answer public, or none is used: a name that points anywhere into the person's
             // own network is refused whole, as the iPhone's `allResolvedAddressesArePublic` does
             // (iOS f5def5c8)
@@ -171,21 +169,13 @@ object LinkPreviewService {
     /** IP literals: IPv6 carries colons, IPv4 is digits and dots only. */
     private fun isIpLiteral(host: String): Boolean = host.contains(':') || host.all { it.isDigit() || it == '.' }
 
-    /** The connected Nextcloud's host, set by [NextcloudService]; null with none. A link to the
-     *  person's own network is never opened by itself, but for their own Nextcloud there (iOS
-     *  345a03c3, audit 2026-12-03 L8). */
-    @Volatile
-    var ownNextcloudHost: () -> String? = { null }
-
-    private fun isOwnNextcloud(host: String): Boolean = ownNextcloudHost()?.equals(host, ignoreCase = true) == true
-
     /**
      * Whether a request may go to [host] at all: OkHttp never asks [PublicOnlyDns] about an IP
      * literal, so one on a local network is refused here, whatever named it (a page's picture, a
      * profile's; audit 2026-12-03 L8). Names are left to the DNS.
      */
     internal fun mayConnectTo(host: String): Boolean {
-        if (!isIpLiteral(host) || isOwnNextcloud(host)) return true
+        if (!isIpLiteral(host)) return true
         // a literal is parsed, never looked up
         return runCatching { isPublicAddress(java.net.InetAddress.getByName(host)) }.getOrDefault(false)
     }
@@ -460,25 +450,6 @@ object LinkPreviewService {
         }
     }
 
-    /** iOS `seedNextcloudPreview`: a share link's card from what is known of the file - its kind ("image", "video",
-     *  "audio", "pdf", "file"), name and size - with the share's own preview and download addresses. */
-    fun seedNextcloudShare(url: String, kind: String, title: String, byteSize: Long) {
-        val endpoints = nextcloudShareEndpoints(url) ?: return
-        val host = url.toHttpUrlOrNull()?.host
-        seed(
-            LinkPreviewData(
-                url = url,
-                title = title,
-                description = null,
-                imageUrl = endpoints.previewUrl,
-                siteName = if (host != null) "Nextcloud · $host" else "Nextcloud",
-                nextcloudMedia = kind,
-                mediaDownloadUrl = endpoints.downloadUrl,
-                mediaByteSize = byteSize,
-            )
-        )
-    }
-
     suspend fun fetchPreview(url: String): LinkPreviewData? {
         // a gift's link opens it: never fetched or kept here, one K can't read included (iOS bbb15042)
         if (com.kachat.app.ui.screens.KaChatLink.isGiftAddress(url)) return null
@@ -539,9 +510,8 @@ object LinkPreviewService {
     private fun fetchAndParse(url: String): LinkPreviewData? {
         val scheme = url.substringBefore("://", missingDelimiterValue = "").lowercase()
         if (scheme != "http" && scheme != "https") return null
-        // never an IP address, localhost or a local name: no fetch into the reader's own network (L1),
-        // but for their own Nextcloud there (iOS 345a03c3, audit 2026-12-03 L8)
-        if (!isPublicHostUrl(url) && !(hostOf(url)?.let { isOwnNextcloud(it) } ?: false)) return null
+        // never an IP address, localhost or a local name: no fetch into the reader's own network (L1)
+        if (!isPublicHostUrl(url)) return null
 
         // A KaPost card: the page must be on the allow-list, and so must every redirect (iOS).
         val kaPostLink = KaPostLinkPreviewPolicy.isMarkedForPreview(url)

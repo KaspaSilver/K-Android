@@ -105,7 +105,6 @@
     <string name="message">پیام</string>
     <string name="name">نام</string>
     <string name="network_fee">کارمزد شبکه</string>
-    <string name="nextcloud">Nextcloud</string>
     <string name="next">بعدی</string>
     <string name="no_conversations_yet">هنوز گفتگویی وجود ندارد</string>
     <string name="set_as_primary">تنظیم به‌عنوان اصلی</string>
@@ -224,7 +223,6 @@
     <string name="sound_vibration">صدا و لرزش</string>
     <string name="storage">فضای ذخیره‌سازی</string>
     <string name="on_this_device">روی این دستگاه</string>
-    <string name="cloud_storage">ذخیره‌سازی ابری</string>
     <string name="support_email">ایمیل پشتیبانی</string>
     <string name="telegram">Telegram</string>
     <string name="total">کل</string>
@@ -283,13 +281,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">کارمزد شبکه</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">وارد کردن از Nextcloud</string>
-    <string name="pnc_export">خروجی به Nextcloud</string>
-    <string name="pnc_saved_to">در %1$s در Nextcloud ذخیره شد.</string>
-    <string name="pnc_export_failed">خروجی به Nextcloud ناموفق بود: %1$s</string>
-    <string name="pnc_import_failed">وارد کردن از Nextcloud ناموفق بود: %1$s</string>
-    <string name="pnc_all_files">همه فایل‌ها</string>
-    <string name="pnc_folder_empty">این پوشه خالی است.</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">امروز</string>
     <string name="chat_day_yesterday">دیروز</string>
@@ -319,7 +310,6 @@
     <string name="testnet">تست‌نت</string>
     <string name="testnet_restart_to_testnet">برای تکمیل تغییر به تست‌نت، K را کاملاً ببندید و دوباره باز کنید.</string>
     <string name="testnet_restart_to_mainnet">برای تکمیل بازگشت به شبکه اصلی، K را کاملاً ببندید و دوباره باز کنید.</string>
-    <string name="nextcloud_off_on_testnet">تا وقتی شبکه آزمایشی روشن است، Nextcloud خاموش است.</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">منتقل شد</string>
     <string name="kn_ev_delisted">از فروش برداشته شد</string>
@@ -393,20 +383,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">پیام صوتی</string>
     <string name="composer_file">فایل</string>
-    <string name="media_take_on_chain_photo">گرفتن عکس روی زنجیره</string>
-    <string name="media_send_photo_on_chain">ارسال عکس روی زنجیره</string>
-    <string name="media_record_on_chain">ضبط روی زنجیره</string>
-    <string name="media_take_on_chain_photo_subtitle">عکس بگیرید و روی زنجیره بفرستید، فشرده‌شده تا جا شود.</string>
-    <string name="media_send_photo_on_chain_subtitle">تصویری انتخاب کنید و روی زنجیره بفرستید، فشرده‌شده تا جا شود.</string>
-    <string name="media_take_photo_via_nextcloud">گرفتن عکس از طریق Nextcloud</string>
-    <string name="media_record_via_nextcloud">ضبط از طریق Nextcloud</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">کیفیت کامل. در Nextcloud شما بارگذاری می‌شود و گفتگو پیوند را می‌برد.</string>
-    <string name="media_record_via_nextcloud_subtitle">تا ۵ دقیقه. در Nextcloud شما بارگذاری می‌شود و گفتگو پیوند را می‌برد.</string>
     <string name="composer_pay_subtitle">برای این مخاطب Kaspa بفرستید.</string>
     <string name="composer_camera_subtitle">عکس بگیرید و بفرستید.</string>
     <string name="composer_photo_subtitle">تصویری از کتابخانه‌تان انتخاب کنید و بفرستید.</string>
     <string name="composer_voice_subtitle">پیام صوتی ضبط کنید و بفرستید.</string>
-    <string name="composer_file_subtitle">هر فایلی از Nextcloud خود بفرستید. به‌صورت پیش‌نمایش نشان داده می‌شود.</string>
     <string name="group_composer_camera_subtitle">عکس بگیرید و برای گروه بفرستید.</string>
     <string name="group_composer_photo_subtitle">تصویری از کتابخانه‌تان انتخاب کنید و برای گروه بفرستید.</string>
     <string name="group_composer_voice_subtitle">پیام صوتی ضبط کنید و برای گروه بفرستید.</string>
@@ -417,9 +397,6 @@
     <string name="payment_switch_currency">جابه‌جایی بین Kaspa و ارز شما</string>
     <string name="payment_dust_warning">ارسال کمتر از 0.1 KAS ممکن است به دلیل محدودیت حفاظت از غبار شبکه ناموفق باشد.</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">ارسال عکس یا ویدیو از طریق Nextcloud</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">کیفیت کامل یا ویدیو. در Nextcloud شما بارگذاری می‌شود و گفتگو پیوند را می‌برد.</string>
-    <string name="media_video_load_failed">بارگیری این ویدیو ممکن نشد. ویدیوی دیگری را امتحان کنید.</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">دریافت کرد</string>
     <string name="copy_transaction_id">کپی شناسه تراکنش</string>
@@ -614,7 +591,6 @@
     <string name="ab_export_file">صادر کردن فایل</string>
     <string name="ab_import_file_sub">افزودن مخاطبان از یک فایل خروجی مخاطبان.</string>
     <string name="ab_export_file_sub">مخاطبان خود را با عکس‌هایشان در یک فایل ذخیره کنید.</string>
-    <string name="ab_nc_import_sub">یک فایل خروجی مخاطبان را از Nextcloud خود انتخاب کنید.</string>
     <string name="ab_couldnt_read_file">خواندن آن فایل ممکن نشد.</string>
     <string name="ab_nothing_to_export">هنوز چیزی برای خروجی گرفتن نیست. اول یک مخاطب اضافه کنید.</string>
     <string name="ab_export_failed">صدور ناموفق بود. نوشتن فایل ممکن نشد.</string>
@@ -767,9 +743,6 @@
     <string name="select_group">انتخاب گروه</string>
     <string name="groups_pin_top_hint">آن را به ردیف بالای گفتگوهایتان می‌برد.</string>
     <string name="pinned_to_top_row">در ردیف بالا سنجاق شد</string>
-    <string name="nc_uploading">در حال بارگذاری در Nextcloud…</string>
-    <string name="nc_upload_failed_sends_on_chain">بارگذاری ناموفق بود. روی زنجیره ارسال می‌شود.</string>
-    <string name="nc_photo_upload_failed_toast">بارگذاری در Nextcloud ناموفق بود. هنگام ارسال، عکس روی زنجیره فرستاده می‌شود.</string>
     <string name="video">ویدیو</string>
     <string name="swipe_up_to_send">برای ارسال به بالا بکشید</string>
     <string name="swipe_up_to_consolidate">برای ادغام به بالا بکشید</string>
@@ -1156,8 +1129,6 @@
     <string name="these_words_are_invalid_double_check_the">این کلمات نامعتبر هستند. کلمات را دوباره بررسی کنید - کلمه آخر شامل کد بررسی است، پس یک کلمه اشتباه باعث رد شدن اعتبارسنجی می‌شود.</string>
     <string name="invalid_words_please_enter_12_or_24">کلمات نامعتبر. لطفاً ۱۲ یا ۲۴ کلمه وارد کنید.</string>
     <string name="the_active_account_changed_switch_back_to">حساب فعال تغییر کرد. به همان حساب برگردید و دوباره تلاش کنید.</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud نام کاربری یا گذرواژه برنامه را نپذیرفت.</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud یک فایل خالی فرستاد.</string>
     <string name="selected_utxos_are_no_longer_available_please">UTXOهای انتخاب‌شده دیگر در دسترس نیستند - لطفاً دوباره انتخاب کنید</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">این‌ها پاداش‌های استخراج (coinbase) هستند که هنوز بالغ نشده‌اند. هرکدام مدت کوتاهی (حدود ۱ تا ۲ دقیقه) پس از استخراج قابل خرج می‌شوند — کمی بعد دوباره تلاش کنید.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">این‌ها پاداش‌های استخراج (coinbase) هستند که هنوز بالغ نشده‌اند. هرکدام مدت کوتاهی (حدود ۱ تا ۲ دقیقه) پس از استخراج قابل خرج می‌شوند - کمی بعد دوباره تلاش کنید.</string>
@@ -1202,32 +1173,13 @@
     <string name="resync_select_chats_subtitle">انتخاب کنید کدام گفتگوها پاک و دوباره همگام شوند. بقیه دست‌نخورده می‌ماند.</string>
     <string name="resync_cancel_subtitle">پیام‌هایتان را همان‌طور که هستند بگذارید.</string>
     <string name="screen_lock_required_message">برای حذف حساب یا مشاهده کلیدهای مخفی در K، روی این گوشی قفل صفحه تنظیم کنید (تنظیمات &gt; امنیت).</string>
-    <string name="show_password">نمایش گذرواژه</string>
-    <string name="hide_password">پنهان کردن گذرواژه</string>
     <string name="unlock_change_seed_phrase_lock">برای تغییر قفل بیومتریک ۱۲ یا ۲۴ کلمه، قفل را باز کنید</string>
     <string name="unlock_change_account_login_lock">برای تغییر قفل بیومتریک ورود به حساب، قفل را باز کنید</string>
     <string name="unlock_change_private_key_lock">برای تغییر قفل بیومتریک کلید خصوصی، قفل را باز کنید</string>
-    <string name="nc_server">سرور</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">نام کاربری</string>
-    <string name="nc_app_password">گذرواژه برنامه</string>
     <string name="nc_use_https">از https استفاده کنید. اتصال‌های رمزگذاری‌نشده پشتیبانی نمی‌شوند.</string>
     <string name="nc_connect">اتصال</string>
-    <string name="nc_connected_account">حساب متصل</string>
-    <string name="nc_start_folder">پوشه شروع</string>
-    <string name="nc_automatic_sync">همگام‌سازی خودکار</string>
-    <string name="nc_last_synced">آخرین همگام‌سازی</string>
-    <string name="nc_backup_folder">پوشه پشتیبان</string>
-    <string name="nc_default_folder">%1$s (پیش‌فرض)</string>
-    <string name="nc_back_up_now">پشتیبان‌گیری از مخاطبان همین حالا</string>
-    <string name="nc_last_backup">آخرین پشتیبان‌گیری</string>
-    <string name="nc_no_backup_yet">هنوز نسخه پشتیبانی روی این سرور نیست.</string>
-    <string name="nc_backup_uploaded">از مخاطبان پشتیبان گرفته شد.</string>
-    <string name="nc_contact_backup">پشتیبان مخاطبان</string>
     <string name="nc_contact_backup_footer">اینجا فقط از مخاطبان شما به‌صورت رمزگذاری‌شده پشتیبان گرفته می‌شود. پیام‌ها و گفتگوهای گروهی شما با عبارت بازیابی برمی‌گردند.</string>
-    <string name="nc_disconnect">قطع اتصال</string>
-    <string name="nc_disconnect_title">قطع اتصال Nextcloud</string>
-    <string name="nc_disconnect_message">گذرواژه برنامه از فضای ذخیره‌سازی رمزگذاری‌شده این دستگاه حذف می‌شود. هر زمان بخواهید می‌توانید دوباره وصل شوید.</string>
     <string name="send_outcome_unknown">ممکن است ارسال انجام شده باشد، اما شبکه آن را تأیید نکرد. پیش از ارسال دوباره موجودی خود را بررسی کنید.</string>
     <string name="swipe_not_confirmed">تأیید نشد</string>
     <string name="secure_store_title">K نمی‌تواند حساب‌های شما را باز کند</string>
@@ -1295,7 +1247,6 @@
     <string name="microphone_access_required">دسترسی به میکروفون لازم است</string>
     <string name="allow_camera_access_in_settings_to_take_photos">برای گرفتن عکس در گفتگوها، دسترسی به دوربین را در تنظیمات مجاز کنید.</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">برای ضبط پیام صوتی، دسترسی به میکروفون را در تنظیمات مجاز کنید.</string>
-    <string name="media_record_on_chain_up_to">تا %1$s، روی زنجیره ارسال می‌شود.</string>
     <string name="photo_quality">کیفیت عکس</string>
     <string name="photo_quality_high">بالا</string>
     <string name="photo_quality_medium">متوسط</string>
@@ -1321,9 +1272,6 @@
     <string name="notification_mode_default">پیش‌فرض (%1$s)</string>
     <string name="checking_address_n">در حال بررسی آدرس شماره %1$d</string>
     <string name="n_found_so_far">تا اینجا %1$d مورد پیدا شد</string>
-    <string name="nc_use_all_files">استفاده از همه فایل‌ها</string>
-    <string name="nc_use_this_folder">استفاده از این پوشه</string>
-    <string name="nc_no_subfolders">زیرپوشه‌ای نیست.</string>
     <string name="nc_could_not_load_file">این فایل بارگذاری نشد.</string>
     <string name="voice_message_unavailable">پیام صوتی در دسترس نیست</string>
     <string name="tap_to_retry">برای تلاش دوباره ضربه بزنید</string>
@@ -1347,8 +1295,6 @@
         <item quantity="one">«%1$s» ساخته شود و %2$d عضو دعوت شود؟</item>
         <item quantity="other">«%1$s» ساخته شود و %2$d عضو دعوت شوند؟</item>
     </plurals>
-    <string name="nc_revoke_failed_title">گذرواژهٔ برنامه حذف نشد</string>
-    <string name="nc_revoke_failed_message">K نتوانست گذرواژهٔ برنامهٔ خود را از %1$s حذف کند. از این گوشی حذف شده، اما هنوز می‌تواند آنجا وارد شود: آن را در Nextcloud از تنظیمات &gt; امنیت &gt; دستگاه‌ها و نشست‌ها حذف کنید.</string>
     <string name="fee_too_high">کارمزد خیلی زیاد است</string>
     <string name="a_message_fee_can_be_at_most_1_kas">کارمزد یک پیام حداکثر 1 KAS است.</string>
     <string name="use_a_high_fee">از کارمزد بالا استفاده شود؟</string>

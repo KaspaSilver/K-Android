@@ -205,7 +205,6 @@
     <string name="sound_vibration">소리 및 진동</string>
     <string name="storage">저장 공간</string>
     <string name="on_this_device">이 기기에</string>
-    <string name="cloud_storage">클라우드 저장소</string>
     <string name="support_email">지원 이메일</string>
     <string name="telegram">Telegram</string>
     <string name="total">합계</string>
@@ -264,13 +263,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">네트워크 수수료</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">Nextcloud에서 가져오기</string>
-    <string name="pnc_export">Nextcloud로 내보내기</string>
-    <string name="pnc_saved_to">Nextcloud의 %1$s에 저장했습니다.</string>
-    <string name="pnc_export_failed">Nextcloud로 내보내지 못했습니다: %1$s</string>
-    <string name="pnc_import_failed">Nextcloud에서 가져오지 못했습니다: %1$s</string>
-    <string name="pnc_all_files">모든 파일</string>
-    <string name="pnc_folder_empty">이 폴더는 비어 있습니다.</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">오늘</string>
     <string name="chat_day_yesterday">어제</string>
@@ -300,7 +292,6 @@
     <string name="testnet">테스트넷</string>
     <string name="testnet_restart_to_testnet">테스트넷 전환을 마치려면 K을 완전히 종료한 뒤 다시 여세요.</string>
     <string name="testnet_restart_to_mainnet">메인넷으로 돌아가려면 K을 완전히 종료한 뒤 다시 여세요.</string>
-    <string name="nextcloud_off_on_testnet">테스트넷이 켜져 있는 동안 Nextcloud는 꺼집니다.</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">이전됨</string>
     <string name="kn_ev_delisted">판매 취소됨</string>
@@ -374,20 +365,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">음성 메시지</string>
     <string name="composer_file">파일</string>
-    <string name="media_take_on_chain_photo">온체인 사진 촬영</string>
-    <string name="media_send_photo_on_chain">사진 온체인 전송</string>
-    <string name="media_record_on_chain">온체인 녹음</string>
-    <string name="media_take_on_chain_photo_subtitle">사진을 찍어 온체인으로 보냅니다. 크기에 맞게 압축됩니다.</string>
-    <string name="media_send_photo_on_chain_subtitle">이미지를 골라 온체인으로 보냅니다. 크기에 맞게 압축됩니다.</string>
-    <string name="media_take_photo_via_nextcloud">Nextcloud로 사진 촬영</string>
-    <string name="media_record_via_nextcloud">Nextcloud로 녹음</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">원본 화질. Nextcloud에 업로드되고 채팅에는 링크가 전송됩니다.</string>
-    <string name="media_record_via_nextcloud_subtitle">최대 5분. Nextcloud에 업로드되고 채팅에는 링크가 전송됩니다.</string>
     <string name="composer_pay_subtitle">이 연락처에 Kaspa를 보냅니다.</string>
     <string name="composer_camera_subtitle">사진을 찍어 보냅니다.</string>
     <string name="composer_photo_subtitle">보관함에서 이미지를 골라 보냅니다.</string>
     <string name="composer_voice_subtitle">음성 메시지를 녹음해 보냅니다.</string>
-    <string name="composer_file_subtitle">Nextcloud의 아무 파일이나 보냅니다. 미리보기로 표시됩니다.</string>
     <string name="group_composer_camera_subtitle">사진을 찍어 그룹에 보냅니다.</string>
     <string name="group_composer_photo_subtitle">보관함에서 이미지를 골라 그룹에 보냅니다.</string>
     <string name="group_composer_voice_subtitle">음성 메시지를 녹음해 그룹에 보냅니다.</string>
@@ -398,9 +379,6 @@
     <string name="payment_switch_currency">Kaspa와 통화 간 전환</string>
     <string name="payment_dust_warning">0.1 KAS 미만 전송은 네트워크 dust 보호 제한으로 인해 실패할 수 있습니다.</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">Nextcloud로 사진 또는 동영상 전송</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">원본 화질 또는 동영상. Nextcloud에 업로드되고 채팅에는 링크가 전송됩니다.</string>
-    <string name="media_video_load_failed">해당 동영상을 불러올 수 없습니다. 다른 동영상을 시도해 주세요.</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">받았다</string>
     <string name="copy_transaction_id">트랜잭션 ID 복사</string>
@@ -431,7 +409,6 @@
     <string name="paste">붙여넣기</string>
     <string name="scan_qr">QR 스캔</string>
     <string name="network_fee">네트워크 수수료</string>
-    <string name="nextcloud">Nextcloud</string>
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">기본</string>
@@ -606,7 +583,6 @@
     <string name="ab_export_file">파일로 내보내기</string>
     <string name="ab_import_file_sub">연락처 내보내기 파일에서 연락처를 추가합니다.</string>
     <string name="ab_export_file_sub">연락처를 사진과 함께 파일로 저장합니다.</string>
-    <string name="ab_nc_import_sub">Nextcloud에서 연락처 내보내기 파일을 고르세요.</string>
     <string name="ab_couldnt_read_file">그 파일을 읽을 수 없습니다.</string>
     <string name="ab_nothing_to_export">아직 내보낼 항목이 없습니다. 먼저 연락처를 추가하세요.</string>
     <string name="ab_export_failed">내보내기에 실패했습니다. 파일을 쓸 수 없습니다.</string>
@@ -759,9 +735,6 @@
     <string name="select_group">그룹 선택</string>
     <string name="groups_pin_top_hint">채팅 위의 줄로 옮깁니다.</string>
     <string name="pinned_to_top_row">위쪽 줄에 고정됨</string>
-    <string name="nc_uploading">Nextcloud에 업로드 중…</string>
-    <string name="nc_upload_failed_sends_on_chain">업로드 실패. 체인으로 보냅니다.</string>
-    <string name="nc_photo_upload_failed_toast">Nextcloud 업로드에 실패했습니다. 보내면 사진은 체인으로 전송됩니다.</string>
     <string name="video">동영상</string>
     <string name="swipe_up_to_send">위로 밀어서 보내기</string>
     <string name="swipe_up_to_consolidate">위로 밀어서 통합</string>
@@ -1150,8 +1123,6 @@
     <string name="these_words_are_invalid_double_check_the">이 단어들은 유효하지 않습니다. 단어를 다시 확인해 주세요. 마지막 단어에 체크섬이 들어 있어 한 단어만 틀려도 검증에 실패합니다.</string>
     <string name="invalid_words_please_enter_12_or_24">유효하지 않은 단어입니다. 12개 또는 24개 단어를 입력하세요.</string>
     <string name="the_active_account_changed_switch_back_to">활성 계정이 변경되었습니다. 해당 계정으로 다시 전환한 후 다시 시도하세요.</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud가 사용자 이름 또는 앱 비밀번호를 거부했습니다.</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud가 빈 파일을 보냈습니다.</string>
     <string name="selected_utxos_are_no_longer_available_please">선택한 UTXO를 더 이상 사용할 수 없습니다. 다시 선택해 주세요</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">아직 성숙되지 않은 채굴(코인베이스) 보상입니다. 각 보상은 채굴 후 잠시 뒤(약 1~2분) 사용할 수 있습니다. 잠시 후 다시 시도해 주세요.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">아직 성숙되지 않은 채굴(코인베이스) 보상입니다. 각 보상은 채굴 후 잠시 뒤(약 1~2분) 사용할 수 있습니다. 잠시 후 다시 시도해 주세요.</string>
@@ -1197,32 +1168,13 @@
     <string name="resync_select_chats_subtitle">지우고 다시 동기화할 채팅을 선택하세요. 나머지는 건드리지 않습니다.</string>
     <string name="resync_cancel_subtitle">메시지를 그대로 둡니다.</string>
     <string name="screen_lock_required_message">K에서 계정을 삭제하거나 비밀 키를 보려면 이 휴대폰에 화면 잠금을 설정하세요(설정 &gt; 보안).</string>
-    <string name="show_password">비밀번호 보기</string>
-    <string name="hide_password">비밀번호 숨기기</string>
     <string name="unlock_change_seed_phrase_lock">잠금 해제하여 12개 또는 24개 단어 생체 인식 잠금 변경</string>
     <string name="unlock_change_account_login_lock">잠금을 해제하여 계정 로그인 생체 인식 잠금 변경</string>
     <string name="unlock_change_private_key_lock">잠금을 해제하여 개인 키 생체 인식 잠금 변경</string>
-    <string name="nc_server">서버</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">사용자 이름</string>
-    <string name="nc_app_password">앱 비밀번호</string>
     <string name="nc_use_https">https를 사용하세요. 암호화되지 않은 연결은 지원하지 않습니다.</string>
     <string name="nc_connect">연결</string>
-    <string name="nc_connected_account">연결된 계정</string>
-    <string name="nc_start_folder">시작 폴더</string>
-    <string name="nc_automatic_sync">자동 동기화</string>
-    <string name="nc_last_synced">마지막 동기화</string>
-    <string name="nc_backup_folder">백업 폴더</string>
-    <string name="nc_default_folder">%1$s(기본값)</string>
-    <string name="nc_back_up_now">지금 연락처 백업</string>
-    <string name="nc_last_backup">마지막 백업</string>
-    <string name="nc_no_backup_yet">이 서버에 아직 백업이 없습니다.</string>
-    <string name="nc_backup_uploaded">연락처를 백업했습니다.</string>
-    <string name="nc_contact_backup">연락처 백업</string>
     <string name="nc_contact_backup_footer">여기에는 연락처만 암호화되어 백업됩니다. 메시지와 그룹 채팅은 시드 문구로 복원됩니다.</string>
-    <string name="nc_disconnect">연결 해제</string>
-    <string name="nc_disconnect_title">Nextcloud 연결 해제</string>
-    <string name="nc_disconnect_message">앱 비밀번호가 이 기기의 암호화된 저장소에서 삭제됩니다. 언제든 다시 연결할 수 있습니다.</string>
     <string name="send_outcome_unknown">전송되었을 수 있지만 네트워크에서 확인되지 않았습니다. 다시 보내기 전에 잔액을 확인하세요.</string>
     <string name="swipe_not_confirmed">확인되지 않음</string>
     <string name="secure_store_title">K에서 계정을 열 수 없습니다</string>
@@ -1289,7 +1241,6 @@
     <string name="microphone_access_required">마이크 접근 권한 필요</string>
     <string name="allow_camera_access_in_settings_to_take_photos">채팅에서 사진을 찍으려면 설정에서 카메라 접근을 허용하세요.</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">음성 메시지를 녹음하려면 설정에서 마이크 접근을 허용하세요.</string>
-    <string name="media_record_on_chain_up_to">최대 %1$s, 체인으로 전송됩니다.</string>
     <string name="photo_quality">사진 화질</string>
     <string name="photo_quality_high">높음</string>
     <string name="photo_quality_medium">중간</string>
@@ -1315,9 +1266,6 @@
     <string name="notification_mode_default">기본값 (%1$s)</string>
     <string name="checking_address_n">주소 #%1$d 확인 중</string>
     <string name="n_found_so_far">지금까지 %1$d개 찾음</string>
-    <string name="nc_use_all_files">모든 파일 사용</string>
-    <string name="nc_use_this_folder">이 폴더 사용</string>
-    <string name="nc_no_subfolders">하위 폴더가 없습니다.</string>
     <string name="nc_could_not_load_file">이 파일을 불러올 수 없습니다.</string>
     <string name="voice_message_unavailable">음성 메시지를 사용할 수 없습니다</string>
     <string name="tap_to_retry">탭하여 다시 시도</string>
@@ -1340,8 +1288,6 @@
     <plurals name="create_group_and_invite">
         <item quantity="other">\"%1$s\" 그룹을 만들고 멤버 %2$d명을 초대할까요?</item>
     </plurals>
-    <string name="nc_revoke_failed_title">앱 비밀번호를 삭제하지 못함</string>
-    <string name="nc_revoke_failed_message">K이 %1$s에서 앱 비밀번호를 삭제하지 못했습니다. 이 휴대폰에서는 삭제되었지만 그곳에서는 여전히 로그인할 수 있습니다. Nextcloud의 설정 &gt; 보안 &gt; 기기 및 세션에서 삭제하세요.</string>
     <string name="fee_too_high">수수료가 너무 높음</string>
     <string name="a_message_fee_can_be_at_most_1_kas">메시지 수수료는 최대 1 KAS입니다.</string>
     <string name="use_a_high_fee">높은 수수료를 사용할까요?</string>

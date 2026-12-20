@@ -105,7 +105,6 @@ sealed class Screen(val route: String, @androidx.annotation.StringRes val labelR
 private val settingsPushedRoutes = setOf(
     AppTab.SETTINGS_ROUTE,
     "settings_section/{sectionKey}",
-    "storage_nextcloud",
     "cache_settings",
     "connection_settings",
     "kaspa_explorer_settings",
@@ -2403,14 +2402,6 @@ fun MainShell(
                         walletViewModel = walletViewModel,
                         onSwitchAccount = { showAccountMenu = true },
                     )
-                }
-            }
-
-            // Settings > Storage sub-pages, one per backup provider (see StorageScreens.kt) -
-            // the Storage section itself is just the hub of rows pointing here, like iOS.
-            composable("storage_nextcloud") {
-                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
-                    NextcloudStorageScreen(onBack = { navController.popBackStack() })
                 }
             }
 

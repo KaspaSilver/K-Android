@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">سجّل عملية شراء أو بيع يدويًا.</string>
     <string name="pf_export_csv_sub">اكتب معاملات هذه المحفظة في ملف.</string>
     <string name="pf_import_csv_sub">اقرأ المعاملات من ملف.</string>
-    <string name="pnc_import_sub">اختر ملف CSV من Nextcloud الخاص بك.</string>
     <string name="portfolio">المحفظة</string>
     <string name="portfolio_fees_count_loading">المعاملات: %1$d. لا تزال بعض الأسعار قيد التحميل.</string>
     <string name="portfolio_fees_count_priced">المعاملات: %1$d، بسعر كل يوم.</string>

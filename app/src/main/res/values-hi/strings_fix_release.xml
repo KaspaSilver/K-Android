@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">CSV शेयर करने के लिए कोई ऐप उपलब्ध नहीं है</string>
     <string name="rel5_saves_photo_to_gallery">फ़ोटो को आपकी गैलरी में सेव करता है।</string>
     <string name="rel5_chess_time_control">शतरंज - %1$s</string>
-    <string name="rel5_backed_up_just_now">अभी-अभी बैकअप हुआ</string>
     <string name="rel5_audio_file_empty">ऑडियो फ़ाइल खाली है</string>
     <string name="rel5_enter_valid_amount">एक मान्य राशि दर्ज करें।</string>
     <string name="rel5_server_error_code">सर्वर ने एक त्रुटि लौटाई (%1$d)। थोड़ी देर में फिर कोशिश करें।</string>

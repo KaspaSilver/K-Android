@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">אין אפליקציה זמינה לשיתוף קובץ ה-CSV</string>
     <string name="rel5_saves_photo_to_gallery">שומר את התמונה בגלריה שלך.</string>
     <string name="rel5_chess_time_control">שחמט - %1$s</string>
-    <string name="rel5_backed_up_just_now">גובה זה עתה</string>
     <string name="rel5_audio_file_empty">קובץ השמע ריק</string>
     <string name="rel5_enter_valid_amount">הזן סכום תקין.</string>
     <string name="rel5_server_error_code">השרת החזיר שגיאה (%1$d). נסה שוב בעוד רגע.</string>

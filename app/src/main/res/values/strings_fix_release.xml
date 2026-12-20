@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">No app available to share the CSV</string>
     <string name="rel5_saves_photo_to_gallery">Saves the photo to your gallery.</string>
     <string name="rel5_chess_time_control">Chess - %1$s</string>
-    <string name="rel5_backed_up_just_now">Backed up just now</string>
     <string name="rel5_audio_file_empty">Audio file is empty</string>
     <string name="rel5_enter_valid_amount">Enter a valid amount.</string>
     <string name="rel5_server_error_code">The server returned an error (%1$d). Try again in a moment.</string>

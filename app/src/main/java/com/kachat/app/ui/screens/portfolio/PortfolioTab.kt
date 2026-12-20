@@ -22,8 +22,7 @@ object PortfolioRoutes {
 /**
  * Portfolio (iOS `PortfolioView`, back from KaPay in 148a5331), pushed from the Wallet tab since iOS
  * a512e744 (owner 2026-12-02; a Kaspa Hub section before), with [onBack] its back button. Kept on the
- * phone: KaChat's Nextcloud backs up contacts only (the CSV export and import to a Nextcloud folder
- * stay, as on iOS).
+ * phone, with CSV export and import through files, as on iOS (no Nextcloud since 5.6, iOS fda98c49).
  *
  * [walletViewModel] is MainShell's one WalletViewModel, for the header.
  */

@@ -3,7 +3,7 @@
      translations; "Buying isn't offered…" says "your country" where iPhone says "your App Store country". -->
 <resources>
     <string name="appreview_swap_agreement_intro_one">Swap, K\'nin işletmediği bir hizmeti kullanır. Devam etmeden önce oku ve kabul et.</string>
-    <string name="appreview_trestly_blurb">Trestly\'nin kUSDT sitesi, adreslerinizden biri bağlı olarak.</string>
+    <string name="appreview_trestly_blurb">Trestly\'nin kUSDT sitesi.</string>
     <string name="appreview_trestly_section_text">Trestly\'nin Kaspa üzerindeki kUSDT için kendi sitesi. Hangi adresinizin bağlanacağını seçin: site yalnızca onu görür ve ondan bir şey gönderilmeden önce K size sorar.</string>
     <string name="appreview_buying_not_offered">Satın alma, ülkende sunulmuyor.</string>
 </resources>

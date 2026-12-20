@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">Chỉ những người có tên người dùng (tên .kachat) mới đến được Yêu cầu nhắn tin của bạn. Tin nhắn đầu tiên từ người khác sẽ bị ẩn và không gửi thông báo cho bạn; chọn Mọi người để xem lại. Không ảnh hưởng đến những người bạn đang trò chuyện.</string>
     <string name="c54_failed_start_recording">Không thể bắt đầu ghi âm: %1$s</string>
     <string name="c54_failed_encode_audio">Không thể mã hóa âm thanh: %1$s</string>
-    <string name="c54_failed_prepare_audio">Không thể chuẩn bị âm thanh: %1$s</string>
     <string name="c54_sent_a_link">Đã gửi một liên kết</string>
     <string name="c54_public_chat_room">Phòng trò chuyện công khai #%1$s</string>
     <string name="c54_search_contacts_address_username">Tìm danh bạ, hoặc một địa chỉ hay tên người dùng</string>

@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">구매 또는 판매를 직접 기록합니다.</string>
     <string name="pf_export_csv_sub">이 포트폴리오의 거래를 파일로 내보냅니다.</string>
     <string name="pf_import_csv_sub">파일에서 거래를 가져옵니다.</string>
-    <string name="pnc_import_sub">Nextcloud에서 CSV 파일을 선택하세요.</string>
     <string name="portfolio">포트폴리오</string>
     <string name="portfolio_fees_count_loading">거래: %1$d건. 일부 가격을 아직 불러오는 중입니다.</string>
     <string name="portfolio_fees_count_priced">거래: %1$d건, 각 날짜의 가격 기준.</string>

@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">لا يصل إلى طلبات الرسائل لديك إلا من لديهم اسم مستخدم (اسم .kachat). تُخفى الرسائل الأولى من أي شخص آخر ولا تصلك إشعارات بها؛ اختر \"أي شخص\" لرؤيتها مجددًا. لا يتأثر الأشخاص الذين تتحدث معهم بالفعل.</string>
     <string name="c54_failed_start_recording">تعذّر بدء التسجيل: %1$s</string>
     <string name="c54_failed_encode_audio">تعذّر ترميز الصوت: %1$s</string>
-    <string name="c54_failed_prepare_audio">تعذّر تحضير الصوت: %1$s</string>
     <string name="c54_sent_a_link">أرسل رابطًا</string>
     <string name="c54_public_chat_room">غرفة دردشة عامة #%1$s</string>
     <string name="c54_search_contacts_address_username">ابحث في جهات الاتصال، أو عن عنوان أو اسم مستخدم</string>

@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">Keine App zum Teilen der CSV-Datei verfügbar</string>
     <string name="rel5_saves_photo_to_gallery">Speichert das Foto in deiner Galerie.</string>
     <string name="rel5_chess_time_control">Schach - %1$s</string>
-    <string name="rel5_backed_up_just_now">Gerade gesichert</string>
     <string name="rel5_audio_file_empty">Audiodatei ist leer</string>
     <string name="rel5_enter_valid_amount">Gib einen gültigen Betrag ein.</string>
     <string name="rel5_server_error_code">Der Server hat einen Fehler gemeldet (%1$d). Versuch es gleich noch einmal.</string>

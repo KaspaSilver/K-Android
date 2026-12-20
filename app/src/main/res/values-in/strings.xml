@@ -88,7 +88,6 @@
     <string name="message">Pesan</string>
     <string name="name">Nama</string>
     <string name="network_fee">Biaya Jaringan</string>
-    <string name="nextcloud">Nextcloud</string>
     <string name="next">Berikutnya</string>
     <string name="no_conversations_yet">Belum Ada Percakapan</string>
     <string name="set_as_primary">Jadikan Utama</string>
@@ -197,7 +196,6 @@
     <string name="sound_vibration">Suara &amp; Getaran</string>
     <string name="storage">Penyimpanan</string>
     <string name="on_this_device">Di Perangkat Ini</string>
-    <string name="cloud_storage">Penyimpanan Cloud</string>
     <string name="support_email">Email Dukungan</string>
     <string name="telegram">Telegram</string>
     <string name="total">Total</string>
@@ -255,13 +253,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">Biaya jaringan</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">Impor dari Nextcloud</string>
-    <string name="pnc_export">Ekspor ke Nextcloud</string>
-    <string name="pnc_saved_to">Tersimpan di %1$s di Nextcloud.</string>
-    <string name="pnc_export_failed">Ekspor ke Nextcloud gagal: %1$s</string>
-    <string name="pnc_import_failed">Impor dari Nextcloud gagal: %1$s</string>
-    <string name="pnc_all_files">Semua File</string>
-    <string name="pnc_folder_empty">Folder ini kosong.</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">Hari ini</string>
     <string name="chat_day_yesterday">Kemarin</string>
@@ -291,7 +282,6 @@
     <string name="testnet">Testnet</string>
     <string name="testnet_restart_to_testnet">Tutup K sepenuhnya lalu buka lagi untuk menyelesaikan peralihan ke Testnet.</string>
     <string name="testnet_restart_to_mainnet">Tutup K sepenuhnya lalu buka lagi untuk menyelesaikan kembali ke Mainnet.</string>
-    <string name="nextcloud_off_on_testnet">Nextcloud nonaktif selama Testnet aktif.</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">Dipindahkan</string>
     <string name="kn_ev_delisted">Ditarik dari penjualan</string>
@@ -366,20 +356,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">Pesan Suara</string>
     <string name="composer_file">File</string>
-    <string name="media_take_on_chain_photo">Ambil Foto On-Chain</string>
-    <string name="media_send_photo_on_chain">Kirim Foto On-Chain</string>
-    <string name="media_record_on_chain">Rekam On-Chain</string>
-    <string name="media_take_on_chain_photo_subtitle">Ambil foto dan kirim on-chain, dikompres agar muat.</string>
-    <string name="media_send_photo_on_chain_subtitle">Pilih gambar dan kirim on-chain, dikompres agar muat.</string>
-    <string name="media_take_photo_via_nextcloud">Ambil Foto via Nextcloud</string>
-    <string name="media_record_via_nextcloud">Rekam via Nextcloud</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">Kualitas penuh. Diunggah ke Nextcloud Anda; chat membawa tautannya.</string>
-    <string name="media_record_via_nextcloud_subtitle">Hingga 5 menit. Diunggah ke Nextcloud Anda; chat membawa tautannya.</string>
     <string name="composer_pay_subtitle">Kirim Kaspa ke kontak ini.</string>
     <string name="composer_camera_subtitle">Ambil foto dan kirim.</string>
     <string name="composer_photo_subtitle">Pilih gambar dari pustaka Anda dan kirim.</string>
     <string name="composer_voice_subtitle">Rekam pesan suara dan kirim.</string>
-    <string name="composer_file_subtitle">Kirim file apa pun dari Nextcloud Anda. Tampil sebagai pratinjau.</string>
     <string name="group_composer_camera_subtitle">Ambil foto dan kirim ke grup.</string>
     <string name="group_composer_photo_subtitle">Pilih gambar dari pustaka Anda dan kirim ke grup.</string>
     <string name="group_composer_voice_subtitle">Rekam pesan suara dan kirim ke grup.</string>
@@ -390,9 +370,6 @@
     <string name="payment_switch_currency">Beralih antara Kaspa dan mata uang Anda</string>
     <string name="payment_dust_warning">Mengirim kurang dari 0,1 KAS dapat gagal karena batas perlindungan dust jaringan.</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">Kirim Foto atau Video via Nextcloud</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">Kualitas penuh, atau video. Diunggah ke Nextcloud Anda; chat membawa tautannya.</string>
-    <string name="media_video_load_failed">Tidak dapat memuat video itu. Silakan coba yang lain.</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">Diterima</string>
     <string name="copy_transaction_id">Salin ID Transaksi</string>
@@ -599,7 +576,6 @@
     <string name="ab_export_file">Ekspor File</string>
     <string name="ab_import_file_sub">Tambahkan kontak dari ekspor kontak.</string>
     <string name="ab_export_file_sub">Simpan kontakmu, beserta fotonya, ke sebuah file.</string>
-    <string name="ab_nc_import_sub">Pilih ekspor kontak dari Nextcloud-mu.</string>
     <string name="ab_couldnt_read_file">File itu tidak bisa dibaca.</string>
     <string name="ab_nothing_to_export">Belum ada yang bisa diekspor. Tambahkan kontak dulu.</string>
     <string name="ab_export_failed">Ekspor gagal. File tidak bisa ditulis.</string>
@@ -752,9 +728,6 @@
     <!-- Chess leaderboard: this month / all time (iOS 77d6038) -->
     <string name="groups_pin_top_hint">Memindahkannya ke baris di atas obrolan Anda.</string>
     <string name="pinned_to_top_row">Disematkan di baris atas</string>
-    <string name="nc_uploading">Mengunggah ke Nextcloud…</string>
-    <string name="nc_upload_failed_sends_on_chain">Unggahan gagal. Dikirim lewat chain.</string>
-    <string name="nc_photo_upload_failed_toast">Unggahan ke Nextcloud gagal. Saat dikirim, foto akan lewat chain.</string>
     <string name="video">Video</string>
     <string name="swipe_up_to_send">Geser ke atas untuk mengirim</string>
     <string name="swipe_up_to_consolidate">Geser ke atas untuk menggabungkan</string>
@@ -1146,8 +1119,6 @@
     <string name="these_words_are_invalid_double_check_the">Kata-kata ini tidak valid. Periksa kembali kata-katanya - kata terakhir berisi checksum, jadi satu kata yang salah membuat validasi gagal.</string>
     <string name="invalid_words_please_enter_12_or_24">Kata tidak valid. Silakan masukkan 12 atau 24 kata.</string>
     <string name="the_active_account_changed_switch_back_to">Akun aktif berubah. Beralih kembali ke akun itu dan coba lagi.</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud menolak nama pengguna atau kata sandi aplikasi.</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud mengirim file kosong.</string>
     <string name="selected_utxos_are_no_longer_available_please">UTXO yang dipilih tidak lagi tersedia - silakan pilih ulang</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">Ini adalah hadiah penambangan (coinbase) yang belum matang. Masing-masing dapat dibelanjakan tidak lama (sekitar 1–2 menit) setelah ditambang — coba lagi sebentar lagi.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">Ini adalah hadiah penambangan (coinbase) yang belum matang. Masing-masing dapat dibelanjakan tidak lama (sekitar 1–2 menit) setelah ditambang - coba lagi sebentar lagi.</string>
@@ -1194,34 +1165,15 @@
     <string name="resync_select_chats_subtitle">Pilih obrolan yang akan dihapus dan disinkronkan ulang. Yang lain tidak tersentuh.</string>
     <string name="resync_cancel_subtitle">Biarkan pesan Anda seperti semula.</string>
     <string name="screen_lock_required_message">Atur kunci layar di ponsel ini (Pengaturan &gt; Keamanan) untuk menghapus akun atau melihat kunci rahasia di K.</string>
-    <string name="show_password">Tampilkan kata sandi</string>
-    <string name="hide_password">Sembunyikan kata sandi</string>
     <string name="system_default">Sistem</string>
     <string name="unlock_change_seed_phrase_lock">Buka kunci untuk mengubah kunci biometrik 12 atau 24 kata</string>
     <string name="unlock_change_account_login_lock">Buka kunci untuk mengubah kunci biometrik login akun</string>
     <string name="unlock_change_private_key_lock">Buka kunci untuk mengubah kunci biometrik kunci privat</string>
-    <string name="nc_server">Server</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">Nama pengguna</string>
-    <string name="nc_app_password">Kata sandi aplikasi</string>
     <string name="nc_use_https">Gunakan https. Koneksi tanpa enkripsi tidak didukung.</string>
     <string name="nc_connect">Hubungkan</string>
-    <string name="nc_connected_account">Akun Terhubung</string>
-    <string name="nc_start_folder">Folder Awal</string>
-    <string name="nc_automatic_sync">Sinkronisasi Otomatis</string>
-    <string name="nc_last_synced">Sinkronisasi terakhir</string>
-    <string name="nc_backup_folder">Folder Cadangan</string>
-    <string name="nc_default_folder">%1$s (bawaan)</string>
     <string name="qr_code">Kode QR</string>
-    <string name="nc_back_up_now">Cadangkan Kontak Sekarang</string>
-    <string name="nc_last_backup">Cadangan terakhir</string>
-    <string name="nc_no_backup_yet">Belum ada cadangan di server ini.</string>
-    <string name="nc_backup_uploaded">Kontak dicadangkan.</string>
-    <string name="nc_contact_backup">Cadangan Kontak</string>
     <string name="nc_contact_backup_footer">Hanya kontak Anda yang dicadangkan di sini, terenkripsi. Pesan dan obrolan grup Anda kembali dengan frasa benih Anda.</string>
-    <string name="nc_disconnect">Putuskan</string>
-    <string name="nc_disconnect_title">Putuskan Nextcloud</string>
-    <string name="nc_disconnect_message">Kata sandi aplikasi dihapus dari penyimpanan terenkripsi perangkat ini. Anda dapat menghubungkan kembali kapan saja.</string>
     <string name="send_outcome_unknown">Ini mungkin sudah terkirim, tetapi jaringan belum mengonfirmasinya. Periksa saldo Anda sebelum mengirim lagi.</string>
     <string name="swipe_not_confirmed">Belum dikonfirmasi</string>
     <string name="secure_store_title">K tidak dapat membuka akun Anda</string>
@@ -1288,7 +1240,6 @@
     <string name="microphone_access_required">Akses Mikrofon Diperlukan</string>
     <string name="allow_camera_access_in_settings_to_take_photos">Izinkan akses kamera di Pengaturan untuk mengambil foto di chat.</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">Izinkan akses mikrofon di Pengaturan untuk merekam pesan suara.</string>
-    <string name="media_record_on_chain_up_to">Hingga %1$s, dikirim di chain.</string>
     <string name="photo_quality">Kualitas Foto</string>
     <string name="photo_quality_high">Tinggi</string>
     <string name="photo_quality_medium">Sedang</string>
@@ -1314,9 +1265,6 @@
     <string name="notification_mode_default">Default (%1$s)</string>
     <string name="checking_address_n">Memeriksa alamat #%1$d</string>
     <string name="n_found_so_far">%1$d ditemukan sejauh ini</string>
-    <string name="nc_use_all_files">Gunakan Semua File</string>
-    <string name="nc_use_this_folder">Gunakan Folder Ini</string>
-    <string name="nc_no_subfolders">Tidak ada subfolder.</string>
     <string name="nc_could_not_load_file">Tidak dapat memuat file ini.</string>
     <string name="voice_message_unavailable">Pesan suara tidak tersedia</string>
     <string name="tap_to_retry">Ketuk untuk mencoba lagi</string>
@@ -1339,8 +1287,6 @@
     <plurals name="create_group_and_invite">
         <item quantity="other">Buat \"%1$s\" dan undang %2$d anggota?</item>
     </plurals>
-    <string name="nc_revoke_failed_title">Kata Sandi Aplikasi Tidak Terhapus</string>
-    <string name="nc_revoke_failed_message">K tidak bisa menghapus kata sandi aplikasinya dari %1$s. Kata sandi itu sudah hilang dari ponsel ini, tetapi masih bisa masuk di sana: hapus di Nextcloud lewat Pengaturan &gt; Keamanan &gt; Perangkat &amp; sesi.</string>
     <string name="fee_too_high">Biaya Terlalu Tinggi</string>
     <string name="a_message_fee_can_be_at_most_1_kas">Biaya pesan paling banyak 1 KAS.</string>
     <string name="use_a_high_fee">Pakai Biaya Tinggi?</string>

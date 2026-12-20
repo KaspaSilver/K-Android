@@ -205,7 +205,6 @@
     <string name="sound_vibration">声音和振动</string>
     <string name="storage">存储</string>
     <string name="on_this_device">在此设备上</string>
-    <string name="cloud_storage">云存储</string>
     <string name="support_email">支持邮箱</string>
     <string name="telegram">Telegram</string>
     <string name="total">总计</string>
@@ -264,13 +263,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">网络费用</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">从 Nextcloud 导入</string>
-    <string name="pnc_export">导出到 Nextcloud</string>
-    <string name="pnc_saved_to">已保存到 Nextcloud 的 %1$s。</string>
-    <string name="pnc_export_failed">导出到 Nextcloud 失败：%1$s</string>
-    <string name="pnc_import_failed">从 Nextcloud 导入失败：%1$s</string>
-    <string name="pnc_all_files">所有文件</string>
-    <string name="pnc_folder_empty">此文件夹为空。</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">今天</string>
     <string name="chat_day_yesterday">昨天</string>
@@ -300,7 +292,6 @@
     <string name="testnet">测试网</string>
     <string name="testnet_restart_to_testnet">请完全关闭 K 后重新打开，以完成切换到测试网。</string>
     <string name="testnet_restart_to_mainnet">请完全关闭 K 后重新打开，以完成切换回主网。</string>
-    <string name="nextcloud_off_on_testnet">测试网开启时，Nextcloud 处于关闭状态。</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">已转让</string>
     <string name="kn_ev_delisted">已下架</string>
@@ -374,20 +365,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">语音消息</string>
     <string name="composer_file">文件</string>
-    <string name="media_take_on_chain_photo">拍摄链上照片</string>
-    <string name="media_send_photo_on_chain">链上发送照片</string>
-    <string name="media_record_on_chain">链上录音</string>
-    <string name="media_take_on_chain_photo_subtitle">拍一张照片并链上发送，会压缩到合适大小。</string>
-    <string name="media_send_photo_on_chain_subtitle">选择一张图片并链上发送，会压缩到合适大小。</string>
-    <string name="media_take_photo_via_nextcloud">通过 Nextcloud 拍照</string>
-    <string name="media_record_via_nextcloud">通过 Nextcloud 录音</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">原画质。上传到你的 Nextcloud，聊天中发送链接。</string>
-    <string name="media_record_via_nextcloud_subtitle">最长 5 分钟。上传到你的 Nextcloud，聊天中发送链接。</string>
     <string name="composer_pay_subtitle">向此联系人发送 Kaspa。</string>
     <string name="composer_camera_subtitle">拍一张照片并发送。</string>
     <string name="composer_photo_subtitle">从相册选择一张图片并发送。</string>
     <string name="composer_voice_subtitle">录制一条语音消息并发送。</string>
-    <string name="composer_file_subtitle">发送你 Nextcloud 中的任意文件，会以预览形式显示。</string>
     <string name="group_composer_camera_subtitle">拍一张照片并发送到群组。</string>
     <string name="group_composer_photo_subtitle">从相册选择一张图片并发送到群组。</string>
     <string name="group_composer_voice_subtitle">录制一条语音消息并发送到群组。</string>
@@ -398,9 +379,6 @@
     <string name="payment_switch_currency">在 Kaspa 和你的货币之间切换</string>
     <string name="payment_dust_warning">发送少于 0.1 KAS 的金额可能因网络 dust 保护限制而失败。</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">通过 Nextcloud 发送照片或视频</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">原画质或视频。上传到你的 Nextcloud，聊天中发送链接。</string>
-    <string name="media_video_load_failed">无法加载该视频，请换一个试试。</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">已收到</string>
     <string name="copy_transaction_id">复制交易 ID</string>
@@ -431,7 +409,6 @@
     <string name="paste">粘贴</string>
     <string name="scan_qr">扫描 QR</string>
     <string name="network_fee">网络手续费</string>
-    <string name="nextcloud">Nextcloud</string>
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">主节点</string>
@@ -606,7 +583,6 @@
     <string name="ab_export_file">导出到文件</string>
     <string name="ab_import_file_sub">从联系人导出文件中添加联系人。</string>
     <string name="ab_export_file_sub">将你的联系人连同照片保存到文件。</string>
-    <string name="ab_nc_import_sub">从你的 Nextcloud 中选择一个联系人导出文件。</string>
     <string name="ab_couldnt_read_file">无法读取该文件。</string>
     <string name="ab_nothing_to_export">还没有可导出的内容。请先添加一个联系人。</string>
     <string name="ab_export_failed">导出失败。无法写入文件。</string>
@@ -759,9 +735,6 @@
     <string name="select_group">选择群组</string>
     <string name="groups_pin_top_hint">将它移到聊天列表上方的一行。</string>
     <string name="pinned_to_top_row">已固定到顶部一行</string>
-    <string name="nc_uploading">正在上传到 Nextcloud…</string>
-    <string name="nc_upload_failed_sends_on_chain">上传失败。将通过链上发送。</string>
-    <string name="nc_photo_upload_failed_toast">上传到 Nextcloud 失败。发送时照片将改为通过链上发送。</string>
     <string name="video">视频</string>
     <string name="swipe_up_to_send">向上滑动发送</string>
     <string name="swipe_up_to_consolidate">向上滑动合并</string>
@@ -1150,8 +1123,6 @@
     <string name="these_words_are_invalid_double_check_the">这些单词无效。请仔细检查：最后一个单词包含校验和，只要错一个单词就无法通过验证。</string>
     <string name="invalid_words_please_enter_12_or_24">单词无效。请输入 12 或 24 个单词。</string>
     <string name="the_active_account_changed_switch_back_to">当前账户已更改。请切换回该账户后重试。</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud 拒绝了用户名或应用密码。</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud 发送了一个空文件。</string>
     <string name="selected_utxos_are_no_longer_available_please">所选 UTXO 已不可用，请重新选择</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">这些是尚未成熟的挖矿（coinbase）奖励。每笔奖励在挖出后不久（约 1–2 分钟）即可花费，请稍后重试。</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">这些是尚未成熟的挖矿（coinbase）奖励。每笔奖励在挖出后不久（约 1–2 分钟）即可花费，请稍后重试。</string>
@@ -1197,32 +1168,13 @@
     <string name="resync_select_chats_subtitle">选择要清除并重新同步的聊天。其他内容不受影响。</string>
     <string name="resync_cancel_subtitle">保持你的消息不变。</string>
     <string name="screen_lock_required_message">要在 K 中删除账户或查看密钥，请为此手机设置屏幕锁定（设置 &gt; 安全）。</string>
-    <string name="show_password">显示密码</string>
-    <string name="hide_password">隐藏密码</string>
     <string name="unlock_change_seed_phrase_lock">解锁以更改 12 或 24 个单词的生物识别锁定</string>
     <string name="unlock_change_account_login_lock">解锁以更改账户登录的生物识别锁</string>
     <string name="unlock_change_private_key_lock">解锁以更改私钥的生物识别锁</string>
-    <string name="nc_server">服务器</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">用户名</string>
-    <string name="nc_app_password">App 密码</string>
     <string name="nc_use_https">请使用 https。不支持未加密的连接。</string>
     <string name="nc_connect">连接</string>
-    <string name="nc_connected_account">已连接的账户</string>
-    <string name="nc_start_folder">起始文件夹</string>
-    <string name="nc_automatic_sync">自动同步</string>
-    <string name="nc_last_synced">上次同步</string>
-    <string name="nc_backup_folder">备份文件夹</string>
-    <string name="nc_default_folder">%1$s（默认）</string>
-    <string name="nc_back_up_now">立即备份联系人</string>
-    <string name="nc_last_backup">上次备份</string>
-    <string name="nc_no_backup_yet">此服务器上还没有备份。</string>
-    <string name="nc_backup_uploaded">联系人已备份。</string>
-    <string name="nc_contact_backup">联系人备份</string>
     <string name="nc_contact_backup_footer">这里只加密备份你的联系人。你的消息和群聊可通过助记词恢复。</string>
-    <string name="nc_disconnect">断开连接</string>
-    <string name="nc_disconnect_title">断开 Nextcloud</string>
-    <string name="nc_disconnect_message">应用密码将从此设备的加密存储中删除。你可以随时重新连接。</string>
     <string name="send_outcome_unknown">这笔发送可能已完成，但网络未确认。再次发送前请先查看余额。</string>
     <string name="swipe_not_confirmed">未确认</string>
     <string name="secure_store_title">K 无法打开你的账户</string>
@@ -1289,7 +1241,6 @@
     <string name="microphone_access_required">需要麦克风访问权限</string>
     <string name="allow_camera_access_in_settings_to_take_photos">请在“设置”中允许访问相机，以便在聊天中拍照。</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">请在“设置”中允许访问麦克风，以便录制语音消息。</string>
-    <string name="media_record_on_chain_up_to">最长 %1$s，在链上发送。</string>
     <string name="photo_quality">照片质量</string>
     <string name="photo_quality_high">高</string>
     <string name="photo_quality_medium">中</string>
@@ -1315,9 +1266,6 @@
     <string name="notification_mode_default">默认（%1$s）</string>
     <string name="checking_address_n">正在检查地址 #%1$d</string>
     <string name="n_found_so_far">目前已找到 %1$d 个</string>
-    <string name="nc_use_all_files">使用所有文件</string>
-    <string name="nc_use_this_folder">使用此文件夹</string>
-    <string name="nc_no_subfolders">没有子文件夹。</string>
     <string name="nc_could_not_load_file">无法加载此文件。</string>
     <string name="voice_message_unavailable">语音消息不可用</string>
     <string name="tap_to_retry">轻点重试</string>
@@ -1340,8 +1288,6 @@
     <plurals name="create_group_and_invite">
         <item quantity="other">要创建“%1$s”并邀请 %2$d 位成员吗？</item>
     </plurals>
-    <string name="nc_revoke_failed_title">无法删除应用密码</string>
-    <string name="nc_revoke_failed_message">K 无法从 %1$s 删除其应用密码。它已从此手机删除，但仍可在那里登录：请在 Nextcloud 的“设置 &gt; 安全 &gt; 设备与会话”中删除它。</string>
     <string name="fee_too_high">手续费过高</string>
     <string name="a_message_fee_can_be_at_most_1_kas">消息手续费最多为 1 KAS。</string>
     <string name="use_a_high_fee">使用高手续费？</string>

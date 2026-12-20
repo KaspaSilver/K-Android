@@ -21,9 +21,9 @@ import javax.inject.Singleton
  *   path's note length - 2:50 in 1:1, 1:50 in groups ([VoiceNotePolicy]) - which Stop hands back
  *   to be encoded as the parts it goes as ([VoiceNoteCodec.encodeParts], 16 kbps in 60 ms
  *   packets). A device without the platform Opus encoder records one part's length the old way
- *   instead, as a single note.
- * - Via Nextcloud ([startRecording]): one file as captured, by [OpusWebMRecorder] (iOS's own WebM
- *   layout, iOS 48f0dce) where the platform Opus encoder is there, else [MediaRecorder].
+ *   instead, as a single note ([startRecording]): one file as captured, by [OpusWebMRecorder]
+ *   (iOS's own WebM layout, iOS 48f0dce) where it can, else [MediaRecorder].
+ * K sends voice notes on chain only since 5.6 (iOS fda98c49: K's own Nextcloud left).
  *
  * While it records it holds the audio ([VoicePlaybackCoordinator.recordingWillStart]): any voice
  * note playing stops, and the audio is given back when the recording stops, is cancelled or fails
@@ -41,7 +41,7 @@ class VoiceRecorderService @Inject constructor(
     private var opusRecorder: OpusWebMRecorder? = null
     private var pcmRecorder: PcmVoiceRecorder? = null
     private var outputFile: File? = null
-    private var maxDurationMs = MAX_NEXTCLOUD_RECORDING_DURATION_MS
+    private var maxDurationMs = VoiceNotePolicy.ONE_TO_ONE.maxMs
     private var maxBytes: Long? = null
     private var fallbackStopsAtBytes = false
 
@@ -49,7 +49,7 @@ class VoiceRecorderService @Inject constructor(
     sealed class Recording {
         /** An on-chain note's PCM (48 kHz mono), to be encoded as its parts. */
         class Pcm(val samples: ShortArray) : Recording()
-        /** One finished file: a Nextcloud recording, or an on-chain note recorded the old way. */
+        /** One finished file: an on-chain note recorded the old way. */
         class SingleFile(val file: File) : Recording()
     }
 
@@ -92,28 +92,7 @@ class VoiceRecorderService @Inject constructor(
     }
 
     /**
-     * Starts a "via Nextcloud" note as iPhone records one: 48 kHz mono PCM, kept whole to its 5:00 ceiling (iOS's
-     * full-length original, from which the .m4a upload and the "Send the first 0:14 on chain" part are both made).
-     * Where PCM capture can't open, it records one WebM file as before. Throws if unsupported or already recording.
-     */
-    fun startNextcloudRecording() {
-        check(isSupported) { "Voice message recording requires Android 10 or newer" }
-        check(!isRecording) { "A recording is already in progress" }
-        val maxSamples = (MAX_NEXTCLOUD_RECORDING_DURATION_MS * PcmVoiceRecorder.SAMPLE_RATE_HZ / 1000).toInt()
-        VoicePlaybackCoordinator.recordingWillStart(context)
-        PcmVoiceRecorder.start(maxSamples)?.let { started ->
-            pcmRecorder = started
-            maxDurationMs = MAX_NEXTCLOUD_RECORDING_DURATION_MS
-            maxBytes = null
-            fallbackStopsAtBytes = false
-            return
-        }
-        startRecording(MAX_NEXTCLOUD_RECORDING_DURATION_MS)
-    }
-
-    /**
-     * Starts recording one file to a fresh temp file in app cache - the Nextcloud route, and the
-     * on-chain fallback above. Throws if unsupported or already recording.
+     * Starts recording one file to a fresh temp file in app cache: the on-chain fallback above. Throws if unsupported or already recording.
      *
      * [maxDurationMs] and [maxBytes] are the note's ceilings - [reachedLimit] says when it is
      * there. [maxBytes] is iOS's `maxBytes`: the own-WebM note stops before the packet that would
@@ -121,7 +100,7 @@ class VoiceRecorderService @Inject constructor(
      * bytes when [fallbackStopsAtBytes].
      */
     fun startRecording(
-        maxDurationMs: Long = MAX_NEXTCLOUD_RECORDING_DURATION_MS,
+        maxDurationMs: Long,
         maxBytes: Long? = null,
         fallbackStopsAtBytes: Boolean = false
     ): File {
@@ -255,12 +234,8 @@ class VoiceRecorderService @Inject constructor(
 
     companion object {
         private const val SAMPLE_RATE_HZ = 48_000
-        /** The single-file recorders' rate (the Nextcloud route and the no-encoder fallback). */
+        /** The single-file recorders' rate (the no-encoder fallback). */
         private const val BIT_RATE_BPS = 6_000
-        /** Nextcloud-uploaded voice notes aren't payload-bound — the server carries them — so a
-         *  "Record via Nextcloud" note runs to this, everywhere in the app (1:1, groups and
-         *  public chats). 5 minutes (iOS `ComposerMediaLimits.nextcloudVoiceSeconds`). */
-        const val MAX_NEXTCLOUD_RECORDING_DURATION_MS = 300_000L
         const val MIN_RECORDING_DURATION_MS = 500L
         /** How far the wall clock may run past a note's ceiling before it is stopped anyway -
          *  normally its own audio count stops it first. */

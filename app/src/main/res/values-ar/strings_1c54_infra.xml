@@ -10,9 +10,4 @@
     <string name="a1c54_infra_push_failing">يفشل</string>
     <string name="a1c54_infra_push_not_registered">غير مسجل</string>
     <string name="a1c54_infra_retry">إعادة المحاولة</string>
-    <string name="a1c54_infra_nc_auth_failed">لم يعد Nextcloud يقبل كلمة مرور التطبيق الخاصة بـ K، لذا توقفت المزامنة التلقائية. افصل الاتصال، ثم اتصل مرة أخرى بكلمة مرور تطبيق جديدة.</string>
-    <string name="a1c54_infra_nc_checking">جارٍ التحقق…</string>
-    <string name="a1c54_infra_nc_backup_check_failed">تعذّر التحقق من وجود نسخة احتياطية: %1$s</string>
-    <string name="a1c54_infra_nc_sharing_disabled">خادم Nextcloud لديك لا يسمح بالروابط العامة، لذا لا يمكن مشاركة الملف في محادثة. اطلب من مسؤوله تفعيل المشاركة عبر الرابط.</string>
-    <string name="a1c54_infra_nc_quota_exceeded">مساحة تخزين Nextcloud لديك ممتلئة. أفرغ بعض المساحة هناك وحاول مرة أخرى.</string>
 </resources>

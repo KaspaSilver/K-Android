@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">فقط افراد دارای نام کاربری (یک نام ‎.kachat) می‌توانند به درخواست‌های پیام شما برسند. اولین پیام‌های بقیه پنهان می‌شوند و برایتان اعلان نمی‌فرستند؛ برای دیدن دوباره‌شان «همه» را انتخاب کنید. روی کسانی که از قبل با آن‌ها گفتگو دارید اثری ندارد.</string>
     <string name="c54_failed_start_recording">شروع ضبط ناموفق بود: %1$s</string>
     <string name="c54_failed_encode_audio">رمزگذاری صدا ناموفق بود: %1$s</string>
-    <string name="c54_failed_prepare_audio">آماده‌سازی صدا ناموفق بود: %1$s</string>
     <string name="c54_sent_a_link">یک پیوند فرستاد</string>
     <string name="c54_public_chat_room">اتاق گفتگوی عمومی #%1$s</string>
     <string name="c54_search_contacts_address_username">مخاطبان، یا یک آدرس یا نام کاربری را جست‌وجو کنید</string>

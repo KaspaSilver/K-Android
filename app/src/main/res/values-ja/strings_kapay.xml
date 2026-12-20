@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">購入または売却を手動で記録します。</string>
     <string name="pf_export_csv_sub">このポートフォリオの取引をファイルに書き出します。</string>
     <string name="pf_import_csv_sub">ファイルから取引を読み込みます。</string>
-    <string name="pnc_import_sub">Nextcloud から CSV ファイルを選びます。</string>
     <string name="portfolio">ポートフォリオ</string>
     <string name="portfolio_fees_count_loading">取引：%1$d 件。一部の価格はまだ読み込み中です。</string>
     <string name="portfolio_fees_count_priced">取引：%1$d 件、各日の価格で計算。</string>

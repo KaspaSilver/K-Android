@@ -10,9 +10,4 @@
     <string name="a1c54_infra_push_failing">بيفشل</string>
     <string name="a1c54_infra_push_not_registered">مش متسجل</string>
     <string name="a1c54_infra_retry">حاول تاني</string>
-    <string name="a1c54_infra_nc_auth_failed">Nextcloud مبقاش بيقبل باسورد التطبيق بتاع K، فالمزامنة التلقائية وقفت. افصل الاتصال، وبعدين اتصل تاني بباسورد تطبيق جديد.</string>
-    <string name="a1c54_infra_nc_checking">بيتحقق…</string>
-    <string name="a1c54_infra_nc_backup_check_failed">معرفناش نتأكد من وجود نسخة احتياطية: %1$s</string>
-    <string name="a1c54_infra_nc_sharing_disabled">سيرفر Nextcloud بتاعك مش بيسمح بالروابط العامة، فمينفعش تشارك الملف في شات. اطلب من الأدمن يشغّل المشاركة بالرابط.</string>
-    <string name="a1c54_infra_nc_quota_exceeded">مساحة Nextcloud بتاعتك مليانة. فضّي مساحة هناك وجرّب تاني.</string>
 </resources>

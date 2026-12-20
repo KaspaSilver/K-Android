@@ -1288,8 +1288,8 @@ class BroadcastViewModel @Inject constructor(
     // -------------------------------------------------------------------------
 
     /** The room's voice note, recorded as groups record theirs, with public chats' limits (iOS 5d533a44
-     *  `VoiceNoteRecorder(policy: .publicChat)`): on chain up to 2:50 as parts of at most 14.5 s - a room has no
-     *  "via Nextcloud" route (iOS `recorder.stop(viaNextcloud: false)`). The length limit stops it into its preview; it isn't sent. */
+     *  `VoiceNoteRecorder(policy: .publicChat)`): on chain up to 2:50 as parts of at most 14.5 s. The length limit
+     *  stops it into its preview; it isn't sent. */
     private val voiceNote by lazy {
         VoiceNoteComposer(
             scope = viewModelScope,
@@ -1310,7 +1310,7 @@ class BroadcastViewModel @Inject constructor(
     fun startVoiceRecording(channelName: String) {
         if (_voiceRecordingState.value.isActive) return
         recordingChannelName = channelName
-        voiceNote.start(viaNextcloud = false)
+        voiceNote.start()
     }
 
     /** The button while recording: stops it into "Audio ready" (iOS 5d533a44, as 1:1 and groups). A stray tap
@@ -1323,7 +1323,6 @@ class BroadcastViewModel @Inject constructor(
     /** The button once there's a preview: sends the note as it was encoded (iOS 5d533a44 `sendRecording`). The upload
      *  and the send outlive the room (see [BroadcastRepository.sendScope]). */
     fun sendVoiceRecording(channelName: String, feeScale: Double = 1.0) {
-        // Always on chain: the room never starts a "via Nextcloud" recording.
         val ready = voiceNote.take() as? VoiceNoteComposer.Ready.OnChain ?: return
         // the speed picked in the fee panel (iOS 7d3fc478 `voiceFeeScale`)
         broadcastRepository.sendScope.launch {

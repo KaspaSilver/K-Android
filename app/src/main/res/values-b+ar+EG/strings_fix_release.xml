@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">مفيش تطبيق يشارك ملف الـCSV</string>
     <string name="rel5_saves_photo_to_gallery">بيحفظ الصورة في الجاليري.</string>
     <string name="rel5_chess_time_control">شطرنج - %1$s</string>
-    <string name="rel5_backed_up_just_now">اتعمل نسخة احتياطية دلوقتي</string>
     <string name="rel5_audio_file_empty">ملف الصوت فاضي</string>
     <string name="rel5_enter_valid_amount">اكتب مبلغ صحيح.</string>
     <string name="rel5_server_error_code">السيرفر رجّع خطأ (%1$d). جرّب تاني كمان شوية.</string>

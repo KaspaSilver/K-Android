@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">Record a buy or a sell by hand.</string>
     <string name="pf_export_csv_sub">Write this portfolio\'s transactions out to a file.</string>
     <string name="pf_import_csv_sub">Read transactions in from a file.</string>
-    <string name="pnc_import_sub">Pick a CSV file from your Nextcloud.</string>
     <string name="portfolio">Portfolio</string>
     <string name="portfolio_fees_count_loading">Transactions: %1$d. Some prices are still loading.</string>
     <string name="portfolio_fees_count_priced">Transactions: %1$d, at each day\'s price.</string>

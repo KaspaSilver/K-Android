@@ -38,7 +38,6 @@ class DiagnosticsExportService @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val nodePoolManager: NodePoolManager,
     private val pushState: PushState,
-    private val nextcloudService: NextcloudService
 ) {
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
@@ -148,8 +147,6 @@ class DiagnosticsExportService @Inject constructor(
             "activeAddress" to (settingsRepository.activeAddress.first()
                 ?: runCatching { walletManager.getAddress() }.getOrDefault("none")),
             "notificationsEnabled" to settingsRepository.notificationsEnabled.first().toString(),
-            "nextcloudConnected" to (nextcloudService.account.value != null).toString(),
-            "nextcloudServer" to (nextcloudService.account.value?.server ?: "none"),
             "backupRetention" to settingsRepository.backupRetention.first().name,
             // Push diagnostics — background DM delivery is push-only (no polling fallback), so
             // this is the state to check when notifications don't arrive.

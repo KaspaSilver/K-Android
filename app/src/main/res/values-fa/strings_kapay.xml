@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">یک خرید یا فروش را دستی ثبت کنید.</string>
     <string name="pf_export_csv_sub">تراکنش‌های این سبد دارایی را در یک فایل بنویسید.</string>
     <string name="pf_import_csv_sub">تراکنش‌ها را از یک فایل بخوانید.</string>
-    <string name="pnc_import_sub">یک فایل CSV از Nextcloud خود انتخاب کنید.</string>
     <string name="portfolio">سبد دارایی</string>
     <string name="portfolio_fees_count_loading">تراکنش‌ها: %1$d. برخی قیمت‌ها هنوز در حال بارگذاری‌اند.</string>
     <string name="portfolio_fees_count_priced">تراکنش‌ها: %1$d، با قیمت هر روز.</string>

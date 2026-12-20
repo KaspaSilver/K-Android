@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">手动记录一笔买入或卖出。</string>
     <string name="pf_export_csv_sub">将此投资组合的交易写入一个文件。</string>
     <string name="pf_import_csv_sub">从文件中读取交易。</string>
-    <string name="pnc_import_sub">从你的 Nextcloud 选择一个 CSV 文件。</string>
     <string name="portfolio">投资组合</string>
     <string name="portfolio_fees_count_loading">交易：%1$d 笔。部分价格仍在加载。</string>
     <string name="portfolio_fees_count_priced">交易：%1$d 笔，按当日价格计算。</string>

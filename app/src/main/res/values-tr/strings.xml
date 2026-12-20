@@ -205,7 +205,6 @@
     <string name="sound_vibration">Ses ve Titreşim</string>
     <string name="storage">Depolama</string>
     <string name="on_this_device">Bu Cihazda</string>
-    <string name="cloud_storage">Bulut Depolama</string>
     <string name="support_email">Destek E-postası</string>
     <string name="telegram">Telegram</string>
     <string name="total">Toplam</string>
@@ -264,13 +263,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">Ağ ücreti</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">Nextcloud\'dan İçe Aktar</string>
-    <string name="pnc_export">Nextcloud\'a Dışa Aktar</string>
-    <string name="pnc_saved_to">Nextcloud\'da %1$s konumuna kaydedildi.</string>
-    <string name="pnc_export_failed">Nextcloud\'a dışa aktarma başarısız: %1$s</string>
-    <string name="pnc_import_failed">Nextcloud\'dan içe aktarma başarısız: %1$s</string>
-    <string name="pnc_all_files">Tüm Dosyalar</string>
-    <string name="pnc_folder_empty">Bu klasör boş.</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">Bugün</string>
     <string name="chat_day_yesterday">Dün</string>
@@ -300,7 +292,6 @@
     <string name="testnet">Testnet</string>
     <string name="testnet_restart_to_testnet">Testnet\'e geçişi tamamlamak için K\'i tamamen kapatıp yeniden aç.</string>
     <string name="testnet_restart_to_mainnet">Mainnet\'e dönüşü tamamlamak için K\'i tamamen kapatıp yeniden aç.</string>
-    <string name="nextcloud_off_on_testnet">Testnet açıkken Nextcloud kapalıdır.</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">Devredildi</string>
     <string name="kn_ev_delisted">Satıştan kaldırıldı</string>
@@ -374,20 +365,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">Sesli Mesaj</string>
     <string name="composer_file">Dosya</string>
-    <string name="media_take_on_chain_photo">Zincir Üstü Fotoğraf Çek</string>
-    <string name="media_send_photo_on_chain">Fotoğrafı Zincir Üstü Gönder</string>
-    <string name="media_record_on_chain">Zincir Üstü Kaydet</string>
-    <string name="media_take_on_chain_photo_subtitle">Bir fotoğraf çekip zincir üstü gönder, sığacak şekilde sıkıştırılır.</string>
-    <string name="media_send_photo_on_chain_subtitle">Bir görsel seçip zincir üstü gönder, sığacak şekilde sıkıştırılır.</string>
-    <string name="media_take_photo_via_nextcloud">Nextcloud ile Fotoğraf Çek</string>
-    <string name="media_record_via_nextcloud">Nextcloud ile Kaydet</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">Tam kalite. Nextcloud\'unuza yüklenir; sohbette bağlantı yer alır.</string>
-    <string name="media_record_via_nextcloud_subtitle">En fazla 5 dakika. Nextcloud\'unuza yüklenir; sohbette bağlantı yer alır.</string>
     <string name="composer_pay_subtitle">Bu kişiye Kaspa gönder.</string>
     <string name="composer_camera_subtitle">Bir fotoğraf çekip gönder.</string>
     <string name="composer_photo_subtitle">Kitaplığından bir görsel seçip gönder.</string>
     <string name="composer_voice_subtitle">Bir sesli mesaj kaydedip gönder.</string>
-    <string name="composer_file_subtitle">Nextcloud\'unuzdan herhangi bir dosya gönderin. Önizleme olarak görünür.</string>
     <string name="group_composer_camera_subtitle">Bir fotoğraf çekip gruba gönder.</string>
     <string name="group_composer_photo_subtitle">Kitaplığından bir görsel seçip gruba gönder.</string>
     <string name="group_composer_voice_subtitle">Bir sesli mesaj kaydedip gruba gönder.</string>
@@ -398,9 +379,6 @@
     <string name="payment_switch_currency">Kaspa ile para biriminiz arasında geçiş yap</string>
     <string name="payment_dust_warning">0,1 KAS\'tan az göndermek, ağın dust koruma limiti nedeniyle başarısız olabilir.</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">Fotoğraf veya Videoyu Nextcloud ile Gönder</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">Tam kalite veya video. Nextcloud\'unuza yüklenir; sohbette bağlantı yer alır.</string>
-    <string name="media_video_load_failed">Bu video yüklenemedi. Lütfen başka birini deneyin.</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">Kabul edilmiş</string>
     <string name="copy_transaction_id">İşlem ID\'sini Kopyala</string>
@@ -431,7 +409,6 @@
     <string name="paste">Yapıştır</string>
     <string name="scan_qr">QR Tara</string>
     <string name="network_fee">Ag Ucreti</string>
-    <string name="nextcloud">Nextcloud</string>
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">Birincil</string>
@@ -606,7 +583,6 @@
     <string name="ab_export_file">Dosya Dışa Aktar</string>
     <string name="ab_import_file_sub">Bir kişiler dışa aktarımından kişi ekle.</string>
     <string name="ab_export_file_sub">Kişilerini fotoğraflarıyla birlikte bir dosyaya kaydet.</string>
-    <string name="ab_nc_import_sub">Nextcloud\'undan bir kişiler dışa aktarımı seç.</string>
     <string name="ab_couldnt_read_file">Bu dosya okunamadı.</string>
     <string name="ab_nothing_to_export">Henüz dışa aktarılacak bir şey yok. Önce bir kişi ekle.</string>
     <string name="ab_export_failed">Dışa aktarma başarısız. Dosya yazılamadı.</string>
@@ -759,9 +735,6 @@
     <string name="select_group">Grup sec</string>
     <string name="groups_pin_top_hint">Sohbetlerinin üstündeki sıraya taşır.</string>
     <string name="pinned_to_top_row">Üst sıraya sabitlendi</string>
-    <string name="nc_uploading">Nextcloud\'a yükleniyor…</string>
-    <string name="nc_upload_failed_sends_on_chain">Yükleme başarısız. Zincir üzerinden gönderilecek.</string>
-    <string name="nc_photo_upload_failed_toast">Nextcloud\'a yükleme başarısız. Gönderince fotoğraf zincir üzerinden gider.</string>
     <string name="video">Video</string>
     <string name="swipe_up_to_send">Göndermek için yukarı kaydır</string>
     <string name="swipe_up_to_consolidate">Birleştirmek için yukarı kaydır</string>
@@ -1150,8 +1123,6 @@
     <string name="these_words_are_invalid_double_check_the">Bu kelimeler geçersiz. Kelimeleri yeniden kontrol et - son kelime bir sağlama toplamı içerir, bu yüzden tek bir yanlış kelime doğrulamayı başarısız kılar.</string>
     <string name="invalid_words_please_enter_12_or_24">Geçersiz kelimeler. Lütfen 12 veya 24 kelime gir.</string>
     <string name="the_active_account_changed_switch_back_to">Etkin hesap değişti. O hesaba geri dön ve tekrar dene.</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud kullanıcı adını veya uygulama parolasını reddetti.</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud boş bir dosya gönderdi.</string>
     <string name="selected_utxos_are_no_longer_available_please">Seçilen UTXO\'lar artık kullanılamıyor - lütfen yeniden seç</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">Bunlar henüz olgunlaşmamış madencilik (coinbase) ödülleri. Her biri çıkarıldıktan kısa süre sonra (yaklaşık 1–2 dakika) harcanabilir hâle gelir — birazdan tekrar dene.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">Bunlar henüz olgunlaşmamış madencilik (coinbase) ödülleri. Her biri çıkarıldıktan kısa süre sonra (yaklaşık 1–2 dakika) harcanabilir hâle gelir - birazdan tekrar dene.</string>
@@ -1197,32 +1168,13 @@
     <string name="resync_select_chats_subtitle">Hangi sohbetlerin silinip yeniden senkronize edileceğini seçin. Geri kalanına dokunulmaz.</string>
     <string name="resync_cancel_subtitle">Mesajlarınızı olduğu gibi bırak.</string>
     <string name="screen_lock_required_message">K\'te hesap silmek veya gizli anahtarları görmek için bu telefonda bir ekran kilidi ayarla (Ayarlar &gt; Güvenlik).</string>
-    <string name="show_password">Şifreyi göster</string>
-    <string name="hide_password">Şifreyi gizle</string>
     <string name="unlock_change_seed_phrase_lock">12 veya 24 kelimenin biyometrik kilidini değiştirmek için kilidi aç</string>
     <string name="unlock_change_account_login_lock">Hesap girişi biyometrik kilidini değiştirmek için kilidi aç</string>
     <string name="unlock_change_private_key_lock">Özel anahtar biyometrik kilidini değiştirmek için kilidi aç</string>
-    <string name="nc_server">Sunucu</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">Kullanıcı adı</string>
-    <string name="nc_app_password">Uygulama şifresi</string>
     <string name="nc_use_https">https kullan. Şifrelenmemiş bağlantılar desteklenmez.</string>
     <string name="nc_connect">Bağlan</string>
-    <string name="nc_connected_account">Bağlı Hesap</string>
-    <string name="nc_start_folder">Başlangıç Klasörü</string>
-    <string name="nc_automatic_sync">Otomatik Senkronizasyon</string>
-    <string name="nc_last_synced">Son senkronizasyon</string>
-    <string name="nc_backup_folder">Yedekleme Klasörü</string>
-    <string name="nc_default_folder">%1$s (varsayılan)</string>
-    <string name="nc_back_up_now">Kişileri Şimdi Yedekle</string>
-    <string name="nc_last_backup">Son yedekleme</string>
-    <string name="nc_no_backup_yet">Bu sunucuda henüz yedek yok.</string>
-    <string name="nc_backup_uploaded">Kişiler yedeklendi.</string>
-    <string name="nc_contact_backup">Kişi Yedeği</string>
     <string name="nc_contact_backup_footer">Burada yalnızca kişileriniz şifreli olarak yedeklenir. Mesajlarınız ve grup sohbetleriniz başlangıç ifadenizle geri gelir.</string>
-    <string name="nc_disconnect">Bağlantıyı Kes</string>
-    <string name="nc_disconnect_title">Nextcloud Bağlantısını Kes</string>
-    <string name="nc_disconnect_message">Uygulama şifresi bu cihazın şifreli depolamasından kaldırılır. İstediğin zaman yeniden bağlanabilirsin.</string>
     <string name="send_outcome_unknown">Bu gönderilmiş olabilir, ancak ağ onaylamadı. Yeniden göndermeden önce bakiyenizi kontrol edin.</string>
     <string name="swipe_not_confirmed">Onaylanmadı</string>
     <string name="secure_store_title">K hesaplarınızı açamıyor</string>
@@ -1290,7 +1242,6 @@
     <string name="microphone_access_required">Mikrofon Erişimi Gerekli</string>
     <string name="allow_camera_access_in_settings_to_take_photos">Sohbetlerde fotoğraf çekmek için Ayarlar’dan kamera erişimine izin verin.</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">Sesli mesaj kaydetmek için Ayarlar’dan mikrofon erişimine izin verin.</string>
-    <string name="media_record_on_chain_up_to">%1$s süreye kadar, zincirde gönderilir.</string>
     <string name="photo_quality">Fotoğraf Kalitesi</string>
     <string name="photo_quality_high">Yüksek</string>
     <string name="photo_quality_medium">Orta</string>
@@ -1316,9 +1267,6 @@
     <string name="notification_mode_default">Varsayılan (%1$s)</string>
     <string name="checking_address_n">Adres #%1$d kontrol ediliyor</string>
     <string name="n_found_so_far">Şimdiye kadar %1$d bulundu</string>
-    <string name="nc_use_all_files">Tüm Dosyaları Kullan</string>
-    <string name="nc_use_this_folder">Bu Klasörü Kullan</string>
-    <string name="nc_no_subfolders">Alt klasör yok.</string>
     <string name="nc_could_not_load_file">Bu dosya yüklenemedi.</string>
     <string name="voice_message_unavailable">Sesli mesaj kullanılamıyor</string>
     <string name="tap_to_retry">Tekrar denemek için dokun</string>
@@ -1342,8 +1290,6 @@
         <item quantity="one">\"%1$s\" oluşturulsun ve %2$d üye davet edilsin mi?</item>
         <item quantity="other">\"%1$s\" oluşturulsun ve %2$d üye davet edilsin mi?</item>
     </plurals>
-    <string name="nc_revoke_failed_title">Uygulama Parolası Kaldırılamadı</string>
-    <string name="nc_revoke_failed_message">K, %1$s üzerindeki uygulama parolasını kaldıramadı. Bu telefondan silindi ama orada hâlâ oturum açabilir: Nextcloud\'da Ayarlar &gt; Güvenlik &gt; Cihazlar ve oturumlar bölümünden silin.</string>
     <string name="fee_too_high">Ücret Çok Yüksek</string>
     <string name="a_message_fee_can_be_at_most_1_kas">Bir mesaj ücreti en fazla 1 KAS olabilir.</string>
     <string name="use_a_high_fee">Yüksek Ücret Kullanılsın mı?</string>

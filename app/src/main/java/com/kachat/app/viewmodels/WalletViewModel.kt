@@ -57,7 +57,6 @@ class WalletViewModel @Inject constructor(
     private val pushRegistrationManager: com.kachat.app.services.PushRegistrationManager,
     private val onboardingGate: com.kachat.app.services.OnboardingGate,
     private val chatRepository: com.kachat.app.repository.ChatRepository,
-    private val nextcloudService: com.kachat.app.services.NextcloudService,
     /** Typed-name resolution (.kachat only) - iOS NameServicesClient. */
     private val nameServices: com.kachat.app.services.NameServicesClient,
     /** .kachat owners count toward the "Contains username" tag (iOS 881ada6). Lazy, and only asked
@@ -69,7 +68,6 @@ class WalletViewModel @Inject constructor(
     private val addressBookManager: dagger.Lazy<com.kachat.app.services.AddressBookManager>,
     private val notificationFeed: dagger.Lazy<com.kachat.app.services.GlobalNotificationCenterStore>,
     private val groupRepository: dagger.Lazy<com.kachat.app.repository.GroupRepository>,
-    private val nextcloudSyncService: dagger.Lazy<com.kachat.app.services.NextcloudSyncService>,
     private val paymentNoticeOutbox: dagger.Lazy<com.kachat.app.services.PaymentNoticeOutbox>,
     private val addressActivityNotifier: dagger.Lazy<com.kachat.app.services.AddressActivityNotifier>,
     private val notificationHelper: dagger.Lazy<com.kachat.app.services.NotificationHelper>,
@@ -2400,13 +2398,6 @@ class WalletViewModel @Inject constructor(
                 .onFailure { android.util.Log.w("WalletViewModel", "Group data wipe failed for a deleted account", it) }
             runCatching { chatRepository.wipeAllLocalDataForAddress(variant) }
                 .onFailure { android.util.Log.w("WalletViewModel", "Local data wipe failed for a deleted account", it) }
-            // The account's Nextcloud login, its app password revoked on the server while
-            // the credentials still exist to authenticate with, and its sync state - for
-            // every removal path alike (iOS d23e6f7a revokeAndPurgeStoredState).
-            runCatching {
-                nextcloudService.revokeAndPurgeStoredState(variant)
-                nextcloudSyncService.get().purgeStoredState(variant)
-            }.onFailure { android.util.Log.w("WalletViewModel", "Nextcloud state purge failed for a deleted account", it) }
             runCatching { removeUnownedAccountKeys(variant) }
                 .onFailure { android.util.Log.w("WalletViewModel", "Per-account settings wipe failed for a deleted account", it) }
             // KaPost, Public Chats, KaPlay, Cold Storage, Portfolio, Trestly (iOS 148a5331).
@@ -2456,8 +2447,7 @@ class WalletViewModel @Inject constructor(
     }
 
     /** Settings > Delete Account: the signed-in account, removed the way the sign-in screen's
-     *  Delete removes it - the one local-data removal every path shares, the Nextcloud app
-     *  password revoked in it (iOS d23e6f7a). */
+     *  Delete removes it - the one local-data removal every path shares (iOS d23e6f7a). */
     fun deleteCurrentAccount() {
         val address = walletManager.getActiveAccount()?.address ?: return
         deleteWallet(address)

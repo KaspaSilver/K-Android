@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">没有可用于分享 CSV 的应用</string>
     <string name="rel5_saves_photo_to_gallery">将照片保存到相册。</string>
     <string name="rel5_chess_time_control">国际象棋 - %1$s</string>
-    <string name="rel5_backed_up_just_now">刚刚已备份</string>
     <string name="rel5_audio_file_empty">音频文件为空</string>
     <string name="rel5_enter_valid_amount">请输入有效的金额。</string>
     <string name="rel5_server_error_code">服务器返回了错误（%1$d）。请稍后再试。</string>

@@ -58,15 +58,4 @@ class LinkPreviewRulesTest {
         assertTrue(LinkPreviewService.allowsPicture("https://192.168.1.1/i.jpg", "https://192.168.1.1/page"))
     }
 
-    @Test
-    fun `the reader's own Nextcloud may be on their network`() {
-        val before = LinkPreviewService.ownNextcloudHost
-        try {
-            LinkPreviewService.ownNextcloudHost = { "192.168.1.20" }
-            assertTrue(LinkPreviewService.mayConnectTo("192.168.1.20"))
-            assertFalse(LinkPreviewService.mayConnectTo("192.168.1.21"))
-        } finally {
-            LinkPreviewService.ownNextcloudHost = before
-        }
-    }
 }

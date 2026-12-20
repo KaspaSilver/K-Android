@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">רק אנשים עם שם משתמש (שם ‎.kachat) יכולים להגיע לבקשות ההודעה שלכם. הודעות ראשונות מכל השאר מוסתרות ולא שולחות לכם התראות; בחרו \"כולם\" כדי לראות אותן שוב. אנשים שאתם כבר מתכתבים איתם לא מושפעים.</string>
     <string name="c54_failed_start_recording">התחלת ההקלטה נכשלה: %1$s</string>
     <string name="c54_failed_encode_audio">קידוד השמע נכשל: %1$s</string>
-    <string name="c54_failed_prepare_audio">הכנת השמע נכשלה: %1$s</string>
     <string name="c54_sent_a_link">שלח קישור</string>
     <string name="c54_public_chat_room">חדר צ\'אט ציבורי #%1$s</string>
     <string name="c54_search_contacts_address_username">חפשו אנשי קשר, כתובת או שם משתמש</string>

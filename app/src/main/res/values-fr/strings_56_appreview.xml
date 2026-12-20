@@ -3,7 +3,7 @@
      translations; "Buying isn't offered…" says "your country" where iPhone says "your App Store country". -->
 <resources>
     <string name="appreview_swap_agreement_intro_one">Swap utilise un service que K ne gère pas. Lisez-le et acceptez-le avant de continuer.</string>
-    <string name="appreview_trestly_blurb">Le site kUSDT de Trestly, avec l\'une de vos adresses connectée.</string>
+    <string name="appreview_trestly_blurb">Le site kUSDT de Trestly.</string>
     <string name="appreview_trestly_section_text">Le site de Trestly, pour le kUSDT sur Kaspa. Choisissez l\'adresse à connecter : le site ne voit qu\'elle, et K vous demande avant tout envoi depuis cette adresse.</string>
     <string name="appreview_buying_not_offered">L\'achat n\'est pas proposé dans votre pays.</string>
 </resources>

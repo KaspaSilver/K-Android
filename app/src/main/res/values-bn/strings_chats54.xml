@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">শুধু ব্যবহারকারীর নাম (একটি .kachat নাম) আছে এমন লোকেরাই আপনার মেসেজ অনুরোধে পৌঁছাতে পারে। অন্য সবার প্রথম মেসেজ লুকানো থাকে এবং আপনাকে নোটিফাই করে না; আবার দেখতে \"যে কেউ\" বেছে নিন। যাদের সাথে আপনি আগে থেকেই চ্যাট করছেন, তাদের ওপর এর প্রভাব নেই।</string>
     <string name="c54_failed_start_recording">রেকর্ডিং শুরু করা যায়নি: %1$s</string>
     <string name="c54_failed_encode_audio">অডিও এনকোড করা যায়নি: %1$s</string>
-    <string name="c54_failed_prepare_audio">অডিও প্রস্তুত করা যায়নি: %1$s</string>
     <string name="c54_sent_a_link">একটি লিংক পাঠিয়েছেন</string>
     <string name="c54_public_chat_room">পাবলিক চ্যাট রুম #%1$s</string>
     <string name="c54_search_contacts_address_username">কন্টাক্ট, বা একটি ঠিকানা বা ইউজারনেম খুঁজুন</string>

@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">Only people with a username (a .kachat name) can reach your Message Requests. First messages from anyone else are hidden and don\'t notify you; choose Anyone to see them again. People you already chat with aren\'t affected.</string>
     <string name="c54_failed_start_recording">Failed to start recording: %1$s</string>
     <string name="c54_failed_encode_audio">Failed to encode audio: %1$s</string>
-    <string name="c54_failed_prepare_audio">Failed to prepare audio: %1$s</string>
     <string name="c54_sent_a_link">Sent a link</string>
     <string name="c54_public_chat_room">Public chat room #%1$s</string>
     <string name="c54_search_contacts_address_username">Search contacts, or an address or username</string>

@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">Solo las personas con nombre de usuario (un nombre .kachat) pueden llegar a tus Solicitudes de mensajes. Los primeros mensajes de cualquier otra persona se ocultan y no te envían notificaciones; elige Cualquiera para volver a verlos. No afecta a las personas con las que ya chateas.</string>
     <string name="c54_failed_start_recording">No se pudo iniciar la grabación: %1$s</string>
     <string name="c54_failed_encode_audio">No se pudo codificar el audio: %1$s</string>
-    <string name="c54_failed_prepare_audio">No se pudo preparar el audio: %1$s</string>
     <string name="c54_sent_a_link">Envió un enlace</string>
     <string name="c54_public_chat_room">Sala de chat pública #%1$s</string>
     <string name="c54_search_contacts_address_username">Busca contactos, o una dirección o nombre de usuario</string>

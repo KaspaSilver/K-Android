@@ -20,15 +20,11 @@ import com.kachat.app.models.GroupActionProgress
 import com.kachat.app.models.GroupActionStep
 import com.kachat.app.repository.GroupConversation
 import com.kachat.app.services.ChatHistoryExportImportService
-import com.kachat.app.services.NextcloudFile
-import com.kachat.app.services.NextcloudService
 import com.kachat.app.services.VoiceRecorderService
 import com.kachat.app.util.ImageMessage
 import com.kachat.app.util.ImagePrep
 import com.kachat.app.util.KaspaUnit
 import com.kachat.app.util.MessageProtocol
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okio.source
 import com.kachat.app.util.MessageReaction
 import com.kachat.app.util.MessageReply
 import com.kachat.app.util.VoiceMessage
@@ -63,8 +59,6 @@ class ChatViewModel @Inject constructor(
     private val chatHistoryExportImportService: ChatHistoryExportImportService,
     private val diagnosticsExportService: com.kachat.app.services.DiagnosticsExportService,
     private val voiceRecorderService: VoiceRecorderService,
-    private val nextcloudService: NextcloudService,
-    private val nextcloudSyncService: com.kachat.app.services.NextcloudSyncService,
     private val backupRestoreCoordinator: com.kachat.app.services.BackupRestoreCoordinator,
     private val groupRepository: com.kachat.app.repository.GroupRepository,
     private val shareShortcutsManager: com.kachat.app.services.ShareShortcutsManager,
@@ -266,101 +260,24 @@ class ChatViewModel @Inject constructor(
     }
 
     // -------------------------------------------------------------------------
-    // Cloud backup — Nextcloud only. Message retention is a device-level setting (see the
-    // Storage hub), and the restore coordinator owns cloud restores end to end.
+    // Message retention is a device-level setting (see the Storage hub), and the restore
+    // coordinator owns the Danger Zone's re-sync end to end. K has no Nextcloud of its own since
+    // 5.6 (iOS fda98c49).
     // -------------------------------------------------------------------------
 
     val backupRetention: StateFlow<BackupRetention> = settings.backupRetention
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), BackupRetention.FOREVER)
 
     /**
-     * The singleton that owns cloud restores (Nextcloud) end to end — exposed so the storage
-     * screens can observe its phase/progress and render the blocking full-screen modal. The
-     * restore job lives on the coordinator's own scope, NOT viewModelScope: this viewmodel is
-     * nav-entry scoped on the storage pages, and popping the screen must never cancel a
-     * half-written import.
+     * The singleton that owns the re-sync end to end — exposed so the storage screens can observe
+     * its phase/progress and render the blocking full-screen modal. The job lives on the
+     * coordinator's own scope, NOT viewModelScope: this viewmodel is nav-entry scoped on the
+     * storage pages, and popping the screen must never cancel a half-written re-sync.
      */
     val restoreCoordinator: com.kachat.app.services.BackupRestoreCoordinator get() = backupRestoreCoordinator
 
     fun setBackupRetention(retention: BackupRetention) {
         viewModelScope.launch { settings.setBackupRetention(retention) }
-    }
-
-    // -------------------------------------------------------------------------
-    // Nextcloud — the same JSON archive + merge logic as local export/import, with the user's
-    // own Nextcloud server (WebDAV) as the transport. The service itself is exposed so the
-    // settings section and picker composables can read account state / list folders / mint
-    // share links directly; the archive-touching operations stay here.
-    // -------------------------------------------------------------------------
-
-    val nextcloud: NextcloudService get() = nextcloudService
-
-    /** When the active wallet's archive last synced to Nextcloud automatically, null = never. */
-    val nextcloudLastAutoSyncMs: StateFlow<Long?> = nextcloudSyncService.lastAutoSyncMs
-
-    /** The Automatic Sync toggle (the pre-existing per-account auto-backup switch, upgraded).
-     *  Routed through the sync service so turning it on marks the archive dirty and prompts the
-     *  first sync, and turning it off drops any pending debounced upload. */
-    fun setNextcloudAutoSyncEnabled(enabled: Boolean) {
-        nextcloudSyncService.setAutoSyncEnabled(enabled)
-    }
-
-    private val _nextcloudConnectState = MutableStateFlow(ChatHistoryOpState())
-    val nextcloudConnectState: StateFlow<ChatHistoryOpState> = _nextcloudConnectState.asStateFlow()
-
-    fun connectNextcloud(server: String, username: String, appPassword: String) {
-        if (_nextcloudConnectState.value.status == ChatHistoryOpStatus.IN_PROGRESS) return
-        viewModelScope.launch {
-            _nextcloudConnectState.value = ChatHistoryOpState(status = ChatHistoryOpStatus.IN_PROGRESS)
-            try {
-                nextcloudService.connect(server, username, appPassword)
-                _nextcloudConnectState.value = ChatHistoryOpState(status = ChatHistoryOpStatus.SUCCESS)
-                refreshNextcloudBackupInfo()
-            } catch (e: Exception) {
-                Log.e("ChatViewModel", "Nextcloud connect failed", e)
-                _nextcloudConnectState.value = ChatHistoryOpState(status = ChatHistoryOpStatus.FAILED, message = UserFacingError.message(e, "Could not connect"))
-            }
-        }
-    }
-
-    fun disconnectNextcloud() {
-        // Its sync state goes with it: a different server is a new start (iOS `disconnect`).
-        walletManager.activeAddressFlow.value?.let { nextcloudSyncService.purgeStoredState(it) }
-        nextcloudService.disconnect()
-        _nextcloudConnectState.value = ChatHistoryOpState()
-        _nextcloudBackupState.value = ChatHistoryOpState()
-        _nextcloudBackupInfo.value = null
-    }
-
-    private val _nextcloudBackupState = MutableStateFlow(ChatHistoryOpState())
-    val nextcloudBackupState: StateFlow<ChatHistoryOpState> = _nextcloudBackupState.asStateFlow()
-
-    /** Mirrors [backupNow], with the user's own Nextcloud server as the destination. */
-    fun nextcloudBackupNow() {
-        if (_nextcloudBackupState.value.status == ChatHistoryOpStatus.IN_PROGRESS) return
-        viewModelScope.launch {
-            _nextcloudBackupState.value = ChatHistoryOpState(status = ChatHistoryOpStatus.IN_PROGRESS)
-            try {
-                // Merge-on-upload: reads the server's copy first, so a manual backup can never undo
-                // another device's newer change, and it brings those changes in here.
-                nextcloudSyncService.backUpContactsNow()
-                _nextcloudBackupState.value = ChatHistoryOpState(status = ChatHistoryOpStatus.SUCCESS, message = com.kachat.app.util.tr(R.string.rel5_backed_up_just_now))
-                refreshNextcloudBackupInfo()
-            } catch (e: Exception) {
-                Log.e("ChatViewModel", "Nextcloud backup failed", e)
-                _nextcloudBackupState.value = ChatHistoryOpState(status = ChatHistoryOpStatus.FAILED, message = UserFacingError.message(e, "Backup failed"))
-            }
-        }
-    }
-
-    private val _nextcloudBackupInfo = MutableStateFlow<NextcloudFile?>(null)
-    val nextcloudBackupInfo: StateFlow<NextcloudFile?> = _nextcloudBackupInfo.asStateFlow()
-
-    /** The backup file's server-side date + size for the settings "last backup" line — null means none found (or not connected). */
-    fun refreshNextcloudBackupInfo() {
-        viewModelScope.launch {
-            _nextcloudBackupInfo.value = if (nextcloudService.isConnected) nextcloudService.fetchBackupInfo() else null
-        }
     }
 
     // -------------------------------------------------------------------------
@@ -1075,9 +992,8 @@ class ChatViewModel @Inject constructor(
     data class VoiceRecordingState(
         val status: VoiceRecordingStatus = VoiceRecordingStatus.IDLE,
         val elapsedMs: Long = 0L,
-        /** The note's length limit: 2:50 / 1:50 on chain, 5:00 via Nextcloud - the ring fills to it. */
+        /** The note's length limit: 2:50 in 1:1, 1:50 in groups - the ring fills to it. */
         val maxMs: Long = 0L,
-        val viaNextcloud: Boolean = false,
         /** A ready note's preview: playing, where it is, and how long the note is. */
         val previewPlaying: Boolean = false,
         val previewPositionMs: Long = 0L,
@@ -1086,13 +1002,6 @@ class ChatViewModel @Inject constructor(
         val readyPartSizes: List<Int>? = null,
         /** A call or another app took the microphone: "Recording stopped" (iOS f5def5c8 L11; groups and rooms). */
         val interrupted: Boolean = false,
-        /** A "via Nextcloud" note uploading while it stays in the composer (iOS 1c54aa68 `isUploadingVoice`). */
-        val uploading: Boolean = false,
-        /** Its upload failed: the error, with Retry Upload and "Send the first 0:14 on chain" (iOS 1c54aa68,
-         *  audit 2026-12-10-5 M10). */
-        val uploadFailure: String? = null,
-        /** How much of a "via Nextcloud" note that on-chain choice sends. */
-        val onChainPartMs: Long = 0L,
     ) {
         /** Anything is staged in the voice row: recording, encoding or ready. */
         val isActive: Boolean get() = status != VoiceRecordingStatus.IDLE
@@ -1107,120 +1016,20 @@ class ChatViewModel @Inject constructor(
 
     /** The pending photo when it is an animation going on chain (a GIF, or an animated WebP, PNG
      *  or HEIF sequence, [com.kachat.app.util.GifPrep.isAnimated]): its tiers are GIFs, not JPEGs,
-     *  and it goes as `image/gif` (iOS d7c56280 `pendingPhotoIsGIF`). Via Nextcloud it uploads as
-     *  it is. Only counts while it is still the pending photo. */
+     *  and it goes as `image/gif` (iOS d7c56280 `pendingPhotoIsGIF`). Only counts while it is still
+     *  the pending photo. */
     private val _pendingGifUri = MutableStateFlow<Uri?>(null)
     val pendingPhotoIsGif: StateFlow<Boolean> = combine(_pendingPhotoUri, _pendingGifUri) { photo, gif -> photo != null && photo == gif }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private val isPendingPhotoGif: Boolean get() = _pendingPhotoUri.value.let { it != null && it == _pendingGifUri.value }
 
-    /**
-     * The photo or voice note being composed was sent "via Nextcloud" from the "+" sheet's
-     * second step (ComposerMediaRouteSheet). Everything else - the on-chain choice, a camera shot
-     * or library pick with no server connected, a shared photo - goes on chain. This replaced the
-     * "Send Media via Nextcloud" setting (iOS 8b13460): the route is chosen per send now. Cleared
-     * when the attachment is sent or discarded. StateFlows, so the live fee preview prices the
-     * ~100-byte share link while one is staged.
-     */
-    private val _nextcloudPhotoRequested = MutableStateFlow(false)
-    private val _nextcloudVoiceRequested = MutableStateFlow(false)
-    private val _groupNextcloudPhotoRequested = MutableStateFlow(false)
-    private val _groupNextcloudVoiceRequested = MutableStateFlow(false)
-
-    /** Via Nextcloud only while the server is still connected - a disconnect in between sends
-     *  on chain, as iOS's `photoViaNextcloud` / `voiceViaNextcloud` do. */
-    private val photoViaNextcloud: Boolean get() = _nextcloudPhotoRequested.value && nextcloudService.isConnected
-    private val voiceViaNextcloud: Boolean get() = _nextcloudVoiceRequested.value && nextcloudService.isConnected
-    val groupPhotoViaNextcloud: Boolean get() = _groupNextcloudPhotoRequested.value && nextcloudService.isConnected
-    val groupVoiceViaNextcloud: Boolean get() = _groupNextcloudVoiceRequested.value && nextcloudService.isConnected
-
-    /**
-     * A photo or video picked "via Nextcloud", waiting in the composer (iOS 7abc06e
-     * `NextcloudStagedMedia`). Its upload starts the moment it is staged, not when send is tapped,
-     * and the send button spins until the share link is back - then a tap sends the link. Shared
-     * by 1:1 and group chats.
-     */
-    data class NextcloudStagedMedia(val id: Long, val isVideo: Boolean, val phase: Phase) {
-        sealed interface Phase {
-            data object Uploading : Phase
-            data class Ready(val url: String) : Phase
-            /** Photos only: send then puts the photo on chain. A video that fails is dropped
-             *  from the composer instead, since no on-chain path fits one. */
-            data object Failed : Phase
-        }
-
-        val isUploading: Boolean get() = phase == Phase.Uploading
-    }
-
-    /** One composer's staged Nextcloud upload ([NextcloudStagedMedia]), with the composer's own
-     *  pending media and route state, which a failed video upload clears. */
-    private inner class NextcloudStager(
-        private val pendingUri: MutableStateFlow<Uri?>,
-        private val requested: MutableStateFlow<Boolean>,
-        /** 1:1 stores the sender's card from what it uploaded (iOS `seedNextcloudPreview`); a group's bubble looks it up. */
-        private val seedsPreview: Boolean,
-    ) {
-        val staged = MutableStateFlow<NextcloudStagedMedia?>(null)
-        private var job: kotlinx.coroutines.Job? = null
-
-        /** Starts uploading [uri] as the staged media; [onVideoFailed] shows why a video left. */
-        fun start(uri: Uri, isVideo: Boolean, onVideoFailed: (String) -> Unit) {
-            job?.cancel()
-            val media = NextcloudStagedMedia(System.nanoTime(), isVideo, NextcloudStagedMedia.Phase.Uploading)
-            staged.value = media
-            job = viewModelScope.launch {
-                try {
-                    val upload = uploadMediaToNextcloud(uri, isVideo)
-                    val url = upload.url
-                    // the sender's own bubble shows the card at once, with no round trip (iOS `seedNextcloudPreview`)
-                    if (seedsPreview) com.kachat.app.services.LinkPreviewService.seedNextcloudShare(url, if (isVideo) "video" else "image", upload.filename, upload.byteSize)
-                    if (staged.value?.id == media.id) staged.value = media.copy(phase = NextcloudStagedMedia.Phase.Ready(url))
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (staged.value?.id != media.id) return@launch
-                    Log.w("ChatViewModel", "Nextcloud ${if (isVideo) "video" else "photo"} upload failed", e)
-                    if (isVideo) {
-                        discard()
-                        onVideoFailed(e.message ?: appContext.getString(com.kachat.app.R.string.media_video_load_failed))
-                    } else {
-                        staged.value = media.copy(phase = NextcloudStagedMedia.Phase.Failed)
-                        requested.value = false
-                        com.kachat.app.ui.screens.IosToasts.error(appContext.getString(com.kachat.app.R.string.nc_photo_upload_failed_toast))
-                    }
-                }
-            }
-        }
-
-        /** Stops the upload; the composer's pending media stays. */
-        fun cancel() {
-            job?.cancel()
-            job = null
-            staged.value = null
-        }
-
-        /** Removing the pending media cancels its upload. */
-        fun discard() {
-            cancel()
-            requested.value = false
-            pendingUri.value = null
-        }
-    }
-
-    private val nextcloudStager = NextcloudStager(_pendingPhotoUri, _nextcloudPhotoRequested, seedsPreview = true)
-    /** The 1:1 composer's staged Nextcloud upload, if any. */
-    val nextcloudStaged: StateFlow<NextcloudStagedMedia?> = nextcloudStager.staged.asStateFlow()
-
     /** [contactId]: the chat it is staged in - it shows and sends only there (null: staged
      *  outside a thread, e.g. by the share sheet, for the chat it then opens). */
-    fun setPendingPhoto(uri: Uri?, viaNextcloud: Boolean = false, contactId: String? = null) {
-        nextcloudStager.cancel()
-        _nextcloudPhotoRequested.value = viaNextcloud && uri != null
+    fun setPendingPhoto(uri: Uri?, contactId: String? = null) {
         pendingPhotoContactId = if (uri == null) null else contactId
         _pendingPhotoUri.value = uri
-        if (uri != null && photoViaNextcloud) nextcloudStager.start(uri, isVideo = false) {}
         // An animation (picked with Photo, shared or pasted) goes on chain as a GIF (iOS d7c56280).
-        markIfAnimatedGif(uri, onChain = !photoViaNextcloud, _pendingPhotoUri, _pendingGifUri)
+        markIfAnimatedGif(uri, _pendingPhotoUri, _pendingGifUri)
     }
 
     /** The "+" sheet's GIF (iOS d7c56280): always on chain, as a GIF. A pick that isn't animated
@@ -1266,23 +1075,12 @@ class ChatViewModel @Inject constructor(
     }
 
     /** Marks [uri] in [gifUri] once it reads as an animation, while it is still [pending]. */
-    private fun markIfAnimatedGif(uri: Uri?, onChain: Boolean, pending: MutableStateFlow<Uri?>, gifUri: MutableStateFlow<Uri?>) {
+    private fun markIfAnimatedGif(uri: Uri?, pending: MutableStateFlow<Uri?>, gifUri: MutableStateFlow<Uri?>) {
         gifUri.value = null
-        if (uri == null || !onChain) return
+        if (uri == null) return
         viewModelScope.launch {
             if (readAnimatedGif(uri) == true && pending.value == uri) gifUri.value = uri
         }
-    }
-
-    /** A video picked "via Nextcloud" waits in the composer like a photo and starts uploading
-     *  right away (iOS 7abc06e). It used to send on its own the moment it was picked. */
-    fun setPendingNextcloudVideo(contactId: String, uri: Uri) {
-        nextcloudStager.cancel()
-        _nextcloudPhotoRequested.value = true
-        _pendingGifUri.value = null
-        pendingPhotoContactId = contactId
-        _pendingPhotoUri.value = uri
-        nextcloudStager.start(uri, isVideo = true) { reportSendFailure(contactId, it) }
     }
 
     /** Whether the staged 1:1 photo was staged in [contactId]'s chat - another chat's isn't shown there. */
@@ -1290,7 +1088,7 @@ class ChatViewModel @Inject constructor(
 
     fun cancelPendingPhoto() {
         pendingPhotoContactId = null
-        nextcloudStager.discard()
+        _pendingPhotoUri.value = null
         _pendingGifUri.value = null
         photoTierPrep.clear()
     }
@@ -1310,18 +1108,11 @@ class ChatViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private val isGroupPendingPhotoGif: Boolean get() = _groupPendingPhotoUri.value.let { it != null && it == _groupPendingGifUri.value }
 
-    private val groupNextcloudStager = NextcloudStager(_groupPendingPhotoUri, _groupNextcloudPhotoRequested, seedsPreview = false)
-    /** The group composer's staged Nextcloud upload, if any. */
-    val groupNextcloudStaged: StateFlow<NextcloudStagedMedia?> = groupNextcloudStager.staged.asStateFlow()
-
     /** [groupId]: the group thread it is staged in. */
-    fun setGroupPendingPhoto(groupId: String, uri: Uri?, viaNextcloud: Boolean = false) {
-        groupNextcloudStager.cancel()
-        _groupNextcloudPhotoRequested.value = viaNextcloud && uri != null
+    fun setGroupPendingPhoto(groupId: String, uri: Uri?) {
         groupPendingPhotoGroupId = if (uri == null) null else groupId
         _groupPendingPhotoUri.value = uri
-        if (uri != null && groupPhotoViaNextcloud) groupNextcloudStager.start(uri, isVideo = false) {}
-        markIfAnimatedGif(uri, onChain = !groupPhotoViaNextcloud, _groupPendingPhotoUri, _groupPendingGifUri)
+        markIfAnimatedGif(uri, _groupPendingPhotoUri, _groupPendingGifUri)
     }
 
     /** The group "+" sheet's GIF, as [setPendingGif]; [onError] shows why a pick was turned away. */
@@ -1342,23 +1133,12 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** The group composer's [setPendingNextcloudVideo]; [onError] shows a failed upload above the
-     *  composer, as iOS's group chat shows it. */
-    fun setGroupPendingNextcloudVideo(groupId: String, uri: Uri, onError: (String) -> Unit) {
-        groupNextcloudStager.cancel()
-        _groupNextcloudPhotoRequested.value = true
-        _groupPendingGifUri.value = null
-        groupPendingPhotoGroupId = groupId
-        _groupPendingPhotoUri.value = uri
-        groupNextcloudStager.start(uri, isVideo = true, onError)
-    }
-
     /** Whether the staged group photo was staged in [groupId]'s thread. */
     fun groupPendingPhotoBelongsTo(groupId: String): Boolean = groupPendingPhotoGroupId == null || groupPendingPhotoGroupId == groupId
 
     fun cancelGroupPendingPhoto() {
         groupPendingPhotoGroupId = null
-        groupNextcloudStager.discard()
+        _groupPendingPhotoUri.value = null
         _groupPendingGifUri.value = null
         groupPhotoTierPrep.clear()
     }
@@ -1371,17 +1151,16 @@ class ChatViewModel @Inject constructor(
      * The 1:1 composer's text bytes as the fee preview prices them: while typing, only after a
      * 0.6 s pause and not while within 24 bytes of the size already priced (iOS 0977a5b, see
      * [com.kachat.app.util.TypingFeeGate]) - so a keystroke doesn't re-price, and redraw, the
-     * fee pill. A reply, fee override, staged photo, recording, Nextcloud route or payment
-     * change re-prices at once. `replyingTo` is declared further down, so it's read lazily.
+     * fee pill. A reply, fee override, staged photo, recording or payment change re-prices at
+     * once. `replyingTo` is declared further down, so it's read lazily.
      */
     private val typedTextPreview: SharedFlow<com.kachat.app.util.TypingFeeGate.Preview> = com.kachat.app.util.TypingFeeGate.preview(
         combine(
             combine(_messageText, _feePreviewForce, flow { emitAll(replyingTo) }) { text, force, reply -> Triple(text, force, reply?.id) },
             combine(_feeRateOverride, voiceRecordingState.map { it.status }.distinctUntilChanged(), pendingPhotoUri) { override, recording, photoUri -> Triple(override, recording, photoUri) },
-            combine(_nextcloudPhotoRequested, _nextcloudVoiceRequested) { photoNextcloud, voiceNextcloud -> photoNextcloud to voiceNextcloud },
             combine(paymentAmount, _paymentNote) { amount, note -> amount to note },
-        ) { (text, force, replyId), media, nextcloud, payment ->
-            com.kachat.app.util.TypingFeeGate.Input(text, listOf(force, replyId, media, nextcloud, payment))
+        ) { (text, force, replyId), media, payment ->
+            com.kachat.app.util.TypingFeeGate.Input(text, listOf(force, replyId, media, payment))
         }
     ).shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
 
@@ -1393,22 +1172,14 @@ class ChatViewModel @Inject constructor(
 
     /**
      * The payload byte count to price the live fee preview off of: the typed text's payload
-     * while composing, or the ~100-byte share link for media going via Nextcloud. An on-chain
-     * voice note is priced part by part ([voiceNoteFeeSompi]), and an on-chain photo has no fee
-     * until the quality sheet shows each tier's (iOS 7c5c22e3).
+     * while composing. A voice note is priced part by part ([voiceNoteFeeSompi]), and a photo has
+     * no fee until the quality sheet shows each tier's (iOS 7c5c22e3).
      */
-    private val previewPayloadSize: Flow<Int> = combine(
-        combine(typedTextPreviewBytes, voiceRecordingState, pendingPhotoUri, flow { emitAll(replyingTo) }) { textBytes, recording, photoUri, reply -> PreviewInput(textBytes, recording, photoUri, reply) },
-        _nextcloudPhotoRequested,
-        _nextcloudVoiceRequested,
-    ) { (textBytes, recording, photoUri, reply), photoNextcloud, voiceNextcloud ->
-        // Via Nextcloud (chosen in the "+" sheet), the chain only carries the ~100-byte share
-        // link regardless of media size — mirrors groupPreviewPayloadSize's identical branch.
-        val connected = nextcloudService.isConnected
-        if (recording.isActive) {
-            if (recording.viaNextcloud && connected) NEXTCLOUD_LINK_PREVIEW_BYTES else 0
-        } else if (photoUri != null) {
-            if (photoNextcloud && connected) NEXTCLOUD_LINK_PREVIEW_BYTES else 0
+    private val previewPayloadSize: Flow<Int> =
+        combine(typedTextPreviewBytes, voiceRecordingState, pendingPhotoUri, flow { emitAll(replyingTo) }) { textBytes, recording, photoUri, reply -> PreviewInput(textBytes, recording, photoUri, reply) }
+    .map { (textBytes, recording, photoUri, reply) ->
+        if (recording.isActive || photoUri != null) {
+            0
         } else if (textBytes == 0) {
             0
         } else {
@@ -1435,7 +1206,7 @@ class ChatViewModel @Inject constructor(
         // At the network's rate: the pill's custom fee is for text only (iOS 83806b3d), and the
         // parts are sent without it.
         combine(state, _networkFeeRate) { recording, networkRate ->
-            if (!recording.isActive || recording.viaNextcloud) return@combine null
+            if (!recording.isActive) return@combine null
             val sizes = recording.readyPartSizes ?: com.kachat.app.util.VoiceNoteLayout.partSizes(
                 durationSeconds = recording.elapsedMs / 1000.0,
                 partSeconds = path.partSeconds,
@@ -1584,7 +1355,7 @@ class ChatViewModel @Inject constructor(
         combine(paymentAmount, _paymentNote) { amount, note -> amount to note },
         previewPayloadSize, utxosForFeeEstimate, _networkFeeRate,
         // The pill's custom fee is for text only (iOS 83806b3d `feeIsAdjustable`): a voice note or
-        // photo staged (a Nextcloud link's fee here) shows the fee it is sent with, the network's.
+        // photo staged shows the fee it is sent with, the network's.
         combine(_feeRateOverride, voiceRecordingState, pendingPhotoUri) { override, recording, photoUri ->
             override.takeIf { !recording.isActive && photoUri == null }
         }
@@ -1831,9 +1602,8 @@ class ChatViewModel @Inject constructor(
         combine(
             combine(_groupMessageText, _groupFeePreviewForce, flow { emitAll(groupReplyingTo) }) { text, force, reply -> Triple(text, force, reply?.txId) },
             combine(_feeRateOverride, groupVoiceRecordingState.map { it.status }.distinctUntilChanged(), groupPendingPhotoUri) { override, recording, photoUri -> Triple(override, recording, photoUri) },
-            combine(_groupNextcloudPhotoRequested, _groupNextcloudVoiceRequested, nextcloudService.account) { photoNextcloud, voiceNextcloud, account -> Triple(photoNextcloud, voiceNextcloud, account != null) },
-        ) { (text, force, replyId), media, nextcloud ->
-            com.kachat.app.util.TypingFeeGate.Input(text, listOf(force, replyId, media, nextcloud))
+        ) { (text, force, replyId), media ->
+            com.kachat.app.util.TypingFeeGate.Input(text, listOf(force, replyId, media))
         }
     ).shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
 
@@ -1843,22 +1613,12 @@ class ChatViewModel @Inject constructor(
     val groupIsEstimatingFee: StateFlow<Boolean> = com.kachat.app.util.TypingFeeGate.estimating(groupTypedTextPreview)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
 
-    private val groupPreviewPayloadSize: Flow<Int> = combine(
-        combine(groupTypedTextPreviewBytes, groupVoiceRecordingState, groupPendingPhotoUri) { textBytes, recording, photoUri -> Triple(textBytes, recording, photoUri) },
-        _groupNextcloudPhotoRequested,
-        _groupNextcloudVoiceRequested,
-        nextcloudService.account,
-    ) { (textBytes, recording, photoUri), photoNextcloud, voiceNextcloud, account ->
-        // Media sent "via Nextcloud" from the "+" sheet goes out as just a short share-link text
-        // message (see sendPendingGroupPhoto/sendRecordedGroupVoice), so the fee pill
-        // prices a link-sized payload instead of the embedded media envelope.
-        val connected = account != null
-        // An on-chain voice note is priced part by part ([groupVoiceNoteFeeSompi]) and an
-        // on-chain photo in the quality sheet (iOS 7c5c22e3): 0 here, no pill.
+    private val groupPreviewPayloadSize: Flow<Int> =
+        combine(groupTypedTextPreviewBytes, groupVoiceRecordingState, groupPendingPhotoUri) { textBytes, recording, photoUri ->
+        // A voice note is priced part by part ([groupVoiceNoteFeeSompi]) and a photo in the
+        // quality sheet (iOS 7c5c22e3): 0 here, no pill.
         when {
-            recording.isActive && recording.viaNextcloud && connected -> estimatedGroupWirePayloadSize(NEXTCLOUD_LINK_PREVIEW_BYTES, isMediaEnvelope = false)
             recording.isActive -> 0
-            photoUri != null && photoNextcloud && connected -> estimatedGroupWirePayloadSize(NEXTCLOUD_LINK_PREVIEW_BYTES, isMediaEnvelope = false)
             photoUri != null -> 0
             else -> estimatedGroupWirePayloadSize(textBytes, isMediaEnvelope = false)
         }
@@ -3178,8 +2938,7 @@ class ChatViewModel @Inject constructor(
     /**
      * The share-sheet compose sheet's direct send: the (possibly edited) text first, then every
      * shared image, each as its own message through the exact same 1:1 pipeline the composer uses
-     * (so Nextcloud media-send, photo quality presets, pending bubbles and delivery status all
-     * behave identically). Returns true only when every part went out — the sheet stages the text
+     * (so photo quality presets, pending bubbles and delivery status all behave identically). Returns true only when every part went out — the sheet stages the text
      * as a draft in that chat otherwise.
      */
     suspend fun sendSharedContent(contactId: String, text: String, imageUris: List<Uri>): Boolean {
@@ -3195,8 +2954,7 @@ class ChatViewModel @Inject constructor(
 
     /** One shared image as it goes when sent straight away: on chain at Low (iOS 7c5c22e3 - a
      *  share opened in the composer asks for a quality at Send instead). Shared, pasted and
-     *  dropped photos go on chain - the on-chain-or-Nextcloud choice is only asked from the "+"
-     *  sheet now that the "Send Media via Nextcloud" setting is gone (iOS 8b13460). */
+     *  dropped photos go on chain, as everything does since 5.6 (iOS fda98c49). */
     private suspend fun prepareSharedImage(uri: Uri): ByteArray? {
         return try {
             withContext(Dispatchers.Default) {
@@ -3454,7 +3212,7 @@ class ChatViewModel @Inject constructor(
     private var voiceContactId: String? = null
 
     /** The 1:1 composer's voice note (iOS 7c5c22e3 / ca013fc8): on chain up to 2:50 as parts of
-     *  at most 14.5 s ([VoiceNotePolicy.ONE_TO_ONE]), via Nextcloud up to 5:00. */
+     *  at most 14.5 s ([VoiceNotePolicy.ONE_TO_ONE]). */
     private val voiceComposer by lazy {
         VoiceNoteComposer(
             scope = viewModelScope,
@@ -3464,18 +3222,14 @@ class ChatViewModel @Inject constructor(
             path = com.kachat.app.util.VoiceNotePolicy.ONE_TO_ONE,
             state = _voiceRecordingState,
             onFailure = { message -> voiceContactId?.let { reportSendFailure(it, message) } },
-            // via Nextcloud: the full-length original, uploaded as an .m4a (iOS `exportRecordingAsM4A`)
-            nextcloudOriginal = true,
         )
     }
 
-    fun startVoiceRecording(contactId: String, viaNextcloud: Boolean = false) {
+    fun startVoiceRecording(contactId: String) {
         if (_voiceRecordingState.value.isActive) return
-        _nextcloudVoiceRequested.value = viaNextcloud
         voiceContactId = contactId
-        // On chain: up to 2:50 (iOS 7c5c22e3 VoiceNotePolicy); a "Record via Nextcloud" note only
-        // needs to fit the server, so it runs to the app-wide Nextcloud ceiling (5 minutes).
-        if (!voiceComposer.start(viaNextcloud = voiceViaNextcloud)) _nextcloudVoiceRequested.value = false
+        // On chain: up to 2:50 (iOS 7c5c22e3 VoiceNotePolicy).
+        voiceComposer.start()
     }
 
     /** The composer's stop button, and the length limit: stops and encodes the note, which is
@@ -3485,7 +3239,7 @@ class ChatViewModel @Inject constructor(
     /** Play or pause the ready note's preview. */
     fun toggleVoicePreview() = voiceComposer.togglePreview()
 
-    /** Sends the ready note: its parts on chain, or its upload's link via Nextcloud. [feeScale]: the
+    /** Sends the ready note: its parts on chain. [feeScale]: the
      *  speed picked in the fee panel (iOS 7d3fc478 `voiceFeeScale`): every part pays its own fee
      *  times it. */
     fun sendRecordedVoice(contactId: String, feeScale: Double = 1.0) {
@@ -3494,121 +3248,13 @@ class ChatViewModel @Inject constructor(
             if (_voiceRecordingState.value.isActive) cancelVoiceRecording()
             return
         }
-        val viaNextcloud = _voiceRecordingState.value.viaNextcloud
         val feeRate = com.kachat.app.util.FeeSpeed.rate(feeScale)
-        if (voiceComposer.readyNextcloudFile() != null) {
-            val owner = sendingAccount()
-            uploadReadyVoice(voiceComposer, _voiceRecordingState, seedsPreview = true) { url ->
-                _nextcloudVoiceRequested.value = false
-                // taken only now that it goes: a failed upload left it in place
-                val reply = takeReply(contactId)
-                sendMessageAwait(contactId, url, sendFailureAlert(contactId), replyTo = reply, feeRate = feeRate, owner = owner)
-            }
-            return
-        }
         val ready = voiceComposer.take() ?: return
-        _nextcloudVoiceRequested.value = false
-        sendVoiceMessage(contactId, ready, viaNextcloud, feeRate)
-    }
-
-    /** After a failed Nextcloud upload: "Send the first 0:14 on chain" - the note's first part, at Normal (its speed was
-     *  checked against the link's fee, audit 2026-12-08-2 L1) (iOS 1c54aa68, audit 2026-12-10-5 M10). */
-    fun sendVoiceFirstPartOnChain(contactId: String) {
-        if (voiceContactId != contactId) return
-        val owner = sendingAccount()
-        takeVoiceOnChainPart(voiceComposer, _voiceRecordingState, com.kachat.app.util.VoiceNotePolicy.ONE_TO_ONE) { bytes ->
-            _nextcloudVoiceRequested.value = false
-            val reply = takeReply(contactId)
-            val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            val json = VoiceMessage.encode(fileName = "voice.webm", sizeBytes = bytes.size.toLong(), base64Audio = base64)
-            val quoted = reply?.takeIf { MessageReply.carriesMedia(bytes.size, forGroup = false) }
-            sendMessageAwait(contactId, json, sendFailureAlert(contactId), replyTo = quoted, owner = owner)
-        }
-    }
-
-    /**
-     * A ready "via Nextcloud" note (1:1 or group): its full-length original, as an .m4a, uploads while the note
-     * stays in the composer, and it's taken, and [sendLink] sends the share link, only once the upload worked. A failed
-     * upload keeps the note with the error, Retry Upload and "Send the first 0:14 on chain"; it never goes on chain
-     * by itself (iOS 1c54aa68, audit 2026-12-10-5 M10: it went on chain cut short, without asking).
-     */
-    private fun uploadReadyVoice(
-        composer: VoiceNoteComposer,
-        state: StateFlow<VoiceRecordingState>,
-        /** 1:1 stores the sender's card from the upload (iOS `seedNextcloudPreview`); a group's bubble looks it up. */
-        seedsPreview: Boolean,
-        sendLink: suspend (url: String) -> Unit,
-    ) {
-        val file = composer.readyNextcloudFile() ?: return
-        if (state.value.uploading) return
-        composer.setUpload(uploading = true)
-        viewModelScope.launch {
-            val url = try {
-                // an AAC .m4a of the full-length original, "voice_<yyyyMMdd-HHmmss>.m4a", "audio/mp4" (iOS
-                // `exportRecordingAsM4A`): what iPhone uploads, and what its players can play
-                val m4a = java.io.File(appContext.cacheDir, "kachat-voice-${java.util.UUID.randomUUID()}.m4a")
-                val bytes = try {
-                    withContext(Dispatchers.Default) {
-                        com.kachat.app.services.VoiceNoteM4a.export(file, m4a, appContext.cacheDir)
-                        m4a.readBytes()
-                    }
-                } finally {
-                    m4a.delete()
-                }
-                val filename = com.kachat.app.util.NextcloudMediaNames.voiceFilename(System.currentTimeMillis())
-                nextcloudService.uploadMediaAndShare(bytes, filename, com.kachat.app.util.NextcloudMediaNames.VOICE.contentType).also { shared ->
-                    if (seedsPreview) com.kachat.app.services.LinkPreviewService.seedNextcloudShare(shared, "audio", filename, bytes.size.toLong())
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("ChatViewModel", "Nextcloud voice upload failed", e)
-                // still the note in the composer: kept, with the choices
-                if (composer.readyNextcloudFile() == file) {
-                    composer.setUpload(uploading = false, failure = UserFacingError.message(e, appContext.getString(com.kachat.app.R.string.a1c54_chats_nextcloud_upload_failed)))
-                }
-                return@launch
-            }
-            // the note is gone (thrown away): nothing to send it for
-            if (composer.readyNextcloudFile() != file) return@launch
-            composer.take()
-            try {
-                sendLink(url)
-            } finally {
-                file.delete()
-            }
-        }
-    }
-
-    /** Takes the ready "via Nextcloud" note and hands [send] its first part, encoded for the chain ([path]). */
-    private fun takeVoiceOnChainPart(
-        composer: VoiceNoteComposer,
-        state: StateFlow<VoiceRecordingState>,
-        path: com.kachat.app.util.VoiceNotePolicy.Path,
-        send: suspend (ByteArray) -> Unit,
-    ) {
-        if (composer.readyNextcloudFile() == null || state.value.uploading) return
-        val taken = composer.take() as? VoiceNoteComposer.Ready.Nextcloud ?: return
-        viewModelScope.launch {
-            try {
-                val part = withContext(Dispatchers.Default) {
-                    com.kachat.app.services.VoiceNoteCodec.firstOnChainPart(taken.file, path)
-                }
-                send(part)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("ChatViewModel", "Couldn't send the voice note's first part on chain", e)
-                com.kachat.app.ui.screens.IosToasts.error(appContext.getString(com.kachat.app.R.string.c54_failed_prepare_audio, UserFacingError.message(e, appContext.getString(com.kachat.app.R.string.recording_failed_please_try_again))))
-            } finally {
-                taken.file.delete()
-            }
-        }
+        sendVoiceMessage(contactId, ready, feeRate)
     }
 
     /** The trash: throws the note away at any stage. */
     fun cancelVoiceRecording() {
-        _nextcloudVoiceRequested.value = false
         voiceComposer.cancel()
     }
 
@@ -3626,7 +3272,7 @@ class ChatViewModel @Inject constructor(
     // -------------------------------------------------------------------------
 
     /** The group composer's voice note, recorded like 1:1's (iOS ca013fc8): on chain up to 1:50
-     *  as parts of at most 9.8 s ([VoiceNotePolicy.GROUP]), via Nextcloud up to 5:00. */
+     *  as parts of at most 9.8 s ([VoiceNotePolicy.GROUP]). */
     private val groupVoiceComposer by lazy {
         VoiceNoteComposer(
             scope = viewModelScope,
@@ -3638,15 +3284,12 @@ class ChatViewModel @Inject constructor(
             onFailure = { message -> com.kachat.app.ui.screens.IosToasts.error(message) },
             // "Recording stopped" while a call has the microphone (iOS f5def5c8 L11)
             showsInterruption = true,
-            // via Nextcloud: the full-length original, uploaded as an .m4a (iOS `exportRecordingAsM4A`)
-            nextcloudOriginal = true,
         )
     }
 
-    fun startGroupVoiceRecording(groupId: String, viaNextcloud: Boolean = false) {
+    fun startGroupVoiceRecording(groupId: String) {
         if (_groupVoiceRecordingState.value.isActive) return
-        _groupNextcloudVoiceRequested.value = viaNextcloud
-        if (!groupVoiceComposer.start(viaNextcloud = groupVoiceViaNextcloud)) _groupNextcloudVoiceRequested.value = false
+        groupVoiceComposer.start()
     }
 
     /** The group composer's stop button, and the length limit: stops and encodes the note. */
@@ -3656,28 +3299,9 @@ class ChatViewModel @Inject constructor(
 
     /** Group twin of the 1:1 [sendRecordedVoice] (iOS ca013fc8 `takeRecording`): on chain, the
      *  ready note's parts - one untagged message when it is one part, else every part tagged
-     *  `voicePart`, in the binary media frame inside gcomm (iOS 7c5c22e3). A note
-     *  recorded "via Nextcloud" uploads from the composer and the message is its link ([uploadReadyVoice]). */
+     *  `voicePart`, in the binary media frame inside gcomm (iOS 7c5c22e3). */
     fun sendRecordedGroupVoice(groupId: String, feeScale: Double = 1.0) {
-        if (groupVoiceComposer.readyNextcloudFile() != null) {
-            val owner = sendingAccount()
-            val feeRate = com.kachat.app.util.FeeSpeed.rate(feeScale)
-            uploadReadyVoice(groupVoiceComposer, _groupVoiceRecordingState, seedsPreview = false) { url ->
-                _groupNextcloudVoiceRequested.value = false
-                // taken only now that it goes: a failed upload left it in place
-                val reply = takeGroupReply(groupId)
-                try {
-                    groupRepository.sendGroupMessage(groupPayload(url, reply), groupId, feeRateOverride = feeRate, owner = owner)
-                } catch (e: Exception) {
-                    Log.e("ChatViewModel", "Error sending group voice link", e)
-                    // iOS `uploadNextcloudRecording`: "Failed to send voice message: %@"
-                    com.kachat.app.ui.screens.IosToasts.error(appContext.getString(com.kachat.app.R.string.pc_rooms54_failed_to_send_voice, UserFacingError.message(e, "Failed to send")))
-                }
-            }
-            return
-        }
         val ready = groupVoiceComposer.take() ?: return
-        _groupNextcloudVoiceRequested.value = false
         val owner = sendingAccount()
         val reply = takeGroupReply(groupId)
         // the speed picked in the fee panel (iOS 7d3fc478 `voiceFeeScale`)
@@ -3696,26 +3320,11 @@ class ChatViewModel @Inject constructor(
                     com.kachat.app.ui.screens.IosToasts.error(UserFacingError.message(e, "Failed to send"))
                 }
             }
-            return
-        }
-        // a "via Nextcloud" note uploads from the composer ([uploadReadyVoice]) and never comes here
-        (ready as? VoiceNoteComposer.Ready.Nextcloud)?.file?.delete()
-    }
-
-    /** After a failed Nextcloud upload: "Send the first 0:09 on chain" - the group note's first part, at Normal
-     *  (iOS 1c54aa68, audit 2026-12-10-5 M10). */
-    fun sendGroupVoiceFirstPartOnChain(groupId: String) {
-        val owner = sendingAccount()
-        takeVoiceOnChainPart(groupVoiceComposer, _groupVoiceRecordingState, com.kachat.app.util.VoiceNotePolicy.GROUP) { bytes ->
-            _groupNextcloudVoiceRequested.value = false
-            val reply = takeGroupReply(groupId)
-            groupRepository.sendGroupAudio(bytes, groupId, fileName = "voice.webm", owner = owner) { groupMediaPayload(it, reply, bytes) }
         }
     }
 
     /** The trash: throws the group note away at any stage. */
     fun cancelGroupVoiceRecording() {
-        _groupNextcloudVoiceRequested.value = false
         groupVoiceComposer.cancel()
     }
 
@@ -3731,13 +3340,6 @@ class ChatViewModel @Inject constructor(
     val photoTierFailed: StateFlow<Uri?> get() = photoTierPrep.failedPhoto
     val groupPhotoTierFailed: StateFlow<Uri?> get() = groupPhotoTierPrep.failedPhoto
 
-    /** The 1:1 pending photo goes on chain - no Nextcloud upload for it, or the upload failed -
-     *  so Send asks for a quality first (iOS 7c5c22e3 `pendingPhotoGoesOnChain`). */
-    val pendingPhotoGoesOnChain: Boolean
-        get() = nextcloudStager.staged.value.let { it == null || it.phase is NextcloudStagedMedia.Phase.Failed }
-    val groupPendingPhotoGoesOnChain: Boolean
-        get() = groupNextcloudStager.staged.value.let { it == null || it.phase is NextcloudStagedMedia.Phase.Failed }
-
     /** Starts compressing the 1:1 pending photo for every tier as the quality sheet opens. */
     fun preparePhotoTiers() {
         _pendingPhotoUri.value?.let { photoTierPrep.prepare(it, gif = isPendingPhotoGif) }
@@ -3748,28 +3350,20 @@ class ChatViewModel @Inject constructor(
     }
 
     /** Mirrors [sendPendingPhoto] for the group's own staged photo, at the group tier budgets
-     *  (iOS 7c5c22e3: the `gcomm` payload carries the photo's frame as hex).
-     *
-     *  Same Nextcloud route as 1:1's [sendPendingPhoto]: a photo or video staged "via Nextcloud"
-     *  has been uploading since it was staged, and the group message is its share link once that
-     *  is back; a photo whose upload failed goes on chain at [tier]. */
+     *  (iOS 7c5c22e3: the `gcomm` payload carries the photo's frame as hex), at [tier]. */
     fun sendPendingGroupPhoto(
         groupId: String,
         tier: com.kachat.app.util.PhotoTier = com.kachat.app.util.PhotoTier.LOW,
         onError: (String) -> Unit = { com.kachat.app.ui.screens.IosToasts.error(it) },
-        /** On chain, the speed its fee pill shows (iOS 7d3fc478 `photoFeeScale`); a Nextcloud link goes at Normal. */
+        /** The speed its fee pill shows (iOS 7d3fc478 `photoFeeScale`). */
         feeScale: Double = 1.0,
     ) {
         val uri = _groupPendingPhotoUri.value?.takeIf { groupPendingPhotoBelongsTo(groupId) } ?: return
         val photoFeeRate = com.kachat.app.util.FeeSpeed.rate(feeScale)
-        val staged = groupNextcloudStager.staged.value
-        // The send button spins until the share link is back.
-        if (staged?.isUploading == true) return
-        val shareUrl = (staged?.phase as? NextcloudStagedMedia.Phase.Ready)?.url
         val owner = sendingAccount()
         // An animated GIF on chain (iOS d7c56280): fitted to the tier first, and kept in the
         // composer when no size of it fits ("This GIF is too long for that quality...").
-        if (shareUrl == null && isGroupPendingPhotoGif) {
+        if (isGroupPendingPhotoGif) {
             viewModelScope.launch {
                 val bytes = try {
                     groupPhotoTierPrep.dataFor(uri, tier, gif = true)
@@ -3782,10 +3376,8 @@ class ChatViewModel @Inject constructor(
                     return@launch
                 }
                 if (_groupPendingPhotoUri.value != uri) return@launch
-                groupNextcloudStager.cancel()
                 _groupPendingPhotoUri.value = null
                 _groupPendingGifUri.value = null
-                _groupNextcloudPhotoRequested.value = false
                 groupPhotoTierPrep.clear()
                 val reply = takeGroupReply(groupId)
                 try {
@@ -3800,19 +3392,9 @@ class ChatViewModel @Inject constructor(
             }
             return
         }
-        groupNextcloudStager.cancel()
         _groupPendingPhotoUri.value = null
-        _groupNextcloudPhotoRequested.value = false
         val reply = takeGroupReply(groupId)
         viewModelScope.launch {
-            if (shareUrl != null) {
-                try {
-                    groupRepository.sendGroupMessage(groupPayload(shareUrl, reply), groupId, owner = owner)
-                } catch (e: Exception) {
-                    Log.e("ChatViewModel", "Error sending a Nextcloud link to a group", e)
-                }
-                return@launch
-            }
             try {
                 // The chosen tier's photo; bigger than one transaction, it goes as a multi-part
                 // photo (GroupRepository.sendGroupImage).
@@ -3828,28 +3410,21 @@ class ChatViewModel @Inject constructor(
 
     /** Compresses and sends the currently staged [pendingPhotoUri] — clears the staged photo either way, matching the picker-cancel UX (a failed compression just drops back to the empty input bar, same as [sendVoiceMessage] logging and moving on rather than surfacing a dedicated error).
      *
-     *  A photo or video staged "via Nextcloud" from the "+" sheet has been uploading at full
-     *  quality since it was staged ([nextcloudStaged], iOS 7abc06e); once the share link is back
-     *  the chat message is just that link - the recipient's link preview renders it as a photo or
-     *  video bubble. A photo whose upload failed goes on chain at [tier] (iOS 7c5c22e3: the quality
-     *  sheet asks first), as several tagged parts when it is bigger than one transaction. */
+     *  On chain at [tier] (iOS 7c5c22e3: the quality sheet asks first), as several tagged parts
+     *  when it is bigger than one transaction. */
     fun sendPendingPhoto(
         contactId: String,
         tier: com.kachat.app.util.PhotoTier = com.kachat.app.util.PhotoTier.LOW,
-        /** On chain, the speed its fee pill shows (iOS 7d3fc478 `photoFeeScale`); a Nextcloud link goes at Normal. */
+        /** The speed its fee pill shows (iOS 7d3fc478 `photoFeeScale`). */
         feeScale: Double = 1.0,
     ) {
         // Only a photo staged in this chat: another chat's is never sent here.
         val uri = _pendingPhotoUri.value?.takeIf { ownsPendingPhoto(contactId) } ?: return
         val photoFeeRate = com.kachat.app.util.FeeSpeed.rate(feeScale)
-        val staged = nextcloudStager.staged.value
-        // The send button spins until the share link is back.
-        if (staged?.isUploading == true) return
-        val shareUrl = (staged?.phase as? NextcloudStagedMedia.Phase.Ready)?.url
         val owner = sendingAccount()
         // An animated GIF on chain (iOS d7c56280): fitted to the tier first, and kept in the
         // composer when no size of it fits ("This GIF is too long for that quality...").
-        if (shareUrl == null && isPendingPhotoGif) {
+        if (isPendingPhotoGif) {
             viewModelScope.launch {
                 val bytes = try {
                     photoTierPrep.dataFor(uri, tier, gif = true)
@@ -3862,24 +3437,16 @@ class ChatViewModel @Inject constructor(
                     return@launch
                 }
                 if (_pendingPhotoUri.value != uri) return@launch
-                nextcloudStager.cancel()
                 _pendingPhotoUri.value = null
                 _pendingGifUri.value = null
-                _nextcloudPhotoRequested.value = false
                 photoTierPrep.clear()
                 sendImageAwait(contactId, bytes, sendFailureAlert(contactId), gif = true, replyTo = takeReply(contactId), owner = owner, feeRate = photoFeeRate)
             }
             return
         }
-        nextcloudStager.cancel()
         _pendingPhotoUri.value = null
-        _nextcloudPhotoRequested.value = false
         val reply = takeReply(contactId)
         viewModelScope.launch {
-            if (shareUrl != null) {
-                sendMessageAwait(contactId, shareUrl, sendFailureAlert(contactId), replyTo = reply, owner = owner)
-                return@launch
-            }
             try {
                 // On chain, the chosen tier's photo: compressed already for the sheet, else now.
                 val bytes = photoTierPrep.dataFor(uri, tier)
@@ -3892,47 +3459,9 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Uploads a picked photo or video to the Nextcloud media folder and returns its share link,
-     * which the recipient's link preview renders as a photo or video (iOS a890102). A photo goes
-     * up as the ORIGINAL picked image, at full quality; a video is copied without its metadata
-     * ([com.kachat.app.util.MediaLocationStrip.videoWithoutLocation]) to a temp file streamed into
-     * the PUT - a phone video can be far larger than is sensible to hold in memory.
-     */
-    private suspend fun uploadMediaToNextcloud(uri: Uri, isVideo: Boolean): NextcloudService.MediaUpload = withContext(Dispatchers.IO) {
-        val resolver = appContext.contentResolver
-        if (!isVideo) {
-            val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw java.io.IOException("Could not read the selected photo.")
-            // named and typed by what its bytes are, "photo_<yyyyMMdd-HHmmss>.<ext>" (iOS `nextcloudPhotoUpload`, `sniffImageFormat`)
-            val kind = com.kachat.app.util.NextcloudMediaNames.sniffImage(bytes)
-            val filename = com.kachat.app.util.NextcloudMediaNames.photoFilename(kind, System.currentTimeMillis())
-            return@withContext nextcloudService.uploadMediaAndShareDetailed(bytes, filename, kind.contentType)
-        }
-        // its location and other metadata out first: the share link is public (iOS 1c54aa68, audit 2026-12-10-4 M5);
-        // the name and type of the file as cleaned, not as picked (audit 2026-12-10-5 L1). One that can't be cleaned isn't uploaded.
-        val clean = com.kachat.app.util.MediaLocationStrip.videoWithoutLocation(appContext, uri, resolver.getType(uri))
-            ?: throw java.io.IOException(appContext.getString(com.kachat.app.R.string.media_video_load_failed))
-        try {
-            val body = object : okhttp3.RequestBody() {
-                override fun contentType() = clean.contentType.toMediaTypeOrNull()
-                override fun contentLength(): Long = clean.file.length()
-                override fun writeTo(sink: okio.BufferedSink) {
-                    clean.file.inputStream().use { stream -> sink.writeAll(stream.source()) }
-                }
-            }
-            // "video_<yyyyMMdd-HHmmss>.<ext>" (iOS `stageNextcloudVideo`)
-            val filename = com.kachat.app.util.NextcloudMediaNames.videoFilename(clean.ext, System.currentTimeMillis())
-            NextcloudService.MediaUpload(nextcloudService.uploadMediaAndShare(body, filename), filename, clean.file.length())
-        } finally {
-            clean.file.delete()
-        }
-    }
-
     /** A ready 1:1 voice note. On chain: one ordinary message when it is one part, else every
-     *  part tagged `voicePart` ([sendMediaPartsAwait], iOS 7c5c22e3 `sendVoiceNoteParts`).
-     *  A note recorded "via Nextcloud" goes through [uploadReadyVoice] instead. */
-    private fun sendVoiceMessage(contactId: String, ready: VoiceNoteComposer.Ready, viaNextcloud: Boolean, feeRate: Long? = null) {
+     *  part tagged `voicePart` ([sendMediaPartsAwait], iOS 7c5c22e3 `sendVoiceNoteParts`). */
+    private fun sendVoiceMessage(contactId: String, ready: VoiceNoteComposer.Ready, feeRate: Long? = null) {
         val owner = sendingAccount()
         val reply = takeReply(contactId)
         if (ready is VoiceNoteComposer.Ready.OnChain) {
@@ -3947,10 +3476,7 @@ class ChatViewModel @Inject constructor(
                     sendMessageAwait(contactId, json, sendFailureAlert(contactId), replyTo = quoted, feeRate = feeRate, owner = owner)
                 }
             }
-            return
         }
-        // a "via Nextcloud" note uploads from the composer ([uploadReadyVoice]) and never comes here
-        (ready as? VoiceNoteComposer.Ready.Nextcloud)?.file?.delete()
     }
 
     /** A JPEG on chain (iOS 7c5c22e3 `sendImage`): one ordinary photo message when it fits one
@@ -4650,8 +4176,8 @@ class ChatViewModel @Inject constructor(
             walletManager.activeAddressFlow.collect { address ->
                 if (address != null) runCatching { chatRepository.ensureSelfConversation(address) }
                 // .kas names stop being people's names (iOS 509c0fe) - on every load, not once
-                // (iOS ce0b636): one can come back later (a Nextcloud backup another platform or
-                // an older build wrote) and it must not stay (iOS ContactsManager.clearKasDomainAliases).
+                // (iOS ce0b636): one can come back later (a backup another platform or an older
+                // build wrote) and it must not stay (iOS ContactsManager.clearKasDomainAliases).
                 if (address != null) {
                     runCatching { chatRepository.clearKasDomainNames(address) }
                 }
@@ -4824,11 +4350,6 @@ class ChatViewModel @Inject constructor(
         /** What a long voice note's or multi-part photo's balance check leaves over, so the last
          *  part still has a change output (iOS `KasiaTransactionBuilder.dustThreshold`, 0.2 KAS). */
         private const val MEDIA_PARTS_DUST_SOMPI = 20_000_000L
-
-        /** Rough byte length of a Nextcloud public share link ("https://<host>/s/<token>") for the
-         *  live fee preview while media is staged in Nextcloud mode — the real send measures the
-         *  actual link exactly, same preview-only contract as [estimatedGroupWirePayloadSize]. */
-        private const val NEXTCLOUD_LINK_PREVIEW_BYTES = 100
 
         /**
          * A handshake we sent that they have not answered - no handshake back, no genuine message

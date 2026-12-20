@@ -97,14 +97,9 @@ class KaChatApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var globalNotificationCenter: dagger.Lazy<com.kachat.app.services.GlobalNotificationCenterStore>
 
-    // Continuous automatic Nextcloud sync: its init block observes the connected account +
-    // Automatic Sync toggle (schedules or cancels the 6h WorkManager fallback) and the active
-    // wallet (silent one-time auto-restore of the shared backup file). Built on the app's first
-    // foreground, off the main thread (the onStart catch-up below), not in onCreate: a process
-    // woken for a push or a job has no use for it, and it opens an encrypted store (audit
-    // 2026-11-25 S13). The fallback worker builds it itself when it runs.
+    // The settings store, where the retired Nextcloud sync kept its stamps (NextcloudRetirement).
     @Inject
-    lateinit var nextcloudSyncService: dagger.Lazy<com.kachat.app.services.NextcloudSyncService>
+    lateinit var settingsDataStore: dagger.Lazy<androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>>
 
     // For mirroring the persisted "Verbose API Logging" toggle into ApiLogging.verbose (a plain
     // volatile flag the OkHttp logging interceptor reads per request) — see onCreate below.
@@ -232,7 +227,7 @@ class KaChatApplication : Application(), Configuration.Provider {
 
     /**
      * WorkManager initializes itself the first time anything asks for it - and a singleton built
-     * early (NextcloudSyncService's init cancels or schedules its work on a background thread)
+     * early (one that cancels or schedules its work on a background thread)
      * could ask before the [hiltWorkerFactory] field below had been injected,
      * which crashed with an uninitialized lateinit. The Hilt component already exists by then, so
      * the factory is read straight from it in that window.
@@ -278,7 +273,9 @@ class KaChatApplication : Application(), Configuration.Provider {
         startupStep("node pool") { nodePoolManager.get() }
         startupStep("groups") { groupRepository.get() }
         startupStep("address activity") { addressActivityNotifier.get() }
-        // (Nextcloud sync: on the first foreground, see its field.)
+        // K has no Nextcloud of its own since 5.6: a login left from before is revoked on its server, then forgotten
+        // (iOS fda98c49 `NextcloudRetirement.run()`).
+        startupStep("Nextcloud retirement") { com.kachat.app.services.NextcloudRetirement.run(this, settingsDataStore.get()) }
         startupStep("settings") { appSettingsRepository.get() }
         startupStep("notifications") { notificationHelper.get() }
         // The Address Book's companion is what every display name reads, and its own init
@@ -460,14 +457,6 @@ class KaChatApplication : Application(), Configuration.Provider {
                     if (walletManager.get().loggedOutFlow.value) return@launch
                     waitingPeriodManager.get().remindAll(again = true)
                 }
-                // Backgrounding is the natural "done chatting" moment — run the Nextcloud
-                // automatic sync then: a catch-up when the last upload is an hour old or the
-                // persisted dirty flag says a sync is owed (NEXTCLOUD_SYNC.md §6). autoBackupIfDue
-                // no-ops unless the Automatic Sync toggle is on and an account is connected; it
-                // swallows its own failures (the next trigger or the fallback worker retries).
-                owner.lifecycleScope.launch(Dispatchers.IO + logOnly) {
-                    nextcloudSyncService.get().autoBackupIfDue()
-                }
             }
 
             override fun onStart(owner: LifecycleOwner) {
@@ -552,14 +541,6 @@ class KaChatApplication : Application(), Configuration.Provider {
                     } catch (e: Exception) {
                         android.util.Log.w("KaChatApplication", "Foreground group catch-up sync failed", e)
                     }
-                }
-                // Nextcloud sync catch-up on launch/foreground: covers users who never
-                // background the app cleanly (force-kill, crash, days of disuse). The day-long
-                // threshold keeps this from ever competing with the hourly on-background cadence.
-                owner.lifecycleScope.launch(Dispatchers.IO + logOnly) {
-                    nextcloudSyncService.get().autoBackupIfDue(
-                        minIntervalMs = com.kachat.app.services.NextcloudSyncService.AUTO_BACKUP_CATCH_UP_INTERVAL_MS
-                    )
                 }
             }
         }

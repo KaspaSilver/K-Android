@@ -47,8 +47,6 @@
     <string name="open_source_licenses">Open Source Licenses</string>
     <string name="screen_lock_required">Screen Lock Required</string>
     <string name="screen_lock_required_message">Set a screen lock on this phone (Settings &gt; Security) to delete an account or view secret keys in K.</string>
-    <string name="show_password">Show password</string>
-    <string name="hide_password">Hide password</string>
     <string name="utxo_selection">UTXO Selection</string>
     <string name="utxo_selection_caption">Choose which coins this send spends.</string>
     <string name="compound_utxos">Compound UTXOs</string>
@@ -113,7 +111,6 @@
     <string name="message">Message</string>
     <string name="name">Name</string>
     <string name="network_fee">Network Fee</string>
-    <string name="nextcloud">Nextcloud</string>
     <string name="next">Next</string>
     <string name="no_conversations_yet">No Conversations Yet</string>
     <string name="set_as_primary">Set as Primary</string>
@@ -234,7 +231,6 @@
     <string name="sound_vibration">Sound &amp; Vibration</string>
     <string name="storage">Storage</string>
     <string name="on_this_device">On This Device</string>
-    <string name="cloud_storage">Cloud Storage</string>
     <string name="support_email">Support Email</string>
     <string name="telegram">Telegram</string>
     <string name="total">Total</string>
@@ -322,13 +318,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">Network fee</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">Import from Nextcloud</string>
-    <string name="pnc_export">Export to Nextcloud</string>
-    <string name="pnc_saved_to">Saved to %1$s in Nextcloud.</string>
-    <string name="pnc_export_failed">Export to Nextcloud failed: %1$s</string>
-    <string name="pnc_import_failed">Import from Nextcloud failed: %1$s</string>
-    <string name="pnc_all_files">All Files</string>
-    <string name="pnc_folder_empty">This folder is empty.</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">Today</string>
     <string name="chat_day_yesterday">Yesterday</string>
@@ -358,7 +347,6 @@
     <string name="testnet">Testnet</string>
     <string name="testnet_restart_to_testnet">Close K completely and open it again to finish switching to Testnet.</string>
     <string name="testnet_restart_to_mainnet">Close K completely and open it again to finish switching back to Mainnet.</string>
-    <string name="nextcloud_off_on_testnet">Nextcloud is off while Testnet is on.</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">Transferred</string>
     <string name="kn_ev_delisted">Delisted</string>
@@ -432,20 +420,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">Voice Message</string>
     <string name="composer_file">File</string>
-    <string name="media_take_on_chain_photo">Take On-Chain Photo</string>
-    <string name="media_send_photo_on_chain">Send Photo On-Chain</string>
-    <string name="media_record_on_chain">Record On-Chain</string>
-    <string name="media_take_on_chain_photo_subtitle">Take a photo and send it on chain, compressed to fit.</string>
-    <string name="media_send_photo_on_chain_subtitle">Pick an image and send it on chain, compressed to fit.</string>
-    <string name="media_take_photo_via_nextcloud">Take Photo via Nextcloud</string>
-    <string name="media_record_via_nextcloud">Record via Nextcloud</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">Full quality. Uploads to your Nextcloud; the chat carries the link.</string>
-    <string name="media_record_via_nextcloud_subtitle">Up to 5 minutes. Uploads to your Nextcloud; the chat carries the link.</string>
     <string name="composer_pay_subtitle">Send Kaspa to this contact.</string>
     <string name="composer_camera_subtitle">Take a photo and send it.</string>
     <string name="composer_photo_subtitle">Pick an image from your library and send it.</string>
     <string name="composer_voice_subtitle">Record a voice message and send it.</string>
-    <string name="composer_file_subtitle">Send any file from your Nextcloud. It shows as a preview.</string>
     <string name="group_composer_camera_subtitle">Take a photo and send it to the group.</string>
     <string name="group_composer_photo_subtitle">Pick an image from your library and send it to the group.</string>
     <string name="group_composer_voice_subtitle">Record a voice message and send it to the group.</string>
@@ -456,9 +434,6 @@
     <string name="payment_switch_currency">Switch between Kaspa and your currency</string>
     <string name="payment_dust_warning">Sending less than 0.1 KAS may fail due to the network dust protection limit.</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">Send Photo or Video via Nextcloud</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">Full quality, or a video. Uploads to your Nextcloud; the chat carries the link.</string>
-    <string name="media_video_load_failed">Couldn\'t load that video. Please try another.</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">Received</string>
     <string name="copy_transaction_id">Copy Transaction ID</string>
@@ -681,7 +656,6 @@
     <string name="ab_export_file">Export File</string>
     <string name="ab_import_file_sub">Add contacts from a contacts export.</string>
     <string name="ab_export_file_sub">Save your contacts, with their photos, to a file.</string>
-    <string name="ab_nc_import_sub">Pick a contacts export from your Nextcloud.</string>
     <string name="ab_couldnt_read_file">Couldn\'t read that file.</string>
     <string name="ab_nothing_to_export">Nothing to export yet. Add a contact first.</string>
     <string name="ab_export_failed">Export failed. Couldn\'t write the file.</string>
@@ -835,27 +809,10 @@
     <string name="unlock_change_account_login_lock">Unlock to change the account login biometric lock</string>
     <string name="unlock_change_private_key_lock">Unlock to change the private key biometric lock</string>
     <!-- Settings > Storage > Nextcloud, as iOS's NextcloudSettingsView (English only there too) -->
-    <string name="nc_server">Server</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">Username</string>
-    <string name="nc_app_password">App password</string>
     <string name="nc_use_https">Use https. Unencrypted connections are not supported.</string>
     <string name="nc_connect">Connect</string>
-    <string name="nc_connected_account">Connected Account</string>
-    <string name="nc_start_folder">Start Folder</string>
-    <string name="nc_automatic_sync">Automatic Sync</string>
-    <string name="nc_last_synced">Last synced</string>
-    <string name="nc_backup_folder">Backup Folder</string>
-    <string name="nc_default_folder">%1$s (default)</string>
-    <string name="nc_back_up_now">Back Up Contacts Now</string>
-    <string name="nc_last_backup">Last backup</string>
-    <string name="nc_no_backup_yet">No backup on this server yet.</string>
-    <string name="nc_backup_uploaded">Contacts backed up.</string>
-    <string name="nc_contact_backup">Contact Backup</string>
     <string name="nc_contact_backup_footer">Only your contacts are backed up here, encrypted. Your messages and group chats come back with your seed phrase.</string>
-    <string name="nc_disconnect">Disconnect</string>
-    <string name="nc_disconnect_title">Disconnect Nextcloud</string>
-    <string name="nc_disconnect_message">The app password is removed from this device\'s encrypted storage. You can reconnect any time.</string>
     <!-- Group Info (iOS GroupChatInfoView; these iOS strings have no translations) -->
     <string name="group_info_member_count">%1$d members</string>
     <string name="group_info_members_count">Members (%1$d)</string>
@@ -878,9 +835,6 @@
     <string name="select_group">Select group</string>
     <string name="groups_pin_top_hint">Moves it into the row above your chats.</string>
     <string name="pinned_to_top_row">Pinned to the top row</string>
-    <string name="nc_uploading">Uploading to Nextcloud…</string>
-    <string name="nc_upload_failed_sends_on_chain">Upload failed. Sends on chain.</string>
-    <string name="nc_photo_upload_failed_toast">Nextcloud upload failed. Send puts the photo on chain instead.</string>
     <string name="video">Video</string>
     <string name="swipe_up_to_send">Swipe up to Send</string>
     <string name="swipe_up_to_consolidate">Swipe up to Consolidate</string>
@@ -1220,8 +1174,6 @@
     <string name="search_emoji">Search emoji</string>
     <string name="no_emoji_found">No emoji found</string>
     <string name="the_active_account_changed_switch_back_to">The active account changed. Switch back to that account and try again.</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud rejected the username or app password.</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud sent an empty file.</string>
     <string name="selected_utxos_are_no_longer_available_please">Selected UTXOs are no longer available - please reselect</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">These are mining (coinbase) rewards that haven\'t matured yet. Each becomes spendable a short time (about 1–2 minutes) after it\'s mined — try again shortly.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">These are mining (coinbase) rewards that haven\'t matured yet. Each becomes spendable a short time (about 1–2 minutes) after it\'s mined - try again shortly.</string>
@@ -1327,7 +1279,6 @@
     <string name="microphone_access_required">Microphone Access Required</string>
     <string name="allow_camera_access_in_settings_to_take_photos">Allow camera access in Settings to take photos in chats.</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">Allow microphone access in Settings to record voice messages.</string>
-    <string name="media_record_on_chain_up_to">Up to %1$s, sent on chain.</string>
     <string name="photo_quality">Photo Quality</string>
     <string name="photo_quality_high">High</string>
     <string name="photo_quality_medium">Medium</string>
@@ -1353,9 +1304,6 @@
     <string name="notification_mode_default">Default (%1$s)</string>
     <string name="checking_address_n">Checking address #%1$d</string>
     <string name="n_found_so_far">%1$d found so far</string>
-    <string name="nc_use_all_files">Use All Files</string>
-    <string name="nc_use_this_folder">Use This Folder</string>
-    <string name="nc_no_subfolders">No subfolders.</string>
     <string name="nc_could_not_load_file">Could not load this file.</string>
     <string name="voice_message_unavailable">Voice message unavailable</string>
     <string name="tap_to_retry">Tap to retry</string>
@@ -1379,8 +1327,6 @@
         <item quantity="one">Create \"%1$s\" and invite %2$d member?</item>
         <item quantity="other">Create \"%1$s\" and invite %2$d members?</item>
     </plurals>
-    <string name="nc_revoke_failed_title">Couldn\'t Remove App Password</string>
-    <string name="nc_revoke_failed_message">K couldn\'t remove its app password from %1$s. It is gone from this phone, but it can still sign in there: delete it in Nextcloud under Settings &gt; Security &gt; Devices &amp; sessions.</string>
     <string name="fee_too_high">Fee Too High</string>
     <string name="a_message_fee_can_be_at_most_1_kas">A message fee can be at most 1 KAS.</string>
     <string name="use_a_high_fee">Use a High Fee?</string>

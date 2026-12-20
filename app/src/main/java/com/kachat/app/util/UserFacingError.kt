@@ -68,8 +68,7 @@ object UserFacingError {
             // The app's own IO sentences ("The indexer isn't answering") say which, translated
             // (iOS 5d9bb760 `KasiaError.networkError` through `message(_:)`, audit 2026-12-01 M11).
             is java.io.IOException ->
-                // and the ones with numbers, Nextcloud's "returned HTTP 500" among them (iOS
-                // 46bde0ad, audit 2026-12-01-2 M9)
+                // and the ones with numbers (iOS 46bde0ad, audit 2026-12-01-2 M9)
                 error.message?.trim()?.takeIf { KNOWN_SENTENCES.containsKey(it) || filledIn(it) != null }?.let(::translated)
                     ?: text(R.string.rel_wallet_err_network, "A network error occurred. Check your connection and try again.")
 
@@ -158,18 +157,8 @@ object UserFacingError {
         "The Kaspa REST API is busy" to R.string.ui_err_rest_api_busy,
         "The indexer isn't answering" to R.string.ui_err_indexer_not_answering,
         "Too much history to read from the chain" to R.string.ui_err_too_much_history,
-        // Nextcloud and the backup envelope (iOS 46bde0ad `NextcloudError`, audit 2026-12-01-2 M9)
-        "That doesn't look like a valid server URL." to R.string.net46_nc_invalid_server_url,
-        "Sign in to a K account before connecting Nextcloud." to R.string.net46_nc_sign_in_first,
-        "Nextcloud rejected the username or app password." to R.string.nextcloud_rejected_the_username_or_app_password,
-        "Nextcloud is off while Testnet is on." to R.string.nextcloud_off_on_testnet,
-        "Unexpected response from the Nextcloud server." to R.string.net46_nc_unexpected_response,
-        "No K backup was found on this Nextcloud server." to R.string.net46_nc_no_backup_found,
-        "Nextcloud has the backup file locked (HTTP 423): another device or sync is reading or writing it right now. Try again in a minute. If it keeps happening, the lock is stale on the server - clear it with occ (maintenance mode on, empty the file locks, off)." to R.string.net46_nc_backup_locked,
+        // the backup envelope (iOS 46bde0ad, audit 2026-12-01-2 M9; Nextcloud's own left in 5.6, iOS fda98c49)
         "Could not decrypt the backup. It may belong to a different account." to R.string.net46_backup_decrypt_failed,
-        // a refused share link and a full account (iOS 1c54aa68 `NextcloudError.sharingDisabled`, `.quotaExceeded`)
-        "Your Nextcloud server doesn't allow public links, so the file can't be shared in a chat. Ask its admin to turn link sharing on." to R.string.a1c54_infra_nc_sharing_disabled,
-        "Your Nextcloud storage is full. Free up space there and try again." to R.string.a1c54_infra_nc_quota_exceeded,
     )
 
     /** [sentence] in the app's language when it's one of [KNOWN_SENTENCES] or [filledIn]'s
@@ -235,28 +224,6 @@ object UserFacingError {
         numbers("""(\d+) invite\(s\) still could not be sent\.""")?.let { n ->
             n[0].toIntOrNull()?.let { count ->
                 return format(R.string.ui_err_invites_not_sent, "%1${'$'}d invite(s) still could not be sent.", count)
-            }
-        }
-        // NextcloudService (iOS 46bde0ad `NextcloudError`, audit 2026-12-01-2 M9)
-        numbers("""Nextcloud returned HTTP (\d+)\.""")?.let { n ->
-            n[0].toIntOrNull()?.let { code ->
-                return format(R.string.net46_nc_http_error, "Nextcloud returned HTTP %1${'$'}d.", code)
-            }
-        }
-        numbers("""The backup download stopped early \((\d+) of (\d+) bytes\)\. Nothing on the server was changed, so trying again is safe\.""")?.let { n ->
-            val received = n[0].toLongOrNull(); val expected = n[1].toLongOrNull()
-            if (received != null && expected != null) {
-                return format(R.string.net46_nc_download_stopped,
-                    "The backup download stopped early (%1${'$'}d of %2${'$'}d bytes). Nothing on the server was changed, so trying again is safe.",
-                    received, expected)
-            }
-        }
-        numbers("""The backup upload was cut off: the server stored (\d+) of (\d+) bytes\. Something between this device and Nextcloud is ending large uploads early\.""")?.let { n ->
-            val stored = n[0].toLongOrNull(); val sent = n[1].toLongOrNull()
-            if (stored != null && sent != null) {
-                return format(R.string.net46_nc_upload_cut_off,
-                    "The backup upload was cut off: the server stored %1${'$'}d of %2${'$'}d bytes. Something between this device and Nextcloud is ending large uploads early.",
-                    stored, sent)
             }
         }
         return null

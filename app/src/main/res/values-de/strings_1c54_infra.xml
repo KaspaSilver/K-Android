@@ -10,9 +10,4 @@
     <string name="a1c54_infra_push_failing">Fehlerhaft</string>
     <string name="a1c54_infra_push_not_registered">Nicht registriert</string>
     <string name="a1c54_infra_retry">Erneut versuchen</string>
-    <string name="a1c54_infra_nc_auth_failed">Nextcloud akzeptiert das App-Passwort von K nicht mehr, daher wurde die automatische Synchronisierung gestoppt. Trenne die Verbindung und verbinde dich dann mit einem neuen App-Passwort erneut.</string>
-    <string name="a1c54_infra_nc_checking">Wird geprüft…</string>
-    <string name="a1c54_infra_nc_backup_check_failed">Konnte nicht nach einem Backup suchen: %1$s</string>
-    <string name="a1c54_infra_nc_sharing_disabled">Dein Nextcloud-Server erlaubt keine öffentlichen Links, daher kann die Datei nicht in einem Chat geteilt werden. Bitte den Administrator, das Teilen per Link zu aktivieren.</string>
-    <string name="a1c54_infra_nc_quota_exceeded">Dein Nextcloud-Speicher ist voll. Gib dort Speicherplatz frei und versuche es erneut.</string>
 </resources>

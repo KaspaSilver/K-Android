@@ -549,36 +549,6 @@ private fun PortfolioTransactionsContent(
         if (transactions.isEmpty() && selecting) { selecting = false; selectedIds = emptySet() }
     }
 
-    var showNextcloudImporter by remember { mutableStateOf(false) }
-    val nextcloudScope = rememberCoroutineScope()
-    if (showNextcloudImporter) {
-        NextcloudFileSelectDialog(
-            service = viewModel.nextcloud,
-            allowedExtensions = setOf("csv", "txt"),
-            onDismiss = { showNextcloudImporter = false },
-            onPick = { file ->
-                showNextcloudImporter = false
-                // Downloaded to a temporary copy, then the same CSV import as a file from storage.
-                nextcloudScope.launch {
-                    try {
-                        val bytes = viewModel.nextcloud.downloadFile(file.path)
-                        val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            val dir = java.io.File(context.cacheDir, "portfolio_imports").apply { mkdirs() }
-                            java.io.File(dir, java.util.UUID.randomUUID().toString() + "-" + file.name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-                                .apply { writeBytes(bytes) }
-                        }
-                        viewModel.importCsv(android.net.Uri.fromFile(local)) { result ->
-                            local.delete()
-                            showCsvImportToast(result.getOrNull())
-                        }
-                    } catch (e: Exception) {
-                        IosToasts.error(context.getString(R.string.pnc_import_failed, com.kachat.app.util.UserFacingError.message(e, "Please try again")))
-                    }
-                }
-            },
-        )
-    }
-
     val importCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             viewModel.importCsv(uri) { result -> showCsvImportToast(result.getOrNull()) }
@@ -740,29 +710,6 @@ private fun PortfolioTransactionsContent(
 
     // The floating +'s choices (iOS db9dc228 `actionItems`): adding to this portfolio, then importing
     // and exporting it.
-    val exportCsvToNextcloud: () -> Unit = {
-        // Same CSV as Export CSV, uploaded into the K folder.
-        viewModel.exportCsv(
-            onReady = { uri ->
-                nextcloudScope.launch {
-                    val (message, failed) = try {
-                        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        } ?: throw java.io.IOException("Couldn't write the CSV file")
-                        val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.endsWith(".csv") }
-                            ?: "${com.kachat.app.repository.PortfolioRepository.DEFAULT_EXPORT_NAME}.csv"
-                        // keepSpaces: the portfolio's name stays readable in Nextcloud (iOS 87b2a0b).
-                        val path = viewModel.nextcloud.uploadToKaChatFolder(bytes, name, "text/csv", keepSpaces = true)
-                        context.getString(R.string.pnc_saved_to, path) to false
-                    } catch (e: Exception) {
-                        context.getString(R.string.pnc_export_failed, com.kachat.app.util.UserFacingError.message(e, "Please try again")) to true
-                    }
-                    if (failed) IosToasts.error(message) else IosToasts.show(message)
-                }
-            },
-            onUnavailable = { message -> IosToasts.error(message) }
-        )
-    }
     val exportCsv: () -> Unit = {
         viewModel.exportCsv(
             onReady = { uri ->
@@ -786,10 +733,9 @@ private fun PortfolioTransactionsContent(
         )
     }
     val chattingAddress = viewModel.chattingAddress
-    val nextcloudConnected = viewModel.nextcloud.isConnected
     // made again when what they say or offer changes, not on every redraw
     val language = androidx.compose.ui.platform.LocalConfiguration.current.locales
-    val items = remember(nextcloudConnected, language, viewModel) {
+    val items = remember(language, viewModel) {
         buildList {
             add(FloatingActionItem(context.getString(R.string.add_transaction), Icons.Default.Edit, context.getString(R.string.pf_add_transaction_sub)) {
                 showAddDialog = true
@@ -803,13 +749,6 @@ private fun PortfolioTransactionsContent(
                 importCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
             })
             add(FloatingActionItem(context.getString(R.string.export_csv), Icons.Default.FileUpload, context.getString(R.string.pf_export_csv_sub)) { exportCsv() })
-            // Import from / Export to Nextcloud - while an account is connected (iOS aa5d783).
-            if (nextcloudConnected) {
-                add(FloatingActionItem(context.getString(R.string.pnc_import), Icons.Default.CloudDownload, context.getString(R.string.pnc_import_sub)) {
-                    showNextcloudImporter = true
-                })
-                add(FloatingActionItem(context.getString(R.string.pnc_export), Icons.Default.CloudUpload, context.getString(R.string.pnc_export_sub_k)) { exportCsvToNextcloud() })
-            }
         }
     }
     LaunchedEffect(items) { actionItems.value = items }

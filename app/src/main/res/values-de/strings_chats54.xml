@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">Nur Personen mit einem Benutzernamen (einem .kachat-Namen) erreichen deine Nachrichtenanfragen. Erste Nachrichten von allen anderen werden ausgeblendet und lösen keine Benachrichtigung aus; wähle „Jeder“, um sie wieder zu sehen. Personen, mit denen du bereits chattest, sind nicht betroffen.</string>
     <string name="c54_failed_start_recording">Aufnahme konnte nicht gestartet werden: %1$s</string>
     <string name="c54_failed_encode_audio">Audio konnte nicht codiert werden: %1$s</string>
-    <string name="c54_failed_prepare_audio">Audio konnte nicht vorbereitet werden: %1$s</string>
     <string name="c54_sent_a_link">Hat einen Link gesendet</string>
     <string name="c54_public_chat_room">Öffentlicher Chatraum #%1$s</string>
     <string name="c54_search_contacts_address_username">Kontakte suchen oder eine Adresse oder einen Benutzernamen</string>

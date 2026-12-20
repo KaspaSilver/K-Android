@@ -4831,99 +4831,138 @@ fun KaPostComposerDialog(
             }
             // Below the field, not floating inside it. As an overlay it covered the bottom-right
             // of the text area, so a post long enough to reach that corner ran underneath it -
-            // the one place in the composer where your own words could be hidden. Over Poll and Schedule, as iOS
-            // orders them (threadAppendButton, then extrasRow).
-            if (threadingEnabled && text.text.isNotBlank()) {
+            // the one place in the composer where your own words could be hidden. On Poll and Schedule's row, at its right
+            // end (iOS 70813bfb, owner 2026-12-18: all on one row); on its own row above them only when they can't fit, or
+            // when they aren't shown.
+            val threadPillShown = threadingEnabled && text.text.isNotBlank()
+            val extrasRowShown = pollAvailable || scheduleAvailable
+            val threadPill: @Composable () -> Unit = {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(KaspaTeal.copy(alpha = 0.15f))
+                        .clickable {
+                            threadSegments = threadSegments + text.text.trim()
+                            text = TextFieldValue("")
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = null,
+                        tint = KaspaTeal,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.kpui_add_to_thread), color = KaspaTeal, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                }
+            }
+            // Poll and Schedule, as chips under the editor - only on a fresh post (iOS's extrasChips).
+            val extrasChips: @Composable () -> Unit = {
+                // No poll on an edited scheduled post (iOS 5d9bb760 `!editingScheduled`).
+                if (pollAvailable) Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (pollEnabled) KaspaTeal else KaspaTeal.copy(alpha = 0.15f))
+                        .clickable {
+                            pollEnabled = !pollEnabled
+                            // A poll goes out now: it can't keep a scheduled time (iOS), and
+                            // the options typed before stay.
+                            if (pollEnabled) scheduledAtMs = null
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        IosSymbols.ChartBar,
+                        contentDescription = null,
+                        tint = if (pollEnabled) Color.Black else KaspaTeal,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (pollEnabled) stringResource(R.string.kpui_remove_poll) else stringResource(R.string.kpui_poll),
+                        color = if (pollEnabled) Color.Black else KaspaTeal,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                if (scheduleAvailable) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (scheduledAtMs != null) KaspaTeal else KaspaTeal.copy(alpha = 0.15f))
+                            .then(if (pollEnabled) Modifier else Modifier.clickable { showSchedulePicker = true })
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .alpha(if (pollEnabled) 0.4f else 1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = if (scheduledAtMs != null) Color.Black else KaspaTeal,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (scheduledAtMs == null) stringResource(R.string.kpui_schedule) else stringResource(R.string.kpui_reschedule),
+                            color = if (scheduledAtMs != null) Color.Black else KaspaTeal,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+            if (threadPillShown && !extrasRowShown) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(KaspaTeal.copy(alpha = 0.15f))
-                            .clickable {
-                                threadSegments = threadSegments + text.text.trim()
-                                text = TextFieldValue("")
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = null,
-                            tint = KaspaTeal,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.kpui_add_to_thread), color = KaspaTeal, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    }
-                }
+                ) { threadPill() }
             }
-            // Poll and Schedule, as chips under the editor - only on a fresh post (iOS's extrasRow).
-            if (pollAvailable || scheduleAvailable) {
-                Row(
+            if (extrasRowShown) {
+                FitsOrStacks(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // No poll on an edited scheduled post (iOS 5d9bb760 `!editingScheduled`).
-                    if (pollAvailable) Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (pollEnabled) KaspaTeal else KaspaTeal.copy(alpha = 0.15f))
-                            .clickable {
-                                pollEnabled = !pollEnabled
-                                // A poll goes out now: it can't keep a scheduled time (iOS), and
-                                // the options typed before stay.
-                                if (pollEnabled) scheduledAtMs = null
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            IosSymbols.ChartBar,
-                            contentDescription = null,
-                            tint = if (pollEnabled) Color.Black else KaspaTeal,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (pollEnabled) stringResource(R.string.kpui_remove_poll) else stringResource(R.string.kpui_poll),
-                            color = if (pollEnabled) Color.Black else KaspaTeal,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                    if (scheduleAvailable) {
+                    // as iOS's HStack(spacing: 10) with a Spacer: 10 on each side of it
+                    probe = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            extrasChips()
+                            if (threadPillShown) { Spacer(Modifier.width(0.dp)); threadPill() }
+                        }
+                    },
+                    wide = {
                         Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (scheduledAtMs != null) KaspaTeal else KaspaTeal.copy(alpha = 0.15f))
-                                .then(if (pollEnabled) Modifier else Modifier.clickable { showSchedulePicker = true })
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                                .alpha(if (pollEnabled) 0.4f else 1f),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Default.Schedule,
-                                contentDescription = null,
-                                tint = if (scheduledAtMs != null) Color.Black else KaspaTeal,
-                                modifier = Modifier.size(17.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (scheduledAtMs == null) stringResource(R.string.kpui_schedule) else stringResource(R.string.kpui_reschedule),
-                                color = if (scheduledAtMs != null) Color.Black else KaspaTeal,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                            )
+                            extrasChips()
+                            Spacer(Modifier.weight(1f))
+                            if (threadPillShown) threadPill()
                         }
-                    }
-                }
+                    },
+                    narrow = {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (threadPillShown) threadPill()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) { extrasChips() }
+                        }
+                    },
+                )
             }
             // "Scheduled for ...", with a way to take it back.
             scheduledAtMs?.let { whenMs ->
@@ -9656,3 +9695,23 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawThreadConnector
     )
 }
 
+/** SwiftUI's `ViewThatFits(in: .horizontal)` for two layouts: [wide] when [probe] (its content at its own width) fits
+ *  the width given, else [narrow]. */
+@Composable
+private fun FitsOrStacks(
+    modifier: Modifier = Modifier,
+    probe: @Composable () -> Unit,
+    wide: @Composable () -> Unit,
+    narrow: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.SubcomposeLayout(modifier) { constraints ->
+        val needed = subcompose("probe", probe)
+            .maxOfOrNull { it.measure(androidx.compose.ui.unit.Constraints()).width } ?: 0
+        val fits = needed <= constraints.maxWidth
+        val placeables = subcompose(if (fits) "wide" else "narrow", if (fits) wide else narrow)
+            .map { it.measure(constraints.copy(minHeight = 0)) }
+        val width = placeables.maxOfOrNull { it.width }?.coerceAtLeast(constraints.minWidth) ?: constraints.minWidth
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) { placeables.forEach { it.placeRelative(0, 0) } }
+    }
+}

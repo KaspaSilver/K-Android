@@ -205,7 +205,6 @@
     <string name="sound_vibration">الصوت والاهتزاز</string>
     <string name="storage">التخزين</string>
     <string name="on_this_device">على الجهاز ده</string>
-    <string name="cloud_storage">التخزين السحابي</string>
     <string name="support_email">بريد الدعم</string>
     <string name="telegram">Telegram</string>
     <string name="total">الإجمالي</string>
@@ -264,13 +263,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">رسوم الشبكة</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">استيراد من Nextcloud</string>
-    <string name="pnc_export">تصدير إلى Nextcloud</string>
-    <string name="pnc_saved_to">تم الحفظ في %1$s على Nextcloud.</string>
-    <string name="pnc_export_failed">فشل التصدير إلى Nextcloud: %1$s</string>
-    <string name="pnc_import_failed">فشل الاستيراد من Nextcloud: %1$s</string>
-    <string name="pnc_all_files">كل الملفات</string>
-    <string name="pnc_folder_empty">هذا المجلد فارغ.</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">اليوم</string>
     <string name="chat_day_yesterday">أمس</string>
@@ -300,7 +292,6 @@
     <string name="testnet">الشبكة التجريبية</string>
     <string name="testnet_restart_to_testnet">أغلق K تمامًا ثم افتحه مجددًا لإتمام التبديل إلى الشبكة التجريبية.</string>
     <string name="testnet_restart_to_mainnet">أغلق K تمامًا ثم افتحه مجددًا لإتمام العودة إلى الشبكة الرئيسية.</string>
-    <string name="nextcloud_off_on_testnet">Nextcloud مقفول طول ما الشبكة التجريبية شغالة.</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">تم النقل</string>
     <string name="kn_ev_delisted">أُزيل من البيع</string>
@@ -374,20 +365,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">رسالة صوتية</string>
     <string name="composer_file">ملف</string>
-    <string name="media_take_on_chain_photo">صوّر على السلسلة</string>
-    <string name="media_send_photo_on_chain">ابعت الصورة على السلسلة</string>
-    <string name="media_record_on_chain">سجّل على السلسلة</string>
-    <string name="media_take_on_chain_photo_subtitle">صوّر صورة وابعتها على السلسلة، متضغطة عشان تكفي.</string>
-    <string name="media_send_photo_on_chain_subtitle">اختار صورة وابعتها على السلسلة، متضغطة عشان تكفي.</string>
-    <string name="media_take_photo_via_nextcloud">صوّر عن طريق Nextcloud</string>
-    <string name="media_record_via_nextcloud">سجّل عن طريق Nextcloud</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">جودة كاملة. بتترفع على Nextcloud بتاعك؛ والشات فيه اللينك.</string>
-    <string name="media_record_via_nextcloud_subtitle">لحد 5 دقايق. بتترفع على Nextcloud بتاعك؛ والشات فيه اللينك.</string>
     <string name="composer_pay_subtitle">ابعت Kaspa لجهة الاتصال دي.</string>
     <string name="composer_camera_subtitle">صوّر صورة وابعتها.</string>
     <string name="composer_photo_subtitle">اختار صورة من مكتبتك وابعتها.</string>
     <string name="composer_voice_subtitle">سجّل رسالة صوتية وابعتها.</string>
-    <string name="composer_file_subtitle">ابعت أي ملف من Nextcloud بتاعك. بيظهر كمعاينة.</string>
     <string name="group_composer_camera_subtitle">صوّر صورة وابعتها للجروب.</string>
     <string name="group_composer_photo_subtitle">اختار صورة من مكتبتك وابعتها للجروب.</string>
     <string name="group_composer_voice_subtitle">سجّل رسالة صوتية وابعتها للجروب.</string>
@@ -398,9 +379,6 @@
     <string name="payment_switch_currency">بدّل بين Kaspa وعملتك</string>
     <string name="payment_dust_warning">قد يفشل إرسال أقل من 0.1 KAS بسبب حد حماية الغبار في الشبكة.</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">ابعت صورة أو فيديو عن طريق Nextcloud</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">جودة كاملة، أو فيديو. بتترفع على Nextcloud بتاعك؛ والشات فيه اللينك.</string>
-    <string name="media_video_load_failed">مقدرناش نحمّل الفيديو ده. جرّب واحد تاني.</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">تلقى</string>
     <string name="copy_transaction_id">نسخ معرف المعاملة</string>
@@ -431,7 +409,6 @@
     <string name="paste">لصق</string>
     <string name="scan_qr">مسح QR</string>
     <string name="network_fee">رسوم الشبكة</string>
-    <string name="nextcloud">Nextcloud</string>
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">أساسي</string>
@@ -606,7 +583,6 @@
     <string name="ab_export_file">تصدير ملف</string>
     <string name="ab_import_file_sub">أضف جهات اتصال من ملف تصدير جهات اتصال.</string>
     <string name="ab_export_file_sub">احفظ جهات اتصالك مع صورها في ملف.</string>
-    <string name="ab_nc_import_sub">اختر ملف تصدير جهات اتصال من Nextcloud.</string>
     <string name="ab_couldnt_read_file">تعذّرت قراءة هذا الملف.</string>
     <string name="ab_nothing_to_export">مافيش حاجة تتصدّر لسه. ضيف جهة اتصال الأول.</string>
     <string name="ab_export_failed">فشل التصدير. تعذّرت كتابة الملف.</string>
@@ -759,9 +735,6 @@
     <string name="select_group">اختيار المجموعة</string>
     <string name="groups_pin_top_hint">بتنقلها للصف اللي فوق شاتاتك.</string>
     <string name="pinned_to_top_row">اتثبتت في الصف اللي فوق</string>
-    <string name="nc_uploading">بيترفع على Nextcloud…</string>
-    <string name="nc_upload_failed_sends_on_chain">الرفع فشل. هيتبعت على السلسلة.</string>
-    <string name="nc_photo_upload_failed_toast">الرفع على Nextcloud فشل. لما تبعت، الصورة هتروح على السلسلة بدل كده.</string>
     <string name="video">فيديو</string>
     <string name="swipe_up_to_send">اسحب لفوق عشان تبعت</string>
     <string name="swipe_up_to_consolidate">اسحب لفوق عشان تدمج</string>
@@ -1150,8 +1123,6 @@
     <string name="these_words_are_invalid_double_check_the">الكلمات دي مش صحيحة. راجعها كويس - آخر كلمة فيها رمز تحقق، فكلمة واحدة غلط بتبوّظ التحقق.</string>
     <string name="invalid_words_please_enter_12_or_24">كلمات مش صحيحة. اكتب 12 أو 24 كلمة.</string>
     <string name="the_active_account_changed_switch_back_to">الحساب النشط اتغير. ارجع للحساب ده وجرّب تاني.</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud رفض اسم المستخدم أو باسورد التطبيق.</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud بعت ملف فاضي.</string>
     <string name="selected_utxos_are_no_longer_available_please">الـ UTXOs اللي اخترتها مبقتش متاحة - اختار تاني</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">دي مكافآت تعدين (coinbase) لسه منضجتش. كل واحدة بتبقى قابلة للصرف بعد وقت قصير (حوالي 1–2 دقيقة) من تعدينها — جرّب تاني كمان شوية.</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">دي مكافآت تعدين (coinbase) لسه منضجتش. كل واحدة بتبقى قابلة للصرف بعد وقت قصير (حوالي 1–2 دقيقة) من تعدينها - جرّب تاني كمان شوية.</string>
@@ -1197,32 +1168,13 @@
     <string name="resync_select_chats_subtitle">اختار الدردشات اللي عايز تمسحها وتعمل لها مزامنة تاني. الباقي مش هيتلمس.</string>
     <string name="resync_cancel_subtitle">سيب رسايلك زي ما هي.</string>
     <string name="screen_lock_required_message">حط قفل شاشة على الموبايل ده (الإعدادات &gt; الأمان) علشان تمسح حساب أو تشوف المفاتيح السرية في K.</string>
-    <string name="show_password">إظهار الباسورد</string>
-    <string name="hide_password">إخفاء الباسورد</string>
     <string name="unlock_change_seed_phrase_lock">افتح القفل علشان تغيّر قفل البصمة للكلمات الـ 12 أو 24</string>
     <string name="unlock_change_account_login_lock">افتح القفل علشان تغيّر قفل البصمة لتسجيل دخول الحساب</string>
     <string name="unlock_change_private_key_lock">افتح القفل علشان تغيّر قفل البصمة للمفتاح الخاص</string>
-    <string name="nc_server">السيرفر</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">اسم المستخدم</string>
-    <string name="nc_app_password">باسورد التطبيق</string>
     <string name="nc_use_https">استخدم https. الاتصالات من غير تشفير مش مدعومة.</string>
     <string name="nc_connect">اتصال</string>
-    <string name="nc_connected_account">الحساب المتصل</string>
-    <string name="nc_start_folder">فولدر البداية</string>
-    <string name="nc_automatic_sync">مزامنة تلقائية</string>
-    <string name="nc_last_synced">آخر مزامنة</string>
-    <string name="nc_backup_folder">فولدر النسخ الاحتياطي</string>
-    <string name="nc_default_folder">%1$s (الافتراضي)</string>
-    <string name="nc_back_up_now">خد نسخة احتياطية من جهات الاتصال دلوقتي</string>
-    <string name="nc_last_backup">آخر نسخة احتياطية</string>
-    <string name="nc_no_backup_yet">مفيش نسخة احتياطية على السيرفر ده لسه.</string>
-    <string name="nc_backup_uploaded">اتاخدت نسخة احتياطية من جهات الاتصال.</string>
-    <string name="nc_contact_backup">النسخة الاحتياطية لجهات الاتصال</string>
     <string name="nc_contact_backup_footer">هنا بيتاخد نسخة احتياطية من جهات الاتصال بس، ومشفّرة. رسايلك ومحادثاتك الجماعية بترجع بعبارة الاسترداد بتاعتك.</string>
-    <string name="nc_disconnect">قطع الاتصال</string>
-    <string name="nc_disconnect_title">قطع اتصال Nextcloud</string>
-    <string name="nc_disconnect_message">باسورد التطبيق بيتشال من التخزين المشفّر في الجهاز ده. تقدر ترجع تتصل في أي وقت.</string>
     <string name="send_outcome_unknown">ممكن يكون الإرسال تم، بس الشبكة ما أكدتش. راجع رصيدك قبل ما تبعت تاني.</string>
     <string name="swipe_not_confirmed">ما اتأكدش</string>
     <string name="secure_store_title">K مش قادر يفتح حساباتك</string>
@@ -1294,7 +1246,6 @@
     <string name="microphone_access_required">مطلوب الوصول إلى الميكروفون</string>
     <string name="allow_camera_access_in_settings_to_take_photos">اسمح بالوصول للكاميرا من الإعدادات عشان تصوّر في الشاتات.</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">اسمح بالوصول للميكروفون من الإعدادات عشان تسجّل رسايل صوتية.</string>
-    <string name="media_record_on_chain_up_to">حتى %1$s، تُرسل على السلسلة.</string>
     <string name="photo_quality">جودة الصورة</string>
     <string name="photo_quality_high">عالية</string>
     <string name="photo_quality_medium">متوسطة</string>
@@ -1320,9 +1271,6 @@
     <string name="notification_mode_default">افتراضي (%1$s)</string>
     <string name="checking_address_n">بنفحص العنوان رقم %1$d</string>
     <string name="n_found_so_far">لقينا %1$d لحد دلوقتي</string>
-    <string name="nc_use_all_files">استخدام كل الملفات</string>
-    <string name="nc_use_this_folder">استخدام الفولدر ده</string>
-    <string name="nc_no_subfolders">مفيش فولدرات فرعية.</string>
     <string name="nc_could_not_load_file">مقدرناش نحمّل الملف ده.</string>
     <string name="voice_message_unavailable">الرسالة الصوتية مش متاحة</string>
     <string name="tap_to_retry">اضغط علشان تحاول تاني</string>
@@ -1350,8 +1298,6 @@
         <item quantity="many">تعمل \"%1$s\" وتدعو %2$d عضو؟</item>
         <item quantity="other">تعمل \"%1$s\" وتدعو %2$d عضو؟</item>
     </plurals>
-    <string name="nc_revoke_failed_title">مقدرناش نشيل باسورد التطبيق</string>
-    <string name="nc_revoke_failed_message">K مقدرش يشيل باسورد التطبيق من %1$s. اتمسح من التليفون ده، بس لسه يقدر يدخل هناك: امسحه من Nextcloud في الإعدادات &gt; الأمان &gt; الأجهزة والجلسات.</string>
     <string name="fee_too_high">الرسوم عالية قوي</string>
     <string name="a_message_fee_can_be_at_most_1_kas">رسوم الرسالة متزيدش عن 1 KAS.</string>
     <string name="use_a_high_fee">تستخدم رسوم عالية؟</string>

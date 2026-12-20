@@ -23,7 +23,7 @@ import javax.inject.Singleton
  * its stamp, is stamped `updatedAtMillis` now - centrally, at save, as iOS's
  * `PortfolioLedgerStore.stamped`. The seed "Portfolio 1" is written unstamped ([insertSeed]).
  *
- * Portfolios stay on the phone: KaChat's Nextcloud backs up contacts only (iOS 148a5331), so
+ * Portfolios stay on the phone (iOS 148a5331; K has no Nextcloud of its own since 5.6), so
  * nothing here marks a backup or records deletions for one, as KaPay's copy did.
  *
  * Also holds the per-wallet fee list (network fees an imported address paid, iOS 61eff0f): one
@@ -245,8 +245,8 @@ class PortfolioLedgerStore @Inject constructor(
         _feeVersion.value = _feeVersion.value + 1
     }
 
-    /** A portfolio edit. KaPay marked its Nextcloud backup to upload here; KaChat's Nextcloud
-     *  backs up contacts only, so portfolios stay on the phone (iOS 148a5331). */
+    /** A portfolio edit. KaPay marked its Nextcloud backup to upload here; portfolios stay on
+     *  the phone (iOS 148a5331). */
     private fun noteChanged() = Unit
 
     companion object {

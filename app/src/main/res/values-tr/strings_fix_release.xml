@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">CSV dosyasını paylaşacak uygulama yok</string>
     <string name="rel5_saves_photo_to_gallery">Fotoğrafı galerine kaydeder.</string>
     <string name="rel5_chess_time_control">Satranç - %1$s</string>
-    <string name="rel5_backed_up_just_now">Az önce yedeklendi</string>
     <string name="rel5_audio_file_empty">Ses dosyası boş</string>
     <string name="rel5_enter_valid_amount">Geçerli bir tutar gir.</string>
     <string name="rel5_server_error_code">Sunucu bir hata döndürdü (%1$d). Birazdan tekrar dene.</string>

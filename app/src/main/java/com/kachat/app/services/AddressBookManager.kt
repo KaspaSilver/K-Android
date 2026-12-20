@@ -80,8 +80,6 @@ class AddressBookManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val walletManager: WalletManager,
     private val database: KaChatDatabase,
-    // Lazy: NextcloudSyncService reaches this class back through the export service.
-    private val nextcloudSyncService: dagger.Lazy<NextcloudSyncService>,
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val gson = Gson()
@@ -613,63 +611,6 @@ class AddressBookManager @Inject constructor(
 
     // MARK: - Backup
 
-    /** Each address's last edit and what's deleted, to the second (the file's dates are), to tell
-     *  whether two copies of the book say the same. */
-    private data class BookSummary(val edits: Map<String, Long>, val deleted: Set<String>) {
-        constructor(entries: List<AddressBookEntry>, deleted: Collection<String>) : this(
-            entries.groupBy({ normalize(it.address) }, { it.updatedAt / 1000 }).mapValues { it.value.max() },
-            deleted.map(::normalize).toSet(),
-        )
-    }
-
-    data class BackupMerge(val changedHere: Boolean, val serverIsBehind: Boolean)
-
-    /** This book is [address]'s, not still the last account's during a switch. */
-    fun holdsWallet(address: String): Boolean = book.wallet == normalize(address)
-
-    /** Anything worth putting in the contacts backup (`kachat-contacts.json`, which KaPay shares). */
-    val hasBackupData: Boolean get() = book.entries.isNotEmpty() || book.deleted.isNotEmpty()
-
-    /**
-     * Merges the contacts backup (`kachat-contacts.json`, which KaPay shares) into this book, the newest edit or deletion winning
-     * per address (iOS 6c80aea3 `mergeBackup`, matching KaPay's). Unlike importing a file, a
-     * deletion stays deleted. A file another account uploaded (accounts can share a Nextcloud
-     * login) is left out, so one account's contacts never land in another. `serverIsBehind`: this
-     * book has something the file doesn't, so it's worth uploading.
-     */
-    @Synchronized
-    @Throws(SaveException::class, ImportException::class)
-    fun mergeBackup(data: ByteArray): BackupMerge {
-        val wallet = book.wallet ?: throw SaveException(SaveError.NO_WALLET)
-        val root = runCatching {
-            com.google.gson.JsonParser.parseString(String(data, Charsets.UTF_8)).asJsonObject
-        }.getOrNull() ?: throw ImportException(ImportError.NOT_AN_ADDRESS_BOOK)
-        val type = runCatching { root.get("type")?.asString }.getOrNull()
-        val rawEntries = runCatching { root.getAsJsonArray("entries") }.getOrNull()
-        if (type != EXPORT_KIND || rawEntries == null) throw ImportException(ImportError.NOT_AN_ADDRESS_BOOK)
-        val owner = runCatching { root.get("walletAddress")?.takeIf { !it.isJsonNull }?.asString }.getOrNull()
-        if (owner != null && normalize(owner) != wallet) {
-            return BackupMerge(false, book.entries.isNotEmpty() || book.deleted.isNotEmpty())
-        }
-        val archived = rawEntries.map { element ->
-            runCatching { gson.fromJson(element, ArchiveAddressBookEntry::class.java) }.getOrNull()
-                ?: throw ImportException(ImportError.NOT_AN_ADDRESS_BOOK)
-        }
-        val entries = archived.filter { it.toEntry() != null && KaspaAddress.isValidOnActiveNetwork(normalize(it.address.orEmpty())) }
-        val tombstones = runCatching { root.getAsJsonArray("deleted") }.getOrNull()
-            ?.mapNotNull { runCatching { gson.fromJson(it, ArchiveAddressBookTombstone::class.java) }.getOrNull() }
-            .orEmpty()
-        val before = BookSummary(book.entries, book.deleted.keys)
-        importFromArchive(wallet, entries, tombstones)
-        val after = BookSummary(book.entries, book.deleted.keys)
-        val server = merge(
-            listOf(entries.mapNotNull { it.toEntry() }),
-            listOf(tombstones.mapNotNull { t -> parseDate(t.deletedAt)?.let { AddressBookTombstone(t.address, it) } }),
-        )
-        val onServer = BookSummary(server.first, server.second.map { it.address })
-        return BackupMerge(after != before, after != onServer)
-    }
-
     /** What the chat backup carries for this wallet: each entry with its assigned photo (base64
      *  JPEG) attached. */
     fun archiveEntries(): List<ArchiveAddressBookEntry> = book.entries.map { entry ->
@@ -736,10 +677,8 @@ class AddressBookManager @Inject constructor(
         _entries.value = next.entries
     }
 
-    /** A user edit: the backup owes an upload. */
-    private fun didChange() {
-        runCatching { nextcloudSyncService.get().noteContactActivity() }
-    }
+    /** A user edit. The contacts file it marked for upload left with K's Nextcloud in 5.6 (iOS fda98c49). */
+    private fun didChange() = Unit
 
     private fun persist() {
         val current = book

@@ -22,9 +22,9 @@ import java.io.File
  * then it is "Audio ready" with a play / pause preview, and the button sends it ([take]). The
  * trash ([cancel]) discards it at any stage.
  *
- * On chain the note is the parts it goes as (iOS 7c5c22e3, [VoiceNoteCodec.encodeParts]), and the
- * preview is those parts decoded and joined, so it sounds as the other side will hear it. Via
- * Nextcloud it is the one file as recorded, which is what uploads.
+ * The note is the parts it goes on chain as (iOS 7c5c22e3, [VoiceNoteCodec.encodeParts]), and the
+ * preview is those parts decoded and joined, so it sounds as the other side will hear it. On chain
+ * only since 5.6 (iOS fda98c49: K's own Nextcloud left).
  */
 class VoiceNoteComposer(
     private val scope: CoroutineScope,
@@ -38,17 +38,11 @@ class VoiceNoteComposer(
     /** Says "Recording stopped" while a call has the microphone: groups and rooms (iOS f5def5c8 L11,
      *  `VoiceNoteRecorder.isInterrupted`); 1:1 has its own recorder on iOS, which doesn't. */
     private val showsInterruption: Boolean = false,
-    /** "Via Nextcloud" records the full-length PCM original, as iPhone's 1:1 and group composers do, and the note's
-     *  file is that original (a WAV), which the caller exports as an .m4a to upload (iOS `exportRecordingAsM4A`).
-     *  Off: the one WebM file as recorded. */
-    private val nextcloudOriginal: Boolean = false,
 ) {
     /** A note ready to send, handed over by [take]. */
     sealed class Ready {
         /** On chain: the parts, in order (one part, sent untagged, when the note is that short). */
         class OnChain(val parts: List<ByteArray>) : Ready()
-        /** Via Nextcloud: the recorded file, which the caller uploads and then deletes. */
-        class Nextcloud(val file: File) : Ready()
     }
 
     private var tickerJob: Job? = null
@@ -63,19 +57,13 @@ class VoiceNoteComposer(
     private val status: ChatViewModel.VoiceRecordingStatus get() = state.value.status
 
     /** Starts recording; false when the microphone couldn't be opened ([onFailure] says why). */
-    fun start(viaNextcloud: Boolean): Boolean {
+    fun start(): Boolean {
         if (status == ChatViewModel.VoiceRecordingStatus.RECORDING || status == ChatViewModel.VoiceRecordingStatus.ENCODING) return false
         discardReady()
         generation++
-        val maxMs = if (viaNextcloud) VoiceRecorderService.MAX_NEXTCLOUD_RECORDING_DURATION_MS else path.maxMs
+        val maxMs = path.maxMs
         try {
-            if (viaNextcloud && nextcloudOriginal) {
-                recorder.startNextcloudRecording()
-            } else if (viaNextcloud) {
-                recorder.startRecording(VoiceRecorderService.MAX_NEXTCLOUD_RECORDING_DURATION_MS)
-            } else {
-                recorder.startOnChainRecording(path)
-            }
+            recorder.startOnChainRecording(path)
         } catch (e: Exception) {
             Log.e(TAG, "Could not start voice recording", e)
             // translated (iOS 2026-11-24 "Failed to start recording: %@")
@@ -85,7 +73,6 @@ class VoiceNoteComposer(
         state.value = ChatViewModel.VoiceRecordingState(
             status = ChatViewModel.VoiceRecordingStatus.RECORDING,
             maxMs = maxMs,
-            viaNextcloud = viaNextcloud,
         )
         val startedAt = System.currentTimeMillis()
         tickerJob = scope.launch {
@@ -123,14 +110,7 @@ class VoiceNoteComposer(
             try {
                 val result: Ready
                 when (recording) {
-                    is VoiceRecorderService.Recording.Pcm -> if (current.viaNextcloud) {
-                        // the full-length original, kept for the upload and previewed: that's what goes (iOS
-                        // `encodeRecording` "kachat-voice-original-....caf", `preparePreview`)
-                        val original = File(cacheDir, "kachat-voice-original-${java.util.UUID.randomUUID()}.wav")
-                        preview = original
-                        withContext(Dispatchers.IO) { VoiceNoteCodec.writeWav(recording.samples, original) }
-                        result = Ready.Nextcloud(original)
-                    } else {
+                    is VoiceRecorderService.Recording.Pcm -> {
                         val parts = withContext(Dispatchers.Default) { VoiceNoteCodec.encodeParts(recording.samples, path) }
                         val wav = File(cacheDir, "voice_preview_${System.nanoTime()}.wav")
                         preview = withContext(Dispatchers.Default) { VoiceNoteCodec.decodePartsToWav(parts, wav) }?.file
@@ -138,16 +118,11 @@ class VoiceNoteComposer(
                     }
                     is VoiceRecorderService.Recording.SingleFile -> {
                         preview = recording.file
-                        result = if (current.viaNextcloud) {
-                            Ready.Nextcloud(recording.file)
-                        } else {
-                            Ready.OnChain(listOf(withContext(Dispatchers.IO) { recording.file.readBytes() }))
-                        }
+                        result = Ready.OnChain(listOf(withContext(Dispatchers.IO) { recording.file.readBytes() }))
                     }
                 }
                 if (token != generation || status != ChatViewModel.VoiceRecordingStatus.ENCODING) {
                     preview?.delete()
-                    (result as? Ready.Nextcloud)?.file?.delete()
                     return@launch
                 }
                 ready = result
@@ -157,7 +132,6 @@ class VoiceNoteComposer(
                     status = ChatViewModel.VoiceRecordingStatus.READY,
                     previewDurationMs = durationMs,
                     readyPartSizes = (result as? Ready.OnChain)?.parts?.map { it.size },
-                    onChainPartMs = if (result is Ready.Nextcloud) minOf(durationMs, path.partMs) else 0L,
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Could not encode the voice note", e)
@@ -170,8 +144,7 @@ class VoiceNoteComposer(
         }
     }
 
-    /** The ready note, for sending; the composer goes back to idle. From here the caller owns a
-     *  Nextcloud recording's file. */
+    /** The ready note, for sending; the composer goes back to idle. */
     fun take(): Ready? {
         if (status != ChatViewModel.VoiceRecordingStatus.READY) return null
         val taken = ready ?: return null
@@ -181,20 +154,9 @@ class VoiceNoteComposer(
         player = null
         val preview = previewFile
         previewFile = null
-        if (preview != null && (taken as? Ready.Nextcloud)?.file != preview) preview.delete()
+        preview?.delete()
         state.value = ChatViewModel.VoiceRecordingState()
         return taken
-    }
-
-    /** The ready "via Nextcloud" note's file, left in place: its upload reads it, and the note is taken
-     *  only once the upload worked, so a failed one stays in the composer (iOS 1c54aa68, audit 2026-12-10-5 M10). */
-    fun readyNextcloudFile(): File? =
-        if (status == ChatViewModel.VoiceRecordingStatus.READY) (ready as? Ready.Nextcloud)?.file else null
-
-    /** The ready note's upload: running, or failed with [failure]. */
-    fun setUpload(uploading: Boolean, failure: String? = null) {
-        if (status != ChatViewModel.VoiceRecordingStatus.READY) return
-        state.value = state.value.copy(uploading = uploading, uploadFailure = failure)
     }
 
     /** Throws the recording away, whatever stage it's at: the trash. */
@@ -277,7 +239,6 @@ class VoiceNoteComposer(
         player = null
         previewFile?.delete()
         previewFile = null
-        (ready as? Ready.Nextcloud)?.file?.delete()
         ready = null
     }
 

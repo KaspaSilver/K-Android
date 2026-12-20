@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">Catat pembelian atau penjualan secara manual.</string>
     <string name="pf_export_csv_sub">Tulis transaksi portofolio ini ke sebuah file.</string>
     <string name="pf_import_csv_sub">Baca transaksi dari sebuah file.</string>
-    <string name="pnc_import_sub">Pilih file CSV dari Nextcloud-mu.</string>
     <string name="portfolio">Portofolio</string>
     <string name="portfolio_fees_count_loading">Transaksi: %1$d. Beberapa harga masih dimuat.</string>
     <string name="portfolio_fees_count_priced">Transaksi: %1$d, dengan harga tiap hari.</string>

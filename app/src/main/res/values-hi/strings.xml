@@ -205,7 +205,6 @@
     <string name="sound_vibration">ध्वनि और कंपन</string>
     <string name="storage">स्टोरेज</string>
     <string name="on_this_device">इस डिवाइस पर</string>
-    <string name="cloud_storage">क्लाउड स्टोरेज</string>
     <string name="support_email">सहायता ईमेल</string>
     <string name="telegram">Telegram</string>
     <string name="total">कुल</string>
@@ -264,13 +263,6 @@
     <!-- .kachat listing, buy and offer (iOS cd9e10c, 0e50fdf) -->
     <string name="kl_network_fee">नेटवर्क शुल्क</string>
     <!-- Portfolio Nextcloud export/import (iOS aa5d783, 8715685) -->
-    <string name="pnc_import">Nextcloud से इम्पोर्ट करें</string>
-    <string name="pnc_export">Nextcloud में एक्सपोर्ट करें</string>
-    <string name="pnc_saved_to">Nextcloud में %1$s पर सहेजा गया।</string>
-    <string name="pnc_export_failed">Nextcloud में एक्सपोर्ट विफल: %1$s</string>
-    <string name="pnc_import_failed">Nextcloud से इम्पोर्ट विफल: %1$s</string>
-    <string name="pnc_all_files">सभी फ़ाइलें</string>
-    <string name="pnc_folder_empty">यह फ़ोल्डर खाली है।</string>
     <!-- Chat day dividers and message time lines (iOS fc6aec6) -->
     <string name="chat_day_today">आज</string>
     <string name="chat_day_yesterday">कल</string>
@@ -300,7 +292,6 @@
     <string name="testnet">टेस्टनेट</string>
     <string name="testnet_restart_to_testnet">टेस्टनेट पर स्विच पूरा करने के लिए K को पूरी तरह बंद करके फिर खोलें।</string>
     <string name="testnet_restart_to_mainnet">मेननेट पर वापस जाने के लिए K को पूरी तरह बंद करके फिर खोलें।</string>
-    <string name="nextcloud_off_on_testnet">टेस्टनेट चालू रहने तक Nextcloud बंद है।</string>
     <!-- Kaspa Hub > .kachat live on testnet (iOS 5df42b4) -->
     <string name="kn_ev_transferred">ट्रांसफ़र हुआ</string>
     <string name="kn_ev_delisted">बिक्री से हटाया</string>
@@ -374,20 +365,10 @@
     <!-- Chat + sheet: camera, photo, voice on chain or via Nextcloud (iOS 8b13460) -->
     <string name="composer_voice_message">वॉइस संदेश</string>
     <string name="composer_file">फ़ाइल</string>
-    <string name="media_take_on_chain_photo">ऑन-चेन फ़ोटो लें</string>
-    <string name="media_send_photo_on_chain">फ़ोटो ऑन-चेन भेजें</string>
-    <string name="media_record_on_chain">ऑन-चेन रिकॉर्ड करें</string>
-    <string name="media_take_on_chain_photo_subtitle">फ़ोटो लें और ऑन-चेन भेजें, फ़िट होने के लिए संपीड़ित।</string>
-    <string name="media_send_photo_on_chain_subtitle">कोई इमेज चुनें और ऑन-चेन भेजें, फ़िट होने के लिए संपीड़ित।</string>
-    <string name="media_take_photo_via_nextcloud">Nextcloud से फ़ोटो लें</string>
-    <string name="media_record_via_nextcloud">Nextcloud से रिकॉर्ड करें</string>
-    <string name="media_take_photo_via_nextcloud_subtitle">पूरी क्वालिटी। आपके Nextcloud पर अपलोड होता है; चैट में लिंक जाता है।</string>
-    <string name="media_record_via_nextcloud_subtitle">5 मिनट तक। आपके Nextcloud पर अपलोड होता है; चैट में लिंक जाता है।</string>
     <string name="composer_pay_subtitle">इस संपर्क को Kaspa भेजें।</string>
     <string name="composer_camera_subtitle">फ़ोटो लें और भेजें।</string>
     <string name="composer_photo_subtitle">अपनी लाइब्रेरी से कोई इमेज चुनें और भेजें।</string>
     <string name="composer_voice_subtitle">वॉइस संदेश रिकॉर्ड करें और भेजें।</string>
-    <string name="composer_file_subtitle">अपने Nextcloud से कोई भी फ़ाइल भेजें। यह प्रीव्यू के रूप में दिखती है।</string>
     <string name="group_composer_camera_subtitle">फ़ोटो लें और ग्रुप को भेजें।</string>
     <string name="group_composer_photo_subtitle">अपनी लाइब्रेरी से कोई इमेज चुनें और ग्रुप को भेजें।</string>
     <string name="group_composer_voice_subtitle">वॉइस संदेश रिकॉर्ड करें और ग्रुप को भेजें।</string>
@@ -398,9 +379,6 @@
     <string name="payment_switch_currency">Kaspa और अपनी मुद्रा के बीच बदलें</string>
     <string name="payment_dust_warning">0.1 KAS से कम भेजना नेटवर्क के dust सुरक्षा सीमा के कारण विफल हो सकता है।</string>
     <!-- Photo or video via Nextcloud (iOS a890102) -->
-    <string name="media_send_photo_or_video_via_nextcloud">Nextcloud से फ़ोटो या वीडियो भेजें</string>
-    <string name="media_photo_or_video_via_nextcloud_subtitle">पूरी क्वालिटी, या वीडियो। आपके Nextcloud पर अपलोड होता है; चैट में लिंक जाता है।</string>
-    <string name="media_video_load_failed">वह वीडियो लोड नहीं हो सका। कृपया कोई दूसरा आज़माएँ।</string>
     <!-- Payment details sheet (iOS 80a6aae) -->
     <string name="payment_received">प्राप्त</string>
     <string name="copy_transaction_id">ट्रांज़ैक्शन ID कॉपी करें</string>
@@ -431,7 +409,6 @@
     <string name="paste">पेस्ट करें</string>
     <string name="scan_qr">QR स्कैन करें</string>
     <string name="network_fee">नेटवर्क शुल्क</string>
-    <string name="nextcloud">Nextcloud</string>
     <!-- Send Kaspa: slide to send (iOS afaad34) -->
     <!-- Send Kaspa: send from another spending address (iOS e994235) -->
     <string name="primary">प्राथमिक</string>
@@ -606,7 +583,6 @@
     <string name="ab_export_file">फ़ाइल एक्सपोर्ट करें</string>
     <string name="ab_import_file_sub">संपर्क एक्सपोर्ट फ़ाइल से संपर्क जोड़ें।</string>
     <string name="ab_export_file_sub">अपने संपर्क उनकी फ़ोटो के साथ एक फ़ाइल में सहेजें।</string>
-    <string name="ab_nc_import_sub">अपने Nextcloud से एक संपर्क एक्सपोर्ट चुनें।</string>
     <string name="ab_couldnt_read_file">वह फ़ाइल पढ़ी नहीं जा सकी।</string>
     <string name="ab_nothing_to_export">अभी एक्सपोर्ट करने को कुछ नहीं है। पहले एक संपर्क जोड़ें।</string>
     <string name="ab_export_failed">एक्सपोर्ट विफल। फ़ाइल लिखी नहीं जा सकी।</string>
@@ -759,9 +735,6 @@
     <string name="select_group">समूह चुनें</string>
     <string name="groups_pin_top_hint">इसे आपकी चैट के ऊपर की पंक्ति में ले जाता है।</string>
     <string name="pinned_to_top_row">ऊपरी पंक्ति में पिन किया गया</string>
-    <string name="nc_uploading">Nextcloud पर अपलोड हो रहा है…</string>
-    <string name="nc_upload_failed_sends_on_chain">अपलोड विफल। चेन पर भेजा जाएगा।</string>
-    <string name="nc_photo_upload_failed_toast">Nextcloud अपलोड विफल। भेजने पर फ़ोटो चेन पर जाएगी।</string>
     <string name="video">वीडियो</string>
     <string name="swipe_up_to_send">भेजने के लिए ऊपर स्वाइप करें</string>
     <string name="swipe_up_to_consolidate">समेकित करने के लिए ऊपर स्वाइप करें</string>
@@ -1150,8 +1123,6 @@
     <string name="these_words_are_invalid_double_check_the">ये शब्द अमान्य हैं। शब्दों को दोबारा जांचें - अंतिम शब्द में एक चेकसम होता है, इसलिए एक भी गलत शब्द होने पर सत्यापन विफल हो जाता है।</string>
     <string name="invalid_words_please_enter_12_or_24">अमान्य शब्द। कृपया 12 या 24 शब्द दर्ज करें।</string>
     <string name="the_active_account_changed_switch_back_to">सक्रिय खाता बदल गया है। उसी खाते पर वापस जाएं और फिर कोशिश करें।</string>
-    <string name="nextcloud_rejected_the_username_or_app_password">Nextcloud ने उपयोगकर्ता नाम या ऐप पासवर्ड अस्वीकार कर दिया।</string>
-    <string name="nextcloud_sent_an_empty_file">Nextcloud ने एक खाली फ़ाइल भेजी।</string>
     <string name="selected_utxos_are_no_longer_available_please">चुने गए UTXO अब उपलब्ध नहीं हैं - कृपया फिर से चुनें</string>
     <string name="these_are_mining_coinbase_rewards_that_havent">ये माइनिंग (कॉइनबेस) रिवॉर्ड हैं जो अभी परिपक्व नहीं हुए हैं। हर रिवॉर्ड माइन होने के थोड़ी देर बाद (लगभग 1–2 मिनट) खर्च करने योग्य हो जाता है — थोड़ी देर बाद फिर कोशिश करें।</string>
     <string name="these_are_mining_coinbase_rewards_that_havent_2">ये माइनिंग (कॉइनबेस) रिवॉर्ड हैं जो अभी परिपक्व नहीं हुए हैं। हर रिवॉर्ड माइन होने के थोड़ी देर बाद (लगभग 1–2 मिनट) खर्च करने योग्य हो जाता है - थोड़ी देर बाद फिर कोशिश करें।</string>
@@ -1197,32 +1168,13 @@
     <string name="resync_select_chats_subtitle">चुनें कि कौन सी चैट मिटाकर पुनः सिंक करनी हैं। बाकी सब वैसा ही रहेगा।</string>
     <string name="resync_cancel_subtitle">अपने संदेश जैसे हैं वैसे ही रहने दें।</string>
     <string name="screen_lock_required_message">K में खाता हटाने या गुप्त कीज़ देखने के लिए इस फ़ोन पर स्क्रीन लॉक सेट करें (सेटिंग &gt; सुरक्षा)।</string>
-    <string name="show_password">पासवर्ड दिखाएं</string>
-    <string name="hide_password">पासवर्ड छिपाएं</string>
     <string name="unlock_change_seed_phrase_lock">12 या 24 शब्दों का बायोमेट्रिक लॉक बदलने के लिए अनलॉक करें</string>
     <string name="unlock_change_account_login_lock">खाता लॉगिन बायोमेट्रिक लॉक बदलने के लिए अनलॉक करें</string>
     <string name="unlock_change_private_key_lock">प्राइवेट की बायोमेट्रिक लॉक बदलने के लिए अनलॉक करें</string>
-    <string name="nc_server">सर्वर</string>
-    <string name="nc_server_placeholder">cloud.example.com</string>
     <string name="nc_username">उपयोगकर्ता नाम</string>
-    <string name="nc_app_password">ऐप पासवर्ड</string>
     <string name="nc_use_https">https का उपयोग करें। बिना एन्क्रिप्शन वाले कनेक्शन समर्थित नहीं हैं।</string>
     <string name="nc_connect">कनेक्ट करें</string>
-    <string name="nc_connected_account">जुड़ा हुआ खाता</string>
-    <string name="nc_start_folder">शुरुआती फ़ोल्डर</string>
-    <string name="nc_automatic_sync">स्वचालित सिंक</string>
-    <string name="nc_last_synced">पिछला सिंक</string>
-    <string name="nc_backup_folder">बैकअप फ़ोल्डर</string>
-    <string name="nc_default_folder">%1$s (डिफ़ॉल्ट)</string>
-    <string name="nc_back_up_now">अभी संपर्कों का बैकअप लें</string>
-    <string name="nc_last_backup">पिछला बैकअप</string>
-    <string name="nc_no_backup_yet">इस सर्वर पर अभी कोई बैकअप नहीं है।</string>
-    <string name="nc_backup_uploaded">संपर्कों का बैकअप हो गया।</string>
-    <string name="nc_contact_backup">संपर्क बैकअप</string>
     <string name="nc_contact_backup_footer">यहाँ केवल आपके संपर्कों का एन्क्रिप्टेड बैकअप लिया जाता है। आपके संदेश और ग्रुप चैट आपके सीड फ़्रेज़ से वापस आ जाते हैं।</string>
-    <string name="nc_disconnect">डिस्कनेक्ट करें</string>
-    <string name="nc_disconnect_title">Nextcloud डिस्कनेक्ट करें</string>
-    <string name="nc_disconnect_message">ऐप पासवर्ड इस डिवाइस के एन्क्रिप्टेड स्टोरेज से हटा दिया जाता है। आप कभी भी फिर से कनेक्ट कर सकते हैं।</string>
     <string name="send_outcome_unknown">हो सकता है यह भेजा जा चुका हो, लेकिन नेटवर्क ने इसकी पुष्टि नहीं की। दोबारा भेजने से पहले अपना बैलेंस जांच लें।</string>
     <string name="swipe_not_confirmed">पुष्टि नहीं हुई</string>
     <string name="secure_store_title">K आपके खाते नहीं खोल पा रहा है</string>
@@ -1290,7 +1242,6 @@
     <string name="microphone_access_required">माइक्रोफ़ोन एक्सेस आवश्यक</string>
     <string name="allow_camera_access_in_settings_to_take_photos">चैट में फ़ोटो लेने के लिए सेटिंग्स में कैमरा एक्सेस की अनुमति दें।</string>
     <string name="allow_microphone_access_in_settings_to_record_voice">वॉइस मैसेज रिकॉर्ड करने के लिए सेटिंग्स में माइक्रोफ़ोन एक्सेस की अनुमति दें।</string>
-    <string name="media_record_on_chain_up_to">%1$s तक, चेन पर भेजा जाता है।</string>
     <string name="photo_quality">फ़ोटो की गुणवत्ता</string>
     <string name="photo_quality_high">उच्च</string>
     <string name="photo_quality_medium">मध्यम</string>
@@ -1316,9 +1267,6 @@
     <string name="notification_mode_default">डिफ़ॉल्ट (%1$s)</string>
     <string name="checking_address_n">पता #%1$d जांचा जा रहा है</string>
     <string name="n_found_so_far">अब तक %1$d मिले</string>
-    <string name="nc_use_all_files">सभी फ़ाइलें उपयोग करें</string>
-    <string name="nc_use_this_folder">यह फ़ोल्डर उपयोग करें</string>
-    <string name="nc_no_subfolders">कोई सबफ़ोल्डर नहीं।</string>
     <string name="nc_could_not_load_file">यह फ़ाइल लोड नहीं हो सकी।</string>
     <string name="voice_message_unavailable">वॉइस संदेश उपलब्ध नहीं</string>
     <string name="tap_to_retry">फिर कोशिश करने के लिए टैप करें</string>
@@ -1342,8 +1290,6 @@
         <item quantity="one">\"%1$s\" बनाएं और %2$d सदस्य को आमंत्रित करें?</item>
         <item quantity="other">\"%1$s\" बनाएं और %2$d सदस्यों को आमंत्रित करें?</item>
     </plurals>
-    <string name="nc_revoke_failed_title">ऐप पासवर्ड नहीं हटाया जा सका</string>
-    <string name="nc_revoke_failed_message">K, %1$s से अपना ऐप पासवर्ड नहीं हटा सका। यह इस फ़ोन से हट गया है, पर वहाँ अब भी साइन इन कर सकता है: इसे Nextcloud में सेटिंग्स &gt; सुरक्षा &gt; डिवाइस और सेशन में हटाएँ।</string>
     <string name="fee_too_high">फ़ीस बहुत ज़्यादा है</string>
     <string name="a_message_fee_can_be_at_most_1_kas">किसी मैसेज की फ़ीस ज़्यादा से ज़्यादा 1 KAS हो सकती है।</string>
     <string name="use_a_high_fee">ज़्यादा फ़ीस इस्तेमाल करें?</string>

@@ -9,7 +9,6 @@
     <string name="c54_who_usernames_footer">Yalnızca kullanıcı adı (bir .kachat adı) olan kişiler Mesaj İstekleri\'ne ulaşabilir. Diğer herkesten gelen ilk mesajlar gizlenir ve bildirim göndermez; bunları yeniden görmek için Herkes\'i seç. Zaten sohbet ettiğin kişiler bundan etkilenmez.</string>
     <string name="c54_failed_start_recording">Kayıt başlatılamadı: %1$s</string>
     <string name="c54_failed_encode_audio">Ses kodlanamadı: %1$s</string>
-    <string name="c54_failed_prepare_audio">Ses hazırlanamadı: %1$s</string>
     <string name="c54_sent_a_link">Bir bağlantı gönderdi</string>
     <string name="c54_public_chat_room">Herkese açık sohbet odası #%1$s</string>
     <string name="c54_search_contacts_address_username">Kişileri, bir adresi veya kullanıcı adını ara</string>

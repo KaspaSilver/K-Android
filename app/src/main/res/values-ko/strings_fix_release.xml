@@ -4,7 +4,6 @@
     <string name="rel5_no_app_share_csv">CSV를 공유할 앱이 없습니다</string>
     <string name="rel5_saves_photo_to_gallery">사진을 갤러리에 저장합니다.</string>
     <string name="rel5_chess_time_control">체스 - %1$s</string>
-    <string name="rel5_backed_up_just_now">방금 백업됨</string>
     <string name="rel5_audio_file_empty">오디오 파일이 비어 있습니다</string>
     <string name="rel5_enter_valid_amount">올바른 금액을 입력하세요.</string>
     <string name="rel5_server_error_code">서버가 오류를 반환했습니다(%1$d). 잠시 후 다시 시도하세요.</string>

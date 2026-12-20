@@ -207,7 +207,6 @@
     <string name="pf_add_transaction_sub">হাতে একটি কেনা বা বেচা রেকর্ড করুন।</string>
     <string name="pf_export_csv_sub">এই পোর্টফোলিওর লেনদেনগুলো একটি ফাইলে লিখুন।</string>
     <string name="pf_import_csv_sub">একটি ফাইল থেকে লেনদেন পড়ুন।</string>
-    <string name="pnc_import_sub">আপনার Nextcloud থেকে একটি CSV ফাইল বেছে নিন।</string>
     <string name="portfolio">পোর্টফোলিও</string>
     <string name="portfolio_fees_count_loading">লেনদেন: %1$d। কিছু দাম এখনো লোড হচ্ছে।</string>
     <string name="portfolio_fees_count_priced">লেনদেন: %1$d, প্রতিদিনের দামে।</string>

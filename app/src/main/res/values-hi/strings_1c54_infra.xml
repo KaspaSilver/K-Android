@@ -10,9 +10,4 @@
     <string name="a1c54_infra_push_failing">विफल हो रहा</string>
     <string name="a1c54_infra_push_not_registered">पंजीकृत नहीं</string>
     <string name="a1c54_infra_retry">फिर कोशिश करें</string>
-    <string name="a1c54_infra_nc_auth_failed">Nextcloud अब K का ऐप पासवर्ड स्वीकार नहीं करता, इसलिए ऑटोमैटिक सिंक रुक गया है। डिस्कनेक्ट करें, फिर नए ऐप पासवर्ड के साथ दोबारा कनेक्ट करें।</string>
-    <string name="a1c54_infra_nc_checking">जाँच हो रही है…</string>
-    <string name="a1c54_infra_nc_backup_check_failed">बैकअप की जाँच नहीं हो सकी: %1$s</string>
-    <string name="a1c54_infra_nc_sharing_disabled">आपका Nextcloud सर्वर सार्वजनिक लिंक की अनुमति नहीं देता, इसलिए फ़ाइल चैट में शेयर नहीं की जा सकती। उसके एडमिन से लिंक शेयरिंग चालू करने को कहें।</string>
-    <string name="a1c54_infra_nc_quota_exceeded">आपका Nextcloud स्टोरेज भर गया है। वहाँ जगह खाली करें और फिर से कोशिश करें।</string>
 </resources>
