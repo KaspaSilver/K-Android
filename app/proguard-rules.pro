@@ -99,3 +99,9 @@
     public static int v(...);
     public static int d(...);
 }
+
+# Quantum-safe chats (iOS 5.6, QUANTUM_SAFE_CHATS.md 13.2): BouncyCastle's X-Wing, ML-KEM and ML-DSA, called directly,
+# kept whole so a shrink can never change the bytes every K client has to agree on.
+-keep class org.bouncycastle.pqc.crypto.xwing.** { *; }
+-keep class org.bouncycastle.pqc.crypto.mlkem.** { *; }
+-keep class org.bouncycastle.pqc.crypto.mldsa.** { *; }

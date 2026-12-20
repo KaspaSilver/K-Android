@@ -1,5 +1,7 @@
 package com.kachat.app.util
 
+import com.kachat.app.services.quantumsafe.QuantumSafeReader
+
 import java.util.Base64
 
 /**
@@ -159,7 +161,7 @@ object MessageProtocol {
         val json = com.google.gson.Gson().toJson(
             PaymentPayload(message = note, amount = amountSompi, timestamp = System.currentTimeMillis())
         )
-        return PAY_PREFIX_BYTES + encrypt(json, recipientXOnlyPubKey, senderPrivateKey).toBytes()
+        return PAY_PREFIX_BYTES + sealPaymentRecord(json, recipientXOnlyPubKey, senderPrivateKey)
     }
 
     /**
@@ -172,7 +174,7 @@ object MessageProtocol {
         val json = com.google.gson.Gson().toJson(
             PaymentPayload(message = note, amount = amountSompi, timestamp = System.currentTimeMillis())
         )
-        return encrypt(json, recipientXOnlyPubKey, senderPrivateKey).toBytes().joinToString("") { "%02x".format(it) }
+        return sealPaymentRecord(json, recipientXOnlyPubKey, senderPrivateKey).joinToString("") { "%02x".format(it) }
     }
 
     // -------------------------------------------------------------------------
@@ -230,10 +232,10 @@ object MessageProtocol {
     /** The decrypted [PaymentPayload] of a payment addressed to [privateKey]'s owner, or null
      *  when it isn't one or can't be opened (sent to someone else, corrupt). A tip's sealed record
      *  is read from its last field, the same record a chat payment carries. */
-    fun decryptPaymentPayload(rawBytes: ByteArray, privateKey: ByteArray): PaymentPayload? {
+    fun decryptPaymentPayload(rawBytes: ByteArray, privateKey: ByteArray, quantumSafe: QuantumSafeReader.Context? = null): PaymentPayload? {
         val sealed = paymentSealedMessage(rawBytes) ?: return null
         return try {
-            parsePaymentPayload(decrypt(sealed, privateKey))
+            parsePaymentPayload(decrypt(sealed, privateKey, quantumSafe))
         } catch (e: Exception) {
             null
         }
@@ -244,10 +246,11 @@ object MessageProtocol {
      * its memo isn't otherwise readable here. Null for what can't be read this way: a send from
      * before sends were recoverable, or one from another client.
      */
-    fun decryptSentPayment(rawBytes: ByteArray, senderPrivateKey: ByteArray, recipientXOnlyPubKey: ByteArray): PaymentPayload? {
+    fun decryptSentPayment(rawBytes: ByteArray, senderPrivateKey: ByteArray, recipientXOnlyPubKey: ByteArray,
+                           quantumSafe: QuantumSafeReader.Context? = null): PaymentPayload? {
         val sealed = paymentSealedMessage(rawBytes) ?: return null
         return try {
-            parsePaymentPayload(KasiaCipher.decryptSent(sealed, senderPrivateKey, recipientXOnlyPubKey))
+            parsePaymentPayload(decryptSent(sealed, senderPrivateKey, recipientXOnlyPubKey, quantumSafe))
         } catch (e: Exception) {
             null
         }
@@ -276,7 +279,8 @@ object MessageProtocol {
      * `kchat:1:comm:ALIAS:BASE64` transaction payload. Null for what can't be read this way:
      * anything sent before sends were recoverable, or by another client.
      */
-    fun decryptSentMessage(payloadHex: String, senderPrivateKey: ByteArray, recipientXOnlyPubKey: ByteArray): String? = try {
+    fun decryptSentMessage(payloadHex: String, senderPrivateKey: ByteArray, recipientXOnlyPubKey: ByteArray,
+                           quantumSafe: QuantumSafeReader.Context? = null): String? = try {
         val bytes = ByteArray(payloadHex.length / 2) { i -> payloadHex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
         val normalized = normalizeFirstContact(String(bytes, Charsets.UTF_8))
         val base64 = if (normalized.startsWith("$PREFIX:$VERSION:$TYPE_COMM:") || normalized.startsWith("$LEGACY_PREFIX:$VERSION:$TYPE_COMM:")) {
@@ -285,7 +289,7 @@ object MessageProtocol {
             normalized
         }
         KasiaCipher.EncryptedMessage.fromBytes(Base64.getDecoder().decode(base64))
-            ?.let { KasiaCipher.decryptSent(it, senderPrivateKey, recipientXOnlyPubKey) }
+            ?.let { decryptSent(it, senderPrivateKey, recipientXOnlyPubKey, quantumSafe) }
     } catch (e: Exception) {
         null
     }
@@ -321,12 +325,53 @@ object MessageProtocol {
      * payload only built, never put on chain, leaves it out as iOS does) the seed can read it back:
      * see [KasiaCipher.decryptSent].
      */
-    fun encryptContextual(content: String, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null): KasiaCipher.EncryptedMessage =
-        ContextualMediaFrame.frameForEnvelope(content)?.let { KasiaCipher.encrypt(it, recipientXOnlyPubKey, senderPrivateKey) }
+    fun encryptContextual(
+        content: String, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray? = null,
+        /** The setup a text may carry, when the chat has no quantum-safe key yet ([QuantumSafeSealing]). */
+        setupOffer: com.kachat.app.services.quantumsafe.QuantumSafeSetupOffer? = null,
+    ): KasiaCipher.EncryptedMessage {
+        // quantum-safe when the chat has a key, or this text carries its setup (iOS `buildContextualMessagePayload`);
+        // the same base64 field either way
+        val plain = ContextualMediaFrame.frameForEnvelope(content) ?: content.toByteArray(Charsets.UTF_8)
+        com.kachat.app.services.quantumsafe.QuantumSafeSealing.seal(plain, recipientXOnlyPubKey, senderPrivateKey, setupOffer)?.let {
+            return KasiaCipher.EncryptedMessage(ByteArray(0), ByteArray(0), ByteArray(0), it)
+        }
+        return ContextualMediaFrame.frameForEnvelope(content)?.let { KasiaCipher.encrypt(it, recipientXOnlyPubKey, senderPrivateKey) }
             ?: KasiaCipher.encrypt(content, recipientXOnlyPubKey, senderPrivateKey)
+    }
 
-    fun decrypt(encrypted: KasiaCipher.EncryptedMessage, privateKey: ByteArray): String =
-        KasiaCipher.decrypt(encrypted, privateKey)
+    /** A payment record sealed to its recipient: with the chat's quantum-safe key when it has one (never a setup), else today's way. */
+    private fun sealPaymentRecord(json: String, recipientXOnlyPubKey: ByteArray, senderPrivateKey: ByteArray?): ByteArray =
+        com.kachat.app.services.quantumsafe.QuantumSafeSealing.seal(json.toByteArray(Charsets.UTF_8), recipientXOnlyPubKey, senderPrivateKey)
+            ?: encrypt(json, recipientXOnlyPubKey, senderPrivateKey).toBytes()
+
+    fun decrypt(encrypted: KasiaCipher.EncryptedMessage, privateKey: ByteArray, quantumSafe: QuantumSafeReader.Context? = null): String {
+        openQuantumSafe(encrypted, quantumSafe)?.let { return it }
+        return KasiaCipher.decrypt(encrypted, privateKey)
+    }
+
+    /** A message that waits for its quantum-safe chat key (its setup not read here yet): unreadable for now. */
+    class WaitingForKeyException : IllegalStateException("Waiting for the quantum-safe chat key")
+
+    /**
+     * A quantum-safe blob opened (iOS `openSealed`), or null to go on to today's way. Throws when it waits for its chat
+     * key or opened to bytes that aren't text or a media frame.
+     */
+    private fun openQuantumSafe(encrypted: KasiaCipher.EncryptedMessage, context: QuantumSafeReader.Context?): String? {
+        val blob = encrypted.quantumSafe ?: return null
+        return when (val outcome = QuantumSafeReader.open(blob, context)) {
+            is QuantumSafeReader.Outcome.Opened -> QuantumSafeReader.sealedText(outcome.plaintext) ?: throw KasiaCipher.UnreadablePlaintextException()
+            QuantumSafeReader.Outcome.Waiting -> throw WaitingForKeyException()
+            QuantumSafeReader.Outcome.NotQuantumSafe -> null
+        }
+    }
+
+    /** One of this account's own sends read back: a quantum-safe type first, then today's way (iOS `openSealedSent`). */
+    fun decryptSent(encrypted: KasiaCipher.EncryptedMessage, senderPrivateKey: ByteArray, recipientXOnlyPubKey: ByteArray,
+                    quantumSafe: QuantumSafeReader.Context? = null): String {
+        openQuantumSafe(encrypted, quantumSafe)?.let { return it }
+        return KasiaCipher.decryptSent(encrypted, senderPrivateKey, recipientXOnlyPubKey)
+    }
 
     data class BroadcastMessage(val channel: String, val content: String)
 

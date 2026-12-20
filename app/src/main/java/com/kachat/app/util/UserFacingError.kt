@@ -92,6 +92,8 @@ object UserFacingError {
      *  common error sentences have translations"). */
     internal val KNOWN_SENTENCES: Map<String, Int> = mapOf(
         "Cancelled." to R.string.rel_wallet_cancelled,
+        // quantum-safe chats' saved keys couldn't be read (iOS QuantumSafeSealing)
+        "K couldn't read this phone's records. Unlock your phone and try again." to R.string.qs56_records_unreadable,
         "No internet connection. Check your connection and try again." to R.string.rel_wallet_err_no_internet,
         "The connection timed out. Check your connection and try again." to R.string.rel_wallet_err_timed_out,
         "Couldn't reach the server. Check the address in Settings and your connection." to R.string.rel_wallet_err_cant_reach,

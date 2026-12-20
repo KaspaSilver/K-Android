@@ -44,6 +44,8 @@ class WalletService @Inject constructor(
     /** Writes the `saved_handshake` note after every handshake (XP-003). Lazy: the note service
      *  sends through this one. */
     private val contactNotesLazy: dagger.Lazy<ContactNoteService>,
+    /** Quantum-safe chats: the setup a text may carry, and following it until it lands. Lazy: it sends through here. */
+    private val quantumSafeKeysLazy: dagger.Lazy<com.kachat.app.services.quantumsafe.QuantumSafeKeyService>,
 ) {
     private val gson = Gson()
 
@@ -824,11 +826,19 @@ class WalletService @Inject constructor(
          *  the suspensions below, so a switch in between sealed it as one account and paid from
          *  the other, linking the two on chain. A switch away from [owner] refuses the send. */
         owner: String? = null,
+        /** A text from the composer: it may start the chat's quantum-safe key (iOS `sendMessageInternal`, owner: only a text
+         *  starts it). Everything else sent to someone is sealed with the chat's key once it has one. */
+        startsQuantumSafe: Boolean = false,
     ): SendResult {
         val me = walletManager.getAddress()
         if (owner != null && !me.equals(owner, ignoreCase = true)) throw SendAccountChangedException()
         val key = walletManager.getPrivateKeyBytes()
         if (!com.kachat.app.util.AccountKey.belongsTo(key, me)) throw SendAccountChangedException()
+        // this account's quantum-safe keys worked out, so which chats are quantum-safe is known before anything is sealed
+        // (never back to today's way once a chat has a key)
+        withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }
+        }
         // Writing to someone is consent: their chat is accepted, and a block on them lifts
         // (NO_HANDSHAKE_MESSAGING.md §4).
         if (!toContactId.equals(me, ignoreCase = true)) chatRepository.acceptChat(toContactId)
@@ -841,22 +851,55 @@ class WalletService @Inject constructor(
             deterministicAlias = com.kachat.app.util.KasiaCipher.deriveDeterministicAlias(key, recipientPubKey, contextXOnlyPubKey = recipientPubKey),
         )
 
-        // Sealed so the seed can read it back on any device (iOS bfe9f022, MESSAGING.md "Reading
-        // back your own sends"); to the recipient it's an ordinary message.
-        val encrypted = withContext(kotlinx.coroutines.Dispatchers.Default) {
-            MessageProtocol.encryptContextual(text, recipientPubKey, senderPrivateKey = key)
-        }
+        // A text to someone with a published quantum-safe key, in a chat that has none yet, carries its setup
+        // (QUANTUM_SAFE_CHATS.md section 6); a send that can't pay for it goes the old way, and the next text tries again.
+        var setupOffer = if (startsQuantumSafe) withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { quantumSafeKeysLazy.get().setupOffer(toContactId, text) }.getOrNull()
+        } else null
         // First contact carries their inbox tag so they can find it (NO_HANDSHAKE_MESSAGING.md §3).
         val inboxTag = if (firstContactTag) chatRepository.firstContactInboxTag(toContactId, me = me) else null
-        val payloadBytes = MessageProtocol.buildCommPayload(alias, encrypted, inboxTag)
+        // Sealed so the seed can read it back on any device (iOS bfe9f022, MESSAGING.md "Reading
+        // back your own sends"); to the recipient it's an ordinary message.
+        suspend fun build(): ByteArray {
+            val encrypted = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                MessageProtocol.encryptContextual(text, recipientPubKey, senderPrivateKey = key, setupOffer = setupOffer)
+            }
+            return MessageProtocol.buildCommPayload(alias, encrypted, inboxTag)
+        }
+        var payloadBytes = build()
 
         // Still the same account right before it is signed and paid for, from that account's own
         // address with that account's own key.
         if (!walletManager.getAddress().equals(me, ignoreCase = true)) throw SendAccountChangedException()
-        val txId = sendKaspa(
-            toAddress = me, amountSompi = 0, payloadBytes = payloadBytes, feeRateOverride = feeRateOverride,
-            fromAddress = me, signingPrivateKey = key,
-        )
+        val txId = try {
+            sendKaspa(
+                toAddress = me, amountSompi = 0, payloadBytes = payloadBytes, feeRateOverride = feeRateOverride,
+                fromAddress = me, signingPrivateKey = key,
+            )
+        } catch (e: Exception) {
+            // the setup didn't fit this send: sent the old way, the next text tries again. Never after a send whose
+            // outcome isn't known, or a switch of account
+            if (setupOffer == null || e is kotlinx.coroutines.CancellationException || e is SendOutcomeUnknownException ||
+                e is SendAccountChangedException || e is SendFeeChangedException) throw e
+            android.util.Log.i("QuantumSafe", "the setup didn't fit this send: sent the old way, next text tries again")
+            setupOffer = null
+            payloadBytes = build()
+            sendKaspa(
+                toAddress = me, amountSompi = 0, payloadBytes = payloadBytes, feeRateOverride = feeRateOverride,
+                fromAddress = me, signingPrivateKey = key,
+            )
+        }
+        // the setup that went out, if this text carried one: its chat key seals everything after it
+        setupOffer?.chatKey(payloadBytes)?.let { chatKey ->
+            com.kachat.app.services.quantumsafe.QuantumSafeChatKeyStore.add(chatKey)
+            // followed until it's on chain: one that never lands takes its key with it (iOS audit 2026-12-19)
+            quantumSafeKeysLazy.get().setupSent(chatKey.convId, txId, walletEngine.lastSpentInputs(txId), me)
+            android.util.Log.i("QuantumSafe", "chat with ${toContactId.takeLast(10)} is quantum-safe from here on")
+        }
+        // a private message sealed the quantum-safe way: what its chat shows (iOS NodePoolService.submit)
+        if (com.kachat.app.services.quantumsafe.QuantumSafeLedger.isSealed(payloadBytes)) {
+            com.kachat.app.services.quantumsafe.QuantumSafeLedger.note(txId)
+        }
         // The one tagged first message is out - recorded only after the submit, so a failed send
         // does not use the tag up. Into the account that sent it, even after a switch (iOS 7d3fc478, audit 2026-12-08-3 L8).
         if (inboxTag != null) chatRepository.noteInboxTagged(toContactId, wallet = me)

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">An toàn lượng tử</string>
+    <string name="qs56_next_message">An toàn lượng tử từ tin nhắn tiếp theo của bạn</string>
+    <string name="qs56_standard">Tiêu chuẩn</string>
+    <string name="qs56_title">Trò chuyện an toàn lượng tử</string>
+    <string name="qs56_intro">Các cuộc trò chuyện riêng được niêm phong bằng khóa mà máy tính ngày nay không phá được. Một máy tính lượng tử lớn có thể phá chúng vào một ngày nào đó, và ai đó có thể giữ tin nhắn hôm nay đến lúc đó. Trò chuyện an toàn lượng tử thêm khóa hậu lượng tử (ML-KEM và ML-DSA) mà nó không phá được.</string>
+    <string name="qs56_published">Đã công bố</string>
+    <string name="qs56_not_published">Chưa công bố</string>
+    <string name="qs56_your_key">Khóa an toàn lượng tử của bạn</string>
+    <string name="qs56_protected_chats">Cuộc trò chuyện được bảo vệ</string>
+    <string name="qs56_key_footer">K tự đưa khóa công khai an toàn lượng tử của bạn lên chuỗi một lần, với khoảng 0,013 KAS từ Địa chỉ trò chuyện của bạn.</string>
+    <string name="qs56_how_it_works">Cách hoạt động</string>
+    <string name="qs56_point_starts">Nó tự bắt đầu: khi cả hai đều dùng K mới, tin nhắn văn bản tiếp theo của bạn trong một cuộc trò chuyện sẽ bắt đầu nó, và mọi thứ sau đó trong cuộc trò chuyện ấy, theo cả hai chiều, đều an toàn lượng tử. Tin nhắn cũ vẫn giữ nguyên.</string>
+    <string name="qs56_point_devices">Mọi thiết bị có các từ của bạn đều đọc được, kể cả điện thoại bạn khôi phục.</string>
+    <string name="qs56_point_older">Người dùng K cũ hoặc ứng dụng khác vẫn dùng mã hóa tiêu chuẩn. Thiết bị có K chưa đọc được tin nhắn an toàn lượng tử sẽ hiển thị chúng là đã mã hóa cho đến khi được cập nhật.</string>
+    <string name="qs56_start_line">Tin nhắn từ đây trở đi an toàn lượng tử</string>
+    <string name="qs56_start_line_hint">Cho biết trò chuyện an toàn lượng tử hoạt động thế nào.</string>
+    <string name="qs56_sealed_subtitle">Được niêm phong bằng khóa mà máy tính lượng tử không phá được.</string>
+    <string name="qs56_encryption">Mã hóa</string>
+    <string name="qs56_help_subtitle">Cách các cuộc trò chuyện riêng được bảo vệ khỏi máy tính lượng tử.</string>
+    <string name="qs56_group_member_needs_update">%1$s không thể tham gia nhóm an toàn lượng tử này cho đến khi cập nhật K.</string>
+    <string name="qs56_group_member_unchecked">Không thể kiểm tra liệu %1$s có nhận được khóa an toàn lượng tử không. Hãy thử lại.</string>
+    <string name="qs56_group_cant_seal">Nhóm này an toàn lượng tử, và điện thoại này không thể niêm phong khóa của nhóm.</string>
+    <string name="qs56_group_standard_footer">Tự trở nên an toàn lượng tử khi mọi thành viên đã cập nhật K.</string>
+    <string name="qs56_link_check_failed">K chưa kiểm tra được liên kết này. Hãy thử lại sau giây lát.</string>
+    <string name="qs56_records_unreadable">K không đọc được dữ liệu của điện thoại này. Hãy mở khóa điện thoại và thử lại.</string>
+    <string name="qs56_show_in_notifications">Hiển thị trong thông báo</string>
+    <string name="qs56_name_and_message">Tên và tin nhắn</string>
+    <string name="qs56_name_only">Chỉ tên</string>
+    <string name="qs56_nothing">Không gì cả</string>
+    <string name="qs56_new_message">Tin nhắn mới</string>
+    <string name="qs56_new_notification">Thông báo mới</string>
+    <string name="qs56_privacy_footer">Nội dung thông báo có thể hiện trên màn hình khóa và được lưu trong lịch sử thông báo của điện thoại. \"Chỉ tên\" cho biết ai gửi, còn \"Không gì cả\" chỉ cho biết K có điều mới.</string>
+    <string name="qs56_invited_group_chat">Bạn được mời vào một nhóm chat</string>
+    <string name="qs56_done">Xong</string>
+</resources>

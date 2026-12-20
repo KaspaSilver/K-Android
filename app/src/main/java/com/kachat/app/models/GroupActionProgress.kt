@@ -59,6 +59,19 @@ class GroupActionProgress(val headline: String, steps: List<Step>) {
     val groupExists: Boolean get() = steps.firstOrNull { it.id == GroupActionStep.SET_UP }?.let { it.state == State.Done } ?: true
     val settledCount: Int get() = steps.count { it.state != State.Waiting && it.state != State.Working }
 
+    /**
+     * Whether sending again could help: not when every failure is a quantum-safe group refusing someone without a key,
+     * which only their updating K changes (iOS `resendCanHelp`, live test 2026-12-19). [refusalTemplate] is
+     * "%1$s can't join this quantum-safe group until they update K." in the reader's language.
+     */
+    fun resendCanHelp(refusalTemplate: String): Boolean {
+        val part = refusalTemplate.split("%1\$s").maxByOrNull { it.length }?.trim().orEmpty()
+        return steps.any { step ->
+            val failed = step.state as? State.Failed ?: return@any false
+            part.isEmpty() || !failed.message.contains(part)
+        }
+    }
+
     private fun indexOf(id: String): Int = steps.indexOfFirst { it.id.equals(id, ignoreCase = true) }
 
     fun set(id: String, state: State, detail: String? = null) {

@@ -42,10 +42,12 @@ class GiftRequestAsker @Inject constructor(
     private val countdown: dagger.Lazy<GiftRequestCountdown>,
     /** What was asked, as a message in the owner's chat (iOS cbf88b2d `GiftRequestChat`). */
     private val giftRequestChat: dagger.Lazy<GiftRequestChat>,
+    /** The owner's published quantum-safe key: which of a link's two pots to ask (iOS 5.6). */
+    private val quantumSafeKeys: dagger.Lazy<com.kachat.app.services.quantumsafe.QuantumSafeKeyService>,
 ) {
     enum class Status { CHECKING, OPEN, CLOSED, UNKNOWN }
 
-    enum class Failure { CLOSED, BUSY, SIGNED_OUT, OWN_LINK, ALREADY_ASKED, PHONE_RECORDS, ANOTHER_WAITING }
+    enum class Failure { CLOSED, BUSY, SIGNED_OUT, OWN_LINK, ALREADY_ASKED, PHONE_RECORDS, ANOTHER_WAITING, UNCHECKED }
 
     /** [status]'s answer: whether the pot can pay for a request, and when its next turn is (epoch ms) if not now. */
     data class StatusAnswer(val status: Status, val readyAt: Long?)
@@ -63,6 +65,9 @@ class GiftRequestAsker @Inject constructor(
         /** Every transaction tried for it, so a later try doesn't hide an earlier one that landed (iOS 7d3fc478
          *  `triedTxIds`, audit 2026-12-07-2 L12). */
         val tried: List<String> = emptyList(),
+        /** The pot it was asked of (null: version 1, from before there were two): a resume keeps to it, so one request
+         *  never goes to both (iOS 5.6 `potVersion`). */
+        val potVersion: Int? = null,
     ) {
         /** [tried] and [sentId], lowercased, each once. */
         val allTried: List<String> get() = (tried + listOfNotNull(sentId)).map { it.lowercase() }.distinct()
@@ -126,10 +131,35 @@ class GiftRequestAsker @Inject constructor(
 
     private fun signedIn(): String? = if (walletManager.loggedOutFlow.value) null else walletManager.activeAddressFlow.value?.lowercase()
 
+    /** The pot each link was found to use this run ([pot]): what [prepare] seals for. */
+    private val chosen = java.util.concurrent.ConcurrentHashMap<String, GiftRequestPot>()
+
+    /**
+     * Which of a link's two pots to ask (iOS 5.6, owner 2026-12-19): version 2, the note sealed to the owner's quantum-safe
+     * key, once they have published one; version 1 when a read says they haven't (they can't open a box). Null when that
+     * couldn't be read: nothing goes the old way by mistake. A request already started keeps to its pot ([keeping]).
+     */
+    suspend fun pot(link: GiftAskLink, keeping: Int? = null): GiftRequestPot? {
+        val owner = link.address.lowercase()
+        val sends = com.kachat.app.services.quantumsafe.QuantumSafe.sends
+        val found: GiftRequestPot? = when {
+            keeping != null && (keeping == 1 || !sends) -> GiftRequestPot.fromOwnerAddress(owner, keeping)
+            !sends -> GiftRequestPot.fromOwnerAddress(owner)
+            else -> when (quantumSafeKeys.get().lookup(owner)) {
+                is com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.Key -> GiftRequestPot.fromOwnerAddress(owner, 2)
+                com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.None -> if (keeping == 2) null else GiftRequestPot.fromOwnerAddress(owner)
+                com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.Unknown -> null
+            }
+        }
+        found?.let { chosen[owner] = it }
+        return found
+    }
+
     /** Whether the pot behind a link can pay for a request, and when its next turn is if not now. */
     suspend fun status(link: GiftAskLink): StatusAnswer = withContext(Dispatchers.Default) {
-        val pot = GiftRequestPot.fromOwnerAddress(link.address) ?: return@withContext StatusAnswer(Status.UNKNOWN, null)
-        val coins = try {
+        val keeping = signedIn()?.let { pending(it) }?.takeIf { it.owner.equals(link.address, ignoreCase = true) }?.let { it.potVersion ?: 1 }
+        var pot = pot(link, keeping) ?: return@withContext StatusAnswer(Status.UNKNOWN, null)
+        var coins = try {
             network.coins(listOf(pot.address))
         } catch (e: CancellationException) {
             throw e
@@ -139,7 +169,20 @@ class GiftRequestAsker @Inject constructor(
         // the REST API alone can't say: its coins never take a request, which isn't the link closing (iOS 7d3fc478
         // `isPlainSpendable`, audit 2026-12-07-4 L2)
         if (!nodeAnswered(coins)) return@withContext StatusAnswer(Status.UNKNOWN, null)
-        val usable = coins.filter { GiftRequestPot.takesRequests(it) }
+        // version 1 closed while no key was known: the owner may have published one since, and moved the pot to version 2
+        // (iOS audit 2026-12-19)
+        if (pot.version == 1 && keeping == null && com.kachat.app.services.quantumsafe.QuantumSafe.sends && coins.none { pot.takesRequests(it) } &&
+            quantumSafeKeys.get().lookup(link.address, refresh = true) is com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.Key
+        ) {
+            val fresh = GiftRequestPot.fromOwnerAddress(link.address, 2)
+            val freshCoins = fresh?.let { runCatching { network.coins(listOf(it.address)) }.getOrNull() }
+            if (fresh != null && freshCoins != null && nodeAnswered(freshCoins)) {
+                chosen[link.address.lowercase()] = fresh
+                pot = fresh
+                coins = freshCoins
+            }
+        }
+        val usable = coins.filter { pot.takesRequests(it) }
         if (usable.isEmpty()) return@withContext StatusAnswer(Status.CLOSED, null)
         val daa = network.virtualDaaScore() ?: return@withContext StatusAnswer(Status.OPEN, null)
         StatusAnswer(Status.OPEN, readyAt(usable, daa))
@@ -167,19 +210,23 @@ class GiftRequestAsker @Inject constructor(
      * sealed (iOS 1e8a5e22 `prepare`, audit 2026-12-06 M2, M3). Throws [GiftRequestException] or [GiftRequestNoteException].
      */
     suspend fun prepare(link: GiftAskLink, message: String): Prepared = withContext(Dispatchers.Default) {
-        val pot = GiftRequestPot.fromOwnerAddress(link.address) ?: throw GiftRequestException(Failure.CLOSED)
+        // the pot [pot] found this run (the screen's check, or a resume): not read yet, it says so
+        val pot = chosen[link.address.lowercase()] ?: throw GiftRequestException(Failure.UNCHECKED)
         val potAddress = pot.address
+        val linkKey = pot.linkKey
         val me = signedIn() ?: throw GiftRequestException(Failure.SIGNED_OUT)
         val key = runCatching { walletManager.getPrivateKeyBytes() }.getOrNull()?.takeIf { AccountKey.belongsTo(it, me) }
             ?: throw GiftRequestException(Failure.SIGNED_OUT)
         if (me == pot.ownerAddress.lowercase()) throw GiftRequestException(Failure.OWN_LINK)
-        if (GiftRequestPhone.hasAsked(context, potAddress)) throw GiftRequestException(Failure.ALREADY_ASKED)
+        if (GiftRequestPhone.hasAsked(context, linkKey)) throw GiftRequestException(Failure.ALREADY_ASKED)
         // one at a time: a second one while another waits was dropped, or took its place (audit 2026-12-06 M3)
         if (running.get()) throw GiftRequestException(Failure.ANOTHER_WAITING)
         if (blocksAnother(pending(me), link.address, System.currentTimeMillis(), message)) throw GiftRequestException(Failure.ANOTHER_WAITING)
-        val mark = GiftRequestPhone.mark(context, potAddress) ?: throw GiftRequestException(Failure.PHONE_RECORDS)
+        val mark = GiftRequestPhone.mark(context, linkKey) ?: throw GiftRequestException(Failure.PHONE_RECORDS)
         val note = GiftRequestNote.make(pot = potAddress, address = me, message = message, mark = mark, key = key)
-        val payload = note.sealed(to = pot.owner, senderKey = key)
+        val ownerKey = if (pot.version == 2) quantumSafeKeys.get().pinned(link.address) else null
+        if (pot.version == 2 && ownerKey == null) throw GiftRequestException(Failure.UNCHECKED)
+        val payload = note.sealed(pot, ownerKey, key)
         Prepared(link = link, message = message, pot = pot, potAddress = potAddress, account = me, payload = payload)
     }
 
@@ -231,7 +278,8 @@ class GiftRequestAsker @Inject constructor(
                 WentOut.NotOut -> Unit
             }
         }
-        setPending(Pending(account = me, owner = request.link.address, message = request.message, since = since, sentId = saved?.sentId, tried = tried), me)
+        setPending(Pending(account = me, owner = request.link.address, message = request.message, since = since, sentId = saved?.sentId, tried = tried,
+            potVersion = request.pot.version), me)
         val lost = HashSet<String>()
         // the node's refusals of each transaction: a few, then it stops (audit 2026-12-07 L11)
         val refusals = HashMap<String, Int>()
@@ -264,7 +312,7 @@ class GiftRequestAsker @Inject constructor(
                 delay(3_000L)
                 continue
             }
-            val coins = read.filter { GiftRequestPot.takesRequests(it) }
+            val coins = read.filter { pot.takesRequests(it) }
             if (coins.isEmpty()) {
                 // closed only when it reads so twice: an empty REST answer or one lagging node never ends the request (L22)
                 closedReads += 1
@@ -366,7 +414,7 @@ class GiftRequestAsker @Inject constructor(
     /** A request that went out as [id]: noted, no longer pending, and in the owner's chat. */
     private suspend fun finish(request: Prepared, id: String): String {
         val me = request.account
-        GiftRequestPhone.noteAsked(context, request.potAddress)
+        GiftRequestPhone.noteAsked(context, request.pot.linkKey)
         setPending(null, me)
         addOwnersChat(request.link.address, me)
         val row = GiftRequestChat.askId(account = me, owner = request.link.address, message = request.message)
@@ -461,7 +509,8 @@ class GiftRequestAsker @Inject constructor(
             // one sent before K closed may have gone: the pot says so first, never failed and asked again (iOS 7d3fc478,
             // audit 2026-12-08-3 L18)
             val tried = saved.allTried
-            val potAddress = GiftRequestPot.fromOwnerAddress(saved.owner)?.address
+            val savedPot = GiftRequestPot.fromOwnerAddress(saved.owner, saved.potVersion ?: 1)
+            val potAddress = savedPot?.address
             if (tried.isEmpty() || potAddress == null) {
                 setPending(null, me)
                 giftRequestChat.get().markFailed(
@@ -490,7 +539,7 @@ class GiftRequestAsker @Inject constructor(
                         is WentOut.Went -> {
                             // settled: the countdown no longer speaks for its row (iOS 7d3fc478, audit 2026-12-08-5 L19)
                             countdown.get().settled(row)
-                            GiftRequestPhone.noteAsked(context, potAddress)
+                            GiftRequestPhone.noteAsked(context, savedPot?.linkKey ?: potAddress)
                             setPending(null, me)
                             addOwnersChat(saved.owner, me)
                             giftRequestChat.get().clearFailure(row, me)
@@ -514,8 +563,11 @@ class GiftRequestAsker @Inject constructor(
             return
         }
         scope.launch {
+            // the pot it was asked of (a request from before two pots is version 1's); not readable now, the next time
+            val link = GiftAskLink.of(saved.owner)
+            if (pot(link, saved.potVersion ?: 1) == null || running.get() || signedIn() != me) return@launch
             val request = try {
-                prepare(GiftAskLink.of(saved.owner), saved.message)
+                prepare(link, saved.message)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -576,7 +628,7 @@ class GiftRequestAsker @Inject constructor(
         /** A resumed request that couldn't be prepared stays only for what can pass (iOS `[.signedOut, .anotherWaiting,
          *  .phoneRecords]`). */
         internal fun keepsPending(error: Throwable): Boolean = when ((error as? GiftRequestException)?.failure) {
-            Failure.SIGNED_OUT, Failure.ANOTHER_WAITING, Failure.PHONE_RECORDS -> true
+            Failure.SIGNED_OUT, Failure.ANOTHER_WAITING, Failure.PHONE_RECORDS, Failure.UNCHECKED -> true
             else -> false
         }
 
@@ -603,6 +655,7 @@ class GiftRequestAsker @Inject constructor(
             pending.sentId?.let { addProperty("sentId", it) }
             // every try (iOS 7d3fc478 `triedTxIds`, audit 2026-12-07-2 L12)
             if (pending.tried.isNotEmpty()) add("tried", com.google.gson.JsonArray().apply { pending.tried.forEach { add(it) } })
+            pending.potVersion?.let { addProperty("potVersion", it) }
         }.toString()
 
         internal fun decodePending(text: String?): Pending? {
@@ -613,7 +666,8 @@ class GiftRequestAsker @Inject constructor(
                 val tried = o.get("tried")?.takeIf { it.isJsonArray }?.asJsonArray
                     ?.mapNotNull { element -> element.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() } }
                     .orEmpty()
-                Pending(o.get("account").asString, o.get("owner").asString, o.get("message").asString, o.get("since").asLong, sentId, tried)
+                val potVersion = o.get("potVersion")?.takeIf { it.isJsonPrimitive }?.asInt?.takeIf { it == 1 || it == 2 }
+                Pending(o.get("account").asString, o.get("owner").asString, o.get("message").asString, o.get("since").asLong, sentId, tried, potVersion)
             }.getOrNull()
         }
 
@@ -696,5 +750,7 @@ class GiftRequestException(val failure: GiftRequestAsker.Failure) : IllegalState
             GiftRequestAsker.Failure.ANOTHER_WAITING -> covenantText(
                 R.string.g1e8_another_waiting, "Your other gift request is still waiting for its turn. Try again once it's sent.",
             )
+            // iOS 5.6 `unchecked`: the owner's quantum-safe key couldn't be read
+            GiftRequestAsker.Failure.UNCHECKED -> covenantText(R.string.qs56_link_check_failed, "K couldn't check this link just now. Try again in a moment.")
         }
 }

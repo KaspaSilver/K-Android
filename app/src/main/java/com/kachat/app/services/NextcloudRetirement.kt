@@ -39,6 +39,10 @@ object NextcloudRetirement {
     private const val TRIES_PREFS = "kachat_nextcloud_retire"
     private const val TRIES_KEY = "kachat_nextcloud_retire_tries"
     private const val MAX_TRIES = 5
+    private const val LAST_TRY_KEY = "kachat_nextcloud_retire_last_try"
+    /** At most one try counted a day: background launches and a phone offline for an afternoon don't use the five up
+     *  (iOS audit 2026-12-19). */
+    private const val TRY_GAP_MS = 20 * 3_600_000L
 
     private val running = AtomicBoolean(false)
 
@@ -69,8 +73,12 @@ object NextcloudRetirement {
             return
         }
         val tries = context.getSharedPreferences(TRIES_PREFS, Context.MODE_PRIVATE)
-        val attempt = tries.getInt(TRIES_KEY, 0) + 1
-        tries.edit().putInt(TRIES_KEY, attempt).apply()
+        var attempt = tries.getInt(TRIES_KEY, 0)
+        val now = System.currentTimeMillis()
+        if (now - tries.getLong(LAST_TRY_KEY, 0L) >= TRY_GAP_MS) {
+            attempt += 1
+            tries.edit().putInt(TRIES_KEY, attempt).putLong(LAST_TRY_KEY, now).apply()
+        }
         var left = 0
         for (login in logins) {
             if (revoke(login) || attempt >= MAX_TRIES) {
@@ -110,13 +118,15 @@ object NextcloudRetirement {
         }
 
     /** True when the server confirmed it (200) or answered 401 (that password no longer works). A login that can't be
-     *  read has nothing to revoke. */
+     *  read has nothing to revoke, and one that isn't https is forgotten unsent: the password never goes in the clear, nor
+     *  along a redirect (iOS audit 2026-12-19). */
     private fun revoke(login: Login): Boolean {
         val server = login.server?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return true
         val username = login.username ?: return true
         val password = login.appPassword ?: return true
-        val host = runCatching { java.net.URI(server).host }.getOrNull()
-        if (host.isNullOrEmpty()) return true
+        val uri = runCatching { java.net.URI(server) }.getOrNull()
+        if (uri?.host.isNullOrEmpty()) return true
+        if (!uri!!.scheme.equals("https", ignoreCase = true)) return true
         return try {
             val request = Request.Builder()
                 .url("$server/ocs/v2.php/core/apppassword")
@@ -136,6 +146,11 @@ object NextcloudRetirement {
 
     private val client by lazy {
         OkHttpClient.Builder()
+            // redirects refused and no cookies, so the Authorization header goes only to the server named
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+            .cache(null)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)

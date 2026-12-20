@@ -773,8 +773,12 @@ class KachatNameReminderWorker @AssistedInject constructor(
             .build()
         val notification = androidx.core.app.NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(title)
-            .setContentText(text)
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
+                val shown = com.kachat.app.services.NotificationPrivacy.applied(context, title, text, isMessage = false)
+                setContentTitle(shown.title)
+                setContentText(shown.text)
+            }
             .setAutoCancel(true)
             .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)

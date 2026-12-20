@@ -263,7 +263,7 @@ class ContactNoteService @Inject constructor(
             if (!isActive(wallet)) return
             try {
                 val json = SavedHandshakeNote.handshakeJson(job.alias, job.theirAlias, job.partnerAddress, job.isResponse, System.currentTimeMillis())
-                val payload = SavedHandshakeNote.payload(json, KaspaAddress.decode(wallet).second)
+                val payload = SavedHandshakeNote.payload(json, KaspaAddress.decode(wallet).second, wallet)
                 val txId = walletService.sendKaspa(toAddress = wallet, amountSompi = 0, payloadBytes = payload)
                 savePendingHandshakeNotes(wallet, pendingHandshakeNotes(wallet) - job)
                 prefs.edit().putStringSet(knownKey(wallet), known(wallet) + job.partnerAddress).apply()
@@ -317,12 +317,21 @@ class ContactNoteService @Inject constructor(
         SavedHandshakeNote.payload(
             SavedHandshakeNote.contactJson(partnerAddress, System.currentTimeMillis()),
             KaspaAddress.decode(wallet).second,
+            wallet,
         )
 
     private fun decrypt(stashedHex: String, privateKey: ByteArray): SavedHandshakeNote.Content? = try {
         val bytes = hexToBytes(stashedHex) ?: throw IllegalArgumentException("not hex")
-        val message = KasiaCipher.EncryptedMessage.fromBytes(bytes) ?: throw IllegalArgumentException("short")
-        SavedHandshakeNote.parse(KasiaCipher.decrypt(message, privateKey))
+        // a note sealed with the account's own key from its words (quantum-safe type 3) first (iOS decryptSelfStashSync)
+        val quantumSafe = com.kachat.app.services.quantumsafe.QuantumSafeAccount.readerContext(walletManager, privateKey, null)
+        val opened = (com.kachat.app.services.quantumsafe.QuantumSafeReader.open(bytes, quantumSafe)
+            as? com.kachat.app.services.quantumsafe.QuantumSafeReader.Outcome.Opened)?.plaintext?.let { KasiaCipher.strictUtf8(it) }
+        if (opened != null) {
+            SavedHandshakeNote.parse(opened)
+        } else {
+            val message = KasiaCipher.EncryptedMessage.fromBytes(bytes) ?: throw IllegalArgumentException("short")
+            SavedHandshakeNote.parse(KasiaCipher.decrypt(message, privateKey))
+        }
     } catch (e: Exception) {
         null
     }

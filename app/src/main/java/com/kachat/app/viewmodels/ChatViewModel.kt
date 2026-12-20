@@ -101,6 +101,8 @@ class ChatViewModel @Inject constructor(
     fun enterContact(contactId: String) {
         notificationHelper.enterContact(contactId)
         claimContactComposer(contactId)
+        // their quantum-safe key, ahead of the next text (iOS `enterConversation`)
+        chatRepository.prefetchQuantumSafeKey(contactId)
         // Opening a chat is one of the two moments the recency order the share sheet shows can
         // change — keep the direct-share conversation shortcuts current. refresh() diffs against
         // what's already published, so this is free when nothing changed.
@@ -1647,6 +1649,17 @@ class ChatViewModel @Inject constructor(
     /** Synchronous mass-based fee estimate (sompi) for ONE group control tx of the given payload
      *  size, using the current network fee rate — mirrors [groupEstimatedFeeSompi]'s math. Lets the
      *  group-info confirmations show the on-chain cost of an action before committing. */
+    /** Whether a group's current keys went out the quantum-safe way (Group Info's Encryption row, fee estimates). */
+    fun isGroupQuantumSafe(groupId: String): Boolean = runCatching { groupRepository.isQuantumSafe(groupId) }.getOrDefault(false)
+
+    /** Each address's quantum-safe key looked up ahead (a new group's fee counts their boxes). */
+    fun prefetchQuantumSafeKeys(addresses: List<String>) {
+        addresses.forEach { chatRepository.prefetchQuantumSafeKey(it) }
+    }
+
+    /** Whether a group made now with these members would be quantum-safe (iOS `newGroupWouldBeQuantumSafe`). */
+    fun newGroupWouldBeQuantumSafe(members: List<String>): Boolean = groupRepository.newGroupWouldBeQuantumSafe(members)
+
     fun estimateGroupControlTxFeeSompi(payloadBytes: Int): Long {
         val rate = _feeRateOverride.value?.toDouble() ?: _networkFeeRate.value
         var total = 0L; var count = 0
@@ -2896,7 +2909,7 @@ class ChatViewModel @Inject constructor(
                 // The text before it first, sent or failed (audit 2026-12-08-3 M4).
                 after?.join()
                 refuseIfAccountChanged(myAddress)
-                val result = walletService.sendKasiaMessage(contactId, payload, feeRateOverride = feeRate, owner = myAddress)
+                val result = walletService.sendKasiaMessage(contactId, payload, feeRateOverride = feeRate, owner = myAddress, startsQuantumSafe = true)
                 retryFeeRates.forget(pendingId)
 
                 // Merge-aware finalize: if a backup mirror import inserted the txId row first,
@@ -3717,7 +3730,8 @@ class ChatViewModel @Inject constructor(
                 refuseIfAccountChanged(owner)
                 // with the fee or speed its first try had, priced again from the transaction built now (iOS 7d3fc478
                 // `OutgoingMessageFees`, audit 2026-12-08-2 M2, -5 L8)
-                val result = walletService.sendKasiaMessage(message.contactId, text, feeRateOverride = retryFeeRates.feeFor(message.id), owner = owner)
+                val result = walletService.sendKasiaMessage(message.contactId, text, feeRateOverride = retryFeeRates.feeFor(message.id), owner = owner,
+                    startsQuantumSafe = true)
                 retryFeeRates.forget(message.id)
                 finalizeProvisional(
                     message.id,
@@ -4218,6 +4232,9 @@ class ChatViewModel @Inject constructor(
     }
 
     companion object {
+        /** What a quantum-safe box adds to a control message's hex: header and kid (8), X-Wing's ciphertext (1,120), nonce
+         *  and tag (28) (iOS `quantumSafeBoxHexBytes`). */
+        const val QUANTUM_SAFE_BOX_HEX_BYTES = 2 * (8 + 1_120 + 28)
         /**
          * The balance and input count the Send KAS sheet's Max prices (iOS d23e6f7a
          * estimateMaxPaymentAmount): coin control's pick (already resolved against the source's

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">Seguro ante cuánticos</string>
+    <string name="qs56_next_message">Seguro ante cuánticos desde tu próximo mensaje</string>
+    <string name="qs56_standard">Estándar</string>
+    <string name="qs56_title">Chats seguros ante cuánticos</string>
+    <string name="qs56_intro">Los chats privados se sellan con claves que los ordenadores actuales no pueden romper. Un gran ordenador cuántico podría romperlas algún día, y alguien podría guardar los mensajes de hoy hasta entonces. Los chats seguros ante cuánticos añaden claves poscuánticas (ML-KEM y ML-DSA), que no puede romper.</string>
+    <string name="qs56_published">Publicada</string>
+    <string name="qs56_not_published">Aún no publicada</string>
+    <string name="qs56_your_key">Tu clave segura ante cuánticos</string>
+    <string name="qs56_protected_chats">Chats protegidos</string>
+    <string name="qs56_key_footer">K pone tu clave pública segura ante cuánticos en la cadena una sola vez, por sí mismo, por unos 0,013 KAS de tu Dirección de chat.</string>
+    <string name="qs56_how_it_works">Cómo funciona</string>
+    <string name="qs56_point_starts">Empieza solo: cuando los dos tengan un K actualizado, tu próximo mensaje de texto en un chat lo inicia, y todo lo que venga después en ese chat, en ambos sentidos, es seguro ante cuánticos. Los mensajes anteriores se quedan como estaban.</string>
+    <string name="qs56_point_devices">Cualquier dispositivo con tus palabras lo lee, también un teléfono que restaures.</string>
+    <string name="qs56_point_older">Quien use un K antiguo u otra app sigue con el cifrado estándar. Un dispositivo cuyo K aún no pueda leer mensajes seguros ante cuánticos los muestra cifrados hasta que se actualice.</string>
+    <string name="qs56_start_line">Los mensajes desde aquí son seguros ante cuánticos</string>
+    <string name="qs56_start_line_hint">Muestra cómo funcionan los chats seguros ante cuánticos.</string>
+    <string name="qs56_sealed_subtitle">Sellado con claves que un ordenador cuántico no puede romper.</string>
+    <string name="qs56_encryption">Cifrado</string>
+    <string name="qs56_help_subtitle">Cómo se protegen los chats privados de los ordenadores cuánticos.</string>
+    <string name="qs56_group_member_needs_update">%1$s no puede unirse a este grupo seguro ante cuánticos hasta que actualice K.</string>
+    <string name="qs56_group_member_unchecked">No se pudo comprobar si %1$s puede recibir claves seguras ante cuánticos. Inténtalo de nuevo.</string>
+    <string name="qs56_group_cant_seal">Este grupo es seguro ante cuánticos y este teléfono no puede sellar sus claves.</string>
+    <string name="qs56_group_standard_footer">Se vuelve seguro ante cuánticos por sí solo cuando todos los miembros actualicen K.</string>
+    <string name="qs56_link_check_failed">K no pudo comprobar este enlace ahora. Inténtalo de nuevo en un momento.</string>
+    <string name="qs56_records_unreadable">K no pudo leer los registros de este teléfono. Desbloquea tu teléfono e inténtalo de nuevo.</string>
+    <string name="qs56_show_in_notifications">Mostrar en notificaciones</string>
+    <string name="qs56_name_and_message">Nombre y mensaje</string>
+    <string name="qs56_name_only">Solo el nombre</string>
+    <string name="qs56_nothing">Nada</string>
+    <string name="qs56_new_message">Nuevo mensaje</string>
+    <string name="qs56_new_notification">Nueva notificación</string>
+    <string name="qs56_privacy_footer">Lo que muestra una notificación puede aparecer en tu pantalla bloqueada y queda en el historial de notificaciones de tu teléfono. «Solo el nombre» muestra de quién es, y «Nada» solo que K tiene algo nuevo.</string>
+    <string name="qs56_invited_group_chat">Te han invitado a un chat de grupo</string>
+    <string name="qs56_done">Hecho</string>
+</resources>

@@ -2,6 +2,9 @@
 
 package com.kachat.app.repository
 
+import com.kachat.app.services.quantumsafe.QuantumSafeGroupEpochs
+import com.kachat.app.util.GroupSystemLine
+
 import com.kachat.app.services.GroupControlSinceBody
 import com.kachat.app.services.GroupMessagesSinceBody
 import android.content.Context
@@ -148,6 +151,8 @@ class GroupRepository @Inject constructor(
     private val notificationCenter: com.kachat.app.services.GlobalNotificationCenterStore,
     private val chatRequestStore: ChatRequestStore,
     private val pushState: PushState,
+    /** Quantum-safe groups: members' published keys (iOS QuantumSafeKeyDirectory). */
+    private val quantumSafeKeys: com.kachat.app.services.quantumsafe.QuantumSafeKeyService,
 ) {
     private val gson = Gson()
     /** For a block-scan root's sender check, which waits on the REST API off the scan's own path. */
@@ -711,6 +716,122 @@ class GroupRepository @Inject constructor(
         return GroupCipher.deriveGroupRootEpoch(seedHex.hexToByteArray(), groupIdBytes, epoch)
     }
 
+    private companion object QuantumSafeGroupTiming {
+        const val QUANTUM_SAFE_UPGRADE_RETRY_MS = 6 * 3_600_000L
+    }
+
+    // -------------------------------------------------------------------------
+    // Quantum-safe groups (iOS GroupChatService, QUANTUM_SAFE_CHATS.md section 9)
+    // -------------------------------------------------------------------------
+
+    /** Whether the group's current keys went out the quantum-safe way. */
+    fun isQuantumSafe(groupId: String, walletAddress: String = runCatching { walletManager.getAddress() }.getOrDefault("")): Boolean {
+        if (walletAddress.isEmpty()) return false
+        val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: return false
+        return QuantumSafeGroupEpochs.contains(groupId, bag.currentEpoch, walletAddress)
+    }
+
+    /**
+     * Whether a new epoch for [members] (the admin may be among them) goes out the quantum-safe way: each has a published
+     * key. [refusing]: the group is quantum-safe already, so one without a key (or who couldn't be checked) is refused with
+     * their name, never let in today's way (owner, 2026-12-19). False when this account can't seal (sending off, no words).
+     */
+    private suspend fun quantumSafeEpochDecision(members: List<String>, refusing: Boolean): Boolean {
+        val keys = if (com.kachat.app.services.quantumsafe.QuantumSafe.sends && !com.kachat.app.services.WalletOnly.isOn) {
+            kotlinx.coroutines.withContext(Dispatchers.Default) { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }
+        } else null
+        if (keys == null) {
+            if (refusing) throw IllegalStateException(context.getString(com.kachat.app.R.string.qs56_group_cant_seal))
+            return false
+        }
+        val missing = ArrayList<String>()
+        val unchecked = ArrayList<String>()
+        for (address in members.map { it.lowercase() }.toSet()) {
+            if (address == keys.account) continue
+            when (quantumSafeKeys.lookup(address)) {
+                is com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.Key -> Unit
+                com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.None -> missing += address
+                com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.Unknown -> unchecked += address
+            }
+        }
+        if (missing.isEmpty() && unchecked.isEmpty()) return true
+        if (!refusing) return false
+        val wallet = keys.account
+        missing.firstOrNull()?.let {
+            throw IllegalStateException(context.getString(com.kachat.app.R.string.qs56_group_member_needs_update, groupMemberLabel(it, wallet, null)))
+        }
+        throw IllegalStateException(context.getString(com.kachat.app.R.string.qs56_group_member_unchecked, groupMemberLabel(unchecked[0], wallet, null)))
+    }
+
+    /** Whether a group made now with these members would be quantum-safe: sending on and every member's key already pinned here. */
+    fun newGroupWouldBeQuantumSafe(members: List<String>): Boolean =
+        com.kachat.app.services.quantumsafe.QuantumSafe.sends && members.isNotEmpty() && members.all { quantumSafeKeys.pinned(it) != null }
+
+    /**
+     * A quantum-safe group's control message: to someone else, a box to their published key (only their words open it);
+     * to this account, sealed with its own key from its words, for its other devices and a restore.
+     */
+    private suspend fun quantumSafeControlSeal(json: ByteArray, recipientXOnlyPub: ByteArray, account: String): ByteArray {
+        val keys = kotlinx.coroutines.withContext(Dispatchers.Default) { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }
+        if (keys == null || keys.account != account.lowercase()) throw IllegalStateException(context.getString(com.kachat.app.R.string.qs56_group_cant_seal))
+        val xOnly = if (recipientXOnlyPub.size == 33) recipientXOnlyPub.copyOfRange(1, 33) else recipientXOnlyPub
+        val recipient = KaspaAddress.encode(account.substringBefore(':'), 0, xOnly).lowercase()
+        if (recipient == keys.account) return com.kachat.app.services.quantumsafe.QuantumSafeCipher.sealSelf(json, keys.selfKey)
+        val record = (quantumSafeKeys.lookup(recipient) as? com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.Key)?.record
+            ?: throw IllegalStateException(context.getString(com.kachat.app.R.string.qs56_group_member_unchecked, groupMemberLabel(recipient, keys.account, null)))
+        val (ciphertext, ssX) = com.kachat.app.services.quantumsafe.QuantumSafeKEM.encapsulate(record.kemPublicKey)
+        return com.kachat.app.services.quantumsafe.QuantumSafeCipher.sealBox(json, record.kid, ciphertext, ssX, recipient)
+    }
+
+    /** The line where a group's messages start being quantum-safe (stored English, shown translated: [GroupSystemLine]). */
+    private suspend fun noteGroupTurnedQuantumSafe(groupId: String, walletAddress: String, epoch: Long) {
+        insertGroupSystemMessage(groupId, walletAddress, GroupSystemLine.QUANTUM_SAFE_LINE, stableKey = "pq_$epoch")
+    }
+
+    /** When each group's upgrade was last tried, so one that fails isn't paid for again every pass. */
+    private val quantumSafeUpgradeTriedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val isUpgradingGroups = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * The admin's groups that aren't quantum-safe yet become so by themselves (owner, 2026-12-19) once every member has a
+     * published key: a new epoch with a random root, each member's copy in a box, about 0.005 KAS a member. Only while K
+     * is open, never beside a change being sent or keys still owed (iOS `upgradeGroupsToQuantumSafeIfReady`).
+     */
+    suspend fun upgradeGroupsToQuantumSafeIfReady(walletAddress: String) {
+        if (!com.kachat.app.services.quantumsafe.QuantumSafe.sends || com.kachat.app.services.WalletOnly.isOn) return
+        if (!com.kachat.app.util.AppActiveGate.isActive) return
+        if (!isUpgradingGroups.compareAndSet(false, true)) return
+        try {
+            if (kotlinx.coroutines.withContext(Dispatchers.Default) { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) } == null) return
+            val now = System.currentTimeMillis()
+            for (group in database.groupDao().getGroupsOnce(walletAddress).filter { it.isAdmin }) {
+                if (!signedInAs(walletAddress) || !com.kachat.app.util.AppActiveGate.isActive) return
+                if (isQuantumSafe(group.groupId, walletAddress) || group.groupId in memberChangesInFlight) continue
+                if (groupSecretStore.loadRootOwed(walletAddress)[group.groupId].orEmpty().isNotEmpty()) continue
+                val triedAt = quantumSafeUpgradeTriedAt[group.groupId]
+                if (triedAt != null && now - triedAt < QUANTUM_SAFE_UPGRADE_RETRY_MS) continue
+                val ready = runCatching { quantumSafeEpochDecision(membersOf(group).map { it.address }, refusing = false) }.getOrDefault(false)
+                if (!ready || group.groupId in memberChangesInFlight || isQuantumSafe(group.groupId, walletAddress)) continue
+                quantumSafeUpgradeTriedAt[group.groupId] = now
+                try {
+                    beginMemberChange(group.groupId)
+                    try {
+                        rotateEpoch(group.groupId, "rotate") { }
+                    } finally {
+                        memberChangesInFlight.remove(group.groupId)
+                    }
+                    Log.i("GroupRepository", "Group ${group.groupId.take(12)} is quantum-safe now")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.i("GroupRepository", "Group ${group.groupId.take(12)} not made quantum-safe yet: ${e.message}")
+                }
+            }
+        } finally {
+            isUpgradingGroups.set(false)
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Group creation & membership
     // -------------------------------------------------------------------------
@@ -727,10 +848,15 @@ class GroupRepository @Inject constructor(
         val walletAddress = walletManager.getAddress()
         val privateKey = walletManager.getPrivateKeyBytes()
         val adminXOnlyPub = Schnorr.publicKeyXOnly(privateKey)
+        // quantum-safe from the start when everyone it's made with has a published key; otherwise today's way, until
+        // they do (iOS `upgradeGroupsToQuantumSafeIfReady`)
+        val quantumSafe = runCatching { quantumSafeEpochDecision(members.map { it.id }, refusing = false) }.getOrDefault(false)
+        refuseIfAccountChanged(walletAddress)
 
         val groupSeed = GroupCipher.generateGroupSeed()
         val groupId = GroupCipher.deriveGroupId(groupSeed)
-        val groupRootEpoch0 = GroupCipher.deriveGroupRootEpoch(groupSeed, groupId, 0)
+        // random in a quantum-safe group (see [rotateEpoch])
+        val groupRootEpoch0 = if (quantumSafe) GroupCipher.generateGroupSeed() else GroupCipher.deriveGroupRootEpoch(groupSeed, groupId, 0)
         val blindingKey = GroupCipher.deriveBlindingKey(groupSeed, groupId)
         val deviceId = GroupCipher.generateDeviceId()
 
@@ -750,6 +876,7 @@ class GroupRepository @Inject constructor(
             msgCounter = 0
         )
         groupSecretStore.saveBag(walletAddress, bag)
+        if (quantumSafe) QuantumSafeGroupEpochs.note(groupId.toHexString(), 0, walletAddress)
 
         val entity = GroupEntity(
             groupId = groupId.toHexString(), walletAddress = walletAddress, name = name, adminAddress = walletAddress,
@@ -1053,7 +1180,7 @@ class GroupRepository @Inject constructor(
         for (member in roster) {
             if (member.address == walletAddress) continue
             val recipientXOnlyPub = xOnlyPubKeyOrNull(member.address) ?: continue
-            try { sendControlPayload(json, recipientXOnlyPub, adminPrivateKey, walletAddress) } catch (e: Exception) {
+            try { sendControlPayload(json, recipientXOnlyPub, adminPrivateKey, walletAddress, groupId = entity.groupId) } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is GroupSendAccountChangedException) return
                 failed++
@@ -1061,7 +1188,7 @@ class GroupRepository @Inject constructor(
         }
         // Also send a self-addressed copy so the SAME account's OTHER devices sync the photo change.
         xOnlyPubKeyOrNull(walletAddress)?.let { selfPub ->
-            try { sendControlPayload(json, selfPub, adminPrivateKey, walletAddress) } catch (e: Exception) {
+            try { sendControlPayload(json, selfPub, adminPrivateKey, walletAddress, groupId = entity.groupId) } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 failed++
             }
@@ -1082,6 +1209,9 @@ class GroupRepository @Inject constructor(
         val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: throw IllegalStateException("Missing admin group secrets.")
         val privateKey = walletManager.getPrivateKeyBytes()
         val roster = membersOf(entity)
+        // only someone still in the group: a row left on a screen opened before they were removed never sends them the
+        // key again (iOS audit 2026-12-19)
+        if (roster.none { it.address.equals(address, ignoreCase = true) }) return
         beginMemberChange(groupId)
         try {
             sendRootControlMessage(entity, roster, bag, address, privateKey)
@@ -1118,6 +1248,14 @@ class GroupRepository @Inject constructor(
         }
         // Nothing rotated, saved or sent once another account is signed in.
         refuseIfAccountChanged(walletAddress)
+        // Whether the new keys go out the quantum-safe way: everyone who'll hold them has a published key. Looked up first,
+        // since it waits on the network. A quantum-safe group refuses anyone without one (iOS, owner 2026-12-19).
+        val preview = database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
+        if (!preview.isAdmin) throw IllegalStateException("Only the group admin can change membership.")
+        val previewRoster = membersOf(preview).toMutableList().also(mutateRoster)
+        val wasQuantumSafe = isQuantumSafe(groupId, walletAddress)
+        val quantumSafe = quantumSafeEpochDecision(previewRoster.map { it.address }, refusing = wasQuantumSafe)
+        refuseIfAccountChanged(walletAddress)
         val entity = database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
         if (!entity.isAdmin) throw IllegalStateException("Only the group admin can change membership.")
         val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: throw IllegalStateException("Missing admin group secrets.")
@@ -1134,14 +1272,20 @@ class GroupRepository @Inject constructor(
         val newBag = groupSecretStore.updateBag(walletAddress, groupId) { current ->
             current?.let {
                 val nextEpoch = it.currentEpoch + 1
+                // A quantum-safe epoch's root is random, never from the seed: an older group's seed went out today's way,
+                // and a recording of it would give every root it makes. Its copies on chain (members' boxes, the admin's
+                // own) are how any phone gets it back.
+                val nextRoot = if (quantumSafe) GroupCipher.generateGroupSeed() else GroupCipher.deriveGroupRootEpoch(groupSeed, groupIdBytes, nextEpoch)
                 it.copy(
                     currentEpoch = nextEpoch,
-                    groupRootEpoch = GroupCipher.deriveGroupRootEpoch(groupSeed, groupIdBytes, nextEpoch).toHexString(),
+                    groupRootEpoch = nextRoot.toHexString(),
                     previousRoots = it.previousRoots.orEmpty() + (it.currentEpoch to it.groupRootEpoch),
                 )
             }
         } ?: throw IllegalStateException("Missing admin group secrets.")
         val newEpoch = newBag.currentEpoch
+        // before any send: every control message of this epoch is sealed the quantum-safe way
+        if (quantumSafe) QuantumSafeGroupEpochs.note(groupId, newEpoch, walletAddress)
 
         val updatedEntity = entity.copy(currentEpoch = newEpoch, membersJson = gson.toJson(roster))
         database.groupDao().upsertGroup(updatedEntity)
@@ -1150,6 +1294,7 @@ class GroupRepository @Inject constructor(
         // theirs when they receive the rotated root — see completeJoin).
         recordFormerMembers(walletAddress, groupId, previousRoster, roster, lastEpoch = newEpoch - 1, removedAt = 0L)
         emitMembershipSystemMessages(groupId, walletAddress, previousRoster, roster)
+        if (quantumSafe && !wasQuantumSafe) noteGroupTurnedQuantumSafe(groupId, walletAddress, newEpoch)
         // The new key is owed to every member before anything is sent, each taken off as theirs
         // goes; whoever a removal took out isn't owed it (iOS 1c54aa68, audit 2026-12-10-5 M5).
         val recipients = roster.map { it.address }.filter { it != walletAddress }
@@ -1881,7 +2026,7 @@ class GroupRepository @Inject constructor(
             rosterVersion = nextRosterVersion(entity.walletAddress, entity.groupId), adminPrivateKey = adminPrivateKey
         )
         val json = GroupCipher.rootPayloadToJson(rootPayload)
-        sendControlPayload(json, recipientXOnlyPub, adminPrivateKey, owner = entity.walletAddress)
+        sendControlPayload(json, recipientXOnlyPub, adminPrivateKey, owner = entity.walletAddress, groupId = entity.groupId)
     }
 
     /**
@@ -1919,7 +2064,7 @@ class GroupRepository @Inject constructor(
             adminPrivateKey = adminPrivateKey, groupSeed = seedHex.hexToByteArray()
         )
         val json = GroupCipher.rootPayloadToJson(rootPayload)
-        sendControlPayload(json, selfXOnlyPub, adminPrivateKey, owner = walletAddress)
+        sendControlPayload(json, selfXOnlyPub, adminPrivateKey, owner = walletAddress, groupId = entity.groupId)
         // Onto the bag as stored now, not [bag]: the send above suspended, and a message sent
         // meanwhile has moved the counter on (or a rotation the epoch).
         groupSecretStore.updateBag(walletAddress, entity.groupId) { current ->
@@ -1933,6 +2078,8 @@ class GroupRepository @Inject constructor(
     }
 
     private suspend fun sendEpochControlMessage(groupIdBytes: ByteArray, epoch: Long, reason: String, recipientAddress: String, adminPrivateKey: ByteArray, owner: String) {
+        // K never reads a notice, and in a quantum-safe group nothing that can't open its keys needs one: not paid for
+        if (isQuantumSafe(groupIdBytes.toHexString(), owner)) return
         val recipientXOnlyPub = xOnlyPubKeyOrNull(recipientAddress) ?: throw IllegalArgumentException("Invalid address")
         val epochPayload = GroupCipher.buildSignedEpochPayload(groupIdBytes, epoch, reason, adminPrivateKey)
         val json = GroupCipher.epochPayloadToJson(epochPayload)
@@ -1946,15 +2093,22 @@ class GroupRepository @Inject constructor(
      * the admin's address at all, and lets push route it to their device even with zero
      * locally-known groups (no more indexer-side fan-out-to-everyone fallback).
      */
-    private suspend fun sendControlPayload(json: String, recipientXOnlyPub: ByteArray, privateKey: ByteArray, owner: String) {
+    /** [groupId]: the group it's about. A quantum-safe group's control messages are sealed to the recipient's published
+     *  key (a box), or with the account's own key from its words for its own copy, never today's way (iOS
+     *  `quantumSafeControlSeal`). */
+    private suspend fun sendControlPayload(json: String, recipientXOnlyPub: ByteArray, privateKey: ByteArray, owner: String, groupId: String? = null) {
         val walletAddress = owner
         // Signed with the key of the account this began in: never sent once another is signed in
         // (iOS 83806b3d), nor between retries below (sendSelfStash). Checked against [owner]'s
         // own key, not just whichever is signed in now: a key read after a switch matched itself
         // and went out from the other account (audit 2026-11-27 D2).
         if (!keyOf(walletAddress).contentEquals(privateKey)) throw accountChanged()
-        val encrypted = KasiaCipher.encrypt(json, recipientXOnlyPub)
-        val payloadString = "kchat:1:gctl:" + recipientXOnlyPub.toHexString() + ":" + encrypted.toBytes().toHexString()
+        val sealedHex = if (groupId != null && isQuantumSafe(groupId, walletAddress)) {
+            quantumSafeControlSeal(json.toByteArray(Charsets.UTF_8), recipientXOnlyPub, walletAddress).toHexString()
+        } else {
+            KasiaCipher.encrypt(json, recipientXOnlyPub).toBytes().toHexString()
+        }
+        val payloadString = "kchat:1:gctl:" + recipientXOnlyPub.toHexString() + ":" + sealedHex
         // Retry to ride out UTXO contention: each member's invite is its own tx, and a
         // back-to-back send fails until the prior tx's change output settles. Without this a
         // multi-member invite can silently drop the 2nd+ members.
@@ -2563,8 +2717,18 @@ class GroupRepository @Inject constructor(
         if (payloadHex.isNullOrBlank()) return GroupControlPush.Unreadable
         return try {
             val walletAddress = walletManager.getActiveAccount()?.address ?: return GroupControlPush.Unreadable
-            val encrypted = KasiaCipher.EncryptedMessage.fromBytes(payloadHex.hexToByteArray()) ?: return GroupControlPush.Unreadable
-            val plaintext = KasiaCipher.decrypt(encrypted, walletManager.getPrivateKeyBytes())
+            val sealedBytes = payloadHex.hexToByteArray()
+            val key = walletManager.getPrivateKeyBytes()
+            // a quantum-safe group's keys (a box to this account's published key, or its own copy) first
+            val quantumSafe = com.kachat.app.services.quantumsafe.QuantumSafeCipher.kind(sealedBytes)?.let {
+                (com.kachat.app.services.quantumsafe.QuantumSafeReader.open(sealedBytes,
+                    com.kachat.app.services.quantumsafe.QuantumSafeAccount.readerContext(walletManager, key, null))
+                    as? com.kachat.app.services.quantumsafe.QuantumSafeReader.Outcome.Opened)?.plaintext?.let { KasiaCipher.strictUtf8(it) }
+            }
+            val plaintext = quantumSafe ?: run {
+                val encrypted = KasiaCipher.EncryptedMessage.fromBytes(sealedBytes) ?: return GroupControlPush.Unreadable
+                KasiaCipher.decrypt(encrypted, key)
+            }
             // Lowercased as handleIncomingControlMessage does; a control that isn't a root fails here.
             val root = GroupCipher.rootPayloadFromJson(plaintext)?.let { candidate ->
                 runCatching { candidate.copy(groupId = candidate.groupId.lowercase(), adminSigningPub = candidate.adminSigningPub.lowercase()) }.getOrNull()
@@ -2624,8 +2788,20 @@ class GroupRepository @Inject constructor(
         }
         val hexPayload = payloadString.substring(prefix.length)
         val encryptedBytes = try { hexPayload.hexToByteArray() } catch (e: Exception) { return }
-        val encrypted = KasiaCipher.EncryptedMessage.fromBytes(encryptedBytes) ?: return
-        val plaintext = try { KasiaCipher.decrypt(encrypted, privateKey) } catch (e: Exception) { return }
+        // a quantum-safe group's: a box to this account's published key, or its own copy sealed with its words' key.
+        // Which type it came as matters: the admin's own devices count only their own copy (type 3, which needs the
+        // admin's words), never a box, which anyone can seal around a root the admin signed (iOS audit 2026-12-19)
+        val openedKind: Int? = com.kachat.app.services.quantumsafe.QuantumSafeCipher.kind(encryptedBytes)
+        val quantumSafePlain = openedKind?.let {
+            val ctx = com.kachat.app.services.quantumsafe.QuantumSafeAccount.readerContext(walletManager, privateKey, null)
+            (com.kachat.app.services.quantumsafe.QuantumSafeReader.open(encryptedBytes, ctx)
+                as? com.kachat.app.services.quantumsafe.QuantumSafeReader.Outcome.Opened)?.plaintext?.let { b -> KasiaCipher.strictUtf8(b) }
+        }
+        val plaintext = quantumSafePlain ?: run {
+            val encrypted = KasiaCipher.EncryptedMessage.fromBytes(encryptedBytes) ?: return
+            try { KasiaCipher.decrypt(encrypted, privateKey) } catch (e: Exception) { return }
+        }
+        val openedQuantumSafe = quantumSafePlain != null
 
         // A self-addressed delete marker — honor ONLY our own (signed by + addressed to us).
         val tomb = GroupCipher.tombstonePayloadFromJson(plaintext)
@@ -2751,6 +2927,13 @@ class GroupRepository @Inject constructor(
             // you already said yes to: that admin's, not whoever else signs a root for this id.
             val isNewGroup = database.groupDao().getGroup(rootPayload.groupId, walletAddress) == null
             val myPub = try { Schnorr.publicKeyXOnly(privateKey).toHexString().lowercase() } catch (e: Exception) { null }
+            // its keys came the quantum-safe way: that epoch is noted (a held invite's too, for when it's accepted)
+            val wasQuantumSafe = !isNewGroup && isQuantumSafe(rootPayload.groupId, walletAddress)
+            val isAdminHere = rootPayload.adminSigningPub == myPub
+            if (openedQuantumSafe && openedKind == (if (isAdminHere) com.kachat.app.services.quantumsafe.QuantumSafeCipher.SELF_SEALED
+                    else com.kachat.app.services.quantumsafe.QuantumSafeCipher.BOX)) {
+                QuantumSafeGroupEpochs.note(rootPayload.groupId, rootPayload.epoch, walletAddress)
+            }
             val inviteKey = PendingGroupInvite.key(rootPayload.groupId, rootPayload.adminSigningPub)
             if (isNewGroup && rootPayload.adminSigningPub != myPub &&
                 inviteKey !in groupSecretStore.loadInviteAnswers(walletAddress).accepted
@@ -2759,6 +2942,9 @@ class GroupRepository @Inject constructor(
                 return
             }
             completeJoin(walletAddress, rootPayload, blockTime)
+            if (openedQuantumSafe && !isNewGroup && !wasQuantumSafe && isQuantumSafe(rootPayload.groupId, walletAddress)) {
+                noteGroupTurnedQuantumSafe(rootPayload.groupId, walletAddress, rootPayload.epoch)
+            }
         }
         // gctl_epoch is an advance-notice heads-up only (state updates on gctl_root arrival,
         // not on gctl_epoch) - no local state change needed here in the data layer.
@@ -3575,6 +3761,8 @@ class GroupRepository @Inject constructor(
         // 1c54aa68, audit 2026-12-10-5 M5).
         if (groupSecretStore.loadRootOwed(walletAddress).isNotEmpty()) {
             senderProofScope.launch { resendOwedRoots(walletAddress) }
+            // groups every member of which can now get quantum-safe keys
+            senderProofScope.launch { upgradeGroupsToQuantumSafeIfReady(walletAddress) }
         }
 
         // The admin's stream for a group being restored too: with no keys yet, the loop below skips it.

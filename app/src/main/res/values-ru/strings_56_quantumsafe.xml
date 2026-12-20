@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">Квантово-устойчиво</string>
+    <string name="qs56_next_message">Квантово-устойчиво с вашего следующего сообщения</string>
+    <string name="qs56_standard">Стандартное</string>
+    <string name="qs56_title">Квантово-устойчивые чаты</string>
+    <string name="qs56_intro">Личные чаты запечатываются ключами, которые современные компьютеры взломать не могут. Большой квантовый компьютер может однажды их взломать, а кто-то может хранить сегодняшние сообщения до тех пор. Квантово-устойчивые чаты добавляют постквантовые ключи (ML-KEM и ML-DSA), которые он взломать не может.</string>
+    <string name="qs56_published">Опубликован</string>
+    <string name="qs56_not_published">Ещё не опубликован</string>
+    <string name="qs56_your_key">Ваш квантово-устойчивый ключ</string>
+    <string name="qs56_protected_chats">Защищённые чаты</string>
+    <string name="qs56_key_footer">K сам один раз размещает ваш открытый квантово-устойчивый ключ в блокчейне, примерно за 0,013 KAS с вашего адреса для чата.</string>
+    <string name="qs56_how_it_works">Как это работает</string>
+    <string name="qs56_point_starts">Это включается само: как только у вас обоих обновлённый K, ваше следующее текстовое сообщение в чате запускает защиту, и всё, что идёт после него в этом чате, в обе стороны, квантово-устойчиво. Старые сообщения остаются как были.</string>
+    <string name="qs56_point_devices">Любое устройство с вашими словами может это прочитать, в том числе восстановленный телефон.</string>
+    <string name="qs56_point_older">Тот, у кого старый K или другое приложение, остаётся на стандартном шифровании. Устройство, чей K ещё не умеет читать квантово-устойчивые сообщения, показывает их зашифрованными, пока не обновится.</string>
+    <string name="qs56_start_line">Сообщения отсюда квантово-устойчивы</string>
+    <string name="qs56_start_line_hint">Показывает, как работают квантово-устойчивые чаты.</string>
+    <string name="qs56_sealed_subtitle">Запечатано ключами, которые квантовый компьютер не взломает.</string>
+    <string name="qs56_encryption">Шифрование</string>
+    <string name="qs56_help_subtitle">Как личные чаты защищены от квантовых компьютеров.</string>
+    <string name="qs56_group_member_needs_update">%1$s не сможет вступить в эту квантово-устойчивую группу, пока не обновит K.</string>
+    <string name="qs56_group_member_unchecked">Не удалось проверить, может ли %1$s получать квантово-устойчивые ключи. Попробуйте ещё раз.</string>
+    <string name="qs56_group_cant_seal">Эта группа квантово-устойчива, а этот телефон не может запечатать её ключи.</string>
+    <string name="qs56_group_standard_footer">Станет квантово-устойчивой сама, когда все участники обновят K.</string>
+    <string name="qs56_link_check_failed">K не удалось проверить эту ссылку. Попробуйте ещё раз через минуту.</string>
+    <string name="qs56_records_unreadable">K не смог прочитать записи этого телефона. Разблокируйте телефон и попробуйте снова.</string>
+    <string name="qs56_show_in_notifications">Показывать в уведомлениях</string>
+    <string name="qs56_name_and_message">Имя и сообщение</string>
+    <string name="qs56_name_only">Только имя</string>
+    <string name="qs56_nothing">Ничего</string>
+    <string name="qs56_new_message">Новое сообщение</string>
+    <string name="qs56_new_notification">Новое уведомление</string>
+    <string name="qs56_privacy_footer">То, что показывает уведомление, может появиться на экране блокировки и остаётся в истории уведомлений телефона. «Только имя» показывает, от кого оно, а «Ничего» — только то, что в K есть что-то новое.</string>
+    <string name="qs56_invited_group_chat">Вас пригласили в групповой чат</string>
+    <string name="qs56_done">Готово</string>
+</resources>

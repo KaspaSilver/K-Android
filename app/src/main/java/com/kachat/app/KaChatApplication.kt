@@ -262,6 +262,8 @@ class KaChatApplication : Application(), Configuration.Provider {
         startupStep("Kaspa Hub sections") { com.kachat.app.ui.DockLayout.init(this) }
         // Which exchange features this country may be offered (iOS 5d764661 `ExchangeAvailability`, App Review 3.1.5(iii)).
         startupStep("exchange availability") { com.kachat.app.services.ExchangeAvailability.init(this) }
+        // Where quantum-safe chats keep their chat keys and ledger, before any message is opened (iOS QuantumSafeChatKeyStore).
+        startupStep("quantum-safe chats") { com.kachat.app.services.quantumsafe.QuantumSafeStorage.init(this) }
         // Before any service fails its first request: what failed offline retries once it's back.
         startupStep("connection return") { com.kachat.app.services.NetworkReturn.init(this) }
 

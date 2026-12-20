@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">Kuantuma Dayanıklı</string>
+    <string name="qs56_next_message">Bir Sonraki Mesajınızdan İtibaren Kuantuma Dayanıklı</string>
+    <string name="qs56_standard">Standart</string>
+    <string name="qs56_title">Kuantuma Dayanıklı Sohbetler</string>
+    <string name="qs56_intro">Özel sohbetler, bugünün bilgisayarlarının kıramayacağı anahtarlarla mühürlenir. Büyük bir kuantum bilgisayar bunları bir gün kırabilir ve biri bugünün mesajlarını o zamana kadar saklayabilir. Kuantuma dayanıklı sohbetler, onun kıramayacağı kuantum sonrası anahtarlar (ML-KEM ve ML-DSA) ekler.</string>
+    <string name="qs56_published">Yayınlandı</string>
+    <string name="qs56_not_published">Henüz Yayınlanmadı</string>
+    <string name="qs56_your_key">Kuantuma Dayanıklı Anahtarınız</string>
+    <string name="qs56_protected_chats">Korunan Sohbetler</string>
+    <string name="qs56_key_footer">K, kuantuma dayanıklı açık anahtarınızı zincire bir kez, kendiliğinden, Sohbet Adresinizden yaklaşık 0,013 KAS karşılığında koyar.</string>
+    <string name="qs56_how_it_works">Nasıl Çalışır</string>
+    <string name="qs56_point_starts">Kendiliğinden başlar: ikinizde de güncel K olduğunda, bir sohbette göndereceğiniz bir sonraki metin mesajı onu başlatır ve o sohbette ondan sonraki her şey, iki yönde de, kuantuma dayanıklıdır. Eski mesajlar olduğu gibi kalır.</string>
+    <string name="qs56_point_devices">Kelimelerinizin olduğu her cihaz onu okur, geri yüklediğiniz bir telefon da.</string>
+    <string name="qs56_point_older">Eski bir K veya başka bir uygulama kullanan biri standart şifrelemede kalır. K\'si kuantuma dayanıklı mesajları henüz okuyamayan bir cihaz, güncellenene kadar onları şifreli gösterir.</string>
+    <string name="qs56_start_line">Buradan itibaren mesajlar kuantuma dayanıklıdır</string>
+    <string name="qs56_start_line_hint">Kuantuma dayanıklı sohbetlerin nasıl çalıştığını gösterir.</string>
+    <string name="qs56_sealed_subtitle">Bir kuantum bilgisayarın kıramayacağı anahtarlarla mühürlendi.</string>
+    <string name="qs56_encryption">Şifreleme</string>
+    <string name="qs56_help_subtitle">Özel sohbetlerin kuantum bilgisayarlara karşı nasıl korunduğu.</string>
+    <string name="qs56_group_member_needs_update">%1$s, K\'yı güncelleyene kadar bu kuantuma dayanıklı gruba katılamaz.</string>
+    <string name="qs56_group_member_unchecked">%1$s kuantuma dayanıklı anahtarları alabiliyor mu kontrol edilemedi. Tekrar dene.</string>
+    <string name="qs56_group_cant_seal">Bu grup kuantuma dayanıklı ve bu telefon anahtarlarını mühürleyemiyor.</string>
+    <string name="qs56_group_standard_footer">Her üye K\'yı güncellediğinde kendiliğinden kuantuma dayanıklı olur.</string>
+    <string name="qs56_link_check_failed">K bu bağlantıyı şu anda kontrol edemedi. Birazdan tekrar dene.</string>
+    <string name="qs56_records_unreadable">K bu telefonun kayıtlarını okuyamadı. Telefonunun kilidini aç ve tekrar dene.</string>
+    <string name="qs56_show_in_notifications">Bildirimlerde Göster</string>
+    <string name="qs56_name_and_message">Ad ve Mesaj</string>
+    <string name="qs56_name_only">Yalnızca Ad</string>
+    <string name="qs56_nothing">Hiçbir Şey</string>
+    <string name="qs56_new_message">Yeni mesaj</string>
+    <string name="qs56_new_notification">Yeni bildirim</string>
+    <string name="qs56_privacy_footer">Bir bildirimin gösterdiği şey kilit ekranında görünebilir ve telefonunun bildirim geçmişinde kalır. \"Yalnızca Ad\" kimden geldiğini, \"Hiçbir Şey\" ise yalnızca K\'de yeni bir şey olduğunu gösterir.</string>
+    <string name="qs56_invited_group_chat">Bir grup sohbetine davet edildin</string>
+    <string name="qs56_done">Tamam</string>
+</resources>

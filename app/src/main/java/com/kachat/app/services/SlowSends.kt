@@ -653,9 +653,13 @@ class SlowSends @Inject constructor(
         val vibrationEnabled = sound && runCatching { settings.notificationVibrationEnabled.first() }.getOrDefault(true)
         val notification = NotificationCompat.Builder(context, NotificationHelper.channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
+                val shown = com.kachat.app.services.NotificationPrivacy.applied(context, title, body, isMessage = false)
+                setContentTitle(shown.title)
+                setContentText(shown.text)
+                setStyle(NotificationCompat.BigTextStyle().bigText(shown.text))
+            }
             .setGroup(THREAD)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)

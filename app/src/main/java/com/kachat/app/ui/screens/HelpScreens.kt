@@ -477,6 +477,8 @@ fun HelpGuidesSection(
     onKachatNamesGuide: () -> Unit,
     /** KaPay's kUSDT Guide (iOS 148a5331 `TokenGuideView`), pushed. */
     onKusdtGuide: () -> Unit,
+    /** Quantum-Safe Chats (iOS 5.6 `QuantumSafeChatsView`), pushed. */
+    onQuantumSafeChats: () -> Unit = {},
 ) {
     SettingsFormSection(title = stringResource(R.string.help)) {
         HelpRow(
@@ -500,6 +502,13 @@ fun HelpGuidesSection(
             com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.title(),
             com.kachat.app.ui.screens.tokens.KusdtGuideHelpRow.subtitle(),
             onKusdtGuide,
+        )
+        SettingsDivider(inset = 60.dp)
+        HelpRow(
+            com.kachat.app.ui.theme.IosSymbols.LockShield,
+            stringResource(R.string.qs56_title),
+            stringResource(R.string.qs56_help_subtitle),
+            onQuantumSafeChats,
         )
     }
 }

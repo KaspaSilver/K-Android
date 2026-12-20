@@ -970,7 +970,8 @@ class PushRegistrationManager @Inject constructor(
         val gifts = runCatching { giftLinkWatch.get().pushAddresses() }.getOrDefault(emptyList())
         // this account's gift request pot, once it has held Kaspa (iOS b4ca4a7b `collectGiftRequestPots`)
         val pots = if (WalletOnly.isOn) emptyList()
-            else runCatching { listOfNotNull(giftRequestManager.get().registeredPot()) }.getOrDefault(emptyList())
+            // both pots once one was used (iOS 5.6 `registeredPots`): requests still come to version 1 from older K
+            else runCatching { giftRequestManager.get().registeredPots() }.getOrDefault(emptyList())
         // the vault addresses a withdrawal would be spent from (iOS 8004db51 `collectVaultAddresses`)
         val vaults = PushVaultHooks.currentAddresses()
         return FeatureFields(rooms, hiddenSenders, pubkey, kinds, watchAuthors, blocked, watchOnly, gifts, pots, vaults)

@@ -53,6 +53,8 @@ class GiftRequestManager @Inject constructor(
     private val pushRegistration: dagger.Lazy<PushRegistrationManager>,
     /** Each request waiting is a message in the asker's chat (iOS cbf88b2d `GiftRequestChat`). */
     private val giftRequestChat: dagger.Lazy<GiftRequestChat>,
+    /** Whether this account's quantum-safe key is on chain: only then does its link turn to version 2 (iOS 5.6). */
+    private val quantumSafeKeys: dagger.Lazy<com.kachat.app.services.quantumsafe.QuantumSafeKeyService>,
 ) {
     data class Request(
         /** The request's transaction. */
@@ -251,7 +253,38 @@ class GiftRequestManager @Inject constructor(
 
     // What the screens read
 
-    val pot: GiftRequestPot? get() = signedIn()?.let { GiftRequestPot.fromOwnerAddress(it) }
+    /** The pot this account's link takes requests in now: version 2 once its quantum-safe key is on chain, else version 1
+     *  (iOS 5.6 `pot`). */
+    val pot: GiftRequestPot? get() = signedIn()?.let { potOf(it) }
+
+    private fun potOf(owner: String): GiftRequestPot? {
+        val version = if (com.kachat.app.services.quantumsafe.QuantumSafe.sends && owner.lowercase() in quantumSafeConfirmed) 2 else 1
+        return GiftRequestPot.fromOwnerAddress(owner, version)
+    }
+
+    /**
+     * Accounts whose own quantum-safe key a read found on chain: only then does their link turn to version 2 and the old
+     * pot's Kaspa move over, so nobody asking meets an empty pot while the record is still on its way to the indexer.
+     */
+    private val quantumSafeConfirmed = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val quantumSafeConfirmTried = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Whether this account's own key record is on chain, read once a run after it was published (iOS `confirmQuantumSafe`). */
+    private suspend fun confirmQuantumSafe(owner: String) {
+        val account = owner.lowercase()
+        if (!com.kachat.app.services.quantumsafe.QuantumSafe.sends || account in quantumSafeConfirmed) return
+        val service = quantumSafeKeys.get()
+        if (!service.isPublished(account)) return
+        val keys = com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager)?.takeIf { it.account == account } ?: return
+        // read fresh (the publish's own read may have left a "no key" behind), at most every five minutes until it's there
+        val now = System.currentTimeMillis()
+        quantumSafeConfirmTried[account]?.let { if (now - it < 300_000L) return }
+        quantumSafeConfirmTried[account] = now
+        val record = (service.lookup(account, refresh = true) as? com.kachat.app.services.quantumsafe.QuantumSafeKeyService.Lookup.Key)?.record ?: return
+        // the key these words make, never someone's forgery
+        if (runCatching { com.kachat.app.services.quantumsafe.QuantumSafeKEM.publicKey(keys.kemSeed(record.kid)) }.getOrNull()
+                ?.contentEquals(record.kemPublicKey) == true) quantumSafeConfirmed.add(account)
+    }
     val link: GiftAskLink? get() = signedIn()?.let { GiftAskLink(it) }
     val waiting: List<Request> get() = _requests.value.filter { it.isWaiting }
     val gifted: List<Request> get() = _requests.value.filter { it.isGifted }
@@ -290,6 +323,14 @@ class GiftRequestManager @Inject constructor(
     fun registeredPot(): String? {
         val owner = signedIn() ?: return null
         return prefs.getString(potKey(owner), null)
+    }
+
+    /** This account's pots for the push service, once one was ever used: both versions, since requests can still come to
+     *  version 1 from K before 5.6, K Desktop and older K Android (iOS 5.6 `registeredPots`). */
+    fun registeredPots(): List<String> {
+        val owner = signedIn() ?: return emptyList()
+        if (prefs.getString(potKey(owner), null) == null) return emptyList()
+        return listOf(1, 2).mapNotNull { GiftRequestPot.fromOwnerAddress(owner, it)?.address }
     }
 
     // Reading the network
@@ -331,7 +372,9 @@ class GiftRequestManager @Inject constructor(
 
     private suspend fun refreshNow(force: Boolean, scansGifts: Boolean = true) {
         val owner = load() ?: return
-        val pot = GiftRequestPot.fromOwnerAddress(owner) ?: return
+        confirmQuantumSafe(owner)
+        if (!isStill(owner)) return
+        val pot = potOf(owner) ?: return
         val address = pot.address
         // a forced read (a push tapped) waits for one already running, then reads, never dropped: the asker's chat it opens
         // needs what's new (iOS 7d3fc478, audit 2026-12-08-5 L23). Up to 20 s.
@@ -351,7 +394,8 @@ class GiftRequestManager @Inject constructor(
         }
         try {
             readPot(owner, pot, address)
-            readRequests(owner, address, force && scansGifts)
+            // both pots' histories: a request to either is one (version 1's from K before 5.6, K Desktop, older K Android)
+            readRequests(owner, address, force && scansGifts, otherAddress = pot.other.address)
         } finally {
             synchronized(lock) {
                 if (refreshingFor == owner) {
@@ -363,8 +407,10 @@ class GiftRequestManager @Inject constructor(
     }
 
     private suspend fun readPot(owner: String, pot: GiftRequestPot, address: String) {
+        val otherAddress = pot.other.address
+        // both pots: the one the link uses now and the other (version 1's Kaspa moves to version 2, [moveOver])
         val read = try {
-            network.coinsSourced(listOf(address))
+            network.coinsSourced(listOf(address, otherAddress))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -373,13 +419,15 @@ class GiftRequestManager @Inject constructor(
         // the REST API alone is no read of the pot: nothing it says is stored, an empty answer included, which the coins
         // alone can't tell (iOS 7d3fc478, audit 2026-12-08-4 L7, L13)
         if (read.fromRest) return
-        val coins = read.coins
+        val coins = read.coins.filter { it.address.equals(address, ignoreCase = true) }
+        val otherCoins = read.coins.filter { it.address.equals(otherAddress, ignoreCase = true) }
         val ordinary = coins.filter { it.utxoEntry.covenantId.isNullOrEmpty() }
-        val held = ContractSpend.total(ordinary)
+        val otherOrdinary = otherCoins.filter { it.utxoEntry.covenantId.isNullOrEmpty() }
+        val held = ContractSpend.total(ordinary + otherOrdinary)
         val firstSaved = ifStill(owner) {
             _potSompi.value = held
             // the REST API alone can't say: the last answer stands (iOS 7d3fc478, audit 2026-12-07-4 L2)
-            if (coins.isEmpty() || !coins.all { it.utxoEntry.fromRest }) _isTaking.value = coins.any { GiftRequestPot.takesRequests(it) }
+            if (coins.isEmpty() || !coins.all { it.utxoEntry.fromRest }) _isTaking.value = coins.any { pot.takesRequests(it) }
             if (held > 0 && !isDeleted && prefs.getString(potKey(owner), null) != address) {
                 prefs.edit().putString(potKey(owner), address).apply()
                 registeredPotFlow.value = address
@@ -390,6 +438,11 @@ class GiftRequestManager @Inject constructor(
         } ?: return
         // the push service watches it from now on (iOS `updateWatchedAddresses`)
         if (firstSaved) pushRegistration.get().registerAsync()
+        // the old pot's Kaspa, once the link is version 2's (iOS 5.6, owner 2026-12-19): moved over whole, with the owner's key
+        val otherWorth = otherOrdinary.filter { it.utxoEntry.amount >= 1_000_000L }
+        if (pot.version == 2 && otherWorth.isNotEmpty() && otherCoins.none { it.utxoEntry.fromRest }) {
+            moveOver(otherWorth, pot.other, address, owner)
+        }
         // Kept as up to five coins ([GiftRequestPot.MOST_COINS]): each takes a request every ten minutes and can lose MAX_FEE
         // to spam each time, so five cap spam at about 1.8 KAS a day (iOS cbf88b2d, owner 2026-12-06; one coin before, audit
         // 2026-12-05-2 H1). Specks someone sends aren't worth their fee.
@@ -405,7 +458,7 @@ class GiftRequestManager @Inject constructor(
         if (daa != null && isStill(owner) && coins.none { it.utxoEntry.fromRest }) keepCoins(worth, daa, owner, pot)
     }
 
-    private suspend fun readRequests(owner: String, address: String, force: Boolean = false) {
+    private suspend fun readRequests(owner: String, address: String, force: Boolean = false, otherAddress: String? = null) {
         // only what's newer than the newest request known (with room for late blocks), after the first read (audit
         // 2026-12-05-2 M6: never the whole history again each time)
         // and from how far it was read before, so a pot with no request stored isn't read whole each time (iOS bf7867f7,
@@ -414,7 +467,10 @@ class GiftRequestManager @Inject constructor(
         // null: a page couldn't be read (iOS `history.complete` false)
         // up to 5,000 back: a spammed pot takes about 720 asks a day, so a week away reads in full (iOS 7d3fc478, audit
         // 2026-12-08-3 M10: 1,000 lost every request older than the newest thousand); a read that stops there is logged
-        val history = network.history(address, HISTORY_READ, stopAtBlockTime = stop)
+        val current = network.history(address, HISTORY_READ, stopAtBlockTime = stop)
+        val older = otherAddress?.let { network.history(it, HISTORY_READ, stopAtBlockTime = stop) } ?: emptyList()
+        // a request to either pot is one; a part that couldn't be read leaves the whole read unread
+        val history = if (current == null || (otherAddress != null && older == null)) null else current + older.orEmpty()
         if ((history?.size ?: 0) >= HISTORY_READ) {
             android.util.Log.w("GiftRequests", "pot history read stopped at $HISTORY_READ transactions; older requests unread")
         }
@@ -439,9 +495,13 @@ class GiftRequestManager @Inject constructor(
             }
             deletedSet + unopenable
         }
+        // a version 2 note is a box to the owner's quantum-safe key
+        val quantumSafe = com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager)
+            ?.takeIf { it.account == owner.lowercase() }
+            ?.let { com.kachat.app.services.quantumsafe.QuantumSafeReader.Context(it.account, it, key, null) }
         val found = requestsIn(
-            history, address, owner, known, gone,
-            open = { payload -> GiftRequestNote.open(payload, key, address) },
+            history, setOfNotNull(address.lowercase(), otherAddress?.lowercase()), owner, known, gone,
+            open = { payload, potAddress -> GiftRequestNote.open(payload, key, potAddress, quantumSafe) },
             onUnopenable = { id -> synchronized(lock) { if (unopenableOwner == owner) noteUnopenable(id) } },
         ).orEmpty()
         fillGiftAmounts(owner)
@@ -613,7 +673,8 @@ class GiftRequestManager @Inject constructor(
         if (isMerging.get() || spendGate.isTakingOut || coins.isEmpty()) return
         // a split at most once in six hours per pot (iOS bf7867f7, audit 2026-12-07 M3)
         val splitAt = prefs.getLong(splitAtKey(owner), 0L)
-        val plan = GiftRequestPot.keepPlan(coins, daa, splitRecently = GiftRequestPot.splitRecently(splitAt, System.currentTimeMillis()))
+        val plan = GiftRequestPot.keepPlan(coins, daa, splitRecently = GiftRequestPot.splitRecently(splitAt, System.currentTimeMillis()),
+            maxFee = pot.maxFee)
             ?: return
         val key = ownKey(owner) ?: return
         if (!spendGate.tryKeep()) return
@@ -639,6 +700,32 @@ class GiftRequestManager @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "The pot's coins weren't remade: ${e.message}")
+            }
+        } finally {
+            spendGate.endKeep()
+        }
+    }
+
+    /**
+     * Version 1's Kaspa into version 2 (iOS 5.6 `moveOver`, owner 2026-12-19): taken out whole with the owner's key, to the
+     * new pot, where [keepCoins] splits it. Never beside a rebuild or Take Out; a try that fails is tried again on the next read.
+     */
+    private suspend fun moveOver(coins: List<UtxoEntry>, old: GiftRequestPot, to: String, owner: String) {
+        if (isMerging.get() || spendGate.isTakingOut || coins.any { it.utxoEntry.fromRest }) return
+        val key = ownKey(owner) ?: return
+        if (!spendGate.tryKeep()) return
+        try {
+            val transaction = runCatching { old.takeOut(coins.take(MAX_COINS), to, key) }.getOrNull() ?: return
+            if (!isStill(owner)) return
+            val id = KaspaTransactionId.compute(transaction)
+            addressActivityNotifier.get().markOwnTransaction(id)
+            try {
+                network.submit(transaction, escalateOrphan = false)
+                Log.i(TAG, "the old pot's Kaspa moved to the quantum-safe one: ${id.take(12)}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "The old pot's Kaspa wasn't moved yet: ${e.message}")
             }
         } finally {
             spendGate.endKeep()
@@ -747,9 +834,8 @@ class GiftRequestManager @Inject constructor(
      */
     suspend fun takeOut(): Unit = withContext(Dispatchers.Default) {
         val owner = load() ?: throw GiftRequestException(GiftRequestAsker.Failure.SIGNED_OUT)
-        val pot = GiftRequestPot.fromOwnerAddress(owner) ?: throw GiftRequestException(GiftRequestAsker.Failure.SIGNED_OUT)
+        val current = potOf(owner) ?: throw GiftRequestException(GiftRequestAsker.Failure.SIGNED_OUT)
         val key = ownKey(owner) ?: throw GiftRequestException(GiftRequestAsker.Failure.SIGNED_OUT)
-        val address = pot.address
         // One at a time, and never beside the re-split, which spends the same coins (audit 2026-12-07 L6): a second tap
         // joins nothing; a re-split going out is waited for, and its coins read again after it.
         if (!spendGate.beginTakeOut()) return@withContext
@@ -764,6 +850,9 @@ class GiftRequestManager @Inject constructor(
             }
             if (waited) delay(2_000L)
             val spent = HashSet<String>()
+            // both pots: what's left in version 1 comes out too (iOS 5.6)
+            for (pot in listOf(current, current.other)) {
+            val address = pot.address
             for (round in 0 until 5) {
                 // told by the read itself, an empty REST answer included (iOS 7d3fc478 `getUtxosByAddressesSourced`, audit
                 // 2026-12-08-4 L13)
@@ -775,7 +864,7 @@ class GiftRequestManager @Inject constructor(
                     if (spent.isEmpty()) throw java.io.IOException(com.kachat.app.services.NO_NODE_ANSWERED)
                     break
                 }
-                val read = sourced.coins
+                val read = sourced.coins.filter { it.address.equals(address, ignoreCase = true) }
                 val coins = read
                     .filter { it.utxoEntry.isPlainSpendable && coinName(it) !in spent }
                     .sortedByDescending { it.utxoEntry.amount }
@@ -787,6 +876,7 @@ class GiftRequestManager @Inject constructor(
                 // pot, so an unknown outcome remembers its coins; never an orphan (iOS 1c54aa68, audit 2026-12-10-2 L7)
                 network.submit(transaction, escalateOrphan = false, marksUnknownOutcome = true)
                 coins.forEach { spent += coinName(it) }
+            }
             }
             if (!isStill(owner)) return@withContext
             // what went is gone from it: unknown until a node reads it again, never the figure from before (iOS 7d3fc478,
@@ -933,7 +1023,9 @@ class GiftRequestManager @Inject constructor(
             val payload = target.payloadHex ?: return@run null
             val pot = target.pot ?: return@run null
             val key = ownKey(owner) ?: return@run null
-            runCatching { GiftRequestNote.open(payload, key, pot) }.getOrNull()?.a?.lowercase()
+            // a version 2 pot's note is a box to this account's quantum-safe key
+            val quantumSafe = com.kachat.app.services.quantumsafe.QuantumSafeAccount.readerContext(walletManager, key, null)
+            runCatching { GiftRequestNote.open(payload, key, pot, quantumSafe) }.getOrNull()?.a?.lowercase()
         }
         try {
             // the pot now, and again until the REST API lists the request (it often does seconds after the push), up to 25
@@ -1098,30 +1190,32 @@ class GiftRequestManager @Inject constructor(
             known: Set<String>,
             gone: Set<String>,
             open: (payloadHex: String) -> GiftRequestNote?,
-        ): List<Request>? = requestsIn(history, pot, owner, known, gone, onUnopenable = {}, open = open)
+        ): List<Request>? = requestsIn(history, setOf(pot.lowercase()), owner, known, gone, onUnopenable = {}, open = { payload, _ -> open(payload) })
 
         /** [onUnopenable]: a request this account's key couldn't open (spam, another network), remembered and not opened
          *  again (iOS 1c54aa68, audit 2026-12-10-2 L11). */
         internal fun requestsIn(
             history: List<TransactionResponse>?,
-            pot: String,
+            /** Both pots' addresses, lowercase: a request to either is one, each note signed for the pot it went to. */
+            pots: Set<String>,
             owner: String,
             known: Set<String>,
             gone: Set<String>,
             onUnopenable: (txId: String) -> Unit,
-            open: (payloadHex: String) -> GiftRequestNote?,
+            open: (payloadHex: String, pot: String) -> GiftRequestNote?,
         ): List<Request>? {
             history ?: return null
             val seen = HashSet(known)
             val found = ArrayList<Request>()
             for (tx in history) {
                 if (tx.isAccepted == false || tx.transactionId in seen || tx.transactionId in gone) continue
-                val input = tx.inputs.firstOrNull { it.previousOutpointAddress?.lowercase() == pot } ?: continue
+                val input = tx.inputs.firstOrNull { it.previousOutpointAddress?.lowercase() in pots } ?: continue
+                val pot = input.previousOutpointAddress?.lowercase() ?: continue
                 // REST may leave it out, whatever the type says
                 @Suppress("USELESS_CAST")
                 val script = (input.signatureScript as String?).orEmpty()
                 if (GiftRequestPot.entry(script) != GiftRequestPot.Entry.ASK) continue
-                val note = open(tx.payload.orEmpty())
+                val note = open(tx.payload.orEmpty(), pot)
                 if (note == null) {
                     onUnopenable(tx.transactionId)
                     continue

@@ -1848,6 +1848,16 @@ class WalletManager @Inject constructor(
         for (variant in owned.flatMap { com.kachat.app.util.KaspaNetwork.accountAddressVariants(it) }) {
             runCatching { com.kachat.app.services.kachatnames.KachatNamesActions.deleteAllCommitSalts(context, variant) }
             runCatching { com.kachat.app.services.kachatnames.KachatNameReminders.removeAllFor(context, variant) }
+            // its quantum-safe chat keys, which chats were quantum-safe, and whether its key record went out (iOS 5.6)
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeChatKeyStore.removeAll(variant) }
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeLedger.removeAll(variant) }
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeGroupEpochs.removeAll(variant) }
+            runCatching {
+                context.getSharedPreferences("kachat_quantum_safe", Context.MODE_PRIVATE).edit()
+                    .remove("kachat_pq_key_published_${variant.lowercase()}")
+                    .remove("kachat_pq_setups_sent_${variant.lowercase()}")
+                    .apply()
+            }
         }
     }
 
@@ -2141,6 +2151,8 @@ class WalletManager @Inject constructor(
         derivedNodes.reset()
         // what gifts' and covenants' keys come from (iOS bbb15042 `resetCovenants`, audit 2026-12-04 L20)
         com.kachat.app.services.covenants.CovenantKeys.reset()
+        // quantum-safe chats' keys, from the same words (iOS `resetCovenants`)
+        com.kachat.app.services.quantumsafe.QuantumSafeAccount.reset()
     }
 
     // --- Spending address (accountIndex=1 branch) ---------------------------------------

@@ -59,7 +59,7 @@ class GiftRequestPotTest {
 
     private val payload by lazy {
         GiftRequestNote.make(pot = pot.address, address = asker, message = "Hi! Just made my account 👋", mark = mark, key = askerKey)
-            .sealed(to = pot.owner, senderKey = askerKey)
+            .sealed(pot, null, askerKey)
     }
 
     @Test
@@ -78,12 +78,71 @@ class GiftRequestPotTest {
 
     @Test
     fun `the contract's numbers`() {
-        assertEquals(250_000L, GiftRequestPot.MAX_FEE)
+        assertEquals(250_000L, GiftRequestPot.MAX_FEE_V1)
+        assertEquals(250_000L, pot.maxFee)
+        assertEquals(500_000L, GiftRequestPot.MAX_FEE_V2)
         assertEquals(6_000L, GiftRequestPot.GAP)
         assertEquals(10_000_000L, GiftRequestPot.LEAST)
-        assertTrue(GiftRequestPot.takesRequests(coin(10_250_000L, 0)))
-        assertFalse(GiftRequestPot.takesRequests(coin(10_249_999L, 0)))
+        assertTrue(pot.takesRequests(coin(10_250_000L, 0)))
+        assertFalse(pot.takesRequests(coin(10_249_999L, 0)))
     }
+
+    /** silverc's own script of contracts/gift_request_pot_v2.sil for the same key (MAX_FEE 500,000), iOS 5.6
+     *  `GiftRequestSelfTest.silvercV2`. */
+    private val silvercV2 = "7604030e3147876375b3519c69b4519c690270177600050000000001a569b1b9bf00c378876900d5200000000000000000000000000000000000" +
+        "000000000000000000000000000000876900c2b9be0320a10794a26900c20480969800a26975516776048e53bef6876375768201419d75762022" +
+        "22222222222222222222222222222222222222222222222222222222222222ac697551676a6868"
+
+    @Test
+    fun `version 2's script is silverc's, and told apart from version 1's`() {
+        val pot2 = GiftRequestPot(owner = bytes(0x22), version = 2)!!
+        assertEquals(silvercV2, KachatNames.hex(pot2.redeem))
+        assertTrue(silvercV2 != silverc)
+        assertEquals(2, GiftRequestPot.version(pot2.redeem))
+        assertEquals(1, GiftRequestPot.version(GiftRequestPot(owner = bytes(0x22))!!.redeem))
+        assertEquals(pot2, GiftRequestPot.fromRedeem(pot2.redeem))
+        assertEquals(2, GiftRequestPot.fromRedeem(pot2.redeem)!!.version)
+        val mine2 = GiftRequestPot(owner = publicKeys[0], version = 2)!!
+        assertTrue(mine2.address != pot.address)
+        assertEquals(mine2, pot.other)
+        assertEquals(pot, mine2.other)
+        // a phone's records are kept by version 1's address, whichever is asked
+        assertEquals(pot.address, mine2.linkKey)
+        assertEquals(pot.address, pot.linkKey)
+        assertEquals(500_000L, mine2.maxFee)
+        assertNull(GiftRequestPot.of(bytes(0x22), 3))
+    }
+
+    @Test
+    fun `a version 2 note is a box only the owner's words open, and it fits under its fee`() {
+        val pot2 = GiftRequestPot(owner = publicKeys[0], version = 2)!!
+        val ownerQS = com.kachat.app.services.quantumsafe.QuantumSafeKeys(ByteArray(64) { 0x5a }, pot2.ownerAddress)
+        val askerQS = com.kachat.app.services.quantumsafe.QuantumSafeKeys(ByteArray(64) { 0x6b }, asker)
+        val record = com.kachat.app.services.quantumsafe.QuantumSafeKeyRecord.make(ownerQS, 0, 1_766_000_000_000, ownerKey)
+        val ownerContext = com.kachat.app.services.quantumsafe.QuantumSafeReader.Context(ownerQS.account, ownerQS, ownerKey, null)
+        val askerContext = com.kachat.app.services.quantumsafe.QuantumSafeReader.Context(askerQS.account, askerQS, askerKey, null)
+        val note2 = GiftRequestNote.make(pot2.address, asker, "Hi! Just made my account 👋", mark, askerKey)
+        val payload2 = note2.sealed(pot2, record, askerKey)
+        val body = payload2.copyOfRange(GiftRequestNote.PREFIX.size, payload2.size)
+        assertEquals(com.kachat.app.services.quantumsafe.QuantumSafeCipher.BOX, com.kachat.app.services.quantumsafe.QuantumSafeCipher.kind(body))
+        // no key, no note: never sealed the old way by mistake
+        assertNull(runCatching { note2.sealed(pot2, null, askerKey) }.getOrNull())
+        val hex = KachatNames.hex(payload2)
+        assertEquals(note2, GiftRequestNote.open(hex, ownerKey, pot2.address, ownerContext))
+        assertNull(GiftRequestNote.open(hex, ownerKey, pot2.address))
+        assertNull(GiftRequestNote.open(hex, askerKey, pot2.address, askerContext))
+        assertNull(GiftRequestNote.open(hex, ownerKey, pot.address, ownerContext))
+        // the longest note still fits under version 2's cap and its 0.005 KAS, and version 1 can't take it
+        val longest = GiftRequestNote.make(pot2.address, asker, "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67".repeat(100),
+            "0123456789abcdef0123456789abcdef", askerKey).sealed(pot2, record, askerKey)
+        assertTrue(longest.size <= GiftRequestNote.MAX_PAYLOAD_BYTES_V2)
+        val coin2 = CovenantFixtures.coin("d5".repeat(32), 0, 100_000_000L, pot2.lockingScript, score = daa - 6_010)
+        val asked2 = pot2.ask(coin2, longest)
+        val fee2 = 100_000_000L - asked2.outputs[0].amount
+        assertTrue("fee $fee2", fee2 <= GiftRequestPot.MAX_FEE_V2)
+        assertNull(runCatching { pot.ask(coin(100_000_000L, 6_010), longest) }.getOrNull())
+    }
+
 
     // The note (M3, L5, L6)
 
@@ -94,7 +153,7 @@ class GiftRequestPotTest {
         assertEquals(asker, note.a)
         var forged = GiftRequestNote.make(potAddress, asker, "pls", mark, ownerKey)
         forged = GiftRequestNote(a = asker, m = "pls", d = mark, s = forged.s)
-        val forgedPayload = forged.sealed(pot.owner, ownerKey)
+        val forgedPayload = forged.sealed(pot, null, ownerKey)
         val hex = KachatNames.hex(payload)
         assertEquals(note, GiftRequestNote.open(hex, ownerKey, potAddress))
         assertNull(GiftRequestNote.open(hex, askerKey, potAddress))
@@ -109,12 +168,12 @@ class GiftRequestPotTest {
     fun `a note naming another network's address is refused`() {
         val testnet = KaspaAddress.encode("kaspatest", 0x00, publicKeys[1])
         val note = GiftRequestNote.make(pot.address, testnet, "hi", mark, askerKey)
-        assertNull(GiftRequestNote.open(KachatNames.hex(note.sealed(pot.owner, askerKey)), ownerKey, pot.address))
+        assertNull(GiftRequestNote.open(KachatNames.hex(note.sealed(pot, null, askerKey)), ownerKey, pot.address))
     }
 
     @Test
     fun `a note always fits under the cap`() {
-        val long = GiftRequestNote.make(pot.address, asker, "👨‍👩‍👧‍👦".repeat(100), mark, askerKey).sealed(pot.owner, askerKey)
+        val long = GiftRequestNote.make(pot.address, asker, "👨‍👩‍👧‍👦".repeat(100), mark, askerKey).sealed(pot, null, askerKey)
         assertTrue(long.size <= GiftRequestNote.MAX_PAYLOAD_BYTES)
         val plain = GiftRequestNote.trimmed("  ${"a".repeat(150)}\n")
         assertEquals("a".repeat(GiftRequestNote.MESSAGE_LIMIT), plain)
@@ -124,7 +183,7 @@ class GiftRequestPotTest {
         assertEquals("", GiftRequestNote.trimmed("   "))
         assertEquals(
             GiftRequestNote.Failure.TOO_LONG,
-            (runCatching { GiftRequestNote(asker, "x".repeat(700), mark).sealed(pot.owner, askerKey) }.exceptionOrNull() as? GiftRequestNoteException)?.failure,
+            (runCatching { GiftRequestNote(asker, "x".repeat(700), mark).sealed(pot, null, askerKey) }.exceptionOrNull() as? GiftRequestNoteException)?.failure,
         )
     }
 

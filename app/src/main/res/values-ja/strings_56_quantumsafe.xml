@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">耐量子</string>
+    <string name="qs56_next_message">次のメッセージから耐量子</string>
+    <string name="qs56_standard">標準</string>
+    <string name="qs56_title">耐量子チャット</string>
+    <string name="qs56_intro">プライベートチャットは、今日のコンピューターでは破れない鍵で封印されています。いつか大型の量子コンピューターがそれを破るかもしれず、誰かが今日のメッセージをその時まで保存しておくこともできます。耐量子チャットは、それでも破れないポスト量子の鍵(ML-KEM と ML-DSA)を加えます。</string>
+    <string name="qs56_published">公開済み</string>
+    <string name="qs56_not_published">未公開</string>
+    <string name="qs56_your_key">あなたの耐量子鍵</string>
+    <string name="qs56_protected_chats">保護されたチャット</string>
+    <string name="qs56_key_footer">K はあなたの耐量子公開鍵を一度だけ自動でチェーンに載せます。チャットアドレスから約 0.013 KAS かかります。</string>
+    <string name="qs56_how_it_works">仕組み</string>
+    <string name="qs56_point_starts">自動で始まります:お互いが新しい K を使っていれば、チャットで次に送るテキストから始まり、それ以降のそのチャットのメッセージはどちら向きも耐量子になります。以前のメッセージはそのままです。</string>
+    <string name="qs56_point_devices">あなたの単語を持つすべての端末で読めます。復元した電話でも読めます。</string>
+    <string name="qs56_point_older">古い K や別のアプリの相手は標準の暗号化のままです。耐量子メッセージをまだ読めない K の端末では、更新するまで暗号化されたまま表示されます。</string>
+    <string name="qs56_start_line">ここからのメッセージは耐量子です</string>
+    <string name="qs56_start_line_hint">耐量子チャットの仕組みを表示します。</string>
+    <string name="qs56_sealed_subtitle">量子コンピューターでも破れない鍵で封印されています。</string>
+    <string name="qs56_encryption">暗号化</string>
+    <string name="qs56_help_subtitle">プライベートチャットを量子コンピューターから守る仕組み。</string>
+    <string name="qs56_group_member_needs_update">%1$s は K をアップデートするまで、この耐量子グループに参加できません。</string>
+    <string name="qs56_group_member_unchecked">%1$s が耐量子の鍵を受け取れるか確認できませんでした。もう一度お試しください。</string>
+    <string name="qs56_group_cant_seal">このグループは耐量子ですが、この電話ではその鍵を封印できません。</string>
+    <string name="qs56_group_standard_footer">全員が K をアップデートすると、自動で耐量子になります。</string>
+    <string name="qs56_link_check_failed">Kがこのリンクを今確認できませんでした。少ししてからもう一度お試しください。</string>
+    <string name="qs56_records_unreadable">Kがこの端末の記録を読み取れませんでした。端末のロックを解除して、もう一度お試しください。</string>
+    <string name="qs56_show_in_notifications">通知に表示</string>
+    <string name="qs56_name_and_message">名前とメッセージ</string>
+    <string name="qs56_name_only">名前のみ</string>
+    <string name="qs56_nothing">表示しない</string>
+    <string name="qs56_new_message">新しいメッセージ</string>
+    <string name="qs56_new_notification">新しい通知</string>
+    <string name="qs56_privacy_footer">通知に表示される内容はロック画面に出ることがあり、iPhoneの通知履歴に残ります。「名前のみ」は誰からかだけを、「表示しない」はKに新着があることだけを示します。</string>
+    <string name="qs56_invited_group_chat">グループチャットに招待されました</string>
+    <string name="qs56_done">完了</string>
+</resources>

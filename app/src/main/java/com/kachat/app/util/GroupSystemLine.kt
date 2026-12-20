@@ -24,7 +24,12 @@ object GroupSystemLine {
     enum class OwnLine(val stored: String) {
         PHOTO_CHANGED("You changed the group photo"),
         PHOTO_REMOVED("You removed the group photo"),
+        /** Where a group's messages start being quantum-safe (iOS `GroupSystemLine.quantumSafeLine`). */
+        QUANTUM_SAFE("Messages from here on are quantum-safe"),
     }
+
+    /** The stored line where a group turns quantum-safe. */
+    val QUANTUM_SAFE_LINE: String get() = OwnLine.QUANTUM_SAFE.stored
 
     private const val OWN_RENAME_PREFIX = "You changed the group name to \""
     private const val RENAME_INFIX = " changed the group name to \""
@@ -71,6 +76,7 @@ object GroupSystemLine {
                 context.getString(when (line) {
                     OwnLine.PHOTO_CHANGED -> R.string.rs_group_you_changed_photo
                     OwnLine.PHOTO_REMOVED -> R.string.rs_group_you_removed_photo
+                    OwnLine.QUANTUM_SAFE -> R.string.qs56_start_line
                 })
             },
             renamed = { who, newName ->

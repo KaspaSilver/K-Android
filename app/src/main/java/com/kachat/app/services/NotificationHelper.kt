@@ -465,11 +465,13 @@ class NotificationHelper @Inject constructor(
         }
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val channelId = channelFor(soundEnabled, vibrationEnabled)
+        // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy, owner 2026-12-19)
+        val shown = NotificationPrivacy.applied(context, title, text, isMessage = true)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(withoutBidiControls(title))
-            .setContentText(withoutBidiControls(text))
-            .setLargeIcon(sender?.let { senderPictures.picture(it) })
+            .setContentTitle(withoutBidiControls(shown.title))
+            .setContentText(withoutBidiControls(shown.text))
+            .setLargeIcon(sender?.takeIf { shown.showsSender }?.let { senderPictures.picture(it) })
             .addExtras(txIdExtras(dedupeTxId))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -522,14 +524,16 @@ class NotificationHelper @Inject constructor(
         )
         val soundEnabled = settings.notificationSoundEnabled.first()
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
-        val body = withoutBidiControls(text)
+        // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
+        val shown = NotificationPrivacy.applied(context, title, text, isMessage = false)
+        val body = withoutBidiControls(shown.text)
         val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
             // no title for a Received notice: its sentence is the body, which wraps (iOS b5ca77e2)
-            .setContentTitle(withoutBidiControls(title).ifBlank { null })
+            .setContentTitle(withoutBidiControls(shown.title).ifBlank { null })
             .setContentText(body)
             .apply {
-                if (title.isBlank() && body.isNotBlank()) {
+                if (shown.title.isBlank() && body.isNotBlank()) {
                     // Android draws a body on one line in the banner and the collapsed row; iOS wraps it. Two lines there
                     // fit "Received 50 KAS on kaspa:qq…" whole (owner, 2026-12-18: the address was cut off), all of it
                     // when expanded.
@@ -582,9 +586,14 @@ class NotificationHelper @Inject constructor(
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(withoutBidiControls(title))
-            .setContentText(withoutBidiControls(text))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(text)))
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
+                val shown = NotificationPrivacy.applied(context, title, text, isMessage = false)
+                setContentTitle(withoutBidiControls(shown.title))
+                setContentText(withoutBidiControls(shown.text))
+                setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(shown.text)))
+                if (!shown.keepsSubText) setSubText(null)
+            }
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -640,9 +649,14 @@ class NotificationHelper @Inject constructor(
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(withoutBidiControls(title))
-            .setContentText(withoutBidiControls(text))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(text)))
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
+                val shown = NotificationPrivacy.applied(context, title, text, isMessage = false)
+                setContentTitle(withoutBidiControls(shown.title))
+                setContentText(withoutBidiControls(shown.text))
+                setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(shown.text)))
+                if (!shown.keepsSubText) setSubText(null)
+            }
             .addExtras(txIdExtras(key))
             .setGroup("gifts")
             .setAutoCancel(true)
@@ -685,9 +699,14 @@ class NotificationHelper @Inject constructor(
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(withoutBidiControls(title))
-            .setContentText(withoutBidiControls(text))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(text)))
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
+                val shown = NotificationPrivacy.applied(context, title, text, isMessage = true)
+                setContentTitle(withoutBidiControls(shown.title))
+                setContentText(withoutBidiControls(shown.text))
+                setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(shown.text)))
+                if (!shown.keepsSubText) setSubText(null)
+            }
             .addExtras(txIdExtras(id))
             .setGroup(com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID)
             .setAutoCancel(true)
@@ -724,10 +743,19 @@ class NotificationHelper @Inject constructor(
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val notification = NotificationCompat.Builder(context, channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(withoutBidiControls(title))
-            .setContentText(withoutBidiControls(text))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(text)))
-            .apply { accountName?.takeIf { it.isNotBlank() }?.let { setSubText(withoutBidiControls(it)) } }
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
+                val shown = NotificationPrivacy.applied(context, title, text, isMessage = false)
+                setContentTitle(withoutBidiControls(shown.title))
+                setContentText(withoutBidiControls(shown.text))
+                setStyle(NotificationCompat.BigTextStyle().bigText(withoutBidiControls(shown.text)))
+                if (!shown.keepsSubText) setSubText(null)
+            }
+            .apply {
+                if (NotificationPrivacy.current(context) != NotificationPrivacy.Preview.NOTHING) {
+                    accountName?.takeIf { it.isNotBlank() }?.let { setSubText(withoutBidiControls(it)) }
+                }
+            }
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -810,10 +838,15 @@ class NotificationHelper @Inject constructor(
         val channelId = channelFor(soundEnabled, vibrationEnabled)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(withoutBidiControls(senderName?.takeIf { it.isNotBlank() } ?: title))
-            .setContentText(withoutBidiControls(text))
-            .setSubText(senderName?.takeIf { it.isNotBlank() }?.let { withoutBidiControls(title) })
-            .setLargeIcon(sender?.let { senderPictures.picture(it) })
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy): the title is who, the
+                // sub-text the group, never what it says unless Name and Message
+                val shown = NotificationPrivacy.applied(context, senderName?.takeIf { it.isNotBlank() } ?: title, text, isMessage = true)
+                setContentTitle(withoutBidiControls(shown.title))
+                setContentText(withoutBidiControls(shown.text))
+                setSubText(senderName?.takeIf { it.isNotBlank() && shown.keepsSubText }?.let { withoutBidiControls(title) })
+                setLargeIcon(sender?.takeIf { shown.showsSender }?.let { senderPictures.picture(it) })
+            }
             .addExtras(txIdExtras(dedupeTxId))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -865,8 +898,14 @@ class NotificationHelper @Inject constructor(
         val channelId = channelFor(soundEnabled, vibrationEnabled)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(appText().getString(R.string.new_message_request))
-            .setContentText(withoutBidiControls(appText().getString(R.string.group_invite_notification, inviteBannerGroupName(groupName))))
+            .apply {
+                val shown = NotificationPrivacy.applied(
+                    context, appText().getString(R.string.new_message_request),
+                    appText().getString(R.string.group_invite_notification, inviteBannerGroupName(groupName)), isMessage = true,
+                )
+                setContentTitle(shown.title)
+                setContentText(withoutBidiControls(shown.text))
+            }
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

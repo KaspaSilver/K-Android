@@ -113,6 +113,8 @@ private val settingsPushedRoutes = setOf(
     com.kachat.app.ui.screens.WhoCanMessageRoutes.SETTINGS,
     // Settings > Help & About > kUSDT Guide
     SettingsShellRoutes.TOKEN_GUIDE,
+    // Settings > Account > Quantum-Safe Chats, and Help & About's row (iOS 5.6)
+    SettingsShellRoutes.QUANTUM_SAFE_CHATS,
     // Settings > Appearance > Kaspa Hub (iOS 09c9e601)
     SettingsShellRoutes.KASPA_HUB,
     // Profile's Referral Link, a NavigationLink on Profile's stack (iOS cbf88b2d): Profile lit, the dock kept
@@ -135,6 +137,8 @@ internal const val SPENDING_ADDRESS_DETAIL_ROUTE = "spending_address_detail/{ind
 object SettingsShellRoutes {
     /** Settings > Help & About > kUSDT Guide ([com.kachat.app.ui.screens.tokens.TokenGuideScreen]). */
     const val TOKEN_GUIDE = "token_guide"
+    /** Settings > Account > Quantum-Safe Chats ([com.kachat.app.ui.screens.QuantumSafeChatsScreen], iOS 5.6). */
+    const val QUANTUM_SAFE_CHATS = "quantum_safe_chats"
     /** Settings > Help & About > .kachat Names Guide ([KachatSetupGuideScreen]), full screen. */
     const val KACHAT_NAMES_GUIDE = "kachat_names_guide"
     /** Settings > Help & About > Terms of Use ([TermsOfUseScreen]). */
@@ -540,6 +544,8 @@ fun MainShell(
      * are now, so a collector started once can call it.
      */
     fun show(asked: AppTab) {
+        // Trestly's site only where its terms let it operate, links included, as Kaspa Hub's own list (iOS audit 2026-12-19)
+        if (!DockLayout.offeredHere(asked)) return
         var tab = asked
         if (com.kachat.app.services.WalletOnly.isOn) {
             // a link or a notification to something social: said, and whatever social waited for it is dropped (iOS 5.6
@@ -1418,6 +1424,7 @@ fun MainShell(
      * (iOS bfb902b7 `openHubSection`): a card on Kaspa Hub's page, the held menu, a link.
      */
     fun openHubSection(tab: AppTab) {
+        if (!DockLayout.offeredHere(tab)) return
         // a section switch: a route waiting for a send is dropped (iOS 7612c310 `RouteTick`)
         TabSheets.noteRoute()
         // Posts switched off: not opened from anywhere (audit 2026-11-28 M2)
@@ -2286,6 +2293,11 @@ fun MainShell(
             composable(SettingsShellRoutes.TOKEN_GUIDE) {
                 CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
                     com.kachat.app.ui.screens.tokens.TokenGuideScreen(onBack = { navController.popBackStack() })
+                }
+            }
+            composable(SettingsShellRoutes.QUANTUM_SAFE_CHATS) {
+                CompositionLocalProvider(com.kachat.app.ui.screens.LocalDockInset provides dockInset) {
+                    com.kachat.app.ui.screens.QuantumSafeChatsScreen(onBack = { navController.popBackStack() })
                 }
             }
             composable(SettingsShellRoutes.KACHAT_NAMES_GUIDE) {

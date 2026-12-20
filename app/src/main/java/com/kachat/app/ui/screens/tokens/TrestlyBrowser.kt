@@ -424,6 +424,12 @@ internal fun makeTrestlyWebView(
          *  opens in the phone's browser instead; anything else off the site is stopped. */
         override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
+            // Trestly's card purchase only where K offers card buying (nowhere since App Review 3.1.5(iii), iOS audit
+            // 2026-12-19): the site linking to it doesn't bring it into K
+            val path = url.path?.lowercase().orEmpty()
+            if (request.isForMainFrame && isTrestly(url) && (path == "/buy" || path.startsWith("/buy/") || path.startsWith("/buy-api")) &&
+                !com.kachat.app.services.ExchangeAvailability.allows(com.kachat.app.services.ExchangeAvailability.Feature.CARD_BUY)
+            ) return true
             if (!request.isForMainFrame || isTrestly(url) || url.scheme == "about") return false
             if (request.hasGesture() && !request.isRedirect && url.scheme?.lowercase() == "https") openOutside(url)
             return true

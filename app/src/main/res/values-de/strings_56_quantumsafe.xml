@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">Quantensicher</string>
+    <string name="qs56_next_message">Quantensicher ab deiner nächsten Nachricht</string>
+    <string name="qs56_standard">Standard</string>
+    <string name="qs56_title">Quantensichere Chats</string>
+    <string name="qs56_intro">Private Chats werden mit Schlüsseln versiegelt, die heutige Computer nicht knacken können. Ein großer Quantencomputer könnte sie eines Tages knacken, und jemand könnte die heutigen Nachrichten bis dahin aufbewahren. Quantensichere Chats fügen Post-Quanten-Schlüssel hinzu (ML-KEM und ML-DSA), die er nicht knacken kann.</string>
+    <string name="qs56_published">Veröffentlicht</string>
+    <string name="qs56_not_published">Noch nicht veröffentlicht</string>
+    <string name="qs56_your_key">Dein quantensicherer Schlüssel</string>
+    <string name="qs56_protected_chats">Geschützte Chats</string>
+    <string name="qs56_key_footer">K legt deinen öffentlichen quantensicheren Schlüssel einmal von selbst auf die Chain, für etwa 0,013 KAS von deiner Chat-Adresse.</string>
+    <string name="qs56_how_it_works">So funktioniert’s</string>
+    <string name="qs56_point_starts">Es beginnt von selbst: Sobald ihr beide ein aktuelles K habt, startet es mit deiner nächsten Textnachricht in einem Chat, und alles danach in diesem Chat ist in beide Richtungen quantensicher. Ältere Nachrichten bleiben, wie sie waren.</string>
+    <string name="qs56_point_devices">Jedes Gerät mit deinen Wörtern kann es lesen, auch ein wiederhergestelltes Telefon.</string>
+    <string name="qs56_point_older">Wer ein älteres K oder eine andere App nutzt, bleibt bei der Standardverschlüsselung. Ein Gerät, dessen K quantensichere Nachrichten noch nicht lesen kann, zeigt sie verschlüsselt an, bis es aktualisiert ist.</string>
+    <string name="qs56_start_line">Nachrichten ab hier sind quantensicher</string>
+    <string name="qs56_start_line_hint">Zeigt, wie quantensichere Chats funktionieren.</string>
+    <string name="qs56_sealed_subtitle">Mit Schlüsseln versiegelt, die ein Quantencomputer nicht knacken kann.</string>
+    <string name="qs56_encryption">Verschlüsselung</string>
+    <string name="qs56_help_subtitle">Wie private Chats vor Quantencomputern geschützt werden.</string>
+    <string name="qs56_group_member_needs_update">%1$s kann dieser quantensicheren Gruppe erst beitreten, nachdem K aktualisiert wurde.</string>
+    <string name="qs56_group_member_unchecked">Konnte nicht prüfen, ob %1$s quantensichere Schlüssel erhalten kann. Versuch es erneut.</string>
+    <string name="qs56_group_cant_seal">Diese Gruppe ist quantensicher, und dieses Telefon kann ihre Schlüssel nicht versiegeln.</string>
+    <string name="qs56_group_standard_footer">Wird von selbst quantensicher, sobald jedes Mitglied K aktualisiert hat.</string>
+    <string name="qs56_link_check_failed">K konnte diesen Link gerade nicht prüfen. Versuche es gleich noch einmal.</string>
+    <string name="qs56_records_unreadable">K konnte die Daten dieses Handys nicht lesen. Entsperre dein Handy und versuche es erneut.</string>
+    <string name="qs56_show_in_notifications">In Mitteilungen zeigen</string>
+    <string name="qs56_name_and_message">Name und Nachricht</string>
+    <string name="qs56_name_only">Nur Name</string>
+    <string name="qs56_nothing">Nichts</string>
+    <string name="qs56_new_message">Neue Nachricht</string>
+    <string name="qs56_new_notification">Neue Mitteilung</string>
+    <string name="qs56_privacy_footer">Was eine Mitteilung zeigt, kann auf deinem Sperrbildschirm erscheinen und bleibt im Mitteilungsverlauf deines Telefons. „Nur Name“ zeigt, von wem sie ist, und „Nichts“ nur, dass K etwas Neues hat.</string>
+    <string name="qs56_invited_group_chat">Du wurdest zu einem Gruppenchat eingeladen</string>
+    <string name="qs56_done">Fertig</string>
+</resources>

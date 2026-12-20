@@ -157,8 +157,13 @@ class KaPostsScheduledReminderWorker @AssistedInject constructor(
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val notification = NotificationCompat.Builder(context, NotificationHelper.channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(context.getString(R.string.kaposts_scheduled_reminder_title))
-            .setContentText(context.getString(R.string.kaposts_scheduled_reminder_body))
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy.inApp)
+                val shown = com.kachat.app.services.NotificationPrivacy.applied(context, context.getString(R.string.kaposts_scheduled_reminder_title),
+                    context.getString(R.string.kaposts_scheduled_reminder_body), isMessage = false)
+                setContentTitle(shown.title)
+                setContentText(shown.text)
+            }
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

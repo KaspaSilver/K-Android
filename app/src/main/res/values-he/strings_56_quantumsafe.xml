@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">עמיד לקוונטים</string>
+    <string name="qs56_next_message">עמיד לקוונטים מההודעה הבאה שלך</string>
+    <string name="qs56_standard">רגיל</string>
+    <string name="qs56_title">צ\'אטים עמידים לקוונטים</string>
+    <string name="qs56_intro">צ\'אטים פרטיים נחתמים במפתחות שמחשבים של היום לא יכולים לפרוץ. מחשב קוונטי גדול עלול לפרוץ אותם יום אחד, ומישהו יכול לשמור את ההודעות של היום עד אז. צ\'אטים עמידים לקוונטים מוסיפים מפתחות פוסט־קוונטיים (ML-KEM ו־ML-DSA), שהוא לא יכול לפרוץ.</string>
+    <string name="qs56_published">פורסם</string>
+    <string name="qs56_not_published">עדיין לא פורסם</string>
+    <string name="qs56_your_key">המפתח העמיד לקוונטים שלך</string>
+    <string name="qs56_protected_chats">צ\'אטים מוגנים</string>
+    <string name="qs56_key_footer">K מעלה את המפתח הציבורי העמיד לקוונטים שלך לשרשרת פעם אחת, מעצמו, בעלות של כ־0.013 KAS מכתובת הצ\'אט שלך.</string>
+    <string name="qs56_how_it_works">איך זה עובד</string>
+    <string name="qs56_point_starts">זה מתחיל מעצמו: ברגע שלשניכם יש K מעודכן, הודעת הטקסט הבאה שלך בצ\'אט מתחילה את זה, וכל מה שאחריה בצ\'אט הזה, בשני הכיוונים, עמיד לקוונטים. הודעות ישנות נשארות כמו שהיו.</string>
+    <string name="qs56_point_devices">כל מכשיר עם המילים שלך קורא את זה, גם טלפון שאתה משחזר.</string>
+    <string name="qs56_point_older">מי שמשתמש ב־K ישן או באפליקציה אחרת נשאר בהצפנה הרגילה. מכשיר שה־K שלו עדיין לא קורא הודעות עמידות לקוונטים מציג אותן כמוצפנות עד שהוא מתעדכן.</string>
+    <string name="qs56_start_line">ההודעות מכאן והלאה עמידות לקוונטים</string>
+    <string name="qs56_start_line_hint">מראה איך צ\'אטים עמידים לקוונטים עובדים.</string>
+    <string name="qs56_sealed_subtitle">נחתם במפתחות שמחשב קוונטי לא יכול לפרוץ.</string>
+    <string name="qs56_encryption">הצפנה</string>
+    <string name="qs56_help_subtitle">איך צ\'אטים פרטיים מוגנים ממחשבים קוונטיים.</string>
+    <string name="qs56_group_member_needs_update">%1$s לא יכולים להצטרף לקבוצה העמידה לקוונטים הזו עד שיעדכנו את K.</string>
+    <string name="qs56_group_member_unchecked">לא הצלחנו לבדוק אם %1$s יכולים לקבל מפתחות עמידים לקוונטים. נסו שוב.</string>
+    <string name="qs56_group_cant_seal">הקבוצה הזו עמידה לקוונטים, והטלפון הזה לא יכול לחתום את המפתחות שלה.</string>
+    <string name="qs56_group_standard_footer">הופכת לעמידה לקוונטים מעצמה ברגע שכל החברים עדכנו את K.</string>
+    <string name="qs56_link_check_failed">K לא הצליחה לבדוק את הקישור הזה כרגע. נסו שוב בעוד רגע.</string>
+    <string name="qs56_records_unreadable">K לא הצליח לקרוא את הרשומות של הטלפון הזה. בטלו את נעילת הטלפון ונסו שוב.</string>
+    <string name="qs56_show_in_notifications">הצגה בהתראות</string>
+    <string name="qs56_name_and_message">שם והודעה</string>
+    <string name="qs56_name_only">שם בלבד</string>
+    <string name="qs56_nothing">כלום</string>
+    <string name="qs56_new_message">הודעה חדשה</string>
+    <string name="qs56_new_notification">התראה חדשה</string>
+    <string name="qs56_privacy_footer">מה שהתראה מציגה יכול להופיע במסך הנעילה ונשאר בהיסטוריית ההתראות של הטלפון. „שם בלבד” מציג ממי היא, ו„כלום” רק ש־K יש משהו חדש.</string>
+    <string name="qs56_invited_group_chat">התקבלה הזמנה לצ\'אט קבוצתי</string>
+    <string name="qs56_done">סיום</string>
+</resources>

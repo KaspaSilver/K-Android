@@ -106,7 +106,7 @@ class GiftRequestIos65a0Test {
         assertEquals("ABCdef01", target.payloadHex)
         assertNull(target.pot)
         assertNull(GiftRequestChatRoute.target("x", "zz", null).payloadHex)
-        assertNull(GiftRequestChatRoute.target("x", "ab".repeat(GiftRequestNote.MAX_PAYLOAD_BYTES * 2 + 1), null).payloadHex)
+        assertNull(GiftRequestChatRoute.target("x", "ab".repeat(GiftRequestNote.MAX_PAYLOAD_BYTES_V2 * 2 + 1), null).payloadHex)
         assertNull(GiftRequestChatRoute.target("x", null, null).asker)
     }
 }

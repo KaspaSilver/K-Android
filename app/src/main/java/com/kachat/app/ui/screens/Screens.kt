@@ -261,6 +261,20 @@ fun ChatThreadScreen(
     // 7c5c22e3, MESSAGING.md "Long voice notes (multi-part)"): see ChatThreadModel.
     val mediaPartGroups = threadModel.mediaPartGroups
     val messages = threadModel.messages
+    // Quantum-safe (QuantumSafeViews.kt, iOS ChatDetailView): the chat has its key (the header's shield), and the first
+    // message sealed that way, which the line "Messages from here on are quantum-safe" sits above.
+    val quantumSafeLedgerTick by com.kachat.app.services.quantumsafe.QuantumSafeLedger.changes.collectAsState()
+    var quantumSafeKeyTick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { com.kachat.app.services.quantumsafe.QuantumSafeChatKeyStore.learned.collect { quantumSafeKeyTick++ } }
+    val chatIsQuantumSafe = remember(contactId, messages, quantumSafeLedgerTick, quantumSafeKeyTick) {
+        com.kachat.app.services.quantumsafe.QuantumSafeChatKeyStore.keys(contactId).isNotEmpty()
+    }
+    val quantumSafeStartId = remember(messages, quantumSafeLedgerTick, chatIsQuantumSafe) {
+        if (!chatIsQuantumSafe) null
+        else messages.firstOrNull { !it.isHiddenPlaceholder && com.kachat.app.services.quantumsafe.QuantumSafeLedger.contains(it.id) }?.id
+    }
+    var showQuantumSafeInfo by remember { mutableStateOf(false) }
+    if (showQuantumSafeInfo) QuantumSafeChatsSheet(onDismiss = { showQuantumSafeInfo = false })
     // An empty bot chat, on an account with Kaspa to send a message with (iOS shouldShowBotPrompt).
     val chattingBalanceSompi by walletViewModel.balanceSompi.collectAsState()
     // the + panel's Kaspa row: the Chatting Address and every spending address; null ("--") until both are read
@@ -1152,6 +1166,7 @@ fun ChatThreadScreen(
                 name = conversation?.contact?.displayName
                     ?: com.kachat.app.models.addressDisplayName(contactId),
                 address = contactId,
+                quantumSafe = chatIsQuantumSafe,
                 onClick = { navController.navigate("chat_info/$contactId") },
                 // statusBarsPadding, because the app bar applies its own inset and this card does
                 // not sit inside it - without this the avatar drew up into the status bar and
@@ -2225,6 +2240,7 @@ fun ChatThreadScreen(
                             failures = giftRequestFailures, requests = giftRequests, laterRow = giftLaterRow,
                             notes = giftNotes, dropped = giftDroppedAnswers,
                         )
+                        if (msg.id == quantumSafeStartId) QuantumSafeStartLine { showQuantumSafeInfo = true }
                         // your own flies in as it's sent (iOS 7e0a520b `.sentFlight`)
                         com.kachat.app.ui.components.SentFlightRow(
                             id = msg.id, time = msg.blockTimestamp, isOutgoing = msg.direction == "sent", body = msg.plaintextBody,
@@ -2314,6 +2330,8 @@ fun ChatThreadScreen(
                                 // its details (iOS ChatDetailView onOpenPayment, 2026-11-22).
                                 onOpenPayment = if (msg.type == "pay") ({ openPaymentCard(micContext, msg.id) { paymentDetailMessage = msg } }) else null,
                                 giftRequest = giftCardForRow,
+                                quantumSafe = chatIsQuantumSafe && com.kachat.app.services.quantumsafe.QuantumSafeLedger.contains(msg.id),
+                                onQuantumSafeInfo = { showQuantumSafeInfo = true },
                                 // Send a Gift: this chat's Send KAS, any From address (iOS cbf88b2d)
                                 onGift = if (giftCardForRow is com.kachat.app.services.covenants.GiftRequestChat.Card.Waiting) {
                                     {
@@ -3171,6 +3189,10 @@ fun MessageBubble(
     /** The message a reply quotes, as this chat holds it; null when it isn't loaded: the quote then
      *  has no name (iOS 1c54aa68 `replySenderDisplayName` / `replyQuotePreview`, audit 2026-12-10-3 M2). */
     replyOriginal: ReplyOriginal? = null,
+    /** Sealed the quantum-safe way ([com.kachat.app.services.quantumsafe.QuantumSafeLedger]): its held menu says so,
+     *  opening how it works (iOS MessageBubbleView `quantumSafe`). */
+    quantumSafe: Boolean = false,
+    onQuantumSafeInfo: (() -> Unit)? = null,
 ) {
     // Retry, unless this is a chess action the game has since moved past (iOS dd03c4e).
     val retryOffered = remember(message.deliveryStatus, message.direction, message.type, message.plaintextBody, chessSummary) {
@@ -3289,6 +3311,7 @@ fun MessageBubble(
                 add(MessageActions.copyMessage(linkContext) { copy(displayBody ?: "", R.string.message_copied_to_clipboard) })
             }
             add(MessageActions.explorer(linkContext) { uriHandler.openUri(kaspaExplorer.txUrl(message.id)) })
+            if (quantumSafe && onQuantumSafeInfo != null) add(MessageActions.quantumSafe(linkContext, onQuantumSafeInfo))
             // The pill on the bubble shows WHICH emoji are on it; it has no room to say how many or
             // from whom.
             if (reactions.isNotEmpty()) add(MessageActions.reactions(linkContext, reactions.size) { showReactions = true })
@@ -9926,6 +9949,15 @@ fun SettingsScreen(
                 }
                 // to watch this account in another wallet (iOS 5.6, owner 2026-12-15)
                 ExtendedPublicKeySection(biometricSeedPhraseEnabled = biometricSeedPhraseEnabled)
+                // quantum-safe private chats: where this account stands, how it works (QuantumSafeViews.kt, iOS SettingsView)
+                if (!com.kachat.app.services.WalletOnly.isOn) {
+                    SettingsFormSection(title = null) {
+                        SettingsActionItem(
+                            stringResource(R.string.qs56_title), com.kachat.app.ui.theme.IosSymbols.LockShield, KaspaTeal,
+                            labelColor = LocalAppColors.current.textPrimary,
+                        ) { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.QUANTUM_SAFE_CHATS) }
+                    }
+                }
                 SettingsFormSection(title = stringResource(R.string.security)) {
                     // Shared with the accounts screen's App Settings (see AppSettingsScreen.kt) -
                     // every row is app-wide, so both entry points render the exact same items.
@@ -9982,6 +10014,7 @@ fun SettingsScreen(
                     onWelcomeGuide = { navController.navigate("welcome_guide") },
                     onKachatNamesGuide = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.KACHAT_NAMES_GUIDE) },
                     onKusdtGuide = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.TOKEN_GUIDE) },
+                    onQuantumSafeChats = { navController.navigate(com.kachat.app.ui.SettingsShellRoutes.QUANTUM_SAFE_CHATS) },
                 )
                 AboutSection(
                     viewModel = walletViewModel,
@@ -10087,6 +10120,23 @@ fun SettingsScreen(
                     ),
                     onDone = { notificationPermissionDenied = false },
                 )
+
+                // how much a notification shows (iOS NotificationsHubPage, owner 2026-12-19): for every kind, pushes and
+                // K's own alike
+                val privacyContext = LocalContext.current
+                var notificationPreview by remember { mutableStateOf(com.kachat.app.services.NotificationPrivacy.current(privacyContext)) }
+                SettingsFormSection(title = null, footer = stringResource(R.string.qs56_privacy_footer)) {
+                    SettingsPickerItem(
+                        label = stringResource(R.string.qs56_show_in_notifications),
+                        options = com.kachat.app.services.NotificationPrivacy.Preview.entries,
+                        selected = notificationPreview,
+                        optionLabel = { stringResource(it.labelRes) },
+                        onSelect = {
+                            notificationPreview = it
+                            com.kachat.app.services.NotificationPrivacy.set(privacyContext, it)
+                        },
+                    )
+                }
 
                 // All on this page (iOS a512e744, owner 2026-12-02; a page each for Chats, Wallet and
                 // Posts before). Chats, groups and public chats are switched on their own screens.
@@ -12906,6 +12956,10 @@ fun CreateChatScreen(
         }
     }
 
+    // each member's quantum-safe key read ahead, so Create's fee counts their boxes (iOS AddContactView)
+    LaunchedEffect(selectedMemberAddresses) {
+        if (com.kachat.app.services.quantumsafe.QuantumSafe.sends) chatViewModel.prefetchQuantumSafeKeys(selectedMemberAddresses.toList())
+    }
     val canCreateGroup = groupName.trim().isNotEmpty() && selectedMemberAddresses.isNotEmpty()
     var showCreateGroupConfirm by remember { mutableStateOf(false) }
     // The steps of creating the group, on their own half sheet, and the group just made, opened
@@ -12917,7 +12971,10 @@ fun CreateChatScreen(
     if (showCreateGroupConfirm) {
         val k = selectedMemberAddresses.size
         val txCount = k + 1
-        val fee = chatViewModel.estimateGroupControlTxFeeSompi(1600) * txCount
+        // a group that will be quantum-safe: every member's copy a box, the admin's own copy not (iOS 5.6)
+        val boxes = if (chatViewModel.newGroupWouldBeQuantumSafe(selectedMemberAddresses.toList())) k else 0
+        val fee = chatViewModel.estimateGroupControlTxFeeSompi(1600) * (txCount - boxes) +
+            chatViewModel.estimateGroupControlTxFeeSompi(1600 + ChatViewModel.QUANTUM_SAFE_BOX_HEX_BYTES) * boxes
         val message = LocalContext.current.resources.getQuantityString(R.plurals.create_group_and_invite, k, groupName.trim(), k)
         val feeLine = stringResource(R.string.create_group_fee_estimate, com.kachat.app.repository.ChatRepository.formatKas(fee), KaspaUnit.symbol, txCount)
         com.kachat.app.ui.components.PanelQuestion(
@@ -14066,6 +14123,28 @@ fun ChatInfoScreen(
                                 }
                             }
 
+                            // whether this chat is quantum-safe (QuantumSafeViews.kt, iOS ChatInfoView); a tap says how it works
+                            val quantumSafeDeps = rememberQuantumSafeDeps()
+                            val quantumSafeTick by com.kachat.app.services.quantumsafe.QuantumSafeLedger.changes.collectAsState()
+                            val encryptionStatus = remember(contactId, quantumSafeTick, messages) {
+                                QuantumSafeChatStatus.of(contactId, quantumSafeDeps.quantumSafeKeys())
+                            }
+                            var showQuantumSafeInfo by remember { mutableStateOf(false) }
+                            if (showQuantumSafeInfo) QuantumSafeChatsSheet(onDismiss = { showQuantumSafeInfo = false })
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { showQuantumSafeInfo = true },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(stringResource(R.string.qs56_encryption), color = LocalAppColors.current.textPrimary)
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    stringResource(encryptionStatus.labelRes), color = LocalAppColors.current.textSecondary,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider(color = LocalAppColors.current.divider)
+                            Spacer(Modifier.height(12.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(stringResource(R.string.added), color = LocalAppColors.current.textPrimary)
                                 Text(addedDate, color = LocalAppColors.current.textSecondary)
@@ -14431,8 +14510,10 @@ private fun ChatHeaderCard(
     modifier: Modifier = Modifier,
     /** The contact's address: on testnet the avatar is its .kachat one ([ContactAvatar]). */
     address: String? = null,
+    /** The chat has its quantum-safe key: a shield beside the name (iOS ChatDetailView). */
+    quantumSafe: Boolean = false,
 ) {
-    ChatHeaderChipLayout(name = name, onClick = onClick, modifier = modifier) {
+    ChatHeaderChipLayout(name = name, onClick = onClick, modifier = modifier, quantumSafe = quantumSafe) {
         ContactAvatar(
             imageUrl = imageUrl,
             fallbackText = fallbackText,
@@ -14458,6 +14539,7 @@ internal fun ChatHeaderChipLayout(
     name: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    quantumSafe: Boolean = false,
     avatar: @Composable () -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -14521,6 +14603,7 @@ internal fun ChatHeaderChipLayout(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (quantumSafe) QuantumSafeHeaderShield()
                 // SF chevron.right at caption2 semibold in secondary at 60%: about 6 x 10.
                 ChatChevronGlyph(height = 10.dp, stroke = 1.6.dp, alpha = 0.6f)
             }

@@ -357,6 +357,8 @@ dependencies {
 
     // Crypto (BIP39, BIP32/44)
     implementation(libs.bitcoinj.core)
+    // quantum-safe chats' X-Wing and ML-DSA-65 (BouncyCastle's lightweight API), the version bitcoinj brings, pinned
+    implementation(libs.bouncycastle.prov)
     implementation(libs.zxing.core)
 
     // Camera (QR scanning)

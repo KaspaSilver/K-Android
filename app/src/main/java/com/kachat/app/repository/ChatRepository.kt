@@ -1,5 +1,10 @@
 package com.kachat.app.repository
 
+import com.kachat.app.services.quantumsafe.QuantumSafeAccount
+import com.kachat.app.services.quantumsafe.QuantumSafeChatKeyStore
+import com.kachat.app.services.quantumsafe.QuantumSafeLedger
+import com.kachat.app.services.quantumsafe.QuantumSafeReader
+
 import android.util.Log
 import com.google.gson.Gson
 import com.kachat.app.models.ContactEntity
@@ -91,6 +96,8 @@ class ChatRepository @Inject constructor(
     /** The node a received payment the REST answer can't settle is confirmed with
      *  ([nodeConfirmsIncomingPayment]). Lazy like the services above. */
     private val nodePoolManagerLazy: dagger.Lazy<com.kachat.app.services.NodePoolManager>,
+    /** Quantum-safe chats' published keys: this account's own, published once, and others' (iOS QuantumSafeKeyDirectory). */
+    private val quantumSafeKeysLazy: dagger.Lazy<com.kachat.app.services.quantumsafe.QuantumSafeKeyService>,
     /** When each contact's incoming photos start to show ([photosUnlockAt]). */
     private val photoUnlockStore: com.kachat.app.services.PhotoUnlockStore,
     /** Typed drafts, which go with the account ([wipeAllLocalDataForAddress]). */
@@ -128,7 +135,62 @@ class ChatRepository @Inject constructor(
 
     init {
         scope.launch {
-            walletManager.signedInAddressFlow.collect { signInEpoch.value = signInEpoch.value + 1 }
+            walletManager.signedInAddressFlow.collect { address ->
+                signInEpoch.value = signInEpoch.value + 1
+                // quantum-safe chat keys follow the same account (none for a wallet-only one): a send or payment right after
+                // launch or a switch is sealed with a chat's key before anything was read (iOS GroupChatService 5.6)
+                QuantumSafeChatKeyStore.setAccount(address?.takeIf { !com.kachat.app.services.WalletOnly.isOn })
+            }
+        }
+    }
+
+    init {
+        // A quantum-safe message read before its chat's setup was: that chat is fetched again once the key is known
+        // (iOS `.quantumSafeChatKeyLearned`, `refetchAfterQuantumSafeKey`).
+        scope.launch {
+            QuantumSafeChatKeyStore.learned.collect { refetchAfterQuantumSafeKey(it.peer, it.account) }
+        }
+    }
+
+    /** Their quantum-safe key, ahead of the next text (which then carries the setup without waiting on a read). */
+    fun prefetchQuantumSafeKey(contactId: String) {
+        runCatching { quantumSafeKeysLazy.get().prefetch(contactId) }
+    }
+
+    /** Per "account|contact": the earliest block time of a quantum-safe message that waited for its chat key. */
+    private val quantumSafeWaitingSince = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun noteQuantumSafeWaiting(myAddress: String, contactId: String, blockTime: Long) {
+        if (blockTime <= 0) return
+        quantumSafeWaitingSince.merge("${myAddress.lowercase()}|${contactId.lowercase()}", blockTime) { a, b -> minOf(a, b) }
+    }
+
+    /**
+     * A chat key that messages had waited for came in (its setup read after them, as on a restored phone, where a chat's
+     * two directions are fetched apart): that chat's cursors go back to its earliest message that waited, and it's fetched
+     * again, so the readable copies come in. At most a few times a session per chat ([mayRewindForRecovery]).
+     */
+    private fun refetchAfterQuantumSafeKey(peer: String, account: String) {
+        val key = "${account.lowercase()}|${peer.lowercase()}"
+        val earliest = quantumSafeWaitingSince.remove(key) ?: return
+        scope.launch {
+            try {
+                // not while a sync is running: its fetches read the cursors this moves
+                var waited = 0
+                while (syncMutex.isLocked && waited < 60) { delay(1_000); waited++ }
+                if (!isActiveWalletAddress(account)) return@launch
+                val contact = database.contactDao().getContact(peer, account)
+                    ?: database.contactDao().getContact(peer.lowercase(), account) ?: return@launch
+                if (!mayRewindForRecovery(account, contact.id)) return@launch
+                val api = networkService.indexerApi.value ?: return@launch
+                Log.i("ChatRepository", "A quantum-safe chat key came in for ${contact.id.takeLast(10)} - fetching it again")
+                database.messageDao().rewindMessageSyncCursors(contact.id, account, (earliest - 60_000).coerceAtLeast(0L))
+                syncContextualMessages(account, api, onlyContactIds = setOf(contact.id))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ChatRepository", "Re-fetching a quantum-safe chat failed", e)
+            }
         }
     }
 
@@ -1152,6 +1214,17 @@ class ChatRepository @Inject constructor(
         val key = runCatching { walletManager.getPrivateKeyBytes() }.getOrNull() ?: return null
         return key.takeIf { com.kachat.app.util.AccountKey.belongsTo(it, address) }
     }
+
+    /**
+     * What the quantum-safe reader needs (iOS `quantumSafeContext`): this account's keys from its words and the other side
+     * of the chat. Null for a wallet-only account or with no words here (only today's encryption is read then).
+     */
+    private fun quantumSafeContext(privateKey: ByteArray, counterpart: String?): QuantumSafeReader.Context? =
+        QuantumSafeAccount.readerContext(walletManager, privateKey, counterpart)
+
+    /** The other side of a chat from a message's sender: null when it's this account (iOS `quantumSafeCounterpart`). */
+    private fun quantumSafeCounterpart(sender: String?): String? =
+        sender?.takeIf { !isActiveWalletAddress(it) }
 
     /** The account in use right now - the one address that can never be a contact of itself. */
     private fun isActiveWalletAddress(address: String): Boolean {
@@ -2410,6 +2483,12 @@ class ChatRepository @Inject constructor(
             provisionalRepairDueAt = Long.MAX_VALUE
             repairStuckProvisionalMessages(myAddress)
         }
+        // this account's quantum-safe key record, once; not waited for. With no indexer too (testnet): whether one is
+        // already there is read from the chain then (iOS `fetchNewMessages`)
+        if (sweeping && com.kachat.app.services.quantumsafe.QuantumSafe.sends) {
+            quantumSafeKeysLazy.get().publishIfNeededInBackground()
+            scope.launch { runCatching { quantumSafeKeysLazy.get().checkSetups(myAddress) } }
+        }
         val api = networkService.indexerApi.value ?: return false
         // Any phase below that fails to read the indexer bumps this (see [noteIndexerError]).
         val indexerErrorsBefore = indexerErrorCount.get()
@@ -2623,7 +2702,7 @@ class ChatRepository @Inject constructor(
                     // Not in the inbox (yet): a chat for them anyway, once a queued message is
                     // confirmed to open with our key - so the sync below, and every sync after
                     // it, looks for their messages.
-                    val forUs = open.any { decryptChainMessage(it.txId) != null }
+                    val forUs = open.any { decryptChainMessage(it.txId, sender) != null }
                     if (!forUs) {
                         open.forEach { pushedAttempts.merge(it.txId, 1 to now) { old, _ -> (old.first + 1) to now } }
                         continue
@@ -3000,7 +3079,7 @@ class ChatRepository @Inject constructor(
             val (alias, sealed) = MessageProtocol.parseCommPayload(bytes) ?: continue
             if (alias in known || !tried.add(alias)) continue
             // Opens with our key: this alias carries messages to us.
-            if (runCatching { MessageProtocol.decrypt(sealed, privateKey) }.isSuccess) {
+            if (runCatching { MessageProtocol.decrypt(sealed, privateKey, quantumSafeContext(privateKey, contact.id)) }.isSuccess) {
                 if (peerAliasStore.add(myAddress, contact.id, alias)) {
                     Log.i("ChatRepository", "Learned a new alias for ${contact.id.takeLast(8)} from their transactions")
                 }
@@ -3259,27 +3338,61 @@ class ChatRepository @Inject constructor(
      * case where a preview matters most is exactly the case with nothing to preview. The message
      * is public on the blockDAG and this device already holds the key that opens it.
      */
-    suspend fun decryptChainMessage(txId: String): String? =
-        (readChainMessage(txId) as? ContextualRead.Message)?.text
+    suspend fun decryptChainMessage(txId: String, sender: String? = null): String? =
+        (readChainMessage(txId, sender) as? ContextualRead.Message)?.text
 
     /**
      * [decryptChainMessage], saying why there is no text (iOS `readContextualMessage`, bfe9f022):
      * a well-formed `kchat:1:comm:` message whose seal our key fails to open was sealed to someone
      * else; no key, no network or anything that doesn't parse says nothing about who it's for.
      */
-    suspend fun readChainMessage(txId: String): ContextualRead {
+    suspend fun readChainMessage(txId: String, sender: String? = null): ContextualRead {
         val api = networkService.kaspaRestApi.value ?: return ContextualRead.Unreadable
         return try {
             val payloadHex = api.getTransactionPayload(txId).payload?.takeIf { it.isNotEmpty() } ?: return ContextualRead.Unreadable
             val sealed = decodeOnChainContextualPayload(payloadHex) ?: return ContextualRead.Unreadable
             val encrypted = KasiaCipher.EncryptedMessage.fromBytes(sealed) ?: return ContextualRead.Unreadable
-            ContextualRead.Message(MessageProtocol.decrypt(encrypted, walletManager.getPrivateKeyBytes()))
+            val key = walletManager.getPrivateKeyBytes()
+            if (encrypted.quantumSafe != null) {
+                // quantum-safe first, and never an ECIES try on one of its blobs, whose failure would read as "not for
+                // this account" (iOS NotificationService.readContextualMessage)
+                val text = runCatching { MessageProtocol.decrypt(encrypted, key, quantumSafeContext(key, quantumSafeCounterpart(sender))) }.getOrNull()
+                if (text != null) {
+                    QuantumSafeLedger.noteIfSealed(txId, payloadHex)
+                    return ContextualRead.Message(text)
+                }
+                return quantumSafeUnreadable(payloadHex, sender)
+            }
+            ContextualRead.Message(MessageProtocol.decrypt(encrypted, key))
         } catch (e: org.bouncycastle.crypto.InvalidCipherTextException) {
             ContextualRead.NotForThisAccount
         } catch (e: Exception) {
             Log.d("ChatRepository", "Off-chain read failed for ${txId.take(12)}: ${e.message}")
             ContextualRead.Unreadable
         }
+    }
+
+    /**
+     * A quantum-safe message that can't be opened here yet (iOS audit 2026-12-19): a contact's message reaches every phone
+     * that watches them, to whoever it's for. Today's way tells by not opening; one waiting for its key can't, so its alias
+     * does: not one of the aliases their messages to this account come on, it's someone else's and stays silent. With none
+     * known (a stranger), it rings as it did.
+     */
+    suspend fun quantumSafeUnreadable(payloadHex: String, sender: String?): ContextualRead {
+        val from = sender ?: return ContextualRead.Unreadable
+        val alias = contextualAliasOf(payloadHex) ?: return ContextualRead.Unreadable
+        val me = runCatching { walletManager.getAddress() }.getOrNull() ?: return ContextualRead.Unreadable
+        val mine = (peerAliasStore.aliases(me, from) + listOfNotNull(database.contactDao().getContact(from, me)?.theirAlias))
+            .map { it.lowercase() }.toSet()
+        if (mine.isNotEmpty() && alias.lowercase() !in mine) return ContextualRead.NotForThisAccount
+        return ContextualRead.Unreadable
+    }
+
+    /** The alias of a contextual payload (`kchat:1:comm:<alias>:<sealed>`, a first contact's read as one), or null. */
+    private fun contextualAliasOf(payloadHex: String): String? {
+        val text = runCatching { MessageProtocol.normalizeFirstContact(String(payloadHex.hexToBytes(), Charsets.US_ASCII)) }.getOrNull() ?: return null
+        if (!text.startsWith("kchat:1:comm:") && !text.startsWith("ciph_msg:1:comm:")) return null
+        return text.split(":", limit = 5).getOrNull(3)?.takeIf { it.isNotEmpty() }
     }
 
     /** What reading a contextual payload came to - see [readChainMessage]. */
@@ -3447,11 +3560,15 @@ class ChatRepository @Inject constructor(
             return
         }
 
-        val plaintext = MessageProtocol.decryptSentMessage(payloadHex, privateKey, recipientKey)
+        val plaintext = MessageProtocol.decryptSentMessage(payloadHex, privateKey, recipientKey, quantumSafeContext(privateKey, contact.id))
+        if (plaintext != null) QuantumSafeLedger.noteIfSealed(txId, payloadHex)
+        // a quantum-safe send whose chat key isn't learned here yet: left unsettled, read again once it is
+        val waitsForKey = plaintext == null && QuantumSafeLedger.isSealedHex(payloadHex)
+        if (waitsForKey) noteQuantumSafeWaiting(myAddress, contact.id, blockTime)
         if (plaintext == null) {
             // Not settled while the alias is shared: another chat may be the one that can open it.
             if (aliasIsShared) return
-            ownSendsHandled.add(handledKey)
+            if (!waitsForKey) ownSendsHandled.add(handledKey)
             if (existing != null) return
             insertMessageIfAbsent(
                 MessageEntity(
@@ -3616,8 +3733,18 @@ class ChatRepository @Inject constructor(
         val encryptedBytes = decodeContextualMessagePayload(message.messagePayload)
         val encryptedMessage = KasiaCipher.EncryptedMessage.fromBytes(encryptedBytes) ?: return
         // Decryption only needs our own private key + the ephemeral key embedded in the
-        // message itself (ECDH) — the sender's static pubkey is never required here.
-        val plaintext = MessageProtocol.decrypt(encryptedMessage, privateKey)
+        // message itself (ECDH) — the sender's static pubkey is never required here. A quantum-safe one is opened
+        // first, with the chat's key (iOS `decryptContextualMessage(counterpart:)`).
+        val plaintext = try {
+            MessageProtocol.decrypt(encryptedMessage, privateKey, quantumSafeContext(privateKey, contact.id.takeIf { it != myAddress }))
+        } catch (e: MessageProtocol.WaitingForKeyException) {
+            // its chat's setup isn't read here yet: read again once it is (refetchAfterQuantumSafeKey)
+            noteQuantumSafeWaiting(myAddress, contact.id, message.blockTime)
+            throw e
+        }
+        QuantumSafeLedger.noteIfSealed(message.txId, message.messagePayload)
+        // they wrote: a "no quantum-safe key" answer about them is asked again next time (they may have just updated)
+        if (contact.id != myAddress) runCatching { quantumSafeKeysLazy.get().forgetNone(contact.id) }
 
         // An edit is never a bubble either: it changes the message it names (if the editor sent
         // that message) and is otherwise dropped - see [applyIncomingEdit]. Checked before the
@@ -4960,7 +5087,11 @@ class ChatRepository @Inject constructor(
         // The memo, in the "Received X KAS — memo" form the payment card splits on (iOS
         // paymentContent). A payload that can't be opened just leaves the memo out.
         val memo = if (isPaymentPayload) {
-            runCatching { MessageProtocol.decryptPaymentPayload(payloadBytes, walletManager.getPrivateKeyBytes())?.message }
+            runCatching {
+                val key = walletManager.getPrivateKeyBytes()
+                MessageProtocol.decryptPaymentPayload(payloadBytes, key, quantumSafeContext(key, sender))
+                    ?.also { QuantumSafeLedger.noteIfSealed(tx.transactionId, tx.payload) }?.message
+            }
                 .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         } else null
         var displayText = "Received ${formatKas(receivedSompi)} ${KaspaUnit.symbol}" + (memo?.let { " — $it" } ?: "")
@@ -5093,7 +5224,9 @@ class ChatRepository @Inject constructor(
             val key = accountKey(myAddress)
             val recipientKey = runCatching { KaspaAddress.decode(recipient).second }.getOrNull()
             if (key != null && recipientKey != null) {
-                MessageProtocol.decryptSentPayment(payloadBytes, key, recipientKey)?.message?.trim()?.takeIf { it.isNotEmpty() }
+                MessageProtocol.decryptSentPayment(payloadBytes, key, recipientKey, quantumSafeContext(key, recipient))
+                    ?.also { QuantumSafeLedger.noteIfSealed(tx.transactionId, tx.payload) }
+                    ?.message?.trim()?.takeIf { it.isNotEmpty() }
             } else null
         } else null
 

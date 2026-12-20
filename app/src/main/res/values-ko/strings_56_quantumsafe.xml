@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">양자 내성</string>
+    <string name="qs56_next_message">다음 메시지부터 양자 내성</string>
+    <string name="qs56_standard">표준</string>
+    <string name="qs56_title">양자 내성 채팅</string>
+    <string name="qs56_intro">개인 채팅은 오늘날의 컴퓨터로는 깰 수 없는 키로 봉인됩니다. 언젠가 대형 양자 컴퓨터가 이를 깰 수 있고, 누군가 그때까지 오늘의 메시지를 보관할 수도 있습니다. 양자 내성 채팅은 양자 컴퓨터도 깰 수 없는 양자 내성 키(ML-KEM 및 ML-DSA)를 더합니다.</string>
+    <string name="qs56_published">게시됨</string>
+    <string name="qs56_not_published">아직 게시 안 됨</string>
+    <string name="qs56_your_key">내 양자 내성 키</string>
+    <string name="qs56_protected_chats">보호된 채팅</string>
+    <string name="qs56_key_footer">K가 내 양자 내성 공개 키를 체인에 한 번, 자동으로 올립니다. 채팅 주소에서 약 0.013 KAS가 듭니다.</string>
+    <string name="qs56_how_it_works">작동 방식</string>
+    <string name="qs56_point_starts">자동으로 시작됩니다: 두 사람 모두 최신 K를 쓰면 채팅에서 다음에 보내는 텍스트부터 시작되고, 그 이후 그 채팅의 모든 메시지는 양방향 모두 양자 내성입니다. 이전 메시지는 그대로입니다.</string>
+    <string name="qs56_point_devices">내 단어가 있는 모든 기기에서 읽을 수 있고, 복원한 휴대폰에서도 읽을 수 있습니다.</string>
+    <string name="qs56_point_older">이전 K나 다른 앱을 쓰는 사람은 표준 암호화를 그대로 씁니다. 아직 양자 내성 메시지를 읽지 못하는 K의 기기에서는 업데이트할 때까지 암호화된 것으로 표시됩니다.</string>
+    <string name="qs56_start_line">여기부터 메시지는 양자 내성입니다</string>
+    <string name="qs56_start_line_hint">양자 내성 채팅의 작동 방식을 보여줍니다.</string>
+    <string name="qs56_sealed_subtitle">양자 컴퓨터도 깰 수 없는 키로 봉인되었습니다.</string>
+    <string name="qs56_encryption">암호화</string>
+    <string name="qs56_help_subtitle">개인 채팅을 양자 컴퓨터로부터 보호하는 방법.</string>
+    <string name="qs56_group_member_needs_update">%1$s 님은 K를 업데이트하기 전에는 이 양자 내성 그룹에 참여할 수 없습니다.</string>
+    <string name="qs56_group_member_unchecked">%1$s 님이 양자 내성 키를 받을 수 있는지 확인하지 못했습니다. 다시 시도하세요.</string>
+    <string name="qs56_group_cant_seal">이 그룹은 양자 내성이며, 이 전화에서는 그룹의 키를 봉인할 수 없습니다.</string>
+    <string name="qs56_group_standard_footer">모든 멤버가 K를 업데이트하면 자동으로 양자 내성이 됩니다.</string>
+    <string name="qs56_link_check_failed">K가 지금 이 링크를 확인하지 못했어요. 잠시 후 다시 시도하세요.</string>
+    <string name="qs56_records_unreadable">K가 이 휴대폰의 기록을 읽지 못했어요. 휴대폰 잠금을 해제하고 다시 시도해 주세요.</string>
+    <string name="qs56_show_in_notifications">알림에 표시</string>
+    <string name="qs56_name_and_message">이름과 메시지</string>
+    <string name="qs56_name_only">이름만</string>
+    <string name="qs56_nothing">표시 안 함</string>
+    <string name="qs56_new_message">새 메시지</string>
+    <string name="qs56_new_notification">새 알림</string>
+    <string name="qs56_privacy_footer">알림에 표시되는 내용은 잠금 화면에 나타날 수 있고 휴대폰의 알림 기록에 남아요. \'이름만\'은 누가 보냈는지만, \'표시 안 함\'은 K에 새로운 것이 있다는 것만 보여 줘요.</string>
+    <string name="qs56_invited_group_chat">그룹 채팅에 초대되었습니다</string>
+    <string name="qs56_done">완료</string>
+</resources>

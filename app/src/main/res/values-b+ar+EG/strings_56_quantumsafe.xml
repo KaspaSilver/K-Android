@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">مقاوم للكم</string>
+    <string name="qs56_next_message">مقاوم للكم من رسالتك الجاية</string>
+    <string name="qs56_standard">قياسي</string>
+    <string name="qs56_title">محادثات مقاومة للكم</string>
+    <string name="qs56_intro">المحادثات الخاصة بتتقفل بمفاتيح كمبيوترات النهارده متقدرش تكسرها. ممكن كمبيوتر كمّي كبير يكسرها في يوم من الأيام، وممكن حد يحتفظ برسايل النهارده لحد الوقت ده. المحادثات المقاومة للكم بتضيف مفاتيح ما بعد الكم (ML-KEM وML-DSA) هو مايقدرش يكسرها.</string>
+    <string name="qs56_published">منشور</string>
+    <string name="qs56_not_published">لسه ما اتنشرش</string>
+    <string name="qs56_your_key">مفتاحك المقاوم للكم</string>
+    <string name="qs56_protected_chats">المحادثات المحمية</string>
+    <string name="qs56_key_footer">K بيحط مفتاحك العام المقاوم للكم على السلسلة مرة واحدة، لوحده، بحوالي 0.013 KAS من عنوان الدردشة بتاعك.</string>
+    <string name="qs56_how_it_works">إزاي بيشتغل</string>
+    <string name="qs56_point_starts">بيبدأ لوحده: لما يكون عندكم انتوا الاتنين K متحدّث، رسالتك النصية الجاية في المحادثة بتبدأ الحماية، وكل اللي بعدها في المحادثة دي، في الاتجاهين، مقاوم للكم. الرسايل القديمة بتفضل زي ما هي.</string>
+    <string name="qs56_point_devices">أي جهاز عليه كلماتك يقدر يقراها، حتى الموبايل اللي بترجّعه.</string>
+    <string name="qs56_point_older">اللي معاه K قديم أو تطبيق تاني بيفضل على التشفير القياسي. الجهاز اللي الـK بتاعه لسه مايقدرش يقرا الرسايل المقاومة للكم بيعرضها مشفّرة لحد ما يتحدّث.</string>
+    <string name="qs56_start_line">الرسايل من هنا ورايح مقاومة للكم</string>
+    <string name="qs56_start_line_hint">بيوضح إزاي المحادثات المقاومة للكم بتشتغل.</string>
+    <string name="qs56_sealed_subtitle">متقفلة بمفاتيح الكمبيوتر الكمّي مايقدرش يكسرها.</string>
+    <string name="qs56_encryption">التشفير</string>
+    <string name="qs56_help_subtitle">إزاي المحادثات الخاصة بتتحمي من الكمبيوترات الكمّية.</string>
+    <string name="qs56_group_member_needs_update">%1$s مش هيقدر ينضم للجروب المقاوم للكم ده غير لما يحدّث K.</string>
+    <string name="qs56_group_member_unchecked">معرفناش نتأكد إذا كان %1$s يقدر يستلم مفاتيح مقاومة للكم. جرّب تاني.</string>
+    <string name="qs56_group_cant_seal">الجروب ده مقاوم للكم، والموبايل ده مش قادر يختم مفاتيحه.</string>
+    <string name="qs56_group_standard_footer">هيبقى مقاوم للكم لوحده أول ما كل الأعضاء يحدّثوا K.</string>
+    <string name="qs56_link_check_failed">K مقدرش يتأكد من اللينك ده دلوقتي. جرّب تاني كمان شوية.</string>
+    <string name="qs56_records_unreadable">K مقدرش يقرأ سجلات التليفون ده. افتح قفل تليفونك وجرّب تاني.</string>
+    <string name="qs56_show_in_notifications">اعرض في الإشعارات</string>
+    <string name="qs56_name_and_message">الاسم والرسالة</string>
+    <string name="qs56_name_only">الاسم بس</string>
+    <string name="qs56_nothing">ولا حاجة</string>
+    <string name="qs56_new_message">رسالة جديدة</string>
+    <string name="qs56_new_notification">إشعار جديد</string>
+    <string name="qs56_privacy_footer">اللي الإشعار بيعرضه ممكن يظهر على شاشة القفل ويفضل في سجل إشعارات تليفونك. «الاسم بس» بيعرض هو من مين، و«ولا حاجة» بيعرض بس إن K عنده حاجة جديدة.</string>
+    <string name="qs56_invited_group_chat">اتدعيت لشات جروب</string>
+    <string name="qs56_done">تم</string>
+</resources>

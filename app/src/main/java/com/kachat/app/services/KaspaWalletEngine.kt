@@ -216,6 +216,17 @@ class KaspaWalletEngine @Inject constructor(
         reserveSpentOutpoints(spentUtxos.map { it.outpoint })
     }
 
+    /** The coins ("txid:index") each of the last few sends spent: a quantum-safe setup is followed by them until it lands
+     *  (iOS QuantumSafeSetupWatch's `inputs`). */
+    private val spentInputsByTx = object : LinkedHashMap<String, List<String>>(16, 0.75f, false) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 64
+    }
+
+    private fun noteSpentInputs(txId: String, inputs: List<String>) = synchronized(spentInputsByTx) { spentInputsByTx[txId.lowercase()] = inputs }
+
+    /** The coins [txId] spent, when it went out through here this run. */
+    fun lastSpentInputs(txId: String): List<String> = synchronized(spentInputsByTx) { spentInputsByTx[txId.lowercase()].orEmpty() }
+
     /** One accepted submit: what it spent and the change it left, for [recordSpend]; [tx] as it went out. */
     private data class SubmittedSend(val txId: String, val spentUtxos: List<UtxoEntry>, val changeUtxo: UtxoEntry?, val tx: RawTransaction)
 
@@ -749,6 +760,7 @@ class KaspaWalletEngine @Inject constructor(
             }.getOrElse { return Result.failure(it) }
 
             recordSpend(fromAddress, changeTo, submitted.spentUtxos, submitted.changeUtxo)
+            noteSpentInputs(submitted.txId, submitted.spentUtxos.map { "${it.outpoint.transactionId}:${it.outpoint.index}" })
             slowSend?.let { watch ->
                 runCatching {
                     slowSends.get().watch(

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">抗量子</string>
+    <string name="qs56_next_message">从你的下一条消息起抗量子</string>
+    <string name="qs56_standard">标准</string>
+    <string name="qs56_title">抗量子聊天</string>
+    <string name="qs56_intro">私人聊天使用当今计算机无法破解的密钥封存。将来某一天，大型量子计算机可能会破解它们，而有人可能会把今天的消息一直保存到那时。抗量子聊天加入了后量子密钥（ML-KEM 和 ML-DSA），量子计算机也无法破解。</string>
+    <string name="qs56_published">已发布</string>
+    <string name="qs56_not_published">尚未发布</string>
+    <string name="qs56_your_key">你的抗量子密钥</string>
+    <string name="qs56_protected_chats">受保护的聊天</string>
+    <string name="qs56_key_footer">K 会自动把你的抗量子公钥上链一次，从你的聊天地址花费约 0.013 KAS。</string>
+    <string name="qs56_how_it_works">运作方式</string>
+    <string name="qs56_point_starts">它会自动开始：只要你们双方都使用更新后的 K，你在聊天中发送的下一条文字就会开启它，此后该聊天中双向的所有内容都是抗量子的。之前的消息保持不变。</string>
+    <string name="qs56_point_devices">任何拥有你的助记词的设备都能读取，包括你恢复的手机。</string>
+    <string name="qs56_point_older">使用旧版 K 或其他应用的人仍使用标准加密。尚不能读取抗量子消息的 K 设备会将其显示为已加密，直到更新为止。</string>
+    <string name="qs56_start_line">从这里开始的消息是抗量子的</string>
+    <string name="qs56_start_line_hint">说明抗量子聊天的工作原理。</string>
+    <string name="qs56_sealed_subtitle">使用量子计算机也无法破解的密钥封存。</string>
+    <string name="qs56_encryption">加密</string>
+    <string name="qs56_help_subtitle">私人聊天如何免受量子计算机的威胁。</string>
+    <string name="qs56_group_member_needs_update">%1$s 更新 K 之前无法加入这个抗量子群组。</string>
+    <string name="qs56_group_member_unchecked">无法确认 %1$s 能否接收抗量子密钥。请重试。</string>
+    <string name="qs56_group_cant_seal">这个群组是抗量子的，但这部手机无法密封它的密钥。</string>
+    <string name="qs56_group_standard_footer">所有成员都更新 K 后，会自动变为抗量子。</string>
+    <string name="qs56_link_check_failed">K 暂时无法检查此链接。请稍后再试。</string>
+    <string name="qs56_records_unreadable">K 无法读取这部手机的记录。请解锁手机后再试。</string>
+    <string name="qs56_show_in_notifications">在通知中显示</string>
+    <string name="qs56_name_and_message">名字和消息</string>
+    <string name="qs56_name_only">仅名字</string>
+    <string name="qs56_nothing">不显示</string>
+    <string name="qs56_new_message">新消息</string>
+    <string name="qs56_new_notification">新通知</string>
+    <string name="qs56_privacy_footer">通知显示的内容可能出现在锁定屏幕上，并保留在手机的通知历史中。“仅名字”只显示来自谁，“不显示”只表明 K 有新内容。</string>
+    <string name="qs56_invited_group_chat">你被邀请加入一个群聊</string>
+    <string name="qs56_done">完成</string>
+</resources>

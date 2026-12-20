@@ -104,10 +104,14 @@ class BroadcastNotifier @Inject constructor(
             .setSmallIcon(R.drawable.ic_kachat_logo)
             // Without bidi controls, so a room name, sender or text can't reorder what the lock
             // screen shows (iOS audit 2026-11-21 #22, NotificationService `withoutBidiControls`).
-            .setContentTitle(com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(senderName ?: title))
-            .setContentText(com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(bodyText))
-            .setSubText(senderName?.let { com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(title) })
-            .setLargeIcon(sender?.let { senderPictures.picture(it) })
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy): who and the room, not what
+                val shown = com.kachat.app.services.NotificationPrivacy.applied(context, senderName ?: title, bodyText, isMessage = true)
+                setContentTitle(com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(shown.title))
+                setContentText(com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(shown.text))
+                setSubText(senderName?.takeIf { shown.keepsSubText }?.let { com.kachat.app.util.KaPostsMarkdown.strippingBidiControls(title) })
+                setLargeIcon(sender?.takeIf { shown.showsSender }?.let { senderPictures.picture(it) })
+            }
             // the message, so the app's banner and its push show once (iOS 428a797b `InAppBanner`)
             .addExtras(android.os.Bundle().apply {
                 dedupeTxId?.takeIf { it.isNotBlank() }?.let { putString(NotificationHelper.EXTRA_TX_ID, it) }

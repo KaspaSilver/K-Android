@@ -32,7 +32,13 @@ class GiftRequestPot private constructor(
     /** The owner's chatting key (x-only): the pot's address comes from their chatting address alone, so the link needs
      *  nothing more. */
     private val ownerKey: ByteArray,
-    @Suppress("UNUSED_PARAMETER") checked: Boolean,
+    /**
+     * 1: contracts/gift_request_pot.sil, notes sealed today's way. 2 (iOS 5.6, owner 2026-12-19):
+     * contracts/gift_request_pot_v2.sil, the same with room for a note sealed to the owner's quantum-safe key (a box). One
+     * link, two pots: someone asking uses version 2 when the owner has published a quantum-safe key, and the owner's K reads
+     * both and moves version 1's Kaspa over ([GiftRequestManager]).
+     */
+    val version: Int,
 ) {
     enum class Entry(internal val tagHex: String) {
         ASK("030e3147"),
@@ -45,7 +51,23 @@ class GiftRequestPot private constructor(
     val owner: ByteArray get() = ownerKey.copyOf()
 
     val ownerAddress: String get() = KaspaAddress.encode(KachatNamesService.addressPrefix, 0x00, ownerKey)
-    val redeem: ByteArray get() = HEAD + ownerKey + TAIL
+    val redeem: ByteArray get() = (if (version == 2) HEAD_V2 else HEAD) + ownerKey + TAIL
+
+    /** What one request may cost this pot at most, as its version's contract has it. */
+    val maxFee: Long get() = if (version == 2) MAX_FEE_V2 else MAX_FEE_V1
+
+    /** The same owner's pot of the other version. */
+    val other: GiftRequestPot get() = GiftRequestPot(ownerKey.copyOf(), if (version == 2) 1 else 2)
+
+    /** What a link's phone records are kept by (asked before, its mark): version 1's address, whichever pot is asked, so
+     *  the same phone asking both shows as Asked Before. */
+    val linkKey: String get() = if (version == 1) address else other.address
+
+    /** A coin a request can use: ordinary, and able to pay one, by this pot's own contract's cap (version 1's as K iPhone
+     *  and K Desktop judge it too). */
+    fun takesRequests(coin: UtxoEntry): Boolean =
+        // not a REST-read coin either (iOS 7d3fc478 `isPlainSpendable`, audit 2026-12-07-4 L2)
+        coin.utxoEntry.isPlainSpendable && coin.utxoEntry.amount >= LEAST + maxFee
     val lockingScript: ByteArray by lazy { KachatNames.Codec.p2shScript(redeem) }
     val address: String by lazy { ContractSpend.address(lockingScript) }
 
@@ -57,7 +79,7 @@ class GiftRequestPot private constructor(
             coins = listOf(coin), redeem = redeem, lockingScript = script, arguments = ByteArray(0), tag = Entry.ASK.tag, sigOps = 0,
             // the contract asks the coin to be GAP old
             lockTime = 0L, sequence = GAP, payload = payload, privateKey = null,
-        ) { fee -> if (fee <= MAX_FEE && amount >= fee + LEAST) listOf(ContractOutput(amount - fee, script)) else null }
+        ) { fee -> if (fee <= maxFee && amount >= fee + LEAST) listOf(ContractOutput(amount - fee, script)) else null }
     }
 
     /** Everything in the pot, to one of the owner's addresses. */
@@ -86,14 +108,18 @@ class GiftRequestPot private constructor(
         }
     }
 
-    override fun equals(other: Any?): Boolean = this === other || (other is GiftRequestPot && ownerKey.contentEquals(other.ownerKey))
-    override fun hashCode(): Int = ownerKey.contentHashCode()
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is GiftRequestPot && ownerKey.contentEquals(other.ownerKey) && version == other.version)
+    override fun hashCode(): Int = ownerKey.contentHashCode() * 31 + version
     override fun toString(): String = "GiftRequestPot($address)"
 
     companion object {
         /** What one request may cost the pot at most, how often each coin can be asked with (DAA score, ten a second), and
          *  the least a request leaves on a coin: all as the contract has them (audit 2026-12-05-2 H1). */
-        const val MAX_FEE: Long = 250_000L
+        const val MAX_FEE_V1: Long = 250_000L
+        const val MAX_FEE_V2: Long = 500_000L
+        /** The larger of the two: what a coin needs to take a request in either pot. */
+        const val MAX_FEE: Long = MAX_FEE_V2
         const val GAP: Long = 6_000L
         const val LEAST: Long = 10_000_000L
 
@@ -105,29 +131,48 @@ class GiftRequestPot private constructor(
                     "200000000000000000000000000000000000000000000000000000000000000000876900c2b9be03" +
                     "90d00394a26900c20480969800a26975516776048e53bef6876375768201419d757620",
             )
+        /** silverc's own compile of contracts/gift_request_pot_v2.sil (MAX_FEE 500,000), before the owner's key (iOS
+         *  `GiftRequestSelfTest.silvercV2`, checked by `GiftRequestPotTest`). */
+        val HEAD_V2: ByteArray
+            get() = KachatNames.unhex(
+                "7604030e3147876375b3519c69b4519c690270177600050000000001a569b1b9bf00c378876900d5" +
+                    "200000000000000000000000000000000000000000000000000000000000000000876900c2b9be03" +
+                    "20a10794a26900c20480969800a26975516776048e53bef6876375768201419d757620",
+            )
         val TAIL: ByteArray get() = KachatNames.unhex("ac697551676a6868")
 
         private const val HEAD_SIZE = 115
         private const val TAIL_SIZE = 8
 
-        operator fun invoke(owner: ByteArray): GiftRequestPot? = of(owner)
-        operator fun invoke(ownerAddress: String): GiftRequestPot? = fromOwnerAddress(ownerAddress)
+        operator fun invoke(owner: ByteArray, version: Int = 1): GiftRequestPot? = of(owner, version)
+        operator fun invoke(ownerAddress: String, version: Int = 1): GiftRequestPot? = fromOwnerAddress(ownerAddress, version)
 
-        fun of(owner: ByteArray): GiftRequestPot? = if (owner.size == 32) GiftRequestPot(owner.copyOf(), true) else null
+        fun of(owner: ByteArray, version: Int = 1): GiftRequestPot? =
+            if (owner.size == 32 && (version == 1 || version == 2)) GiftRequestPot(owner.copyOf(), version) else null
 
         /** The pot of whoever's chatting address this is. */
-        fun fromOwnerAddress(ownerAddress: String): GiftRequestPot? {
-            val (version, key) = runCatching { KaspaAddress.decode(ownerAddress.trim().lowercase()) }.getOrNull() ?: return null
-            if (version.toInt() != 0) return null
-            return of(key)
+        fun fromOwnerAddress(ownerAddress: String, version: Int = 1): GiftRequestPot? {
+            val (type, key) = runCatching { KaspaAddress.decode(ownerAddress.trim().lowercase()) }.getOrNull() ?: return null
+            if (type.toInt() != 0) return null
+            return of(key, version)
         }
 
-        /** The pot a script is, or null (iOS `CovenantReader`: the head, a key, the tail). */
-        fun fromRedeem(redeem: ByteArray): GiftRequestPot? {
+        /** The version of a pot's script, or null when it isn't one (iOS `version(ofRedeem:)`). */
+        fun version(redeem: ByteArray): Int? {
             if (redeem.size != HEAD_SIZE + 32 + TAIL_SIZE) return null
-            if (!redeem.copyOfRange(0, HEAD_SIZE).contentEquals(HEAD)) return null
             if (!redeem.copyOfRange(HEAD_SIZE + 32, redeem.size).contentEquals(TAIL)) return null
-            return of(redeem.copyOfRange(HEAD_SIZE, HEAD_SIZE + 32))
+            val head = redeem.copyOfRange(0, HEAD_SIZE)
+            return when {
+                head.contentEquals(HEAD) -> 1
+                head.contentEquals(HEAD_V2) -> 2
+                else -> null
+            }
+        }
+
+        /** The pot a script is, or null (iOS `CovenantReader`: a head, a key, the tail). */
+        fun fromRedeem(redeem: ByteArray): GiftRequestPot? {
+            val version = version(redeem) ?: return null
+            return of(redeem.copyOfRange(HEAD_SIZE, HEAD_SIZE + 32), version)
         }
 
         /** Up to five requests back to back, then one about every two minutes: each coin takes one every ten (iOS cbf88b2d
@@ -165,11 +210,11 @@ class GiftRequestPot private constructor(
          * M2). With [splitRecently] (a split went out from this pot within [SPLIT_GAP_MS]) nothing is split, only merged: an
          * older K merges the pot back into one coin, and the two kept the link busy (M3).
          */
-        fun keepPlan(coins: List<UtxoEntry>, daa: Long, splitRecently: Boolean = false): KeepPlan? {
+        fun keepPlan(coins: List<UtxoEntry>, daa: Long, splitRecently: Boolean = false, maxFee: Long = MAX_FEE_V1): KeepPlan? {
             if (coins.isEmpty()) return null
             val total = ContractSpend.total(coins)
             val target = coinCount(total)
-            val usable = coins.filter { takesRequests(it) }
+            val usable = coins.filter { it.utxoEntry.isPlainSpendable && it.utxoEntry.amount >= LEAST + maxFee }
             if (!(usable.size < coins.size || coins.size > MOST_COINS || coins.size < target - 1)) return null
             // kept as they are: ready coins that can take a request, the largest first
             var keep = usable.filter { daa >= it.utxoEntry.blockDaaScore + GAP + 1 }.sortedByDescending { it.utxoEntry.amount }.toMutableList()
@@ -210,11 +255,6 @@ class GiftRequestPot private constructor(
         /** A split went out from this pot at [splitAt] (epoch ms; 0 for never) within [SPLIT_GAP_MS] of [now]. */
         fun splitRecently(splitAt: Long, now: Long): Boolean = splitAt > 0L && now - splitAt < SPLIT_GAP_MS
 
-        /** A coin a request can use: ordinary, and able to pay one. */
-        fun takesRequests(coin: UtxoEntry): Boolean =
-            // not a REST-read coin either (iOS 7d3fc478 `isPlainSpendable`, audit 2026-12-07-4 L2)
-            coin.utxoEntry.isPlainSpendable && coin.utxoEntry.amount >= LEAST + MAX_FEE
-
         /** Which way a spend with this tag went; null for neither. */
         fun entry(tag: ByteArray): Entry? = Entry.entries.firstOrNull { it.tag.contentEquals(tag) }
 
@@ -253,11 +293,23 @@ data class GiftRequestNote(
             addProperty("s", s)
         }.toString()
 
-    /** Throws [GiftRequestNoteException] when the payload would be over [MAX_PAYLOAD_BYTES]. */
-    fun sealed(to: ByteArray, senderKey: ByteArray): ByteArray {
-        val sealed = KasiaCipher.encrypt(json.toByteArray(Charsets.UTF_8), to, senderKey).toBytes()
+    /**
+     * Sealed for [pot]: to [ownerKey] (the owner's published quantum-safe key) for version 2, which needs it (a box: only
+     * the owner's words open it, and a quantum computer can't), else to the owner's chatting key (iOS 5.6). Throws
+     * [GiftRequestNoteException] when the payload would be over its pot's cap, and [GiftRequestException] (UNCHECKED) for
+     * version 2 with no key.
+     */
+    fun sealed(pot: GiftRequestPot, ownerKey: com.kachat.app.services.quantumsafe.QuantumSafeKeyRecord?, senderKey: ByteArray): ByteArray {
+        val plain = json.toByteArray(Charsets.UTF_8)
+        val sealed = if (pot.version == 2) {
+            ownerKey ?: throw GiftRequestException(GiftRequestAsker.Failure.UNCHECKED)
+            val (ciphertext, ssX) = com.kachat.app.services.quantumsafe.QuantumSafeKEM.encapsulate(ownerKey.kemPublicKey)
+            com.kachat.app.services.quantumsafe.QuantumSafeCipher.sealBox(plain, ownerKey.kid, ciphertext, ssX, pot.ownerAddress.lowercase())
+        } else {
+            KasiaCipher.encrypt(plain, pot.owner, senderKey).toBytes()
+        }
         val payload = PREFIX + sealed
-        if (payload.size > MAX_PAYLOAD_BYTES) throw GiftRequestNoteException(Failure.TOO_LONG)
+        if (payload.size > maxPayloadBytes(pot.version)) throw GiftRequestNoteException(Failure.TOO_LONG)
         return payload
     }
 
@@ -267,6 +319,9 @@ data class GiftRequestNote(
         /** So that a request always costs the pot less than the contract's MAX_FEE (audit 2026-12-05-2 L5). */
         const val MESSAGE_BYTES = 300
         const val MAX_PAYLOAD_BYTES = 700
+        /** A box is about 1,160 bytes more: version 2's request then costs about 0.0045 KAS at most, under its 0.005. */
+        const val MAX_PAYLOAD_BYTES_V2 = 1_900
+        fun maxPayloadBytes(version: Int): Int = if (version == 2) MAX_PAYLOAD_BYTES_V2 else MAX_PAYLOAD_BYTES
         const val PREFIX_TEXT = "kchat:1:giftask:"
         val PREFIX: ByteArray get() = PREFIX_TEXT.toByteArray(Charsets.UTF_8)
 
@@ -305,13 +360,24 @@ data class GiftRequestNote(
          * The note in a request's payload to [pot], opened with the owner's key: null for anything else, a note on another
          * network (audit 2026-12-05-2 L6), or one its address didn't sign (M3).
          */
-        fun open(payloadHex: String, privateKey: ByteArray, pot: String): GiftRequestNote? {
-            if (payloadHex.length > MAX_PAYLOAD_BYTES * 4) return null
+        fun open(
+            payloadHex: String, privateKey: ByteArray, pot: String,
+            /** The owner's quantum-safe keys: a version 2 pot's note is a box to them (iOS 5.6). */
+            quantumSafe: com.kachat.app.services.quantumsafe.QuantumSafeReader.Context? = null,
+        ): GiftRequestNote? {
+            if (payloadHex.length > MAX_PAYLOAD_BYTES_V2 * 4) return null
             val payload = KasiaCipher.hexBytes(payloadHex) ?: return null
             val prefix = PREFIX
             if (payload.size < prefix.size || !payload.copyOfRange(0, prefix.size).contentEquals(prefix)) return null
-            val sealed = KasiaCipher.EncryptedMessage.fromBytes(payload.copyOfRange(prefix.size, payload.size)) ?: return null
-            val text = runCatching { KasiaCipher.decrypt(sealed, privateKey) }.getOrNull() ?: return null
+            val body = payload.copyOfRange(prefix.size, payload.size)
+            val boxed = if (com.kachat.app.services.quantumsafe.QuantumSafeCipher.kind(body) == com.kachat.app.services.quantumsafe.QuantumSafeCipher.BOX) {
+                (com.kachat.app.services.quantumsafe.QuantumSafeReader.open(body, quantumSafe)
+                    as? com.kachat.app.services.quantumsafe.QuantumSafeReader.Outcome.Opened)?.plaintext?.let { KasiaCipher.strictUtf8(it) }
+            } else null
+            val text = boxed ?: run {
+                val sealed = KasiaCipher.EncryptedMessage.fromBytes(body) ?: return null
+                runCatching { KasiaCipher.decrypt(sealed, privateKey) }.getOrNull()
+            } ?: return null
             val note = parse(text) ?: return null
             val address = KaspaAddress.onActiveNetwork(note.a)?.lowercase() ?: return null
             val (version, key) = runCatching { KaspaAddress.decode(address) }.getOrNull() ?: return null

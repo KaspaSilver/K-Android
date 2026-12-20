@@ -30,12 +30,25 @@ object KasiaCipher {
     data class EncryptedMessage(
         val nonce: ByteArray,
         val ephemeralPublicKey: ByteArray,
-        val ciphertext: ByteArray // ciphertext with the 16-byte Poly1305 tag appended
+        val ciphertext: ByteArray, // ciphertext with the 16-byte Poly1305 tag appended
+        /**
+         * The whole sealed bytes when they start with the quantum-safe magic (`FF 4B 51`, QuantumSafeCipher): opened by
+         * [com.kachat.app.services.quantumsafe.QuantumSafeReader] first. A plain message can start with the magic by
+         * chance (1 in 16.7 million), so the ECIES parts are still parsed from them when they're long enough.
+         */
+        val quantumSafe: ByteArray? = null,
     ) {
-        fun toBytes(): ByteArray = nonce + ephemeralPublicKey + ciphertext
+        fun toBytes(): ByteArray = quantumSafe ?: (nonce + ephemeralPublicKey + ciphertext)
 
         companion object {
             fun fromBytes(bytes: ByteArray): EncryptedMessage? {
+                if (com.kachat.app.services.quantumsafe.QuantumSafeCipher.kind(bytes) != null) {
+                    return plain(bytes)?.copy(quantumSafe = bytes) ?: EncryptedMessage(ByteArray(0), ByteArray(0), ByteArray(0), bytes)
+                }
+                return plain(bytes)
+            }
+
+            private fun plain(bytes: ByteArray): EncryptedMessage? {
                 val minSize = NONCE_SIZE + 32 + TAG_SIZE
                 if (bytes.size < minSize) return null
 
@@ -56,7 +69,8 @@ object KasiaCipher {
             if (other !is EncryptedMessage) return false
             return nonce.contentEquals(other.nonce) &&
                 ephemeralPublicKey.contentEquals(other.ephemeralPublicKey) &&
-                ciphertext.contentEquals(other.ciphertext)
+                ciphertext.contentEquals(other.ciphertext) &&
+                (quantumSafe?.contentEquals(other.quantumSafe ?: return false) ?: (other.quantumSafe == null))
         }
 
         override fun hashCode(): Int {
@@ -218,6 +232,12 @@ object KasiaCipher {
         val compressed = if (pubKey.size == 32) byteArrayOf(0x02) + pubKey else pubKey
         return Secp256k1.CURVE.decodePoint(compressed)
     }
+
+    /**
+     * The x-coordinate of [privateKey] times [publicKey] (32-byte x-only or 33-byte compressed) (iOS
+     * `KasiaCipher.performECDH`): today's half of a quantum-safe chat key (QuantumSafeCipher.chatKey).
+     */
+    fun ecdhSharedX(privateKey: ByteArray, publicKey: ByteArray): ByteArray = ecdhX(BigInteger(1, privateKey), decodePoint(publicKey))
 
     private fun ecdhX(privateScalar: BigInteger, peerPoint: org.bouncycastle.math.ec.ECPoint): ByteArray {
         val shared = peerPoint.multiply(privateScalar).normalize()

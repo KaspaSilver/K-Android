@@ -37,6 +37,9 @@ object GiftRequests {
      *  least, a full one about 0.002. */
     const val USUAL_FEE_SOMPI = 150_000L
 
+    /** Version 2's note is a quantum-safe box, about 1,160 bytes more: about 0.0037 KAS a request (iOS 5.6). */
+    fun usualFeeSompi(version: Int): Long = if (version == 2) 375_000L else USUAL_FEE_SOMPI
+
     /** An address shortened for a title: six characters, "…", six, without `kaspa:`. */
     fun short(address: String): String {
         val bare = address.removePrefix("kaspa:")

@@ -68,12 +68,16 @@ class KaPostsNotifier @Inject constructor(
         val vibrationEnabled = settings.notificationVibrationEnabled.first()
         val notification = NotificationCompat.Builder(context, NotificationHelper.channelFor(soundEnabled, vibrationEnabled))
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle("KaPost")
-            // without bidi controls, so a name or post can't reorder what the lock screen shows
-            // (iOS 428a797b NotificationService `withoutBidiControls`)
-            .setContentText(NotificationHelper.withoutBidiControls(text))
-            .setSubText(subtitle?.takeIf { it.isNotBlank() }?.let { NotificationHelper.withoutBidiControls(it) })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(NotificationHelper.withoutBidiControls(text)))
+            .apply {
+                // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy, owner 2026-12-19)
+                val shown = com.kachat.app.services.NotificationPrivacy.applied(context, "KaPost", text, isMessage = false)
+                setContentTitle(shown.title)
+                // without bidi controls, so a name or post can't reorder what the lock screen shows
+                // (iOS 428a797b NotificationService `withoutBidiControls`)
+                setContentText(NotificationHelper.withoutBidiControls(shown.text))
+                setSubText(subtitle?.takeIf { it.isNotBlank() && shown.keepsSubText }?.let { NotificationHelper.withoutBidiControls(it) })
+                setStyle(NotificationCompat.BigTextStyle().bigText(NotificationHelper.withoutBidiControls(shown.text)))
+            }
             .addExtras(android.os.Bundle().apply {
                 if (actionTxId.isNotBlank()) putString(NotificationHelper.EXTRA_TX_ID, actionTxId)
             })

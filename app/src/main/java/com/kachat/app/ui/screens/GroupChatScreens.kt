@@ -2219,8 +2219,11 @@ fun GroupChatInfoScreen(
     }
     // " Estimated network fee ≈ X KAS across N transactions." for a confirm dialog. Pure mass math.
     val groupFeeText: (Int, Int) -> String = { controlTx, photoTx ->
-        val perControl = if (controlTx > 0) chatViewModel.estimateGroupControlTxFeeSompi(1600) else 0L
-        val perPhoto = if (photoTx > 0) chatViewModel.estimateGroupControlTxFeeSompi(2 * ((group?.photoHex?.length ?: 0) + 300)) else 0L
+        // in a quantum-safe group every member's copy is a box, about 1,160 bytes more, twice that in hex (iOS 5.6)
+        val boxed = group?.let { chatViewModel.isGroupQuantumSafe(it.groupId) } == true
+        val boxBytes = if (boxed) ChatViewModel.QUANTUM_SAFE_BOX_HEX_BYTES else 0
+        val perControl = if (controlTx > 0) chatViewModel.estimateGroupControlTxFeeSompi(1600 + boxBytes) else 0L
+        val perPhoto = if (photoTx > 0) chatViewModel.estimateGroupControlTxFeeSompi(2 * ((group?.photoHex?.length ?: 0) + 300) + boxBytes) else 0L
         val totalSompi = perControl * controlTx + perPhoto * photoTx
         val n = controlTx + photoTx
         if (n == 1) context.getString(R.string.estimated_network_fee_one, ChatRepository.formatKas(totalSompi), KaspaUnit.symbol) else context.getString(R.string.estimated_network_fee_n, ChatRepository.formatKas(totalSompi), KaspaUnit.symbol, n)
@@ -2453,6 +2456,25 @@ fun GroupChatInfoScreen(
                 }
             }
 
+            // QUANTUM_SAFE_CHATS.md section 9 (iOS GroupChatInfoView): a group turns quantum-safe by itself once every
+            // member has updated K. Read when the group changes, not in every frame (it reads the stored keys).
+            val groupIsQuantumSafe = remember(group) { group?.let { chatViewModel.isGroupQuantumSafe(it.groupId) } == true }
+            var showQuantumSafeInfo by remember { mutableStateOf(false) }
+            if (showQuantumSafeInfo) QuantumSafeChatsSheet(onDismiss = { showQuantumSafeInfo = false })
+            Spacer(modifier = Modifier.height(35.dp))
+            GroupInfoSection {
+                QuantumSafeEncryptionRow(
+                    stringResource(if (groupIsQuantumSafe) R.string.qs56_quantum_safe else R.string.qs56_standard),
+                ) { showQuantumSafeInfo = true }
+            }
+            if (!groupIsQuantumSafe) {
+                Text(
+                    stringResource(R.string.qs56_group_standard_footer),
+                    color = LocalAppColors.current.textSecondary, fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 7.dp),
+                )
+            }
+
             // Hidden Users, a card of its own.
             Spacer(modifier = Modifier.height(35.dp))
             GroupInfoSection {
@@ -2619,7 +2641,8 @@ fun GroupChatInfoScreen(
     val photoToSend = pendingPhotoHex
     val photoFeeLine = photoToSend?.let { hex ->
         val others = (members.size - 1).coerceAtLeast(0)
-        val perPhoto = if (others > 0) chatViewModel.estimateGroupControlTxFeeSompi(2 * (hex.length + 300)) else 0L
+        val boxBytes = if (group?.let { chatViewModel.isGroupQuantumSafe(it.groupId) } == true) ChatViewModel.QUANTUM_SAFE_BOX_HEX_BYTES else 0
+        val perPhoto = if (others > 0) chatViewModel.estimateGroupControlTxFeeSompi(2 * (hex.length + 300) + boxBytes) else 0L
         if (others == 1) stringResource(R.string.estimated_network_fee_one, ChatRepository.formatKas(perPhoto * others), KaspaUnit.symbol) else stringResource(R.string.estimated_network_fee_n, ChatRepository.formatKas(perPhoto * others), KaspaUnit.symbol, others)
     }
     com.kachat.app.ui.components.PanelQuestion(

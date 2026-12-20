@@ -414,10 +414,13 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             applicationContext, notificationId, intent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
         )
-        val body = pushText(R.string.ntfb4_someone_new_asked_you_for_a_gift)
+        // Settings > Notifications > Show in Notifications (iOS NotificationPrivacy, owner 2026-12-19)
+        val shown = com.kachat.app.services.NotificationPrivacy.applied(applicationContext, pushText(R.string.ntfb4_gift_request),
+            pushText(R.string.ntfb4_someone_new_asked_you_for_a_gift), isMessage = true)
+        val body = shown.text
         val notification = androidx.core.app.NotificationCompat.Builder(applicationContext, channel)
             .setSmallIcon(R.drawable.ic_kachat_logo)
-            .setContentTitle(pushText(R.string.ntfb4_gift_request))
+            .setContentTitle(shown.title)
             .setContentText(body)
             .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
             .setGroup(com.kachat.app.services.covenants.GiftRequestManager.THREAD_ID)
@@ -451,7 +454,9 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         // 65001a63 `loadPrivateKey() != nil`).
         if (payloadHex != null && privateKey != null) {
             val note = privateKey.let {
-                runCatching { com.kachat.app.services.covenants.GiftRequestNote.open(payloadHex, it, pot) }.getOrNull()
+                // a version 2 pot's note is a box to this account's quantum-safe key (iOS 5.6)
+                val quantumSafe = com.kachat.app.services.quantumsafe.QuantumSafeAccount.readerContext(walletManager, it, null)
+                runCatching { com.kachat.app.services.covenants.GiftRequestNote.open(payloadHex, it, pot, quantumSafe) }.getOrNull()
             }
             // someone this account blocked rings nothing, as K lists their request as ignored (iOS 1e8a5e22, audit
             // 2026-12-06 L7)
@@ -1294,9 +1299,9 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         // can say what it is instead of falling back to the server's generic wording.
         // Bounded so the fallback text still posts when the REST API is slow (audit AND-008).
         // Retried while the API catches up with the transaction (iOS ca013fc8).
-        val pushedPlaintext = decryptDirectMessage(data["enc_payload"])
+        val pushedPlaintext = decryptDirectMessage(data["enc_payload"], sender)
         val chainRead = if (pushedPlaintext != null) null else data["tx_id"]?.takeIf { it.isNotBlank() }?.let { txId ->
-            readOffChainWithRetry("dm:${sender.lowercase()}", { chatRepository.readChainMessage(txId) }) { it != null && it !is ChatRepository.ContextualRead.Unreadable }
+            readOffChainWithRetry("dm:${sender.lowercase()}", { chatRepository.readChainMessage(txId, sender) }) { it != null && it !is ChatRepository.ContextualRead.Unreadable }
         }
         // The indexer picks devices by who sent a message, not who it's for, so a contact's
         // message to someone else can reach this phone: it isn't ours, so it says nothing and
@@ -1463,12 +1468,15 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
      * iPhone photo or voice note in the binary media frame opens as its media-file JSON here too
      * (KasiaCipher.decrypt, iOS NotificationService.mediaFrameEnvelope), so its banner is "Sent a
      * photo" / "Sent a voice message" as before. */
-    private fun decryptDirectMessage(encPayload: String?): String? {
+    private fun decryptDirectMessage(encPayload: String?, sender: String? = null): String? {
         if (encPayload.isNullOrEmpty()) return null
         return try {
             val sealed = Base64.getDecoder().decode(encPayload)
             val encrypted = KasiaCipher.EncryptedMessage.fromBytes(sealed) ?: return null
-            MessageProtocol.decrypt(encrypted, walletManager.getPrivateKeyBytes())
+            val key = walletManager.getPrivateKeyBytes()
+            // a quantum-safe one with the chat's key (iOS NotificationQuantumSafe; here the app's own reader)
+            val counterpart = sender?.takeIf { s -> runCatching { walletManager.getAddress() }.getOrNull()?.equals(s, true) != true }
+            MessageProtocol.decrypt(encrypted, key, com.kachat.app.services.quantumsafe.QuantumSafeAccount.readerContext(walletManager, key, counterpart))
         } catch (e: Exception) {
             Log.d(TAG, "DM decrypt failed, using fallback: ${e.message}")
             null

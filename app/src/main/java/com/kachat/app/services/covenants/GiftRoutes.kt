@@ -25,7 +25,7 @@ object GiftRequestChatRoute {
     /** From a tapped notification's extras (any app can send them: only well-formed values are kept). */
     fun target(asker: String?, payloadHex: String?, pot: String?, txId: String? = null): Target = Target(
         asker = asker?.trim()?.lowercase()?.takeIf { com.kachat.app.util.KaspaAddress.isValid(it) },
-        payloadHex = payloadHex?.trim()?.takeIf { it.length <= GiftRequestNote.MAX_PAYLOAD_BYTES * 4 && it.all { c -> c in HEX } },
+        payloadHex = payloadHex?.trim()?.takeIf { it.length <= GiftRequestNote.MAX_PAYLOAD_BYTES_V2 * 4 && it.all { c -> c in HEX } },
         pot = pot?.trim()?.lowercase()?.takeIf { com.kachat.app.util.KaspaAddress.isValid(it) },
         txId = txId?.trim()?.lowercase()?.takeIf { it.length == 64 && it.all { c -> c in HEX } },
     )

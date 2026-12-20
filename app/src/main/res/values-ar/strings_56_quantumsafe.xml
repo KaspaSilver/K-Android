@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs56_quantum_safe">مقاوم للكم</string>
+    <string name="qs56_next_message">مقاوم للكم بدءًا من رسالتك التالية</string>
+    <string name="qs56_standard">قياسي</string>
+    <string name="qs56_title">محادثات مقاومة للكم</string>
+    <string name="qs56_intro">تُختم المحادثات الخاصة بمفاتيح لا تستطيع حواسيب اليوم كسرها. قد يكسرها حاسوب كمّي كبير يومًا ما، وقد يحتفظ أحدهم برسائل اليوم حتى ذلك الحين. تضيف المحادثات المقاومة للكم مفاتيح ما بعد الكم (ML-KEM وML-DSA) لا يستطيع كسرها.</string>
+    <string name="qs56_published">منشور</string>
+    <string name="qs56_not_published">لم يُنشر بعد</string>
+    <string name="qs56_your_key">مفتاحك المقاوم للكم</string>
+    <string name="qs56_protected_chats">المحادثات المحمية</string>
+    <string name="qs56_key_footer">يضع K مفتاحك العام المقاوم للكم على السلسلة مرة واحدة، تلقائيًا، مقابل نحو 0.013 KAS من عنوان الدردشة.</string>
+    <string name="qs56_how_it_works">كيف يعمل</string>
+    <string name="qs56_point_starts">يبدأ تلقائيًا: عندما يكون لديكما K محدَّث، تبدأ رسالتك النصية التالية في المحادثة الحماية، وكل ما بعدها في تلك المحادثة، في الاتجاهين، مقاوم للكم. تبقى الرسائل الأقدم كما هي.</string>
+    <string name="qs56_point_devices">يقرؤها كل جهاز لديه كلماتك، وكذلك الهاتف الذي تستعيده.</string>
+    <string name="qs56_point_older">من يستخدم K أقدم أو تطبيقًا آخر يبقى على التشفير القياسي. الجهاز الذي لا يستطيع K فيه قراءة الرسائل المقاومة للكم بعد يعرضها مشفّرة حتى يُحدَّث.</string>
+    <string name="qs56_start_line">الرسائل من هنا فصاعدًا مقاومة للكم</string>
+    <string name="qs56_start_line_hint">يوضح كيف تعمل المحادثات المقاومة للكم.</string>
+    <string name="qs56_sealed_subtitle">مختومة بمفاتيح لا يستطيع الحاسوب الكمّي كسرها.</string>
+    <string name="qs56_encryption">التشفير</string>
+    <string name="qs56_help_subtitle">كيف تُحمى المحادثات الخاصة من الحواسيب الكمّية.</string>
+    <string name="qs56_group_member_needs_update">لا يمكن لـ %1$s الانضمام إلى هذه المجموعة المقاومة للكم حتى يحدّث K.</string>
+    <string name="qs56_group_member_unchecked">تعذّر التحقق مما إذا كان %1$s يستطيع تلقي مفاتيح مقاومة للكم. حاول مرة أخرى.</string>
+    <string name="qs56_group_cant_seal">هذه المجموعة مقاومة للكم، ولا يستطيع هذا الهاتف ختم مفاتيحها.</string>
+    <string name="qs56_group_standard_footer">تصبح مقاومة للكم تلقائيًا بعد أن يحدّث كل الأعضاء K.</string>
+    <string name="qs56_link_check_failed">تعذّر على K التحقق من هذا الرابط الآن. حاول مرة أخرى بعد قليل.</string>
+    <string name="qs56_records_unreadable">لم يتمكن K من قراءة سجلات هذا الهاتف. افتح قفل هاتفك وحاول مرة أخرى.</string>
+    <string name="qs56_show_in_notifications">العرض في الإشعارات</string>
+    <string name="qs56_name_and_message">الاسم والرسالة</string>
+    <string name="qs56_name_only">الاسم فقط</string>
+    <string name="qs56_nothing">لا شيء</string>
+    <string name="qs56_new_message">رسالة جديدة</string>
+    <string name="qs56_new_notification">إشعار جديد</string>
+    <string name="qs56_privacy_footer">ما يعرضه الإشعار قد يظهر على شاشة القفل ويبقى في سجل إشعارات هاتفك. «الاسم فقط» يعرض ممن هو، و«لا شيء» يعرض فقط أن لدى K شيئًا جديدًا.</string>
+    <string name="qs56_invited_group_chat">تمت دعوتك إلى دردشة جماعية</string>
+    <string name="qs56_done">تم</string>
+</resources>

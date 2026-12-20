@@ -56,6 +56,12 @@ internal object MessageActions {
         context.getString(R.string.opens_it_right_here_in_the_app), action = action,
     )
 
+    /** A message sealed the quantum-safe way: says so, and opens how it works (iOS `MessageAction.quantumSafe`). */
+    fun quantumSafe(context: Context, action: () -> Unit) = FloatingActionItem(
+        context.getString(R.string.qs56_quantum_safe), com.kachat.app.ui.theme.IosSymbols.LockShield,
+        context.getString(R.string.qs56_sealed_subtitle), action = action,
+    )
+
     fun explorer(context: Context, action: () -> Unit) = FloatingActionItem(
         context.getString(R.string.view_in_explorer), Icons.Default.Public,
         context.getString(R.string.payment_explorer_subtitle), action = action,

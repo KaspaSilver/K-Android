@@ -23,6 +23,8 @@ grpcKotlin = "1.4.1"
 protobuf = "3.25.5"
 junit = "4.13.2"
 bitcoinj = "0.17.1"
+# X-Wing and ML-DSA-65 for quantum-safe chats (iOS 5.6, QUANTUM_SAFE_CHATS.md 13.2): pinned here, not left to bitcoinj
+bouncycastle = "1.83"
 zxing = "3.5.4"
 camerax = "1.5.3"
 coil = "2.7.0"
@@ -97,6 +99,7 @@ androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-man
 
 # Crypto
 bitcoinj-core = { group = "org.bitcoinj", name = "bitcoinj-core", version.ref = "bitcoinj" }
+bouncycastle-prov = { group = "org.bouncycastle", name = "bcprov-jdk15to18", version.ref = "bouncycastle" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 # Camera (QR scanning)

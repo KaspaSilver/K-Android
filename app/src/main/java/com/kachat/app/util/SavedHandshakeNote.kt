@@ -48,9 +48,19 @@ object SavedHandshakeNote {
         return gson.toJson(json)
     }
 
-    /** [PREFIX] + [json] sealed to [ownXOnlyPubKey] (raw bytes, as iOS builds it). */
-    fun payload(json: String, ownXOnlyPubKey: ByteArray): ByteArray =
-        PREFIX.toByteArray(Charsets.US_ASCII) + KasiaCipher.encrypt(json, ownXOnlyPubKey).toBytes()
+    /**
+     * [PREFIX] + [json] sealed to [ownXOnlyPubKey] (raw bytes, as iOS builds it). Sealed with the account's own key from
+     * its words instead when quantum-safe sending is on and that key is worked out (type 3, iOS
+     * `buildSelfStashTx`): only this account's devices read it, and a quantum computer can't.
+     */
+    fun payload(json: String, ownXOnlyPubKey: ByteArray, account: String? = null): ByteArray {
+        val selfKey = account?.takeIf { com.kachat.app.services.quantumsafe.QuantumSafe.sends }
+            ?.let { com.kachat.app.services.quantumsafe.QuantumSafeAccount.selfKey(it) }
+        val sealed = selfKey?.let {
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeCipher.sealSelf(json.toByteArray(Charsets.UTF_8), it) }.getOrNull()
+        } ?: KasiaCipher.encrypt(json, ownXOnlyPubKey).toBytes()
+        return PREFIX.toByteArray(Charsets.US_ASCII) + sealed
+    }
 
     /** What a read-back note says: our alias (null on a contact note), their alias, the partner. */
     data class Content(val alias: String?, val theirAlias: String?, val contactAddress: String)

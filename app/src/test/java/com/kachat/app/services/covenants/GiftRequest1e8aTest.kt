@@ -115,7 +115,8 @@ class GiftRequest1e8aTest {
     @Test
     fun `only the request pot has a least, and it takes requests`() {
         assertEquals(GiftRequestPot.LEAST + GiftRequestPot.MAX_FEE, sendFixedRecipientLeast(false, SendFixedRecipient.GIFT_REQUEST_POT))
-        assertEquals(10_250_000L, sendFixedRecipientLeast(false, SendFixedRecipient.GIFT_REQUEST_POT))
+        // version 2's cap, the larger: a coin that takes a request in either pot (iOS 5.6 `GiftRequestPot.maxFee`)
+        assertEquals(10_500_000L, sendFixedRecipientLeast(false, SendFixedRecipient.GIFT_REQUEST_POT))
         assertNull(sendFixedRecipientLeast(false, SendFixedRecipient.PERSON))
         assertNull(sendFixedRecipientLeast(false, null))
         assertEquals(com.kachat.app.services.invites.InviteContracts.LEAST_ADDED_SOMPI, sendFixedRecipientLeast(true, null))

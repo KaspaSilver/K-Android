@@ -226,7 +226,9 @@ fun GiftRequestsScreen(
     val isTaking by store.isTaking.collectAsState()
     val isTakingOut by store.isTakingOut.collectAsState()
     val link = remember(ownAddress) { ownAddress?.let { GiftAskLink.of(it) } }
-    val potAddress = remember(ownAddress) { ownAddress?.let { GiftRequestPot.fromOwnerAddress(it)?.address } }
+    // the pot the link takes requests in now: version 2 once this account's quantum-safe key is on chain (iOS 5.6)
+    val potAddress = remember(ownAddress, potSompi) { ownAddress?.let { store.pot?.address } }
+    val potVersion = remember(ownAddress, potSompi) { store.pot?.version ?: 1 }
     var showsQr by remember { mutableStateOf(false) }
     var showsHelp by remember { mutableStateOf(false) }
     var asksTakeOut by remember { mutableStateOf(false) }
@@ -320,6 +322,7 @@ fun GiftRequestsScreen(
                     )
                     GiftRequestPotCard(
                         potSompi = potSompi,
+                        potVersion = potVersion,
                         isTaking = isTaking,
                         isTakingOut = isTakingOut,
                         turnAt = potTurnAt,
@@ -467,6 +470,8 @@ private fun GiftRequestLinkCard(copied: Boolean, potEmpty: Boolean, onCopy: () -
 @Composable
 private fun GiftRequestPotCard(
     potSompi: Long?,
+    /** The pot's contract version: "About N requests" counts its real cost (iOS 5.6). */
+    potVersion: Int = 1,
     isTaking: Boolean,
     isTakingOut: Boolean,
     /** When the pot takes its next request (epoch ms), counted down while it takes requests (iOS cbf88b2d). */
@@ -496,7 +501,9 @@ private fun GiftRequestPotCard(
             }
             Spacer(Modifier.width(8.dp))
             if (potSompi != null && isTaking) {
-                val about = remember(potSompi) { NumberFormat.getIntegerInstance().format(potSompi / GiftRequests.USUAL_FEE_SOMPI) }
+                val about = remember(potSompi, potVersion) {
+                    NumberFormat.getIntegerInstance().format(potSompi / GiftRequests.usualFeeSompi(potVersion))
+                }
                 Text(
                     stringResource(R.string.grui_b4_about_requests, about), color = KaspaTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.background(KaspaTeal.copy(alpha = 0.15f), CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
