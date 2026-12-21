@@ -1396,6 +1396,14 @@ class WalletViewModel @Inject constructor(
                     } catch (e: Exception) {
                         walletManager.revealSpendingAddress(pick.walletAddress, pick.index)
                     }
+                    // the other quantum picks it emptied: the primary and Tips From go to the change's new address too, never stay on
+                    // an empty address whose key is now on chain (iOS 75f61141, audit 2026-12-20)
+                    for (other in revealed) {
+                        val index = other.spendingIndex ?: continue
+                        if (other.address == sent.plan.changeOwner) continue
+                        if (index == activeIndex) walletManager.setSpendingAddressIndex(pick.walletAddress, pick.index)
+                        com.kachat.app.services.KaPostsTipSourceFollow.followQuantumChange(appContext, pick.walletAddress, index, pick.index)
+                    }
                 } else if (sent != null || unknown) {
                     // watched but hidden until it holds Kaspa
                     walletManager.revealSpendingAddress(pick.walletAddress, pick.index, shown = sent != null)

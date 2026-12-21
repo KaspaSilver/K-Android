@@ -32,6 +32,16 @@ internal object CovenantOwners {
         return byAddress.values.toList()
     }
 
+    /** How many other people's gifts' or invites' outcomes are kept (iOS 75f61141 `othersKept`). */
+    private const val OTHERS_KEPT = 300
+
+    /** [over] with no more than [OTHERS_KEPT] rows that aren't one of [mine]: the oldest others go. */
+    fun trimOthers(over: Map<String, String>, mine: Set<String>): Map<String, String> {
+        val others = over.keys.filter { it !in mine }
+        if (others.size <= OTHERS_KEPT) return over
+        return over - others.take(others.size - OTHERS_KEPT).toSet()
+    }
+
     /** What's over, by address: the first store that knows says it. */
     fun mergeTexts(stores: List<Map<String, String>>): Map<String, String> {
         val merged = LinkedHashMap<String, String>()

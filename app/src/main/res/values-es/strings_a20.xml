@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K está ocupado con otra acción de la bóveda. Inténtalo de nuevo en un momento.</string>
+    <string name="a20_send_this_now_note">%1$s irá a %2$s y no se podrá cancelar después.</string>
+    <string name="a20_amount_fixed">Este pago lleva una nota, así que su importe no puede cambiar y no queda nada de lo que subir la comisión.</string>
+</resources>

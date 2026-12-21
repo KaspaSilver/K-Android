@@ -1107,32 +1107,12 @@ private fun ExplorerAddressView(viewModel: ExplorerViewModel, info: ExplorerAddr
         }
     }
 
+    // the QR screen everything else in K uses (tap anywhere to copy), as a profile's Show QR (iOS 75f61141, audit 2026-12-20)
     if (showQR) {
-        ModalBottomSheet(
-            onDismissRequest = { showQR = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.background,
-        ) {
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                Text(stringResource(R.string.address), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                // an edge, so the white card shows on Light's white page (iOS 1c54aa68, audit 2026-12-10-6 L10)
-                Box(
-                    Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)
-                        .border(1.dp, com.kachat.app.ui.theme.KPalette.hairline, RoundedCornerShape(18.dp)).padding(14.dp)
-                ) {
-                    Image(rememberQrBitmapPainter(info.address), contentDescription = null, modifier = Modifier.size(220.dp))
-                }
-                Text(
-                    info.address,
-                    color = colors.textSecondary,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 28.dp),
+        com.kachat.app.ui.screens.QrPageSheet(onDismiss = { showQR = false }, white = false) {
+            com.kachat.app.ui.screens.AddressReceivePage(dismiss = com.kachat.app.ui.screens.QrPageDismiss.DONE, onDismiss = { showQR = false }) {
+                com.kachat.app.ui.screens.AddressReceiveView(
+                    title = stringResource(R.string.address), address = info.address, icon = { com.kachat.app.ui.screens.KaspaLogoIcon() },
                 )
             }
         }

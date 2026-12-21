@@ -53,7 +53,7 @@ class VaultTest {
         val placeholderSecret = bytes(0x44)
         var matches = 0
         for (wait in WaitingPeriod.CHOICES + WaitingPeriod.TEST_WAITS) {
-            val one = WaitingPeriod(VaultID(0, 0, 0, wait), 0, bytes(0x22), bytes(0x55), placeholderSafe, bytes(0x33, 35), placeholderTrusted, placeholderSecret)
+            val one = WaitingPeriod(VaultID(0, 0, 0, wait), 0, bytes(0x22), bytes(0x55), placeholderSafe, bytes(0x33, 35), bytes(0x33), placeholderTrusted, placeholderSecret)
             val made = compiled.getAsJsonObject("$wait")
             assertEquals("rule $wait", made.get("rule").asString, KachatNames.hex(one.redeem))
             assertEquals("hold $wait", made.get("hold").asString, KachatNames.hex(one.holdRedeem))
@@ -180,7 +180,7 @@ class VaultTest {
         val held = coin(50, 30L, rule.holdScript)
         val dear = rule.cancel(held, recoveryKey, feeRate = 1_000_000.0)
         assertEquals(held.utxoEntry.amount - WaitingPeriod.MAX_EXIT_FEE_SOMPI, dear.outputs[0].amount)
-        assertEquals(held.utxoEntry.amount - WaitingPeriod.MAX_FEE_SOMPI, rule.back(held, root, feeRate = 1_000_000.0).outputs[0].amount)
+        assertEquals(held.utxoEntry.amount - WaitingPeriod.MAX_FEE_SOMPI, rule.back(held, chain[9], chain, root, feeRate = 1_000_000.0).outputs[0].amount)
         val busyStart = rule.start(25 * KAS, friend, coins, root, 1_000_000.0)
         assertEquals(WaitingPeriod.MAX_FEE_SOMPI, WaitingPeriodManager.fee(busyStart, coins))
         val busyHeld = held(busyStart)
@@ -209,7 +209,8 @@ class VaultTest {
     fun `vault keys have names of their own on each network, gifts' and invites' don't`() {
         assertEquals("mainnet:vault:x", CovenantKeys.name("vault:x", mainnet = true))
         assertEquals("mainnet:inherit:x", CovenantKeys.name("inherit:x", mainnet = true))
-        for (info in listOf("vault:x", "inherit:x")) assertEquals("testnet2:$info", CovenantKeys.name(info, mainnet = false))
+        assertEquals("testnet3:vault:x", CovenantKeys.name("vault:x", mainnet = false))
+        assertEquals("testnet2:inherit:x", CovenantKeys.name("inherit:x", mainnet = false))
         for (info in listOf("gift:1", "gift-testnet:1", "invite:keeper", "invite:link:a", "kachat-covenants-v1")) assertEquals(info, CovenantKeys.name(info, mainnet = true))
     }
 
@@ -245,7 +246,15 @@ class VaultTest {
         assertTrue(runCatching { rule.recover(listOf(probe), bytes(0x32)) }.isFailure)
         assertTrue(runCatching { rule.cancel(probe, ownerKey) }.isFailure)
         assertTrue(runCatching { rule.hurry(probe, friend, byteArrayOf(1), ownerKey) }.isFailure)
-        assertTrue(runCatching { chain.last().back(probe, root) }.isFailure)
+        assertTrue(runCatching { chain.last().back(probe, chain.last(), chain, root) }.isFailure)
+        // never back to a rule the vault already left, nor to itself, nor into another vault (iOS 75f61141, 2026-12-21)
+        assertTrue(runCatching { rule.back(probe, chain[2], chain, root) }.isFailure)
+        assertTrue(runCatching { rule.back(probe, rule, chain, root) }.isFailure)
+        val otherVault = runBlocking { WaitingPeriod.chain(root, vault, WaitingPeriod.publicKey(bytes(0x02))!!, safePublic, trusted, 5) }
+        assertTrue(runCatching { rule.back(probe, otherVault[4], chain, root) }.isFailure)
+        // every rule's tree holds exactly the rules after it
+        for (at in listOf(0, 3, 500, 998, 999)) assertTrue(chain[at].ahead.contentEquals(WaitingPeriod.Ahead.of(chain, at).root))
+        assertTrue(chain[999].ahead.contentEquals(WaitingPeriod.Ahead().root))
         // the cancel and the sweep pay the Safe Address; no script holds the recovery key or the safe key themselves
         val place = WaitingPeriod.Place(vault, rule.index)
         val safeScript = WaitingPeriod.safeScript(safePublic, place, trusted, root)!!
@@ -286,7 +295,8 @@ class VaultTest {
             add("send to $name", rule.send(held, to, proof), listOf(held))
             add("hurry to $name, at once, by the Recovery Phrase", rule.hurry(held, to, proof, recoveryKey), listOf(held))
             add("cancel for $name, to the Safe Address", rule.cancel(held, recoveryKey), listOf(held))
-            add("back into the vault, for $name", rule.back(held, root), listOf(held))
+            add("back into the vault's next address, for $name", rule.back(held, chain[4], chain, root), listOf(held))
+            add("back straight to where the vault is now, for $name", rule.back(held, chain[640], chain, root), listOf(held))
             add("escape for $name, to the Trusted Address", rule.escapeHold(held, root), listOf(held))
         }
         add("start, all eight coins", rule.start(null, friend, coins, root), coins)

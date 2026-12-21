@@ -73,6 +73,8 @@ class WaitingPeriod(
     /** The script of the rule after this one, where everything that isn't sent goes. The last rule's is its own Safe Address:
      *  its end was an address nobody has, and someone with the words could have walked the vault there (owner, 2026-12-16). */
     internal val next: ByteArray,
+    /** The root of the tree of every later rule's script ([Ahead]), where Put Back in Vault may go (iOS 75f61141, owner 2026-12-21). */
+    internal val ahead: ByteArray,
     /** The Trusted Address's script (owner, 2026-12-15): where `escape` takes everything when the Recovery Phrase is lost,
      *  from the rule, its holds and the Safe Address, and nowhere else. Picked when the vault was made; never changed. */
     internal val trusted: ByteArray,
@@ -93,7 +95,7 @@ class WaitingPeriod(
 
     val safeAddress: String get() = ContractSpend.address(safe)
 
-    /** Where Put Back in Vault goes; null for the last rule. */
+    /** The rule after this one; null for the last. */
     val nextAddress: String? get() = if (isLast) null else ContractSpend.address(next)
 
     /**
@@ -104,7 +106,7 @@ class WaitingPeriod(
         get() = joined(
             Piece.holdStart, pushed(waitScore), Piece.holdSend, recoveryHash, Piece.holdHurry, recoveryHash, Piece.holdCancel,
             pushed(versioned(safe)), Piece.holdEscape, owner, Piece.holdEscapeMiddle, trustedHash(trusted, trustedSecret),
-            Piece.holdBack, owner, Piece.holdBackMiddle, pushed(versioned(next)), Piece.holdEnd,
+            Piece.holdBack, owner, Piece.holdBackMiddle, ahead, Piece.holdEnd,
         )
 
     internal val redeem: ByteArray
@@ -178,11 +180,11 @@ class WaitingPeriod(
     /** One coin on hold: [arguments], then the signature unless there's no key. */
     private fun spendHold(
         coin: UtxoEntry, tag: ByteArray, arguments: ByteArray = ByteArray(0), sequence: Long = 0L, privateKey: ByteArray?, destination: ByteArray,
-        feeRate: Double = 0.0, cap: Long = MAX_FEE_SOMPI,
+        feeRate: Double = 0.0, cap: Long = MAX_FEE_SOMPI, sigOps: Int = 1,
     ): RawTransaction {
         val amount = coin.utxoEntry.amount
         return ContractSpend.build(
-            coins = listOf(coin), redeem = holdRedeem, lockingScript = holdScript, arguments = arguments, tag = tag, sigOps = 1,
+            coins = listOf(coin), redeem = holdRedeem, lockingScript = holdScript, arguments = arguments, tag = tag, sigOps = sigOps,
             lockTime = 0L, sequence = sequence, payload = ByteArray(0), privateKey = privateKey,
         ) { least ->
             val fee = priced(least, feeRate, 0L, amount, cap)
@@ -215,10 +217,20 @@ class WaitingPeriod(
         return spendHold(coin, CANCEL_TAG, pushed(shown), privateKey = key, destination = safe, feeRate = feeRate, cap = MAX_EXIT_FEE_SOMPI)
     }
 
-    /** Put Back in Vault, at any time until it has left: the account's words. To the next rule, where everything waits again. */
-    fun back(coin: UtxoEntry, root: ByteArray, feeRate: Double = 0.0): RawTransaction {
-        if (isLast) fail(Failure.LAST_ADDRESS)
-        return spendHold(coin, BACK_TAG, privateKey = spendKey(root, vault, index), destination = next, feeRate = feeRate)
+    /**
+     * Put Back in Vault, at any time until it has left: the account's words. Straight to [target], a later rule of the same vault
+     * (the one it's on now: iOS 75f61141, owner 2026-12-21), where everything waits again. [chain] is the vault's, for the path.
+     */
+    fun back(coin: UtxoEntry, target: WaitingPeriod, chain: List<WaitingPeriod>, root: ByteArray, feeRate: Double = 0.0): RawTransaction {
+        if (target.vault != vault || target.index <= index || chain.getOrNull(target.index) != target) fail(Failure.LAST_ADDRESS)
+        val path = Ahead.of(chain, index).path(target.index)
+        // what the contract will work out, checked here first
+        if (Ahead.climb(target.lockingScript, target.index, path)?.contentEquals(ahead) != true) fail(Failure.NOT_THIS_VAULT)
+        return spendHold(
+            coin, BACK_TAG, pushedSmall(target.index) + pushed(path), privateKey = spendKey(root, vault, index), destination = target.lockingScript, feeRate = feeRate,
+            // its ten hashes run past what one signature operation's worth of script units covers (Kaspa's engine)
+            sigOps = 2,
+        )
     }
 
     /** Everything one spend can carry from this rule to the Safe Address, at any time: the recovery key only. */
@@ -257,7 +269,7 @@ class WaitingPeriod(
 
     override fun equals(other: Any?): Boolean = this === other ||
         (other is WaitingPeriod && vault == other.vault && index == other.index && owner.contentEquals(other.owner) &&
-            recoveryHash.contentEquals(other.recoveryHash) && safe.contentEquals(other.safe) && next.contentEquals(other.next) &&
+            recoveryHash.contentEquals(other.recoveryHash) && safe.contentEquals(other.safe) && next.contentEquals(other.next) && ahead.contentEquals(other.ahead) &&
             trusted.contentEquals(other.trusted) && trustedSecret.contentEquals(other.trustedSecret))
 
     override fun hashCode(): Int = 31 * (31 * vault.raw.hashCode() + index) + owner.contentHashCode()
@@ -276,6 +288,67 @@ class WaitingPeriod(
 
     /** The phrase's two keys: the one that cancels, sweeps and speeds up, and the Safe Addresses'. */
     enum class PhraseKey(val raw: String) { RECOVERY("recovery"), SAFE("safe") }
+
+    /**
+     * The tree a hold's `back` checks its output against (contracts/vault_hold.sil; iOS 75f61141 `WaitingPeriod.Ahead`): 1,024
+     * leaves, leaf i the BLAKE2b of rule i's script (version and all) when i comes after the hold's rule, 32 zero bytes
+     * otherwise; a node is the BLAKE2b of its two children, left first.
+     */
+    internal class Ahead {
+        /** levels[0] the leaves, levels[DEPTH] the root */
+        private val levels: List<Array<ByteArray>>
+
+        init {
+            var empty = ByteArray(32)
+            levels = (0..DEPTH).map { level ->
+                val same = empty
+                empty = KachatNames.blake2b256(empty + empty)
+                Array(WIDTH shr level) { same }
+            }
+        }
+
+        val root: ByteArray get() = levels[DEPTH][0]
+
+        fun set(place: Int, script: ByteArray) {
+            if (place !in 0 until WIDTH) return
+            levels[0][place] = leaf(script)
+            var at = place
+            for (level in 1..DEPTH) {
+                at /= 2
+                levels[level][at] = KachatNames.blake2b256(levels[level - 1][at * 2] + levels[level - 1][at * 2 + 1])
+            }
+        }
+
+        /** The ten siblings from leaf [place] up. */
+        fun path(place: Int): ByteArray {
+            var at = place
+            return joined(*Array(DEPTH) { level -> levels[level][at xor 1].also { at /= 2 } })
+        }
+
+        companion object {
+            const val DEPTH = 10
+            const val WIDTH = 1 shl DEPTH
+
+            fun leaf(script: ByteArray): ByteArray = KachatNames.blake2b256(versioned(script))
+
+            /** The root [path] climbs to from [script] at [place], as the contract works it out. */
+            fun climb(script: ByteArray, place: Int, path: ByteArray): ByteArray? {
+                if (place !in 0 until WIDTH || path.size != DEPTH * 32) return null
+                var node = leaf(script)
+                var at = place
+                for (level in 0 until DEPTH) {
+                    val sibling = path.copyOfRange(level * 32, (level + 1) * 32)
+                    node = KachatNames.blake2b256(if (at % 2 == 0) node + sibling else sibling + node)
+                    at /= 2
+                }
+                return node
+            }
+
+            /** The tree a rule's holds were made with, from its vault's whole chain. */
+            fun of(chain: List<WaitingPeriod>, after: Int): Ahead =
+                Ahead().apply { for (rule in chain) if (rule.index > after) set(rule.index, rule.lockingScript) }
+        }
+    }
 
     internal object Piece {
         private fun hex(text: String) = KachatNames.unhex(text)
@@ -297,9 +370,16 @@ class WaitingPeriod(
         val holdCancel = hex("8769765279ac69b3519c69b4519c6900") + free + hex("6900c3")
         val holdEscape = hex("876900c200be0400e1f50594a269757551677604") + ESCAPE_TAG + hex("876375788201209d75768201419d757620")
         val holdEscapeMiddle = hex("ac69b3519c69b4519c6900") + free + hex("697800c37eaa20")
-        val holdBackMiddle = hex("ac69b2009c69b3519c69b4519c6900c3")
-        val holdBack = hex("876900c200be0400e1f50594a269757551677604") + BACK_TAG + hex("876375768201419d757620")
-        val holdEnd = hex("876900c200be048096980094a2697551676a6868686868")
+        val holdBack = hex("876900c200be0400e1f50594a269757551677604") + BACK_TAG + hex("876375527982599f697578825197009d75768201419d757620")
+
+        /** The output's script, hashed, climbs the ten siblings `path` holds to `ahead` (the loop, unrolled ten times). */
+        val holdBackMiddle = hex("ac69b2009c69b3519c69b4519c6900c200be048096980094a269527900a253790200049f9a6978827c7551960240019c6900c3aa5379") +
+            // the loop's counter as silverc pushes it: 0 for the first, then OP_1 to OP_9
+            joined(*Array(10) { level ->
+                byteArrayOf(if (level == 0) 0 else (0x50 + level).toByte()) +
+                    hex("54797801209552790120950120937f0053795297009c63547952797e77677855797e776876aa557a7554795296557a757b757b757b75")
+            }) + hex("7820")
+        val holdEnd = hex("8769757575757551676a6868686868")
 
         // the rule
         val ruleStart = hex("7604") + SPEND_TAG + hex("876375768201419d757620")
@@ -367,7 +447,7 @@ class WaitingPeriod(
         internal val ESCAPE_TAG = byteArrayOf(0x5c, 0x36, 0x47, 0x51)
 
         /** Put Back in Vault: by the account's words. */
-        internal val BACK_TAG = byteArrayOf(0xf9.toByte(), 0x67, 0xd5.toByte(), 0x89.toByte())
+        internal val BACK_TAG = byteArrayOf(0x8a.toByte(), 0x3a, 0xe8.toByte(), 0x21)
         internal val SAFE_SPEND_TAG = byteArrayOf(0xbf.toByte(), 0x4a, 0x16, 0x60)
 
         /** A start's payload: this, then the script (its version first) of who it's for, last. The hold's contract reads it there. */
@@ -419,7 +499,7 @@ class WaitingPeriod(
             val owner = publicKey(spendKey(root, vault, index)) ?: return null
             val recovery = placePublicKey(recoveryKey, PhraseKey.RECOVERY, place) ?: return null
             val safe = safeScript(safeKey, place, trusted, root) ?: return null
-            return WaitingPeriod(vault, index, owner, KachatNames.blake2b256(recovery), safe, next ?: safe, trusted, trustedSecret(root, place))
+            return WaitingPeriod(vault, index, owner, KachatNames.blake2b256(recovery), safe, next ?: safe, Ahead().root, trusted, trustedSecret(root, place))
         }
 
         /** The parts of one rule that don't depend on the next one: worked out side by side, they're the work. */
@@ -450,12 +530,15 @@ class WaitingPeriod(
             if (made.any { it == null }) return@withContext emptyList()
             val rules = ArrayList<WaitingPeriod>(length)
             var next: ByteArray? = null
+            // what each rule's holds may put back into: the rules after it, so a rule's leaf goes in once it's made
+            val ahead = Ahead()
             for (index in length - 1 downTo 0) {
                 ensureActive()
                 val part = made[index] ?: return@withContext emptyList()
-                val rule = WaitingPeriod(vault, index, part.owner, part.recoveryHash, part.safe, next ?: part.safe, trusted, part.secret)
+                val rule = WaitingPeriod(vault, index, part.owner, part.recoveryHash, part.safe, next ?: part.safe, ahead.root, trusted, part.secret)
                 rules += rule
                 next = rule.lockingScript
+                ahead.set(index, rule.lockingScript)
             }
             rules.asReversed().toList()
         }
@@ -484,6 +567,13 @@ class WaitingPeriod(
             }
             if (bytes.isNotEmpty() && bytes.last() < 0) bytes += 0.toByte()
             return byteArrayOf(bytes.size.toByte()) + bytes.toByteArray()
+        }
+
+        /** A small script number as a signature script must push it: the fewest bytes (OP_0, OP_1 to OP_16, else its bytes). */
+        private fun pushedSmall(number: Int): ByteArray = when (number) {
+            0 -> byteArrayOf(0)
+            in 1..16 -> byteArrayOf((0x50 + number).toByte())
+            else -> pushed(number.toLong())
         }
 
         internal fun pushed(data: ByteArray): ByteArray = when {

@@ -1929,8 +1929,13 @@ class SwapService @Inject constructor(
         /** The Kaspa K itself can send for [swap]: sold from one of K's addresses ([soldFrom]) and
          *  not paid yet, and its amount reads; null otherwise, as when it's paid from another wallet
          *  (iOS bbb15042 `canSendFromK`). Pure, for tests. */
-        fun depositSendSompi(swap: SwapTransaction, soldFrom: TrestlyTarget?): Long? {
-            if (swap.fromTicker != "kas" || soldFrom == null || !offersDepositSend(swap.status, swap.kasSendTxId)) return null
+        fun depositSendSompi(
+            swap: SwapTransaction,
+            soldFrom: TrestlyTarget?,
+            /** No ChangeNOW where K offers none: an old unpaid sale isn't payable from K (iOS 75f61141, audit 2026-12-20 M3). */
+            isOffered: Boolean = ExchangeAvailability.allows(ExchangeAvailability.Feature.CHANGE_NOW),
+        ): Long? {
+            if (!isOffered || swap.fromTicker != "kas" || soldFrom == null || !offersDepositSend(swap.status, swap.kasSendTxId)) return null
             return KaspaUnit.sompiFromUserText(swap.fromAmount)?.takeIf { it > 0 }
         }
 

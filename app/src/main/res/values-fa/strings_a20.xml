@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K مشغول کار دیگری روی گاوصندوق است. کمی بعد دوباره امتحان کنید.</string>
+    <string name="a20_send_this_now_note">%1$s به %2$s می‌رود و پس از آن لغو نمی‌شود.</string>
+    <string name="a20_amount_fixed">این پرداخت یادداشت دارد، پس مبلغش تغییر نمی‌کند و چیزی باقی نمانده که کارمزد از آن بالا برود.</string>
+</resources>

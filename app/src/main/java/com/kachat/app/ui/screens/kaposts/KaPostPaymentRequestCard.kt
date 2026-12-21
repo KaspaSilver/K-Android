@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
+import com.kachat.app.ui.components.messageHold
 import androidx.compose.material.icons.filled.ArrowCircleUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
@@ -66,7 +68,6 @@ fun KaPostPaymentRequestCard(request: PaymentRequest, modifier: Modifier = Modif
     val colors = LocalAppColors.current
     val clipboard = LocalClipboardManager.current
     val haptic = com.kachat.app.util.rememberHaptics()
-    var showMenu by remember { mutableStateOf(false) }
 
     // Whether it is yours, worked out off the main thread (the wallet's addresses may need
     // deriving once).
@@ -100,7 +101,25 @@ fun KaPostPaymentRequestCard(request: PaymentRequest, modifier: Modifier = Modif
     val hint = if (isOwn) stringResource(R.string.kpui_pr_shows_your_request) else stringResource(R.string.kpui_pr_opens_send_kaspa)
 
     val shape = RoundedCornerShape(16.dp)
-    Box(modifier) {
+    fun open() {
+        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+        // from the card itself: Send Kaspa filled in, or your own request (iOS 148a5331)
+        PaymentRequestRouter.open(request, fromChat = true)
+    }
+    // a hold lifts it with the app's panel, as Kaspa Hub's card, never the system's menu (iOS 75f61141, audit 2026-12-20)
+    val copyLabel = stringResource(R.string.copy_link)
+    val copySubtitle = stringResource(R.string.copy_link_subtitle)
+    val openTitle = stringResource(if (isOwn) R.string.pr_card_view else R.string.kp55_open)
+    val hold = com.kachat.app.ui.components.rememberMessageHold(cornerRadius = 16.dp) {
+        listOf(
+            com.kachat.app.ui.components.FloatingActionItem(copyLabel, Icons.Default.Link, copySubtitle) {
+                clipboard.setText(AnnotatedString(request.shareUrlString))
+                haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+            },
+            com.kachat.app.ui.components.FloatingActionItem(openTitle, if (isOwn) Icons.Outlined.Visibility else Icons.Filled.ArrowCircleUp, hint) { open() },
+        )
+    }
+    Box(modifier.messageHold(hold)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -109,12 +128,8 @@ fun KaPostPaymentRequestCard(request: PaymentRequest, modifier: Modifier = Modif
                 .border(1.dp, KaspaTeal.copy(alpha = 0.35f), shape)
                 .combinedClickable(
                     role = Role.Button,
-                    onLongClick = { showMenu = true },
-                    onClick = {
-                        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                        // from the card itself: Send Kaspa filled in, or your own request (iOS 148a5331)
-                        PaymentRequestRouter.open(request, fromChat = true)
-                    },
+                    onLongClick = { hold.lift() },
+                    onClick = { open() },
                 )
                 .semantics(mergeDescendants = true) { contentDescription = hint }
                 .padding(14.dp),
@@ -217,17 +232,6 @@ fun KaPostPaymentRequestCard(request: PaymentRequest, modifier: Modifier = Modif
                     )
                 }
             }
-        }
-        androidx.compose.material3.DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(stringResource(R.string.copy_link)) },
-                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                onClick = {
-                    showMenu = false
-                    clipboard.setText(AnnotatedString(request.shareUrlString))
-                    haptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                },
-            )
         }
     }
 }

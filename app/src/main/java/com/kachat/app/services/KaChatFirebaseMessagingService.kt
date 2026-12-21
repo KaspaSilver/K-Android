@@ -392,6 +392,7 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         } ?: return false
         val (enabled, soundEnabled, vibrationEnabled) = settings
         if (!enabled) return true
+        if (!mayRingUncheckedGiftRequest(data["payload"])) return true
         val channel = NotificationHelper.channelFor(soundEnabled, vibrationEnabled)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             val manager = getSystemService(android.app.NotificationManager::class.java) ?: return false
@@ -439,6 +440,20 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
         }
     }
 
+    /**
+     * A version 2 pot's note is a box only this account's key opens, and anyone can make such a push for nothing (the pot pays
+     * the fee). With the key out of reach it can't be checked, so it rings only when its length is one a real box can have, and
+     * at most once every 30 minutes; K lists what's real when opened (iOS 75f61141, audit 2026-12-20 M6). Any other note rings.
+     */
+    private fun mayRingUncheckedGiftRequest(payloadHex: String?): Boolean {
+        if (!GiftRequestPushRules.isBox(payloadHex)) return true
+        val prefs = getSharedPreferences("kachat_gift_request_push", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (!GiftRequestPushRules.mayRing(payloadHex, prefs.getLong(GiftRequestPushRules.RANG_AT, 0L), now)) return false
+        prefs.edit().putLong(GiftRequestPushRules.RANG_AT, now).apply()
+        return true
+    }
+
     private suspend fun handleGiftRequestPush(data: Map<String, String>) {
         val txId = data["tx_id"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         if (com.kachat.app.util.PushNetworkFilter.isOtherNetwork(data, com.kachat.app.util.KaspaNetwork.launch)) return
@@ -466,6 +481,10 @@ class KaChatFirebaseMessagingService : FirebaseMessagingService() {
             }
             if (note.m.isNotEmpty()) body = "“${note.m}”"
             asker = note.a
+        }
+        if (privateKey == null && !mayRingUncheckedGiftRequest(payloadHex)) {
+            txId?.let { notificationHelper.claimWithoutNotifying(it) }
+            return
         }
         // dedupes on its transaction only (audit 2026-12-07 L8)
         notificationHelper.showGiftRequest(pushText(R.string.ntfb4_gift_request), body, giftRequestKey(txId, pot, System.nanoTime()), asker, txId)

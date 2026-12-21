@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vt56_testnet_only">Testnet فقط</string>
+    <string name="vt56_try_on_testnet">جرّب الخزن الزمنية وخزائن الميراث على Testnet، باستخدام Kaspa ليست لها قيمة.</string>
+</resources>

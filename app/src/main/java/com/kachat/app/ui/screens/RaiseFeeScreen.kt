@@ -209,7 +209,7 @@ fun RaiseFeeScreen(id: String, onDone: () -> Unit, onReplaced: ((String) -> Unit
         when (val p = SlowSendRules.problem(shown, at, hasQuote = quote != null)) {
             null -> null
             SlowSendRules.Problem.DependedOn -> sends.failureText(SlowSends.Failure.DEPENDED_ON)
-            SlowSendRules.Problem.NotEnough -> sends.failureText(SlowSends.Failure.NOT_ENOUGH)
+            SlowSendRules.Problem.NotEnough -> sends.failureText(if (shown.amountIsFixed) SlowSends.Failure.AMOUNT_FIXED else SlowSends.Failure.NOT_ENOUGH)
             is SlowSendRules.Problem.TooLow -> stringResource(R.string.slow_send_pays_now, "${KaspaUnit.plain(p.paysNow)} ${KaspaUnit.symbol}")
         }
     }

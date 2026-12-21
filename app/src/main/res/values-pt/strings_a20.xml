@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">O K está ocupado com outra ação do cofre. Tente novamente daqui a pouco.</string>
+    <string name="a20_send_this_now_note">%1$s vai para %2$s e não poderá ser cancelado depois.</string>
+    <string name="a20_amount_fixed">Este pagamento leva uma nota, então o valor não pode mudar, e não sobra nada para aumentar a taxa.</string>
+</resources>

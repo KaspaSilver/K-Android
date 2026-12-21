@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K đang bận với một thao tác két khác. Hãy thử lại sau giây lát.</string>
+    <string name="a20_send_this_now_note">%1$s sẽ đến %2$s và không thể hủy sau đó.</string>
+    <string name="a20_amount_fixed">Khoản thanh toán này có kèm ghi chú nên số tiền không thể thay đổi, và không còn gì để tăng phí.</string>
+</resources>

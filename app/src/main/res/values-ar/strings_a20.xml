@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K مشغول بإجراء آخر على الخزنة. حاول مرة أخرى بعد قليل.</string>
+    <string name="a20_send_this_now_note">سيذهب %1$s إلى %2$s ولا يمكن إلغاؤه بعد ذلك.</string>
+    <string name="a20_amount_fixed">تحمل هذه الدفعة ملاحظة، لذا لا يمكن تغيير مبلغها، ولم يتبقَّ شيء لرفع الرسوم منه.</string>
+</resources>

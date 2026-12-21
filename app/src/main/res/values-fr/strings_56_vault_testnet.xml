@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vt56_testnet_only">Testnet uniquement</string>
+    <string name="vt56_try_on_testnet">Essayez Coffres temporisés et Coffres d\'héritage sur Testnet, avec des Kaspa sans valeur.</string>
+</resources>

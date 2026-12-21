@@ -12,9 +12,15 @@ internal object ChatPollSchedule {
     const val SWEEP_WINDOW = 12
     const val SWEEP_PINNED = 4
 
-    /** The open 1:1 chat's tick: 2 s on Wi-Fi, 5 s metered (unchanged from before). */
+    /**
+     * The open 1:1 chat's tick (iOS 75f61141, owner 2026-12-21): every 2 s while messages don't come by themselves, or for a
+     * minute after anything in the chat moved (opening it, a send, a message in), else 8 s, 24 s on a metered path. iPhone's live
+     * path is its node subscription; here it's push, which brings each message as it lands.
+     */
     const val OPEN_CHAT_TICK_MS = 2_000L
-    const val OPEN_CHAT_TICK_METERED_MS = 5_000L
+    const val OPEN_CHAT_QUIET_TICK_MS = 8_000L
+    const val OPEN_CHAT_QUIET_TICK_METERED_MS = 24_000L
+    const val OPEN_CHAT_BUSY_MS = 60_000L
 
     /** Longest a failing sweep backs off to (iPhone: 120 s on indexer errors). */
     const val SWEEP_BACKOFF_CAP_MS = 120_000L
@@ -85,8 +91,12 @@ internal object ChatPollSchedule {
     }
 
     /** The open chat's tick, doubled per failed tick in a row up to [TICK_BACKOFF_CAP_MS]. */
-    fun openChatTickMs(metered: Boolean, consecutiveFailures: Int): Long {
-        var tick = if (metered) OPEN_CHAT_TICK_METERED_MS else OPEN_CHAT_TICK_MS
+    fun openChatTickMs(metered: Boolean, consecutiveFailures: Int, liveDelivery: Boolean = false, sinceActivityMs: Long = 0L): Long {
+        var tick = when {
+            !liveDelivery || sinceActivityMs < OPEN_CHAT_BUSY_MS -> OPEN_CHAT_TICK_MS
+            metered -> OPEN_CHAT_QUIET_TICK_METERED_MS
+            else -> OPEN_CHAT_QUIET_TICK_MS
+        }
         repeat(minOf(consecutiveFailures, 6)) { tick = minOf(tick * 2, TICK_BACKOFF_CAP_MS) }
         return tick
     }

@@ -2,7 +2,6 @@ package com.kachat.app.services
 
 import android.content.Context
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,11 +46,23 @@ class GlobalNotificationCenterStore @Inject constructor(
     ) {
         /** When the row arrived on this phone, for the unread count (iOS 46bde0ad N8). */
         val arrivedAtMs: Long get() = recordedAtMs ?: timestampMs
+
+        companion object {
+            /** A saved feed row by row: one an older or newer build wrote that this one can't read is kept as it was, and no longer
+             *  empties the bell (iOS 75f61141 `SavedList`, audit 2026-12-20). */
+            @Suppress("SENSELESS_COMPARISON") // Gson leaves a missing field null whatever Kotlin says
+            fun readAll(json: String?, gson: Gson): com.kachat.app.util.SavedJsonList.Read<Entry> =
+                com.kachat.app.util.SavedJsonList.read(json) { row ->
+                    gson.fromJson(row, Entry::class.java)?.takeIf { it.id != null && it.source != null && it.title != null && it.body != null }
+                }
+        }
     }
+
+    /** Saved rows this build can't read, written back as they were ([Entry.readAll]). */
+    private var unreadableEntries: List<com.google.gson.JsonElement> = emptyList()
 
     private val prefs = context.getSharedPreferences("global_notification_center", Context.MODE_PRIVATE)
     private val gson = Gson()
-    private val listType = object : TypeToken<List<Entry>>() {}.type
 
     private val _entries = MutableStateFlow<List<Entry>>(emptyList())
     val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
@@ -120,6 +131,7 @@ class GlobalNotificationCenterStore @Inject constructor(
         if (wallet == null) {
             // signed out: the bell is empty, never the last account's
             _entries.value = emptyList()
+            unreadableEntries = emptyList()
             _lastSeenAt.value = 0L
             removedIdList = emptyList()
             removedIds = emptySet()
@@ -129,9 +141,11 @@ class GlobalNotificationCenterStore @Inject constructor(
         mentionsClearedThrough = prefs.getLong(mentionsClearedKey(wallet), 0L)
         removedIdList = KaPostsUnseenStore.decodeIds(prefs.getString(removedKey(wallet), null))
         removedIds = removedIdList.toSet()
-        val loaded = try {
-            gson.fromJson(prefs.getString(entriesKey(wallet), null) ?: "[]", listType) ?: emptyList()
-        } catch (_: Exception) { emptyList<Entry>() }
+        val raw = prefs.getString(entriesKey(wallet), null)
+        val saved = Entry.readAll(raw, gson)
+        if (saved.notAList) prefs.edit().putString(com.kachat.app.util.SavedJsonList.asideKey(entriesKey(wallet)), raw).apply()
+        unreadableEntries = saved.unreadable.take(maxEntries)
+        val loaded = saved.items
         // Wallet rows, mentions and .kachat name events only ([IN_BELL]). KaPosts and Public
         // Chats' other rows are gone, as are the "group" rows an older build saved; anything else
         // is dropped here.
@@ -146,7 +160,10 @@ class GlobalNotificationCenterStore @Inject constructor(
         pendingSave?.cancel()
         pendingSave = null
         val wallet = loadedWallet ?: return
-        prefs.edit().putString(entriesKey(wallet), gson.toJson(_entries.value.take(maxEntries))).apply()
+        prefs.edit().putString(
+            entriesKey(wallet),
+            com.kachat.app.util.SavedJsonList.keeping(gson.toJson(_entries.value.take(maxEntries)), unreadableEntries),
+        ).apply()
     }
 
     @Synchronized
@@ -254,7 +271,7 @@ class GlobalNotificationCenterStore @Inject constructor(
     /** Delete Account: one wallet's feed, from this device (iOS d063b897). */
     @Synchronized
     fun removeAllData(walletAddress: String) {
-        prefs.edit().remove(entriesKey(walletAddress)).remove(seenKey(walletAddress)).remove(removedKey(walletAddress))
+        prefs.edit().remove(entriesKey(walletAddress)).remove(com.kachat.app.util.SavedJsonList.asideKey(entriesKey(walletAddress))).remove(seenKey(walletAddress)).remove(removedKey(walletAddress))
             .remove(mentionsClearedKey(walletAddress)).apply()
         if (loadedWallet == walletAddress) {
             // a save still waiting would write the feed back
@@ -262,6 +279,7 @@ class GlobalNotificationCenterStore @Inject constructor(
             pendingSave = null
             loadedWallet = null
             _entries.value = emptyList()
+            unreadableEntries = emptyList()
             _lastSeenAt.value = 0L
             removedIdList = emptyList()
             removedIds = emptySet()

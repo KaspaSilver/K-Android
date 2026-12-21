@@ -733,6 +733,9 @@ class InviteManager @Inject constructor(
             is KaspaGiftState.Returned -> over + (address to "returned:${state.amount ?: 0L}")
             else -> return
         }
+        // other people's invites (cards in chats) are kept too, but no more than a few hundred of them (iOS 75f61141, audit
+        // 2026-12-20: never trimmed); one's own always stay
+        over = CovenantOwners.trimOthers(over, _made.value.map { it.address }.toSet() + address)
         save()
     }
 

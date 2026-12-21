@@ -322,7 +322,23 @@ class KaspaGiftManager @Inject constructor(
     }
 
     private suspend fun discover(owner: String, giver: String) {
-        if (prefs.getBoolean(CovenantStore.giftsLooked(giver), false)) return
+        // Once a month per giver on this phone, on Wi-Fi (iOS 75f61141, audit 2026-12-20 M8: once ever missed a gift given on
+        // another device after it): a look costs nearly a full discovery (the range reaches the longest gift's end), so not more
+        // often; a gift found late is still taken back. Holds when the last look finished; `true` from older builds is a look at
+        // an unknown time, counted from now.
+        val lookedKey = CovenantStore.giftsLooked(giver)
+        val lookedAt = when (val saved = prefs.all[lookedKey]) {
+            is Long -> saved
+            true -> {
+                prefs.edit().remove(lookedKey).putLong(lookedKey, System.currentTimeMillis()).apply()
+                return
+            }
+            else -> 0L
+        }
+        if (lookedAt > 0L && (System.currentTimeMillis() - lookedAt < REDISCOVER_EVERY_MS ||
+                runCatching { com.kachat.app.services.ForegroundBeat.isExpensivePath() }.getOrDefault(false))) return
+        // a look again starts a day before the last one finished: a gift given since ends after it
+        val firstMoment = if (lookedAt > 0L) maxOf(KaspaGiftSlots.FIRST, KaspaGiftSlots.quarterFrom(lookedAt - 86_400_000L)) else KaspaGiftSlots.FIRST
         val root = CovenantKeys.root(walletManager, owner) ?: return
         val sender = ownKey(giver) ?: return
         val key = "$owner|$giver".lowercase()
@@ -334,7 +350,7 @@ class KaspaGiftManager @Inject constructor(
             Discovery(key, now, now + KaspaGift.LONGEST_MS + 2 * 86_400_000L, now, 0).also { synchronized(lock) { discovery = it } }
         }
         // the very same moments as when it started, read from the first chunk not read yet (iOS 1c54aa68, audit 2026-12-10 M10)
-        val chunks = KaspaGiftSlots.endings(KaspaGiftSlots.FIRST, d.end, d.now).chunked(1_000)
+        val chunks = KaspaGiftSlots.endings(firstMoment, d.end, d.now).chunked(1_000)
         for ((index, endings) in chunks.withIndex()) {
             if (index < d.next) continue
             val all = HashMap<String, Long>()
@@ -368,7 +384,7 @@ class KaspaGiftManager @Inject constructor(
             }
             synchronized(lock) { if (discovery?.key == key) discovery?.next = index + 1 }
         }
-        ifStill(owner) { if (!isDeleted) prefs.edit().putBoolean(CovenantStore.giftsLooked(giver), true).apply() }
+        ifStill(owner) { if (!isDeleted) prefs.edit().remove(lookedKey).putLong(lookedKey, System.currentTimeMillis()).apply() }
         synchronized(lock) { if (discovery?.key == key) discovery = null }
     }
 
@@ -513,7 +529,9 @@ class KaspaGiftManager @Inject constructor(
         val isOwnGift = ifStill(owner) {
             // two people can open one at the same moment: whose it is, the chain says (iOS audit 2026-12-04 M7)
             noteOpened(address, outcome.isOurs && !wentHome)
-            over = over + (address to (state.saved ?: ""))
+            // other people's gifts (cards in chats) are kept too, so a read one isn't asked again, but no more than a few hundred of
+            // them (iOS 75f61141, audit 2026-12-20: never trimmed); one's own always stay
+            over = CovenantOwners.trimOthers(over + (address to (state.saved ?: "")), _given.value.map { it.address }.toSet() + address)
             _states.value = _states.value + (address to state)
             save()
             _given.value.any { it.address == address }
@@ -825,6 +843,7 @@ class KaspaGiftManager @Inject constructor(
     }
 
     companion object {
+        private const val REDISCOVER_EVERY_MS = 30L * 86_400_000L
         private const val TAG = "KaspaGifts"
 
         /** The network's own clock runs a little behind. */

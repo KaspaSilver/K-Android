@@ -57,6 +57,12 @@ class SlowSendRulesTest {
         assertNull(single.copy(keepsAmount = true).outputsAt(least * 3))
         // and a two-output one with keepsAmount still raises out of the change
         assertNotNull(pending(keepsAmount = true).outputsAt(least * 3))
+        // a payment's note seals its amount: neither can that change (iOS 75f61141, audit 2026-12-20)
+        val sealed = single.copy(payload = "ab")
+        assertNull(sealed.outputsAt(least * 3))
+        assertTrue(sealed.amountIsFixed)
+        assertFalse(single.amountIsFixed)
+        assertFalse(pending().copy(payload = "ab").amountIsFixed)
     }
 
     @Test

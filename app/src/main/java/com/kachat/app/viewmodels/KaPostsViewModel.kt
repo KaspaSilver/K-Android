@@ -112,11 +112,12 @@ class KaPostsViewModel @Inject constructor(
         extraFeeSompi: Long = 0L,
         manualUtxos: List<com.kachat.app.services.UtxoEntry>? = null,
         expectedFeeSompi: Long? = null,
+        isInstant: Boolean = false,
         onResult: (com.kachat.app.services.KaPostTipSender.Outcome) -> Unit,
     ) {
         viewModelScope.launch {
             val outcome = try {
-                tipSender.send(address, amountSompi, sourceSpendingIndex, tip, memo, extraFeeSompi, manualUtxos, expectedFeeSompi)
+                tipSender.send(address, amountSompi, sourceSpendingIndex, tip, memo, extraFeeSompi, manualUtxos, expectedFeeSompi, isInstant)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1309,6 +1310,8 @@ class KaPostsViewModel @Inject constructor(
     fun considerTranslation(post: KaPostDraft) {
         val language = translationService.targetLanguage()
         if (language != consideredLanguage) {
+            // what was translated into the old language goes too (iOS 75f61141, audit 2026-12-20: a post read before stayed in it)
+            if (consideredLanguage != null) resetTranslations()
             consideredLanguage = language
             considered.clear()
             _translatable.value = emptyMap()

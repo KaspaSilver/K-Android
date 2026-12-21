@@ -73,7 +73,11 @@ val keystoreProperties = Properties().apply {
 // the gitignored local.properties (`changenow.api.key=...`) or, on a build machine, the
 // CHANGENOW_API_KEY environment variable. Missing is fine: ChangeNOW coins then say "ChangeNOW swaps
 // aren't available in this build." (Swap is ChangeNOW only since iOS cf8b57dd: kUSDT and Trestly left.)
-val changeNowApiKey: String = Properties().apply {
+//
+// Only built in while K offers ChangeNOW (`ExchangeAvailability.NATIVE_EXCHANGES`; iOS 75f61141, audit 2026-12-20: every build
+// carried a key anyone could read while ChangeNOW was off). Set this with that switch.
+val shipsChangeNowKey = false
+val changeNowApiKey: String = if (!shipsChangeNowKey) "" else Properties().apply {
     val localPropertiesFile = rootProject.file("local.properties")
     if (localPropertiesFile.exists()) {
         localPropertiesFile.inputStream().use { load(it) }
@@ -110,8 +114,8 @@ android {
         // permanent and per app, and unlike iOS it does NOT reset when versionName changes
         // (4.1's builds ran 35..47). A device will not treat a rebuild as an update unless it
         // moves, so it goes up with every handed-out build too, alongside the build number.
-        val kachatBuildNumber = 4
-        versionCode = 177
+        val kachatBuildNumber = 5
+        versionCode = 178
         versionName = "5.6"
         buildConfigField("int", "KACHAT_BUILD_NUMBER", kachatBuildNumber.toString())
         buildConfigField("String", "CHANGENOW_API_KEY", "\"${changeNowApiKey.replace("\\", "").replace("\"", "")}\"")
@@ -261,13 +265,13 @@ androidComponents {
     }
 }
 
-// A release (the Play bundle and the GitHub APK) is never built without a ChangeNOW key: without
+// While K offers ChangeNOW, a release (the Play bundle and the GitHub APK) is never built without its key: without
 // one every ChangeNOW coin in Swap says "ChangeNOW swaps aren't available in this build". Checked
 // before anything compiles, so a missing key stops the build at once rather than after ten
 // minutes. Debug builds and unit tests may go without one.
 tasks.matching { it.name == "prePlayReleaseBuild" || it.name == "preGithubReleaseBuild" }.configureEach {
     // a plain local: the configuration cache can't reach the script's own properties from doFirst
-    val playHasChangeNowKey = changeNowApiKey.isNotEmpty()
+    val playHasChangeNowKey = !shipsChangeNowKey || changeNowApiKey.isNotEmpty()
     doFirst {
         if (!playHasChangeNowKey) {
             throw GradleException("ChangeNOW: no API key. Add changenow.api.key=<your key> to local.properties (gitignored) or set CHANGENOW_API_KEY, then build the release again.")

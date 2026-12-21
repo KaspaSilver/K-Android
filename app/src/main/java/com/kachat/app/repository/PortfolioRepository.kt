@@ -1441,8 +1441,8 @@ class PortfolioRepository @Inject constructor(
          * an output to one of [ownAddresses] (lowercased) is neither the payment nor a sale. A send
          * whose only other outputs went to them is a move, and null. Without this, a send that paid
          * its change to a fresh address (a quantum source, or one it emptied) recorded that change,
-         * usually the smallest output, as the sale: 990 KAS sent, a sell of 9.99. [inputAddresses]
-         * and [outputs]' addresses lowercased, [address] too. (sent, amount), or null; null too on
+         * usually the smallest output, as the sale: 990 KAS sent, a sell of 9.99. Of the rest, the
+         * first output is the payment. [inputAddresses] and [outputs]' addresses lowercased, [address] too. (sent, amount), or null; null too on
          * a sum past Long's range.
          */
         internal fun importDirection(
@@ -1463,7 +1463,10 @@ class PortfolioRepository @Inject constructor(
                     to in ownAddresses -> continue
                     else -> {
                         totalToOthers = runCatching { Math.addExact(totalToOthers, amount) }.getOrNull() ?: return null
-                        recipientAmount = minOf(recipientAmount ?: amount, amount)
+                        // the first one: wallets put the payment first and change last, so with change going to an address this
+                        // account doesn't know, the smaller output was often the change, taken for the sale (iOS 75f61141, audit
+                        // 2026-12-20)
+                        if (recipientAmount == null) recipientAmount = amount
                     }
                 }
             }

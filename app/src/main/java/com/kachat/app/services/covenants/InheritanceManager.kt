@@ -1613,7 +1613,17 @@ class InheritanceManager @Inject constructor(
             free.removeAll { it in full }
             if (InheritanceClock.DAYS.now() > InheritanceID.LAST_DAY) throw failure(InheritanceException.Failure.CLOCK)
             // any of them, not the first: after a reinstall nothing says which were used
-            val place = free.filter { it !in saved.used }.randomOrNull() ?: free.randomOrNull() ?: throw failure(InheritanceException.Failure.TOO_MANY)
+            var pick = free.filter { it !in saved.used }.randomOrNull() ?: free.randomOrNull()
+            // nor, after a reinstall, a deleted vault's place: its funding address has been on chain, and paying from it again ties the
+            // two together (iOS 75f61141, audit 2026-12-20). Asked of a node and the history; one that can't be checked keeps the pick
+            for (candidate in free.filter { it !in saved.used }.shuffled().take(8)) {
+                val address = InheritanceData.fund(root, candidate)?.address ?: continue
+                val used = network.history(address, 1)?.isNotEmpty()
+                if (owner != account) throw signedOut()
+                if (used == false) { pick = candidate; break }
+                if (used == null) break
+            }
+            val place = pick ?: throw failure(InheritanceException.Failure.TOO_MANY)
             InheritanceID(setup, place % InheritanceID.SLOTS, months, maxOf(InheritanceID.FIRST_DAY, InheritanceClock.DAYS.now()), Random.nextInt(InheritanceID.NONCES))
         }
         if (!id.isValid) throw signedOut()

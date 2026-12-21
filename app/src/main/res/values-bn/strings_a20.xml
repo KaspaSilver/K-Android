@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K ভল্টের আরেকটি কাজে ব্যস্ত। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="a20_send_this_now_note">%1$s যাবে %2$s-এ, তারপর আর বাতিল করা যাবে না।</string>
+    <string name="a20_amount_fixed">এই পেমেন্টে একটি নোট আছে, তাই এর পরিমাণ বদলানো যায় না, আর ফি বাড়ানোর মতো কিছু বাকি নেই।</string>
+</resources>

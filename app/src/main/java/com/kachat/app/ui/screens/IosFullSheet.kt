@@ -112,7 +112,9 @@ fun IosFullSheet(
                     }
                 }
                 SheetWindowBack { if (dispatcher.hasEnabledCallbacks()) dispatcher.onBackPressed() }
-                CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) {
+                // the sheet covers the dock and keeps clear of the navigation bar itself: a page bar inside
+                // (Add Kaspa on an Inheritance Vault's Receive) leaves no room for a dock that isn't there
+                CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner, LocalDockInset provides 0.dp) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         Box(Modifier.fillMaxWidth().height(maxHeight - 10.dp)) {
                             content(close)

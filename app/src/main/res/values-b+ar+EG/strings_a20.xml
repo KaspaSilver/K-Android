@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K مشغول بعملية تانية على الخزنة. جرّب تاني بعد شوية.</string>
+    <string name="a20_send_this_now_note">%1$s هيروح لـ %2$s ومش هينفع يتلغى بعد كده.</string>
+    <string name="a20_amount_fixed">الدفعة دي معاها ملاحظة، فمبلغها مينفعش يتغيّر، ومفيش حاجة فاضلة نرفع منها الرسوم.</string>
+</resources>

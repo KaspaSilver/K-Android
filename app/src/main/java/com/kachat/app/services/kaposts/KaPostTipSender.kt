@@ -28,6 +28,7 @@ class KaPostTipSender @Inject constructor(
     private val kaPostsService: KaPostsService,
     /** The post's own transaction, read to check who wrote it before money goes to them. */
     private val chainReader: KaPostChainReader,
+    private val walletEngine: dagger.Lazy<KaspaWalletEngine>,
 ) {
     sealed class Outcome {
         /** Sent; [txId] is null when it waits for coins to confirm (its bubble is in the chat). */
@@ -52,10 +53,18 @@ class KaPostTipSender @Inject constructor(
         extraFeeSompi: Long = 0L,
         manualUtxos: List<UtxoEntry>? = null,
         expectedFeeSompi: Long? = null,
+        /** Sent on one tap, with no Review. */
+        isInstant: Boolean = false,
     ): Outcome {
         if (amountSompi <= 0) return Outcome.Failed("Enter a valid amount.")
         KaspaAddress.otherNetworkMessageRes(address)?.let { return Outcome.Failed(context.getString(it)) }
         if (tip != null && !authorMatches(address, tip)) return Outcome.Failed(authorMismatchMessage())
+        // A quantum-protected Tips From spends every coin, up to what one send takes; the rest would stay behind the key this tip puts
+        // on chain, which only a Review says: an instant tip refuses instead (iOS 75f61141, audit 2026-12-20)
+        if (isInstant && sourceSpendingIndex != null && WalletManager.isQuantumIndex(sourceSpendingIndex)) {
+            val left = coinsLeftBehind(sourceSpendingIndex)
+            if (left > 0) return Outcome.Failed(context.getString(com.kachat.app.R.string.coldq_coins_left_behind, left))
+        }
         val own = runCatching { walletManager.getAddress() }.getOrNull()
         if (!address.equals(own, ignoreCase = true)) {
             // Paying someone is reaching out to them, as writing to them is (iOS 1eb4708).
@@ -86,6 +95,15 @@ class KaPostTipSender @Inject constructor(
                 if (outcome.unknownTxId != null) Outcome.Unknown(outcome.message ?: context.getString(com.kachat.app.R.string.l53_send_outcome_unknown))
                 else Outcome.Failed(outcome.message)
         }
+    }
+
+    private suspend fun coinsLeftBehind(sourceIndex: Int): Int = try {
+        val listed = walletEngine.get().fetchListedUtxosOrThrow(walletManager.deriveSpendingAddress(sourceIndex)).filter { it.utxoEntry.blockDaaScore > 0L }
+        listed.size - com.kachat.app.util.KaspaUtxoSelector.quantumSourceCoins(listed, null).size
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        0
     }
 
     /**

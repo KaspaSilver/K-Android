@@ -337,6 +337,18 @@ object LinkPreviewService {
      *  [KaPostLinkPreviewPolicy.allowsImage]), as a request tag so Coil passes it through too. */
     class RedirectGate(val allows: (String) -> Boolean)
 
+    /**
+     * The URL a player may be given for a shared video, after a tap (iOS 75f61141 `mediaURLSafeForPlayer`, audit 2026-12-20 M7):
+     * one ranged read through this client, whose redirects stay on public names, then the URL they ended at. The system's player
+     * follows redirects itself, so a shared link could reach the phone's own network. Null when any of that fails.
+     */
+    suspend fun mediaUrlSafeForPlayer(url: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder().url(url).header("Range", "bytes=0-0").build()
+            client.newCall(request).execute().use { response -> if (response.isSuccessful) response.request.url.toString() else null }
+        }.getOrNull()
+    }
+
     /** Redirects followed only where [isAllowedRedirect] says, by [RedirectRulesInterceptor]
      *  rather than OkHttp's own follow-up. */
     private fun OkHttpClient.Builder.withRedirectRules(): OkHttpClient.Builder =

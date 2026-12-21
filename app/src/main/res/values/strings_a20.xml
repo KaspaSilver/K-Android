@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K is busy with another vault action. Try again in a moment.</string>
+    <string name="a20_send_this_now_note">%1$s goes to %2$s and can\'t be cancelled after that.</string>
+    <string name="a20_amount_fixed">This payment carries a note, so its amount can\'t change, and nothing is left over to raise the fee from.</string>
+</resources>

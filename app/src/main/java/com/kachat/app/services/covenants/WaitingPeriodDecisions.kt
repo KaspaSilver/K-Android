@@ -40,6 +40,10 @@ data class WaitingPeriodHold(
     val spent: List<String>? = null,
     /** Started on this phone: the only ones K lets through by itself. Null for one saved before 2026-12-17. */
     val startedHere: Boolean? = null,
+    /** A Put Back, Cancel or Escape was tried on it (iOS 75f61141, audit 2026-12-20 M10): whatever the answer, K never lets it
+     *  through by itself after that, so a refused or unanswered stop can't end with it sent to the person it was stopped from.
+     *  Send It still sends it. */
+    val stopTriedAt: Long? = null,
     /** Since when a node no longer has it: it has left, and it's being found out where to (2026-12-17: it still offered Cancel). */
     val goneAt: Long? = null,
     /** Its warning was given, or isn't news (a vault found again): one that left before anyone saw it is told once. */
@@ -51,6 +55,7 @@ data class WaitingPeriodHold(
     val vault: VaultID? get() = vaultRaw?.let { VaultID(it) }
     val isKnown: Boolean get() = to.isNotEmpty()
     val wasStartedHere: Boolean get() = startedHere ?: (spent != null)
+    val letsThroughBySelf: Boolean get() = wasStartedHere && stopTriedAt == null
 
     /** What became of it, as far as is known. */
     val outcome: End? get() = end ?: pending
@@ -84,6 +89,7 @@ internal object WaitingPeriodStorage {
                 hold.pendingAt?.let { addProperty("pendingAt", it) }
                 hold.spent?.let { names -> add("spent", JsonArray().apply { names.forEach { add(it) } }) }
                 hold.startedHere?.let { addProperty("startedHere", it) }
+                hold.stopTriedAt?.let { addProperty("stopTriedAt", it) }
                 hold.goneAt?.let { addProperty("goneAt", it) }
                 hold.warned?.let { addProperty("warned", it) }
             })
@@ -111,6 +117,7 @@ internal object WaitingPeriodStorage {
             pending = end("pending"), pendingAt = number("pendingAt"),
             spent = o.get("spent")?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString },
             startedHere = o.get("startedHere")?.takeIf { !it.isJsonNull }?.asBoolean, goneAt = number("goneAt"),
+            stopTriedAt = number("stopTriedAt"),
             warned = o.get("warned")?.takeIf { !it.isJsonNull }?.asBoolean,
         )
     }

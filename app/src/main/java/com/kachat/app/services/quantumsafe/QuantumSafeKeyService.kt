@@ -158,6 +158,10 @@ class QuantumSafeKeyService @Inject constructor(
         scope.launch { runCatching { publishIfNeeded() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it } }
     }
 
+    /** A try that didn't publish (nothing to pay with, a read that failed) waits before the next: every sync re-read the directory
+     *  and the coins for an unfunded account (iOS 75f61141, audit 2026-12-20). In memory, per account. */
+    private val publishNotBefore = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /**
      * Puts this account's key record on chain, once, silently (iOS `publishQuantumSafeKeyIfNeeded`, owner 2026-12-18):
      * never when one is already there (a second phone, a restore), never on a read that failed. Paid from the chatting
@@ -166,9 +170,12 @@ class QuantumSafeKeyService @Inject constructor(
     suspend fun publishIfNeeded() {
         if (!QuantumSafe.sends || WalletOnly.isOn || walletManager.isLoggedOut) return
         if (!publishing.tryLock()) return
+        var tried: String? = null
         try {
             val account = runCatching { walletManager.getAddress() }.getOrNull() ?: return
             if (isPublished(account)) return
+            publishNotBefore[account]?.let { if (System.currentTimeMillis() < it) return }
+            tried = account
             val keys = QuantumSafeAccount.keys(walletManager) ?: return
             val privateKey = runCatching { walletManager.getPrivateKeyBytes() }.getOrNull() ?: return
             if (!com.kachat.app.util.AccountKey.belongsTo(privateKey, account)) return
@@ -213,6 +220,8 @@ class QuantumSafeKeyService @Inject constructor(
         } catch (e: Exception) {
             Log.i(TAG, "key record not published yet: ${e.message}")
         } finally {
+            // not done: rest a while before reading again
+            tried?.let { if (isPublished(it)) publishNotBefore.remove(it) else publishNotBefore[it] = System.currentTimeMillis() + PUBLISH_REST_MS }
             publishing.unlock()
         }
     }
@@ -292,7 +301,12 @@ class QuantumSafeKeyService @Inject constructor(
                 val onChain = restHasAccepted(item.txId)
                 if (onChain == null) { kept += item; continue }
                 if (onChain) continue
-                if (item.inputs.isEmpty() || runCatching { nodePoolLazy.get().isInMempool(item.txId) }.getOrDefault(true)) { kept += item; continue }
+                if (item.inputs.isEmpty()) {
+                    // nothing to prove a miss with: followed a week, then let go, its key kept (iOS 75f61141, audit 2026-12-20)
+                    if (now - item.atMs < SETUP_WITHOUT_INPUTS_MS) kept += item
+                    continue
+                }
+                if (runCatching { nodePoolLazy.get().isInMempool(item.txId) }.getOrDefault(true)) { kept += item; continue }
                 val unspent = runCatching { nodePoolLazy.get().getUtxosByAddressesFromNode(listOf(account)) }.getOrNull()
                     ?.map { "${it.outpoint.transactionId.lowercase()}:${it.outpoint.index}" }?.toSet()
                 if (unspent == null || item.inputs.none { it in unspent }) { kept += item; continue }
@@ -306,7 +320,9 @@ class QuantumSafeKeyService @Inject constructor(
                 kept += item
             }
             if (runCatching { walletManager.getAddress() }.getOrNull()?.equals(account, true) != true) return
-            synchronized(lock) { saveSent(account, kept) }
+            // read again: a setup sent while this looked stays followed (iOS 75f61141, audit 2026-12-20)
+            val looked = list.mapTo(HashSet()) { it.txId }
+            synchronized(lock) { saveSent(account, kept + loadSent(account).filter { it.txId !in looked }) }
         } finally {
             watchMutex.unlock()
         }
@@ -337,6 +353,8 @@ class QuantumSafeKeyService @Inject constructor(
         private const val TAG = "QuantumSafe"
         private const val PREFS = "kachat_quantum_safe"
         private const val PINS_KEY = "kachat_pq_key_pins_v1"
+        private const val SETUP_WITHOUT_INPUTS_MS = 7L * 86_400_000L
+        private const val PUBLISH_REST_MS = 10 * 60_000L
         private const val RECHECK_NONE_MS = 3_600_000L
         /** What the record's coins should hold: its fee (about 0.014 KAS at the least) with room for change worth keeping. */
         const val RECORD_BUDGET_SOMPI = 10_000_000L

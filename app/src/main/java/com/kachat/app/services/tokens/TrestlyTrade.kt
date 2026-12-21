@@ -345,19 +345,15 @@ class TrestlyTrade @Inject constructor(
             val prefs = appContext.getSharedPreferences(BELL_PREFS, android.content.Context.MODE_PRIVATE)
             val key = "entries_${saved.address}"
             val raw = prefs.getString(key, null)
-            val stored: List<GlobalNotificationCenterStore.Entry> = if (raw == null) emptyList() else {
-                // a feed this build can't read is left as it is, never overwritten
-                try {
-                    bellGson.fromJson<List<GlobalNotificationCenterStore.Entry>>(raw, bellListType) ?: return
-                } catch (e: Exception) {
-                    return
-                }
-            }
+            // entry by entry, keeping any this build can't read (iOS 75f61141 `SavedList`, audit 2026-12-20): one unreadable row no
+            // longer keeps the line out
+            val list = GlobalNotificationCenterStore.Entry.readAll(raw, bellGson)
+            if (list.notAList) return
             val entry = GlobalNotificationCenterStore.Entry(
                 id, TokenWallet.NOTIFICATION_SOURCE, title, body, now, WalletToken.KUSDT.id, recordedAtMs = now,
             )
-            val updated = withSavedBellEntry(stored, entry) ?: return
-            prefs.edit().putString(key, bellGson.toJson(updated)).apply()
+            val updated = withSavedBellEntry(list.items, entry) ?: return
+            prefs.edit().putString(key, com.kachat.app.util.SavedJsonList.keeping(bellGson.toJson(updated), list.unreadable)).apply()
         }
     }
 
@@ -569,7 +565,6 @@ class TrestlyTrade @Inject constructor(
         /** As the bell caps its feed. */
         internal const val BELL_MAX_ENTRIES = 100
         private val bellGson = com.google.gson.Gson()
-        private val bellListType = object : com.google.gson.reflect.TypeToken<List<GlobalNotificationCenterStore.Entry>>() {}.type
 
         /** A maybe-sent trade's bell text (iOS 46bde0ad `recordMaybeSent`): what was traded, when
          *  known, over what to check. Pure, for tests. */

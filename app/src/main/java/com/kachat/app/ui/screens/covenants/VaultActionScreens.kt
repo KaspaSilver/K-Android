@@ -1017,13 +1017,13 @@ internal fun VaultResetScreen(manager: WaitingPeriodManager, explorer: KaspaExpl
         when (at) {
             0 -> {
                 BackHandler(onBack = onClose)
-                // again every 10 s while it's up: Kaspa on its way out is seen to have gone
+                // again on the shared beat while it's up: Kaspa on its way out is seen to have gone (iOS 75f61141, audit 2026-12-20)
                 LaunchedEffect(running) {
                     while (running) {
                         val read = manager.resetPlaces()
                         if (read != null) places = read
                         failed = read == null
-                        delay(10_000L)
+                        com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(offsetMs = 4_000L)
                     }
                 }
                 Column(Modifier.fillMaxSize()) {
@@ -1059,7 +1059,10 @@ internal fun VaultResetScreen(manager: WaitingPeriodManager, explorer: KaspaExpl
                     SendContinueButton(title = stringResource(R.string.continue_label), isEnabled = isClear && understands) { step = 1 }
                 }
             }
-            1 -> VaultActionScreen(manager, explorer, make = { manager.planReset() }, onBack = { step = 0 }, onCancel = onClose) { _, _ -> step = 2 }
+            1 -> VaultActionScreen(manager, explorer, make = { manager.planReset() }, onBack = { step = 0 }, onCancel = onClose) { _, allSent ->
+                // nor a reset that didn't all go (iOS 75f61141, audit 2026-12-20)
+                if (allSent) step = 2 else onClose()
+            }
             2 -> {
                 BackHandler(onBack = onClose)
                 Column(Modifier.fillMaxSize()) {

@@ -172,6 +172,10 @@ interface MessageDao {
     )
     fun getContactMessageStats(walletAddress: String): Flow<List<ContactMessageStats>>
 
+    /** Changes whenever a message is added to or removed from this chat (iOS 75f61141 `openChatActivityMark`). */
+    @Query("SELECT COUNT(*) || '|' || COALESCE(MAX(blockTimestamp), 0) FROM messages WHERE walletAddress = :walletAddress AND contactId = :contactId")
+    fun getChatActivityMark(contactId: String, walletAddress: String): Flow<String>
+
     @Query("SELECT * FROM messages WHERE walletAddress = :walletAddress AND contactId = :contactId ORDER BY blockTimestamp ASC LIMIT 1")
     suspend fun getFirstMessageForContact(contactId: String, walletAddress: String): MessageEntity?
 

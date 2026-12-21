@@ -518,6 +518,8 @@ class ChatPaymentSender @Inject constructor(
      */
     suspend fun movePaymentRow(owner: String, old: String, new: String, chat: SlowSendChat, was: Long, sompi: Long) {
         if (old.equals(new, ignoreCase = true)) return
+        // the try that lost: its notice, read back or still on its way, never files a bubble again (iOS 75f61141, audit 2026-12-20 M1)
+        LostPaymentTries.moved(context, owner, old, new)
         chat.tipPostId?.let { KaPostTipLedger.record(context, new, it) }
         try {
             val row = chatRepository.getMessage(old, walletAddress = owner)
@@ -537,7 +539,7 @@ class ChatPaymentSender @Inject constructor(
             Log.w(TAG, "Couldn't move the payment row ${old.take(12)} to ${new.take(12)}: ${e.message}")
         }
         paymentNoticeOutbox.drop(old, owner)
-        if (chat.tells) sendSpendingPaymentNotice(chat.contact, new.lowercase(), sompi, chat.memo, owner)
+        if (chat.tells) sendSpendingPaymentNotice(chat.contact, new.lowercase(), sompi, chat.memo, owner, replaces = old)
     }
 
     /** The payment bubble [pendingId] of a send whose outcome is unknown takes [txId] and
@@ -603,15 +605,17 @@ class ChatPaymentSender @Inject constructor(
      * the payee's app files the payment (and its memo, which travels only here) in the chat with
      * us. Our own bubble is already there. Fire-and-forget: if it fails (usually an empty chatting
      * address) it is kept and sent once the chatting address has KAS ([PaymentNoticeOutbox], iOS
-     * 710fdc0, IOS-086); meanwhile the payee still has the KAS, shown in their self-chat.
+     * 710fdc0, IOS-086); meanwhile the payee still has the KAS, shown in their self-chat. [replaces]: the try this one's
+     * fee raise took the place of, so both sides drop that one's bubble (iOS 75f61141, audit 2026-12-20 M1).
      */
-    private fun sendSpendingPaymentNotice(contactId: String, txId: String, amountSompi: Long, memo: String, owner: String) {
+    private fun sendSpendingPaymentNotice(contactId: String, txId: String, amountSompi: Long, memo: String, owner: String, replaces: String? = null) {
         val payload = PaymentPoolProtocol.encode(
             PaymentPoolProtocol.PaymentNoticeContent(
                 txId = txId.lowercase(),
                 amountSompi = amountSompi,
                 address = contactId,
-                memo = PaymentPoolProtocol.noticeMemo(memo)
+                memo = PaymentPoolProtocol.noticeMemo(memo),
+                replaces = replaces?.lowercase(),
             )
         )
         scope.launch(NonCancellable) {

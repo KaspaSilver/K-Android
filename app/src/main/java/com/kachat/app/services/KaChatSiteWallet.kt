@@ -113,6 +113,10 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
     private val _connection = MutableStateFlow<Connection?>(null)
     val connection: StateFlow<Connection?> = _connection.asStateFlow()
 
+    /** The page the connection was made on ([pageKey]): another subdomain of the same site in the same browser isn't connected by
+     *  it (iOS 75f61141, audit 2026-12-20). */
+    @Volatile private var connectedHost: String? = null
+
     /** A sheet is on screen (a send's Sent screen stays up after its answer): no new request until
      *  it's closed, so one sheet never replaces another. */
     var sheetOpen = false
@@ -268,6 +272,13 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
 
     private suspend fun answer(method: String, params: JsonArray, host: String): JsonElement? {
         if (closed) throw SiteError(Code.UNAUTHORIZED, "K closed this page.")
+        // a connection made on one host says nothing to another (kasshi.io and www are one)
+        if (_connection.value != null && connectedHost != pageKey(host)) {
+            _connection.value = null
+            connectedHost = null
+            signInApproved = null
+            emit("accountsChanged", JsonArray())
+        }
         return when (method) {
             // only a connected site learns the network, as in the extension
             "getNetwork" -> if (_connection.value == null) JsonNull.INSTANCE else JsonPrimitive(networkName)
@@ -407,6 +418,7 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
                 return@launch
             }
             _connection.value = connected
+            connectedHost = pageKey(host)
             rememberPick(source, host)
             finish(Result.success(JsonArray().apply { add(connected.address) }))
             emit("accountsChanged", JsonArray().apply { add(connected.address) })
@@ -439,6 +451,7 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
                 return@launch
             }
             _connection.value = connected
+            connectedHost = pageKey(host)
             rememberPick(source, host)
             signInApproved = signInApproval(host, System.currentTimeMillis())
             approvalLoadBudget = if (initialLoadDone) 0 else 1
@@ -664,6 +677,9 @@ class KaChatSiteWallet internal constructor(private val deps: KaChatSiteWalletFa
          *  page on the default port (iOS checks `frameInfo.isMainFrame` and its security origin). */
         fun isAllowedOrigin(scheme: String?, host: String?, port: Int, isMainFrame: Boolean): Boolean =
             isMainFrame && scheme?.lowercase() == "https" && isAllowed(host) && (port <= 0 || port == 443)
+
+        /** The page a connection belongs to: its host, with www. as the bare name (iOS 75f61141 `pageKey`). */
+        fun pageKey(host: String): String = host.lowercase().removePrefix("www.")
 
         /** kasshi.io and www.kasshi.io are one site. */
         fun siteKey(host: String): String = ALLOWED_HOSTS.firstOrNull { host == it || host.endsWith(".$it") } ?: host

@@ -47,20 +47,22 @@ class SwapSaleBbbTest {
 
     @Test
     fun `K sends a deposit once, only from the address it was sold from`() {
-        assertEquals(10_050_000_000L, SwapService.depositSendSompi(sale(), picked))
-        assertEquals(10_050_000_000L, SwapService.depositSendSompi(sale(status = "Waiting"), picked))
+        assertEquals(10_050_000_000L, SwapService.depositSendSompi(sale(), picked, isOffered = true))
+        assertEquals(10_050_000_000L, SwapService.depositSendSompi(sale(status = "Waiting"), picked, isOffered = true))
+        // where K offers no ChangeNOW, an old unpaid sale isn't payable from K (iOS 75f61141, audit 2026-12-20 M3)
+        assertNull(SwapService.depositSendSompi(sale(), picked, isOffered = false))
         // paid from another wallet (or K restarted since): no send
-        assertNull(SwapService.depositSendSompi(sale(), null))
+        assertNull(SwapService.depositSendSompi(sale(), null, isOffered = true))
         // already sent, or its answer was lost (an empty txid counts as sent)
-        assertNull(SwapService.depositSendSompi(sale(sent = "dep1"), picked))
-        assertNull(SwapService.depositSendSompi(sale(sent = ""), picked))
+        assertNull(SwapService.depositSendSompi(sale(sent = "dep1"), picked, isOffered = true))
+        assertNull(SwapService.depositSendSompi(sale(sent = ""), picked, isOffered = true))
         // ChangeNOW has seen a deposit, or it's over
-        assertNull(SwapService.depositSendSompi(sale(status = "confirming"), picked))
-        assertNull(SwapService.depositSendSompi(sale(status = "expired"), picked))
+        assertNull(SwapService.depositSendSompi(sale(status = "confirming"), picked, isOffered = true))
+        assertNull(SwapService.depositSendSompi(sale(status = "expired"), picked, isOffered = true))
         // not Kaspa, or an amount that doesn't read
-        assertNull(SwapService.depositSendSompi(sale(fromTicker = "btc"), picked))
-        assertNull(SwapService.depositSendSompi(sale(amount = "?"), picked))
-        assertNull(SwapService.depositSendSompi(sale(amount = "0"), picked))
+        assertNull(SwapService.depositSendSompi(sale(fromTicker = "btc"), picked, isOffered = true))
+        assertNull(SwapService.depositSendSompi(sale(amount = "?"), picked, isOffered = true))
+        assertNull(SwapService.depositSendSompi(sale(amount = "0"), picked, isOffered = true))
     }
 
     @Test

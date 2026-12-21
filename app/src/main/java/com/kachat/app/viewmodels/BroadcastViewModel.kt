@@ -810,6 +810,11 @@ class BroadcastViewModel @Inject constructor(
     fun considerTranslation(key: String, text: String) {
         val language = translationService.targetLanguage()
         if (language != consideredLanguage) {
+            // what was translated into the old language goes too (iOS 75f61141, audit 2026-12-20)
+            if (consideredLanguage != null) {
+                _translations.value = emptyMap()
+                _showingOriginal.value = emptySet()
+            }
             consideredLanguage = language
             consideredTranslations.clear()
             _translatable.value = emptySet()

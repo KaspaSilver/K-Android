@@ -907,9 +907,9 @@ class GiftRequestManager @Inject constructor(
     private val followWaiters = HashMap<String, kotlinx.coroutines.CompletableDeferred<Boolean>>()
     private var followLoop: kotlinx.coroutines.Job? = null
     private var followStep = 0
+    /** When each pushed request joined the reads. */
+    private val followAdded = HashMap<String, Long>()
     private var followAccount: String? = null
-    /** A new request: a read waiting out a long gap starts over now. */
-    private val followWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     /** Whether the request [txId] is read (listed, or deleted here; iOS deca63f2 `knows`). */
     fun knows(txId: String): Boolean {
@@ -922,7 +922,8 @@ class GiftRequestManager @Inject constructor(
      * A request a `gift_request` push named, read until the pot's history has it (iOS deca63f2 `follow`, owner 2026-12-09:
      * the push came, tapping it did nothing, and the request showed only after K was restarted). The push comes once the
      * request is accepted, and the Kaspa REST API often lists it seconds later, so a single read right then found nothing
-     * and the next one was two minutes off. Reads again after 3, 5, 8, 15, 30, 60 and 120 seconds, stopping once it's in.
+     * and the next one was two minutes off. Reads again after 3, 5, 8, 15, 30, 60 and 120 seconds, stopping once it's in. A
+     * push while the reads run joins them (iOS 75f61141, audit 2026-12-20).
      */
     suspend fun follow(txId: String?): Boolean {
         val id = txId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: run {
@@ -935,12 +936,12 @@ class GiftRequestManager @Inject constructor(
             if (followAccount != account) {
                 finishAllFollows(false)
                 followAccount = account
-            }
-            // a new push starts the schedule over, at once, for every request still waiting (iOS 1c54aa68)
-            if (followPending.add(id)) {
                 followStep = 0
-                followWake.trySend(Unit)
             }
+            // a push while the reads run joins them, never starting them over (iOS 75f61141, audit 2026-12-20: a push every two
+            // minutes kept them reading every few seconds); it's read for the whole schedule's length from when it came
+            if (followPending.add(id)) followAdded[id] = System.currentTimeMillis()
+            if (followLoop?.isActive != true) followStep = 0
             val waiter = followWaiters.getOrPut(id) { kotlinx.coroutines.CompletableDeferred() }
             if (followLoop?.isActive != true) followLoop = scope.launch { runFollowLoop() }
             waiter
@@ -957,7 +958,6 @@ class GiftRequestManager @Inject constructor(
         }
         try {
             while (true) {
-                followWake.tryReceive()
                 val step = synchronized(lock) {
                     if (followPending.isEmpty()) {
                         end(finishing = false)
@@ -966,12 +966,22 @@ class GiftRequestManager @Inject constructor(
                     followStep
                 }
                 if (step >= FOLLOW_WAITS_S.size) {
-                    Log.i(TAG, "Pushed requests were never found in the pot's history")
-                    synchronized(lock) { end(finishing = true) }
-                    return
+                    // the ones that came late get their last reads at the schedule's slowest pace
+                    val goesOn = synchronized(lock) {
+                        val given = givenUpFollows(followPending, followAdded, System.currentTimeMillis())
+                        if (given.isNotEmpty()) {
+                            Log.i(TAG, "${given.size} pushed requests were never found in the pot's history")
+                            for (id in given) finishFollow(id, false)
+                        }
+                        followStep = FOLLOW_WAITS_S.size - 1
+                        if (followPending.isEmpty()) end(finishing = false)
+                        followPending.isNotEmpty()
+                    }
+                    if (!goesOn) return
+                    continue
                 }
                 val wait = FOLLOW_WAITS_S[step]
-                if (wait > 0) kotlinx.coroutines.withTimeoutOrNull(wait * 1_000L) { followWake.receive() }
+                if (wait > 0) delay(wait * 1_000L)
                 if (signedIn() != synchronized(lock) { followAccount }) {
                     synchronized(lock) { end(finishing = true) }
                     return
@@ -985,8 +995,7 @@ class GiftRequestManager @Inject constructor(
                 }
                 synchronized(lock) {
                     for (id in followPending.toList()) if (knows(id)) finishFollow(id, true)
-                    // a new request meanwhile reset the schedule: this read was its first
-                    followStep = nextFollowStep(followStep, step)
+                    followStep = step + 1
                 }
             }
         } finally {
@@ -997,6 +1006,7 @@ class GiftRequestManager @Inject constructor(
     /** Called with [lock] held. */
     private fun finishFollow(id: String, found: Boolean) {
         followPending.remove(id)
+        followAdded.remove(id)
         followWaiters.remove(id)?.complete(found)
     }
 
@@ -1053,9 +1063,11 @@ class GiftRequestManager @Inject constructor(
         /** When a pushed request's pot is read again, in seconds from the push, until it's in (iOS deca63f2 `follow`). */
         val FOLLOW_WAITS_S: List<Long> = listOf(0, 3, 5, 8, 15, 30, 60, 120)
 
-        /** The shared follow loop's next step after a read at [readStep]: on, or the first after it when a new request reset
-         *  the schedule meanwhile ([current] is then 0) (iOS 1c54aa68). */
-        internal fun nextFollowStep(current: Int, readStep: Int): Int = (if (current == readStep) readStep else 0) + 1
+        /** The ones of [pending] read for the whole schedule's length since they were [added]: given up on (iOS 75f61141). */
+        internal fun givenUpFollows(pending: Collection<String>, added: Map<String, Long>, now: Long): List<String> {
+            val whole = FOLLOW_WAITS_S.sum() * 1_000L
+            return pending.filter { now - (added[it] ?: 0L) >= whole }
+        }
 
         private const val TAG = "GiftRequests"
         private const val DAY_MS = 86_400_000L

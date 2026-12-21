@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vt56_testnet_only">Testnet 전용</string>
+    <string name="vt56_try_on_testnet">가치가 없는 Kaspa로 Testnet에서 시간 잠금 금고와 상속 금고를 사용해 보세요.</string>
+</resources>

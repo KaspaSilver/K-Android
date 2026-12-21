@@ -2193,6 +2193,8 @@ class GroupRepository @Inject constructor(
             val root = groupRootEpochFor(parsed.epoch, bag, groupIdBytes)
             if (root == null) {
                 refreshRejections?.let { it.noRootForEpoch++ }
+                // a newer epoch's key hasn't come yet: once it does, this group's lanes are read again
+                if (parsed.epoch > bag.currentEpoch) groupsAwaitingRoot.turnedAway(walletAddress, group.groupId, parsed.epoch)
                 onRejected?.invoke(blockTimestamp, txId)
                 if (liveRejections.firstLog(txId)) {
                     Log.w("GroupRepository", "Rejected gcomm for group ${group.groupId.take(12)}: no root for epoch ${parsed.epoch} (local currentEpoch=${bag.currentEpoch})")
@@ -2927,21 +2929,27 @@ class GroupRepository @Inject constructor(
             // you already said yes to: that admin's, not whoever else signs a root for this id.
             val isNewGroup = database.groupDao().getGroup(rootPayload.groupId, walletAddress) == null
             val myPub = try { Schnorr.publicKeyXOnly(privateKey).toHexString().lowercase() } catch (e: Exception) { null }
-            // its keys came the quantum-safe way: that epoch is noted (a held invite's too, for when it's accepted)
+            // its keys came the quantum-safe way: that epoch is noted, below
             val wasQuantumSafe = !isNewGroup && isQuantumSafe(rootPayload.groupId, walletAddress)
             val isAdminHere = rootPayload.adminSigningPub == myPub
+            val inviteKey = PendingGroupInvite.key(rootPayload.groupId, rootPayload.adminSigningPub)
+            val isHeldInvite = isNewGroup && rootPayload.adminSigningPub != myPub &&
+                inviteKey !in groupSecretStore.loadInviteAnswers(walletAddress).accepted
+            // Anyone who knows the id can sign a root naming themselves admin and box it to you (iOS 75f61141, audit 2026-12-20 H1):
+            // only the held group's own admin marks it quantum-safe. A held invite's note is kept under its admin, and moves to the
+            // group when that invite is accepted ([joinGroupInvite]). As [completeJoin]: a held group with no admin takes the root's.
+            val heldAdmin = database.groupDao().getGroup(rootPayload.groupId, walletAddress)?.adminXOnlyPubKeyHex?.lowercase()?.takeIf { it.isNotEmpty() }
             if (openedQuantumSafe && openedKind == (if (isAdminHere) com.kachat.app.services.quantumsafe.QuantumSafeCipher.SELF_SEALED
                     else com.kachat.app.services.quantumsafe.QuantumSafeCipher.BOX)) {
-                QuantumSafeGroupEpochs.note(rootPayload.groupId, rootPayload.epoch, walletAddress)
+                if (isHeldInvite) QuantumSafeGroupEpochs.note(inviteKey, rootPayload.epoch, walletAddress)
+                else if (heldAdmin == null || heldAdmin == rootPayload.adminSigningPub) QuantumSafeGroupEpochs.note(rootPayload.groupId, rootPayload.epoch, walletAddress)
             }
-            val inviteKey = PendingGroupInvite.key(rootPayload.groupId, rootPayload.adminSigningPub)
-            if (isNewGroup && rootPayload.adminSigningPub != myPub &&
-                inviteKey !in groupSecretStore.loadInviteAnswers(walletAddress).accepted
-            ) {
+            if (isHeldInvite) {
                 holdGroupInvite(walletAddress, rootPayload, blockTime, txId)
                 return
             }
             completeJoin(walletAddress, rootPayload, blockTime)
+            rereadGroupsWithLateRoots(walletAddress, only = rootPayload.groupId)
             if (openedQuantumSafe && !isNewGroup && !wasQuantumSafe && isQuantumSafe(rootPayload.groupId, walletAddress)) {
                 noteGroupTurnedQuantumSafe(rootPayload.groupId, walletAddress, rootPayload.epoch)
             }
@@ -3103,6 +3111,8 @@ class GroupRepository @Inject constructor(
      *  say you declined. */
     private suspend fun joinGroupInvite(walletAddress: String, invite: PendingGroupInvite) {
         for (root in invite.roots.sortedByDescending { it.epoch }) {
+            // the epochs this admin's invite came quantum-safe in (noted under the invite, iOS 75f61141, audit 2026-12-20 H1)
+            if (QuantumSafeGroupEpochs.contains(invite.id, root.epoch, walletAddress)) QuantumSafeGroupEpochs.note(invite.groupId, root.epoch, walletAddress)
             completeJoin(walletAddress, root, invite.invitedAt)
         }
         groupSecretStore.updateInvites(walletAddress) { invites ->
@@ -3643,13 +3653,16 @@ class GroupRepository @Inject constructor(
             if (blindedIds.isEmpty()) return LiveGroupPoll.Answered(cursor, complete = false)
             // Messages, in chunks of LIVE_IDS_PER_READ member lanes (the indexer's cap per read)
             // and paged within each chunk: a full page means more may be waiting past it. Every
-            // chunk is read each pass and the cursor moves only as far as the chunk that got least
-            // far, so lanes past the first 256 aren't skipped while the cursor advances (iOS audit
-            // 2026-11-24 #14).
+            // chunk is read each pass and the cursor moves only as far as the unfinished chunk that
+            // got least far, so lanes past the first 256 aren't skipped while the cursor advances
+            // (iOS audit 2026-11-24 #14). A chunk read to its end holds nothing back: an empty one kept
+            // the whole cursor at its start (iOS 75f61141, audit 2026-12-20 Battery 5).
             val chunkReached = ArrayList<Long>()
+            var newestOfAll: Long? = null
             for (chunk in blindedIds.chunked(LIVE_IDS_PER_READ)) {
                 var chunkNewest = cursor
                 var page = since
+                var chunkComplete = false
                 for (pass in 0 until 10) {
                     val response = api.getGroupMessagesSince(
                         GroupMessagesSinceBody(chunk, page, LIVE_POLL_PAGE)
@@ -3670,10 +3683,15 @@ class GroupRepository @Inject constructor(
                     groupPage.flush()
                     val latest = response.latestBlockTime ?: rows.maxOfOrNull { it.blockTime } ?: page
                     chunkNewest = maxOf(chunkNewest, latest)
-                    if (rows.size < LIVE_POLL_PAGE || latest <= page) break
+                    if (rows.size < LIVE_POLL_PAGE) {
+                        chunkComplete = true
+                        break
+                    }
+                    if (latest <= page) break
                     page = latest
                 }
-                chunkReached += chunkNewest
+                newestOfAll = maxOf(newestOfAll ?: chunkNewest, chunkNewest)
+                if (!chunkComplete) chunkReached += chunkNewest
             }
             // Read across a switch: its rows weren't applied, so the cursor stays (D1).
             if (!signedInAs(walletAddress)) return LiveGroupPoll.Failed
@@ -3682,7 +3700,7 @@ class GroupRepository @Inject constructor(
             // 1c54aa68, audits 2026-12-10-2 R1 and -3 R1: at most 10 minutes back, and each row
             // only for its first 2 minutes).
             val rejected = oldestRejected
-            val newest = liveCursorHeldForRejections(liveCursorAfterChunks(cursor, chunkReached), rejected, nowMs)
+            val newest = liveCursorHeldForRejections(liveCursorAfterChunks(cursor, chunkReached, newestOfAll), rejected, nowMs)
             if (rejected != null) Log.i("GroupRepository", "Live pass held its cursor for rows it couldn't read yet")
             if (onlyGroupId == null) allGroupsCursors[walletAddress] = newest
             LiveGroupPoll.Answered(newest, complete = rejected == null && !controlIncomplete)
@@ -3714,7 +3732,10 @@ class GroupRepository @Inject constructor(
         // Backfill recovery invites for any admin group lacking one for its current epoch — i.e.
         // every group created before this feature existed. One-time per group per epoch; once on
         // chain, a seedless import of this wallet rediscovers the group with no cloud backup.
-        val privateKeyForBackfill = try { keyOf(walletAddress) } catch (e: Exception) { null }
+        // Every backfill below is a paid transaction: never from a push wake or with K in the background (iOS 75f61141, audit
+        // 2026-12-20); the next pass with K open sends what's owed.
+        val mayPay = com.kachat.app.util.AppActiveGate.isActive
+        val privateKeyForBackfill = if (mayPay) try { keyOf(walletAddress) } catch (e: Exception) { null } else null
         if (privateKeyForBackfill != null) {
             for (group in database.groupDao().getGroupsOnce(walletAddress)) {
                 if (!signedInAs(walletAddress)) return null
@@ -3729,14 +3750,14 @@ class GroupRepository @Inject constructor(
         // Backfill delete markers for groups deleted while offline (or whose publish failed).
         val tombState = groupSecretStore.loadTombstones(walletAddress)
         for (entry in tombState.deleted) {
-            if (entry in tombState.published) continue
+            if (!mayPay || entry in tombState.published) continue
             val parts = entry.split(":")
             try { publishGroupTombstone(walletAddress, parts[0], parts.getOrNull(1)) } catch (e: Exception) {
                 Log.w("GroupRepository", "Group tombstone backfill failed for ${entry.take(12)}", e)
             }
         }
         // Invite answers that couldn't go when they were given.
-        publishGroupAnswers()
+        if (mayPay) publishGroupAnswers()
 
         // Every step from here reads or writes this account's streams: none of it once another
         // account is signed in, or none (audit 2026-11-27 D1).
@@ -3755,21 +3776,23 @@ class GroupRepository @Inject constructor(
         // the account this pass is for, checked after every await of its first phase too (iOS 7d3fc478, audit 2026-12-08-4 L33)
         if (!signedInAs(walletAddress)) return null
         // After the catch-up: an admin's second device must not sign a roster it hasn't updated.
-        resendSignedRootsToLegacyGroups(walletAddress)
+        if (mayPay) resendSignedRootsToLegacyGroups(walletAddress)
         if (!signedInAs(walletAddress)) return null
         // Keys a membership change still owes members, beside the catch-up, not before it (iOS
         // 1c54aa68, audit 2026-12-10-5 M5).
         if (groupSecretStore.loadRootOwed(walletAddress).isNotEmpty()) {
             senderProofScope.launch { resendOwedRoots(walletAddress) }
-            // groups every member of which can now get quantum-safe keys
-            senderProofScope.launch { upgradeGroupsToQuantumSafeIfReady(walletAddress) }
         }
+        // groups every member of which can now get quantum-safe keys
+        senderProofScope.launch { upgradeGroupsToQuantumSafeIfReady(walletAddress) }
 
         // The admin's stream for a group being restored too: with no keys yet, the loop below skips it.
         for (group in restoringKeys) {
             if (!signedInAs(walletAddress)) return null
             if (group.adminAddress.isNotEmpty()) syncGroupControlBySender(api, walletAddress, group.adminAddress)
         }
+
+        rereadGroupsWithLateRoots(walletAddress)
 
         val groups = database.groupDao().getGroupsOnce(walletAddress)
         for (group in groups) {
@@ -3787,6 +3810,9 @@ class GroupRepository @Inject constructor(
                 syncGroupControlBySender(api, walletAddress, group.adminAddress)
             }
         }
+
+        // each admin's stream was read after its members' lanes above: a key it brought opens what was turned away
+        rereadGroupsWithLateRoots(walletAddress)
 
         // The indexer went down during this pass. The account this pass is for, before that too (iOS 7d3fc478, audit
         // 2026-12-08-5 L17): never the old account's chain catch-up as the one switched to.
@@ -4173,6 +4199,48 @@ class GroupRepository @Inject constructor(
         // Clear the one-shot deep-backfill marks too, or each walk stops at the first page
         // instead of going back through the whole stream.
         deepBackfilledGroupKeys.removeWhere(walletAddress) { it.startsWith("gcomm|${group.groupId}|") || it in controlKeys }
+    }
+
+    /** Groups that turned a message away for an epoch newer than the keys held (iOS 75f61141 `groupsAwaitingNewerRoot`, audit
+     *  2026-12-20 M5). */
+    private val groupsAwaitingRoot = GroupsAwaitingRoot(context)
+    private val lateRootRereads: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /**
+     * Re-reads every waiting group (or [only] that one) whose keys have reached the epoch it turned messages away for: the
+     * catch-up's cursors moved past those rows, so its lanes are read again from the start (the ingest dedupes by txId). Run when a
+     * root lands and beside each catch-up's control reads, which covers a root delivered again unchanged. Let go of only once the
+     * re-read ran, for the account it ran for; an epoch turned away meanwhile (higher) keeps it waiting.
+     */
+    private fun rereadGroupsWithLateRoots(walletAddress: String, only: String? = null) {
+        for ((groupId, epoch) in groupsAwaitingRoot.waiting(walletAddress)) {
+            if (only != null && only != groupId) continue
+            val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: continue
+            if (bag.currentEpoch < epoch) continue
+            val key = "$walletAddress|$groupId"
+            if (!lateRootRereads.add(key)) continue
+            senderProofScope.launch {
+                try {
+                    val api = networkService.indexerApi.value ?: return@launch
+                    val group = database.groupDao().getGroup(groupId, walletAddress) ?: return@launch
+                    val blindingKey = runCatching { bag.blindingKey.hexToByteArray() }.getOrNull() ?: return@launch
+                    if (!signedInAs(walletAddress)) return@launch
+                    database.groupDao().deleteGroupSyncCursorsWithPrefix(walletAddress, "gcomm|$groupId|")
+                    deepBackfilledGroupKeys.removeWhere(walletAddress) { it.startsWith("gcomm|$groupId|") }
+                    for (pubKeyHex in catchUpLanePubKeys(walletAddress, group)) {
+                        val memberPubKey = runCatching { pubKeyHex.hexToByteArray() }.getOrNull() ?: continue
+                        syncGroupMessages(api, walletAddress, groupId, GroupCipher.deriveBlindedGroupId(blindingKey, memberPubKey).toHexString())
+                    }
+                    if (signedInAs(walletAddress)) groupsAwaitingRoot.reread(walletAddress, groupId, bag.currentEpoch)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("GroupRepository", "Reading a group again after its late key: ${e.message}")
+                } finally {
+                    lateRootRereads.remove(key)
+                }
+            }
+        }
     }
 
     /**
@@ -4659,6 +4727,7 @@ class GroupRepository @Inject constructor(
         database.groupDao().deleteAllMessages(walletAddress)
         database.groupDao().deleteGroupSyncCursorsForWallet(walletAddress)
         deepBackfilledGroupKeys.clearWallet(walletAddress)
+        groupsAwaitingRoot.clear(walletAddress)
         // late arrivals held unread (iOS 46bde0ad `groupLateUnreadKey`, audit 2026-12-01-3 C2)
         updateLateUnread(walletAddress) { emptyMap() }
         groupSecretStore.clearInviteData(walletAddress)
@@ -4798,10 +4867,11 @@ internal const val LIVE_IDS_PER_READ = 256
 
 /**
  * Where a live pass leaves its cursor (iOS audit 2026-11-24 #14): as far as the chunk of member
- * lanes that got least far, never behind where it started.
+ * lanes not read to its end ([chunkReached]) that got least far, else the newest of them all, never
+ * behind where it started.
  */
-internal fun liveCursorAfterChunks(startCursor: Long, chunkReached: List<Long>): Long =
-    maxOf(startCursor, chunkReached.minOrNull() ?: startCursor)
+internal fun liveCursorAfterChunks(startCursor: Long, chunkReached: List<Long>, newestOfAll: Long? = null): Long =
+    maxOf(startCursor, chunkReached.minOrNull() ?: newestOfAll ?: startCursor)
 
 /** How far back the chain is read for groups while the indexer is down (iOS chainCatchUpLookbackMs). */
 private const val CHAIN_CATCH_UP_LOOKBACK_MS = 3L * 24 * 60 * 60 * 1000

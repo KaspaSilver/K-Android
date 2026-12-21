@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vt56_testnet_only">শুধু Testnet</string>
+    <string name="vt56_try_on_testnet">Testnet-এ, মূল্যহীন Kaspa দিয়ে, সময়বদ্ধ ভল্টসমূহ আর উত্তরাধিকার ভল্ট চেষ্টা করুন।</string>
+</resources>

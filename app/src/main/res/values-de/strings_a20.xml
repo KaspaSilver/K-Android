@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K ist mit einer anderen Tresoraktion beschäftigt. Versuche es gleich noch einmal.</string>
+    <string name="a20_send_this_now_note">%1$s geht an %2$s und kann danach nicht mehr abgebrochen werden.</string>
+    <string name="a20_amount_fixed">Diese Zahlung enthält eine Notiz, daher kann sich ihr Betrag nicht ändern, und es bleibt nichts übrig, um die Gebühr zu erhöhen.</string>
+</resources>

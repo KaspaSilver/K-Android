@@ -284,8 +284,12 @@ class KachatNamesService @Inject constructor(
      * (iOS `UTXO.covenantId`, nil on the REST fallback). With [allowRestFallback] off the failure
      * is thrown instead (iOS 4f8e14bb `allowRestFallback`).
      */
-    suspend fun utxosByAddresses(addresses: List<String>, allowRestFallback: Boolean = true): List<Utxo> {
-        if (addresses.isEmpty()) return emptyList()
+    suspend fun utxosByAddresses(addresses: List<String>, allowRestFallback: Boolean = true): List<Utxo> =
+        utxosSourced(addresses, allowRestFallback).first
+
+    /** [utxosByAddresses], and whether it's the REST API's answer alone (iOS `getUtxosByAddressesSourced`). */
+    private suspend fun utxosSourced(addresses: List<String>, allowRestFallback: Boolean = true): Pair<List<Utxo>, Boolean> {
+        if (addresses.isEmpty()) return emptyList<Utxo>() to false
         val fromNode = try {
             withNode { conn -> conn.getUtxosByAddresses(addresses, timeoutMs = 15_000) }
         } catch (e: CancellationException) {
@@ -295,7 +299,7 @@ class KachatNamesService @Inject constructor(
             Log.w(TAG, "node UTXO read failed, using the REST API: ${e.message}")
             null
         }
-        if (fromNode != null) return fromNode.mapNotNull { convert(it) }
+        if (fromNode != null) return fromNode.mapNotNull { convert(it) } to false
         val api = networkService.kaspaRestApi.value ?: throw KachatNames.Failure("no node and no Kaspa REST API to read UTXOs from")
         return withContext(Dispatchers.IO) {
             addresses.flatMap { a ->
@@ -317,7 +321,7 @@ class KachatNamesService @Inject constructor(
                     }.getOrNull()
                 }
             }
-        }
+        } to true
     }
 
     /** [utxos] without the coins a transaction from this app has just spent (iOS d23e6f7a
@@ -372,7 +376,12 @@ class KachatNamesService @Inject constructor(
     suspend fun liveUtxos(script: ByteArray): List<Utxo> {
         requireLaunched()
         val address = p2shAddress(script) ?: throw ServiceError.NotOnChain("a non-P2SH script")
-        return utxosByAddresses(listOf(address)).filter { it.entry.script.contentEquals(script) }
+        val (read, fromRest) = utxosSourced(listOf(address))
+        val found = read.filter { it.entry.script.contentEquals(script) }
+        // the REST API alone saying nothing is there says nothing: a claim's cancel would drop its salt on it, stranding the commit
+        // (iOS 75f61141, audit 2026-12-20)
+        if (found.isEmpty() && fromRest) throw ServiceError.NotOnChain("$address: no Kaspa node answered")
+        return found
     }
 
     /**

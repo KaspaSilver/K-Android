@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vt56_testnet_only">Solo Testnet</string>
+    <string name="vt56_try_on_testnet">Prova Casseforti a tempo e Casseforti di eredità su Testnet, con Kaspa senza valore.</string>
+</resources>

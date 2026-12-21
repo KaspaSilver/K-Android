@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K 正在处理另一项保险库操作。请稍后再试。</string>
+    <string name="a20_send_this_now_note">%1$s 将发送到 %2$s，之后无法取消。</string>
+    <string name="a20_amount_fixed">这笔付款附有备注，金额不能更改，也没有剩余的余额可用来提高手续费。</string>
+</resources>

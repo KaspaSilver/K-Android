@@ -970,7 +970,10 @@ class TokenWallet @Inject constructor(
                     return@launch
                 }
                 if (!notificationHelper.isAppInForeground) continue
-                refreshIfStale(maxAgeMs = pollMaxAgeMs(notificationsEnabled()), background = true)
+                // an account that never held kUSDT, with nothing on its way, is looked at every 5 minutes, not every beat (iOS
+                // 75f61141, audit 2026-12-20 B3)
+                val mayMove = synchronized(lock) { pendingCoins.isNotEmpty() } || mayHold(WalletToken.KUSDT)
+                refreshIfStale(maxAgeMs = pollMaxAgeMs(notificationsEnabled(), mayMove), background = true)
             }
         }
     }
@@ -1456,8 +1459,8 @@ class TokenWallet @Inject constructor(
             lastRefreshed != null && loadedAccount == currentAccount
 
         /** How stale the balances may be before the poll looks again. */
-        internal fun pollMaxAgeMs(notificationsOn: Boolean): Long =
-            if (notificationsOn) POLL_MAX_AGE_MS else QUIET_POLL_MAX_AGE_MS
+        internal fun pollMaxAgeMs(notificationsOn: Boolean, mayMove: Boolean = true): Long =
+            if (notificationsOn && mayMove) POLL_MAX_AGE_MS else QUIET_POLL_MAX_AGE_MS
 
         /** How long a new coin on the Chatting Address waits for its chat notice before the
          *  wallet announces it itself (iOS `TokenWallet.noticeWait`, 120 s). */

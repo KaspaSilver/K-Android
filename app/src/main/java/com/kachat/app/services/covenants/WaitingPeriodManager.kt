@@ -280,6 +280,13 @@ class WaitingPeriodManager @Inject constructor(
         }
     private val spentHere = HashSet<String>()
 
+    /** Coins at a hold address that didn't come from the vault: a stranger's, never a withdrawal (iOS 75f61141, audit 2026-12-20). */
+    private val notHolds = HashSet<String>()
+    private val originRead = HashSet<String>()
+
+    /** Put Backs and moves made here: what they left at an older address walks on to the current one with no bell row. */
+    private val ownWalks = HashSet<String>()
+
     /** When coins were moved on from here: still listed minutes later, they weren't. */
     private val movedAt = HashMap<String, Long>()
 
@@ -1061,6 +1068,12 @@ class WaitingPeriodManager @Inject constructor(
             if (owner == account) {
                 holds = holds.filter { it.txId != txId }
                 spentHere.removeAll(spent.toSet())
+                // refused: its Kaspa stays where it is, so the vault does too. Moving on would only spend it to the next address with
+                // the same key (iOS 75f61141, audit 2026-12-20). Kaspa that lands further on moves it up again (`refresh`).
+                if (current["${vault.raw}"] == rule.index + 1) {
+                    current = current + ("${vault.raw}" to rule.index)
+                    pushRegistration.get().registerAsync()
+                }
                 save()
             }
             throw e
@@ -1181,8 +1194,9 @@ class WaitingPeriodManager @Inject constructor(
         if (isActing) return
         val owner = account ?: return
         // one nobody knows the recipient of can't leave: it's never due (audit 2026-12-16 BAT-7); and one nobody started on this
-        // phone waits for its Send It: it could be a thief's (audit 2026-12-17 V1)
-        val due = waiting.filter { it.wasStartedHere && it.isKnown && it.proof != null && it.leavesAt - now() < 60_000L }
+        // phone waits for its Send It: it could be a thief's (audit 2026-12-17 V1); and one a stop was tried on waits for Send It
+        // too (iOS 75f61141, audit 2026-12-20 M10)
+        val due = waiting.filter { it.letsThroughBySelf && it.isKnown && it.proof != null && it.leavesAt - now() < 60_000L }
         if (due.isEmpty()) return
         val score = network.virtualDaaScore() ?: return
         for (hold in due) {
@@ -1222,8 +1236,9 @@ class WaitingPeriodManager @Inject constructor(
     /** Send It, on one whose wait is over that this phone didn't start: what to say when it can't go yet. */
     suspend fun sendNow(hold: WaitingPeriodHold): String? = onActor {
         load()
-        val owner = account ?: return@onActor null
-        if (isActing) return@onActor null
+        // null is "sent": never for one that didn't go (iOS 75f61141, audit 2026-12-20)
+        val owner = account ?: return@onActor errorText(VaultException(VaultException.Kind.SIGNED_OUT))
+        if (isActing) return@onActor covenantText(R.string.a20_vault_busy, "K is busy with another vault action. Try again in a moment.")
         val score = network.virtualDaaScore() ?: return@onActor VaultException(VaultException.Kind.NO_NODE).message
         try {
             if (send(hold, owner, score)) null
@@ -1412,8 +1427,26 @@ class WaitingPeriodManager @Inject constructor(
             // a withdrawal is never this small: a stranger's specks aren't one (audit 2026-12-16 VA-1)
             for (coin in coinsThere.filter { it.outpoint.index == 0 && it.utxoEntry.amount >= LEAST_HOLD_SOMPI && it.utxoEntry.isPlainSpendable }) {
                 val txId = coin.outpoint.transactionId.lowercase()
+                if (txId in notHolds) continue
                 val known = holds.firstOrNull { it.txId == txId }
                 if (known != null && (known.end != null || (known.isKnown && known.proof != null))) continue
+                // anyone can send Kaspa to an address that's been on chain: what didn't come from the vault is no withdrawal, and
+                // never a permanent "on hold" with the red dot (iOS 75f61141, audit 2026-12-20). Asked once a launch; a history that
+                // can't say keeps it, as before
+                if (txId !in originRead) {
+                    val tx = network.transaction(txId)
+                    if (owner != account) return
+                    if (tx != null) {
+                        originRead += txId
+                        val from = tx.inputs.mapNotNull { it.previousOutpointAddress?.lowercase() }
+                        if (from.isNotEmpty() && from.size == tx.inputs.size && rule.address.lowercase() !in from) {
+                            notHolds += txId
+                            // one an earlier build listed goes too
+                            holds.firstOrNull { it.txId == txId && it.end == null && !it.wasStartedHere }?.let { drop(it) }
+                            continue
+                        }
+                    }
+                }
                 val isOld = rule.vault.raw in unread
                 if (now() - (startReadAt[txId] ?: 0L) > 600_000L) {
                     startReadAt[txId] = now()
@@ -1433,16 +1466,8 @@ class WaitingPeriodManager @Inject constructor(
                 advance(rule.vault, rule.index + 1)
                 save()
                 if (isOld) continue
-                // anyone can send Kaspa to an address that's been on chain: no alarm for what didn't come from the vault (audit
-                // 2026-12-17 V4). Not known: the alarm
-                val tx = network.transaction(txId)
-                if (owner != account) return
-                val from = tx?.inputs.orEmpty().mapNotNull { it.previousOutpointAddress?.lowercase() }
-                if (tx != null && from.isNotEmpty() && from.size == tx.inputs.size && rule.address.lowercase() !in from) {
-                    update(txId) { it.copy(warned = true) }
-                } else {
-                    warn(hold)
-                }
+                // not from the vault was left out above (audit 2026-12-17 V4): the alarm
+                warn(hold)
             }
         }
     }
@@ -1547,6 +1572,11 @@ class WaitingPeriodManager @Inject constructor(
             submit(transaction, leaves = false)
             Log.i(TAG, "Moved ${spent.size} coins on from rule ${rule.index}")
             val txId = KaspaTransactionId.compute(transaction).lowercase()
+            // Kaspa K itself put there (a Put Back from an older address, or the move before) walks on quietly: it didn't "arrive"
+            // (iOS 75f61141, audit 2026-12-20)
+            val isOwnWalk = free.all { it.outpoint.transactionId.lowercase() in ownWalks }
+            ownWalks += txId
+            if (isOwnWalk) return
             val amount = WaitingPeriodText.amount(transaction.outputs.firstOrNull()?.amount ?: 0L)
             val paid = WaitingPeriodText.amount(fee(transaction, free))
             notificationCenter.get().record(
@@ -1585,9 +1615,11 @@ class WaitingPeriodManager @Inject constructor(
             // each one spent with others pays at its own place (audit 2026-12-17 V7)
             val place = spend.inputs.indexOfFirst(::spendsIt).coerceAtLeast(0)
             val went = (spend.outputs.firstOrNull { it.index == place } ?: spend.outputs.firstOrNull())?.scriptPublicKeyAddress?.lowercase()
+            // a Put Back goes to any later rule of the vault (iOS 75f61141, owner 2026-12-21)
+            val wentBack = went != null && hold.vault?.let { vault -> chain(vault).any { it.index > hold.index && it.address.lowercase() == went } } == true
             val end = when {
                 went == rule?.safeAddress?.lowercase() -> WaitingPeriodHold.End.CANCELLED
-                rule?.nextAddress?.lowercase()?.let { it == went } == true -> WaitingPeriodHold.End.BACK
+                wentBack -> WaitingPeriodHold.End.BACK
                 went != hold.to && went == trustedAddress(hold.vault)?.lowercase() -> WaitingPeriodHold.End.ESCAPED
                 else -> {
                     if (!hold.isKnown && went != null) update(hold.txId) { it.copy(to = went) }
@@ -1617,10 +1649,12 @@ class WaitingPeriodManager @Inject constructor(
         if (hold.pending != null || now() - goneAt <= 60_000L) return
         val rule = rule(hold) ?: return
         val owner = account
+        // a Put Back goes to any later rule (owner, 2026-12-21): the one after the hold's, or where the vault is now
+        val vaultNow = chain(rule.vault).firstOrNull { it.index == maxOf(currentIndex(rule.vault), rule.index + 1) }?.address
         // who it's for first: that can be the Trusted Address too, and a send to it is a send
         val places = listOf(
             (if (hold.isKnown) hold.to else null) to WaitingPeriodHold.End.SENT, rule.safeAddress to WaitingPeriodHold.End.CANCELLED,
-            rule.nextAddress to WaitingPeriodHold.End.BACK, trustedAddress(hold.vault) to WaitingPeriodHold.End.ESCAPED,
+            rule.nextAddress to WaitingPeriodHold.End.BACK, (if (vaultNow == rule.nextAddress) null else vaultNow) to WaitingPeriodHold.End.BACK, trustedAddress(hold.vault) to WaitingPeriodHold.End.ESCAPED,
         )
         val asked = places.mapNotNull { it.first?.lowercase() } + hold.address.lowercase()
         val coins = quietly { nodeCoins(asked) } ?: return
@@ -1685,7 +1719,7 @@ class WaitingPeriodManager @Inject constructor(
             val proof = start?.let { WaitingPeriod.proof(it) }?.let { KachatNames.hex(it) }
             if (known != null) {
                 update(txId) { it.copy(to = to, proof = proof) }
-                holds.firstOrNull { it.txId == txId }?.let { if (it.outcome == null && it.wasStartedHere) remind(it) }
+                holds.firstOrNull { it.txId == txId }?.let { if (it.outcome == null && it.letsThroughBySelf) remind(it) }
                 continue
             }
             // a 0 block time is now, never 1970 (audit 2026-12-08-6 M8)
@@ -1849,7 +1883,7 @@ class WaitingPeriodManager @Inject constructor(
                 if (account != owner || signedIn() != owner) break
                 if (!notificationHelper.isAppInForeground) continue
                 val isSoon = lookUp.keys.any { isDue(it) } || holds.any { it.pending != null } ||
-                    waiting.any { (it.isKnown && it.leavesAt - now() < 90_000L) || now() - it.startedAt < 180_000L }
+                    waiting.any { (it.isKnown && it.letsThroughBySelf && it.leavesAt - now() < 90_000L) || now() - it.startedAt < 180_000L }
                 if (!isSoon && (now() / 60_000L) % 2L == 1L) continue
                 try {
                     runNow()
@@ -1873,7 +1907,7 @@ class WaitingPeriodManager @Inject constructor(
     }
 
     private suspend fun remindAllNow() {
-        val open = waiting.filter { !it.isUnsure && it.isKnown && it.wasStartedHere }
+        val open = waiting.filter { !it.isUnsure && it.isKnown && it.letsThroughBySelf }
         if (!settings.notificationsEnabled.first()) {
             // the wake-up stays: with notifications off it only lets the withdrawal through
             for (hold in open.filter { it.txId !in reminded }) remind(hold)
@@ -1886,7 +1920,7 @@ class WaitingPeriodManager @Inject constructor(
      *  The job says when to open it if that didn't do ([WaitingPeriodWorker]). */
     private suspend fun remind(hold: WaitingPeriodHold) {
         // one K can't send has nothing to open it for
-        if (!hold.isKnown || !hold.wasStartedHere) return
+        if (!hold.isKnown || !hold.letsThroughBySelf) return
         val owner = account ?: return
         val who = title(hold)
         // it may come while another account is signed in
@@ -2072,10 +2106,11 @@ class WaitingPeriodManager @Inject constructor(
      *  last is given again until a withdrawal uses it. Null when none could be checked on chain. */
     suspend fun freshTakeOutAddress(): String? = onActor { freshTakeOutAddressNow() }
 
-    private suspend fun freshTakeOutAddressNow(): String? {
+    private suspend fun freshTakeOutAddressNow(forReturns: Boolean = false): String? {
         load()
         val owner = account ?: return null
-        val saved = prefs.getString(CovenantStore.takeOut(owner), null)
+        val key = if (forReturns) CovenantStore.returns(owner) else CovenantStore.takeOut(owner)
+        val saved = prefs.getString(key, null)
         if (saved != null && KaspaAddress.isValidOnActiveNetwork(saved) && holds.none { it.to.equals(saved, ignoreCase = true) } &&
             walletService.get().cachedSpendingAddressUsedState(saved) != true
         ) {
@@ -2087,7 +2122,7 @@ class WaitingPeriodManager @Inject constructor(
         }
         val fresh = reserveFresh() ?: return null
         if (owner != account) return null
-        prefs.edit().putString(CovenantStore.takeOut(owner), fresh).apply()
+        prefs.edit().putString(key, fresh).apply()
         return fresh
     }
 
@@ -2115,7 +2150,9 @@ class WaitingPeriodManager @Inject constructor(
     /** Kaspa went to it: the next one is another. */
     fun usedTakeOutAddress(address: String) {
         val owner = account ?: return
-        if (prefs.getString(CovenantStore.takeOut(owner), null)?.equals(address, ignoreCase = true) == true) prefs.edit().remove(CovenantStore.takeOut(owner)).apply()
+        for (key in listOf(CovenantStore.takeOut(owner), CovenantStore.returns(owner))) {
+            if (prefs.getString(key, null)?.equals(address, ignoreCase = true) == true) prefs.edit().remove(key).apply()
+        }
     }
 
     /** The address picked to pay the backup: later vaults' markers are paid from it too while it holds enough. */
@@ -2164,7 +2201,7 @@ class WaitingPeriodManager @Inject constructor(
         // a payer nobody remembers (K was reinstalled) too: never the fullest regular address, which tied it all together (audit
         // 2026-12-17)
         if ((picked?.let { WalletManager.isQuantumIndex(it) } ?: true) || regular.isEmpty()) {
-            freshTakeOutAddressNow()?.let { return it }
+            freshTakeOutAddressNow(forReturns = true)?.let { return it }
             // none could be checked right now: tried again later, never a regular one instead
             if (runCatching { walletManager.deriveSpendingAddress(WalletManager.QUANTUM_INDEX_BASE) }.isSuccess) return null
         }
@@ -2511,7 +2548,9 @@ class WaitingPeriodManager @Inject constructor(
             for (setup in safeFirst.toList()) {
                 // the setup in use stays until its reset (owner, 2026-12-16)
                 if (setup == generation || all.any { it.generation == setup }) safeFirst.remove(setup)
-                else if (safeHeld(setup) == 0L && owner == account) release(setup)
+                // only once a node said its Safe Addresses are empty: with its keys not read (yet), `safeHeld` says 0 without asking,
+                // and a release would give back the backup of Kaspa still there (iOS 75f61141, audit 2026-12-20)
+                else if (keys(setup) != null && safeHeld(setup) == 0L && owner == account) release(setup)
                 if (owner != account) return
             }
             var home: String? = null
@@ -2783,11 +2822,17 @@ class WaitingPeriodManager @Inject constructor(
     }
 
     /** One transaction already signed: exactly the one the Review showed. */
-    internal fun step(group: Int, transaction: RawTransaction, owner: String, leaves: Boolean, quiet: Boolean = false, then: (String) -> Unit = {}): VaultPlan.Step =
+    internal fun step(group: Int, transaction: RawTransaction, owner: String, leaves: Boolean, quiet: Boolean = false, stops: String? = null, then: (String) -> Unit = {}): VaultPlan.Step =
         VaultPlan.Step(group) {
             onActor {
                 if (account != owner) throw VaultException(VaultException.Kind.SIGNED_OUT)
                 if (quiet) keepQuiet(transaction)
+                // stamped and saved before it goes: refused or unanswered, the hold still never leaves by itself (iOS 75f61141, audit
+                // 2026-12-20 M10)
+                if (stops != null) {
+                    update(stops) { it.copy(stopTriedAt = now()) }
+                    forgetReminder(stops)
+                }
                 val before = HashSet(spentHere)
                 markSpent(transaction)
                 try {
@@ -3576,7 +3621,7 @@ class WaitingPeriodManager @Inject constructor(
         plan.from += onHoldParty(hold.address)
         plan.groups = listOf(covenantText(R.string.vault56_group_cancel, "Cancel the withdrawal"))
         plan.add(transaction, fee(transaction, listOf(coin)))
-        plan.steps += step(0, transaction, owner, leaves = true) { close(hold.txId, WaitingPeriodHold.End.CANCELLED, it) }
+        plan.steps += step(0, transaction, owner, leaves = true, stops = hold.txId) { close(hold.txId, WaitingPeriodHold.End.CANCELLED, it) }
         plan
     }
 
@@ -3603,25 +3648,33 @@ class WaitingPeriodManager @Inject constructor(
         plan
     }
 
-    /** Put Back in Vault (owner, 2026-12-16): one withdrawal to the vault's next address, signed by the account's words. Nothing but
-     *  the words and a node is needed, so it works for one found with no history. */
+    /** Put Back in Vault (owner, 2026-12-16): one withdrawal back into the vault, signed by the account's words. Straight to the
+     *  address the vault is on now (iOS 75f61141, owner 2026-12-21), never one it already used. Nothing but the words and a node is
+     *  needed, so it works for one found with no history. */
     suspend fun planBack(hold: WaitingPeriodHold): VaultPlan = onActor {
         load()
         val owner = account ?: throw VaultException(VaultException.Kind.SIGNED_OUT)
         val root = root(owner)
         val vault = hold.vault ?: throw VaultException(VaultException.Kind.SIGNED_OUT)
         val rule = rule(hold) ?: throw VaultException(VaultException.Kind.SIGNED_OUT)
+        val rules = chain(vault)
+        if (owner != account) throw VaultException(VaultException.Kind.SIGNED_OUT)
         val coin = coinOrGone(hold, owner)
+        // where the vault is now, or the one after the hold's if this phone hasn't seen it move that far
+        val target = rules.getOrNull(maxOf(currentIndex(vault), rule.index + 1)) ?: throw WaitingPeriodException(WaitingPeriod.Failure.LAST_ADDRESS)
         val rate = urgentRate()
-        val transaction = withContext(Dispatchers.Default) { rule.back(coin, root, rate) }
+        val transaction = withContext(Dispatchers.Default) { rule.back(coin, target, rules, root, rate) }
         val plan = VaultPlan(
             VaultPlan.Headline.PUT_BACK, covenantText(R.string.vault56_back_note, "It goes back into your vault. Sending it again starts a new wait."),
-            VaultPlan.Party(short(vault), rule.nextAddress, VaultPlan.Icon.VAULT),
+            VaultPlan.Party(short(vault), target.address, VaultPlan.Icon.VAULT),
         )
         plan.from += onHoldParty(hold.address)
         plan.groups = listOf(covenantText(R.string.vault56_group_back, "Back into the vault"))
         plan.add(transaction, fee(transaction, listOf(coin)))
-        plan.steps += step(0, transaction, owner, leaves = false) { close(hold.txId, WaitingPeriodHold.End.BACK, it) }
+        plan.steps += step(0, transaction, owner, leaves = false, stops = hold.txId) {
+            ownWalks += it.lowercase()
+            close(hold.txId, WaitingPeriodHold.End.BACK, it)
+        }
         plan
     }
 
@@ -3649,7 +3702,7 @@ class WaitingPeriodManager @Inject constructor(
             val transaction = runCatching { rule.cancel(coin, key, rate) }.getOrNull() ?: continue
             landing += rule.safeAddress
             plan.add(transaction, fee(transaction, listOf(coin)))
-            plan.steps += step(0, transaction, owner, leaves = true) { close(hold.txId, WaitingPeriodHold.End.CANCELLED, it) }
+            plan.steps += step(0, transaction, owner, leaves = true, stops = hold.txId) { close(hold.txId, WaitingPeriodHold.End.CANCELLED, it) }
         }
         if (plan.steps.isNotEmpty()) plan.from += onHoldParty(null)
         val spends = batches(vault)
@@ -3701,7 +3754,7 @@ class WaitingPeriodManager @Inject constructor(
             if (owner != account) continue
             val transaction = runCatching { rule.escapeHold(coin, root, rate) }.getOrNull() ?: continue
             plan.add(transaction, fee(transaction, listOf(coin)))
-            plan.steps += step(0, transaction, owner, leaves = true) { close(hold.txId, WaitingPeriodHold.End.ESCAPED, it) }
+            plan.steps += step(0, transaction, owner, leaves = true, stops = hold.txId) { close(hold.txId, WaitingPeriodHold.End.ESCAPED, it) }
         }
         if (plan.steps.isNotEmpty()) plan.from += onHoldParty(null)
         for (vault in ids) {

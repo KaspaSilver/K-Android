@@ -160,8 +160,10 @@ class Cov1c54Test {
     // Gift requests a push named (audit 2026-12-10-6 B7)
 
     @Test
-    fun `a new request read during the schedule makes that read its first`() {
-        assertEquals(3, GiftRequestManager.nextFollowStep(current = 2, readStep = 2))
-        assertEquals(1, GiftRequestManager.nextFollowStep(current = 0, readStep = 4))
+    fun `a push joining the reads late is read for the whole schedule's length, the ones before it are given up on`() {
+        val whole = GiftRequestManager.FOLLOW_WAITS_S.sum() * 1_000L
+        val now = 10_000_000L
+        val added = mapOf("early" to now - whole, "late" to now - whole + 1)
+        assertEquals(listOf("early", "unknown"), GiftRequestManager.givenUpFollows(listOf("early", "late", "unknown"), added, now))
     }
 }

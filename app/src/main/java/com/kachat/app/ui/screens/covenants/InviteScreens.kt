@@ -595,7 +595,8 @@ private fun InviteDetail(address: String, manager: InviteManager, walletViewMode
                 KaspaGiftState.Unknown
             }
             if (now.isOver) break
-            delay(10_000L)
+            // on the shared beat, not a timer of its own (iOS 75f61141, audit 2026-12-20)
+            com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(offsetMs = 2_000L)
         }
     }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K वॉल्ट के एक और काम में व्यस्त है। थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="a20_send_this_now_note">%1$s %2$s को जाएगा और उसके बाद रद्द नहीं हो सकेगा।</string>
+    <string name="a20_amount_fixed">इस भुगतान के साथ एक नोट है, इसलिए इसकी राशि नहीं बदल सकती, और शुल्क बढ़ाने के लिए कुछ बचा नहीं है।</string>
+</resources>

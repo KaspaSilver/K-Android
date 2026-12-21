@@ -47,7 +47,10 @@ object PaymentPoolProtocol {
         val txId: String,
         val amountSompi: Long,
         val address: String,
-        val memo: String? = null
+        val memo: String? = null,
+        /** The try a raised fee took the place of ([com.kachat.app.services.SlowSends]): its notice's bubble goes, on both sides
+         *  (iOS 75f61141, audit 2026-12-20 M1). Optional, so older clients ignore it. */
+        val replaces: String? = null,
     )
 
     /** The longest note a notice carries or shows (iOS PaymentNoticeContent.maxMemoLength). */

@@ -718,14 +718,15 @@ private fun InheritanceCreate(viewModel: InheritanceViewModel, walletViewModel: 
     val resetIsOwn = resetScript != null && remember(resetText, chatting) { viewModel.vaults.trustedScript(resetText).script == null }
 
     if (step == CreateStep.PAYER) DiscoverPayersOnce(walletViewModel)
-    // the balances, again every 10 s, so Kaspa sent to one shows: only while they're on screen (audit 2026-12-16 BAT-9)
+    // the balances, again on the shared beat, so Kaspa sent to one shows: only while they're on screen (audit 2026-12-16 BAT-9; iOS
+    // 75f61141: its own 10 s timer before)
     LaunchedEffect(step == CreateStep.PAYER) {
         while (step == CreateStep.PAYER) {
             payers = viewModel.payers()
             // the Trusted Address's coins, what tells it and the marker, and the Reset Address's the first time
             busyExtra = runCatching { viewModel.busyExtra(if (isFirst) 33 else 21) }.getOrDefault(0L)
             loadedPayers = true
-            delay(10_000L)
+            com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(offsetMs = 4_000L)
         }
     }
 

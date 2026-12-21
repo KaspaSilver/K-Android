@@ -250,12 +250,12 @@ internal fun WaitingPeriodSetUp(manager: WaitingPeriodManager, explorer: KaspaEx
                         isEnabled = payers.any { it.index == payerIndex && it.balanceSompi >= WaitingPeriodManager.MARKER_PAYER_SOMPI },
                     ) { reviewing = picked }
                 }
-                // the balances, again every 10 s while it's up, so Kaspa sent to one shows
+                // the balances, again on the shared beat while it's up, so Kaspa sent to one shows (iOS 75f61141, audit 2026-12-20)
                 LaunchedEffect(Unit) {
                     while (true) {
                         payers = manager.backupPayers()
                         loadedPayers = true
-                        delay(10_000L)
+                        com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(offsetMs = 4_000L)
                     }
                 }
                 DiscoverPayersOnce(walletViewModel)
@@ -556,11 +556,11 @@ internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaEx
             Text(vs(com.kachat.app.services.WalletOnly.word(R.string.vault56_need_fifteen), "You need around 15 %@ in an address that is not your Chatting Address.", KaspaUnit.symbol), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             VaultPayerList(payers.filter { it.balanceSompi >= needs }, loadedPayers, needs = null, payerIndex = payerIndex, onPick = { payerIndex = it }, onLeave = onCancel)
         }
-        // the balances, again every 10 s while it's up, so Kaspa sent here shows
+        // the balances, again on the shared beat while it's up, so Kaspa sent here shows (iOS 75f61141, audit 2026-12-20)
         LaunchedEffect(Unit) {
             while (true) {
                 loadPayers()
-                delay(10_000L)
+                com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(offsetMs = 4_000L)
             }
         }
         DiscoverPayersOnce(walletViewModel)
@@ -600,7 +600,10 @@ internal fun VaultRecoverySetup(manager: WaitingPeriodManager, explorer: KaspaEx
                         payerBefore = index
                         changingPayer = true
                     },
-                ) { _, _ -> onDone() }
+                ) { _, allSent ->
+                    // a backup that didn't all go never moves setup on: it's finished or given back (iOS 75f61141, audit 2026-12-20)
+                    if (allSent) onDone() else onCancel()
+                }
             }
             else -> {
                 val back: (() -> Unit)? = when (at) {

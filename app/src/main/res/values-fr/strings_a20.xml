@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K est occupé par une autre action du coffre. Réessayez dans un instant.</string>
+    <string name="a20_send_this_now_note">%1$s ira à %2$s et ne pourra plus être annulé ensuite.</string>
+    <string name="a20_amount_fixed">Ce paiement contient une note : son montant ne peut pas changer et il ne reste rien pour augmenter les frais.</string>
+</resources>

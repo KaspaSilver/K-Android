@@ -60,7 +60,12 @@ class ChatPollScheduleTest {
     @Test
     fun `only the open chat ticks fast`() {
         assertEquals(2_000L, ChatPollSchedule.openChatTickMs(metered = false, consecutiveFailures = 0))
-        assertEquals(5_000L, ChatPollSchedule.openChatTickMs(metered = true, consecutiveFailures = 0))
+        assertEquals(2_000L, ChatPollSchedule.openChatTickMs(metered = true, consecutiveFailures = 0))
+        // messages come by themselves: fast for a minute after anything moved, then 8 s, 24 s metered (iOS 75f61141)
+        assertEquals(2_000L, ChatPollSchedule.openChatTickMs(metered = true, consecutiveFailures = 0, liveDelivery = true, sinceActivityMs = 59_999L))
+        assertEquals(8_000L, ChatPollSchedule.openChatTickMs(metered = false, consecutiveFailures = 0, liveDelivery = true, sinceActivityMs = 60_000L))
+        assertEquals(24_000L, ChatPollSchedule.openChatTickMs(metered = true, consecutiveFailures = 0, liveDelivery = true, sinceActivityMs = 60_000L))
+        assertEquals(2_000L, ChatPollSchedule.openChatTickMs(metered = false, consecutiveFailures = 0, liveDelivery = false, sinceActivityMs = 600_000L))
         assertEquals(60_000L, ChatPollSchedule.openChatTickMs(metered = false, consecutiveFailures = 6))
     }
 

@@ -28,9 +28,16 @@ data class ChatRequestState(
     /** Newest inbox message seen, for the next lookup. */
     val inboxCursor: Long = 0L,
     /** When this wallet first ran with Message Requests. A chat whose first message is older is
-     *  an ordinary chat - nothing that existed before becomes a request. */
-    val startedAt: Long = System.currentTimeMillis(),
-)
+     *  an ordinary chat - nothing that existed before becomes a request. A state made now (a new phone, a reinstall, an
+     *  import) starts when Message Requests shipped, not today: a restore would otherwise take every stranger who ever wrote
+     *  for a chat from before (iOS 75f61141, audit 2026-12-20 M4). */
+    val startedAt: Long = SHIPPED,
+) {
+    companion object {
+        /** 2026-10-01 00:00 UTC, the day Message Requests came in (5.2). */
+        const val SHIPPED = 1_790_812_800_000L
+    }
+}
 
 @Singleton
 class ChatRequestStore @Inject constructor(
@@ -211,7 +218,7 @@ class ChatRequestStore @Inject constructor(
                 blocked = stored.blocked.orEmpty().toSet(),
                 inboxTagged = stored.inboxTagged.orEmpty().toSet(),
                 inboxCursor = stored.inboxCursor ?: 0L,
-                startedAt = stored.startedAt ?: System.currentTimeMillis(),
+                startedAt = stored.startedAt ?: ChatRequestState.SHIPPED,
             )
         }
 

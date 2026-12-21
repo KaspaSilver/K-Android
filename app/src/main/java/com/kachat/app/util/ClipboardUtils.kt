@@ -96,6 +96,21 @@ fun copySensitiveText(context: Context, value: String, label: String) {
     copyPrivateKeyWithAutoWipe(context, value, label = label, wipeAfterMs = SENSITIVE_LINK_WIPE_DELAY_MS)
 }
 
+/**
+ * Copies a link from a message. A gift's or invite's holds its claim secret after the #: marked sensitive and gone in two
+ * minutes (iOS 75f61141, audit 2026-12-20); any other link as it is.
+ */
+fun copyLinkText(context: Context, url: String) {
+    val ref = com.kachat.app.ui.screens.KaChatLink.parse(url)
+    if (ref is com.kachat.app.ui.screens.KaChatLinkRef.Gift || ref is com.kachat.app.ui.screens.KaChatLinkRef.Invite) {
+        copyPrivateKeyWithAutoWipe(context, url, label = "link", wipeAfterMs = CLAIM_LINK_WIPE_DELAY_MS)
+        return
+    }
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("link", url))
+}
+
+private const val CLAIM_LINK_WIPE_DELAY_MS = 2 * 60_000L
+
 private const val SENSITIVE_CLIP_LABEL_PREFIX = "KaChat secret: "
 private const val CLIPBOARD_WIPE_WORK = "kachat_clipboard_wipe"
 private const val CLIPBOARD_WIPE_DELAY_MS = 30_000L

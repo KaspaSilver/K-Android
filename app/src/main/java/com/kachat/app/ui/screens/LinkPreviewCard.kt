@@ -1,5 +1,6 @@
 package com.kachat.app.ui.screens
 
+import kotlinx.coroutines.launch
 import com.kachat.app.ui.components.messageHold
 import com.kachat.app.ui.components.rememberMessageHold
 import androidx.compose.material.icons.filled.AccountCircle
@@ -409,7 +410,7 @@ private fun rememberLinkHold(
         listOfNotNull(
             if (url != null && open != null) MessageActions.openLink(context, open) else null,
             if (url != null && LinkPreviewService.nextcloudShareEndpoints(url) == null) {
-                MessageActions.copyLink(context) { clipboardManager.setText(AnnotatedString(url)) }
+                MessageActions.copyLink(context) { com.kachat.app.util.copyLinkText(context, url) }
             } else null,
             onReply?.let { MessageActions.reply(context, it) },
             MessageActions.explorer(context) { uriHandler.openUri(kaspaExplorer.txUrl(txId)) },
@@ -523,6 +524,7 @@ private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: Strin
     // No Open Link: the viewer is this card's tap (iOS 1e8a5e22 `menuActions()`).
     val hold = rememberLinkHold(url, txId, kaspaExplorer, onSelect, cornerRadius = 18.dp, onReply = onReply)
     var showPhotoViewer by remember { mutableStateOf(false) }
+    val playerScope = androidx.compose.runtime.rememberCoroutineScope()
 
     Box(
         modifier = Modifier
@@ -539,12 +541,17 @@ private fun NextcloudMediaBubble(data: LinkPreviewData, url: String, txId: Strin
                             download == null -> if (tapShowsChoices) hold.lift() else uriHandler.openUri(url)
                             isVideo -> {
                                 // No media3/ExoPlayer in this app — the system player streams it.
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(android.net.Uri.parse(download), "video/*")
-                                    })
-                                } catch (e: Exception) {
-                                    uriHandler.openUri(url)
+                                playerScope.launch {
+                                    // it follows any redirect: a link's server must be a public one first
+                                    val playable = LinkPreviewService.mediaUrlSafeForPlayer(download)
+                                    try {
+                                        if (playable == null) uriHandler.openUri(url)
+                                        else context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(android.net.Uri.parse(playable), "video/*")
+                                        })
+                                    } catch (e: Exception) {
+                                        uriHandler.openUri(url)
+                                    }
                                 }
                             }
                             else -> showPhotoViewer = true
@@ -1281,7 +1288,7 @@ fun KaChatInternalLinkCard(
         listOfNotNull(
             // KaPost posts open in the app too since iOS 148a5331.
             MessageActions.openInK(context) { openKaChatLink(context, ref, fromChat = true) },
-            MessageActions.copyLink(context) { clipboardManager.setText(AnnotatedString(url)) },
+            MessageActions.copyLink(context) { com.kachat.app.util.copyLinkText(context, url) },
             MessageActions.explorer(context) { uriHandler.openUri(kaspaExplorer.txUrl(txId)) },
             onSelect?.let { MessageActions.select(context, it) },
         )

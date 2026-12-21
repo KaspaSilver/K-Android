@@ -84,11 +84,15 @@ data class SlowSendPending(
         val extra = wanted - fee
         val made = outputs.toMutableList()
         val from = if (made.size > 1) 1 else 0
-        if (from == 0 && keepsAmount) return null
+        // a payload (a chat payment's note, a tip) seals the amount: it can't change under it (iOS 75f61141, audit 2026-12-20)
+        if (from == 0 && (keepsAmount || payload.isNotEmpty())) return null
         if (from !in made.indices || made[from].sompi <= extra) return null
         made[from] = made[from].copy(sompi = made[from].sompi - extra)
         return if (KaspaMass.fitsStorageMass(coins.map { it.sompi }, made.map { it.sompi })) made else null
     }
+
+    /** Nothing left over, and the amount can't pay the extra: a Max chat payment or tip (its note seals the amount). */
+    val amountIsFixed: Boolean get() = outputs.size < 2 && (keepsAmount || payload.isNotEmpty())
 
     /** Whether a node would take it in the first one's place: its rate has to be higher. */
     fun replaces(wanted: Long): Boolean {

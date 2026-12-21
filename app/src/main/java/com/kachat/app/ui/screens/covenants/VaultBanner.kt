@@ -119,7 +119,9 @@ fun VaultHoldDropBanner(manager: WaitingPeriodManager, isForeground: Boolean) {
         val hold = first ?: return@AnimatedVisibility
         val total = waiting.fold(0L) { s, h -> com.kachat.app.services.covenants.ContractSpend.plus(s, h.sompi) }
         val time = if (hold.leavesAt <= now) {
-            if (hold.wasStartedHere) vs(R.string.vault56_banner_ready, "Ready to leave the next time K is open.") else vs(R.string.vault56_banner_not_here, "Not started on this phone")
+            if (hold.letsThroughBySelf) vs(R.string.vault56_banner_ready, "Ready to leave the next time K is open.")
+            else if (hold.wasStartedHere) vs(R.string.vault56_over_any_moment, "Its wait is over, so it can leave at any moment.")
+            else vs(R.string.vault56_banner_not_here, "Not started on this phone")
         } else {
             val relative = DateUtils.getRelativeTimeSpanString(hold.leavesAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
             // one waiting: when it sends; several: the soonest (owner, 2026-12-15)

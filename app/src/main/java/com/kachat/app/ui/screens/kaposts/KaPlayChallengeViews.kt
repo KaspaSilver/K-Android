@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
+import com.kachat.app.ui.components.messageHold
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -177,22 +179,36 @@ fun KaPostBotChallengeCard(challenge: KaPlayBotChallenge, modifier: Modifier = M
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val haptic = com.kachat.app.util.rememberHaptics()
-    var showMenu by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     val opensChessHint = stringResource(R.string.kpui_opens_chess_bot)
+    fun open() {
+        haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
+        KaPlayHandoff.open(challenge)
+    }
+    // a hold lifts it with the app's panel, as Kaspa Hub's card (iOS 75f61141, audit 2026-12-20)
+    val copyLabel = stringResource(R.string.copy_link)
+    val copySubtitle = stringResource(R.string.copy_link_subtitle)
+    val challengeTitle = stringResource(R.string.kpui_challenge)
+    val hold = com.kachat.app.ui.components.rememberMessageHold(cornerRadius = 16.dp) {
+        listOf(
+            com.kachat.app.ui.components.FloatingActionItem(copyLabel, Icons.Default.Link, copySubtitle) {
+                clipboard.setText(AnnotatedString(challenge.url))
+                haptic(com.kachat.app.util.IosHaptic.SUCCESS)
+            },
+            com.kachat.app.ui.components.FloatingActionItem(challengeTitle, KaPlayCrown, opensChessHint) { open() },
+        )
+    }
     Column(
         modifier = modifier
+            .messageHold(hold)
             .fillMaxWidth()
             .clip(shape)
             .background(KaspaTeal.copy(alpha = 0.08f))
             .border(1.dp, KaspaTeal.copy(alpha = 0.35f), shape)
             .combinedClickable(
                 role = Role.Button,
-                onLongClick = { showMenu = true },
-                onClick = {
-                    haptic(com.kachat.app.util.IosHaptic.IMPACT_LIGHT)
-                    KaPlayHandoff.open(challenge)
-                },
+                onLongClick = { hold.lift() },
+                onClick = { open() },
             )
             .semantics(mergeDescendants = true) { contentDescription = opensChessHint }
             .padding(14.dp),
@@ -226,19 +242,6 @@ fun KaPostBotChallengeCard(challenge: KaPlayBotChallenge, modifier: Modifier = M
             ) {
                 // black on the accent reads in both themes (iOS 1c54aa68, audit 2026-12-10-2 L14)
                 Text(stringResource(R.string.kpui_challenge), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-    if (showMenu) {
-        ActionSheetContainer(title = stringResource(R.string.kpui_chess_challenge), subtitle = null, onDismiss = { showMenu = false }) {
-            ActionSheetRow(
-                icon = Icons.Filled.ContentCopy,
-                title = stringResource(R.string.copy_link),
-                subtitle = stringResource(R.string.copy_link_subtitle),
-            ) {
-                clipboard.setText(AnnotatedString(challenge.url))
-                haptic(com.kachat.app.util.IosHaptic.SUCCESS)
-                showMenu = false
             }
         }
     }

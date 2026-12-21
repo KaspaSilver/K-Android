@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K è occupato con un\'altra azione del caveau. Riprova tra un momento.</string>
+    <string name="a20_send_this_now_note">%1$s andrà a %2$s e dopo non potrà più essere annullato.</string>
+    <string name="a20_amount_fixed">Questo pagamento contiene una nota, quindi l\'importo non può cambiare e non resta nulla da cui alzare la commissione.</string>
+</resources>

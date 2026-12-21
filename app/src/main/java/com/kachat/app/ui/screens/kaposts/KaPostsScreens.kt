@@ -1088,6 +1088,7 @@ private fun KaPostsFeedScreen(
                         // Audit 2026-12-05 L7: always the post, so a private tip's author is checked
                         // too; the sender names no post from a spending address.
                         tip = target,
+                        isInstant = true,
                     ) { outcome ->
                         val ok = outcome is com.kachat.app.services.KaPostTipSender.Outcome.Sent
                         val txId = (outcome as? com.kachat.app.services.KaPostTipSender.Outcome.Sent)?.txId

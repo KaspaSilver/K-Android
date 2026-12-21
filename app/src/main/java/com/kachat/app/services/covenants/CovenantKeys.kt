@@ -80,7 +80,9 @@ object CovenantKeys {
      */
     fun name(info: String, mainnet: Boolean = !com.kachat.app.util.KaspaNetwork.isTestnet): String {
         if (!info.startsWith("vault:") && !info.startsWith("inherit:")) return info
-        return (if (mainnet) "mainnet:" else "testnet2:") + info
+        if (mainnet) return "mainnet:$info"
+        // Timed Vaults' contracts changed on 2026-12-21 (Put Back straight to the vault's address now); Inheritance Vaults' didn't
+        return (if (info.startsWith("vault:")) "testnet3:" else "testnet2:") + info
     }
 
     /**

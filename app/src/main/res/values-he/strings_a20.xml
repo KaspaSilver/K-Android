@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K עסוק בפעולה אחרת בכספת. נסו שוב בעוד רגע.</string>
+    <string name="a20_send_this_now_note">%1$s יעבור אל %2$s ואי אפשר יהיה לבטל אחרי זה.</string>
+    <string name="a20_amount_fixed">לתשלום הזה מצורפת הערה, ולכן הסכום שלו לא יכול להשתנות, ולא נשאר ממה להעלות את העמלה.</string>
+</resources>

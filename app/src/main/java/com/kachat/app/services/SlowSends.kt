@@ -490,7 +490,7 @@ class SlowSends @Inject constructor(
     }
 
     /** Why a raise didn't go (iOS `SlowSends.Failure`). */
-    enum class Failure { LANDED, TOO_LOW, DEPENDED_ON, NOT_ENOUGH, GONE }
+    enum class Failure { LANDED, TOO_LOW, DEPENDED_ON, NOT_ENOUGH, AMOUNT_FIXED, GONE }
 
     class RaiseException(val failure: Failure, message: String) : IllegalStateException(message)
 
@@ -502,6 +502,7 @@ class SlowSends @Inject constructor(
             Failure.TOO_LOW -> R.string.slow_send_too_low
             Failure.DEPENDED_ON -> R.string.slow_send_depended_on
             Failure.NOT_ENOUGH -> R.string.slow_send_not_enough
+            Failure.AMOUNT_FIXED -> R.string.a20_amount_fixed
             Failure.GONE -> R.string.slow_send_gone
         }
     )
@@ -524,7 +525,7 @@ class SlowSends @Inject constructor(
         val item = pending(id) ?: throw failure(Failure.GONE)
         // where it goes is checked again: an Inheritance Vault's day may have passed since (audit 2026-12-17-2)
         recipientRefusal?.invoke(item.recipient)?.let { throw IllegalStateException(it) }
-        val outputs = item.outputsAt(fee) ?: throw failure(Failure.NOT_ENOUGH)
+        val outputs = item.outputsAt(fee) ?: throw failure(if (item.amountIsFixed) Failure.AMOUNT_FIXED else Failure.NOT_ENOUGH)
         if (!item.replaces(fee)) throw failure(Failure.TOO_LOW)
         val old = item.shownId
         // a message since then spends its change: that one would go with it

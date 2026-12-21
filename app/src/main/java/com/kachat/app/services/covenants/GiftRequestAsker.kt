@@ -71,6 +71,10 @@ class GiftRequestAsker @Inject constructor(
     ) {
         /** [tried] and [sentId], lowercased, each once. */
         val allTried: List<String> get() = (tried + listOfNotNull(sentId)).map { it.lowercase() }.distinct()
+
+        /** The pot a resume keeps to: none while nothing was ever tried on version 1, so a request whose owner moved the pot to
+         *  version 2 mid-wait asks there, never reading as closed (iOS 75f61141, audit 2026-12-20). Once tried, kept. */
+        val keptVersion: Int? get() = if ((potVersion ?: 1) == 1 && allTried.isEmpty()) null else potVersion ?: 1
     }
 
     /**
@@ -157,7 +161,7 @@ class GiftRequestAsker @Inject constructor(
 
     /** Whether the pot behind a link can pay for a request, and when its next turn is if not now. */
     suspend fun status(link: GiftAskLink): StatusAnswer = withContext(Dispatchers.Default) {
-        val keeping = signedIn()?.let { pending(it) }?.takeIf { it.owner.equals(link.address, ignoreCase = true) }?.let { it.potVersion ?: 1 }
+        val keeping = signedIn()?.let { pending(it) }?.takeIf { it.owner.equals(link.address, ignoreCase = true) }?.keptVersion
         var pot = pot(link, keeping) ?: return@withContext StatusAnswer(Status.UNKNOWN, null)
         var coins = try {
             network.coins(listOf(pot.address))
@@ -209,7 +213,9 @@ class GiftRequestAsker @Inject constructor(
      * Everything that can be told before anything waits: whose link, which account, asked before, another waiting, the note
      * sealed (iOS 1e8a5e22 `prepare`, audit 2026-12-06 M2, M3). Throws [GiftRequestException] or [GiftRequestNoteException].
      */
-    suspend fun prepare(link: GiftAskLink, message: String): Prepared = withContext(Dispatchers.Default) {
+    suspend fun prepare(link: GiftAskLink, message: String): Prepared = prepare(link, message, resealing = false)
+
+    private suspend fun prepare(link: GiftAskLink, message: String, resealing: Boolean): Prepared = withContext(Dispatchers.Default) {
         // the pot [pot] found this run (the screen's check, or a resume): not read yet, it says so
         val pot = chosen[link.address.lowercase()] ?: throw GiftRequestException(Failure.UNCHECKED)
         val potAddress = pot.address
@@ -220,7 +226,7 @@ class GiftRequestAsker @Inject constructor(
         if (me == pot.ownerAddress.lowercase()) throw GiftRequestException(Failure.OWN_LINK)
         if (GiftRequestPhone.hasAsked(context, linkKey)) throw GiftRequestException(Failure.ALREADY_ASKED)
         // one at a time: a second one while another waits was dropped, or took its place (audit 2026-12-06 M3)
-        if (running.get()) throw GiftRequestException(Failure.ANOTHER_WAITING)
+        if (running.get() && !resealing) throw GiftRequestException(Failure.ANOTHER_WAITING)
         if (blocksAnother(pending(me), link.address, System.currentTimeMillis(), message)) throw GiftRequestException(Failure.ANOTHER_WAITING)
         val mark = GiftRequestPhone.mark(context, linkKey) ?: throw GiftRequestException(Failure.PHONE_RECORDS)
         val note = GiftRequestNote.make(pot = potAddress, address = me, message = message, mark = mark, key = key)
@@ -319,6 +325,20 @@ class GiftRequestAsker @Inject constructor(
                 if (closedReads < 2) {
                     delay(3_000L)
                     continue
+                }
+                // version 1 closed with nothing tried on it: the owner may have moved the pot to version 2 meanwhile, so it asks
+                // there, sealed again for it (iOS 75f61141, audit 2026-12-20)
+                if (pot.version == 1 && tried.isEmpty() && ours.isEmpty() && com.kachat.app.services.quantumsafe.QuantumSafe.sends &&
+                    this.pot(request.link)?.version == 2
+                ) {
+                    val again = try {
+                        prepare(request.link, request.message, resealing = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (again != null) return send(again, onWait)
                 }
                 setPending(null, me)
                 throw GiftRequestException(Failure.CLOSED)
@@ -565,7 +585,7 @@ class GiftRequestAsker @Inject constructor(
         scope.launch {
             // the pot it was asked of (a request from before two pots is version 1's); not readable now, the next time
             val link = GiftAskLink.of(saved.owner)
-            if (pot(link, saved.potVersion ?: 1) == null || running.get() || signedIn() != me) return@launch
+            if (pot(link, saved.keptVersion) == null || running.get() || signedIn() != me) return@launch
             val request = try {
                 prepare(link, saved.message)
             } catch (e: CancellationException) {

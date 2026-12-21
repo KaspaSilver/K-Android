@@ -133,6 +133,10 @@ class ChatRepository @Inject constructor(
     /** Side transactions (reactions, edits, notes) handled already: skipped before any decrypt (iOS 1c54aa68). */
     private val handledSideTxIds = HandledSideTxIds()
 
+    /** Bumped whenever a message is added to or removed from the open chat, and when one is opened; when it last was. */
+    private val openChatMoves = kotlinx.coroutines.flow.MutableStateFlow(0)
+    @Volatile private var openChatActivityAt = 0L
+
     init {
         scope.launch {
             walletManager.signedInAddressFlow.collect { address ->
@@ -241,6 +245,23 @@ class ChatRepository @Inject constructor(
                 throw e
             } catch (e: Throwable) {
                 Log.w("ChatRepository", "Retention skipped, the store refused: ${e.message}")
+            }
+        }
+        // when anything in the open chat last moved: opening it, a send, a message in (iOS 75f61141 `openChatActivityMark`)
+        scope.launch {
+            combine(notificationHelper.currentContactIdFlow, signInEpoch) { open, _ -> open }.collectLatest { open ->
+                if (open == null) return@collectLatest
+                val wallet = walletManager.getActiveAccount()?.address ?: return@collectLatest
+                try {
+                    database.messageDao().getChatActivityMark(open, wallet).distinctUntilChanged().collect {
+                        openChatActivityAt = System.currentTimeMillis()
+                        openChatMoves.value++
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("ChatRepository", "Watching the open chat: ${e.message}")
+                }
             }
         }
         scope.launch {
@@ -358,15 +379,24 @@ class ChatRepository @Inject constructor(
                     }
                     // Until the next sweep, or the open chat's next tick; opening a chat, leaving
                     // the app or a change of account ends the wait early.
+                    val moved = openChatMoves.value
                     val tickAt = if (notificationHelper.currentContactId != null) {
-                        endedAt + ChatPollSchedule.openChatTickMs(meteredNetwork.isMetered, consecutiveIndexerFailures)
+                        endedAt + ChatPollSchedule.openChatTickMs(
+                            meteredNetwork.isMetered, consecutiveIndexerFailures,
+                            liveDelivery = pushState.isActive, sinceActivityMs = endedAt - openChatActivityAt,
+                        )
                     } else Long.MAX_VALUE
                     val waitMs = minOf(tickAt, nextSweepAt) - System.currentTimeMillis()
                     if (waitMs > 0) {
                         kotlinx.coroutines.withTimeoutOrNull(waitMs) {
-                            combine(notificationHelper.currentContactIdFlow, notificationHelper.appForegroundFlow, signInEpoch) { open, foreground, signIn ->
-                                !foreground || signIn != epoch || (open != null && tickAt == Long.MAX_VALUE)
+                            combine(notificationHelper.currentContactIdFlow, notificationHelper.appForegroundFlow, signInEpoch, openChatMoves) { open, foreground, signIn, moves ->
+                                !foreground || signIn != epoch || (open != null && tickAt == Long.MAX_VALUE) || (open != null && moves != moved)
                             }.first { it }
+                        }
+                        // something in the open chat moved: the fast pace at once, never sooner than a tick after the last read
+                        if (openChatMoves.value != moved && consecutiveIndexerFailures == 0) {
+                            val soonest = endedAt + ChatPollSchedule.OPEN_CHAT_TICK_MS - System.currentTimeMillis()
+                            if (soonest > 0) delay(soonest)
                         }
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2273,6 +2303,7 @@ class ChatRepository @Inject constructor(
         peerAliasStore.removeAllData(address)
         pushedMessageQueue.removeAllData(address)
         noticeBubbleStore.removeAllData(address)
+        com.kachat.app.services.LostPaymentTries.removeAllData(appContext, address)
         photoUnlockStore.removeAllData(address)
         // Notices owed for its spending-address payments, memos included (audit A1).
         com.kachat.app.services.ChatPaymentSender.OwedSpendingNotices.removeAllData(appContext, address)
@@ -4035,6 +4066,15 @@ class ChatRepository @Inject constructor(
             return
         }
         val memo = com.kachat.app.util.PaymentPoolProtocol.noticeMemo(notice.memo)
+        // A raised fee's notice names the try it took the place of: that one never lands (iOS 75f61141, audit 2026-12-20 M1). A
+        // received notice's word holds only for that person's own notices: a contact naming someone else's payment can't hide it.
+        val lostScope = if (isOutgoing) null else contact.id
+        val replaced = notice.replaces?.let { com.kachat.app.util.PaymentPoolProtocol.noticeTxId(it) }?.takeIf { it != txId }
+        if (com.kachat.app.services.LostPaymentTries.noted(appContext, myAddress, txId, replaced, lostScope, blockTime)) {
+            Log.i("ChatRepository", "Dropped payment_notice ${txId.take(12)} - a try whose fee was raised")
+            return
+        }
+        if (replaced != null) scope.launch { dropReplacedTryBubble(replaced, isOutgoing, contact.id, myAddress) }
         // The chain check is a network round trip - in the background, so a sync is never held
         // up by it (iOS runs the whole filing in a Task). One chain per payment at a time
         // ([noticeChains], audit 2026-11-25 S3): the notice is read again on every fetch whose
@@ -4046,6 +4086,19 @@ class ChatRepository @Inject constructor(
                 Log.d("ChatRepository", "payment_notice ${txId.take(12)} not filed: ${e.message}")
             }
         }
+    }
+
+    /** The bubble a replaced try's notice filed in this chat goes: on the payee's side only one a notice from this same person
+     *  filed, on the payer's only their own payment row in this chat (iOS 75f61141 `dropReplacedTryBubble`). */
+    private suspend fun dropReplacedTryBubble(replaced: String, isOutgoing: Boolean, contactId: String, myAddress: String) {
+        if (!isActiveWalletAddress(myAddress)) return
+        val row = database.messageDao().getById(replaced, myAddress) ?: return
+        if (row.type != "pay" || (row.direction == "sent") != isOutgoing || !row.contactId.equals(contactId, ignoreCase = true)) return
+        if (!isOutgoing && !noticeBubbleStore.isNoticeBubble(myAddress, replaced)) return
+        noticeBubbleStore.unmark(myAddress, replaced)
+        noticeBubbleStore.forgetClaim(myAddress, replaced)
+        deleteMessage(replaced, walletAddress = myAddress)
+        Log.i("ChatRepository", "Removed payment bubble ${replaced.take(12)} - its fee was raised")
     }
 
     /** The payment notices whose chain check runs, or is done - see [launchNoticeChain]. */
@@ -4236,6 +4289,8 @@ class ChatRepository @Inject constructor(
         // Deleted on this device stays deleted when the notice is read again (iOS d7c56280
         // DeletedMessageLog; filed here, not through insertMessage).
         if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return
+        // its fee was raised while its chain was asked: the newer try's notice came meanwhile
+        if (com.kachat.app.services.LostPaymentTries.isLost(appContext, myAddress, txId, if (isOutgoing) null else contact.id)) return
         // A received claim the chain hasn't confirmed shows WITHOUT its amount, as an unverified
         // token notice does (audit M2): anyone can name a made-up txid and any amount.
         val unverified = !isOutgoing && status == "warning"

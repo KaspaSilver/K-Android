@@ -77,6 +77,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -174,6 +176,7 @@ fun CovenantsScreen(
     viewModel: WaitingPeriodViewModel = hiltViewModel(),
     giftViewModel: com.kachat.app.viewmodels.KaspaGiftViewModel = hiltViewModel(),
     inheritanceViewModel: InheritanceViewModel = hiltViewModel(),
+    connectionViewModel: com.kachat.app.viewmodels.ConnectionViewModel = hiltViewModel(),
 ) {
     val colors = LocalAppColors.current
     val manager = viewModel.manager
@@ -229,6 +232,57 @@ fun CovenantsScreen(
                     title = vs(R.string.vault56_inheritance_vaults, "Inheritance Vaults"), icon = Icons.Filled.People,
                     detail = if (inheritanceSompi > 0L) WaitingPeriodText.amount(inheritanceSompi) else null, dot = inheritanceDot, onClick = onOpenInheritance,
                 )
+            } else {
+                // on mainnet: there to see, marked Testnet Only, opening nothing (iOS 7ad2f09c, owner 2026-12-20)
+                CovenantsRow(
+                    title = vs(R.string.vault56_timed_vaults, "Timed Vaults"), icon = com.kachat.app.ui.theme.IosSymbols.LockShieldFill,
+                    detail = null, testnetOnly = true, onClick = {},
+                )
+                CovenantsRow(
+                    title = vs(R.string.vault56_inheritance_vaults, "Inheritance Vaults"), icon = Icons.Filled.People,
+                    detail = null, testnetOnly = true, onClick = {},
+                )
+            }
+            CovenantsTestnetSwitch(connectionViewModel, Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+/**
+ * Settings > Advanced's Testnet switch, on Covenants too (iOS 7ad2f09c `MoneyRulesView.testnetSwitch`, owner 2026-12-20): the
+ * vaults are on Testnet only for now. As there, the switch applies when K opens next ([com.kachat.app.util.KaspaNetwork.select]).
+ */
+@Composable
+private fun CovenantsTestnetSwitch(connectionViewModel: com.kachat.app.viewmodels.ConnectionViewModel, modifier: Modifier = Modifier) {
+    val colors = LocalAppColors.current
+    val haptic = rememberHaptics()
+    val selected by com.kachat.app.util.KaspaNetwork.selected.collectAsState()
+    val isTestnet = selected == com.kachat.app.util.KaspaNetwork.Type.TESTNET
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth().sendKaspaGlass(20.dp).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(com.kachat.app.ui.theme.IosSymbols.TestTube2, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.testnet), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            com.kachat.app.ui.theme.IosSwitch(
+                checked = isTestnet,
+                onCheckedChange = { on ->
+                    connectionViewModel.switchNetwork(if (on) com.kachat.app.util.KaspaNetwork.Type.TESTNET else com.kachat.app.util.KaspaNetwork.Type.MAINNET)
+                    haptic(IosHaptic.SUCCESS)
+                },
+                onColor = colors.warning,
+            )
+        }
+        Text(stringResource(R.string.vt56_try_on_testnet), color = colors.textSecondary, fontSize = 15.sp)
+        if (selected != com.kachat.app.util.KaspaNetwork.launch) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, tint = colors.warning, modifier = Modifier.size(20.dp))
+                Text(
+                    stringResource(if (isTestnet) R.string.testnet_restart_to_testnet else R.string.testnet_restart_to_mainnet),
+                    color = colors.textPrimary, fontSize = 15.sp,
+                )
             }
         }
     }
@@ -237,16 +291,23 @@ fun CovenantsScreen(
 /** One of Covenants' rows: the icon in its circle ([dot]: a red dot on it, as the dock's Wallet has), the name with [detail]
  *  under it in K's green, and the chevron. */
 @Composable
-private fun CovenantsRow(title: String, icon: ImageVector, detail: String?, dot: Boolean = false, onClick: () -> Unit) {
+private fun CovenantsRow(title: String, icon: ImageVector, detail: String?, dot: Boolean = false, testnetOnly: Boolean = false, onClick: () -> Unit) {
     val colors = LocalAppColors.current
     val haptic = rememberHaptics()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxWidth().sendKaspaGlass(20.dp).clickable(role = Role.Button) {
-            haptic(IosHaptic.IMPACT_LIGHT)
-            onClick()
-        }.padding(16.dp),
+        modifier = Modifier.fillMaxWidth().sendKaspaGlass(20.dp)
+            .then(
+                // [testnetOnly]: shown on mainnet, dimmed with a Testnet Only tag and no chevron, opening nothing (iOS 7ad2f09c)
+                if (testnetOnly) Modifier.semantics(mergeDescendants = true) {}
+                else Modifier.clickable(role = Role.Button) {
+                    haptic(IosHaptic.IMPACT_LIGHT)
+                    onClick()
+                }
+            )
+            .padding(16.dp)
+            .alpha(if (testnetOnly) 0.6f else 1f),
     ) {
         Box(Modifier.size(48.dp)) {
             Box(Modifier.size(48.dp).background(KaspaTeal.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
@@ -258,7 +319,14 @@ private fun CovenantsRow(title: String, icon: ImageVector, detail: String?, dot:
             Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             if (detail != null) Text(detail, color = KaspaTeal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(fontFeatureSettings = "tnum"))
         }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp).mirrorInRtl())
+        if (testnetOnly) {
+            Text(
+                stringResource(R.string.vt56_testnet_only), color = colors.warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.background(colors.warning.copy(alpha = 0.15f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        } else {
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp).mirrorInRtl())
+        }
     }
 }
 
@@ -519,7 +587,7 @@ fun WaitingPeriodsScreen(
         question = sendingNow?.let { hold ->
             PanelMenu.Question(
                 context.getString(R.string.vault56_send_this_now),
-                context.getString(R.string.vault56_send_this_now_note, WaitingPeriodText.amount(hold.sompi), WaitingPeriodManager.title(hold, titles)),
+                context.getString(if (hold.wasStartedHere) R.string.a20_send_this_now_note else R.string.vault56_send_this_now_note, WaitingPeriodText.amount(hold.sompi), WaitingPeriodManager.title(hold, titles)),
             )
         },
         choices = sendingNow.let { hold ->
@@ -797,8 +865,9 @@ private fun HoldCard(hold: WaitingPeriodHold, title: String, now: Long, isBusy: 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // who it was for isn't known: it can only come back
             if (hold.isKnown) {
-                // K never lets through by itself what it didn't start (audit 2026-12-17 V1)
-                if (!hold.wasStartedHere && hold.leavesAt <= now) HoldButton(vs(R.string.vault56_send_it, "Send It"), KaspaTeal, false, !isBusy, onSendNow)
+                // K never lets through by itself what it didn't start (audit 2026-12-17 V1), nor what a stop was tried on (iOS
+                // 75f61141, audit 2026-12-20 M10)
+                if (!hold.letsThroughBySelf && hold.leavesAt <= now) HoldButton(vs(R.string.vault56_send_it, "Send It"), KaspaTeal, false, !isBusy, onSendNow)
                 else HoldButton(vs(R.string.vault56_speed_up, "Speed Up"), KaspaTeal, false, !isBusy, onHurry)
             }
             HoldButton(stringResource(R.string.cancel), colors.danger, isBusy, !isBusy, onCancel)
@@ -824,7 +893,7 @@ private fun androidx.compose.foundation.layout.RowScope.HoldButton(title: String
 private fun holdLine(hold: WaitingPeriodHold, now: Long): String {
     if (!hold.isKnown) return vs(R.string.vault56_unknown_recipient_long, "K can't find who this was for. Put it back in the vault, then send it again.")
     if (hold.isUnsure) return stringResource(R.string.indexer_status_checking)
-    val left = WaitingPeriodText.left(hold.leavesAt, now) ?: return if (hold.wasStartedHere) stringResource(R.string.covuibb_wait_is_over)
+    val left = WaitingPeriodText.left(hold.leavesAt, now) ?: return if (hold.letsThroughBySelf) stringResource(R.string.covuibb_wait_is_over)
         else vs(R.string.vault56_over_any_moment, "Its wait is over, so it can leave at any moment.")
     return stringResource(R.string.covuibb_leaves_in, left)
 }

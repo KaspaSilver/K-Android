@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K가 다른 금고 작업을 하고 있어요. 잠시 후 다시 시도하세요.</string>
+    <string name="a20_send_this_now_note">%1$s은(는) %2$s(으)로 가며, 그 후에는 취소할 수 없습니다.</string>
+    <string name="a20_amount_fixed">이 결제에는 메모가 있어 금액을 바꿀 수 없고, 수수료를 올릴 남은 금액도 없습니다.</string>
+</resources>

@@ -147,7 +147,7 @@ object ColdUtxoSelector {
 
         val requiredAmount = amountSompi + estimatedFee
         val changeAmount = totalSelected - amountSompi - estimatedFee
-        return ColdSelection(
+        return repricedForStorage(rate = feeRateSompiPerGram, selection = ColdSelection(
             selectedUtxos = selectedUtxos,
             totalSelected = totalSelected,
             estimatedFee = estimatedFee,
@@ -156,7 +156,7 @@ object ColdUtxoSelector {
             requiredAmount = requiredAmount,
             storageMassBlocked = storageMassBlocked,
             changeOutputPriced = changeOutputPriced,
-        )
+        ))
     }
 
     /** Coin control: prices and validates a picked, fixed set of coins, with the same pricing as
@@ -201,7 +201,7 @@ object ColdUtxoSelector {
         // send (iOS 0799cec).
         val storageMassBlocked = amountSompi > 0 && totalSelected >= requiredAmount && changeAmount >= 0 &&
             !KaspaUtxoSelector.changeIsKeptOrFoldable(utxos.map { it.utxoEntry.amount }, listOf(amountSompi), changeAmount)
-        return ColdSelection(
+        return repricedForStorage(rate = feeRateSompiPerGram, selection = ColdSelection(
             selectedUtxos = utxos,
             totalSelected = totalSelected,
             estimatedFee = estimatedFee,
@@ -210,7 +210,42 @@ object ColdUtxoSelector {
             requiredAmount = requiredAmount,
             storageMassBlocked = storageMassBlocked,
             changeOutputPriced = changeOutputPriced,
-        )
+        ))
+    }
+
+    /**
+     * A selection priced on the larger of its compute and storage masses, as a node judges its fee (rusty-kaspa
+     * `calculated_feerate`; iOS 75f61141, audit 2026-12-20: on compute mass alone, a small send carved out of a big coin paid a
+     * fraction of its rate and waited hours). The extra comes out of the change; one the change can't cover is left as it was, as
+     * before, and so is one that can't be sent at all.
+     */
+    private fun repricedForStorage(selection: ColdSelection, rate: Long): ColdSelection {
+        if (selection.storageMassBlocked || selection.finalAmount <= 0L || selection.totalSelected < selection.requiredAmount) return selection
+        val inputs = selection.selectedUtxos.map { it.utxoEntry.amount }
+        val amount = selection.finalAmount
+        val computeFee = selection.estimatedFee
+        var change = selection.changeAmount
+        var fee = computeFee
+        for (pass in 0 until 4) {
+            val storage = KaspaMass.storageMass(inputs, if (change > 0) listOf(amount, change) else listOf(amount))
+            val needed = maxOf(computeFee, KaspaMass.calculateFee(storage, rate))
+            if (needed <= fee) break
+            val extra = needed - fee
+            if (change > extra) {
+                change -= extra
+                fee = needed
+            } else if (change > 0) {
+                // all of it to the fee: one output then, whose storage mass is less. Never more than the build would fold itself:
+                // past that the selection goes back as it was and the build refuses as before
+                if (change > KaspaUtxoSelector.MAX_FOLDED_CHANGE_SOMPI) return selection
+                fee += change
+                change = 0L
+            } else {
+                return selection
+            }
+        }
+        return if (fee == computeFee) selection
+        else selection.copy(estimatedFee = fee, changeAmount = change, requiredAmount = amount + fee)
     }
 }
 

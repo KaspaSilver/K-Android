@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.Circle
@@ -152,6 +153,8 @@ internal fun ColdCoinControlScreen(
     // inset grouped list of the coins with the running total as its footer, and a capsule button
     // pinned under it.
     val colors = LocalAppColors.current
+    val optionsMenu = remember { com.kachat.app.ui.components.PanelMenu() }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = colors.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -163,23 +166,17 @@ internal fun ColdCoinControlScreen(
                     SheetBarButton(stringResource(R.string.cancel), onClick = onCancel, modifier = Modifier.padding(start = 12.dp))
                 },
                 actions = {
-                    var showMenu by remember { mutableStateOf(false) }
-                    // iOS 26: the menu on a glass disc, 16 in from the edge.
-                    SheetBarIconButton(
-                        Icons.Default.MoreHoriz,
-                        "More",
-                        onClick = { showMenu = true },
-                        modifier = Modifier.padding(end = 12.dp),
-                        iconSize = 22.dp,
-                    )
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.select_all)) },
-                            onClick = { selectedKeys = com.kachat.app.util.CoinControlSelection.selectAll(availableUtxos, maxSelection); showMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.automatic_clear_selection)) },
-                            onClick = { selectedKeys = emptySet(); showMenu = false }
+                    // the app's panel, never the system's menu (iOS 75f61141, audit 2026-12-20)
+                    val selectAll = stringResource(R.string.select_all)
+                    val automatic = stringResource(R.string.automatic_clear_selection)
+                    com.kachat.app.ui.components.PanelMenuDots(
+                        optionsMenu, Modifier.padding(end = 12.dp), look = com.kachat.app.ui.components.PanelDotsLook.BAR,
+                    ) {
+                        listOf(
+                            com.kachat.app.ui.components.FloatingActionItem(selectAll, Icons.Default.CheckCircle) {
+                                selectedKeys = com.kachat.app.util.CoinControlSelection.selectAll(availableUtxos, maxSelection)
+                            },
+                            com.kachat.app.ui.components.FloatingActionItem(automatic, Icons.Default.Refresh) { selectedKeys = emptySet() },
                         )
                     }
                 },
@@ -324,5 +321,7 @@ internal fun ColdCoinControlScreen(
                 }
             }
         }
+    }
+    com.kachat.app.ui.components.PanelMenuOverlay(optionsMenu)
     }
 }

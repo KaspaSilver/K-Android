@@ -507,7 +507,9 @@ class ColdStorageAddressDiscovery @Inject constructor(
                     AddressTransaction(
                         tx.transactionId, sent, amount, tx.blockTime, tx.feeSompi,
                         inputAddresses = tx.inputs.map { it.previousOutpointAddress?.lowercase().orEmpty() },
-                        outputs = tx.outputs.map { (it.scriptPublicKeyAddress?.lowercase().orEmpty()) to it.amount },
+                        // in the transaction's own order, the payment first (iOS 75f61141)
+                        outputs = tx.outputs.withIndex().sortedBy { (at, output) -> output.index ?: at }
+                            .map { (_, output) -> (output.scriptPublicKeyAddress?.lowercase().orEmpty()) to output.amount },
                     )
                 }
             )

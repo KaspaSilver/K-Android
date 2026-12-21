@@ -3,7 +3,6 @@ package com.kachat.app.services.arcade
 import android.content.Context
 import android.util.Log
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 import com.kachat.app.repository.BroadcastRepository
 import com.kachat.app.services.NetworkService
 import com.kachat.app.services.SendOutcomeUnknownException
@@ -316,7 +315,6 @@ class ArcadeProgress @Inject constructor(
 ) {
     private val prefs = context.getSharedPreferences("kachat_arcade", Context.MODE_PRIVATE)
     private val gson = Gson()
-    private val listType = object : TypeToken<List<ArcadeRecord>>() {}.type
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Bumped on every change, for the screens to read the scores again. */
@@ -332,10 +330,18 @@ class ArcadeProgress @Inject constructor(
 
     private fun records(address: String): List<ArcadeRecord> = read(key(address))
 
-    private fun read(key: String): List<ArcadeRecord> = runCatching {
-        val json = prefs.getString(key, null) ?: return@runCatching emptyList<ArcadeRecord>()
-        gson.fromJson<List<ArcadeRecord>>(json, listType)?.filterNotNull().orEmpty()
-    }.getOrDefault(emptyList())
+    private fun read(key: String): List<ArcadeRecord> = saved(key).items
+
+    /** Read one record at a time (iOS 75f61141 `SavedList`, audit 2026-12-20): one this build can't read (a game a newer build
+     *  added) is kept as it was, never the reason every best is lost on the next save. */
+    @Suppress("SENSELESS_COMPARISON") // Gson leaves a missing field null whatever Kotlin says
+    private fun saved(key: String): com.kachat.app.util.SavedJsonList.Read<ArcadeRecord> =
+        com.kachat.app.util.SavedJsonList.read(prefs.getString(key, null)) { row ->
+            gson.fromJson(row, ArcadeRecord::class.java)?.takeIf { r -> r.gameId != null && ArcadeGame.entries.any { it.raw == r.game } }
+        }
+
+    private fun keeping(list: List<ArcadeRecord>, key: String): String =
+        com.kachat.app.util.SavedJsonList.keeping(gson.toJson(list), saved(key).unreadable)
 
     @Synchronized
     fun add(record: ArcadeRecord, address: String) {
@@ -344,7 +350,7 @@ class ArcadeProgress @Inject constructor(
         val kept = ArcadeGame.entries.flatMap { game ->
             list.filter { it.game == game.raw }.sortedByDescending { it.score }.take(50)
         }
-        prefs.edit().putString(key(address), gson.toJson(kept)).apply()
+        prefs.edit().putString(key(address), keeping(kept, key(address))).apply()
         _revision.value += 1
     }
 
@@ -359,7 +365,7 @@ class ArcadeProgress @Inject constructor(
     @Synchronized
     fun takeBack(gameId: String, address: String) {
         val list = records(address).filter { it.gameId != gameId }
-        prefs.edit().putString(key(address), gson.toJson(list)).apply()
+        prefs.edit().putString(key(address), keeping(list, key(address))).apply()
         _revision.value += 1
     }
 
@@ -387,10 +393,10 @@ class ArcadeProgress @Inject constructor(
     private fun unconfirmed(address: String): List<ArcadeRecord> = read(unconfirmedKey(address))
 
     private fun setUnconfirmed(list: List<ArcadeRecord>, address: String) {
-        if (list.isEmpty()) {
+        if (list.isEmpty() && saved(unconfirmedKey(address)).unreadable.isEmpty()) {
             prefs.edit().remove(unconfirmedKey(address)).apply()
         } else {
-            prefs.edit().putString(unconfirmedKey(address), gson.toJson(list)).apply()
+            prefs.edit().putString(unconfirmedKey(address), keeping(list, unconfirmedKey(address))).apply()
         }
     }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">K занят другим действием с хранилищем. Попробуйте ещё раз чуть позже.</string>
+    <string name="a20_send_this_now_note">%1$s уйдёт на %2$s, и после этого отменить будет нельзя.</string>
+    <string name="a20_amount_fixed">К этому платежу приложена заметка, поэтому его сумму нельзя изменить, а остатка, из которого можно поднять комиссию, нет.</string>
+</resources>

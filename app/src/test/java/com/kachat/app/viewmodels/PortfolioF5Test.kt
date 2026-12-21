@@ -25,8 +25,8 @@ class PortfolioF5Test {
             listOf(me), listOf(bob to 990L, change to 9L), me, setOf(change),
         )
         assertEquals(true to 990L, sent)
-        // without the account's addresses the smallest other output is taken, as before
-        assertEquals(true to 9L, PortfolioRepository.importDirection(listOf(me), listOf(bob to 990L, change to 9L), me, emptySet()))
+        // without the account's addresses the first output is the payment: wallets put change last (iOS 75f61141)
+        assertEquals(true to 990L, PortfolioRepository.importDirection(listOf(me), listOf(bob to 990L, change to 9L), me, emptySet()))
     }
 
     @Test

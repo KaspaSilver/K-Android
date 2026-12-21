@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vt56_testnet_only">仅限 Testnet</string>
+    <string name="vt56_try_on_testnet">在 Testnet 上用没有价值的 Kaspa 试用定时保险库和继承保险库。</string>
+</resources>

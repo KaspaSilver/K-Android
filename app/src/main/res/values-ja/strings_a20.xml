@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a20_vault_busy">Kは別の金庫の操作中です。少ししてからもう一度お試しください。</string>
+    <string name="a20_send_this_now_note">%1$sは%2$sに送られ、その後は取り消せません。</string>
+    <string name="a20_amount_fixed">この支払いにはメモが付いているため金額を変えられず、手数料を上げるための残りもありません。</string>
+</resources>

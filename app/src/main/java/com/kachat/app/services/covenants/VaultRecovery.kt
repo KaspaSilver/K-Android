@@ -117,11 +117,11 @@ object VaultRecovery {
 
     // This account's
 
-    /** Setups of contracts before 2026-12-16 (testnet only), never read: theirs aren't in K any more. */
+    /** Setups of contracts before 2026-12-16 and 2026-12-21 (testnet only), never read: theirs aren't in K any more. */
     private fun oldKeys(account: String): List<String> =
-        listOf("vault_recovery_v3_", "vault_setups_v1_", "vault_setups_v2_", "vault_generation_").map { it + account.lowercase() }
-    private fun setupsKey(account: String) = "vault_setups_v4_${account.lowercase()}"
-    private fun generationKey(account: String) = "vault_generation_v4_${account.lowercase()}"
+        listOf("vault_recovery_v3_", "vault_setups_v1_", "vault_setups_v2_", "vault_generation_", "vault_setups_v4_", "vault_generation_v4_").map { it + account.lowercase() }
+    private fun setupsKey(account: String) = "vault_setups_v5_${account.lowercase()}"
+    private fun generationKey(account: String) = "vault_generation_v5_${account.lowercase()}"
 
     /** The setup in use: 0 for the first. */
     fun generation(prefs: SharedPreferences, account: String): Int = prefs.getInt(generationKey(account), 0)
