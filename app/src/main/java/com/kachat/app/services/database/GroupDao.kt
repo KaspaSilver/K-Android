@@ -39,6 +39,21 @@ interface GroupDao {
     @Query("SELECT MAX(blockTimestamp) FROM group_messages WHERE groupId = :groupId AND walletAddress = :walletAddress AND isOutgoing = 0 AND blockTimestamp > 0")
     suspend fun newestIncomingBlockTime(groupId: String, walletAddress: String): Long?
 
+    /** A message an older build couldn't open, read again (`QuantumSafeCatchUp`): a group that was all read stays so. One
+     *  with something unread before it, or never opened, keeps its marker. */
+    @Query(
+        """
+        UPDATE groups SET lastReadAt = :blockTime
+        WHERE groupId = :groupId AND walletAddress = :walletAddress AND lastReadAt IS NOT NULL AND lastReadAt < :blockTime
+          AND NOT EXISTS (
+            SELECT 1 FROM group_messages m WHERE m.groupId = :groupId AND m.walletAddress = :walletAddress AND m.isOutgoing = 0
+              AND (m.senderAddress IS NULL OR m.senderAddress != 'system') AND m.txId != :txId
+              AND m.blockTimestamp > groups.lastReadAt AND m.blockTimestamp <= :blockTime
+          )
+        """
+    )
+    suspend fun keepGroupRead(groupId: String, walletAddress: String, txId: String, blockTime: Long): Int
+
     /** Forces a group back to "unread" - clears lastReadAt to NULL, same state as never opened. */
     @Query("UPDATE groups SET lastReadAt = NULL WHERE groupId = :groupId AND walletAddress = :walletAddress")
     suspend fun markGroupUnread(groupId: String, walletAddress: String)

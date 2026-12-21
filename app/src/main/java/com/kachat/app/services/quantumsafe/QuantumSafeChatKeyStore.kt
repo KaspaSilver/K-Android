@@ -24,10 +24,11 @@ object QuantumSafeChatKeyStore {
 
     private class Entry(val chatKey: QuantumSafeCipher.ChatKey, val learnedAtMs: Long)
 
-    /** A chat key that messages had waited for came in: that chat is fetched again (iOS `.quantumSafeChatKeyLearned`). */
+    /** A new chat key came in: a chat that waited for it is fetched again (iOS `.quantumSafeChatKeyLearned`). Told whether
+     *  or not a message waited in this run: one read before a restart waits too ([QuantumSafeCatchUp.waitingSince]). */
     data class Learned(val peer: String, val account: String)
 
-    private val _learned = MutableSharedFlow<Learned>(extraBufferCapacity = 16)
+    private val _learned = MutableSharedFlow<Learned>(extraBufferCapacity = 256)
     val learned: SharedFlow<Learned> = _learned.asSharedFlow()
 
     private val lock = Any()
@@ -100,7 +101,8 @@ object QuantumSafeChatKeyStore {
             if (loaded && !unreadable) save(current)
             me = current
         }
-        if (takeWaiting(chatKey.convId)) _learned.tryEmit(Learned(chatKey.peer(me), me))
+        takeWaiting(chatKey.convId)
+        _learned.tryEmit(Learned(chatKey.peer(me), me))
         return true
     }
 

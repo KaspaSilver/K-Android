@@ -2317,6 +2317,7 @@ class GroupRepository @Inject constructor(
                     // NotificationHelper's txId dedupe additionally collapses a racing FCM push
                     // for the same reaction.
                     if (!alreadyApplied && senderAddress != walletAddress && !isBackfill(blockTimestamp, walletAddress) && !pushState.isActive &&
+                        !wasReadPastQuantumSafe(group.groupId, parsed.epoch, blockTimestamp, walletAddress) &&
                         signedInAs(walletAddress)) {
                         val bannerText = groupReactionBannerText(group, reaction, senderAddress, walletAddress)
                         if (bannerText != null) {
@@ -2398,6 +2399,11 @@ class GroupRepository @Inject constructor(
                         if (backfill) {
                             database.groupDao().seedGroupReadMarker(group.groupId, walletAddress, settings.liveNotificationBaseline(walletAddress))
                         }
+                        return
+                    }
+                    // One an older K couldn't open and read past: silent, and a group that was all read stays so.
+                    if (wasReadPastQuantumSafe(group.groupId, parsed.epoch, blockTimestamp, walletAddress)) {
+                        database.groupDao().keepGroupRead(group.groupId, walletAddress, txId, blockTimestamp)
                         return
                     }
                     // Served after the group was read, under its marker: unread all the same (iOS
@@ -3078,7 +3084,8 @@ class GroupRepository @Inject constructor(
         // (iOS ChatService.localBannersEnabled), whichever of the two got here first.
         if (isNewInvite) {
             when {
-                isBackfill(blockTime, walletAddress) -> notificationHelper.markGroupInviteAnnounced(key)
+                isBackfill(blockTime, walletAddress) || wasReadPastQuantumSafe(key, payload.epoch, blockTime, walletAddress) ->
+                    notificationHelper.markGroupInviteAnnounced(key)
                 !pushState.isActive -> notificationHelper.showGroupInvite(key, payload.name, dedupeTxId = txId)
                 txId != null -> {
                     if (invitesHeldByTx.size >= 256) invitesHeldByTx.clear()
@@ -3770,6 +3777,8 @@ class GroupRepository @Inject constructor(
             return walletAddress
         }
 
+        rewindForQuantumSafeCatchUp(walletAddress)
+        if (!signedInAs(walletAddress)) return null
         val restoringKeys = prepareToRestoreMissingGroupKeys(walletAddress)
 
         syncGroupControlByRecipient(api, walletAddress)
@@ -4200,6 +4209,39 @@ class GroupRepository @Inject constructor(
         // instead of going back through the whole stream.
         deepBackfilledGroupKeys.removeWhere(walletAddress) { it.startsWith("gcomm|${group.groupId}|") || it in controlKeys }
     }
+
+    /**
+     * Group keys sent the quantum-safe way that this account read past: a K from before 5.6, or this account without its
+     * words here, couldn't open them and moved the control cursors on, and the messages sealed with those keys went by
+     * unread (K Desktop 5.6 (26) `rewindGroupCursors`, owner 2026-12-21). Once per account every stream is walked again: the
+     * cursors are the indexer's opaque tokens, which can't be set to a time. The ingest dedupes by txId, and a walk cut
+     * short starts over by itself (its cursors and deep marks are gone). Only ever under [catchUpMutex].
+     */
+    private suspend fun rewindForQuantumSafeCatchUp(walletAddress: String) {
+        val catchUp = com.kachat.app.services.quantumsafe.QuantumSafeCatchUp
+        val account = walletManager.getActiveAccount()?.takeIf { it.address.equals(walletAddress, ignoreCase = true) } ?: return
+        if (account.mnemonic.isBlank()) {
+            catchUp.forgetDone(walletAddress)
+            return
+        }
+        if (!catchUp.isDue(walletAddress, com.kachat.app.services.quantumsafe.QuantumSafeCatchUp.Part.GROUPS)) return
+        val keys = kotlinx.coroutines.withContext(Dispatchers.Default) {
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }.getOrNull()
+        }
+        if (keys?.account != walletAddress.lowercase() || !signedInAs(walletAddress)) return
+        // what came before this build did was an older one's to read
+        val updatedAt = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        catchUp.noteGroupsReadTo(walletAddress, updatedAt)
+        database.groupDao().deleteGroupSyncCursorsForWallet(walletAddress)
+        deepBackfilledGroupKeys.clearWallet(walletAddress)
+        catchUp.noteDone(walletAddress, com.kachat.app.services.quantumsafe.QuantumSafeCatchUp.Part.GROUPS)
+        Log.i("GroupRepository", "Quantum-safe groups: every stream is read again, for keys an older K couldn't open")
+    }
+
+    /** A message or invite an older K read past ([rewindForQuantumSafeCatchUp]): one whose keys came quantum-safe. */
+    private fun wasReadPastQuantumSafe(id: String, epoch: Long, blockTime: Long?, walletAddress: String): Boolean =
+        blockTime != null && QuantumSafeGroupEpochs.contains(id, epoch, walletAddress) &&
+            com.kachat.app.services.quantumsafe.QuantumSafeCatchUp.wasGroupReadPast(walletAddress, blockTime)
 
     /** Groups that turned a message away for an epoch newer than the keys held (iOS 75f61141 `groupsAwaitingNewerRoot`, audit
      *  2026-12-20 M5). */

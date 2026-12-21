@@ -158,6 +158,11 @@ class ChatRequestStore @Inject constructor(
         update(wallet) { if (cursor > it.inboxCursor) it.copy(inboxCursor = cursor) else it }
     }
 
+    /** Back to [floor], when it's past it: the inbox is read again from there (`rewindForQuantumSafeCatchUp`). */
+    fun rewindInboxCursor(wallet: String, floor: Long) {
+        update(wallet) { if (it.inboxCursor > floor) it.copy(inboxCursor = floor) else it }
+    }
+
     /** Everything kept for [wallet]: it's going off this device (iOS bfe9f022). */
     fun removeAllData(wallet: String) {
         val w = wallet.lowercase()

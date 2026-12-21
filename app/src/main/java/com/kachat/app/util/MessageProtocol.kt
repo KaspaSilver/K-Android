@@ -256,6 +256,10 @@ object MessageProtocol {
         }
     }
 
+    /** A payment's sealed record when it's a quantum-safe one, else null. */
+    fun quantumSafePaymentRecord(rawBytes: ByteArray): ByteArray? =
+        runCatching { paymentSealedMessage(rawBytes)?.quantumSafe }.getOrNull()
+
     /** The sealed record inside a raw payment payload (iOS `rawPaymentSealedBytes`). */
     private fun paymentSealedMessage(rawBytes: ByteArray): KasiaCipher.EncryptedMessage? {
         val sealedBytes = tipSealedBytes(rawBytes) ?: run {

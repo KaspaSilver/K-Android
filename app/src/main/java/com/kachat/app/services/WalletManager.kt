@@ -1852,6 +1852,7 @@ class WalletManager @Inject constructor(
             runCatching { com.kachat.app.services.quantumsafe.QuantumSafeChatKeyStore.removeAll(variant) }
             runCatching { com.kachat.app.services.quantumsafe.QuantumSafeLedger.removeAll(variant) }
             runCatching { com.kachat.app.services.quantumsafe.QuantumSafeGroupEpochs.removeAll(variant) }
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeCatchUp.removeAll(variant) }
             runCatching {
                 context.getSharedPreferences("kachat_quantum_safe", Context.MODE_PRIVATE).edit()
                     .remove("kachat_pq_key_published_${variant.lowercase()}")

@@ -485,8 +485,20 @@ interface MessageDao {
     @Query("SELECT lastBlockTime FROM message_sync_cursors WHERE contactId = :contactId AND walletAddress = :walletAddress AND aliasHex = :aliasHex")
     suspend fun getMessageSyncCursor(contactId: String, walletAddress: String, aliasHex: String): Long?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun setMessageSyncCursor(cursor: MessageSyncCursorEntity)
+    /** A stream's first cursor; -1 when it has one already. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMessageSyncCursor(cursor: MessageSyncCursorEntity): Long
+
+    /** A stream read from [from] up to [to]: its cursor moves on, unless it was taken back below [from] meanwhile (a chat
+     *  key came in, the quantum-safe catch-up): what it was taken back for has to be read again. */
+    @Query(
+        """
+        UPDATE message_sync_cursors SET lastBlockTime = :to
+        WHERE contactId = :contactId AND walletAddress = :walletAddress AND aliasHex = :aliasHex
+          AND lastBlockTime >= :from AND lastBlockTime < :to
+        """
+    )
+    suspend fun moveMessageSyncCursor(contactId: String, walletAddress: String, aliasHex: String, from: Long, to: Long): Int
 
     /** Pulls every cursor of one contact (both alias streams) back to [floor], so the next fetch
      *  re-covers a window the normal rewind has already left behind. The only way a cursor ever
@@ -503,6 +515,29 @@ interface MessageDao {
      *  outage moved them, and the indexer has the final word on that window (iOS 4f8e14bb). */
     @Query("UPDATE message_sync_cursors SET lastBlockTime = :floor WHERE lastBlockTime > :floor")
     suspend fun rewindAllMessageSyncCursors(floor: Long): Int
+
+    /** One account's cursors back to [floor] (`rewindForQuantumSafeCatchUp`). */
+    @Query("UPDATE message_sync_cursors SET lastBlockTime = :floor WHERE walletAddress = :walletAddress AND lastBlockTime > :floor")
+    suspend fun rewindMessageSyncCursorsForWallet(walletAddress: String, floor: Long): Int
+
+    /** How far each chat's incoming messages were read, where that is past [floor]. */
+    @Query(
+        "SELECT contactId, MAX(lastBlockTime) AS lastBlockTime FROM message_sync_cursors " +
+            "WHERE walletAddress = :walletAddress AND lastBlockTime > :floor AND aliasHex NOT LIKE 'out|%' GROUP BY contactId"
+    )
+    suspend fun getIncomingReadTo(walletAddress: String, floor: Long): List<ContactReadTo>
+
+    /** Chat payments since [floor] filed with no memo, newest first (`recheckPaymentMemos`). */
+    @Query(
+        "SELECT * FROM messages WHERE walletAddress = :walletAddress AND type = 'pay' AND blockTimestamp >= :floor " +
+            "AND amountSompi > 0 AND deliveryStatus = 'sent' AND contactId != :walletAddress AND id NOT LIKE 'pending_%' " +
+            "AND plaintextBody IS NOT NULL AND plaintextBody NOT LIKE '% — %' ORDER BY blockTimestamp DESC LIMIT :limit"
+    )
+    suspend fun getPaymentsWithoutMemo(walletAddress: String, floor: Long, limit: Int): List<MessageEntity>
+
+    /** The memo of a payment already here, unless its text changed meanwhile. */
+    @Query("UPDATE messages SET plaintextBody = :body WHERE id = :id AND walletAddress = :walletAddress AND type = 'pay' AND plaintextBody = :was")
+    suspend fun addPaymentMemo(id: String, walletAddress: String, was: String, body: String): Int
 
     /** Resets every per-contact sync cursor for this wallet — used by "wipe and re-sync" so it actually re-fetches full history again instead of picking up where the (now-deleted) cache left off. */
     @Query("DELETE FROM message_sync_cursors WHERE walletAddress = :walletAddress")
@@ -571,4 +606,10 @@ data class ContactMessageStats(
     val contactId: String,
     val firstAt: Long?,
     val anySent: Int,
+)
+
+/** Row of [MessageDao.getIncomingReadTo]. */
+data class ContactReadTo(
+    val contactId: String,
+    val lastBlockTime: Long,
 )

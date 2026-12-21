@@ -1,7 +1,9 @@
 package com.kachat.app.repository
 
 import com.kachat.app.services.quantumsafe.QuantumSafeAccount
+import com.kachat.app.services.quantumsafe.QuantumSafeCatchUp
 import com.kachat.app.services.quantumsafe.QuantumSafeChatKeyStore
+import com.kachat.app.services.quantumsafe.QuantumSafeCipher
 import com.kachat.app.services.quantumsafe.QuantumSafeLedger
 import com.kachat.app.services.quantumsafe.QuantumSafeReader
 
@@ -161,23 +163,25 @@ class ChatRepository @Inject constructor(
         runCatching { quantumSafeKeysLazy.get().prefetch(contactId) }
     }
 
-    /** Per "account|contact": the earliest block time of a quantum-safe message that waited for its chat key. */
-    private val quantumSafeWaitingSince = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun noteQuantumSafeWaiting(myAddress: String, contactId: String, blockTime: Long) =
+        QuantumSafeCatchUp.noteWaiting(myAddress, contactId, blockTime)
 
-    private fun noteQuantumSafeWaiting(myAddress: String, contactId: String, blockTime: Long) {
-        if (blockTime <= 0) return
-        quantumSafeWaitingSince.merge("${myAddress.lowercase()}|${contactId.lowercase()}", blockTime) { a, b -> minOf(a, b) }
-    }
+    /** Chats whose re-read after a key came in is on its way: "account|contact". */
+    private val quantumSafeRefetching = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     /**
      * A chat key that messages had waited for came in (its setup read after them, as on a restored phone, where a chat's
      * two directions are fetched apart): that chat's cursors go back to its earliest message that waited, and it's fetched
-     * again, so the readable copies come in. At most a few times a session per chat ([mayRewindForRecovery]).
+     * again, so the readable copies come in. At most a few times a session per chat ([mayRewindForRecovery]). Saved until it
+     * ran: one that can't run now (offline, a Message Request, K closed) is tried again by each full read.
      */
     private fun refetchAfterQuantumSafeKey(peer: String, account: String) {
+        if (QuantumSafeCatchUp.waitingSince(account, peer) == null) return
+        QuantumSafeCatchUp.noteReady(account, peer)
         val key = "${account.lowercase()}|${peer.lowercase()}"
-        val earliest = quantumSafeWaitingSince.remove(key) ?: return
+        if (!quantumSafeRefetching.add(key)) return
         scope.launch {
+            var ran = false
             try {
                 // not while a sync is running: its fetches read the cursors this moves
                 var waited = 0
@@ -185,17 +189,152 @@ class ChatRepository @Inject constructor(
                 if (!isActiveWalletAddress(account)) return@launch
                 val contact = database.contactDao().getContact(peer, account)
                     ?: database.contactDao().getContact(peer.lowercase(), account) ?: return@launch
-                if (!mayRewindForRecovery(account, contact.id)) return@launch
                 val api = networkService.indexerApi.value ?: return@launch
+                if (!mayRewindForRecovery(account, contact.id)) return@launch
+                val earliest = QuantumSafeCatchUp.waitingSince(account, peer) ?: return@launch
                 Log.i("ChatRepository", "A quantum-safe chat key came in for ${contact.id.takeLast(10)} - fetching it again")
-                database.messageDao().rewindMessageSyncCursors(contact.id, account, (earliest - 60_000).coerceAtLeast(0L))
+                val floor = (earliest - 60_000).coerceAtLeast(0L)
+                database.messageDao().rewindMessageSyncCursors(contact.id, account, floor)
+                // back there for good now: whatever interrupts the fetch, the next one starts from it
+                QuantumSafeCatchUp.clearWaiting(account, peer, earliest)
+                outgoingSyncedAt.remove("$account|${contact.id}")
                 syncContextualMessages(account, api, onlyContactIds = setOf(contact.id))
+                recheckPaymentMemos(account, floor, onlyContactId = contact.id)
+                ran = true
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("ChatRepository", "Re-fetching a quantum-safe chat failed", e)
+            } finally {
+                quantumSafeRefetching.remove(key)
+                // another of the chat's keys came in while this ran
+                if (ran && peer.lowercase() in QuantumSafeCatchUp.owedRereads(account)) refetchAfterQuantumSafeKey(peer, account)
             }
         }
+    }
+
+    /** Accounts [rewindForQuantumSafeCatchUp] took back this run. */
+    private val quantumSafeCatchUps = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /**
+     * Quantum-safe messages this account read past without being able to open them (K Desktop 5.6 (26), owner 2026-12-21):
+     * a K from before 5.6, or this account without its words here, took them for someone else's and moved every cursor on,
+     * the setup with the chat's key included, so what this account's other device sent and got that way never showed here.
+     * Once per account all of it goes back to the day before the first one could be sent: chats both ways, handshakes, the
+     * inbox (groups: `GroupRepository`). What's here already is skipped by its txid, and what was read past comes in read
+     * and silent ([isBackfill]). True while the account is being caught up; [runSync] marks it done after a clean full read.
+     */
+    private suspend fun rewindForQuantumSafeCatchUp(myAddress: String): Boolean {
+        if (!canReadQuantumSafe(myAddress)) return false
+        if (!QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS)) return false
+        if (myAddress.lowercase() in quantumSafeCatchUps) return true
+        val floor = QuantumSafeCatchUp.BEGAN_MS
+        // saved before anything moves: a run cut short here starts over, and never lowers it
+        QuantumSafeCatchUp.noteReadTo(
+            myAddress, database.messageDao().getIncomingReadTo(myAddress, floor).associate { it.contactId to it.lastBlockTime }
+        )
+        settingsRepository.handshakeSyncCursor(myAddress).first()?.takeIf { it > floor }?.let {
+            settingsRepository.setHandshakeSyncCursor(myAddress, floor)
+        }
+        settingsRepository.handshakeOutSyncCursor(myAddress).first()?.takeIf { it > floor }?.let {
+            settingsRepository.setHandshakeOutSyncCursor(myAddress, floor)
+        }
+        // not under an inbox read running now (a handshake push starts one of its own), which would write its place back
+        inboxSyncMutex.withLock { chatRequestStore.rewindInboxCursor(myAddress, floor) }
+        val rewound = database.messageDao().rewindMessageSyncCursorsForWallet(myAddress, floor)
+        // own sends too, whatever lane they're in, with this read
+        outgoingSyncedAt.keys.removeAll { it.startsWith("$myAddress|") }
+        legacyOutgoingAliasPolledAt.keys.removeAll { it.startsWith("$myAddress|") }
+        quantumSafeCatchUps.add(myAddress.lowercase())
+        Log.i("ChatRepository", "Quantum-safe chats: $rewound stream(s) read again from December 18, for messages an older K couldn't open")
+        return true
+    }
+
+    /** Whether this account's quantum-safe messages can be opened now. With no words here it reads them blind: it's caught
+     *  up (again) once they're back. */
+    private suspend fun canReadQuantumSafe(myAddress: String): Boolean {
+        val account = walletManager.getActiveAccount() ?: return false
+        if (!account.address.equals(myAddress, ignoreCase = true)) return false
+        if (account.mnemonic.isBlank()) {
+            QuantumSafeCatchUp.forgetDone(myAddress)
+            return false
+        }
+        // the words take a moment to work the keys out of (PBKDF2)
+        val keys = kotlinx.coroutines.withContext(Dispatchers.Default) {
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }.getOrNull()
+        } ?: return false
+        return keys.account == myAddress.lowercase() && !QuantumSafeChatKeyStore.cannotReadNow
+    }
+
+    /**
+     * Payments since [floor] that were filed with no memo, read once more for one sealed the quantum-safe way: only the
+     * memo is added to the payment already here. A received one's payload counts only when its signatures check out, as
+     * [processPayment]'s does. False when one couldn't be read just now.
+     */
+    private suspend fun recheckPaymentMemos(myAddress: String, floor: Long, onlyContactId: String? = null): Boolean {
+        val restApi = networkService.kaspaRestApi.value ?: return false
+        val rows = database.messageDao().getPaymentsWithoutMemo(myAddress, floor, PAYMENT_MEMO_RECHECKS)
+            .filter { onlyContactId == null || it.contactId == onlyContactId }
+        var complete = true
+        for (row in rows) {
+            if (noticeBubbleStore.isNoticeBubble(myAddress, row.id)) continue
+            val body = row.plaintextBody ?: continue
+            delay(PAYMENT_MEMO_RECHECK_SPACING_MS)
+            if (!isActiveWalletAddress(myAddress)) return false
+            try {
+                val tx = restApi.getTransactionWithInputAddresses(row.id)
+                val payload = tx.payload?.takeIf { it.isNotEmpty() }?.let { runCatching { it.hexToBytes() }.getOrNull() } ?: continue
+                if (MessageProtocol.quantumSafePaymentRecord(payload) == null) continue
+                val key = accountKey(myAddress) ?: return false
+                val memo = if (row.direction == "received") {
+                    val verdict = com.kachat.app.util.KaspaSignatureVerifier.checkReceivedTransaction(tx, myAddress) { previousTxId, index ->
+                        com.kachat.app.util.KaspaSignatureVerifier.outputAt(restApi.getTransaction(previousTxId), index)
+                    }
+                    if (paymentSignatureCheck(verdict) != com.kachat.app.util.KaspaSignatureVerifier.SignatureCheck.Valid ||
+                        !verdict.sender.equals(row.contactId, ignoreCase = true)
+                    ) continue
+                    MessageProtocol.decryptPaymentPayload(payload, key, quantumSafeContext(key, row.contactId))
+                } else {
+                    val recipientKey = runCatching { KaspaAddress.decode(row.contactId).second }.getOrNull() ?: continue
+                    MessageProtocol.decryptSentPayment(payload, key, recipientKey, quantumSafeContext(key, row.contactId))
+                }
+                if (memo == null) {
+                    notePaymentMemoWaiting(myAddress, row.contactId, payload, row.blockTimestamp)
+                    continue
+                }
+                QuantumSafeLedger.noteIfSealed(row.id, tx.payload)
+                val text = memo.message.trim()
+                if (text.isNotEmpty()) database.messageDao().addPaymentMemo(row.id, myAddress, was = body, body = "$body — $text")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // one the REST API doesn't have isn't asked for again; anything else is
+                if ((e as? retrofit2.HttpException)?.code() != 404) complete = false
+            }
+        }
+        return complete
+    }
+
+    /** A payment whose memo is sealed with a chat key not learned here yet: read again once it is ([refetchAfterQuantumSafeKey]). */
+    private fun notePaymentMemoWaiting(myAddress: String, peer: String, payload: ByteArray, blockTime: Long) {
+        val convId = MessageProtocol.quantumSafePaymentRecord(payload)?.let { QuantumSafeCipher.messageConvId(it) } ?: return
+        if (QuantumSafeChatKeyStore.key(convId) == null) noteQuantumSafeWaiting(myAddress, peer, blockTime)
+    }
+
+    private val storedSetupsTried = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /**
+     * A message already here (an archive brought it, its chat's key it didn't): when it's a setup whose key isn't known,
+     * it's opened for the key all the same, or every quantum-safe message after it would wait for good (K Desktop 5.6 (26)).
+     */
+    private fun learnKeyFromStoredSetup(myAddress: String, contactId: String, payloadHex: String, privateKey: ByteArray) {
+        if (contactId == myAddress || !payloadHex.startsWith(SETUP_PAYLOAD_START, ignoreCase = true)) return
+        val sealed = runCatching { decodeContextualMessagePayload(payloadHex) }.getOrNull() ?: return
+        val setup = QuantumSafeCipher.parseSetup(sealed) ?: return
+        if (QuantumSafeChatKeyStore.key(setup.convId) != null) return
+        // once a run: the rewind window serves the same rows on every pass, and one that isn't ours never opens
+        if (!storedSetupsTried.add("$myAddress|${QuantumSafeCipher.hex(setup.convId)}")) return
+        runCatching { QuantumSafeReader.open(sealed, quantumSafeContext(privateKey, contactId)) }
     }
 
     init {
@@ -2528,6 +2667,9 @@ class ChatRepository @Inject constructor(
         // Once per account per process (audit S15): it is a write transaction every time.
         if (full || selfConversationEnsured.add(myAddress.lowercase())) ensureSelfConversation(myAddress)
         if (full) dropOtherNetworkChats(myAddress)
+        // quantum-safe messages an older K read past, once per account: this read starts from before them
+        val catchingUpQuantumSafe = (full || pass == PollPass.CATCH_UP) && rewindForQuantumSafeCatchUp(myAddress)
+        if (!isStillWanted()) return false
 
         // Handshakes and the inbox once per sweep, not on the open chat's tick (audit S1).
         if (sweeping) syncHandshakes(myAddress, api)
@@ -2579,12 +2721,30 @@ class ChatRepository @Inject constructor(
         if (!isStillWanted()) return false
         if (fullFetch && indexerErrorCount.get() == indexerErrorsBefore) {
             failPendingSendsFromBeforeThisRun(myAddress)
+            // a clean read from the rewound places; a chat past the catch-up's 40 keeps its own until a sweep gets to it
+            if (catchingUpQuantumSafe) QuantumSafeCatchUp.noteDone(myAddress, QuantumSafeCatchUp.Part.CHATS)
+        }
+        if (fullFetch) {
+            // chats whose key came in while they couldn't be read again
+            for (peer in QuantumSafeCatchUp.owedRereads(myAddress)) refetchAfterQuantumSafeKey(peer, myAddress)
+            // the memos, now that the chats' keys were read; beside the sync, one request at a time
+            if (QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.PAYMENT_MEMOS) &&
+                !QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS) && paymentMemoRecheckRunning.compareAndSet(false, true)
+            ) scope.launch {
+                try {
+                    if (recheckPaymentMemos(myAddress, QuantumSafeCatchUp.BEGAN_MS)) QuantumSafeCatchUp.noteDone(myAddress, QuantumSafeCatchUp.Part.PAYMENT_MEMOS)
+                } finally {
+                    paymentMemoRecheckRunning.set(false)
+                }
+            }
         }
         // After this launch's first sync: old chats whose first messages are no longer stored
         // stay ordinary chats (iOS 60c9fd0).
         if (grandfatheredWallets.add(myAddress.lowercase())) grandfatherPreexistingChats(myAddress)
         return true
     }
+
+    private val paymentMemoRecheckRunning = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Wallets [grandfatherPreexistingChats] has run for after a sync, this launch. */
     private val grandfatheredWallets = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -2868,8 +3028,20 @@ class ChatRepository @Inject constructor(
         }
     }
 
+    /** Moves one stream's cursor on after a page. One taken back meanwhile stays where it was taken back to: a fetch
+     *  running then (an opened chat, a push) would otherwise write its place over the rewind, and skip what it was for. */
+    private suspend fun advanceMessageSyncCursor(contactId: String, myAddress: String, aliasHex: String, from: Long, to: Long) {
+        val dao = database.messageDao()
+        if (from <= 0L && dao.insertMessageSyncCursor(MessageSyncCursorEntity(contactId, myAddress, aliasHex, to)) != -1L) return
+        dao.moveMessageSyncCursor(contactId, myAddress, aliasHex, from = from, to = to)
+    }
+
     /** True when [blockTime] predates [wallet]'s first sync on this device — backfilled history, not live traffic. */
     private fun isBackfill(blockTime: Long?, wallet: String): Boolean = liveBaselines.isHistory(blockTime, wallet)
+
+    /** [isBackfill], or one of [contactId]'s an older K read past ([rewindForQuantumSafeCatchUp]). */
+    private fun isBackfill(blockTime: Long?, wallet: String, contactId: String): Boolean =
+        isBackfill(blockTime, wallet) || QuantumSafeCatchUp.wasReadPast(wallet, contactId, blockTime ?: 0L)
 
     private suspend fun syncHandshakes(myAddress: String, api: KasiaIndexerApi) {
         // block_time cursor — see AppSettingsRepository.handshakeSyncCursor's doc comment. Only
@@ -3296,7 +3468,10 @@ class ChatRepository @Inject constructor(
                             try {
                                 // A stored "[Encrypted message]" doesn't count as had: a successful
                                 // decrypt now replaces it and the message appears (iOS c130dc1).
-                                if (database.messageDao().existsShown(message.txId, myAddress, MessageEntity.HIDDEN_PLACEHOLDERS)) continue
+                                if (database.messageDao().existsShown(message.txId, myAddress, MessageEntity.HIDDEN_PLACEHOLDERS)) {
+                                    learnKeyFromStoredSetup(myAddress, contact.id, message.messagePayload, privateKey)
+                                    continue
+                                }
                                 // a reaction, edit or note handled already, before any decrypt (iOS 1c54aa68, audit 2026-12-10 H2)
                                 if (handledSideTxIds.contains(myAddress, message.txId)) continue
                                 if (isTombstoned(deleted, message.txId, message.blockTime)) continue
@@ -3313,10 +3488,8 @@ class ChatRepository @Inject constructor(
                         // The stored cursor only ever advances on its own (the recovery path is the
                         // one thing that moves it back).
                         if (maxBlockTime > newest) {
+                            advanceMessageSyncCursor(contact.id, myAddress, aliasHex, from = newest, to = maxBlockTime)
                             newest = maxBlockTime
-                            database.messageDao().setMessageSyncCursor(
-                                MessageSyncCursorEntity(contactId = contact.id, walletAddress = myAddress, aliasHex = aliasHex, lastBlockTime = newest)
-                            )
                         }
                         // Paging walks on the PAGE's newest block_time, separately from the stored
                         // cursor: with a rewound start, a full page can sit entirely at or below the
@@ -3527,10 +3700,8 @@ class ChatRepository @Inject constructor(
                 }
                 val maxBlockTime = messages.maxOf { it.blockTime }
                 if (maxBlockTime > newest) {
+                    advanceMessageSyncCursor(contact.id, myAddress, cursorKey, from = newest, to = maxBlockTime)
                     newest = maxBlockTime
-                    database.messageDao().setMessageSyncCursor(
-                        MessageSyncCursorEntity(contactId = contact.id, walletAddress = myAddress, aliasHex = cursorKey, lastBlockTime = newest)
-                    )
                 }
                 // The same paging rules as the incoming fetch above: a full page stuck on one
                 // block time grows the page, else the read is incomplete (audit 2026-12-06 M6).
@@ -3581,6 +3752,7 @@ class ChatRepository @Inject constructor(
         if (existing != null && !existing.isHiddenPlaceholder) {
             // A Not confirmed send of ours, now read back: it went out.
             settleUnconfirmedSend(txId, myAddress)
+            learnKeyFromStoredSetup(myAddress, contact.id, payloadHex, privateKey)
             ownSendsHandled.add(handledKey)
             return
         }
@@ -3873,7 +4045,12 @@ class ChatRepository @Inject constructor(
             return
         }
 
-        val backfill = isBackfill(message.blockTime, myAddress)
+        // Older than Message Retention keeps: opened (it may carry the chat's key), never filed again to be pruned again, as
+        // our own sends are read (iOS applyMessageRetention). Only a rewind reads this far back.
+        val retentionCutoff = settingsRepository.backupRetention.first().cutoffMillis(System.currentTimeMillis())
+        if (retentionCutoff != null && message.blockTime in 1 until retentionCutoff) return
+
+        val backfill = isBackfill(message.blockTime, myAddress, contact.id)
         // A later-arriving part of a long voice note or multi-part photo (iOS 7c5c22e3): the
         // note is one message, so only its first part to arrive counts as unread and notifies.
         val laterPart = contact.id != myAddress && isLaterMediaPart(contact.id, myAddress, message.txId, plaintext, message.blockTime)
@@ -4296,7 +4473,7 @@ class ChatRepository @Inject constructor(
         val unverified = !isOutgoing && status == "warning"
         val text = if (unverified) com.kachat.app.util.PaymentPoolProtocol.tokenUnverifiedText(KaspaUnit.symbol)
             else noticeBubbleText(notice.amountSompi, memo, isOutgoing)
-        val backfill = isBackfill(blockTime, myAddress)
+        val backfill = isBackfill(blockTime, myAddress, contact.id)
         val isRead = isOutgoing || backfill || moving?.isRead == true || notificationHelper.isViewingContact(contact.id)
         val dao = database.messageDao()
         // A received notice's bubble is that notice's to confirm (its chain check): the generic
@@ -4595,7 +4772,7 @@ class ChatRepository @Inject constructor(
         }
         if (com.kachat.app.services.DeletedMessageLog.contains(appContext, txId, com.kachat.app.services.DeletedMessageLog.Kind.CHAT, myAddress)) return
         if (!com.kachat.app.util.KaspaNetwork.isOnActiveNetwork(contact.id)) return
-        val backfill = isBackfill(blockTime, myAddress)
+        val backfill = isBackfill(blockTime, myAddress, contact.id)
         // the generic payment code leaves it to this notice to confirm
         noticeBubbleStore.mark(myAddress, txId)
         val inserted = dao.insertIfAbsent(
@@ -5149,6 +5326,7 @@ class ChatRepository @Inject constructor(
             }
                 .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         } else null
+        if (memo == null && isPaymentPayload) notePaymentMemoWaiting(myAddress, sender, payloadBytes, blockTime)
         var displayText = "Received ${formatKas(receivedSompi)} ${KaspaUnit.symbol}" + (memo?.let { " — $it" } ?: "")
         // A KaPost tip (`kchat:1:tip:` naming the post), known from its payload or the ledger: filed in Your Address, never
         // a chat with the tipper, read and quiet (iOS c0c4ee64 `noteTipReceived`, owner 2026-12-14); [insertMessageIfAbsent]
@@ -5284,6 +5462,7 @@ class ChatRepository @Inject constructor(
                     ?.message?.trim()?.takeIf { it.isNotEmpty() }
             } else null
         } else null
+        if (memo == null && payloadBytes != null) notePaymentMemoWaiting(myAddress, recipient, payloadBytes, blockTime)
 
         // A tip sent from another device: filed in Your Address, never a chat with the poster (iOS c0c4ee64
         // `noteTipReceived` on every payment read back, owner 2026-12-14); [insertMessageIfAbsent] moves it there.
@@ -5604,6 +5783,11 @@ class ChatRepository @Inject constructor(
         /** The subscriber name of the first-contact block scan on the node connection. */
         private const val INBOX_SCAN_OWNER = "inbox-scan"
         private const val INBOX_SCAN_RETRY_MS = 5_000L
+        /** The most payments one [recheckPaymentMemos] asks for, and the pause between them (a shared, rate-limited API). */
+        private const val PAYMENT_MEMO_RECHECKS = 300
+        private const val PAYMENT_MEMO_RECHECK_SPACING_MS = 250L
+        /** How the indexer serves a quantum-safe setup: hex of "/0tRA", the base64 of FF 'K' 'Q' 01 (any type under 4). */
+        internal const val SETUP_PAYLOAD_START = "2f30745241"
         private const val INBOX_PROOF_RETRIES = 3
         private const val INBOX_PROOF_RETRY_STEP_MS = 3_000L
         /** How far behind an outage's start the cursors rewind when the indexer is back. */
