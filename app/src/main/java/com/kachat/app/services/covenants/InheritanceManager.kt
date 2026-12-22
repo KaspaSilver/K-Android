@@ -967,8 +967,11 @@ class InheritanceManager @Inject constructor(
         loop = scope.launch {
             while (isActive) {
                 // dates move in days: every quarter of an hour is plenty. A backup that stopped halfway comes back with K just left
-                // open too (audit 2026-12-17)
-                delay(if (isComingBack) 120_000L else 900_000L)
+                // open too (audit 2026-12-17). Counted in the shared beats, so the radio wakes once (iOS 953af3a1, audit 2026-12-21 B8)
+                val slept = System.currentTimeMillis()
+                do {
+                    com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(offsetMs = 6_000L)
+                } while (isActive && System.currentTimeMillis() - slept < (if (isComingBack) 118_000L else 898_000L))
                 if (!isActive || account != signedIn()) break
                 if (!isForeground()) continue
                 run()
@@ -1616,12 +1619,21 @@ class InheritanceManager @Inject constructor(
             var pick = free.filter { it !in saved.used }.randomOrNull() ?: free.randomOrNull()
             // nor, after a reinstall, a deleted vault's place: its funding address has been on chain, and paying from it again ties the
             // two together (iOS 75f61141, audit 2026-12-20). Asked of a node and the history; one that can't be checked keeps the pick
+            val foundUsed = HashSet<Int>()
             for (candidate in free.filter { it !in saved.used }.shuffled().take(8)) {
                 val address = InheritanceData.fund(root, candidate)?.address ?: continue
                 val used = network.history(address, 1)?.isNotEmpty()
                 if (owner != account) throw signedOut()
                 if (used == false) { pick = candidate; break }
                 if (used == null) break
+                foundUsed += candidate
+            }
+            // never one just found used: only one not checked, or proven unused (iOS 953af3a1, audit 2026-12-21 L-Vaults). Every free
+            // one found used: the pick stands rather than no vault at all
+            val chosen = pick
+            if (chosen != null && chosen in foundUsed) {
+                val rest = free.filter { it !in foundUsed }
+                (rest.filter { it !in saved.used }.randomOrNull() ?: rest.randomOrNull())?.let { pick = it }
             }
             val place = pick ?: throw failure(InheritanceException.Failure.TOO_MANY)
             InheritanceID(setup, place % InheritanceID.SLOTS, months, maxOf(InheritanceID.FIRST_DAY, InheritanceClock.DAYS.now()), Random.nextInt(InheritanceID.NONCES))

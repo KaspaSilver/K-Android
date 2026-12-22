@@ -31,9 +31,8 @@ import javax.inject.Singleton
 @Singleton
 class BackupRestoreCoordinator @Inject constructor(
     private val walletManager: WalletManager,
-    // Lazy because ChatRepository reaches NextcloudSyncService (which needs this coordinator)
-    // through its own Lazy edge — keep this side lazy too so the object graph stays acyclic at
-    // construction time regardless of instantiation order.
+    // Lazy so the object graph stays acyclic at construction time regardless of instantiation
+    // order.
     private val chatRepositoryLazy: dagger.Lazy<com.kachat.app.repository.ChatRepository>
 ) {
     sealed class Phase {

@@ -54,8 +54,13 @@ class QuantumSafeKeyService @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val lock = Any()
+    /** The account [pins] and [pinMisses] are for (lowercase); pins are kept per account ([QuantumSafeKeyPins]). */
+    private var pinsAccount: String? = null
     private val pins = HashMap<String, QuantumSafeKeyRecord>()
-    private var pinsLoaded = false
+    /** Addresses with no pin file, so [pinned] doesn't read the disk for them again. */
+    private val pinMisses = HashSet<String>()
+    /** Pins whose file was marked used in this run (the least recently used go first). */
+    private val pinsTouched = HashSet<String>()
     /** Addresses read with no record, and when: asked again after an hour. */
     private val noneAt = HashMap<String, Long>()
     private val inFlight = HashMap<String, Deferred<Lookup>>()
@@ -66,9 +71,8 @@ class QuantumSafeKeyService @Inject constructor(
     suspend fun lookup(address: String, refresh: Boolean = false): Lookup {
         val a = address.lowercase()
         val running: Deferred<Lookup> = synchronized(lock) {
-            loadPins()
             if (!refresh) {
-                pins[a]?.let { return Lookup.Key(it) }
+                pinnedRecord(a)?.let { return Lookup.Key(it) }
                 noneAt[a]?.let { if (System.currentTimeMillis() - it < RECHECK_NONE_MS) return Lookup.None }
             }
             inFlight[a] ?: scope.async { read(a) }.also { inFlight[a] = it }
@@ -77,32 +81,36 @@ class QuantumSafeKeyService @Inject constructor(
     }
 
     /** The pinned key, with nothing read. */
-    fun pinned(address: String): QuantumSafeKeyRecord? = synchronized(lock) { loadPins(); pins[address.lowercase()] }
+    fun pinned(address: String): QuantumSafeKeyRecord? = synchronized(lock) { pinnedRecord(address.lowercase()) }
 
     /** Someone's message came in: a "no key" answer is asked again then (they may have just updated). */
     fun forgetNone(address: String) = synchronized(lock) { noneAt.remove(address.lowercase()); Unit }
 
     private suspend fun read(address: String): Lookup {
+        val owner = currentPinsAccount()
         val items: List<SelfStashIndexerResponse> = try {
             readRecords(address)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            return synchronized(lock) { pins[address]?.let { Lookup.Key(it) } ?: Lookup.Unknown }
+            return synchronized(lock) { pinnedRecord(address)?.let { Lookup.Key(it) } ?: Lookup.Unknown }
         }
+        // pinned in the account that asked, never the one signed in since
+        if (owner != currentPinsAccount()) return Lookup.Unknown
         // earliest on chain first: the first valid record is the one pinned
         val found = items.filter { (it.owner ?: address).lowercase() == address }
             .sortedWith(compareBy<SelfStashIndexerResponse>({ it.blockTime ?: Long.MAX_VALUE }, { it.txId }))
             .mapNotNull { item -> item.stashedData?.let { QuantumSafeKeyRecord.fromStashedHex(it) } }
-        val chosen = choose(found, synchronized(lock) { pins[address] }, address)
+        val chosen = choose(found, synchronized(lock) { pinnedRecord(address) }, address)
         synchronized(lock) {
             if (chosen == null) {
                 noneAt[address] = System.currentTimeMillis()
                 return Lookup.None
             }
-            if (pins[address] != chosen) {
+            if (pinnedRecord(address) != chosen) {
                 pins[address] = chosen
-                savePins()
+                pinMisses.remove(address)
+                savePin(chosen, address)
             }
             return Lookup.Key(chosen)
         }
@@ -125,22 +133,84 @@ class QuantumSafeKeyService @Inject constructor(
         return out
     }
 
-    private fun loadPins() {
-        if (pinsLoaded) return
-        pinsLoaded = true
-        val saved = prefs.getString(PINS_KEY, null) ?: return
-        runCatching {
+    // Pins on disk (iOS QuantumSafeKeyDirectory, audit 2026-12-21 M10)
+
+    private fun currentPinsAccount(): String? = walletManager.activeAddressFlow.value?.lowercase()
+
+    /** The cache follows the signed-in account; the first account to read pins takes the old shared setting's, which goes. */
+    private fun pinsFollowAccount(): String? {
+        val account = currentPinsAccount()
+        if (account == pinsAccount) return account
+        pinsAccount = account
+        pins.clear()
+        pinMisses.clear()
+        pinsTouched.clear()
+        if (account == null) return null
+        val saved = prefs.getString(PINS_KEY, null) ?: return account
+        // a value that isn't this shape is left as it is
+        val records = runCatching {
             val o = JSONObject(saved)
-            for (address in o.keys()) QuantumSafeKeyRecord.fromStashedHex(o.getString(address))?.let { pins[address] = it }
+            o.keys().asSequence().mapNotNull { address ->
+                QuantumSafeKeyRecord.fromStashedHex(o.getString(address))?.let { address.lowercase() to it }
+            }.toMap()
+        }.getOrNull() ?: return account
+        pins.putAll(records)
+        prefs.edit().remove(PINS_KEY).apply()
+        // every saved account's, as the setting was shared: none of them loses its pins
+        val folders = (listOf(account) + runCatching { walletManager.getAllAccounts().map { it.address } }.getOrDefault(emptyList()))
+            .map { QuantumSafeKeyPins.folder(context, it) }.distinctBy { it.path }
+        val encoded = records.mapValues { it.value.encoded }
+        scope.launch {
+            for (folder in folders) {
+                for ((address, data) in encoded) QuantumSafeKeyPins.write(data, address, folder)
+                QuantumSafeKeyPins.prune(folder)
+            }
         }
+        return account
     }
 
-    private fun savePins() {
-        // a saved value that isn't this shape is never written over
-        prefs.getString(PINS_KEY, null)?.let { if (runCatching { JSONObject(it) }.isFailure) return }
-        val o = JSONObject()
-        for ((address, record) in pins) o.put(address, QuantumSafeCipher.hex(record.encoded))
-        prefs.edit().putString(PINS_KEY, o.toString()).apply()
+    /** From memory, else the account's file for [address] (lowercase). Under [lock]. */
+    private fun pinnedRecord(address: String): QuantumSafeKeyRecord? {
+        val account = pinsFollowAccount()
+        pins[address]?.let { touchPin(address); return it }
+        if (account == null || address in pinMisses) return null
+        val file = QuantumSafeKeyPins.file(QuantumSafeKeyPins.folder(context, account), address)
+        val data = runCatching { file.readBytes() }.getOrNull()
+        if (data == null) {
+            pinMisses.add(address)
+            return null
+        }
+        val record = QuantumSafeKeyRecord.parse(data)
+        if (record == null) {
+            // never written over: kept aside, and the key is read from the chain again
+            runCatching { file.renameTo(java.io.File(file.parentFile, file.name + ".unreadable")) }
+            pinMisses.add(address)
+            return null
+        }
+        pins[address] = record
+        touchPin(address)
+        return record
+    }
+
+    /** Marks a pin used, once a run. */
+    private fun touchPin(address: String) {
+        val account = pinsAccount ?: return
+        if (!pinsTouched.add(address)) return
+        val folder = QuantumSafeKeyPins.folder(context, account)
+        scope.launch { QuantumSafeKeyPins.touch(folder, address) }
+    }
+
+    private fun savePin(record: QuantumSafeKeyRecord, address: String) {
+        // never for an account deleted meanwhile: its folder would come back
+        val account = pinsAccount ?: return
+        if (account != currentPinsAccount()) return
+        pinsTouched.add(address)
+        val folder = QuantumSafeKeyPins.folder(context, account)
+        val data = record.encoded
+        scope.launch {
+            QuantumSafeKeyPins.write(data, address, folder)
+            QuantumSafeKeyPins.prune(folder)
+        }
     }
 
     // This account's own record
@@ -255,22 +325,41 @@ class QuantumSafeKeyService @Inject constructor(
 
     private fun watchKey(account: String) = "kachat_pq_setups_sent_${account.lowercase()}"
 
-    private fun loadSent(account: String): MutableList<Sent> = runCatching {
-        val a = JSONArray(prefs.getString(watchKey(account), null) ?: return mutableListOf())
-        MutableList(a.length()) { i ->
-            val o = a.getJSONObject(i)
-            val ins = o.optJSONArray("inputs")
-            Sent(o.getString("convId"), o.getString("txId"), o.getLong("at"), o.optInt("misses"),
-                List(ins?.length() ?: 0) { ins!!.getString(it) })
+    /** Entries of the saved list this build couldn't read, by account: kept as they were and written back with the rest
+     *  (iOS audit 2026-12-21 R, `SavedList`). Null for an account whose saved value isn't a list at all: never saved over. */
+    private val unreadableSent = HashMap<String, List<JSONObject>?>()
+
+    private fun loadSent(account: String): MutableList<Sent> {
+        val a = account.lowercase()
+        val saved = prefs.getString(watchKey(a), null)
+        if (saved == null) { unreadableSent[a] = emptyList(); return mutableListOf() }
+        val array = runCatching { JSONArray(saved) }.getOrNull()
+        if (array == null) { unreadableSent[a] = null; return mutableListOf() }
+        val kept = ArrayList<JSONObject>()
+        val out = ArrayList<Sent>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val sent = runCatching {
+                val ins = o.optJSONArray("inputs")
+                Sent(o.getString("convId"), o.getString("txId"), o.getLong("at"), o.optInt("misses"),
+                    List(ins?.length() ?: 0) { ins!!.getString(it) })
+            }.getOrNull()
+            if (sent != null) out += sent else kept += o
         }
-    }.getOrDefault(mutableListOf())
+        unreadableSent[a] = kept
+        return out
+    }
 
     private fun saveSent(account: String, list: List<Sent>) {
-        if (list.isEmpty()) { prefs.edit().remove(watchKey(account)).apply(); return }
-        val a = JSONArray()
-        for (s in list) a.put(JSONObject().put("convId", s.convId).put("txId", s.txId).put("at", s.atMs).put("misses", s.misses)
+        val a = account.lowercase()
+        if (!unreadableSent.containsKey(a)) loadSent(a)
+        val kept = unreadableSent[a] ?: return
+        if (list.isEmpty() && kept.isEmpty()) { prefs.edit().remove(watchKey(a)).apply(); return }
+        val array = JSONArray()
+        for (o in kept) array.put(o)
+        for (s in list) array.put(JSONObject().put("convId", s.convId).put("txId", s.txId).put("at", s.atMs).put("misses", s.misses)
             .put("inputs", JSONArray(s.inputs)))
-        prefs.edit().putString(watchKey(account), a.toString()).apply()
+        prefs.edit().putString(watchKey(a), array.toString()).apply()
     }
 
     /** A setup went out with [txId]: looked at again in ten minutes, and on every sweep after. */
@@ -345,6 +434,11 @@ class QuantumSafeKeyService @Inject constructor(
     /** Delete Account: everything this keeps about [account]. */
     fun removeAll(account: String) {
         prefs.edit().remove(publishedKey(account)).remove(watchKey(account)).apply()
+        val a = account.lowercase()
+        synchronized(lock) {
+            if (pinsAccount == a) { pins.clear(); pinMisses.clear(); pinsTouched.clear(); pinsAccount = null }
+        }
+        QuantumSafeKeyPins.removeAll(context, a)
     }
 
     private fun publishedKey(account: String) = "kachat_pq_key_published_${account.lowercase()}"

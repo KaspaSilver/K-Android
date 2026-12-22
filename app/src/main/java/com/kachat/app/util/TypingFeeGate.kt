@@ -19,7 +19,7 @@ import kotlin.math.abs
  * price redrew the composer. While typing, the size is priced only once the user pauses for
  * [PAUSE_MS] - the first text after an empty composer included - and not at all while the
  * message stays within [MIN_BYTE_DELTA] bytes of the size already priced. A forced change (code
- * setting the text, a reply, a fee override, a staged photo or recording, the Nextcloud route...)
+ * setting the text, a reply, a fee override, a staged photo or recording...)
  * is priced after a shorter [FORCED_PAUSE_MS]. While a pause is being waited out the pill shows
  * iOS's shimmering "fee: -------- KAS" placeholder ([Preview.estimating]). Emptying the composer
  * clears the fee at once. Preview only: a send always measures its real bytes.

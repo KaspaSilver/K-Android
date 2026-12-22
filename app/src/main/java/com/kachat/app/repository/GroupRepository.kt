@@ -709,11 +709,23 @@ class GroupRepository @Inject constructor(
      * and renders it in the thread, so discarding the key bought no secrecy at all. It only made
      * a member's own history unreadable to them the moment anyone was added to the group.
      */
-    private fun groupRootEpochFor(epoch: Long, bag: GroupBag, groupIdBytes: ByteArray): ByteArray? {
+    private fun groupRootEpochFor(epoch: Long, bag: GroupBag, groupIdBytes: ByteArray, seedDerives: Boolean = true): ByteArray? {
         if (epoch == bag.currentEpoch) return bag.groupRootEpoch.hexToByteArray()
         bag.previousRoots?.get(epoch)?.let { return it.hexToByteArray() }
+        if (!seedDerives) return null
         val seedHex = bag.groupSeed ?: return null
         return GroupCipher.deriveGroupRootEpoch(seedHex.hexToByteArray(), groupIdBytes, epoch)
+    }
+
+    /**
+     * A quantum-safe epoch's root is never the seed's (iOS 953af3a1 `isQuantumSafeEpoch`, audit 2026-12-21 L-Groups): on the
+     * admin's other devices the seed's key for one decrypted wrong and was never tried again. Such an epoch, or one above the
+     * current one of a quantum-safe group, has no root until its own comes.
+     */
+    private fun isQuantumSafeEpoch(epoch: Long, bag: GroupBag, groupId: String, walletAddress: String): Boolean {
+        if (bag.groupSeed == null || walletAddress.isEmpty()) return false
+        if (QuantumSafeGroupEpochs.contains(groupId, epoch, walletAddress)) return true
+        return epoch > bag.currentEpoch && QuantumSafeGroupEpochs.contains(groupId, bag.currentEpoch, walletAddress)
     }
 
     private companion object QuantumSafeGroupTiming {
@@ -794,8 +806,8 @@ class GroupRepository @Inject constructor(
 
     /**
      * The admin's groups that aren't quantum-safe yet become so by themselves (owner, 2026-12-19) once every member has a
-     * published key: a new epoch with a random root, each member's copy in a box, about 0.005 KAS a member. Only while K
-     * is open, never beside a change being sent or keys still owed (iOS `upgradeGroupsToQuantumSafeIfReady`).
+     * published key: a new epoch with a root from the words ([quantumSafeRoot]), each member's copy in a box, about 0.005 KAS
+     * a member. Only while K is open, never beside a change being sent or keys still owed (iOS `upgradeGroupsToQuantumSafeIfReady`).
      */
     suspend fun upgradeGroupsToQuantumSafeIfReady(walletAddress: String) {
         if (!com.kachat.app.services.quantumsafe.QuantumSafe.sends || com.kachat.app.services.WalletOnly.isOn) return
@@ -816,7 +828,7 @@ class GroupRepository @Inject constructor(
                 try {
                     beginMemberChange(group.groupId)
                     try {
-                        rotateEpoch(group.groupId, "rotate") { }
+                        rotateEpoch(group.groupId, "rotate", requireQuantumSafe = true) { }
                     } finally {
                         memberChangesInFlight.remove(group.groupId)
                     }
@@ -1226,6 +1238,9 @@ class GroupRepository @Inject constructor(
         groupId: String,
         reason: String,
         report: com.kachat.app.models.GroupActionReport? = null,
+        /** The automatic upgrade's: never pays for a rotation that isn't quantum-safe, nor rotates a group another of the
+         *  admin's devices made quantum-safe meanwhile (iOS 953af3a1, audit 2026-12-21 L-Groups). */
+        requireQuantumSafe: Boolean = false,
         mutateRoster: (MutableList<GroupMember>) -> Unit,
     ) {
         val walletAddress = walletManager.getAddress()
@@ -1248,6 +1263,7 @@ class GroupRepository @Inject constructor(
         }
         // Nothing rotated, saved or sent once another account is signed in.
         refuseIfAccountChanged(walletAddress)
+        if (requireQuantumSafe && isQuantumSafe(groupId, walletAddress)) throw IllegalStateException("This group is quantum-safe already.")
         // Whether the new keys go out the quantum-safe way: everyone who'll hold them has a published key. Looked up first,
         // since it waits on the network. A quantum-safe group refuses anyone without one (iOS, owner 2026-12-19).
         val preview = database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
@@ -1255,6 +1271,16 @@ class GroupRepository @Inject constructor(
         val previewRoster = membersOf(preview).toMutableList().also(mutateRoster)
         val wasQuantumSafe = isQuantumSafe(groupId, walletAddress)
         val quantumSafe = quantumSafeEpochDecision(previewRoster.map { it.address }, refusing = wasQuantumSafe)
+        if (requireQuantumSafe && (!quantumSafe || isQuantumSafe(groupId, walletAddress))) {
+            throw IllegalStateException("Not every member can get quantum-safe keys now, or the group is quantum-safe already.")
+        }
+        refuseIfAccountChanged(walletAddress)
+        // the admin's quantum-safe keys, worked out before the bag is read and saved (nothing may wait in between)
+        val adminQuantumSafeKeys = if (quantumSafe) {
+            kotlinx.coroutines.withContext(Dispatchers.Default) {
+                runCatching { com.kachat.app.services.quantumsafe.QuantumSafeAccount.keys(walletManager) }.getOrNull()
+            }?.takeIf { it.account == walletAddress.lowercase() }
+        } else null
         refuseIfAccountChanged(walletAddress)
         val entity = database.groupDao().getGroup(groupId, walletAddress) ?: throw IllegalStateException("Unknown group.")
         if (!entity.isAdmin) throw IllegalStateException("Only the group admin can change membership.")
@@ -1272,10 +1298,15 @@ class GroupRepository @Inject constructor(
         val newBag = groupSecretStore.updateBag(walletAddress, groupId) { current ->
             current?.let {
                 val nextEpoch = it.currentEpoch + 1
-                // A quantum-safe epoch's root is random, never from the seed: an older group's seed went out today's way,
-                // and a recording of it would give every root it makes. Its copies on chain (members' boxes, the admin's
+                // A quantum-safe epoch's root is never from the seed: an older group's seed went out today's way, and a
+                // recording of it would give every root it makes. It's from the admin's words ([quantumSafeRoot], iOS
+                // 953af3a1, audit 2026-12-21 M4), random only without them. Its copies on chain (members' boxes, the admin's
                 // own) are how any phone gets it back.
-                val nextRoot = if (quantumSafe) GroupCipher.generateGroupSeed() else GroupCipher.deriveGroupRootEpoch(groupSeed, groupIdBytes, nextEpoch)
+                val nextRoot = if (quantumSafe) {
+                    adminQuantumSafeKeys?.let { keys -> quantumSafeRoot(keys.root, groupIdBytes, nextEpoch, roster) } ?: GroupCipher.generateGroupSeed()
+                } else {
+                    GroupCipher.deriveGroupRootEpoch(groupSeed, groupIdBytes, nextEpoch)
+                }
                 it.copy(
                     currentEpoch = nextEpoch,
                     groupRootEpoch = nextRoot.toHexString(),
@@ -1328,6 +1359,21 @@ class GroupRepository @Inject constructor(
         }
         photoError?.let { throw it }
     }
+
+    /**
+     * A quantum-safe epoch's root (iOS 953af3a1 `quantumSafeRoot`, audit 2026-12-21 M4): from the admin's quantum-safe keys, which
+     * only its words give and which never go on chain (the admin's own copy of every root is sealed with them already), so two of
+     * the admin's devices upgrading a group at once make the same root, where two random ones left members on one and the other's
+     * messages unreadable. The roster is in it, so two different changes to the same epoch still differ. Never the group seed,
+     * which went out today's way. The same bytes as iPhone:
+     *
+     * ```
+     * HKDF-SHA256(ikm = account root, salt = UTF8("kachat-pq-group-root-v1"),
+     *             info = groupId (32 bytes) || u64be(epoch) || SHA256(UTF8(sorted lowercase member addresses joined by "\n"))), 32 bytes
+     * ```
+     */
+    private fun quantumSafeRoot(accountRoot: ByteArray, groupIdBytes: ByteArray, epoch: Long, roster: List<GroupMember>): ByteArray =
+        quantumSafeGroupRoot(accountRoot, groupIdBytes, epoch, roster.map { it.address })
 
     /**
      * Deletes a group locally: its message history, Keystore-held secrets (root/seed/blinding
@@ -2190,11 +2236,15 @@ class GroupRepository @Inject constructor(
                 return
             }
 
-            val root = groupRootEpochFor(parsed.epoch, bag, groupIdBytes)
+            val root = groupRootEpochFor(
+                parsed.epoch, bag, groupIdBytes,
+                seedDerives = !isQuantumSafeEpoch(parsed.epoch, bag, group.groupId, walletAddress),
+            )
             if (root == null) {
                 refreshRejections?.let { it.noRootForEpoch++ }
-                // a newer epoch's key hasn't come yet: once it does, this group's lanes are read again
-                if (parsed.epoch > bag.currentEpoch) groupsAwaitingRoot.turnedAway(walletAddress, group.groupId, parsed.epoch)
+                // a newer epoch's key hasn't come yet: once it does, this group's lanes are read again (within the window
+                // above the epoch held, iOS 953af3a1, audit 2026-12-21 M3)
+                groupsAwaitingRoot.turnedAway(walletAddress, group.groupId, parsed.epoch, bag.currentEpoch)
                 onRejected?.invoke(blockTimestamp, txId)
                 if (liveRejections.firstLog(txId)) {
                     Log.w("GroupRepository", "Rejected gcomm for group ${group.groupId.take(12)}: no root for epoch ${parsed.epoch} (local currentEpoch=${bag.currentEpoch})")
@@ -2204,6 +2254,12 @@ class GroupRepository @Inject constructor(
             val plaintext = GroupCipher.decryptMessage(parsed.ciphertext, root, groupIdBytes, parsed.epoch, parsed.senderId, parsed.msgId)
             if (plaintext == null) {
                 refreshRejections?.let { it.decryptFailed++ }
+                // A newer epoch's key from the seed (the admin's other device) is wrong when that epoch went out
+                // quantum-safe: read again once its root comes, as with no root (iOS 953af3a1, audit 2026-12-21 L-Groups).
+                if (parsed.epoch > bag.currentEpoch && bag.groupSeed != null) {
+                    groupsAwaitingRoot.turnedAway(walletAddress, group.groupId, parsed.epoch, bag.currentEpoch)
+                    onRejected?.invoke(blockTimestamp, txId)
+                }
                 Log.w("GroupRepository", "Rejected gcomm for group ${group.groupId.take(12)}: decrypt failed from ${senderAddress.redactedForLog()}")
                 return
             }
@@ -3109,7 +3165,8 @@ class GroupRepository @Inject constructor(
             )
         }
         publishGroupAnswers()
-        runGroupCatchUp()
+        // once more even when the running pass began reading just now: it may not know the group yet (iOS 953af3a1)
+        runGroupCatchUp(force = true)
     }
 
     /** Newest root first, so the older ones only fill in history and nothing reads as a membership
@@ -3496,9 +3553,22 @@ class GroupRepository @Inject constructor(
      *
      * [skipIfDoneWithinMs]: nothing to do when a catch-up for this wallet finished that recently,
      * checked again once the lock is ours, so a burst of pushes runs one (audit 2026-11-25 N10).
+     *
+     * Not queued while the running pass hasn't begun reading: it reads what this asks for (iOS 953af3a1, audit 2026-12-21 B1:
+     * back from the background after a group push, the app, the push and the group opened from it each asked, and each made
+     * another full pass). [recent]: a pass that began reading within [CATCH_UP_COVERS_MS] covers it too, only while K is
+     * active: for opening a group, whose own poll reads it from then on. [force]: once more all the same (a group just joined).
      */
-    suspend fun runGroupCatchUp(skipIfDoneWithinMs: Long = 0L) {
+    suspend fun runGroupCatchUp(skipIfDoneWithinMs: Long = 0L, force: Boolean = false, recent: Boolean = false) {
         if (catchUpDoneWithin(skipIfDoneWithinMs)) return
+        if (!force) {
+            val wallet = walletManager.getActiveAccount()?.address
+            if (wallet != null && groupCatchUpCovers(
+                    catchUpRunningFor, catchUpReadAt, lastCatchUpReadAt, wallet, recent,
+                    com.kachat.app.util.AppActiveGate.isActive, System.currentTimeMillis(),
+                )
+            ) return
+        }
         val queued = catchUpMutex.isLocked
         if (queued && !catchUpQueued.compareAndSet(false, true)) return
         try {
@@ -3530,8 +3600,39 @@ class GroupRepository @Inject constructor(
     }
 
     private suspend fun syncAllGroupsLocked() {
-        val wallet = syncAllGroups() ?: return
-        lastCatchUpDone = wallet to System.currentTimeMillis()
+        val runningFor = walletManager.getActiveAccount()?.address
+        catchUpRunningFor = runningFor
+        catchUpReadAt = null
+        try {
+            val wallet = syncAllGroups() ?: return
+            lastCatchUpDone = wallet to System.currentTimeMillis()
+        } finally {
+            val readAt = catchUpReadAt
+            if (runningFor != null && readAt != null) lastCatchUpReadAt = runningFor to readAt
+            catchUpRunningFor = null
+            catchUpReadAt = null
+        }
+    }
+
+    /** The wallet the running catch-up is for, and when it began reading (null before it has); and the wallet and time the
+     *  last finished one began reading (iOS 953af3a1 `catchUpSyncRun`, `catchUpSyncReadAt`, `lastCatchUpSyncReadAt`, B1). */
+    @Volatile private var catchUpRunningFor: String? = null
+    @Volatile private var catchUpReadAt: Long? = null
+    @Volatile private var lastCatchUpReadAt: Pair<String, Long>? = null
+
+    /** When the all-groups live pass last read everything it asked for, set by [GroupScanningService] (iOS 1c54aa68
+     *  `lastCompletedLivePassAt`); null while it doesn't run. */
+    @Volatile var lastCompletedLivePassAt: Long? = null
+
+    /**
+     * Opening a group: what arrived while the app was away, now (iOS `enterGroup`). Not when the live pass completed within the
+     * beat (it read every group's new messages, and the whole catch-up is about 2N+1 indexer reads: iOS audit 2026-12-20,
+     * Battery 4), nor when a catch-up running or just done read it ([runGroupCatchUp]'s `recent`, audit 2026-12-21 B1).
+     */
+    suspend fun runGroupCatchUpOnOpen() {
+        val livePassAt = lastCompletedLivePassAt
+        if (livePassAt != null && System.currentTimeMillis() - livePassAt in 0 until com.kachat.app.services.ForegroundBeat.intervalMs) return
+        runGroupCatchUp(recent = true)
     }
 
     /**
@@ -3769,6 +3870,8 @@ class GroupRepository @Inject constructor(
         // Every step from here reads or writes this account's streams: none of it once another
         // account is signed in, or none (audit 2026-11-27 D1).
         if (!signedInAs(walletAddress)) return null
+        // what's on the indexer or chain from here on is read by this pass (iOS 953af3a1, audit 2026-12-21 B1)
+        catchUpReadAt = System.currentTimeMillis()
         applyGroupRetentionOnce(walletAddress)
 
         // Not while the indexer is down: what's missed is read from the chain instead (iOS 4f8e14bb).
@@ -3801,6 +3904,8 @@ class GroupRepository @Inject constructor(
             if (group.adminAddress.isNotEmpty()) syncGroupControlBySender(api, walletAddress, group.adminAddress)
         }
 
+        // a group the quantum-safe walk brought a newer epoch for has its messages read again (iOS 4a028ac8)
+        noteEpochsFromQuantumSafeCatchUp(walletAddress)
         rereadGroupsWithLateRoots(walletAddress)
 
         val groups = database.groupDao().getGroupsOnce(walletAddress)
@@ -3809,10 +3914,14 @@ class GroupRepository @Inject constructor(
             val bag = groupSecretStore.loadBag(walletAddress, group.groupId) ?: continue
             val blindingKey = try { bag.blindingKey.hexToByteArray() } catch (e: Exception) { continue }
 
-            for (pubKeyHex in catchUpLanePubKeys(walletAddress, group)) {
-                val memberPubKey = try { pubKeyHex.hexToByteArray() } catch (e: Exception) { continue }
-                val blindedGroupIdHex = GroupCipher.deriveBlindedGroupId(blindingKey, memberPubKey).toHexString()
-                syncGroupMessages(api, walletAddress, group.groupId, blindedGroupIdHex)
+            // a late key's re-read (just above) walks this group's lanes from the start already (iOS 953af3a1, audit
+            // 2026-12-21 B7): read twice at once otherwise. Its admin's stream is still read below.
+            if ("$walletAddress|${group.groupId}" !in lateRootRereads) {
+                for (pubKeyHex in catchUpLanePubKeys(walletAddress, group)) {
+                    val memberPubKey = try { pubKeyHex.hexToByteArray() } catch (e: Exception) { continue }
+                    val blindedGroupIdHex = GroupCipher.deriveBlindedGroupId(blindingKey, memberPubKey).toHexString()
+                    syncGroupMessages(api, walletAddress, group.groupId, blindedGroupIdHex)
+                }
             }
 
             if (group.adminAddress.isNotEmpty()) {
@@ -3821,6 +3930,7 @@ class GroupRepository @Inject constructor(
         }
 
         // each admin's stream was read after its members' lanes above: a key it brought opens what was turned away
+        noteEpochsFromQuantumSafeCatchUp(walletAddress)
         rereadGroupsWithLateRoots(walletAddress)
 
         // The indexer went down during this pass. The account this pass is for, before that too (iOS 7d3fc478, audit
@@ -4232,6 +4342,13 @@ class GroupRepository @Inject constructor(
         // what came before this build did was an older one's to read
         val updatedAt = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
         catchUp.noteGroupsReadTo(walletAddress, updatedAt)
+        // the epoch each group holds before the walk: one it brings a newer one for has messages that were turned away
+        // unnoted (that K kept no list), so they're read again too (iOS 4a028ac8 `groupEpochsBeforeCatchUp`)
+        val epochsBefore = HashMap<String, Long>()
+        for (group in database.groupDao().getGroupsOnce(walletAddress)) {
+            groupSecretStore.loadBag(walletAddress, group.groupId)?.let { epochsBefore[group.groupId] = it.currentEpoch }
+        }
+        groupsAwaitingRoot.setEpochsBeforeCatchUp(walletAddress, epochsBefore)
         database.groupDao().deleteGroupSyncCursorsForWallet(walletAddress)
         deepBackfilledGroupKeys.clearWallet(walletAddress)
         catchUp.noteDone(walletAddress, com.kachat.app.services.quantumsafe.QuantumSafeCatchUp.Part.GROUPS)
@@ -4246,6 +4363,19 @@ class GroupRepository @Inject constructor(
     /** Groups that turned a message away for an epoch newer than the keys held (iOS 75f61141 `groupsAwaitingNewerRoot`, audit
      *  2026-12-20 M5). */
     private val groupsAwaitingRoot = GroupsAwaitingRoot(context)
+
+    /**
+     * After a control read of the quantum-safe group walk (iOS 4a028ac8 `noteEpochsFromQuantumSafeCatchUp`): the groups it
+     * brought a newer epoch for wait for their messages to be read again. Let go of once every control stream was walked.
+     */
+    private suspend fun noteEpochsFromQuantumSafeCatchUp(walletAddress: String) {
+        if (groupsAwaitingRoot.epochsBeforeCatchUp(walletAddress).isEmpty()) return
+        groupsAwaitingRoot.noteEpochsMoved(walletAddress) { groupId -> groupSecretStore.loadBag(walletAddress, groupId)?.currentEpoch }
+        val streams = listOf("gctl-recipient|${walletAddress.lowercase()}") +
+            database.groupDao().getGroupsOnce(walletAddress).filter { it.adminAddress.isNotEmpty() }.map { "gctl|${it.adminAddress.lowercase()}" }
+        if (streams.all { deepBackfilledGroupKeys.contains(walletAddress, it) }) groupsAwaitingRoot.setEpochsBeforeCatchUp(walletAddress, emptyMap())
+    }
+
     private val lateRootRereads: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
     /**
@@ -4258,10 +4388,13 @@ class GroupRepository @Inject constructor(
         for ((groupId, epoch) in groupsAwaitingRoot.waiting(walletAddress)) {
             if (only != null && only != groupId) continue
             val bag = groupSecretStore.loadBag(walletAddress, groupId) ?: continue
+            // saved by an older build from a sender's made-up epoch: never reached (iOS 953af3a1, audit 2026-12-21 M3)
+            if (groupsAwaitingRoot.dropUnreachable(walletAddress, groupId, bag.currentEpoch)) continue
             if (bag.currentEpoch < epoch) continue
             val key = "$walletAddress|$groupId"
             if (!lateRootRereads.add(key)) continue
             senderProofScope.launch {
+                var next: Long? = null
                 try {
                     val api = networkService.indexerApi.value ?: return@launch
                     val group = database.groupDao().getGroup(groupId, walletAddress) ?: return@launch
@@ -4273,13 +4406,21 @@ class GroupRepository @Inject constructor(
                         val memberPubKey = runCatching { pubKeyHex.hexToByteArray() }.getOrNull() ?: continue
                         syncGroupMessages(api, walletAddress, groupId, GroupCipher.deriveBlindedGroupId(blindingKey, memberPubKey).toHexString())
                     }
-                    if (signedInAs(walletAddress)) groupsAwaitingRoot.reread(walletAddress, groupId, bag.currentEpoch)
+                    // an epoch turned away above the one just read waits next (iOS 953af3a1, audit 2026-12-21 M3)
+                    if (signedInAs(walletAddress)) next = groupsAwaitingRoot.reread(walletAddress, groupId, bag.currentEpoch)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w("GroupRepository", "Reading a group again after its late key: ${e.message}")
                 } finally {
                     lateRootRereads.remove(key)
+                }
+                // already here: read again for it too, after this read's own end
+                val awaited = next
+                if (awaited != null && signedInAs(walletAddress) &&
+                    (groupSecretStore.loadBag(walletAddress, groupId)?.currentEpoch ?: -1L) >= awaited
+                ) {
+                    rereadGroupsWithLateRoots(walletAddress, only = groupId)
                 }
             }
         }
@@ -4895,6 +5036,38 @@ private const val PUSH_CATCH_UP_LOOKBACK_MS = 2 * 60 * 1000L
 /** A push's full catch-up is skipped when one for the wallet finished this recently, so a burst
  *  of unreadable pushes runs it once (audit 2026-11-25 N10). */
 internal const val PUSH_CATCH_UP_COALESCE_MS = 60_000L
+
+/** [GroupRepository]'s `quantumSafeRoot`, byte for byte iOS 953af3a1's: HKDF-SHA256 of the account's quantum-safe root, salt
+ *  "kachat-pq-group-root-v1", info the group id, the epoch as 8 bytes big-endian and SHA-256 of the members' addresses,
+ *  lowercase, sorted, joined by "\n"; 32 bytes. */
+internal fun quantumSafeGroupRoot(accountRoot: ByteArray, groupIdBytes: ByteArray, epoch: Long, memberAddresses: List<String>): ByteArray {
+    val members = memberAddresses.map { it.lowercase() }.sorted().joinToString("\n")
+    val membersHash = java.security.MessageDigest.getInstance("SHA-256").digest(members.toByteArray(Charsets.UTF_8))
+    val epochBytes = ByteArray(8) { ((epoch ushr (8 * (7 - it))) and 0xFF).toByte() }
+    return com.kachat.app.services.quantumsafe.QuantumSafeKeys.hkdf(
+        accountRoot, "kachat-pq-group-root-v1", groupIdBytes + epochBytes + membersHash,
+    )
+}
+
+/** How long a catch-up that began reading covers a request to open a group (iOS 953af3a1 `catchUpCoversFor`, audit 2026-12-21 B1). */
+internal const val CATCH_UP_COVERS_MS = 30_000L
+
+/**
+ * Whether a catch-up for [wallet], running ([runningFor], began reading at [readAt], null before it has) or last done (began
+ * reading at [last]), already reads what a request now would (iOS 953af3a1 `catchUpCoversRequestNow`, audit 2026-12-21 B1).
+ * One that hasn't begun reading always does; with [recent], one that began within [CATCH_UP_COVERS_MS] too, only while K is
+ * [active] (where the live pass and the open group's poll read what lands after; a push wake in the background has neither).
+ */
+internal fun groupCatchUpCovers(
+    runningFor: String?, readAt: Long?, last: Pair<String, Long>?, wallet: String, recent: Boolean, active: Boolean, nowMs: Long,
+): Boolean {
+    val running = runningFor == wallet
+    if (running && readAt == null) return true
+    if (!recent || !active) return false
+    if (running && readAt != null && nowMs - readAt in 0 until CATCH_UP_COVERS_MS) return true
+    if (last != null && last.first == wallet && nowMs - last.second in 0 until CATCH_UP_COVERS_MS) return true
+    return false
+}
 
 /** Whether the catch-up [last] (wallet, finished at) covers [wallet] at [nowMs] within [windowMs];
  *  never with no window, for another wallet, or with a clock that went back. */

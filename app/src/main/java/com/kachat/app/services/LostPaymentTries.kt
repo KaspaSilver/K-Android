@@ -67,6 +67,11 @@ internal object LostPaymentTries {
     fun moved(context: Context, wallet: String, old: String, new: String) =
         change(context, wallet) { marked(it, old, null, System.currentTimeMillis()) - entry(new, null) }
 
+    /** No try of a payment can land any more ([SlowSends] `dropped`, iOS 953af3a1 `noteLostPaymentTry`, audit 2026-12-21
+     *  M7): [txId]'s notice, read back or still on its way, never files a bubble again. */
+    fun lost(context: Context, wallet: String, txId: String) =
+        change(context, wallet) { marked(it, txId, null, System.currentTimeMillis()) }
+
     /** See [afterNotice]. True when the notice names a try that lost: it files nothing. */
     fun noted(context: Context, wallet: String, txId: String, replaces: String?, scope: String?, noticeAt: Long): Boolean {
         change(context, wallet) { afterNotice(it, txId, replaces, scope, noticeAt) }

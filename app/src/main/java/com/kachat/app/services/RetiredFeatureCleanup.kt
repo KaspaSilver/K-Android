@@ -27,8 +27,8 @@ object RetiredFeatureCleanup {
         // Simple Mode (iOS eb2ccac): its salted-hash password record and attempt counters
         Pass("retired_feature_files_cleaned_v3", listOf("kachat_child_mode_prefs")),
         // Voice and video calls (iOS 7c5c22e3 RetiredFeatureCleanup.runOnceV4): the handled call
-        // ids, and the two call notification channels. Each account's Nextcloud Talk check goes
-        // with NextcloudService's next load of that account.
+        // ids, and the two call notification channels. Each account's Nextcloud Talk check went
+        // with K's own Nextcloud in 5.6 ([NextcloudRetirement]).
         Pass("retired_feature_files_cleaned_v4", listOf("kachat_calls")) { context ->
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 context.getSystemService(android.app.NotificationManager::class.java)?.let { manager ->

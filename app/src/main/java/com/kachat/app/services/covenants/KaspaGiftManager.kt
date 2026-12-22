@@ -322,21 +322,19 @@ class KaspaGiftManager @Inject constructor(
     }
 
     private suspend fun discover(owner: String, giver: String) {
-        // Once a month per giver on this phone, on Wi-Fi (iOS 75f61141, audit 2026-12-20 M8: once ever missed a gift given on
+        // Every two weeks per giver on this phone, on Wi-Fi (iOS 75f61141, audit 2026-12-20 M8: once ever missed a gift given on
         // another device after it): a look costs nearly a full discovery (the range reaches the longest gift's end), so not more
-        // often; a gift found late is still taken back. Holds when the last look finished; `true` from older builds is a look at
-        // an unknown time, counted from now.
+        // often; a gift found late is still taken back. Holds when the last look finished.
         val lookedKey = CovenantStore.giftsLooked(giver)
+        val expensive = runCatching { com.kachat.app.services.ForegroundBeat.isExpensivePath() }.getOrDefault(false)
         val lookedAt = when (val saved = prefs.all[lookedKey]) {
             is Long -> saved
-            true -> {
-                prefs.edit().remove(lookedKey).putLong(lookedKey, System.currentTimeMillis()).apply()
-                return
-            }
+            // `true` from older builds is a look at an unknown time: one full look from the first moment, on Wi-Fi, never
+            // "looked just now", which left the gap before the update unlooked at (iOS 953af3a1, audit 2026-12-21 L-Gifts)
+            true -> if (expensive) return else 0L
             else -> 0L
         }
-        if (lookedAt > 0L && (System.currentTimeMillis() - lookedAt < REDISCOVER_EVERY_MS ||
-                runCatching { com.kachat.app.services.ForegroundBeat.isExpensivePath() }.getOrDefault(false))) return
+        if (lookedAt > 0L && (System.currentTimeMillis() - lookedAt < REDISCOVER_EVERY_MS || expensive)) return
         // a look again starts a day before the last one finished: a gift given since ends after it
         val firstMoment = if (lookedAt > 0L) maxOf(KaspaGiftSlots.FIRST, KaspaGiftSlots.quarterFrom(lookedAt - 86_400_000L)) else KaspaGiftSlots.FIRST
         val root = CovenantKeys.root(walletManager, owner) ?: return
@@ -350,7 +348,10 @@ class KaspaGiftManager @Inject constructor(
             Discovery(key, now, now + KaspaGift.LONGEST_MS + 2 * 86_400_000L, now, 0).also { synchronized(lock) { discovery = it } }
         }
         // the very same moments as when it started, read from the first chunk not read yet (iOS 1c54aa68, audit 2026-12-10 M10)
-        val chunks = KaspaGiftSlots.endings(firstMoment, d.end, d.now).chunked(1_000)
+        // a look again covers every minute since a day before the last one (90 days at most), not only the last 30 days: a short
+        // gift given after a look ends on a minute the next look could miss (iOS 953af3a1, audit 2026-12-21 L-Gifts)
+        val minutesFrom = if (lookedAt > 0L) maxOf(lookedAt - 86_400_000L, d.now - 90 * 86_400_000L) else null
+        val chunks = KaspaGiftSlots.endings(firstMoment, d.end, d.now, minutesFrom).chunked(1_000)
         for ((index, endings) in chunks.withIndex()) {
             if (index < d.next) continue
             val all = HashMap<String, Long>()
@@ -843,7 +844,9 @@ class KaspaGiftManager @Inject constructor(
     }
 
     companion object {
-        private const val REDISCOVER_EVERY_MS = 30L * 86_400_000L
+        /** Well under the 30 days of minutes a look covers (iOS 953af3a1, audit 2026-12-21 L-Gifts), and a look again reaches
+         *  back to the last one anyway (`minutesFrom`). */
+        private const val REDISCOVER_EVERY_MS = 14L * 86_400_000L
         private const val TAG = "KaspaGifts"
 
         /** The network's own clock runs a little behind. */

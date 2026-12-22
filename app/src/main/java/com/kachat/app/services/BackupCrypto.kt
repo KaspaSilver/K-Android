@@ -13,9 +13,8 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * The cross-platform "Encrypted Backup Envelope (v1)" codec (see MESSAGING.md in the iOS repo) —
- * the ONE place every backup transport encrypts and decrypts the chat archive. Nextcloud's shared
- * `kachat-backup.json` and the local file-picker export all
- * carry this envelope as the file's entire content:
+ * the ONE place every backup transport encrypts and decrypts the chat archive. The local
+ * file-picker export carries this envelope as the file's entire content:
  *
  * ```json
  * {
@@ -59,8 +58,8 @@ object BackupCrypto {
         return digest.digest()
     }
 
-    /** First 8 bytes of SHA-256(walletAddress) as lowercase hex — byte-identical to
-     *  [NextcloudService.walletHashSuffix] and iOS's `KeychainService.walletHashSuffix`. */
+    /** First 8 bytes of SHA-256(walletAddress) as lowercase hex — byte-identical to iOS's
+     *  `KeychainService.walletHashSuffix`. */
     fun walletHint(walletAddress: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest(walletAddress.toByteArray(Charsets.UTF_8))

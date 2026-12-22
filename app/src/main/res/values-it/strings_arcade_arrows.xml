@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arcade's arrow buttons, read by TalkBack (iOS 953af3a1, audit 2026-12-21 R) -->
+<resources>
+    <string name="arcade_arrow_up">Su</string>
+    <string name="arcade_arrow_down">Giù</string>
+    <string name="arcade_arrow_left">Sinistra</string>
+    <string name="arcade_arrow_right">Destra</string>
+</resources>

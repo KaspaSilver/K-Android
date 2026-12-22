@@ -32,6 +32,8 @@ internal object CovenantStore {
     fun addresses(wallet: String) = "vault_addresses_v4_${wallet.lowercase()}"
     fun lookUp(wallet: String) = "vault_lookup_v5_${wallet.lowercase()}"
     fun sentAt(wallet: String) = "vault_sent_v5_${wallet.lowercase()}"
+    /** The old contracts' addresses are in the deleted vaults' list (iOS 953af3a1 `retiredV4Key`, audit 2026-12-21 L-Vaults). */
+    fun retiredV4(wallet: String) = "vault_v4_retired_${wallet.lowercase()}"
     fun payer(wallet: String) = "vault_payer_${wallet.lowercase()}"
     fun takeOut(wallet: String) = "vault_take_out_${wallet.lowercase()}"
     /** Returns keep a fresh address of their own: one shared with a Take Out tied the two together (iOS 75f61141, audit 2026-12-20). */
@@ -52,14 +54,20 @@ internal object CovenantStore {
     )
     fun waitingKeys(wallet: String) = listOf(
         vaults(wallet), com.kachat.app.util.SavedJsonList.asideKey(vaults(wallet)), holds(wallet), com.kachat.app.util.SavedJsonList.asideKey(holds(wallet)),
-        onSafe(wallet), coins(wallet), current(wallet), lookUp(wallet), addresses(wallet), sentAt(wallet), payer(wallet), takeOut(wallet), returns(wallet),
+        onSafe(wallet), coins(wallet), current(wallet), lookUp(wallet), addresses(wallet), sentAt(wallet), retiredV4(wallet), payer(wallet), takeOut(wallet),
+        returns(wallet),
     ) + oldWaitingKeys(wallet)
 
     /** New words: no gift or waiting period of theirs to look for (iOS `WalletManager.createWallet`). */
     fun markNew(context: Context, wallet: String) {
-        prefs(context).edit().putLong(giftsLooked(wallet), System.currentTimeMillis())
-            // nor invites made on another phone for a day (iOS 7e0a520b `InviteManager.lookedKey`)
-            .putLong(com.kachat.app.services.invites.InviteManager.lookedKey(wallet), System.currentTimeMillis())
-            .apply()
+        val edit = prefs(context).edit()
+        // on either network (iOS `accountAddressVariants`); a time, never `true`, which now means "never looked" (iOS 953af3a1,
+        // audit 2026-12-21 L-Gifts)
+        for (variant in com.kachat.app.util.KaspaNetwork.accountAddressVariants(wallet)) {
+            edit.putLong(giftsLooked(variant), System.currentTimeMillis())
+                // nor invites made on another phone for a day (iOS 7e0a520b `InviteManager.lookedKey`)
+                .putLong(com.kachat.app.services.invites.InviteManager.lookedKey(variant), System.currentTimeMillis())
+        }
+        edit.apply()
     }
 }

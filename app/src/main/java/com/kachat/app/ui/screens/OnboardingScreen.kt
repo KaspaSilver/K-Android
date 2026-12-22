@@ -470,8 +470,7 @@ fun SavedAccountCard(
     enabled: Boolean = true,
     onLogin: () -> Unit,
     onRename: (String) -> Unit,
-    /** Removes the account and its local data. The archive on Nextcloud is never touched: it is
-     *  what carries the contacts to the account's other devices (iOS d23e6f7a). */
+    /** Removes the account and its local data. */
     onDelete: () -> Unit,
 ) {
     // Renamed in its row (iOS 1c54aa68, audit 2026-12-10-6 UI4: in place, never a pop-up)
@@ -765,19 +764,27 @@ private fun AccountNameForm(
         }
     }
 
-    CreateAccountStepScaffold(title = title, onBack = onBack, bottomBar = bottomBar) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.create_wallet_name_title),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary
-            )
-            Text(
-                text = stringResource(R.string.create_wallet_name_detail),
-                fontSize = 15.sp,
-                color = colors.textSecondary
-            )
+    // A fixed page, never a scroll (iOS 6087b94e, owner 2026-12-21): the keyboard covers the empty space below and moves nothing.
+    CreateAccountStepScaffold(title = title, onBack = onBack, bottomBar = bottomBar, fixed = true) {
+        // at the largest text sizes on a small phone these pushed the field under the keyboard: they stop growing at iOS's
+        // largest standard size (about 1.35x), the field and Next don't (iOS 953af3a1, audit 2026-12-21 L-UI)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale.coerceAtMost(1.35f)),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.create_wallet_name_title),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = stringResource(R.string.create_wallet_name_detail),
+                    fontSize = 15.sp,
+                    color = colors.textSecondary
+                )
+            }
         }
 
         // iOS `.roundedBorder`: a short field with a hairline, not a filled block.
@@ -904,9 +911,13 @@ private fun CreateAccountStepScaffold(
     /** Pinned at the foot, outside the scroll and above the keyboard (iOS `safeAreaInset(edge:
      *  .bottom)`, da467165's Restore from NFC Card). */
     bottomBar: (@Composable ColumnScope.() -> Unit)? = null,
+    /** A fixed page, never scrolled (iOS 6087b94e, Import Account's name): the keyboard covers the empty space below and
+     *  moves nothing; its own Next key goes on where it hides the button. */
+    fixed: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalAppColors.current
+    val scroll = rememberScrollState()
     Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -915,13 +926,13 @@ private fun CreateAccountStepScaffold(
                 .navigationBarsPadding()
                 // Edge-to-edge: Compose reacts to the keyboard inset itself, so the field and the
                 // button stay above it.
-                .imePadding()
+                .then(if (fixed) Modifier else Modifier.imePadding())
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .then(if (fixed) Modifier else Modifier.verticalScroll(scroll))
                     .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
             ) {
                 // iOS 26: the back chevron on a glass disc.
@@ -1008,13 +1019,14 @@ private fun SeedLengthButton(title: String, chosen: Boolean, enabled: Boolean, o
         Icon(
             imageVector = if (chosen) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (chosen) Color.White else KaspaTeal,
+            // text on the accent is black (iOS 953af3a1, audit 2026-12-21 R)
+            tint = if (chosen) Color.Black else KaspaTeal,
             modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.width(8.dp))
         Text(
             text = title,
-            color = if (chosen) Color.White else KaspaTeal,
+            color = if (chosen) Color.Black else KaspaTeal,
             fontWeight = FontWeight.SemiBold,
             fontSize = 17.sp
         )

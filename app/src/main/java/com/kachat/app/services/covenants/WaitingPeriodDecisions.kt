@@ -48,6 +48,9 @@ data class WaitingPeriodHold(
     val goneAt: Long? = null,
     /** Its warning was given, or isn't news (a vault found again): one that left before anyone saw it is told once. */
     val warned: Boolean? = null,
+    /** A stranger's coin at a hold address, never a withdrawal (iOS 953af3a1, audit 2026-12-21 M2): listed so Put Back or Send to
+     *  Safe Address can take it, with no red dot, banner or alarm, and it holds up no delete or reset. */
+    val stray: Boolean? = null,
 ) {
     /** `ESCAPED`: to the Trusted Address, for a lost Recovery Phrase (owner, 2026-12-15). `BACK`: into the vault again. */
     enum class End(internal val saved: String) { SENT("sent"), CANCELLED("cancelled"), ESCAPED("escaped"), BACK("back") }
@@ -92,6 +95,7 @@ internal object WaitingPeriodStorage {
                 hold.stopTriedAt?.let { addProperty("stopTriedAt", it) }
                 hold.goneAt?.let { addProperty("goneAt", it) }
                 hold.warned?.let { addProperty("warned", it) }
+                hold.stray?.let { addProperty("stray", it) }
             })
         }
         return array.toString()
@@ -119,6 +123,7 @@ internal object WaitingPeriodStorage {
             startedHere = o.get("startedHere")?.takeIf { !it.isJsonNull }?.asBoolean, goneAt = number("goneAt"),
             stopTriedAt = number("stopTriedAt"),
             warned = o.get("warned")?.takeIf { !it.isJsonNull }?.asBoolean,
+            stray = o.get("stray")?.takeIf { !it.isJsonNull }?.asBoolean,
         )
     }
 

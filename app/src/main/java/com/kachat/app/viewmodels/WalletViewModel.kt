@@ -1409,6 +1409,25 @@ class WalletViewModel @Inject constructor(
                     walletManager.revealSpendingAddress(pick.walletAddress, pick.index, shown = sent != null)
                 }
                 walletManager.finishQuantumChangePick(pick, reveal = false)
+            } else if (sent != null) {
+                // no fresh slot: the change went back to a regular address (or there was none), so the primary and Tips
+                // From go there, Tips From to the Chatting Address when that's where, or nothing came back (iOS 953af3a1,
+                // audit 2026-12-21 L-Sends)
+                val changeOwner = sent.plan.changeOwner
+                val target = changeOwner?.let { owned -> enginePicks.firstOrNull { it.address == owned } }?.spendingIndex
+                for (other in revealed) {
+                    val index = other.spendingIndex ?: continue
+                    if (index == activeIndex && target != null) walletManager.setSpendingAddressIndex(owner, target)
+                    if (walletManager.getActiveAccount()?.address == owner) {
+                        try {
+                            settings.moveKaPostsTipSource(owner, index, target)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w("WalletViewModel", "Tips From couldn't follow the change: ${e.message}")
+                        }
+                    }
+                }
             }
             sends.finish(sendId, result.map { it.txId })
             if (sent != null && walletManager.getActiveAccount()?.address == owner) {
@@ -3026,13 +3045,17 @@ class WalletViewModel @Inject constructor(
             val named = mutableSetOf<String>()
             named += _domainOwningAddresses.value.map { it.lowercase() }
             if (com.kachat.app.services.kachatnames.KachatNamesService.isLaunched) {
-                try {
-                    named += kachatRegistry.get().readOwnersOfNames(targets.map { it.address }).owners.map { it.lowercase() }
+                // a names read that failed for any of them hides nothing: one holding a username could go (iOS 953af3a1,
+                // audit 2026-12-21 L-Sends)
+                val names = try {
+                    kachatRegistry.get().readOwnersOfNames(targets.map { it.address })
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    // the names read failed: what's known already keeps its addresses
+                    null
                 }
+                if (names == null || !names.complete) return if (stillOwner()) HideEmptyUsed.Unreachable else null
+                named += names.owners.map { it.lowercase() }
             }
             val tokens = tokenWallet.get()
             val held = if (targets.any { !it.isQuantum }) try {

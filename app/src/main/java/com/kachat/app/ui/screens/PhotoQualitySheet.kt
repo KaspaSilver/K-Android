@@ -19,8 +19,7 @@ import java.text.NumberFormat
  * Send-time quality for an on-chain photo, 1:1 and groups (iOS 7c5c22e3 `PhotoQualitySheet`):
  * High (up to 1 KAS), Medium (up to 0.5 KAS), Low (up to 0.1 KAS) - [PhotoTier], MESSAGING.md
  * "Photos: quality tiers and multi-part photos". Each row shows its budget until the photo has
- * been compressed for it, then the fee that photo will cost ([fees]). The Nextcloud route never
- * shows this.
+ * been compressed for it, then the fee that photo will cost ([fees]).
  *
  * [isGif]: "GIF Quality" for an animated GIF, whose tiers are GIFs (iOS d7c56280 `title`).
  * The app's panel, not a half sheet, Cancel last (iOS 5d533a44 `PhotoQualitySheet.choices`, owner 2026-12-05).

@@ -1466,7 +1466,7 @@ class NodePoolManager @Inject constructor(
             // spends one of them again and at most one of the two can land (iOS 5b7c772c, 5d9bb760
             // `markUnknownOutcome`)
             if (rememberUnknownOutcome && e is SendOutcomeUnknownException) {
-                com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.mark(spent)
+                com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.mark(spent, owner)
             }
             throw e
         }

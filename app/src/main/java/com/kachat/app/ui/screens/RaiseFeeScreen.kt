@@ -189,6 +189,8 @@ fun RaiseFeeScreen(id: String, onDone: () -> Unit, onReplaced: ((String) -> Unit
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var sent by remember { mutableStateOf<SentTransaction?>(null) }
     var waiting by remember { mutableStateOf<SwipeUpWaiting?>(null) }
+    /** The Still Waiting look that's current: an older one waking on the beat stops (iOS 953af3a1, audit 2026-12-21 B3). */
+    var waitingRound by remember { mutableStateOf(0) }
     var pendingHighFee by remember { mutableStateOf<Long?>(null) }
     /** "Use a High Fee?" was answered yes for this fee. */
     var acceptedHighFee by remember { mutableStateOf<Long?>(null) }
@@ -261,15 +263,27 @@ fun RaiseFeeScreen(id: String, onDone: () -> Unit, onReplaced: ((String) -> Unit
                 onLeave = onDone,
             )
             // it may still get there while this is read
+            waitingRound++
+            val round = waitingRound
+            var quickLooks = 4
             while (waiting != null) {
-                val again = sends.landing(txId, withinMs = 3_000)
-                if (waiting == null) break
+                // after its first ten seconds, four looks five seconds apart (a payment just landing turns to Sent soon),
+                // then one on the shared beat, only while K is active (iOS 953af3a1, audit 2026-12-21 B3)
+                if (quickLooks > 0) {
+                    quickLooks--
+                    delay(5_000)
+                } else {
+                    com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(4_000)
+                }
+                com.kachat.app.util.AppActiveGate.awaitActive()
+                if (waiting == null || waitingRound != round) break
+                val again = sends.landing(txId, withinMs = 500)
+                if (waiting == null || waitingRound != round) break
                 if (again is SlowSendRules.Landing.Landed) {
                     waiting = null
                     sent = SentTransaction(txId = again.txId, amountSompi = sompi, recipient = name)
                     isSending = false
                 }
-                delay(300)
             }
             return
         }

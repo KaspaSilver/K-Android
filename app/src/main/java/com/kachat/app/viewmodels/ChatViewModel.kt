@@ -128,11 +128,12 @@ class ChatViewModel @Inject constructor(
         notificationHelper.setActiveGroup(groupId)
         if (groupId != null) claimGroupComposer(groupId)
         // What arrived while the app was away, now - through the coalesced catch-up, so a
-        // tapped push and this open never run two full syncs at once (iOS 360e5d2).
+        // tapped push and this open never run two full syncs at once (iOS 360e5d2). Not when the
+        // live pass or a catch-up just read it (iOS 953af3a1, audit 2026-12-21 B1).
         if (groupId != null) {
             viewModelScope.launch {
                 try {
-                    groupRepository.runGroupCatchUp()
+                    groupRepository.runGroupCatchUpOnOpen()
                 } catch (e: Exception) {
                     Log.w("ChatViewModel", "Group catch-up on opening failed", e)
                 }

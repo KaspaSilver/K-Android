@@ -43,13 +43,18 @@ object NextcloudRetirement {
     /** At most one try counted a day: background launches and a phone offline for an afternoon don't use the five up
      *  (iOS audit 2026-12-19). */
     private const val TRY_GAP_MS = 20 * 3_600_000L
+    /** Set once nothing is left: later launches skip the Keystore file, WorkManager and the settings store (iOS 953af3a1,
+     *  audit 2026-12-21 B6). Its own file, never deleted by [forgetSettings]. */
+    private const val DONE_PREFS = "kachat_nextcloud_retire_done_v1"
+    private const val DONE_KEY = "done"
 
     private val running = AtomicBoolean(false)
 
     /** At launch. [dataStore] is the app's settings store, where the sync kept its per-account stamps. */
     fun run(context: Context, dataStore: DataStore<Preferences>) {
-        if (!running.compareAndSet(false, true)) return
         val app = context.applicationContext
+        if (app.getSharedPreferences(DONE_PREFS, Context.MODE_PRIVATE).getBoolean(DONE_KEY, false)) return
+        if (!running.compareAndSet(false, true)) return
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 // the sync's 6-hourly job goes at once, whatever the server says
@@ -64,12 +69,22 @@ object NextcloudRetirement {
     }
 
     private suspend fun retire(context: Context, dataStore: DataStore<Preferences>) {
-        // The Keystore may refuse the file on this launch (hardened ROMs): it is left for a later one.
+        // No file at all: no login was ever kept, nothing to open
+        if (!java.io.File(context.applicationInfo.dataDir, "shared_prefs/$SECURE_PREFS_NAME.xml").exists()) {
+            forgetSettings(context, dataStore)
+            markDone(context)
+            return
+        }
+        // The Keystore may refuse the file on this launch (hardened ROMs): it is left for a later one, and nothing is
+        // forgotten or marked done (iOS 953af3a1, audit 2026-12-21 B6: skip on a failed read).
         val secure = com.kachat.app.util.StartupSafety.encryptedPrefsOrInMemory(context, SECURE_PREFS_NAME, TAG)
         val opened = secure !is com.kachat.app.util.InMemorySharedPreferences
         val logins = if (opened) storedLogins(secure.all) else emptyList()
         if (logins.isEmpty()) {
-            if (opened) forgetSettings(context, dataStore)
+            if (opened) {
+                forgetSettings(context, dataStore)
+                markDone(context)
+            }
             return
         }
         val tries = context.getSharedPreferences(TRIES_PREFS, Context.MODE_PRIVATE)
@@ -89,7 +104,15 @@ object NextcloudRetirement {
                 left += 1
             }
         }
-        if (left == 0) forgetSettings(context, dataStore)
+        if (left == 0) {
+            forgetSettings(context, dataStore)
+            markDone(context)
+        }
+    }
+
+    /** Nothing left: later launches skip all of it. Its try counter goes with the rest ([forgetSettings]). */
+    private fun markDone(context: Context) {
+        context.getSharedPreferences(DONE_PREFS, Context.MODE_PRIVATE).edit().putBoolean(DONE_KEY, true).apply()
     }
 
     /** A saved login: only what a revoke needs. [suffix] null is the pre-account entry. */

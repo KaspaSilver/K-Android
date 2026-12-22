@@ -60,11 +60,26 @@ internal class UnknownOutcomeOutpoints(
     }
 
     /** A submit whose answer was lost: its coins are remembered. Called by
-     *  [com.kachat.app.services.NodePoolManager.submitConfirmingKnown]. */
+     *  [com.kachat.app.services.NodePoolManager.submitConfirmingKnown]. [owner]: the account that sent it, captured before
+     *  its awaits; another account now, only that account's saved marks get them (iOS `markUnknownOutcome(_:owner:)`,
+     *  audit 2026-12-21 L-Sends). */
     @Synchronized
-    fun mark(outpoints: List<Outpoint>) {
+    fun mark(outpoints: List<Outpoint>, owner: String? = null) {
         if (outpoints.isEmpty()) return
         follow()
+        val sender = owner?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (sender != null && sender != loadedFor) {
+            val store = storage ?: return
+            val time = now()
+            val saved = (runCatching { store.read(sender) }.getOrNull() ?: emptyMap()).toMutableMap()
+            for (o in outpoints) saved[key(o.transactionId, o.index)] = time
+            val live = saved.filterValues { time - it < ttlMs }
+            val kept = if (live.size > MARK_CAP) {
+                live.entries.sortedByDescending { it.value }.take(MARK_CAP).associate { it.key to it.value }
+            } else live
+            runCatching { store.write(sender, kept) }
+            return
+        }
         val current = now()
         until.entries.removeAll { it.value <= current }
         val expiry = current + ttlMs

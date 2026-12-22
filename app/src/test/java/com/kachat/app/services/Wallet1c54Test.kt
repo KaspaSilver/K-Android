@@ -137,6 +137,25 @@ class Wallet1c54Test {
     }
 
     @Test
+    fun `a mark for the account that sent it goes there after a switch`() {
+        val now = 1_000_000L
+        var account: String? = "kaspa:qa"
+        val storage = FakeStorage()
+        val marks = UnknownOutcomeOutpoints(now = { now })
+        marks.install(storage) { account }
+        marks.keys()
+        // switched mid-submit: the first account's send files its mark under that account only (iOS 953af3a1)
+        account = "kaspa:qb"
+        marks.mark(listOf(Outpoint("ABC", 1)), owner = "kaspa:QA")
+        assertTrue(marks.keys().isEmpty())
+        assertEquals(mapOf("abc:1" to 1_000_000L), storage.saved["kaspa:qa"])
+        assertNull(storage.saved["kaspa:qb"])
+        // the signed-in account's own mark is in memory as before
+        marks.mark(listOf(Outpoint("DEF", 0)), owner = "kaspa:qb")
+        assertEquals(setOf("def:0"), marks.keys())
+    }
+
+    @Test
     fun `only the newest 200 marks are saved`() {
         val expiries = (1..250).associate { "t$it:0" to 10_000L + it }
         val saved = UnknownOutcomeOutpoints.savedMarks(expiries, now = 0L, ttlMs = 10_000L)

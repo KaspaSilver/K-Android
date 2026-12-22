@@ -542,6 +542,28 @@ class ChatPaymentSender @Inject constructor(
         if (chat.tells) sendSpendingPaymentNotice(chat.contact, new.lowercase(), sompi, chat.memo, owner, replaces = old)
     }
 
+    /**
+     * A chat's payment the network dropped ([SlowSends] `dropped`, iOS 953af3a1, audit 2026-12-21 M7): no try of it can land
+     * now, so each try's row goes, in the person's chat or Your Address for a tip, as a lost try's does, and a notice read
+     * back or still on its way never files it again.
+     */
+    suspend fun dropPaymentRows(owner: String, txIds: List<String>) {
+        for (txId in txIds.map { it.lowercase() }) {
+            LostPaymentTries.lost(context, owner, txId)
+            paymentNoticeOutbox.drop(txId, owner)
+            try {
+                val row = chatRepository.getMessage(txId, walletAddress = owner)
+                // only this account's own payment row: anything else under that id stays
+                if (row != null && (row.type != "pay" || row.direction != "sent")) continue
+                chatRepository.deleteMessage(row?.id ?: txId, walletAddress = owner)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't remove the dropped payment's row ${txId.take(12)}: ${e.message}")
+            }
+        }
+    }
+
     /** The payment bubble [pendingId] of a send whose outcome is unknown takes [txId] and
      *  "warning". A row already gone (deleted meanwhile) stays gone. */
     private suspend fun finalizeUnconfirmed(request: Request, pendingId: String, txId: String, owner: String) {

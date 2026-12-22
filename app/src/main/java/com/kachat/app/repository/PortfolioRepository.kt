@@ -64,7 +64,7 @@ class PortfolioRepository @Inject constructor(
     private val portfolioManager: PortfolioManager,
     private val coldStorageAddressDiscovery: ColdStorageAddressDiscovery,
     // Every ledger-row and fee write goes through it, stamped (iOS PortfolioViewModel.persist /
-    // persistFees); portfolios stay on the phone, KaChat's Nextcloud backs up contacts only.
+    // persistFees); portfolios stay on the phone (K has no Nextcloud of its own since 5.6).
     private val ledgerStore: com.kachat.app.services.PortfolioLedgerStore,
     // The app currency, for a price backfill no screen started (after a restore).
     private val settings: AppSettingsRepository,

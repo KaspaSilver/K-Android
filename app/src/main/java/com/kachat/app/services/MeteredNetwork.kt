@@ -16,8 +16,7 @@ import javax.inject.Singleton
  * One shared answer to "is the device on a metered (cellular / mobile-hotspot) network right
  * now?" — the switch every cellular-data-reduction behavior in the app keys off: slower poll
  * cadences (ChatRepository), no block-added streaming (GroupScanningService, and
- * BroadcastScanningService except for channels with no other delivery path), relaxed cloud-sync
- * debounces (NextcloudSyncService), and a calmer node pool
+ * BroadcastScanningService except for channels with no other delivery path), and a calmer node pool
  * (NodePoolManager). WiFi behavior everywhere stays exactly as before.
  *
  * Backed by [ConnectivityManager.isActiveNetworkMetered] with a default-network callback keeping

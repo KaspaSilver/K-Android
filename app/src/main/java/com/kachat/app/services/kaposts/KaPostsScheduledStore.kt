@@ -184,10 +184,18 @@ class KaPostsScheduledStore @Inject constructor(
         publishReserved()
         // Posts off (owner, 2026-12-01): an account signed in with Posts off has its scheduled
         // posts cancelled and deleted too (iOS 5d9bb760).
-        if (!com.kachat.app.ui.KaPostsFeature.isEnabled && _entries.value.isNotEmpty()) {
+        if (!sendsScheduled && _entries.value.isNotEmpty()) {
             purgeScope.launch { runCatching { purgeForPostsOff() } }
+        } else if (com.kachat.app.services.WalletOnly.isOn && _entries.value.any { it.status == KaPostScheduledEntry.STATUS_SCHEDULED }) {
+            // nothing on a wallet-only account's screens sends them, so the store does (iOS 953af3a1, audit 2026-12-21 M5)
+            purgeScope.launch { runCatching { sendDueLocally() } }
         }
     }
+
+    /** Whether scheduled posts go out: with Posts on, and on a wallet-only account, which has no Posts but whose
+     *  words' scheduled posts still go out (iOS 953af3a1, audit 2026-12-21 M5: they stayed held, their coins reserved, for good). */
+    private val sendsScheduled: Boolean
+        get() = com.kachat.app.ui.KaPostsFeature.isEnabled || com.kachat.app.services.WalletOnly.isOn
 
     private fun read(wallet: String): List<KaPostScheduledEntry> = readEntries(prefs, wallet)
 
@@ -739,7 +747,7 @@ class KaPostsScheduledStore @Inject constructor(
         reloadIfNeeded()
         // Posts off: nothing is sent or scheduled, only owed cancels told (iOS 5d9bb760, audit
         // 2026-12-01 L13).
-        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) {
+        if (!sendsScheduled) {
             purgeForPostsOff()
             return@withLock
         }
@@ -773,7 +781,7 @@ class KaPostsScheduledStore @Inject constructor(
             // Its edit is being saved (iOS 5d9bb760, audit 2026-12-01 M5).
             if (entry.txId in _editing.value) continue
             // Turned off during an earlier turn's wait: nothing more goes out (audit L13).
-            if (!com.kachat.app.ui.KaPostsFeature.isEnabled) return
+            if (!sendsScheduled) return
             // Cancelled by the person, with the indexer not told yet: never sent from here (iOS
             // audit 2026-11-29). Read each turn, since a cancel can land during a wait.
             if (isPendingCancel(entry.txId, wallet)) continue
@@ -850,7 +858,7 @@ class KaPostsScheduledStore @Inject constructor(
     /** The indexer's view of this wallet's scheduled posts, then whatever is left for the phone. */
     suspend fun refreshFromServer(): Unit = sendDueMutex.withLock {
         reloadIfNeeded()
-        if (!com.kachat.app.ui.KaPostsFeature.isEnabled) {
+        if (!sendsScheduled) {
             purgeForPostsOff()
             return@withLock
         }
@@ -866,7 +874,7 @@ class KaPostsScheduledStore @Inject constructor(
     private suspend fun pullServerOutcomes() {
         // Only posts the server holds have anything to learn from it (iOS e5a9b11); none with
         // Posts off (iOS 5d9bb760, audit 2026-12-01 L13).
-        if (!com.kachat.app.ui.KaPostsFeature.isEnabled || _entries.value.none { it.onServer }) return
+        if (!sendsScheduled || _entries.value.none { it.onServer }) return
         val wallet = loadedWallet
         val remote = try {
             kaPostsService.get().fetchScheduledPosts()

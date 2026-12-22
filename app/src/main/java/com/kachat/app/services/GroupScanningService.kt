@@ -265,8 +265,13 @@ class GroupScanningService @Inject constructor(
 
     val isRunning: Boolean get() = scanJob?.isActive == true
 
-    /** When the all-groups live pass last read everything it asked for (iOS 1c54aa68 `lastCompletedLivePassAt`). */
+    /** When the all-groups live pass last read everything it asked for (iOS 1c54aa68 `lastCompletedLivePassAt`). Told to the
+     *  repository too, so opening a group skips the catch-up the pass just covered (iOS `enterGroup`, audit 2026-12-20 B4). */
     @Volatile private var lastCompletedLivePassAt: Long? = null
+        set(value) {
+            field = value
+            groupRepository.lastCompletedLivePassAt = value
+        }
     /** When the sweep's group backstop last ran a catch-up (iOS `lastForegroundGroupCatchUpAt`). */
     @Volatile private var lastSweepCatchUpAt: Long? = null
 

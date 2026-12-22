@@ -159,6 +159,20 @@ class GiftRequestAsker @Inject constructor(
         return found
     }
 
+    /** A link's version 1 pot and its coins, when a node says it still takes requests; null otherwise (iOS 953af3a1, audit 2026-12-21 M6). */
+    private suspend fun openVersionOne(link: GiftAskLink): Pair<GiftRequestPot, List<UtxoEntry>>? {
+        val old = GiftRequestPot.fromOwnerAddress(link.address, 1) ?: return null
+        val oldCoins = try {
+            network.coins(listOf(old.address))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (!nodeAnswered(oldCoins) || oldCoins.none { old.takesRequests(it) }) return null
+        return old to oldCoins
+    }
+
     /** Whether the pot behind a link can pay for a request, and when its next turn is if not now. */
     suspend fun status(link: GiftAskLink): StatusAnswer = withContext(Dispatchers.Default) {
         val keeping = signedIn()?.let { pending(it) }?.takeIf { it.owner.equals(link.address, ignoreCase = true) }?.keptVersion
@@ -173,6 +187,15 @@ class GiftRequestAsker @Inject constructor(
         // the REST API alone can't say: its coins never take a request, which isn't the link closing (iOS 7d3fc478
         // `isPlainSpendable`, audit 2026-12-07-4 L2)
         if (!nodeAnswered(coins)) return@withContext StatusAnswer(Status.UNKNOWN, null)
+        // version 2 closed while version 1 still takes requests: the owner's K hasn't moved its Kaspa over yet (or they use
+        // only K Desktop or K Android), so version 1 is asked, sealed today's way (iOS 953af3a1, audit 2026-12-21 M6)
+        if (pot.version == 2 && keeping == null && coins.none { pot.takesRequests(it) }) {
+            openVersionOne(link)?.let { (old, oldCoins) ->
+                chosen[link.address.lowercase()] = old
+                pot = old
+                coins = oldCoins
+            }
+        }
         // version 1 closed while no key was known: the owner may have published one since, and moved the pot to version 2
         // (iOS audit 2026-12-19)
         if (pot.version == 1 && keeping == null && com.kachat.app.services.quantumsafe.QuantumSafe.sends && coins.none { pot.takesRequests(it) } &&
@@ -255,8 +278,9 @@ class GiftRequestAsker @Inject constructor(
     /**
      * The request, from this account's Chatting Address, waiting for the pot's turn for up to about twelve minutes; past
      * that it stays [pending]. The transaction id once sent. Throws [GiftRequestException] or what the network said.
+     * [fellBack]: this is already the other pot's try, so a closed one doesn't go back to the first (iOS 953af3a1).
      */
-    private suspend fun send(request: Prepared, onWait: (Long?) -> Unit): String {
+    private suspend fun send(request: Prepared, onWait: (Long?) -> Unit, fellBack: Boolean = false): String {
         val pot = request.pot
         val potAddress = request.potAddress
         val me = request.account
@@ -328,7 +352,7 @@ class GiftRequestAsker @Inject constructor(
                 }
                 // version 1 closed with nothing tried on it: the owner may have moved the pot to version 2 meanwhile, so it asks
                 // there, sealed again for it (iOS 75f61141, audit 2026-12-20)
-                if (pot.version == 1 && tried.isEmpty() && ours.isEmpty() && com.kachat.app.services.quantumsafe.QuantumSafe.sends &&
+                if (pot.version == 1 && tried.isEmpty() && ours.isEmpty() && !fellBack && com.kachat.app.services.quantumsafe.QuantumSafe.sends &&
                     this.pot(request.link)?.version == 2
                 ) {
                     val again = try {
@@ -338,7 +362,23 @@ class GiftRequestAsker @Inject constructor(
                     } catch (_: Exception) {
                         null
                     }
-                    if (again != null) return send(again, onWait)
+                    if (again != null) return send(again, onWait, fellBack = true)
+                }
+                // version 2 closed with nothing tried on it while version 1 still takes requests (the owner's K hasn't moved
+                // it over): asked there, sealed today's way (iOS 953af3a1, audit 2026-12-21 M6)
+                if (pot.version == 2 && tried.isEmpty() && ours.isEmpty() && !fellBack) {
+                    val old = openVersionOne(request.link)?.first
+                    if (old != null) {
+                        chosen[request.link.address.lowercase()] = old
+                        val again = try {
+                            prepare(request.link, request.message, resealing = true)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (again != null) return send(again, onWait, fellBack = true)
+                    }
                 }
                 setPending(null, me)
                 throw GiftRequestException(Failure.CLOSED)

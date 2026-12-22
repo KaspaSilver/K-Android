@@ -737,7 +737,9 @@ class GiftRequestManager @Inject constructor(
         var changed = false
         // at most 10 a pass, the newest first: under spam every refresh walked them all, holding the next one back (iOS
         // 7d3fc478, audit 2026-12-08-5 L24)
-        for (request in factsToCheck(_requests.value)) {
+        // one whose read came back incomplete waits half an hour before its next (iOS 953af3a1, audit 2026-12-21 L-Gifts)
+        for (request in factsToCheck(_requests.value) { mayReadHistory("facts:" + it.id) }) {
+            historyReadAt["facts:" + request.id] = System.currentTimeMillis()
             val name = if (!KachatNamesService.isEnabled) null else try {
                 namesRegistry.get().verifiedUsername(request.address)
             } catch (e: CancellationException) {
@@ -760,6 +762,13 @@ class GiftRequestManager @Inject constructor(
         if (changed) ifStill(owner) { save() }
     }
 
+    /** When each request's history was last read for its facts or its gift's amount (in memory): at most every half hour,
+     *  not on every pot read (iOS 953af3a1, audit 2026-12-21 L-Gifts). */
+    private val historyReadAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun mayReadHistory(key: String): Boolean =
+        historyReadAt[key]?.let { System.currentTimeMillis() - it > 30 * 60_000L } ?: true
+
     /** A gift sent through Send Kaspa is known by its transaction: how much it gave, once the network has it. */
     private suspend fun fillGiftAmounts(owner: String) {
         var changed = false
@@ -771,6 +780,8 @@ class GiftRequestManager @Inject constructor(
             val answer = request.answer as? Request.Answer.Gifted ?: continue
             val txId = answer.txId ?: continue
             if (answer.sompi != 0L) continue
+            if (!mayReadHistory("gift:" + request.id)) continue
+            historyReadAt["gift:" + request.id] = System.currentTimeMillis()
             val history = network.history(request.address, 20) ?: continue
             val tx = history.firstOrNull { it.transactionId.equals(txId, ignoreCase = true) } ?: continue
             val given = tx.outputs.filter { it.scriptPublicKeyAddress?.lowercase() == request.address }
@@ -792,6 +803,42 @@ class GiftRequestManager @Inject constructor(
         runCatching { walletManager.getPrivateKeyBytes() }.getOrNull()?.takeIf { AccountKey.belongsTo(it, owner) }
 
     // The owner's answers
+
+    /** Raise the Fee replaced a gift's payment ([com.kachat.app.services.SlowSends] `follow`): the request it answered
+     *  names the try that counts, at its amount (iOS 953af3a1 `sendReplaced`, audit 2026-12-21 L-Gifts). */
+    fun sendReplaced(owner: String, old: String, new: String, sompi: Long) {
+        synchronized(lock) {
+            if (load()?.equals(owner, ignoreCase = true) != true) return
+            var changed = false
+            _requests.value = _requests.value.map { request ->
+                val gifted = request.answer as? Request.Answer.Gifted
+                if (gifted?.txId?.equals(old, ignoreCase = true) == true) {
+                    changed = true
+                    request.copy(answer = Request.Answer.Gifted(sompi, new.lowercase()))
+                } else request
+            }
+            if (changed) save()
+        }
+    }
+
+    /** A gift's payment the network dropped ([com.kachat.app.services.SlowSends] `dropped`): the request it answered waits
+     *  again (iOS 953af3a1 `sendDropped`, audit 2026-12-21 review). */
+    fun sendDropped(owner: String, txIds: List<String>) {
+        val dropped = txIds.map { it.lowercase() }.toSet()
+        synchronized(lock) {
+            if (load()?.equals(owner, ignoreCase = true) != true) return
+            var changed = false
+            _requests.value = _requests.value.map { request ->
+                val gifted = request.answer as? Request.Answer.Gifted
+                val paidBy = gifted?.txId?.lowercase()
+                if (paidBy != null && paidBy in dropped) {
+                    changed = true
+                    request.copy(answer = Request.Answer.Waiting)
+                } else request
+            }
+            if (changed) save()
+        }
+    }
 
     fun answer(id: String, answer: Request.Answer) {
         synchronized(lock) {
@@ -1117,8 +1164,8 @@ class GiftRequestManager @Inject constructor(
 
         /** The waiting requests whose facts aren't known yet, the newest first, at most [FACTS_PER_PASS] (iOS 7d3fc478
          *  `lookUpFacts`, audit 2026-12-08-5 L24: under spam every refresh walked them all). */
-        internal fun factsToCheck(requests: List<Request>): List<Request> =
-            requests.filter { it.isWaiting && it.factsChecked != true }.sortedByDescending { it.at }.take(FACTS_PER_PASS)
+        internal fun factsToCheck(requests: List<Request>, mayRead: (Request) -> Boolean = { true }): List<Request> =
+            requests.filter { it.isWaiting && it.factsChecked != true && mayRead(it) }.sortedByDescending { it.at }.take(FACTS_PER_PASS)
 
         /** At most [MOST_KEPT] of [requests], the waiting ones first, newest first (iOS bf7867f7 `save`). */
         internal fun kept(requests: List<Request>, most: Int = MOST_KEPT): List<Request> {

@@ -1122,9 +1122,8 @@ fun ConfirmActionSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     isDestructive: Boolean = true,
-    /** An optional SECOND way to go ahead that takes more with it - iOS's "Delete and Remove
-     *  Nextcloud Backup" beside a plain Delete. All four are needed for the row to appear, so
-     *  every existing caller is unchanged. */
+    /** An optional SECOND way to go ahead that takes more with it, beside a plain Delete. All
+     *  four are needed for the row to appear, so every existing caller is unchanged. */
     secondaryTitle: String? = null,
     secondarySubtitle: String? = null,
     secondaryIcon: ImageVector? = null,

@@ -739,7 +739,13 @@ class MultisigManager @Inject constructor(
         if (taken.isEmpty()) throw MultisigException(Failure.NO_COINS)
         val total = MultisigTransaction.sum(taken) { it.utxo.utxoEntry.amount }
         val script = runCatching { KaspaAddress.getScriptPublicKey(address).length / 2 }.getOrDefault(35)
-        val fee = fee(wallet.group, coins = taken.size, outputs = listOf(script), rate = rate)
+        val computeFee = fee(wallet.group, coins = taken.size, outputs = listOf(script), rate = rate)
+        if (total <= computeFee) return@withContext 0L
+        // priced on storage mass too, as a node judges it (iOS 953af3a1, audit 2026-12-21 L-Cold)
+        val fee = fee(
+            wallet.group, coins = taken.size, outputs = listOf(script), rate = rate,
+            storageMass = KaspaMass.storageMass(taken.map { it.utxo.utxoEntry.amount }, listOf(total - computeFee)),
+        )
         if (total > fee) total - fee else 0L
     }
 
@@ -758,8 +764,8 @@ class MultisigManager @Inject constructor(
         // after the read: it may have moved the addresses on
         val wallet = wallet(id) ?: throw MultisigException(Failure.UNREADABLE)
         val group = wallet.group
-        val choice = chooseCoins(available.map { it.utxo.utxoEntry.amount }, amount, maxCoins(group)) { count, withChange ->
-            fee(group, coins = count, outputs = if (withChange) listOf(script, 35) else listOf(script), rate = rate)
+        val choice = chooseCoinsPriced(available.map { it.utxo.utxoEntry.amount }, amount, maxCoins(group)) { count, withChange, storageMass ->
+            fee(group, coins = count, outputs = if (withChange) listOf(script, 35) else listOf(script), rate = rate, storageMass = storageMass)
         }
         val outputs = ArrayList<MultisigTransaction.NewOutput>()
         // a recipient that is this wallet's own address (moving coins inside it) is marked for KasSigner as change is
@@ -941,14 +947,16 @@ class MultisigManager @Inject constructor(
 
         /** What a spend of [coins] to [outputs] pays at [rate]: a gram over its worked-out mass, priced, so a
          *  gram the estimate misses never makes the node refuse a fully signed spend (audit 2026-12-07 L13; one
-         *  gram at the rate as iOS 65001a63, not the hot wallet's flat 3 sompi). Max and build both price with this. */
-        internal fun fee(group: MultisigGroup, coins: Int, outputs: List<Int>, rate: Long): Long = KaspaMass.calculateFee(
-            KaspaMass.calculateMass(
+         *  gram at the rate as iOS 65001a63, not the hot wallet's flat 3 sompi). Max and build both price with this.
+         *  [storageMass]: the spend's storage mass when known; the fee is for the larger of the two masses, as a node
+         *  judges it (iOS 953af3a1, audit 2026-12-21 L-Cold: on compute mass alone a small send from a big coin waited hours). */
+        internal fun fee(group: MultisigGroup, coins: Int, outputs: List<Int>, rate: Long, storageMass: Long = 0L): Long {
+            val compute = KaspaMass.calculateMass(
                 numInputs = coins, outputScriptLens = outputs, payloadSize = 0,
                 sigOpCountPerInput = group.total, sigScriptLens = List(coins) { group.signatureScriptLength.toLong() },
-            ) + 1,
-            rate,
-        )
+            )
+            return KaspaMass.calculateFee(maxOf(compute, storageMass) + 1, rate)
+        }
 
         /** Every address [wallets] watch, to the id of the first of them watching it (what [walletWatching]
          *  finds). [check] runs between addresses, to stop a stale pass. */
@@ -987,27 +995,48 @@ class MultisigManager @Inject constructor(
 
         /** How many of [amounts] (in the order they're spent) a send of [amount] takes; throws when no set
          *  can send it. [fee] prices a count of coins, with a change output or without. */
-        internal fun chooseCoins(amounts: List<Long>, amount: Long, limit: Int, fee: (count: Int, withChange: Boolean) -> Long): Choice {
+        internal fun chooseCoins(amounts: List<Long>, amount: Long, limit: Int, fee: (count: Int, withChange: Boolean) -> Long): Choice =
+            chooseCoinsPriced(amounts, amount, limit) { count, withChange, _ -> fee(count, withChange) }
+
+        /** [chooseCoins] with [fee] priced on a storage mass too (0: compute mass alone), as the build prices it (iOS
+         *  953af3a1, audit 2026-12-21 L-Cold). */
+        internal fun chooseCoinsPriced(
+            amounts: List<Long>,
+            amount: Long,
+            limit: Int,
+            fee: (count: Int, withChange: Boolean, storageMass: Long) -> Long,
+        ): Choice {
             val taken = ArrayList<Long>()
             var total = 0L
             for (coin in amounts.take(limit)) {
                 taken += coin
                 total = UtxoMath.add(total, coin)
-                val bare = fee(taken.size, false)
-                val withChange = fee(taken.size, true)
-                if (total < amount || total - amount < bare) continue
+                if (total < amount) continue
+                val bare = fee(taken.size, false, KaspaMass.storageMass(taken, listOf(amount)))
+                var withChange = fee(taken.size, true, 0L)
+                if (total - amount < bare) continue
                 val left = total - amount
+                // priced on storage mass too, the change being what's left after the fee (iOS 953af3a1, audit 2026-12-21 L-Cold)
+                for (pass in 0 until 4) {
+                    if (left <= withChange) break
+                    val priced = fee(taken.size, true, KaspaMass.storageMass(taken, listOf(amount, left - withChange)))
+                    if (priced <= withChange) break
+                    withChange = priced
+                }
                 // Change that can stand as an output of its own stays in the wallet; a remainder too small
                 // for one goes to the fee, up to the amount other sends allow. In between, another coin is
-                // added.
-                if (left > withChange && KaspaMass.fitsStorageMass(taken, listOf(amount, left - withChange))) {
+                // added. And the fee covers the change it ends with, or the loop stopped short: then another
+                // coin (iOS 953af3a1 review).
+                val covers = left > withChange &&
+                    fee(taken.size, true, KaspaMass.storageMass(taken, listOf(amount, left - withChange))) <= withChange
+                if (covers && KaspaMass.fitsStorageMass(taken, listOf(amount, left - withChange))) {
                     return Choice(taken.size, left - withChange)
                 }
                 if (left - bare <= KaspaUtxoSelector.MAX_FOLDED_CHANGE_SOMPI && KaspaMass.fitsStorageMass(taken, listOf(amount))) {
                     return Choice(taken.size, 0L)
                 }
             }
-            val needed = fee(taken.size, false)
+            val needed = fee(taken.size, false, 0L)
             if (total >= amount && total - amount >= needed) throw IllegalStateException(KaspaUtxoSelector.SMALL_SEND_MASS_MESSAGE)
             val everything = MultisigTransaction.sum(amounts) { it }
             throw MultisigException(if (amounts.size > limit && everything > amount) Failure.TOO_MANY_COINS else Failure.NOT_ENOUGH)

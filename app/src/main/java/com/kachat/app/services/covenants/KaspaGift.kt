@@ -284,10 +284,12 @@ object KaspaGiftSlots {
 
     fun momentFrom(ms: Long, step: Long): Long = (maxOf(0L, ms) + step - 1) / step * step
 
-    /** Every moment from [start] to [end] a gift of one's own could have: the quarters, then the minutes around [now]. */
-    fun endings(start: Long, end: Long, now: Long): Sequence<Long> = sequence {
+    /** Every moment from [start] to [end] a gift of one's own could have: the quarters, then the minutes around [now].
+     *  [minutesFrom]: minutes are looked at from there when it's earlier than [MINUTES_BACK] before now (iOS 953af3a1). */
+    fun endings(start: Long, end: Long, now: Long, minutesFrom: Long? = null): Sequence<Long> = sequence {
         for (at in start..end step QUARTER) for (slot in 0 until count(at)) yield(at + slot)
-        val first = maxOf(start, momentFrom(now - MINUTES_BACK, MINUTE))
+        val minuteStart = minOf(now - MINUTES_BACK, minutesFrom ?: Long.MAX_VALUE)
+        val first = maxOf(start, momentFrom(minuteStart, MINUTE))
         val last = minOf(end, momentFrom(now + MINUTES_AHEAD, MINUTE))
         for (at in first..last step MINUTE) if (at % QUARTER != 0L) yield(at)
     }

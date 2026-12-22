@@ -941,6 +941,15 @@ class AppSettingsRepository @Inject constructor(
         com.kachat.app.services.KaPostsTipSourceFollow.followed(it[key], fromIndex, toIndex)?.let { moved -> it[key] = moved }
     }
 
+    /** Tips From moves from [fromIndex] to [toIndex] (null = the chatting address) when it is [fromIndex], in one edit: a
+     *  Multi Send that emptied a quantum pick with no fresh slot for its change (iOS 953af3a1 `sendMulti`, audit 2026-12-21
+     *  L-Sends). */
+    suspend fun moveKaPostsTipSource(walletAddress: String, fromIndex: Int, toIndex: Int?) = dataStore.edit {
+        val key = kaPostsTipSourceKey(walletAddress)
+        if (it[key] != fromIndex) return@edit
+        if (toIndex != null) it[key] = toIndex else it.remove(key)
+    }
+
     // Settings > KaPost > Notifications: which KaPost activity notifies (all on by default).
     val kaPostsNotifyLikes: Flow<Boolean> = dataStore.data.map { it[KaPostKeys.NOTIFY_LIKES] ?: true }
     val kaPostsNotifyReposts: Flow<Boolean> = dataStore.data.map { it[KaPostKeys.NOTIFY_REPOSTS] ?: true }

@@ -101,7 +101,7 @@ object AppModule {
             }
         }).apply {
             level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.BASIC
-            // BODY logs headers too: the credentials K sends (Nextcloud's basic auth, the ChangeNOW
+            // BODY logs headers too: the credentials K sends (a basic auth, the ChangeNOW
             // key, a session cookie) show as ██ instead (audit 2026-12-07 L23).
             REDACTED_HTTP_HEADERS.forEach { redactHeader(it) }
         }

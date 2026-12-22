@@ -222,7 +222,9 @@ class WaitingPeriod(
      * (the one it's on now: iOS 75f61141, owner 2026-12-21), where everything waits again. [chain] is the vault's, for the path.
      */
     fun back(coin: UtxoEntry, target: WaitingPeriod, chain: List<WaitingPeriod>, root: ByteArray, feeRate: Double = 0.0): RawTransaction {
-        if (target.vault != vault || target.index <= index || chain.getOrNull(target.index) != target) fail(Failure.LAST_ADDRESS)
+        // another vault's chain, or a target not on it, isn't "the last address" (iOS 953af3a1, audit 2026-12-21 L-Vaults)
+        if (target.vault != vault || chain.getOrNull(target.index) != target) fail(Failure.NOT_THIS_VAULT)
+        if (target.index <= index) fail(Failure.LAST_ADDRESS)
         val path = Ahead.of(chain, index).path(target.index)
         // what the contract will work out, checked here first
         if (Ahead.climb(target.lockingScript, target.index, path)?.contentEquals(ahead) != true) fail(Failure.NOT_THIS_VAULT)

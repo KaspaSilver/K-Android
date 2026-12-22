@@ -14,8 +14,16 @@ object QuantumSafeCatchUp {
     /** A day before the first quantum-safe message could be sent (iPhone ce9eb8a4): 2026-12-18 00:00 UTC. */
     const val BEGAN_MS = 1_797_552_000_000L
 
-    /** What is read again, each done on its own. */
-    enum class Part(internal val key: String) { CHATS("chats"), PAYMENT_MEMOS("memos"), GROUPS("groups") }
+    /** What is read again, each done on its own. [CHATS_REWOUND]: the chats' cursors went back, kept as they move on from
+     *  there, so a later launch doesn't take them back again before [CHATS] is done (iOS audit 2026-12-21 B5: every launch
+     *  read every chat from December 18 again until one full sync succeeded completely). */
+    enum class Part(internal val key: String) {
+        CHATS("chats"), CHATS_REWOUND("chats_rewound"), PAYMENT_MEMOS("memos"), GROUPS("groups")
+    }
+
+    /** Anyone can name a chat key that doesn't exist: no more chats than this wait, the earliest going first (iOS audit
+     *  2026-12-21 L-QS). */
+    internal const val MAX_WAITING = 500
 
     private const val PREFS = "kachat_pq_catch_up"
     private const val WAITING = "waiting"
@@ -105,6 +113,12 @@ object QuantumSafeCatchUp {
         val waiting = load(WAITING, account)
         val name = peer.lowercase()
         if ((waiting[name] ?: Long.MAX_VALUE) <= at) return@synchronized
+        if (name !in waiting && waiting.size >= MAX_WAITING) {
+            waiting.minByOrNull { it.value }?.key?.let { oldest ->
+                waiting.remove(oldest)
+                if (load(READY, account).remove(oldest) != null) save(READY, account)
+            }
+        }
         waiting[name] = at
         save(WAITING, account)
     }

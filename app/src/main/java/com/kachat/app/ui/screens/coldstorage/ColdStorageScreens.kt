@@ -1833,7 +1833,22 @@ private fun ColdSendFlow(
     // automatic preview's fee over the rate it was priced at; with neither yet, the 1-input
     // reference mass, a guess shown with "~".
     val pricedMass = when {
-        !manualUtxos.isNullOrEmpty() -> massFor(manualUtxos!!.size)
+        !manualUtxos.isNullOrEmpty() -> {
+            val coins = manualUtxos!!
+            val compute = massFor(coins.size)
+            // The larger of compute and storage mass, as the build prices it (`repricedForStorage`): a small send from a big
+            // coin is charged on storage mass (iOS 953af3a1, audit 2026-12-21 M1). The change is estimated at the base rate's fee.
+            val amount = amountSompi
+            val total = com.kachat.app.util.UtxoMath.checkedTotal(coins.map { it.utxoEntry.amount })
+            if (amount == null || total == null) compute else {
+                val fee = com.kachat.app.util.KaspaMass.calculateFee(compute, baseFeeRateSompiPerGram)
+                val change = if (total > com.kachat.app.util.UtxoMath.addingSaturated(amount, fee)) total - amount - fee else 0L
+                val storage = com.kachat.app.util.KaspaMass.storageMass(
+                    coins.map { it.utxoEntry.amount }, if (change > 0) listOf(amount, change) else listOf(amount)
+                )
+                maxOf(compute, storage)
+            }
+        }
         previewSelection != null -> com.kachat.app.util.ColdSendFeeModel.previewMass(
             previewSelection!!.baseFeeSompi,
             maxOf(feeRateOverrideSompi, com.kachat.app.util.KaspaMass.MINIMUM_FEE_RATE_SOMPI_PER_GRAM),
@@ -1947,13 +1962,32 @@ private fun ColdSendFlow(
     // is a self-send, so it names none.
     val recipientLabel = if (isCompoundMode) null else (knsResolvedDomain ?: effectiveAddress.trim()).takeIf { it.isNotEmpty() }
 
+    /** "Use a High Fee?" is up for the Review's Build (iOS 1c54aa68, audit 2026-12-10-2 M1). */
+    var askHighFee by remember { mutableStateOf(false) }
+    /** The fee "Use a High Fee?" was said yes to for this Build tap: a built one no larger isn't asked about again, a larger
+     *  one is (iOS 953af3a1 `highFeeAgreedSompi`). */
+    var highFeeAgreedSompi by remember { mutableStateOf(0L) }
+    /** Built with a fee past 1 KAS nobody was asked about: it waits here for "Use a High Fee?" (iOS 953af3a1 `highFeeBuilt`,
+     *  audit 2026-12-21 M1). */
+    var highFeeBuilt by remember { mutableStateOf<ColdSendScreen.Qr?>(null) }
+
     // The build's outcome moves the form on: the QR once built, Something Went Wrong if it
     // failed. The broadcast's outcome is the signed screen's Sent or Failed.
     LaunchedEffect(sendState) {
         val state = sendState
         if (screen == ColdSendScreen.Form) {
             when (state.step) {
-                ColdStorageViewModel.ColdSendStep.SHOWING_QR -> screen = ColdSendScreen.Qr(state.qrFrames, state.feeSompi, state.quantum)
+                ColdStorageViewModel.ColdSendStep.SHOWING_QR -> {
+                    val built = ColdSendScreen.Qr(state.qrFrames, state.feeSompi, state.quantum)
+                    // The Review's fee is an estimate: the built one past 1 KAS, not asked about, asks before the
+                    // KasSigner sees it (iOS 953af3a1, audit 2026-12-21 M1)
+                    if (state.feeSompi > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI && state.feeSompi > highFeeAgreedSompi) {
+                        highFeeBuilt = built
+                        askHighFee = true
+                    } else {
+                        screen = built
+                    }
+                }
                 ColdStorageViewModel.ColdSendStep.FAILED -> screen = ColdSendScreen.Failed(state.errorMessage ?: somethingWentWrong)
                 else -> Unit
             }
@@ -1982,8 +2016,6 @@ private fun ColdSendFlow(
         screen = ColdSendScreen.Form
     }
 
-    /** "Use a High Fee?" is up for the Review's Build (iOS 1c54aa68, audit 2026-12-10-2 M1). */
-    var askHighFee by remember { mutableStateOf(false) }
     val buildTransaction: () -> Unit = {
         amountSompi?.let {
             // Real coin control (explicit user selection) wins if set; otherwise, if a fresh
@@ -2251,6 +2283,8 @@ private fun ColdSendFlow(
                             // a fee past 1 KAS asks "Use a High Fee?" before the KasSigner is handed anything to sign
                             // (iOS 1c54aa68 `buildAfterFeeCheck`, audit 2026-12-10-2 M1)
                             onContinue = {
+                                highFeeAgreedSompi = 0L
+                                highFeeBuilt = null
                                 if (effectiveFeeSompi > com.kachat.app.util.MessageFeeLimit.MAX_SOMPI) askHighFee = true
                                 else buildTransaction()
                             },
@@ -2493,8 +2527,25 @@ private fun ColdSendFlow(
         isPresented = askHighFee,
         note = stringResource(R.string.send_fee_much_more),
         onDone = { askHighFee = false },
-        onUse = buildTransaction,
+        onUse = {
+            highFeeAgreedSompi = highFeeBuilt?.feeSompi ?: effectiveFeeSompi
+            val built = highFeeBuilt
+            if (built != null) {
+                highFeeBuilt = null
+                screen = built
+            } else {
+                buildTransaction()
+            }
+        },
     )
+    // Put away without Use It (Cancel, a tap outside, a refused presentation): the transaction built with a fee nobody said
+    // yes to is let go, and the form stays (iOS 953af3a1 `onCancel`). Use It clears it first, in the same tap.
+    LaunchedEffect(askHighFee, highFeeBuilt) {
+        if (!askHighFee && highFeeBuilt != null && screen == ColdSendScreen.Form) {
+            highFeeBuilt = null
+            viewModel.resetColdSendState()
+        }
+    }
 }
 
 /** Where a [ColdSendFlow] is (iOS `ColdSendFlowView.Step`); the scanner is a sheet over [Qr]. */

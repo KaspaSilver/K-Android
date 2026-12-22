@@ -228,6 +228,11 @@ class ChatRepository @Inject constructor(
         if (!canReadQuantumSafe(myAddress)) return false
         if (!QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS)) return false
         if (myAddress.lowercase() in quantumSafeCatchUps) return true
+        // taken back in an earlier launch: the cursors moved on from there as their messages were saved
+        if (!QuantumSafeCatchUp.isDue(myAddress, QuantumSafeCatchUp.Part.CHATS_REWOUND)) {
+            quantumSafeCatchUps.add(myAddress.lowercase())
+            return true
+        }
         val floor = QuantumSafeCatchUp.BEGAN_MS
         // saved before anything moves: a run cut short here starts over, and never lowers it
         QuantumSafeCatchUp.noteReadTo(
@@ -246,6 +251,7 @@ class ChatRepository @Inject constructor(
         outgoingSyncedAt.keys.removeAll { it.startsWith("$myAddress|") }
         legacyOutgoingAliasPolledAt.keys.removeAll { it.startsWith("$myAddress|") }
         quantumSafeCatchUps.add(myAddress.lowercase())
+        QuantumSafeCatchUp.noteDone(myAddress, QuantumSafeCatchUp.Part.CHATS_REWOUND)
         Log.i("ChatRepository", "Quantum-safe chats: $rewound stream(s) read again from December 18, for messages an older K couldn't open")
         return true
     }
@@ -328,7 +334,8 @@ class ChatRepository @Inject constructor(
      * it's opened for the key all the same, or every quantum-safe message after it would wait for good (K Desktop 5.6 (26)).
      */
     private fun learnKeyFromStoredSetup(myAddress: String, contactId: String, payloadHex: String, privateKey: ByteArray) {
-        if (contactId == myAddress || !payloadHex.startsWith(SETUP_PAYLOAD_START, ignoreCase = true)) return
+        // a setup is over 1,230 bytes, base64, then hex: anything shorter is passed over undecoded (iOS audit 2026-12-21 B2)
+        if (contactId == myAddress || payloadHex.length <= 3_200 || !payloadHex.startsWith(SETUP_PAYLOAD_START, ignoreCase = true)) return
         val sealed = runCatching { decodeContextualMessagePayload(payloadHex) }.getOrNull() ?: return
         val setup = QuantumSafeCipher.parseSetup(sealed) ?: return
         if (QuantumSafeChatKeyStore.key(setup.convId) != null) return
@@ -1580,8 +1587,8 @@ class ChatRepository @Inject constructor(
      * 5.2 (iOS 509c0fe): a contact whose name is just a .kas domain goes back to unnamed, and
      * stored .kas names are dropped, so everyone without a .kachat name shows as their address
      * (iOS ContactsManager.clearKasDomainAliases, kept with KNS gone). A name linked from the phone's Contacts app is
-     * left alone. Every load, not once (iOS ce0b636): a .kas name can come back later - restored
-     * from a Nextcloud backup another platform wrote, or by an older build - and it must not stay
+     * left alone. Every load, not once (iOS ce0b636): a .kas name can come back later - from an
+     * old backup or an older build - and it must not stay
      * (a removed one kept reappearing). The person is then shown by their .kachat name or address
      * until named.
      */

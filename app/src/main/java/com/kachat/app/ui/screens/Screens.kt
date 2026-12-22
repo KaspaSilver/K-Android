@@ -2607,6 +2607,29 @@ fun ChatThreadScreen(
                         // Not ok with a transaction id: it may have gone (outcome unknown).
                         paymentOutcomeUnknown = txId != null
                         paymentError = message ?: "The payment could not be sent."
+                        // it may have landed (its row already reads Not confirmed): the card goes, so Send can never build
+                        // a second payment from other coins (iOS 953af3a1, audit 2026-12-21 H1)
+                        if (txId != null && fromComposer && paymentStaged) {
+                            val shown = paymentError.orEmpty()
+                            paymentStaged = false
+                            paymentSheetFeeOptions = false
+                            chatViewModel.composerTextIsMemo = false
+                            // the memo went with it; anything typed since stays
+                            if (chatOnScreen.get()) {
+                                val now = chatViewModel.messageText.value
+                                if (com.kachat.app.util.ChatStaging.clearsComposerAfterSend(now, sentMemo)) {
+                                    chatViewModel.setMessageText("")
+                                } else {
+                                    chatViewModel.saveContactDraft(contactId, now)
+                                    chatViewModel.refreshFeePreview()
+                                }
+                            } else {
+                                chatViewModel.saveContactDraft(contactId, "")
+                            }
+                            closePaymentSheet()
+                            IosToasts.error(shown)
+                            return@sendPayment
+                        }
                         // from the composer: said there, the card stays to try again (iOS 7d3fc478)
                         if (fromComposer && paymentStaged) IosToasts.error(paymentError.orEmpty())
                         // Try Again goes back to a Review with the fee of today's coins (iOS
@@ -6156,6 +6179,8 @@ fun SpendingAddressSendFlow(
     /// raised takes the screen's place ([raising]). [checkingLanding]: K looks for it in a block, ten seconds at most,
     /// while the screen stays on Sending.
     var stillWaiting by remember { mutableStateOf<SwipeUpWaiting?>(null) }
+    /** The Still Waiting look that's current: an older one waking on the beat stops (iOS 953af3a1, audit 2026-12-21 B3). */
+    var waitingRound by remember { mutableStateOf(0) }
     var raising by remember { mutableStateOf<String?>(null) }
     var checkingLanding by remember { mutableStateOf(false) }
     val slowSends = rememberSlowSends()
@@ -6461,13 +6486,26 @@ fun SpendingAddressSendFlow(
                                     onDone()
                                 },
                             )
+                            waitingRound++
+                            val round = waitingRound
+                            var quickLooks = 4
                             while (stillWaiting != null) {
-                                val now = slowSends.landing(txId, withinMs = 3_000)
-                                if (now is com.kachat.app.services.SlowSendRules.Landing.Landed && stillWaiting != null) {
+                                // after its first ten seconds, four looks five seconds apart (a payment just landing turns
+                                // to Sent soon), then one on the shared beat, only while K is active (iOS 953af3a1, audit
+                                // 2026-12-21 B3)
+                                if (quickLooks > 0) {
+                                    quickLooks--
+                                    kotlinx.coroutines.delay(5_000)
+                                } else {
+                                    com.kachat.app.services.ForegroundBeat.sleepUntilNextBeat(4_000)
+                                }
+                                com.kachat.app.util.AppActiveGate.awaitActive()
+                                if (stillWaiting == null || waitingRound != round) break
+                                val now = slowSends.landing(txId, withinMs = 500)
+                                if (now is com.kachat.app.services.SlowSendRules.Landing.Landed && stillWaiting != null && waitingRound == round) {
                                     stillWaiting = null
                                     sentTransaction = shown.copy(txId = now.txId)
                                 }
-                                kotlinx.coroutines.delay(300)
                             }
                         }
                     }
@@ -6528,6 +6566,14 @@ fun SpendingAddressSendFlow(
     val inheritanceRefusal: String? = vaultRuleProblem ?: if (isGift || !hasValidRecipient) null else remember(effectiveAddress, amountSompi) {
         runCatching { com.kachat.app.services.covenants.inheritanceManager(context).refusal(effectiveAddress.trim())?.message }.getOrNull()
     }
+    /** A fixed quantum-protected source sent to itself: refused on To, since the From step that refuses it is skipped (iOS
+     *  953af3a1 `lockedQuantumPaysItself`, audit 2026-12-21 L-Sends). */
+    val lockedQuantumPaysItself = hasValidRecipient &&
+        lockedSource?.spendingIndex?.let { com.kachat.app.services.WalletManager.isQuantumIndex(it) } == true &&
+        lockedSource?.address(chattingAddress)?.trim()?.equals(effectiveAddress.trim(), ignoreCase = true) == true
+    val quantumCantBeUsedHere = stringResource(R.string.swap09c_quantum_cant_use)
+    /** What To refuses: a vault's or Inheritance's refusal, or [lockedQuantumPaysItself]. */
+    val recipientProblem: String? = inheritanceRefusal ?: if (lockedQuantumPaysItself) quantumCantBeUsedHere else null
     /** Kaspa for one of the account's own vaults (iOS 0c5a227d `paysOwnVault`): its least, and the Chatting Address never pays it
      *  (owner, 2026-12-15: nothing on chain ties it to a vault). A fixed one from the first frame, before it's in the field. */
     val paysOwnVault: Boolean = rule == null && !isGift && remember(effectiveAddress, prefillAddress, recipientIsFixed) {
@@ -7210,7 +7256,7 @@ fun SpendingAddressSendFlow(
             SendStepScreen(
                 title = screenTitle,
                 onCancel = onDone,
-                canContinue = hasValidRecipient && inheritanceRefusal == null,
+                canContinue = hasValidRecipient && recipientProblem == null,
                 onContinue = { go(afterRecipient) },
             ) {
                 Column(
@@ -7247,7 +7293,7 @@ fun SpendingAddressSendFlow(
                         nameResolutions = nameResolutions,
                         selectedTld = selectedTld,
                         onSelectResolution = selectResolution,
-                        lookupError = inheritanceRefusal ?: knsError,
+                        lookupError = recipientProblem ?: knsError,
                         isValidAddress = isValidAddress,
                         onScan = { showScanner = true },
                         focusOnAppear = true,

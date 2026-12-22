@@ -1843,6 +1843,10 @@ class WalletManager @Inject constructor(
         // its picture on the sign-in screen and in the account switcher (iOS 8cb4c88e
         // `SavedAccountAvatars.remove`)
         runCatching { SavedAccountAvatars.removeFor(context, address) }
+        // quantum-safe key pins from before they were kept per account: with the last account (iOS audit 2026-12-21 M10)
+        if (getAccounts().none { !com.kachat.app.util.KaspaNetwork.isSameAccount(it.address, address) }) {
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeKeyPins.removeShared(context) }
+        }
         // .kachat (iOS 148a5331 `deleteAllKachatCommitSalts`, `KachatNameReminders.removeAll`):
         // the claims' commit salts and the names' local reminders go with the account
         for (variant in owned.flatMap { com.kachat.app.util.KaspaNetwork.accountAddressVariants(it) }) {
@@ -1853,6 +1857,8 @@ class WalletManager @Inject constructor(
             runCatching { com.kachat.app.services.quantumsafe.QuantumSafeLedger.removeAll(variant) }
             runCatching { com.kachat.app.services.quantumsafe.QuantumSafeGroupEpochs.removeAll(variant) }
             runCatching { com.kachat.app.services.quantumsafe.QuantumSafeCatchUp.removeAll(variant) }
+            // everyone's keys it looked up (iOS audit 2026-12-21 M10)
+            runCatching { com.kachat.app.services.quantumsafe.QuantumSafeKeyPins.removeAll(context, variant) }
             runCatching {
                 context.getSharedPreferences("kachat_quantum_safe", Context.MODE_PRIVATE).edit()
                     .remove("kachat_pq_key_published_${variant.lowercase()}")

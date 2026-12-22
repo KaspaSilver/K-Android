@@ -411,6 +411,8 @@ fun WaitingPeriodsScreen(
     val currentAt by manager.currentFlow.collectAsState()
     val setupChanges by manager.changesFlow.collectAsState()
     val waiting = remember(holds) { WaitingPeriodManager.waiting(holds) }
+    // a stranger's coin at a hold address too, to put back or send to the Safe Address (iOS 953af3a1, audit 2026-12-21 M2)
+    val onHold = remember(holds) { WaitingPeriodManager.waiting(holds) + WaitingPeriodManager.strays(holds) }
     val leftHolds = remember(holds) { WaitingPeriodManager.left(holds) }
     val past = remember(holds) { WaitingPeriodManager.past(holds) }
     val hasSetup = remember(setupChanges, ownAddress, vaults) { manager.hasSetup }
@@ -444,11 +446,17 @@ fun WaitingPeriodsScreen(
 
     // on the foreground beat; nothing asked while K isn't active (audit 2026-12-10-2 L10)
     var first by remember { mutableStateOf(true) }
+    // after the first look each time it's shown, on the manager's own pace (iOS 953af3a1, audit 2026-12-21 B8)
+    val isShownNow = rememberScreenRunning(Lifecycle.State.STARTED)
+    var hasRunHere by remember(isShownNow, ownAddress) { mutableStateOf(false) }
     LookWhileShown(ownAddress, beatOffsetMs = 3_000L) {
         if (first) manager.opened()
         first = false
-        manager.run()
-        manager.safeHoldings()
+        if (!hasRunHere || manager.isDueOnBeat()) {
+            hasRunHere = true
+            manager.run()
+            manager.safeHoldings()
+        }
     }
     LaunchedEffect(ownAddress) { quietly { manager.refreshTitles() } }
     DisposableEffect(Unit) {
@@ -543,9 +551,9 @@ fun WaitingPeriodsScreen(
                     ) {
                         if (isBackupGone) item(key = "gone") { VaultBackupCard(isGone = true) { sheet = VaultSheet.Reset } }
                         if (needsBackup) item(key = "repair") { VaultBackupCard { sheet = VaultSheet.Repair } }
-                        if (waiting.isNotEmpty()) {
+                        if (onHold.isNotEmpty()) {
                             item(key = "onHold") { SectionName(vs(R.string.vault56_on_hold, "On Hold")) }
-                            items(waiting, key = { "hold-${it.txId}" }) { hold ->
+                            items(onHold, key = { "hold-${it.txId}" }) { hold ->
                                 HoldCard(
                                     hold, WaitingPeriodManager.title(hold, titles), now, isBusy = hold.txId in busy,
                                     onSendNow = { sendingNow = hold }, onHurry = { sheet = VaultSheet.Hurry(hold) }, onCancel = { cancelling = hold },
@@ -606,8 +614,13 @@ fun WaitingPeriodsScreen(
             )
         },
         choices = cancelling.let { hold ->
-            listOf(
-                FloatingActionItem(vs(R.string.vault56_put_back, "Put Back in Vault"), Icons.AutoMirrored.Filled.Undo) { hold?.let { open(VaultSheet.Back(it)) } },
+            listOfNotNull(
+                // none on the last rule: there's no address after it (iOS 953af3a1, audit 2026-12-21 L-Vaults)
+                if ((hold?.index ?: 0) < com.kachat.app.services.covenants.WaitingPeriod.CHAIN_LENGTH - 1) {
+                    FloatingActionItem(vs(R.string.vault56_put_back, "Put Back in Vault"), Icons.AutoMirrored.Filled.Undo) { hold?.let { open(VaultSheet.Back(it)) } }
+                } else {
+                    null
+                },
                 FloatingActionItem(vs(R.string.vault56_send_to_safe, "Send to Safe Address"), com.kachat.app.ui.theme.IosSymbols.LockShield, isDestructive = true) { hold?.let { open(VaultSheet.Cancel(it)) } },
                 FloatingActionItem(vs(R.string.vault56_let_it_go, "Let It Go Ahead"), Icons.Filled.HourglassEmpty, startsGroup = true),
             )
@@ -851,12 +864,15 @@ private fun HoldCard(hold: WaitingPeriodHold, title: String, now: Long, isBusy: 
             Text(stringResource(R.string.to), color = colors.textSecondary, fontSize = 15.sp)
             MiddleEllipsisText(title, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
         }
-        LinearProgressIndicator(
-            progress = { ((now - hold.startedAt).toFloat() / (hold.wait * 1_000f)).coerceIn(0f, 1f) },
-            color = colors.warning, trackColor = colors.textSecondary.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-        )
-        Text(holdLine(hold, now), color = colors.textSecondary, fontSize = 15.sp)
-        if (!hold.wasStartedHere) {
+        // someone else's coin on the hold address: no countdown and no alarm, only a way to move it (iOS 953af3a1)
+        if (hold.stray != true) {
+            LinearProgressIndicator(
+                progress = { ((now - hold.startedAt).toFloat() / (hold.wait * 1_000f)).coerceIn(0f, 1f) },
+                color = colors.warning, trackColor = colors.textSecondary.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+            )
+            Text(holdLine(hold, now), color = colors.textSecondary, fontSize = 15.sp)
+        }
+        if (!hold.wasStartedHere && hold.stray != true) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.warning, modifier = Modifier.size(16.dp))
                 Text(vs(R.string.vault56_not_started_here_card, "This wasn't started on this phone. If it wasn't you, cancel it now."), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

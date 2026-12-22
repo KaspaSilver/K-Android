@@ -36,8 +36,8 @@ class PortfolioManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: KaChatDatabase,
     private val walletManager: WalletManager,
-    // Every portfolio write goes through it, stamped (iOS PortfolioManager.persist). KaChat's
-    // Nextcloud backs up contacts only (NEXTCLOUD_SYNC.md): portfolios stay on the phone.
+    // Every portfolio write goes through it, stamped (iOS PortfolioManager.persist). Portfolios stay
+    // on the phone (K has no Nextcloud of its own since 5.6).
     private val ledgerStore: PortfolioLedgerStore,
 ) {
     /** Serializes the seed-if-empty check with its insert - see [ensureDefaultPortfolio]. */

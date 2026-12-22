@@ -172,8 +172,16 @@ interface MessageDao {
     )
     fun getContactMessageStats(walletAddress: String): Flow<List<ContactMessageStats>>
 
-    /** Changes whenever a message is added to or removed from this chat (iOS 75f61141 `openChatActivityMark`). */
-    @Query("SELECT COUNT(*) || '|' || COALESCE(MAX(blockTimestamp), 0) FROM messages WHERE walletAddress = :walletAddress AND contactId = :contactId")
+    /** Changes when a newer message comes in or a send moves along in this chat; never for older pages read in below it
+     *  (iOS audit 2026-12-21 B4 `openChatActivityMark`: a count kept the 2 s pace a minute for each page). */
+    @Query(
+        """
+        SELECT COALESCE(MAX(blockTimestamp), 0) || '|' ||
+            (SELECT COUNT(*) FROM messages p WHERE p.walletAddress = :walletAddress AND p.contactId = :contactId
+                AND p.direction = 'sent' AND p.deliveryStatus = 'pending')
+        FROM messages WHERE walletAddress = :walletAddress AND contactId = :contactId
+        """
+    )
     fun getChatActivityMark(contactId: String, walletAddress: String): Flow<String>
 
     @Query("SELECT * FROM messages WHERE walletAddress = :walletAddress AND contactId = :contactId ORDER BY blockTimestamp ASC LIMIT 1")

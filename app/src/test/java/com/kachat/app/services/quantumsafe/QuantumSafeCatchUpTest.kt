@@ -130,4 +130,25 @@ class QuantumSafeCatchUpTest {
         val record = byteArrayOf(0xFF.toByte(), 0x4B, 0x51, 0x02) + ByteArray(60)
         assertNotNull(MessageProtocol.quantumSafePaymentRecord("kchat:1:pay:".toByteArray() + record))
     }
+
+    @Test
+    fun `the rewind is kept across a restart, and the waiting list is capped (iOS audit 2026-12-21 B5, L-QS)`() {
+        QuantumSafeCatchUp.noteDone(addrA, QuantumSafeCatchUp.Part.CHATS_REWOUND)
+        QuantumSafeCatchUp.forgetCacheForTest()
+        assertFalse(QuantumSafeCatchUp.isDue(addrA, QuantumSafeCatchUp.Part.CHATS_REWOUND))
+        assertTrue(QuantumSafeCatchUp.isDue(addrA, QuantumSafeCatchUp.Part.CHATS))
+        // no words here: rewound again once they're back
+        QuantumSafeCatchUp.forgetDone(addrA)
+        assertTrue(QuantumSafeCatchUp.isDue(addrA, QuantumSafeCatchUp.Part.CHATS_REWOUND))
+
+        val max = QuantumSafeCatchUp.MAX_WAITING
+        for (i in 0 until max) QuantumSafeCatchUp.noteWaiting(addrA, "peer$i", began + 1_000L + i)
+        QuantumSafeCatchUp.noteReady(addrA, "peer0")
+        QuantumSafeCatchUp.noteWaiting(addrA, "newcomer", began + 999_999L)
+        // a full list never refuses a new one: the earliest goes, with its owed re-read
+        assertEquals(began + 999_999L, QuantumSafeCatchUp.waitingSince(addrA, "newcomer"))
+        assertNull(QuantumSafeCatchUp.waitingSince(addrA, "peer0"))
+        assertFalse("peer0" in QuantumSafeCatchUp.owedRereads(addrA))
+        assertNotNull(QuantumSafeCatchUp.waitingSince(addrA, "peer1"))
+    }
 }

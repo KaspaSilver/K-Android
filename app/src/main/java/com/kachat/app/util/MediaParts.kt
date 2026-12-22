@@ -130,8 +130,7 @@ class VoicePartTag private constructor(val id: String, val index: Int, val count
 /**
  * On-chain voice notes, 1:1 and groups (iOS 7c5c22e3 `VoiceNotePolicy`, MESSAGING.md "Long voice
  * notes (multi-part)"): 16 kbps CBR Opus in 60 ms frames everywhere, parts as long as the path's
- * per-transaction cap allows, and a note only as long as 1 KAS of fees allows. The Nextcloud
- * route is separate.
+ * per-transaction cap allows, and a note only as long as 1 KAS of fees allows.
  *
  * - 1:1 (cap 31,000 bytes): parts of 14.5 s (242 packets, 30,807 bytes, ~0.0833 KAS each); 12
  *   parts make the note 170 s (2:50), 0.977 KAS.

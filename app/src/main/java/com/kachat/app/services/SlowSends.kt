@@ -58,6 +58,8 @@ class SlowSends @Inject constructor(
     private val chatPaymentSender: dagger.Lazy<ChatPaymentSender>,
     private val chatRepository: dagger.Lazy<com.kachat.app.repository.ChatRepository>,
     private val giftManager: dagger.Lazy<com.kachat.app.services.covenants.KaspaGiftManager>,
+    /** A gift request's Gifted follows Raise the Fee, and waits again when its payment is dropped (iOS 953af3a1). */
+    private val giftRequestManager: dagger.Lazy<com.kachat.app.services.covenants.GiftRequestManager>,
     private val swapService: dagger.Lazy<SwapService>,
     private val addressActivityNotifier: dagger.Lazy<AddressActivityNotifier>,
     private val addressBook: dagger.Lazy<AddressBookManager>,
@@ -258,11 +260,12 @@ class SlowSends @Inject constructor(
             return coins.firstOrNull { it.utxoEntry.blockDaaScore > 0 && it.outpoint.transactionId.lowercase() in pending.txIds }
                 ?.outpoint?.transactionId?.lowercase()
         }
-        landed()?.let { return SlowSendRules.Landing.Landed(it) }
+        // a node holding it first: while it waits, no coin read (iOS 953af3a1, audit 2026-12-21 B3). A try a node still holds
+        // a moment after another landed only delays the answer to the next look; a raise then is refused by the node, never
+        // paid twice.
         for (txId in pending.txIds.asReversed()) {
             if (nodePoolManager.isWaitingInMempool(txId)) return SlowSendRules.Landing.Waiting
         }
-        // into a block between the two looks
         landed()?.let { return SlowSendRules.Landing.Landed(it) }
         // paid, and spent again already
         if (System.currentTimeMillis() - pending.startedAtMs > SlowSendRules.REST_LOOK_AFTER_MS) {
@@ -349,6 +352,8 @@ class SlowSends @Inject constructor(
                 .onFailure { if (it is CancellationException) throw it }
         }
         runCatching { giftManager.get().sendReplaced(item.owner, from, to, item.amountOf(to)) }
+        // a gift request's Gifted names the try that counts (iOS 953af3a1, audit 2026-12-21 L-Gifts)
+        runCatching { giftRequestManager.get().sendReplaced(item.owner, from, to, item.amountOf(to)) }
         runCatching { swapService.get().sendReplaced(from, to) }
         runCatching { addressActivityNotifier.get().markOwnTransaction(to) }
     }
@@ -466,7 +471,24 @@ class SlowSends @Inject constructor(
         // sent again, it spends these same coins first, so both can't land: no longer held back, and marked to lead the next pick
         val outpoints = item.coins.map { Outpoint(it.txId, it.index) }
         OutpointReservations.shared.releaseSpent(outpoints, item.owner)
-        com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.mark(outpoints)
+        com.kachat.app.services.tokens.UnknownOutcomeOutpoints.shared.mark(outpoints, item.owner)
+        // its row in the chat goes, as a lost try's does: no try can land now, and a notice read back never files it again
+        // (iOS 953af3a1, audit 2026-12-21 M7); never for a try the built-in REST API says was accepted: a node behind can't
+        // make that permanent (audit 2026-12-21 review)
+        var accepted = false
+        for (txId in item.txIds) {
+            if (nodePoolManager.isAcceptedByBuiltInRest(txId)) {
+                accepted = true
+                break
+            }
+        }
+        val stillOwner = synchronized(lock) { owner.equals(account, ignoreCase = true) }
+        if (item.chat != null && !accepted && stillOwner) {
+            runCatching { chatPaymentSender.get().dropPaymentRows(item.owner, item.txIds) }
+                .onFailure { if (it is CancellationException) throw it }
+            // a gift it paid for a request: that request waits again
+            runCatching { giftRequestManager.get().sendDropped(item.owner, item.txIds) }
+        }
         val title = text(R.string.slow_send_didnt_go_through)
         val body = summary(item) + ". " + text(R.string.slow_send_dropped_body)
         runCatching {

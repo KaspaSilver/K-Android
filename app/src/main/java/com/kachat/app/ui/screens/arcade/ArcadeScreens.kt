@@ -1248,6 +1248,15 @@ private fun SnakeArrow(direction: ArcadeDirection, onTap: (ArcadeDirection) -> U
         ArcadeDirection.LEFT -> Icons.Filled.KeyboardArrowLeft
         ArcadeDirection.RIGHT -> Icons.Filled.KeyboardArrowRight
     }
+    // icon-only: TalkBack reads the direction (iOS 953af3a1, audit 2026-12-21 R)
+    val label = stringResource(
+        when (direction) {
+            ArcadeDirection.UP -> R.string.arcade_arrow_up
+            ArcadeDirection.DOWN -> R.string.arcade_arrow_down
+            ArcadeDirection.LEFT -> R.string.arcade_arrow_left
+            ArcadeDirection.RIGHT -> R.string.arcade_arrow_right
+        }
+    )
     Box(
         Modifier
             .size(width = 64.dp, height = 52.dp)
@@ -1256,7 +1265,7 @@ private fun SnakeArrow(direction: ArcadeDirection, onTap: (ArcadeDirection) -> U
             .clickable { onTap(direction) },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = KaspaTeal, modifier = Modifier.size(32.dp))
+        Icon(icon, contentDescription = label, tint = KaspaTeal, modifier = Modifier.size(32.dp))
     }
 }
 
