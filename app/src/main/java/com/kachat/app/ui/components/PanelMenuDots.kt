@@ -131,7 +131,9 @@ object AddressOptions {
 /**
  * An alert in the app's panel, in the middle of the screen (iOS e36493c5 `panelQuestion`, owner
  * 2026-12-03): for a question or a notice no button on screen asks for. A tap outside and Back are the
- * last choice. [question] null: none. [onDone] runs before the choice's own action, and takes it away.
+ * last choice, unless [tapOutsideCloses] is false: then only a choice closes it (the starter tips, iOS 70a67c46,
+ * owner 2026-12-22; Back, Android's own way out, does nothing either, as iOS has none). [question] null: none.
+ * [onDone] runs before the choice's own action, and takes it away.
  */
 @Composable
 fun PanelQuestion(
@@ -141,6 +143,8 @@ fun PanelQuestion(
     /** A notice, or KaPost's own panel: shown whatever else is up. A question asked while another panel
      *  is up is refused, and [onDone] puts it away (iOS b4ca4a7b `waitsItsTurn`, audit 2026-12-05-2 M11). */
     alwaysShows: Boolean = false,
+    /** A tap on the dimmed screen (or Back) picks the last choice; false, it does nothing (iOS 70a67c46). */
+    tapOutsideCloses: Boolean = true,
 ) {
     if (question == null) return
     val haptic = rememberHaptics()
@@ -183,7 +187,11 @@ fun PanelQuestion(
         onDone()
         item.action()
     }
-    fun outside() = choices.lastOrNull()?.let { pick(it) } ?: onDone()
+    fun outside() {
+        // the backdrop still takes the tap
+        if (!tapOutsideCloses) return
+        choices.lastOrNull()?.let { pick(it) } ?: onDone()
+    }
     Dialog(
         onDismissRequest = { outside() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),

@@ -399,6 +399,8 @@ fun StarterTipsHost(
                 },
             ),
             onDone = { showUsername = false },
+            // only a choice closes it (iOS 70a67c46, owner 2026-12-22)
+            tapOutsideCloses = false,
         )
     }
     if (showPublicChats) {
@@ -418,6 +420,8 @@ fun StarterTipsHost(
                 FloatingActionItem(stringResource(R.string.not_now), Icons.Default.Close) { vm.markShown(StarterTip.PUBLIC_CHATS) },
             ),
             onDone = { showPublicChats = false },
+            // only a choice closes it (iOS 70a67c46, owner 2026-12-22)
+            tapOutsideCloses = false,
         )
     }
 }
