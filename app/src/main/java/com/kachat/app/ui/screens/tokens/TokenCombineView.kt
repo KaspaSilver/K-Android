@@ -164,7 +164,7 @@ private fun TokenCombineContent(
         failureMessage = failureMessage,
         explorer = explorer,
         onDone = onClose,
-        action = ::send,
+        action = { send() },
         // iOS SwipeUpLabels.transaction(done: "Coins Combined")
         releaseLabel = stringResource(R.string.swipe_release_to_confirm),
         doneLabel = stringResource(R.string.coins_combined),

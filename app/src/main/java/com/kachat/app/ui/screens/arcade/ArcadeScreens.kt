@@ -781,8 +781,8 @@ private fun ArcadePlayDialog(game: ArcadeGame, service: ArcadeService, onDismiss
             }
             key(round) {
                 when (game) {
-                    ArcadeGame.SNAKE -> SnakePlay(onOver = ::over)
-                    ArcadeGame.G2048 -> Game2048Play(onOver = ::over)
+                    ArcadeGame.SNAKE -> SnakePlay(onOver = { score, seed, moves -> over(score, seed, moves) })
+                    ArcadeGame.G2048 -> Game2048Play(onOver = { score, seed, moves -> over(score, seed, moves) })
                 }
             }
         }

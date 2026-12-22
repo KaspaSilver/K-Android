@@ -354,7 +354,7 @@ fun SwipeUpToSendScreen(
                 armed = armed,
                 explorer = explorer,
                 onDone = onDone,
-                onTryAgain = ::returnToForm,
+                onTryAgain = { returnToForm() },
                 // nothing went: leaving is safe (2026-12-20, a vault payment refused every time left no way out)
                 onClose = onCancel,
                 outcomeUnknown = outcomeUnknown,

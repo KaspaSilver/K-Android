@@ -381,7 +381,7 @@ internal fun MultisigSendView(
                             fiatAmountState = fiat,
                             priceInCurrency = price,
                             currencyCode = currency,
-                            onMax = ::setMax,
+                            onMax = { setMax() },
                             isEstimatingMax = isEstimatingMax,
                             maxEnabled = address != null,
                             footnote = when {

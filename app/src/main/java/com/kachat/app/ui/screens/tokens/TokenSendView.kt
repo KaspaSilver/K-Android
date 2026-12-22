@@ -578,7 +578,7 @@ internal fun TokenSendContent(
                     SendStepQuestion(stringResource(R.string.send_step_who_to))
                     SendRecipientCard(
                         input = addressInput,
-                        onInputChange = ::onInput,
+                        onInputChange = { onInput(it) },
                         isResolving = isResolving,
                         resolvedAddress = resolvedAddress,
                         resolvedName = resolvedName,
@@ -587,7 +587,7 @@ internal fun TokenSendContent(
                         onScan = { showScanner = true },
                         nameResolutions = nameResolutions,
                         selectedTld = selectedTld,
-                        onSelectResolution = ::select,
+                        onSelectResolution = { select(it) },
                         focusOnAppear = true,
                     )
                     if (recipientIsScript) {
@@ -745,7 +745,7 @@ internal fun TokenSendContent(
                 failureMessage = failureMessage,
                 explorer = explorer,
                 onDone = onClose,
-                action = ::send,
+                action = { send() },
             ) {
                 TokenSendReview(
                     token = token,

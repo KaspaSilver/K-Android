@@ -585,7 +585,10 @@ fun ChessGameScreen(
                         selectedSquare = selectedSquare,
                         legalDestinations = legalDestinations,
                         lastMove = summary.moveHistory.lastOrNull(),
-                        onSquareTap = ::handleTap
+                        // Never `::handleTap`: two references to one local function are equal whatever they
+                        // captured, so the squares kept the first one, and its turn and legal moves
+                        // (LocalFunctionReferenceTest).
+                        onSquareTap = { handleTap(it) }
                     )
                     if (!isMyTurn && summary.status.kind == ChessGameStatusKind.IN_PROGRESS) {
                         WaitingOnOpponentOverlay()

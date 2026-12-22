@@ -363,7 +363,7 @@ fun RaiseFeeScreen(id: String, onDone: () -> Unit, onReplaced: ((String) -> Unit
         failureMessage = errorMessage,
         explorer = explorer,
         onDone = onDone,
-        action = ::send,
+        action = { send() },
         waiting = waiting,
     ) {
         Column(

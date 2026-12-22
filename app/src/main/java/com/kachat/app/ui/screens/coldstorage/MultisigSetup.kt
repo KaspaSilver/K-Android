@@ -491,7 +491,7 @@ fun MultisigSetupView(group: MultisigGroup? = null, onDismiss: () -> Unit, onAdd
                     onBack = back,
                     onCancel = close,
                     canContinue = keys.mine != null && keys.all.size == total && !isWorking,
-                    onContinue = ::makeGroup,
+                    onContinue = { makeGroup() },
                 ) {
                     SetupScroll(14) {
                         SendStepQuestion(stringResource(R.string.msigbb_add_every_key))

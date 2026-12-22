@@ -315,7 +315,7 @@ fun AccountBackupScreen(viewModel: WalletViewModel, onClose: () -> Unit) {
         SeedPhraseExplainerPage(onBack = { showExplainer = false })
         return
     }
-    BackHandler(onBack = ::goBack)
+    BackHandler(onBack = { goBack() })
 
     if (step == BackupStep.WORDS || step == BackupStep.WORD_CHECK || step == BackupStep.PASSPHRASE || step == BackupStep.PASSPHRASE_CHECK) {
         SecureWindowWhileShown()

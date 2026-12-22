@@ -455,7 +455,7 @@ fun ChessTournamentsScreen(mode: ChessLobbyMode, navController: NavController, o
                         serverDown = serverDown,
                         historyReady = historyReady,
                         joinLabel = service.joinLabel(publicId),
-                        onOpen = ::open,
+                        onOpen = { open(it) },
                         onJoin = {
                             if (!isJoining) {
                                 isJoining = true
@@ -1898,7 +1898,7 @@ fun ChessTournamentScreen(tournamentId: String, navController: NavController) {
                     me = me,
                     now = now,
                     contacts = contacts,
-                    onOpenGame = ::openGame,
+                    onOpenGame = { openGame(it) },
                 )
             } else {
                 for (round in 1..tournament.rounds) {

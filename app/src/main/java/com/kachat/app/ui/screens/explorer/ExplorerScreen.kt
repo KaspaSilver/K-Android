@@ -476,7 +476,7 @@ private fun ExplorerHome(viewModel: ExplorerViewModel, running: Boolean, open: (
                     LaunchedEffect(trimmedQuery.lowercase()) {
                         typedMatch = lookUpTyped(viewModel.api, trimmedQuery, isOwnKey = viewModel::isOwnPrivateKey) { typedMatch = it } ?: return@LaunchedEffect
                     }
-                    LiveResults(typedMatch, trimmedQuery, onOpen = ::openTyped, onLookUp = ::identifyTyped)
+                    LiveResults(typedMatch, trimmedQuery, onOpen = { openTyped(it) }, onLookUp = { identifyTyped(it) })
                 }
                 searchFocused -> Suggestions(
                     ownAddress = ownAddress,
@@ -518,7 +518,7 @@ private fun ExplorerHome(viewModel: ExplorerViewModel, running: Boolean, open: (
                         selectedIndex = page.ordinal,
                         onSelect = { page = ExplorerHomePage.entries[it] },
                     )
-                    LatestList(page, latestBlocks, latestTransactions, onOpen = ::openRoute)
+                    LatestList(page, latestBlocks, latestTransactions, onOpen = { openRoute(it) })
                     Text(
                         stringResource(R.string.ex_footer),
                         color = colors.textSecondary,
