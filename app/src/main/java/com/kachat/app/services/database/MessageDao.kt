@@ -8,8 +8,26 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MessageDao {
+    /**
+     * A whole conversation, live. In one read transaction, as [getMessageWindowForContact] and
+     * [getChessMessagesForContact]: a result bigger than one CursorWindow is read in several
+     * passes, and a send rewriting rows between them failed the read ("Couldn't read row N, col M
+     * from CursorWindow"), which froze the chess board until it was opened again. One snapshot
+     * serves every pass.
+     */
+    @Transaction
     @Query("SELECT ${MessageRowCap.COLUMNS} FROM messages WHERE contactId = :contactId AND walletAddress = :walletAddress ORDER BY blockTimestamp ASC")
     fun getMessagesForContact(contactId: String, walletAddress: String): Flow<List<MessageEntity>>
+
+    /**
+     * A whole conversation for the chess board, which replays every game in it: without the
+     * encrypted payload of a message already read ([MessageRowCap.PAGE_COLUMNS]), which a
+     * quantum-safe message carries as kilobytes of hex. Each move re-reads the history, so it is
+     * a fraction of the rows to read. In one read transaction (see [getMessagesForContact]).
+     */
+    @Transaction
+    @Query("SELECT ${MessageRowCap.PAGE_COLUMNS} FROM messages WHERE contactId = :contactId AND walletAddress = :walletAddress ORDER BY blockTimestamp ASC, id ASC")
+    fun getChessMessagesForContact(contactId: String, walletAddress: String): Flow<List<MessageEntity>>
 
     /**
      * The window of a conversation the open thread keeps live: the newest [limit] rows, plus
@@ -20,8 +38,10 @@ interface MessageDao {
      * failed photo send carries ~20KB of base64 and a conversation that keeps failing would
      * otherwise pin them all. Older history is paged in through [getMessagesForContactBefore].
      * Re-emits on any change to the table, like the full query. Read through [MessageRowCap], so
-     * one oversized stored row can't crash the open chat.
+     * one oversized stored row can't crash the open chat, and in one read transaction (see
+     * [getMessagesForContact]).
      */
+    @Transaction
     @Query(
         """
         SELECT ${MessageRowCap.COLUMNS} FROM messages

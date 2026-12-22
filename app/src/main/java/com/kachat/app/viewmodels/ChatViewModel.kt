@@ -3912,6 +3912,9 @@ class ChatViewModel @Inject constructor(
         return chatRepository.getMessages(contactId)
     }
 
+    /** The chess board's whole conversation, lighter than [getMessages] (see the repository). */
+    fun getChessMessages(contactId: String): Flow<List<MessageEntity>> = chatRepository.getChessMessages(contactId)
+
     // MARK: - Thread history window + load-older paging (iOS inMemoryConversationWindowSize /
     // loadOlderMessagesPageAsync)
 

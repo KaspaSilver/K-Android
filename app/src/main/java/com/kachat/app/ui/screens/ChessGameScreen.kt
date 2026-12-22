@@ -134,7 +134,9 @@ fun ChessGameScreen(
     val conversation by conversationFlow.collectAsState(initial = chatViewModel.getConversation(contactId))
     // Remembered: a Flow built in composition is a new instance on every recomposition, and
     // collectAsState restarts (re-running the whole-history query) whenever the instance changes.
-    val messagesFlow = remember(contactId) { chatViewModel.getMessages(contactId) }
+    // The chess read: every game here is replayed from the whole history, without the payloads
+    // of messages already read, so each move re-reads a fraction of it.
+    val messagesFlow = remember(contactId) { chatViewModel.getChessMessages(contactId) }
     val messages by messagesFlow.collectAsState(initial = emptyList())
     val myAddress by walletViewModel.address.collectAsState()
     val focusManager = LocalFocusManager.current

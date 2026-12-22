@@ -41,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.retryWhen
@@ -643,6 +644,12 @@ class ChatRepository @Inject constructor(
             .survivingCursorWindowErrors("messages of a chat")
     }
 
+    /** A whole conversation for the chess board: without the payloads of messages already read (see the DAO). */
+    fun getChessMessages(contactId: String): Flow<List<MessageEntity>> {
+        return scopedToActiveAccount({ address -> database.messageDao().getChessMessagesForContact(contactId, address) }, emptyList())
+            .survivingCursorWindowErrors("chess board's messages")
+    }
+
     /**
      * The newest [limit] messages of a conversation plus its sticky rows - see the DAO. A few rows
      * past the window are read too: a multi-part photo or voice note the window cuts keeps its
@@ -660,25 +667,26 @@ class ChatRepository @Inject constructor(
         ).survivingCursorWindowErrors("chat window")
     }
 
-    /**
-     * A live chat query that hits Android's "Couldn't read row N, col M from CursorWindow" runs
-     * again (the rows a send was rewriting meanwhile have settled), up to three times, and after
-     * that keeps the chat as it was shown rather than closing the app: the exception came out of
-     * the open thread's collector and crashed K beta 5 while sending (see [MessageRowCap]).
-     */
+    /** See [com.kachat.app.repository.survivingCursorWindowErrors]: re-read until it can be, never ended. */
     private fun <T> Flow<T>.survivingCursorWindowErrors(what: String): Flow<T> =
-        retryWhen { cause, attempt ->
-            val cursorWindow = cause is IllegalStateException && cause.message?.contains("CursorWindow") == true
-            if (cursorWindow && attempt < 3) {
+        survivingCursorWindowErrors(changed = ::messagesChanged) { attempt, waitsForChange, cause ->
+            if (waitsForChange) {
+                Log.e("ChatRepository", "The $what still can't be read; keeping what is shown until the messages change", cause)
+            } else {
                 Log.w("ChatRepository", "Re-reading the $what after a CursorWindow error (attempt ${attempt + 1})", cause)
-                kotlinx.coroutines.delay(150L * (attempt + 1))
-                true
-            } else false
-        }.catch { cause ->
-            if (cause is IllegalStateException && cause.message?.contains("CursorWindow") == true) {
-                Log.e("ChatRepository", "The $what still can't be read; keeping what is shown", cause)
-            } else throw cause
+            }
         }
+
+    /** Each change to the messages table, from when it is collected (Room's own invalidation). */
+    private fun messagesChanged(): Flow<Unit> = kotlinx.coroutines.flow.callbackFlow {
+        val observer = object : androidx.room.InvalidationTracker.Observer("messages") {
+            override fun onInvalidated(tables: Set<String>) {
+                trySend(Unit)
+            }
+        }
+        database.invalidationTracker.addObserver(observer)
+        awaitClose { database.invalidationTracker.removeObserver(observer) }
+    }
 
     /** One page of a conversation's history older than [before], newest first. */
     suspend fun getOlderMessagesPage(contactId: String, before: MessageEntity, limit: Int): List<MessageEntity> {
