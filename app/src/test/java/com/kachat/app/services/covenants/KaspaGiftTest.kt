@@ -311,7 +311,7 @@ class KaspaGiftTest {
         assertNull(KaspaGiftHistory.outcome(gift, listOf(transaction(txId(9), pays = listOf(gift.address to 5 * KAS))), me))
         assertNull(KaspaGiftHistory.outcome(gift, listOf(spent(KaspaGift.Entry.OPEN, me, isAccepted = false)), me))
         assertEquals(
-            KaspaGiftOutcome(KaspaGift.Entry.OPEN, 5 * KAS, wentHome = false, isOurs = true, atMs = 77L, txId = txId(1), opener = me),
+            KaspaGiftOutcome(KaspaGift.Entry.OPEN, 5 * KAS, wentHome = false, isOurs = true, atMs = 77L, txId = txId(1), opener = me, isAccepted = true),
             KaspaGiftHistory.outcome(gift, listOf(spent(KaspaGift.Entry.OPEN, me)), me),
         )
         // who opened it, for the opened notice (iOS d866f750)
@@ -340,6 +340,36 @@ class KaspaGiftTest {
         // a speck sent and opened after it says nothing
         val speck = spent(KaspaGift.Entry.OPEN, other, amount = 1_000L, id = 2)
         assertEquals(true, KaspaGiftHistory.outcome(gift, listOf(speck, spent(KaspaGift.Entry.OPEN, me)), me)?.isOurs)
+    }
+
+    /** iOS 9eb1c52b: an opening of weeks ago whose time the server left out was a new message in Chats. */
+    @Test
+    fun `an opening is dated by the chain, never now once it was accepted`() {
+        val now = 1_798_000_000_000L
+        val ends = now - 86_400_000L
+        fun opened(at: Long?, accepted: Long?, isAccepted: Boolean, expiresAt: Long = ends) = KaspaGiftOutcome(
+            KaspaGift.Entry.OPEN, 1L, wentHome = false, isOurs = false, atMs = at, acceptedAtMs = accepted, isAccepted = isAccepted,
+        ).openedAt(expiresAt, now)
+        assertEquals(now - 5L, opened(now - 5L, now - 4L, true))
+        assertEquals(now - 4L, opened(0L, now - 4L, true))
+        assertEquals(now - 4L, opened(null, now - 4L, true))
+        assertEquals(ends, opened(null, null, true))
+        assertEquals(now, opened(null, null, true, expiresAt = now + 5L))
+        assertEquals(now, opened(0L, null, false))
+    }
+
+    /** iOS 9eb1c52b: 0.6 KAS showed as waiting for three gifts long over, before any had been read. */
+    @Test
+    fun `what waits isn't known until every gift has been read`() {
+        val one = KaspaGiftGiven("a", 1L, 5L, txId = "t", createdAt = 10L)
+        val two = KaspaGiftGiven("b", 2L, 6L, txId = "u", createdAt = 20L)
+        val never = KaspaGiftGiven("c", 3L, 7L, createdAt = 30L)
+        val all = listOf(one, two, never)
+        assertTrue(KaspaGiftManager.isChecking(all, emptyMap()))
+        assertTrue(KaspaGiftManager.isChecking(all, mapOf("a" to KaspaGiftState.Opened(5L))))
+        // one whose Kaspa never left isn't listed, so it isn't waited for
+        assertFalse(KaspaGiftManager.isChecking(all, mapOf("a" to KaspaGiftState.Opened(5L), "b" to KaspaGiftState.Empty)))
+        assertFalse(KaspaGiftManager.isChecking(emptyList(), emptyMap()))
     }
 
     @Test

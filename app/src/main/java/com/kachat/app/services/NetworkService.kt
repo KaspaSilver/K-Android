@@ -122,6 +122,11 @@ class NetworkService @Inject constructor(
         return HistoryPageApi(api, pool)
     }
 
+    /** One history page ([HistoryPages]), null when no try got it. [waitsForLimit] false: for a caller with another way to
+     *  know, which a minute's wait for the server's allowance would only hold up (iOS 9eb1c52b). */
+    suspend fun <T : Any> historyPage(waitsForLimit: Boolean = true, read: suspend (KaspaRestApi) -> T): T? =
+        HistoryPages.page("${kaspaRestUrl?.trim()?.trimEnd('/')} $lastNetworkChangeAtMs", waitsForLimit, ::historyPageApi, read = read)
+
     /** An address's history on the Kaspa REST API, for what is read from the chain while the
      *  indexer is down (iOS 4f8e14bb). */
     val chainHistory = ChainHistoryReader { _kaspaRestApi.value }

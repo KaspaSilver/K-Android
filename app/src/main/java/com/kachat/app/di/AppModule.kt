@@ -131,7 +131,9 @@ object AppModule {
                 if (ApiLogging.verbose) verboseLogger.intercept(chain) else chain.proceed(chain.request())
             }
             // A rate-limited GET (HTTP 429) is retried once after the server's Retry-After,
-            // capped so a send never waits long, instead of failing the caller outright. The
+            // when that's within a send's patience, instead of failing the caller outright. One that
+            // asks for longer is handed back at once: a try before then only fails again, and a
+            // history page waits it out itself (HistoryPages, iOS 9eb1c52b). The
             // same allowance iOS makes for its message fetches and price lookups. Reads only:
             // a POST (a transaction submit, a push registration) must not be replayed blind.
             .addInterceptor { chain ->
@@ -140,8 +142,9 @@ object AppModule {
                 if (response.code != 429 || request.method != "GET") return@addInterceptor response
                 val retryAfterMs = response.header("Retry-After")?.trim()?.toLongOrNull()
                     ?.let { it * 1000L }
-                    ?.coerceIn(500L, MAX_RATE_LIMIT_WAIT_MS)
+                    ?.coerceAtLeast(500L)
                     ?: DEFAULT_RATE_LIMIT_WAIT_MS
+                if (retryAfterMs > MAX_RATE_LIMIT_WAIT_MS) return@addInterceptor response
                 Log.w(API_LOG_TAG, shortenAddresses("HTTP 429 ${request.url} - retrying once in ${retryAfterMs}ms"))
                 response.close()
                 try {

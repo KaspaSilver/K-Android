@@ -4,6 +4,7 @@ import android.util.Log
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,6 +22,7 @@ class SpendingAddressDiscovery @Inject constructor(
     /** .kas, .k and .kaspa - an address holding only a name is still found (iOS 7a5b157). */
     private val nameServices: NameServicesClient,
     private val addressActivity: AddressActivityService,
+    private val nodePoolManager: NodePoolManager,
 ) {
     /**
      * Returns the recovered index — one past the highest address with any transaction history —
@@ -36,7 +38,7 @@ class SpendingAddressDiscovery @Inject constructor(
      * after a restore were not counted, watched or listed, and new requests handed out addresses
      * already in old links.
      *
-     * So it asks the way [discoverFunded] does: [AddressActivityService.lastActivity] answers "was
+     * So it asks the way [discoverFunded] does: [AddressActivityService.everUsed] answers "was
      * this ever used" for a [DEEP_SCAN_FLOOR]-address window in a few bulk requests, whatever the
      * gaps. A window whose last [IMPORT_TAIL_GAP] addresses saw activity is followed by the next
      * one, up to [MAX_SCAN_INDEX]. When the REST host doesn't serve that route, it falls back to a
@@ -56,14 +58,16 @@ class SpendingAddressDiscovery @Inject constructor(
             val indices = (windowStart until minOf(windowStart + DEEP_SCAN_FLOOR, MAX_SCAN_INDEX)).toList()
             val window = deriveOffMain(indices, account)
             if (window.isEmpty()) break
-            val activity = addressActivity.lastActivity(indices.mapNotNull { window[it] })
+            // asked afresh, once: only the coins a node shows would tell of a "never used" remembered from before. The answers
+            // are the account's from here on, so its first Discover doesn't ask about them again.
+            val activity = addressActivity.everUsed(indices.mapNotNull { window[it] }, account.owner, asksAgain = true)?.used
             if (activity == null) {
                 activityKnown = false
                 break
             }
             for (i in indices) {
                 val address = window[i] ?: continue
-                if (activity.containsKey(address)) {
+                if (address in activity) {
                     // Warm the monotonic used-cache while we're here: the rebuilt install's first
                     // Manage Addresses load then labels these "Used" instantly with no re-probe.
                     walletManager.markAddressUsed(address)
@@ -200,8 +204,10 @@ class SpendingAddressDiscovery @Inject constructor(
         internal suspend fun sweepQuantumWindows(
             base: Int,
             derive: suspend (List<Int>) -> Map<Int, String>,
-            activity: suspend (List<String>) -> Map<String, Long>?,
+            activity: suspend (List<String>) -> AskedAddresses.EverUsed?,
             balances: suspend (List<String>) -> Map<String, Long>?,
+            /** [balances] as a node alone says it: what landed since a "never used" was remembered (iOS 9eb1c52b). */
+            nodeBalances: suspend (List<String>) -> Map<String, Long>?,
             stillSaved: () -> Boolean = { true },
         ): QuantumSweep? {
             var start = 0
@@ -217,9 +223,11 @@ class SpendingAddressDiscovery @Inject constructor(
                 val ordered = indices.mapNotNull { i -> derived[i]?.let { i to it } }
                 if (ordered.isEmpty()) break
                 val seen = activity(ordered.map { it.second })
-                val touched = seen?.let { a -> ordered.filter { a.containsKey(it.second) } } ?: ordered
-                if (touched.isNotEmpty()) {
-                    val read = balances(touched.map { it.second })
+                var touched = seen?.let { a -> ordered.filter { it.second in a.used } } ?: ordered
+                // "never used" remembered from an earlier look: a node says what has landed since, on all of them
+                val isFromMemory = seen?.isFromMemory == true
+                if (touched.isNotEmpty() || isFromMemory) {
+                    val read = if (isFromMemory) nodeBalances(ordered.map { it.second }) else balances(touched.map { it.second })
                     if (read == null) {
                         // unknown, not empty: no funds counted from this window and none of its slots hidden;
                         // the slots seen used still raise how far the chain reaches, as before (audit
@@ -230,6 +238,7 @@ class SpendingAddressDiscovery @Inject constructor(
                         if (seen != null) touched.maxOfOrNull { it.first }?.let { highestUsed = maxOf(highestUsed, it - base) }
                         break
                     }
+                    if (isFromMemory) touched = ordered.filter { it.second in seen!!.used || (read[it.second] ?: 0L) > 0L }
                     funded += touched.filter { (read[it.second] ?: 0L) > 0L }.map { it.first }
                 }
                 if (seen != null) {
@@ -256,8 +265,9 @@ class SpendingAddressDiscovery @Inject constructor(
             owner: String,
             base: Int,
             derive: suspend (List<Int>) -> Map<Int, String>,
-            activity: suspend (List<String>) -> Map<String, Long>?,
+            activity: suspend (List<String>) -> AskedAddresses.EverUsed?,
             balances: suspend (List<String>) -> Map<String, Long>?,
+            nodeBalances: suspend (List<String>) -> Map<String, Long>?,
             stillSaved: () -> Boolean,
             previousMax: () -> Int?,
             setHidden: (owner: String, index: Int, hidden: Boolean) -> Unit,
@@ -268,7 +278,7 @@ class SpendingAddressDiscovery @Inject constructor(
             onBalancesUnavailable: () -> Unit = {},
         ): Int {
             if (!stillSaved()) return 0
-            val sweep = sweepQuantumWindows(base, derive, activity, balances, stillSaved) ?: return 0.also { onDropped() }
+            val sweep = sweepQuantumWindows(base, derive, activity, balances, nodeBalances, stillSaved) ?: return 0.also { onDropped() }
             if (sweep.balancesUnavailable) onBalancesUnavailable()
             if (sweep.highestUsed < 0 || !stillSaved()) return 0
             val matched = sweep.funded.toSet()
@@ -353,10 +363,18 @@ class SpendingAddressDiscovery @Inject constructor(
         val ordered = windowIndices.mapNotNull { i -> window[i]?.let { i to it } }
         onProgress?.invoke(DiscoveryProgress(checkingIndex = 0, foundCount = 0))
 
-        val activity = if (ordered.isEmpty()) emptyMap() else addressActivity.lastActivity(ordered.map { it.second })
+        val everyone = ordered.map { it.second }
+        val activity = if (ordered.isEmpty()) AskedAddresses.EverUsed(emptySet(), isFromMemory = false) else addressActivity.everUsed(everyone, account.owner)
         if (activity != null) {
-            val touched = ordered.filter { activity.containsKey(it.second) }
-            val read = if (touched.isEmpty()) emptyMap() else fetchBalances(touched.map { it.second })
+            var touched = ordered.filter { it.second in activity.used }
+            val read = when {
+                // "never used" remembered from an earlier look: a node says what has landed since, on all of them (iOS 9eb1c52b)
+                activity.isFromMemory -> nodeBalances(everyone)?.also { held ->
+                    touched = ordered.filter { it.second in activity.used || (held[it.second] ?: 0L) > 0L }
+                }
+                touched.isEmpty() -> emptyMap()
+                else -> fetchBalances(touched.map { it.second })
+            }
             // Not "nothing funded": with no matches the write-back hides nothing and raises
             // nothing, so what is revealed stays as it was (iOS f5def5c8).
             if (read == null) {
@@ -403,7 +421,8 @@ class SpendingAddressDiscovery @Inject constructor(
                 if (!stillSaved()) return emptyList()
                 if (addresses.isEmpty()) break
 
-                val balances = fetchBalances(addresses.values.toList())
+                // the REST API alone is no read of what's empty: as a failed one (iOS audit 2026-12-08-5 L28)
+                val balances = nodeBalances(addresses.values.toList())
                 if (balances == null) {
                     // Only batches read so far decide anything; this one and later are unknown.
                     Log.w("SpendingAddressDiscovery", "Balances unavailable at $index, stopping scan")
@@ -454,8 +473,9 @@ class SpendingAddressDiscovery @Inject constructor(
             owner = account.owner,
             base = WalletManager.QUANTUM_INDEX_BASE,
             derive = { deriveOffMain(it, account) },
-            activity = { addressActivity.lastActivity(it) },
+            activity = { addressActivity.everUsed(it, account.owner) },
             balances = { fetchBalances(it) },
+            nodeBalances = { nodeBalances(it) },
             stillSaved = { walletManager.sweepAccountStillSaved(account) },
             previousMax = { walletManager.sweepAccountRecord(account)?.let { WalletManager.maxQuantumIndex(it) } },
             // a slot the scan covers is hidden by K, not the person: back on the list once paid (iOS 7d3fc478, audit
@@ -469,15 +489,35 @@ class SpendingAddressDiscovery @Inject constructor(
             onBalancesUnavailable = onBalancesUnavailable,
         )
 
+    /** What a node shows on each of [addresses], one holding nothing left out; null when none answered. Never the REST API's
+     *  word, and nothing off its allowance (iOS `getUtxosByAddresses(_:allowRestFallback: false)`). */
+    private suspend fun nodeBalances(addresses: List<String>): Map<String, Long>? {
+        val coins = try {
+            nodePoolManager.getUtxosByAddressesFromNodes(addresses)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            null
+        } catch (e: Exception) {
+            Log.w("SpendingAddressDiscovery", "No node read the balances", e)
+            null
+        } ?: return null
+        val held = com.kachat.app.services.covenants.UtxosByAddress.group(coins, addresses)
+        return addresses.mapNotNull { address ->
+            held[address.lowercase()]?.takeIf { it.isNotEmpty() }
+                ?.let { address to it.fold(0L) { sum, coin -> com.kachat.app.util.UtxoMath.addingSaturated(sum, coin.utxoEntry.amount) } }
+        }.toMap()
+    }
+
     /**
-     * Balances for a whole batch in one request, falling back to a paced per-address sweep when
-     * the endpoint is unavailable. Null
+     * Balances for a whole batch: a node's answer, else the REST API's (iOS `getUtxosByAddressesSourced`), in
+     * one request, falling back to a paced per-address sweep when the endpoint is unavailable. Null
      * means "could not be read", which is not the same as "all empty" and must never be treated
      * as such. Any address the fallback couldn't read makes the whole answer null: a funded
      * address read as absent was taken for empty (iOS f5def5c8, as iOS's one batched read).
      */
     private suspend fun fetchBalances(addresses: List<String>): Map<String, Long>? {
         if (addresses.isEmpty()) return emptyMap()
+        nodeBalances(addresses)?.let { return it }
         val api = networkService.kaspaRestApi.value ?: return null
         return try {
             val rows = api.getBalances(BalancesRequest(addresses))

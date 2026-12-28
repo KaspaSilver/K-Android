@@ -6,7 +6,6 @@ import com.kachat.app.util.KaspaExtendedPublicKey
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -355,10 +354,6 @@ class ColdStorageAddressDiscovery @Inject constructor(
         val complete: Boolean,
     )
 
-    /** Retry on a growing pause before giving up. api.kaspa.org is a shared public endpoint that
-     *  rate-limits, and a single 429 used to return "no transactions". */
-    private val historyRetryDelaysMs = listOf(0L, 600L, 2_000L, 5_000L)
-
     /**
      * On-chain transaction history for a single address, newest first. Direction/amount aren't
      * fields the REST API returns directly — a tx is only "sent" from [address] if one of its
@@ -373,23 +368,7 @@ class ColdStorageAddressDiscovery @Inject constructor(
         /** The account's own addresses (lowercased), so change to another of them isn't Sent. */
         ownAddresses: Set<String> = emptySet(),
     ): HistoryResult {
-        val api = networkService.kaspaRestApi.value ?: return HistoryResult(emptyList(), complete = false)
-        var transactions: List<TransactionResponse>? = null
-        for ((attempt, delay) in historyRetryDelaysMs.withIndex()) {
-            if (delay > 0) kotlinx.coroutines.delay(delay)
-            // The first try on the shared connection, 10 s idle; a retry on a connection of its
-            // own, 20 s: a quietly dead pooled one held every try (iOS 9e6d97bf).
-            val page = networkService.historyPageApi(attempt) ?: NetworkService.HistoryPageApi(api, null)
-            try {
-                transactions = page.api.getTransactions(address, limit = limit)
-                break
-            } catch (e: Exception) {
-                Log.w("ColdStorageAddressDiscovery", "History attempt ${attempt + 1} failed for ${address.redactedForLog()}", e)
-            } finally {
-                page.close()
-            }
-        }
-        val fetched = transactions
+        val fetched = networkService.historyPage { it.getTransactions(address, limit = limit) }
             ?: return HistoryResult(emptyList(), complete = false)
         // block rewards the chain never accepted paid nothing: not history
         return HistoryResult(mapHistory(address, fetched.filter { it.belongsInHistory }, ownAddresses), complete = true)
@@ -465,33 +444,21 @@ class ColdStorageAddressDiscovery @Inject constructor(
         /** How many are in so far, after each page. */
         onProgress: (Int) -> Unit = {},
     ): HistoryResult {
-        val api = networkService.kaspaRestApi.value ?: return HistoryResult(emptyList(), complete = false)
         val all = mutableListOf<AddressTransaction>()
         // False once a page kept failing after its retries - what was fetched before it is still
         // returned (iOS PortfolioAddressImporter's HistoryFetchResult.complete).
         var complete = true
         var offset = 0
-        var pageRetries = 0
 
         while (all.size < maxTransactions) {
-            val page = try {
-                api.getTransactions(address, limit = pageSize, offset = offset)
-            } catch (e: Exception) {
-                // A transient failure mid-pagination used to abort the whole loop, silently
-                // truncating the imported history — resume the SAME offset with backoff instead,
-                // and only give up (returning the partial pages already fetched) once the
-                // retries for this page are exhausted.
-                if (pageRetries < MAX_PAGE_RETRIES) {
-                    pageRetries++
-                    Log.w("ColdStorageAddressDiscovery", "Paginated fetch failed for ${address.redactedForLog()} at offset $offset (retry $pageRetries/$MAX_PAGE_RETRIES)", e)
-                    delay(PAGE_RETRY_BASE_DELAY_MILLIS * (1L shl (pageRetries - 1)))
-                    continue
-                }
-                Log.w("ColdStorageAddressDiscovery", "Paginated fetch failed for ${address.redactedForLog()} at offset $offset after $MAX_PAGE_RETRIES retries; returning partial history", e)
+            // Retried where it is, and waited for as long as the server says (iOS 9eb1c52b); given up on, the partial pages
+            // already fetched are what there is.
+            val page = networkService.historyPage { it.getTransactions(address, limit = pageSize, offset = offset) }
+            if (page == null) {
+                Log.w("ColdStorageAddressDiscovery", "Paginated fetch failed for ${address.redactedForLog()} at offset $offset; returning partial history")
                 complete = false
                 break
             }
-            pageRetries = 0
             if (page.isEmpty()) break
 
             // a block reward the chain never accepted paid nothing: not a ledger row (the page's
@@ -539,11 +506,6 @@ class ColdStorageAddressDiscovery @Inject constructor(
         /** One address's history page: the 200 iOS asks for on Manage Addresses, the address
          *  book and Cold Storage (pageSize 200, maxTransactions 200). */
         const val HISTORY_PAGE_SIZE = 200
-
-        /** Per-page retry budget for [getFullTransactionHistoryPaginated] — retries resume the
-         *  same offset with exponential backoff (1.5s, 3s, 6s) before settling for partial history. */
-        private const val MAX_PAGE_RETRIES = 3
-        private const val PAGE_RETRY_BASE_DELAY_MILLIS = 1_500L
 
         // --- Discovery scan bounds. See [discoverAddresses].
         /** Swept whatever the gaps, so a run of empty addresses can never end the scan early. */

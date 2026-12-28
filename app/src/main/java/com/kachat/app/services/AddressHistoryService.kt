@@ -72,10 +72,6 @@ class AddressHistoryService @Inject constructor(
         val isCoinbase: Boolean
     )
 
-    /** Retry on a growing pause before giving up. api.kaspa.org is a shared public endpoint that
-     *  rate-limits, and a single 429 used to return "no transactions". */
-    private val historyRetryDelaysMs = listOf(0L, 600L, 2_000L, 5_000L)
-
     /**
      * On-chain transaction history for a single address, newest first. Direction/amount aren't
      * fields the REST API returns directly — a tx is only "sent" from [address] if one of its
@@ -85,23 +81,7 @@ class AddressHistoryService @Inject constructor(
      * inference [com.kachat.app.repository.ChatRepository]'s payment sync already relies on.
      */
     suspend fun getTransactionHistoryResult(address: String, limit: Int = HISTORY_PAGE_SIZE): HistoryResult {
-        val api = networkService.kaspaRestApi.value ?: return HistoryResult(emptyList(), complete = false)
-        var transactions: List<TransactionResponse>? = null
-        for ((attempt, delay) in historyRetryDelaysMs.withIndex()) {
-            if (delay > 0) kotlinx.coroutines.delay(delay)
-            // The first try on the shared connection, 10 s idle; a retry on a connection of its
-            // own, 20 s: a quietly dead pooled one held every try (iOS 9e6d97bf).
-            val page = networkService.historyPageApi(attempt) ?: NetworkService.HistoryPageApi(api, null)
-            try {
-                transactions = page.api.getTransactions(address, limit = limit)
-                break
-            } catch (e: Exception) {
-                Log.w(TAG, "History attempt ${attempt + 1} failed for ${address.redactedForLog()}", e)
-            } finally {
-                page.close()
-            }
-        }
-        val fetched = transactions
+        val fetched = networkService.historyPage { it.getTransactions(address, limit = limit) }
             ?: return HistoryResult(emptyList(), complete = false)
         // block rewards the chain never accepted paid nothing: not history
         return HistoryResult(mapHistory(address, fetched.filter { it.belongsInHistory }), complete = true, fetchedCount = fetched.size)

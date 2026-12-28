@@ -345,15 +345,15 @@ class OtherWalletFinder @Inject constructor(
     }
 
     /** Which of these were ever used: any the REST API's history knows, and any a node shows coins on. Null when nobody says. */
-    private suspend fun usedOf(addresses: List<String>): Set<String>? = coroutineScope {
+    private suspend fun usedOf(addresses: List<String>, owner: String?): Set<String>? = coroutineScope {
         if (addresses.isEmpty()) return@coroutineScope emptySet()
         // both, side by side: the server's history can have holes where a node shows the coins (seen on testnet 2026-12-28)
-        val history = async(Dispatchers.IO) { addressActivityService.lastActivity(addresses) }
+        val history = async(Dispatchers.IO) { addressActivityService.everUsed(addresses, owner) }
         val coins = async(Dispatchers.IO) { nodeCoins(addresses) }
         val activity = history.await()
         val read = coins.await()
         if (activity == null && read == null) return@coroutineScope null
-        activity?.keys.orEmpty().mapTo(HashSet()) { it.lowercase() } +
+        activity?.used.orEmpty().mapTo(HashSet()) { it.lowercase() } +
             read?.let { UtxosByAddress.group(it, addresses).filterValues { held -> held.isNotEmpty() }.keys }.orEmpty()
     }
 
@@ -368,7 +368,9 @@ class OtherWalletFinder @Inject constructor(
     /** Leaves out the accounts on this phone: their Kaspa is theirs. Null when it couldn't be checked, never "nothing". */
     private suspend fun find(seed: ByteArray): OtherWalletFunds? = withContext(Dispatchers.Default) {
         val keys = OtherWalletKeys(seed)
-        val walked = OtherWalletSearch.walk({ chain, index -> keys.address(chain, index) }, ::usedOf) ?: return@withContext null
+        // none yet during an import; the look right after it remembers for the account
+        val owner = signedIn()
+        val walked = OtherWalletSearch.walk({ chain, index -> keys.address(chain, index) }, { usedOf(it, owner) }) ?: return@withContext null
         val saved = walletManager.getAllAccounts().map { it.address }
         val used = walked.filterNot { one -> saved.any { KaspaNetwork.isSameAccount(it, one.address) } }
         if (used.isEmpty()) return@withContext OtherWalletFunds(emptyList())

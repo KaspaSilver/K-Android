@@ -524,12 +524,13 @@ class QuantumAddressTest {
             derive = { indices -> windows += indices.first(); indices.associateWith { "q$it" } },
             activity = { addresses ->
                 if (!activityServed) null
-                else addresses.filter { it.drop(1).toInt() <= activeUpTo }.associateWith { 1L }
+                else AskedAddresses.EverUsed(addresses.filter { it.drop(1).toInt() <= activeUpTo }.toSet(), isFromMemory = false)
             },
             balances = { addresses ->
                 if (!balancesServed) null
                 else addresses.associateWith { if (it.drop(1).toInt() in funded) 5L else 0L }
             },
+            nodeBalances = { error("nothing remembered") },
             stillSaved = stillSaved,
         )
     }
@@ -587,8 +588,9 @@ class QuantumAddressTest {
             base = 0,
             // the owner's own chain, taken at the start: it doesn't follow the active account
             derive = { indices -> onWindow(indices.first()); indices.associateWith { "q$it" } },
-            activity = { addresses -> addresses.filter { it.drop(1).toInt() <= activeUpTo }.associateWith { 1L } },
+            activity = { addresses -> AskedAddresses.EverUsed(addresses.filter { it.drop(1).toInt() <= activeUpTo }.toSet(), isFromMemory = false) },
             balances = { addresses -> addresses.associateWith { if (it.drop(1).toInt() in funded) 5L else 0L } },
+            nodeBalances = { error("nothing remembered") },
             stillSaved = { OWNER in store.saved },
             previousMax = { store.bound[OWNER]?.takeIf { OWNER in store.saved } },
             setHidden = { owner, index, hidden -> store.hidden.getOrPut(owner) { HashMap() }[index] = hidden },
@@ -715,8 +717,9 @@ class QuantumAddressTest {
                 owner = OWNER,
                 base = 0,
                 derive = { indices -> indices.associateWith { "q$it" } },
-                activity = { addresses -> addresses.filter { it.drop(1).toInt() <= 40 }.associateWith { 1L } },
+                activity = { addresses -> AskedAddresses.EverUsed(addresses.filter { it.drop(1).toInt() <= 40 }.toSet(), isFromMemory = false) },
                 balances = { null },
+                nodeBalances = { null },
                 stillSaved = { true },
                 previousMax = { bound },
                 setHidden = { _, index, isHidden -> hidden[index] = isHidden },
@@ -728,6 +731,32 @@ class QuantumAddressTest {
         assertTrue(unavailable)
         assertEquals(40, bound)
         assertTrue(hidden.filterValues { it }.isEmpty())
+    }
+
+    /** iOS 9eb1c52b: a "never used" remembered from an earlier look is no word on what has landed since; a node's is. */
+    @Test
+    fun `a remembered window asks a node about every slot of it`() {
+        val asked = ArrayList<Int>()
+        fun sweep(node: Map<String, Long>?) = kotlinx.coroutines.runBlocking {
+            asked.clear()
+            SpendingAddressDiscovery.sweepQuantumWindows(
+                base = 0,
+                derive = { indices -> indices.associateWith { "q$it" } },
+                activity = { addresses -> AskedAddresses.EverUsed(addresses.filter { it == "q3" }.toSet(), isFromMemory = true) },
+                balances = { error("the REST API's word isn't enough") },
+                nodeBalances = { addresses -> asked += addresses.size; node?.filterKeys { it in addresses } },
+            )!!
+        }
+        // paid since: found, and it raises how far the chain reaches
+        val paid = sweep(mapOf("q90" to 5L))
+        assertEquals(listOf(90), paid.funded)
+        assertEquals(90, paid.highestUsed)
+        assertEquals(listOf(200, 200), asked)
+        // no node answered: couldn't check, never "nothing found"
+        val unknown = sweep(null)
+        assertTrue(unknown.balancesUnavailable)
+        assertEquals(emptyList<Int>(), unknown.funded)
+        assertEquals(3, unknown.highestUsed)
     }
 
     private fun page(spender: String?, size: Int) = List(size) { i ->

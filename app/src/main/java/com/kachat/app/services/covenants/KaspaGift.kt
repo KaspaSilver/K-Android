@@ -329,7 +329,18 @@ data class KaspaGiftOutcome(
      *  opened notice (iOS d866f750). */
     val txId: String? = null,
     val opener: String? = null,
-)
+    /** The block that accepted it, and whether one did: for one whose own time the server left out (iOS 9eb1c52b). */
+    val acceptedAtMs: Long? = null,
+    val isAccepted: Boolean = false,
+) {
+    /**
+     * When it was opened: its block's time, else the accepting block's. Accepted, but the server left its time out: not now, or
+     * an opening of weeks ago was a new message in Chats (owner, 2026-12-28); a gift whose time is up at [expiresAt] was opened
+     * by then.
+     */
+    fun openedAt(expiresAt: Long, now: Long = System.currentTimeMillis()): Long =
+        listOfNotNull(atMs, acceptedAtMs).firstOrNull { it > GiftRequestChat.EPOCH_FLOOR_MS } ?: if (isAccepted) minOf(now, expiresAt) else now
+}
 
 /** What became of a gift, from its address's history. Pure. */
 object KaspaGiftHistory {
@@ -362,6 +373,7 @@ object KaspaGiftHistory {
         return KaspaGiftOutcome(
             entry, taken(spend), wentHome, isOurs = !wentHome && pays(owner), atMs = spend.blockTime,
             txId = spend.transactionId, opener = GiftLinkWatchRules.opener(spend.outputs.map { it.scriptPublicKeyAddress to it.amount }, address),
+            acceptedAtMs = spend.acceptingBlockTime, isAccepted = spend.isAccepted == true,
         )
     }
 }

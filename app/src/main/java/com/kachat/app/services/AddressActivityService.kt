@@ -1,11 +1,16 @@
 package com.kachat.app.services
 
+import android.content.Context
 import android.util.Log
+import com.kachat.app.util.KaspaNetwork
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,6 +33,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class AddressActivityService @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val networkService: NetworkService,
 ) {
     companion object {
@@ -38,10 +44,32 @@ class AddressActivityService @Inject constructor(
          *
          * From measurement, not taste: 250 addresses answer in ~350ms and 300 in ~315ms, but 500
          * in a single body stalls past 25 seconds. The ceiling is real and well under 500.
+         *
+         * Mainnet since 2026-12-28: 100 at a time, one after another. The server lets a request through on whatever is
+         * left of the allowance and then has everything wait until it's made up for, about half a second an address, so
+         * two of 250 at once could hold up all of K for four minutes. Testnet's answers too slowly for that (iOS 9eb1c52b).
          */
-        const val BATCH_SIZE = 250
-        const val CONCURRENCY = 2
+        fun batchSize(isTestnet: Boolean = KaspaNetwork.isTestnet): Int = if (isTestnet) 250 else 100
+        fun concurrency(isTestnet: Boolean = KaspaNetwork.isTestnet): Int = if (isTestnet) 2 else 1
+
+        private fun prefs(context: Context) = context.getSharedPreferences("kachat_asked_addresses", Context.MODE_PRIVATE)
+
+        /** Gone with the account (iOS `removeSpendingData`). */
+        fun removeAll(context: Context, owner: String) = prefs(context).edit().remove(owner).apply()
     }
+
+    private val asked = AskedAddresses(
+        readSaved = { AskedAddresses.decode(prefs(context).getString(it, null)) },
+        writeSaved = { owner, said -> prefs(context).edit().putString(owner, AskedAddresses.encode(said)).apply() },
+    )
+
+    /**
+     * Which of [addresses] were ever used, asking the server only about ones it hasn't answered for ([AskedAddresses]); null
+     * when it couldn't be asked. What a scan asks through, never [lastActivity] on every look. [owner]: the account it's
+     * remembered for on the phone, null for only as long as K runs.
+     */
+    suspend fun everUsed(addresses: List<String>, owner: String?, asksAgain: Boolean = false): AskedAddresses.EverUsed? =
+        withContext(Dispatchers.IO) { asked.everUsed(addresses, owner, batchSize() * concurrency(), asksAgain, ::lastActivity) }
 
     /** On its own client: 45 s on testnet, 20 s on mainnet ([NetworkService.addressActivityApi], iOS 47463893). */
     private suspend fun readyApi(): KaspaRestApi? {
@@ -67,15 +95,17 @@ class AddressActivityService @Inject constructor(
         val api = readyApi() ?: return null
 
         val merged = mutableMapOf<String, Long>()
-        val batches = addresses.chunked(BATCH_SIZE)
-        // Two in flight at a time, a pair at a time. Simple on purpose: the batch count is single
-        // digits, so a sliding window would be machinery for nothing.
-        for (group in batches.chunked(CONCURRENCY)) {
+        val batches = addresses.chunked(batchSize())
+        // [concurrency] in flight at a time, a group at a time. Simple on purpose: the batch count is
+        // small, so a sliding window would be machinery for nothing.
+        for (group in batches.chunked(concurrency())) {
             val results = coroutineScope {
                 group.map { batch ->
                     async {
                         try {
                             api.getActiveAddresses(ActiveAddressesRequest(batch))
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Log.w(TAG, "Bulk activity lookup unavailable", e)
                             null

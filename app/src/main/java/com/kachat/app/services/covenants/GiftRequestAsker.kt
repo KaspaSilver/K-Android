@@ -221,7 +221,7 @@ class GiftRequestAsker @Inject constructor(
      * new, as the owner's K still tags it by its history (iOS b5b43d9f).
      */
     suspend fun isUnused(address: String): Boolean? {
-        network.history(address, 5)?.let { return it.isEmpty() }
+        network.history(address, 5, waitsForLimit = false)?.let { return it.isEmpty() }
         val coins = try {
             network.coins(listOf(address), allowRestFallback = false)
         } catch (e: CancellationException) {

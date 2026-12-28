@@ -19,7 +19,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -143,11 +142,17 @@ class CovenantNetwork @Inject constructor(
      * [stopAtBlockTime], epoch ms, when it's set); null when a page couldn't be read
      * after its retries: part of a history never decides where someone's Kaspa went.
      */
-    suspend fun history(address: String, maxTransactions: Int, stopAtBlockTime: Long = 0L): List<TransactionResponse>? = withContext(Dispatchers.IO) {
+    suspend fun history(
+        address: String,
+        maxTransactions: Int,
+        stopAtBlockTime: Long = 0L,
+        /** False for a caller with another way to know ([NetworkService.historyPage]). */
+        waitsForLimit: Boolean = true,
+    ): List<TransactionResponse>? = withContext(Dispatchers.IO) {
         val all = ArrayList<TransactionResponse>()
         var offset = 0
         while (all.size < maxTransactions) {
-            val page = page(address, offset) ?: return@withContext null
+            val page = page(address, offset, waitsForLimit) ?: return@withContext null
             if (page.isEmpty()) break
             all += page
             if (page.size < PAGE_SIZE) break
@@ -159,27 +164,8 @@ class CovenantNetwork @Inject constructor(
         all
     }
 
-    private suspend fun page(address: String, offset: Int): List<TransactionResponse>? {
-        for ((attempt, wait) in RETRY_DELAYS_MS.withIndex()) {
-            if (wait > 0L) delay(wait)
-            val page = networkService.historyPageApi(attempt) ?: continue
-            try {
-                return page.api.getTransactions(address, limit = PAGE_SIZE, offset = offset)
-            } catch (e: TimeoutCancellationException) {
-                Log.w(TAG, "History page timed out")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: retrofit2.HttpException) {
-                // 4xx other than 429 will not improve by asking again
-                if (e.code() != 429 && e.code() < 500) return null
-            } catch (e: Exception) {
-                Log.w(TAG, "History page failed: ${e.javaClass.simpleName}")
-            } finally {
-                page.close()
-            }
-        }
-        return null
-    }
+    private suspend fun page(address: String, offset: Int, waitsForLimit: Boolean): List<TransactionResponse>? =
+        networkService.historyPage(waitsForLimit) { it.getTransactions(address, limit = PAGE_SIZE, offset = offset) }
 
     /** Whether a node holds [txId] in its mempool (iOS `getMempoolEntry`, used by a gift request's resume since 7d3fc478,
      *  audit 2026-12-07-2 L12); false when none could say. */
@@ -246,8 +232,5 @@ class CovenantNetwork @Inject constructor(
         const val TAG = "CovenantNetwork"
         const val PAGE_SIZE = 50
         const val UNREACHABLE = "Couldn't reach the server. Check the address in Settings and your connection."
-
-        /** iOS `historyPageRetryDelaysSeconds`. */
-        val RETRY_DELAYS_MS = listOf(0L, 600L, 2_000L, 5_000L)
     }
 }

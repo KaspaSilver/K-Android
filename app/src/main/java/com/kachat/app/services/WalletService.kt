@@ -44,6 +44,7 @@ class WalletService @Inject constructor(
     private val contactNotesLazy: dagger.Lazy<ContactNoteService>,
     /** Quantum-safe chats: the setup a text may carry, and following it until it lands. Lazy: it sends through here. */
     private val quantumSafeKeysLazy: dagger.Lazy<com.kachat.app.services.quantumsafe.QuantumSafeKeyService>,
+    private val addressActivity: AddressActivityService,
 ) {
     private val gson = Gson()
 
@@ -684,7 +685,7 @@ class WalletService @Inject constructor(
         val used = async { addressesWithHistory(candidates.filter { it.index == 0 }.map { it.address }) }
         // every address's last use, in one question; not answered soon, #0's alone is known (iOS 03fbc59c)
         val lastUsed = async {
-            withTimeoutOrNull(LAST_USE_TIMEOUT_MS) { AddressActivityService(networkService).lastActivity(candidates.map { it.address }) }
+            withTimeoutOrNull(LAST_USE_TIMEOUT_MS) { addressActivity.lastActivity(candidates.map { it.address }) }
         }
         val balances = importBalances(candidates.map { it.address })
         if (balances == null) {

@@ -556,7 +556,9 @@ class KaspaGiftManager @Inject constructor(
         // someone else opened one this account gave (owner, 2026-12-05; iOS d866f750): who, in the bell and as a banner, unless
         // its push (`gift_opened`) already said so (once: a gift already over never gets here)
         if (!wentHome && !outcome.isOurs && isOwnGift) {
-            giftLinkWatch.get().announceOpened(GiftLinkWatch.GIFT, outcome.txId.orEmpty(), outcome.opener, outcome.sompi, at, owner = owner)
+            giftLinkWatch.get().announceOpened(
+                GiftLinkWatch.GIFT, outcome.txId.orEmpty(), outcome.opener, outcome.sompi, outcome.openedAt(gift.expiresAt), owner = owner,
+            )
         }
         // its time ran out and it came home (owner, 2026-12-05; iOS e15d1503): in the bell, and as a banner while it's news,
         // unless its push (`gift_opened`) already said so. One taken back by hand says it was returned, never opened (iOS
@@ -899,6 +901,10 @@ class KaspaGiftManager @Inject constructor(
         /** What Wallet's Gifts lists, the newest first: not one whose Kaspa never left. */
         fun sent(given: List<KaspaGiftGiven>, states: Map<String, KaspaGiftState>): List<KaspaGiftGiven> =
             given.filter { it.txId != null || it.isUnsure || states[it.address] is KaspaGiftState.Waiting }.sortedByDescending { it.createdAt }
+
+        /** One of them hasn't been read yet, so what's still waiting in all isn't known (iOS 9eb1c52b). */
+        fun isChecking(given: List<KaspaGiftGiven>, states: Map<String, KaspaGiftState>): Boolean =
+            sent(given, states).any { (states[it.address] ?: KaspaGiftState.Unknown) == KaspaGiftState.Unknown }
 
         /** Still on their addresses, waiting to be opened or to come back. */
         fun lockedSompi(given: List<KaspaGiftGiven>, states: Map<String, KaspaGiftState>): Long = sent(given, states).fold(0L) { sum, item ->

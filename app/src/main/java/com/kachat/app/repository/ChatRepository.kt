@@ -5243,27 +5243,14 @@ class ChatRepository @Inject constructor(
     /** Held while [syncPayments] reads a whole payment history. */
     private val paymentHistoryScanMutex = kotlinx.coroutines.sync.Mutex()
 
-    /** One full-transactions page. A [history] read retries the same page on iOS's growing pause
-     *  (`historyPageRetryDelaysSeconds`: api.kaspa.org is shared and rate-limits, and a single
-     *  429 must not end a 200-page read); a 4xx other than 429 is not asked again. */
+    /** One full-transactions page. A [history] read retries the same page on iOS's growing pause and waits as long as the
+     *  server says ([com.kachat.app.services.HistoryPages]: a single 429 must not end a 200-page read). */
     private suspend fun fetchPaymentPage(
         restApi: KaspaRestApi, myAddress: String, limit: Int, offset: Int, history: Boolean
     ): List<TransactionResponse> {
-        val delays = if (history) PAYMENT_HISTORY_RETRY_DELAYS_MS else listOf(0L)
-        var last: Exception? = null
-        for (pause in delays) {
-            if (pause > 0) delay(pause)
-            try {
-                return restApi.getTransactions(myAddress, limit = limit, offset = offset)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                last = e
-                val code = (e as? retrofit2.HttpException)?.code()
-                if (code != null && code != 429 && code < 500) break
-            }
-        }
-        throw last ?: IllegalStateException("no attempt made")
+        if (!history) return restApi.getTransactions(myAddress, limit = limit, offset = offset)
+        return networkService.historyPage { it.getTransactions(myAddress, limit = limit, offset = offset) }
+            ?: throw java.io.IOException("history page unavailable")
     }
 
     private suspend fun syncPaymentPages(
@@ -6395,8 +6382,6 @@ class ChatRepository @Inject constructor(
          *  page size and its 10,000-transaction cap. */
         private const val PAYMENT_HISTORY_PAGE_SIZE = 50
         private const val PAYMENT_HISTORY_MAX_PAGES = 10_000 / PAYMENT_HISTORY_PAGE_SIZE
-        /** Pauses before each try of one history page (iOS historyPageRetryDelaysSeconds). */
-        private val PAYMENT_HISTORY_RETRY_DELAYS_MS = listOf(0L, 600L, 2_000L, 5_000L)
 
         /** Tries per pushed message before the ingest leaves it to the regular sync, and the
          *  least time between two of them. */

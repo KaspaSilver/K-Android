@@ -395,6 +395,7 @@ fun GivenGiftsSection(
     val states by manager.states.collectAsState()
     val gifts = remember(given, states) { KaspaGiftManager.sent(given, states) }
     val locked = remember(given, states) { KaspaGiftManager.lockedSompi(given, states) }
+    val isChecking = remember(given, states) { KaspaGiftManager.isChecking(given, states) }
     var opened by remember { mutableStateOf<String?>(null) }
     // a gift's sheet goes when another Hub section opens (iOS 7d3fc478 `onHubSectionLeft`, audit 2026-12-08-2 M5)
     com.kachat.app.ui.screens.OnHubSectionLeft { opened = null }
@@ -417,8 +418,9 @@ fun GivenGiftsSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(stringResource(R.string.covuibb_waiting_to_be_opened), color = colors.textSecondary, fontSize = 15.sp)
+                // never an amount nobody has checked: 0.6 KAS showed for three gifts long over (owner, 2026-12-28)
                 KachatFitText(
-                    WaitingPeriodText.amount(locked), color = colors.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                    if (isChecking) "--" else WaitingPeriodText.amount(locked), color = colors.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold,
                     fontFamily = IosRoundedFontFamily, minScale = 0.5f,
                 )
             }
